@@ -277,7 +277,7 @@ pub fn wants_of(triggers: &[Trigger]) -> Wants {
 
 /// The task the agent gets.
 ///
-/// Review feedback goes to `/pickup`, which also merges the default branch and gets CI green; a conflict alone to
+/// Review feedback goes to `/pickup`, which also syncs a conflicting branch and gets CI green; a conflict alone to
 /// `/merge-main`; failed CI alone to a plain request. Each says why, names the stack layer to move to when `layer` is
 /// given, and ends at the push. A `digest` follows the task.
 #[must_use]

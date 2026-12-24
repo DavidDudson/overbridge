@@ -113,7 +113,7 @@ Severity is Change Requested when the bytes are heavy (roughly 20 kB+ gzip, a ma
 
 - **Change Requested:** rules 1, 2, 4 to 6, 8 to 12, 14, 15, 19 to 23, 26, 28 to 33, 36, 38, 41, 43, 45. Rule 3 when rows read it. Rule 7 for dataset-sized lists. Rule 13 in shared UI or row components. Rule 16 on hot events. Rules 17, 18, 24 and 27 as tagged. Rules 35, 37, 40, 42, 44, 46 and 47 when heavy and eager, or as tagged.
 - **Nit:** rule 3 outside rows, rule 7 for filter-bounded lists, rule 13 elsewhere, rule 16 on other events, rules 25, 34, 39, the Nit cases of the rest.
-- **Future:** restructuring the data layer, windowing a list not yet dataset-sized, a key factory or `queryOptions` migration for a family of queries, a repo-level size gate or lint rule when the diff shows the gap biting.
+- **Future:** restructuring the data layer, windowing a list not yet dataset-sized, a key factory or `queryOptions` migration for a family of queries, a repo-level size gate or lint rule when the diff shows the problem biting.
 
 ## Output
 

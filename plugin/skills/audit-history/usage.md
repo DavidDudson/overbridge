@@ -13,7 +13,14 @@ overbridge history --hours 168 --by context --json    # context added per tool a
 overbridge history --hours 168 --by commands --json   # every Bash and check command: label, cls, count, ms, maxMs, failed, fulls
 ```
 
-Pull the rest only when a signal points there: `--by failures` (failure class; exit 75 = check gave up waiting), `--by skills` (tokens and cost per skill), `--by hooks` (hook latency; runs on every tool call), `--by cache` (Nx hit/miss/replay, daemon), `--by gates` (git commit/push time, `afterCheck`), `--by blocked`, `--by retries`, `--by calls --slower-than 1m` (also `--failed`, `--retried`, `--larger-than 50k`, `--tool bash|repl`).
+Pull the rest only when a signal points there:
+- `--by failures`: failure class (exit 75 = check gave up waiting).
+- `--by skills`: tokens and cost per skill.
+- `--by hooks`: hook latency (runs on every tool call).
+- `--by cache`: Nx hit/miss/replay, daemon; check reuse, text output only.
+- `--by gates`: git commit/push time, `afterCheck`.
+- `--by blocked`, `--by retries`.
+- `--by calls --slower-than 1m` (also `--failed`, `--retried`, `--larger-than 50k`, `--tool bash|repl`).
 
 Also `--by jobs` (background jobs: cpu, children, gh calls), `--by scripts`, `--by patterns`, `--by output`, `--by denials`, `--by repo`, `--by prs`. Bash history keeps a program and, for task runners, the task; check runs keep the whole line in `fulls`. The Turns pane (`t`) shows turn categories live. State the window. No history: say so and stop.
 
@@ -68,8 +75,13 @@ List installed skills (the plugins' `skills/` folders and the repo's `.claude/sk
 
 ## 6. Machine
 
-Only when section 3 shows queue wait. Read, do not change: `nproc`, `free -g`, `uptime` against `maxParallel`, and the root `config.yml` `check-queue` block (`max-parallel`, `heavy-max-parallel`, `threads`, `heavy-threads`, `heavy-memory-mb`, `max-load-percent`, `max-cpu-percent`, and the root `reclaim` block); then the `nix-home` repo (`overbridge checkout nix-home <branch>`) for Nix, bun and Nx cache settings, inotify limits and hooks. Compare peak-hour load with core count: a load far under the cores with `headOfLine` high means the limits are too tight, not the machine too small. Check memory per heavy run (`heavy-memory-mb`) times the parallelism you would propose. Give each change as a concrete value with the evidence; mark guesses. Ask before any change.
+Only when section 3 shows queue wait. Read, do not change:
+- `nproc`, `free -g` and `uptime` against `maxParallel`.
+- The root `config.yml` `check-queue` block (`max-parallel`, `heavy-max-parallel`, `threads`, `heavy-threads`, `heavy-memory-mb`, `max-load-percent`, `max-cpu-percent`), and the root `reclaim` block.
+- Then the `nix-home` repo (`overbridge checkout nix-home <branch>`) for Nix, bun and Nx cache settings, inotify limits and hooks.
+
+Compare peak-hour load with core count. A load far under the cores with `headOfLine` high means the limits are too tight, not the machine too small. Check memory per heavy run (`heavy-memory-mb`) times the parallelism you would propose. Give each change as a concrete value with the evidence; mark guesses. Ask before any change.
 
 ## 7. Report
 
-A table of at most seven proposals ranked by hours or words saved per week: **what**, **evidence** (numbers from the JSON), **change** (one concrete step), **estimate** (say when a guess). Then one line on what you could not judge. Never propose skipping verification CI runs. Offer to file the biggest (`loop-item --tech-debt`) or run `distill`; do neither unasked.
+Give a table of at most seven proposals, ranked by hours or words saved per week. Columns: **what**, **evidence** (numbers from the JSON), **change** (one concrete step), **estimate** (say when a guess). Then one line on what you could not judge. Never propose skipping verification CI runs. Offer to file the biggest (`loop-item --tech-debt`) or run `distill`; do neither unasked.

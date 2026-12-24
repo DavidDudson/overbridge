@@ -1,8 +1,7 @@
 //! The webhook receiver's decisions, pure over injected time and effects.
 //!
-//! Verify the HMAC, refuse a replayed delivery, turn an
-//! event into a hint (which PRs of which repo moved). Port of `src/webhook.ts`; `proto/fixtures/webhook/cases.json`, recorded
-//! from that file, is what `tests/webhook_golden.rs` replays.
+//! Verify the HMAC, refuse a replayed delivery, turn an event into a hint (which PRs of which repo
+//! moved). `tests/webhook_golden.rs` replays `proto/fixtures/webhook/cases.json`.
 
 use std::collections::HashSet;
 
@@ -17,7 +16,7 @@ pub(crate) const RING_TTL_MS: i64 = 60 * 60_000;
 pub(crate) const RING_MAX: usize = 1000;
 
 /// A delivery that moved `repo`; no `numbers` means the event cannot say which PR (a push, a check suite on a fork).
-/// Serialized in the order `src/watch-hints.ts` writes it, since TS reads the same file.
+/// Serialized in a fixed key order, since TS reads the same file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Hint {
     pub repo: String,
@@ -35,8 +34,8 @@ impl Hint {
     }
 }
 
-/// Delivery ids seen, so a captured request or GitHub's retry does nothing twice. Redelivery reuses the id, so one already
-/// handled is dropped. Insertion order is eviction order, as a JS `Map`'s is.
+/// Delivery ids seen; GitHub's redelivery reuses the id, so a captured request or retry does
+/// nothing twice. Insertion order is eviction order, as in a JS `Map`.
 #[derive(Debug, Default, Clone)]
 pub struct DeliveryRing {
     seen: Vec<(String, i64)>,
@@ -301,7 +300,7 @@ pub fn decide(
         return reply(200, "duplicate");
     }
 
-    // marked only once handled, so GitHub's redelivery of one that failed is not taken for a duplicate
+    // marked only once handled, so a failed delivery's redelivery is not dropped as a duplicate
     let handled = |result: Reply, item: &mut Decide<'_>| {
         item.ring.add(&delivery, item.now);
         if let Some(persist) = item.persist.as_mut() {
@@ -333,8 +332,8 @@ pub fn decide(
 
 /// Collapses a burst of events into one watch wake: after `delay_ms`, and never closer than `min_gap_ms` to the last.
 ///
-/// The timer
-/// is the caller's: `poke` says how long to wait (or that a wake is already waiting), `fired` records that it went off.
+/// The timer is the caller's: `poke` says how long to wait (or that a wake is already waiting),
+/// `fired` records that it went off.
 #[derive(Debug, Clone, Copy)]
 pub struct WakeBatcher {
     pending: bool,

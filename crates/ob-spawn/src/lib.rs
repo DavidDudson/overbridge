@@ -5,7 +5,8 @@ mod agent_env;
 pub use agent_env::{is_session_marker, scrub_command, scrub_env};
 
 use std::io::Read;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -32,6 +33,41 @@ pub fn wait_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
     }
 }
 
+/// How often a child that may run for minutes is asked whether to stop.
+const STOP_POLL: Duration = Duration::from_millis(50);
+
+/// Run `command` with no stdin and both outputs captured, killed as soon as `stop` is set. A killed child's status carries
+/// the signal.
+///
+/// # Errors
+/// The program could not start or be waited on.
+pub fn output_unless(command: &mut Command, stop: &AtomicBool) -> std::io::Result<Output> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
+    let status = loop {
+        if stop.load(Ordering::Relaxed) {
+            drop(child.kill());
+
+            break child.wait()?;
+        }
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        thread::park_timeout(STOP_POLL);
+    };
+
+    Ok(Output {
+        status,
+        stdout: stdout.join().unwrap_or_default(),
+        stderr: stderr.join().unwrap_or_default(),
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Captured {
     pub success: bool,
@@ -40,7 +76,7 @@ pub struct Captured {
 }
 
 /// On its own thread, so a full pipe never stalls the child.
-fn drain<Pipe: Read + Send + 'static>(pipe: Option<Pipe>) -> thread::JoinHandle<String> {
+fn drain<Pipe: Read + Send + 'static>(pipe: Option<Pipe>) -> thread::JoinHandle<Vec<u8>> {
     thread::spawn(move || {
         let mut bytes = Vec::new();
 
@@ -48,8 +84,14 @@ fn drain<Pipe: Read + Send + 'static>(pipe: Option<Pipe>) -> thread::JoinHandle<
             drop(open.read_to_end(&mut bytes));
         }
 
-        String::from_utf8_lossy(&bytes).trim().to_owned()
+        bytes
     })
+}
+
+fn text(reader: thread::JoinHandle<Vec<u8>>) -> String {
+    String::from_utf8_lossy(&reader.join().unwrap_or_default())
+        .trim()
+        .to_owned()
 }
 
 /// No stdin.
@@ -74,8 +116,8 @@ pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captur
 
     Ok(Captured {
         success: status.success(),
-        stdout: stdout.join().unwrap_or_default(),
-        stderr: stderr.join().unwrap_or_default(),
+        stdout: text(stdout),
+        stderr: text(stderr),
     })
 }
 

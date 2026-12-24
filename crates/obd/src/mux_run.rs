@@ -1,5 +1,5 @@
 //! The real multiplexer for the daemon: one constructor for the session obd reaches, and `open_tab` with the retry
-//! `openTab` in `src/tab.ts` has. The tmux command lines are all in `ob-mux`.
+//! `openTab` has. The tmux command lines are all in `ob-mux`.
 
 use std::path::Path;
 

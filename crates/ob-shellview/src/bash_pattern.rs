@@ -857,6 +857,11 @@ pub fn failure_class(error: &str, interrupted: bool) -> String {
         .find(error)
         .and_then(|found| group(&found, error, 1));
 
+    // The queue gave up: nothing was judged, whatever the output above the message says.
+    if code == Some("75") && check.is_none() && error.contains("overbridge check: ") {
+        return "exit 75: check queue".to_owned();
+    }
+
     let class = check.map_or_else(
         || {
             FAIL_CLASSES

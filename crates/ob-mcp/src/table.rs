@@ -72,6 +72,9 @@ pub struct Spec {
     #[serde(rename = "readOnly")]
     pub read_only: bool,
     pub scope: Scope,
+    /// Whether a cancelled call, or a client that left, kills the command. Only for one that is safe to stop midway.
+    #[serde(default)]
+    pub cancellable: bool,
 }
 
 #[derive(Debug)]

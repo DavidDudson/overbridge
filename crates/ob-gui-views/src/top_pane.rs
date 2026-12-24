@@ -420,7 +420,7 @@ mod tests {
     fn the_recorded_views_give_lineage_buttons_tickets_and_notes() {
         let view = loaded().view();
 
-        assert_eq!(view.headline.as_deref(), Some("ENG-1: do it"));
+        assert_eq!(view.headline.as_deref(), Some("ENG-1 do it"));
         assert_eq!(
             view.lines
                 .iter()

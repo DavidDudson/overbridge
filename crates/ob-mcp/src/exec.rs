@@ -4,7 +4,8 @@ use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::AtomicBool;
 
 use crate::server::{Exec, Ran, Spill};
 
@@ -18,16 +19,17 @@ impl Subprocess {
     pub const fn new(program: OsString) -> Self {
         Self { program }
     }
-}
 
-impl Exec for Subprocess {
-    fn run(&self, argv: &[String]) -> Ran {
-        let out = Command::new(&self.program)
+    fn command(&self, argv: &[String]) -> Command {
+        let mut command = Command::new(&self.program);
+        command
             .args(argv)
-            .env(ob_job::calls::RECORDED_VAR, std::process::id().to_string())
-            .stdin(Stdio::null())
-            .output();
+            .env(ob_job::calls::RECORDED_VAR, std::process::id().to_string());
 
+        command
+    }
+
+    fn ran(&self, out: std::io::Result<Output>) -> Ran {
         match out {
             Ok(obj) => Ran {
                 // a child killed by a signal exits 128+signal, as a shell reports it
@@ -49,6 +51,16 @@ impl Exec for Subprocess {
                 stderr: format!("cannot run {}: {err}", self.program.to_string_lossy()),
             },
         }
+    }
+}
+
+impl Exec for Subprocess {
+    fn run(&self, argv: &[String]) -> Ran {
+        self.ran(self.command(argv).stdin(Stdio::null()).output())
+    }
+
+    fn run_until(&self, argv: &[String], stop: &AtomicBool) -> Ran {
+        self.ran(ob_spawn::output_unless(&mut self.command(argv), stop))
     }
 }
 
@@ -165,6 +177,13 @@ mod tests {
     fn a_signalled_child_exits_128_plus_the_signal() {
         let exec = Subprocess::new(OsString::from("sh"));
         let ran = exec.run(&[String::from("-c"), String::from("kill -9 $$")]);
+        assert_eq!(ran.code, 137);
+    }
+
+    #[test]
+    fn a_stopped_child_is_killed_and_not_waited_out() {
+        let exec = Subprocess::new(OsString::from("sleep"));
+        let ran = exec.run_until(&[String::from("600")], &AtomicBool::new(true));
         assert_eq!(ran.code, 137);
     }
 

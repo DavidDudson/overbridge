@@ -97,7 +97,47 @@ fn a_run_is_recorded_in_history_and_estimates() {
     assert_eq!(res.exit, Exit::Code(0));
     assert_eq!(last["kind"], "check");
     assert_eq!(last["exit"], 0);
+    assert_eq!(last.get("nx"), None);
     assert!(file.meta().join("check-estimates.json").exists());
+}
+
+#[test]
+fn a_run_that_runs_nx_records_its_stats_and_drops_the_profile() {
+    let file = Fixture::new("");
+    let script = counted(
+        &file,
+        "nx.sh",
+        // joined onto the cwd, as released Nx does
+        r#"out="$PWD/$NX_PROFILE"
+mkdir -p "${out%/*}"
+printf '[{"ph":"X","ts":%s000000,"args":{"status":"success"}}]' "$(date +%s)" > "$out""#,
+    );
+    let res = file.check(&["--", "sh", &script]);
+    let history = file.history();
+    let nx = &history.last().unwrap()["nx"];
+
+    assert_eq!(res.exit, Exit::Code(0));
+    assert_eq!((&nx["miss"], &nx["daemon"]), (&1.into(), &false.into()));
+    assert_eq!(
+        std::fs::read_dir(file.meta().join("nx-profile"))
+            .unwrap()
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn a_profile_the_caller_asked_for_is_left_to_them() {
+    let file = Fixture::new("").with_var("NX_PROFILE", "/theirs.json");
+    let seen = file.root().join("scripts/seen");
+    let script = counted(
+        &file,
+        "own.sh",
+        &format!("echo \"${{NX_PROFILE-unset}}\" > {}", seen.display()),
+    );
+    file.check(&["--", "sh", &script]);
+
+    assert_eq!(std::fs::read_to_string(seen).unwrap(), "unset\n");
 }
 
 #[test]
@@ -151,6 +191,19 @@ fn refusals_exit_1_before_anything_runs(#[case] args: &[&str], #[case] said: &st
     assert_eq!(file.tickets(), Vec::<String>::new());
 }
 
+/// The kind of each history record, with the outcome of a reuse.
+fn recorded(file: &Fixture) -> Vec<String> {
+    file.history()
+        .iter()
+        .map(|record| {
+            let kind = record["kind"].as_str().unwrap_or_default();
+            let outcome = record["outcome"].as_str().unwrap_or_default();
+
+            format!("{kind} {outcome}").trim_end().to_owned()
+        })
+        .collect()
+}
+
 #[test]
 fn a_check_that_passed_on_this_tree_is_not_run_again() {
     let file = Fixture::new("");
@@ -164,6 +217,7 @@ fn a_check_that_passed_on_this_tree_is_not_run_again() {
     assert!(again.said("already passed on this exact tree, not running it again"));
     assert_eq!(forced.exit, Exit::Code(0));
     assert_eq!(file.runs("reuse.sh.count"), 2);
+    assert_eq!(recorded(&file), ["check", "check-reuse reused", "check"]);
 }
 
 #[test]
@@ -194,6 +248,7 @@ fn an_unchanged_failure_is_replayed_unless_fresh() {
         replayed.log.last().map(String::as_str),
         Some("overbridge check failed [other unchanged]")
     );
+    assert_eq!(recorded(&file), ["check", "check-reuse replayed", "check"]);
     assert_eq!(fresh.exit, Exit::Code(1));
     assert_eq!(file.runs("fail.sh.count"), 2);
 }

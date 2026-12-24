@@ -1,10 +1,11 @@
 //! `POST /gh/read` and `POST /gh/invalidate` answered in obd.
 //!
-//! Ports the two routes of `src/server.ts` over `ob_gh::handle_read` and `ob_gh::handle_invalidate`, whose decisions
-//! are checked against the TS `GhBulk` in `ob-gh`. The item store shares the client and rate gate of the PR list refresh, so the
-//! routes exist only once [`crate::prlist_run::install`] has built them; until then the TS server answers. With
-//! `gh-bulk.enabled: false` every read is live (a throwaway store, `fresh` set), as the TS server does. A write's
-//! invalidation also goes to the TS server, which still holds the PR context store that obd has not taken over yet.
+//! The routes are over `ob_gh::handle_read` and `ob_gh::handle_invalidate`. The item store shares
+//! the client and rate gate of the PR list refresh, so the routes exist only once
+//! [`crate::prlist_run::install`] has built them; until then the upstream answers. With
+//! `gh-bulk.enabled: false` every read is live (a throwaway store, `fresh` set). A write's
+//! invalidation also goes to the upstream, which still holds the PR context store that obd has not
+//! taken over.
 
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -31,10 +32,10 @@ pub(crate) const INVALIDATE: &str = "/gh/invalidate";
 /// The largest read request: 200 numbers or 50 branches or a 1,000 character query, with headroom.
 pub(crate) const BODY_MAX: usize = 1 << 20;
 
-/// Misses of one repo that start within this window share a query (the TS store's default).
+/// Misses of one repo that start within this window share a query.
 pub const BULK_WINDOW: Duration = Duration::from_millis(100);
 
-/// How long the TS server may take to drop its context entries.
+/// How long the upstream may take to drop its context entries.
 const FORWARD_LIMIT: Duration = Duration::from_millis(800);
 
 type Answering = Pin<Box<dyn Future<Output = Reply> + Send>>;
@@ -86,7 +87,7 @@ impl Settings {
         }
     }
 
-    /// Read from the root config under `root`; the defaults when it cannot be read, as the TS server falls back.
+    /// Read from the root config under `root`; the defaults when it cannot be read.
     #[must_use]
     pub fn load(root: &Path) -> Self {
         load_root_layers(&root.join(ROOT_CONFIG_FILE))
@@ -111,7 +112,7 @@ pub type Also = Arc<dyn Fn(&str, &[u64]) -> usize + Send + Sync>;
 pub struct Links {
     /// The root, for the repos of a workspace.
     pub root: PathBuf,
-    /// The TS server's socket, told about each invalidation.
+    /// The upstream's socket, told about each invalidation.
     pub upstream: Option<PathBuf>,
     /// The PR context store.
     pub also: Also,
@@ -212,7 +213,7 @@ fn hex_digit(byte: u8) -> Option<u8> {
         .and_then(|digit| u8::try_from(digit).ok())
 }
 
-/// Percent-decoding of a query value; `+` is a space, as `URLSearchParams` reads it.
+/// Percent-decoding of a query value; `+` is a space.
 fn decode(text: &str) -> String {
     let mut bytes = text.bytes();
     let mut out: Vec<u8> = Vec::with_capacity(text.len());
@@ -240,7 +241,7 @@ fn decode(text: &str) -> String {
 
 impl GhHandle {
     /// The routes over `transport` and `gate`-fed store `bulk`; `fresh_bulk` makes the throwaway store a disabled config reads through.
-    /// `upstream` is the TS server's socket, told about each invalidation.
+    /// `upstream` is the socket told about each invalidation.
     #[must_use]
     pub fn new<Transport: GraphQl>(
         bulk: GhBulk<Transport>,
@@ -263,7 +264,7 @@ impl GhHandle {
     }
 }
 
-/// One invalidation: the store's entries, then the TS server's (best effort).
+/// One invalidation: the store's entries, then the upstream's (best effort).
 async fn invalidate_call<Transport: GraphQl>(
     bulk: GhBulk<Transport>,
     links: Links,
@@ -294,7 +295,7 @@ async fn invalidate_call<Transport: GraphQl>(
             || INVALIDATE.to_owned(),
             |text| format!("{INVALIDATE}?{text}"),
         );
-        // best effort: the TS server's own entries only go a little staler when this fails
+        // best effort: the upstream's own entries only go a little staler when this fails
         let _sent = crate::upstream::post(&sock, &target, FORWARD_LIMIT)
             .await
             .is_ok();

@@ -79,11 +79,25 @@ static MESSAGE_REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
             ),
             "$1***",
         ),
-        rule(
-            r"\b(?:(?:gh[pousr]_|github_pat_|glpat-|sk-|xox[abprs]-)[A-Za-z0-9_-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16})",
-            "***",
-        ),
+        rule(TOKEN_SHAPES, "***"),
     ]
+});
+
+/// Token shapes issued by forges, chat services, cloud providers and model APIs.
+const TOKEN_SHAPES: &str = r"\b(?:(?:gh[pousr]_|github_pat_|glpat-|sk-|xox[abprs]-)[A-Za-z0-9_-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16})";
+
+/// What makes a whole document unfit to publish: narrower than the redactions, since a false match refuses it.
+static SECRET_SHAPES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    [
+        TOKEN_SHAPES,
+        r"-----BEGIN [A-Z ]*PRIVATE KEY",
+        r#"\b[a-z][a-z0-9+.-]{0,15}://[^/\s@'":]+:[^/\s@'"*]+@"#,
+        r"\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{16,}",
+        r#"(?:token|secret|passw(?:or)?d|api[_-]?key)["']?\s*[=:]\s*["']?[^\s"'*<$]{8,}"#,
+    ]
+    .iter()
+    .map(|pattern| js::re(pattern, "i"))
+    .collect()
 });
 
 static WHITESPACE: LazyLock<Regex> = LazyLock::new(|| js::re(r"\s+", "g"));
@@ -117,6 +131,12 @@ pub fn redact_command(command: &str) -> String {
 #[must_use]
 pub fn redact_message(message: &str) -> String {
     redact(&MESSAGE_REDACTIONS, message)
+}
+
+/// Whether `text` holds something shaped like a credential.
+#[must_use]
+pub fn holds_secret(text: &str) -> bool {
+    SECRET_SHAPES.iter().any(|shape| shape.find(text).is_some())
 }
 
 fn redact(rules: &[Redaction], command: &str) -> String {

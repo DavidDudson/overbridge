@@ -1,6 +1,7 @@
 //! A call is served only when every argv word is understood and it succeeds; otherwise the child runs, so error text stays the CLI's.
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 
 use ob_cli::{Env, GitCli, Outcome};
 use ob_config::Approvals;
@@ -243,11 +244,10 @@ impl InProcess {
             stderr: served.err,
         }
     }
-}
 
-impl Exec for InProcess {
-    fn run(&self, argv: &[String]) -> Ran {
-        let served = match argv.first().map(String::as_str) {
+    /// The reply to a command this process serves; none hands it to the fallback.
+    fn here(&self, argv: &[String]) -> Option<Ran> {
+        match argv.first().map(String::as_str) {
             Some("history") if self.on("history") => {
                 Some(self.served(argv, ob_history_native::serve_cli))
             }
@@ -259,9 +259,18 @@ impl Exec for InProcess {
             Some("findings") => self.findings(argv),
             Some("guard") => self.guard(argv),
             _ => None,
-        };
+        }
+    }
+}
 
-        served.unwrap_or_else(|| self.fallback.run(argv))
+impl Exec for InProcess {
+    fn run(&self, argv: &[String]) -> Ran {
+        self.here(argv).unwrap_or_else(|| self.fallback.run(argv))
+    }
+
+    fn run_until(&self, argv: &[String], stop: &AtomicBool) -> Ran {
+        self.here(argv)
+            .unwrap_or_else(|| self.fallback.run_until(argv, stop))
     }
 }
 

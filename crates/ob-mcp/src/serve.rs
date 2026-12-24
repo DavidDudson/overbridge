@@ -1,7 +1,9 @@
 //! Each request runs on its own thread, so a slow call does not hold up a ping and replies come in completion order.
 
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use crate::js;
 use crate::json::Json;
@@ -14,17 +16,84 @@ fn send<Writer: Write>(out: &Mutex<Writer>, reply: &Json) {
     }
 }
 
-fn answer<Writer: Write>(server: &Server, who: Who, out: &Mutex<Writer>, line: &str) {
-    match Request::parse_line(line) {
-        None => send(out, &parse_error()),
-        Some(req) => {
-            if let Some(reply) = server.handle(who, &req) {
-                send(out, &reply);
+/// The stop flags of the cancellable calls still running, by request id.
+#[derive(Default)]
+struct Running(Mutex<BTreeMap<String, Arc<AtomicBool>>>);
+
+impl Running {
+    fn start(&self, id: Json) -> Call<'_> {
+        let stop = Arc::new(AtomicBool::new(false));
+
+        if let Ok(mut calls) = self.0.lock() {
+            calls.insert(id.stringify(), Arc::clone(&stop));
+        }
+
+        Call {
+            running: self,
+            id,
+            stop,
+        }
+    }
+
+    /// Act on a `notifications/cancelled`; an id that is not running is ignored.
+    fn cancel(&self, req: &Request) {
+        let id = req
+            .params
+            .as_ref()
+            .and_then(|params| params.get("requestId"));
+
+        if let (Some(id), Ok(calls)) = (id, self.0.lock())
+            && let Some(stop) = calls.get(&id.stringify())
+        {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn cancel_all(&self) {
+        if let Ok(calls) = self.0.lock() {
+            for stop in calls.values() {
+                stop.store(true, Ordering::Relaxed);
             }
         }
     }
 }
 
+/// One registered call; dropping it forgets the id.
+struct Call<'running> {
+    running: &'running Running,
+    id: Json,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Call<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut calls) = self.running.0.lock() {
+            calls.remove(&self.id.stringify());
+        }
+    }
+}
+
+/// Reply to `req`, unless it was cancelled: a cancelled request gets none.
+fn answer<Writer: Write>(
+    server: &Server,
+    who: Who,
+    out: &Mutex<Writer>,
+    req: &Request,
+    call: Option<&Call<'_>>,
+) {
+    let stop = call.map(|call| &*call.stop);
+    let reply = server.handle_until(who, req, stop);
+
+    if stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
+        return;
+    }
+    if let Some(reply) = reply {
+        send(out, &reply);
+    }
+}
+
+/// Serve `input` until it closes, then stop the cancellable calls and wait for the rest.
+///
 /// # Errors
 /// Reading a line from `input` fails.
 pub fn serve<Ret: BufRead, Writer: Write + Send>(
@@ -34,31 +103,60 @@ pub fn serve<Ret: BufRead, Writer: Write + Send>(
     out: Writer,
 ) -> io::Result<()> {
     let out = Mutex::new(out);
+    let running = Running::default();
 
     std::thread::scope(|scope| {
         let mut buf = Vec::new();
 
-        loop {
+        let ended = loop {
             buf.clear();
 
-            if input.read_until(b'\n', &mut buf)? == 0 {
-                return Ok(());
+            match input.read_until(b'\n', &mut buf) {
+                Ok(0) => break Ok(()),
+                Ok(_) => {}
+                Err(err) => break Err(err),
             }
 
             let line = String::from_utf8_lossy(&buf).into_owned();
 
-            if !js::trim(&line).is_empty() {
-                let shared = &out;
-                scope.spawn(move || answer(server, who, shared, line.trim_end_matches('\n')));
+            if js::trim(&line).is_empty() {
+                continue;
             }
-        }
+
+            let Some(req) = Request::parse_line(line.trim_end_matches('\n')) else {
+                send(&out, &parse_error());
+                continue;
+            };
+
+            if req.method.as_deref() == Some("notifications/cancelled") {
+                running.cancel(&req);
+                continue;
+            }
+
+            // registered here, so a cancellation on the next line finds it
+            let call = req
+                .id
+                .clone()
+                .filter(|_| server.cancellable(who, &req))
+                .map(|id| running.start(id));
+            let shared = &out;
+
+            scope.spawn(move || answer(server, who, shared, &req, call.as_ref()));
+        };
+
+        running.cancel_all();
+
+        ended
     })
 }
 
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;
-    use std::sync::Arc;
+    use std::io::{BufReader, PipeReader, PipeWriter};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
 
     use pretty_assertions::assert_eq;
 
@@ -103,6 +201,87 @@ mod tests {
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
         }
+    }
+
+    /// Reports each run, and ends one that can be stopped only once it is.
+    #[derive(Debug)]
+    struct Held(mpsc::Sender<bool>);
+
+    impl Exec for Held {
+        fn run(&self, _argv: &[String]) -> Ran {
+            Echo.run(&[String::from("done")])
+        }
+
+        fn run_until(&self, argv: &[String], stop: &AtomicBool) -> Ran {
+            while !stop.load(Ordering::Relaxed) {
+                thread::yield_now();
+            }
+            self.0.send(true).unwrap();
+
+            self.run(argv)
+        }
+    }
+
+    fn held(input: PipeReader, sink: Sink) -> mpsc::Receiver<bool> {
+        let (stopped, seen) = mpsc::channel();
+
+        thread::spawn(move || {
+            let server = Server::new(
+                Table::embedded().unwrap(),
+                Box::new(Held(stopped)),
+                Box::new(NoSpill),
+            );
+            serve(&server, Who::Workspace, BufReader::new(input), sink).unwrap();
+        });
+
+        seen
+    }
+
+    fn call(input: &mut PipeWriter, id: u8, tool: &str) {
+        writeln!(
+            input,
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"{tool}"}}}}"#
+        )
+        .unwrap();
+    }
+
+    const LIMIT: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn a_cancelled_inbox_wait_is_stopped_and_gets_no_reply() {
+        let (read, mut input) = io::pipe().unwrap();
+        let sink = Sink::default();
+        let stopped = held(read, sink.clone());
+
+        call(&mut input, 4, "inbox_wait");
+        writeln!(
+            input,
+            r#"{{"jsonrpc":"2.0","method":"notifications/cancelled","params":{{"requestId":4}}}}"#
+        )
+        .unwrap();
+
+        assert_eq!(stopped.recv_timeout(LIMIT), Ok(true));
+        drop(input);
+        // the sender goes with the server, after every reply is written
+        assert_eq!(
+            stopped.recv_timeout(LIMIT),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+        assert_eq!(
+            String::from_utf8(sink.0.lock().unwrap().clone()).unwrap(),
+            ""
+        );
+    }
+
+    #[test]
+    fn a_client_that_leaves_stops_its_inbox_wait() {
+        let (read, mut input) = io::pipe().unwrap();
+        let stopped = held(read, Sink::default());
+
+        call(&mut input, 4, "inbox_wait");
+        drop(input);
+
+        assert_eq!(stopped.recv_timeout(LIMIT), Ok(true));
     }
 
     fn run(input: &str) -> Vec<String> {

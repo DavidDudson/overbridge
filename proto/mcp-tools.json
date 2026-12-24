@@ -46,7 +46,7 @@
         "whip",
         "plan"
       ],
-      "description": "The whip table: for every workspace a send or skip verdict with the findings to send (draft, conflicts, feedback, behind, red build, uncommitted, no PR, proposals waiting) or the reason it is skipped, from the state file, git and the cached pr-state reads.",
+      "description": "The whip table: a send or skip verdict per workspace. Send lists findings (draft, conflicts, feedback, behind, red build, uncommitted, no PR, proposals waiting); skip gives the reason. From the state file, git and cached pr-state reads.",
       "json": true
     },
     {
@@ -360,7 +360,7 @@
       "cli": [
         "start"
       ],
-      "description": "Open a workspace for a work item (repo + id), for a task with no item (repo + task + prompt), or for a stack (repo + stack=true + ids, bottom first). Returns once its tab is open."
+      "description": "Open a workspace for a work item (repo + id), a task with no item (repo + task + prompt) or a stack (repo + stack=true + ids, bottom first). Returns once its tab is open."
     },
     {
       "positionals": [
@@ -383,7 +383,7 @@
       "cli": [
         "send"
       ],
-      "description": "Put a message in a workspace's inbox for its agent. Quoting is not an issue: text is passed as one argument."
+      "description": "Put a message in a workspace's inbox for its agent. Text is passed as one argument: no quoting needed."
     },
     {
       "positionals": [
@@ -412,7 +412,7 @@
       "cli": [
         "block"
       ],
-      "description": "Freeze a workspace like icebox until another workspace merges (on), or until a PR anyone opened merges, fails CI or conflicts (on-pr); it is then thawed with what changed. Give exactly one of on and on-pr. An agent may block only its own workspace."
+      "description": "Freeze a workspace like icebox until another workspace merges (on), or until the on-pr PR (anyone's) merges, fails CI or conflicts. It then thaws with what changed. Give exactly one of on and on-pr. An agent may block only its own workspace."
     },
     {
       "positionals": [
@@ -510,7 +510,7 @@
         },
         {
           "name": "remote",
-          "description": "Judge the remote branches instead (a dry run: only the user deletes them, from the CLI with --delete): a merged PR whose head is the branch tip, no open PR, no workspace holds it, past the grace period",
+          "description": "Judge remote branches instead, as a dry run (only the user deletes them, from the CLI with --delete). Qualifies: merged PR whose head is the branch tip, no open PR, no workspace holds it, past the grace period.",
           "type": "boolean"
         },
         {
@@ -535,7 +535,7 @@
         "branches",
         "prune"
       ],
-      "description": "Delete local branches no workspace holds whose PR merged or closed (tip equal to the PR head) or whose commits are all on a remote branch, and prune stale checkout registrations and remote-tracking refs. Claimed branches, stack layers and branches with unpushed unique work are kept and reported."
+      "description": "Delete local branches no workspace holds if the PR merged or closed (tip equals PR head) or every commit is on a remote branch. Prune stale checkout registrations and remote-tracking refs. Keeps and reports claimed branches, stack layers and unpushed unique work."
     },
     {
       "positionals": [],
@@ -589,7 +589,7 @@
         "guard",
         "propose"
       ],
-      "description": "Propose a change to the root config.yml (a guard rule, a default such as defaults.agent.approvals.docs, any root-only block) for the user to apply. Read the root config.yml first with the Read tool, so the diff's context lines match. Use it whenever the user asks for a config.yml change or the same rule keeps blocking you: never tell the user to edit config.yml by hand, and never work around the rule. why is shown to the user labelled as yours. diff is the change as a unified diff of config.yml (headers --- a/config.yml and +++ b/config.yml); it is checked against the current file and parsed as a root config, and a bad diff still saves the reason: fix it with guard_draft, never by proposing again. Only the user applies it (overbridge guard apply <id>). Not for commands: a blocked command goes through overbridge request."
+      "description": "Propose a root config.yml change (guard rule, default such as defaults.agent.approvals.docs, any root-only block) for the user to apply. First read the root config.yml with the Read tool so the diff's context lines match. Use it when the user asks for a config.yml change or the same rule keeps blocking you. Never tell the user to hand-edit config.yml or work around the rule. why is shown to the user labelled as yours. diff: unified diff of config.yml (headers --- a/config.yml and +++ b/config.yml), checked against the current file and parsed as root config. A bad diff still saves the reason: fix it with guard_draft, never by proposing again. Only the user applies it (overbridge guard apply <id>). Not for commands: a blocked command goes through overbridge request."
     },
     {
       "positionals": [
@@ -620,7 +620,7 @@
         "guard",
         "draft"
       ],
-      "description": "Attach a fixed diff to a proposal this workspace (or the orchestrator) made, when guard_propose saved it without one. Re-read the root config.yml first. An admin workspace may draft any proposal."
+      "description": "Attach a fixed diff to a proposal this workspace or the orchestrator made, when guard_propose saved none. First re-read the root config.yml. An admin workspace may draft any proposal."
     },
     {
       "positionals": [],
@@ -754,7 +754,7 @@
         "cleanup",
         "mark"
       ],
-      "description": "Mark this workspace ready for cleanup because it ended with no PR to ship (scope check said SPLIT, tickets filed, spike done, duplicate closed, blocked, abandoned). A clean workspace then reads as remove, with your reason; a commit, push or PR clears the mark."
+      "description": "Mark this workspace ready for cleanup: it ended with no PR to ship (scope check said SPLIT, tickets filed, spike done, duplicate closed, blocked, abandoned). A clean workspace then reads as remove, with your reason. A commit, push or PR clears the mark."
     },
     {
       "positionals": [],
@@ -773,7 +773,7 @@
         "local-review",
         "ready"
       ],
-      "description": "Mark this workspace's committed work as done and awaiting the user's local review, in place of asking \"should I ship?\": the sidebar lists it with your summary. Then mark the riskiest chunks with local_review_risk and end the turn. A commit or PR clears the mark."
+      "description": "Mark this workspace's committed work done and awaiting the user's local review, instead of asking \"should I ship?\". The sidebar lists it with your summary. Then mark the riskiest chunks with local_review_risk and end the turn. A commit or PR clears the mark."
     },
     {
       "positionals": [],
@@ -810,7 +810,7 @@
         "local-review",
         "risk"
       ],
-      "description": "After local_review_ready, mark a chunk of the branch diff with the most risk, the core of the change, so the user's local review starts there. One call per chunk, a few per review at most."
+      "description": "After local_review_ready, mark one of the riskiest chunks of the branch diff (the core of the change), so the user's local review starts there. One call per chunk, a few per review at most."
     },
     {
       "positionals": [],
@@ -886,7 +886,7 @@
         "pr",
         "context"
       ],
-      "description": "The PR's context bundle from the server's cache: unresolved review threads (id, author, bot, text, path, line, hunk), reviews, failing checks with a log tail, conflict facts, with its age. fresh=true reads GitHub again; full=true keeps whole bodies.",
+      "description": "The PR's context bundle from the server's cache, with its age: unresolved review threads (id, author, bot, text, path, line, hunk), reviews, failing checks with a log tail, conflict facts. fresh=true reads GitHub again; full=true keeps whole bodies.",
       "json": true
     },
     {
@@ -917,7 +917,7 @@
         "pr",
         "status"
       ],
-      "description": "One JSON line to decide a PR's next step: behind/ahead and conflicts, whether HEAD is pushed, checks grouped (failed with class, log tail and reruns left; gates; pending), unresolved threads split bot/human, reviews in flight, watch state and the next action with its command. Read from the server's cached bundle; fresh=true reads GitHub again. On failure {ok:false, step, done, next}."
+      "description": "One JSON line deciding a PR's next step, from the server's cached bundle (fresh=true reads GitHub again). Holds behind/ahead, conflicts, whether HEAD is pushed, checks grouped (failed with class, log tail, reruns left; gates; pending), unresolved threads split bot/human, reviews in flight, watch state, next action and its command. On failure {ok:false, step, done, next}."
     },
     {
       "positionals": [
@@ -971,13 +971,10 @@
           "example": "app"
         },
         {
-          "name": "shots",
-          "description": "One per view, label=after.png or label=before.png:after.png",
+          "name": "manifest",
+          "description": "Path to the receipts JSON manifest",
           "required": true,
-          "rest": true,
-          "example": [
-            "Settings page=before.png:after.png"
-          ]
+          "example": "receipts.json"
         }
       ],
       "flags": [
@@ -986,16 +983,22 @@
           "description": "Another layer's PR number (default: the claimed PR)",
           "type": "number",
           "example": 7
+        },
+        {
+          "name": "check",
+          "description": "Only report the gaps; publishes nothing",
+          "type": "boolean",
+          "example": true
         }
       ],
       "readOnly": false,
       "scope": "workspace",
-      "tool": "pr_screenshots",
+      "tool": "pr_receipts",
       "cli": [
         "pr",
-        "screenshots"
+        "receipts"
       ],
-      "description": "Publish before/after images as the PR's screenshots artifact and put them in its body; needs pr-artifacts: true in the repo's config. Audited."
+      "description": "Check a receipts manifest (the evidence a PR owes), then publish it as the PR's receipts artifact and put screenshots, recordings and benchmarks in its body; publishing needs pr-artifacts: true in the repo's config. Audited."
     },
     {
       "positionals": [
@@ -1315,7 +1318,7 @@
         "review",
         "status"
       ],
-      "description": "Which panel reviewers have written their <name>.json in the scratch dir: {expected, done, pending, complete}. One call instead of polling with test -s or ls.",
+      "description": "Which panel reviewers have written <name>.json in the scratch dir: {expected, done, pending, complete}. One call instead of polling with test -s or ls.",
       "json": true
     },
     {
@@ -1334,7 +1337,7 @@
         "review",
         "coderabbit"
       ],
-      "description": "Run the CodeRabbit CLI over the diff review plan scoped and write coderabbit-cli.json in the dir for review aggregate. Blocks until it ends or review.coderabbit.timeout-seconds; start it in the same message as the persona reviewers. Returns {status, reason?, findings, file}: skipped (CLI missing, not signed in, rate limited), timed-out and failed are reported, never a clean pass."
+      "description": "Run the CodeRabbit CLI over the diff review plan scoped, writing coderabbit-cli.json in the dir for review aggregate. Blocks until it ends or hits review.coderabbit.timeout-seconds; start it in the same message as the persona reviewers. Returns {status, reason?, findings, file}. skipped (CLI missing, not signed in, rate limited), timed-out and failed are reported, never a clean pass."
     },
     {
       "positionals": [],
@@ -1665,7 +1668,7 @@
         "propose",
         "add"
       ],
-      "description": "Propose a rules, docs, markdown or comment change for the user to approve instead of making it: CLAUDE.md, AGENTS.md, skills, README and docs, any .md file, or a comment-only change. Give the change as a unified diff of one file (it must apply to the file as it is now) and why it earns its place. Works from any folder, in or out of a workspace; dir names the folder the diff's paths are relative to (default: the current repo, else the current folder), so a dotfile or another repo can be proposed too. Inside a workspace a change that touches code, or one of a kind that needs no approval there (agent.approvals), is refused: make that edit directly. Outside it any change may be proposed, since the user approves each one. applied=true says the diff is already in the working tree, so approving keeps it and denying reverts it. Nothing is applied until propose_review."
+      "description": "Propose a rules, docs, markdown or comment change (CLAUDE.md, AGENTS.md, skills, README and docs, any .md file, comment-only) for the user to approve instead of making it. Pass one file's unified diff, which must apply to the file as it is now, and why it earns its place. Works in or out of a workspace. dir is the folder the diff's paths are relative to (default: current repo, else current folder), so a dotfile or another repo works too. Inside a workspace, a change that touches code or needs no approval there (agent.approvals) is refused: edit directly. Outside it, propose any change, since the user approves each. Pass applied=true if the diff is already in the working tree: approving keeps it, denying reverts it. Nothing is applied until propose_review."
     },
     {
       "positionals": [
@@ -1684,7 +1687,7 @@
         "propose",
         "add-comments"
       ],
-      "description": "Propose comments from a JSON file ([{file, line, text, why}]) as one proposal each, three per file at most, for the user to approve with propose_review. The comment step, where comments need approval (agent.approvals.comments)."
+      "description": "Propose comments from a JSON file ([{file, line, text, why}]), one proposal each, three per file at most, for approval with propose_review. The comment step where comments need approval (agent.approvals.comments)."
     },
     {
       "positionals": [
@@ -1740,7 +1743,7 @@
         "propose",
         "review"
       ],
-      "description": "Show the user the proposals one at a time in the workspace's diff pane (a floating pane when there is no workspace tab) and wait. Returns {done, approved, denied, changed, edited, pending, commit}: commit lists the files to commit per repo; each changed entry is a note from the user to act on with propose_update before calling this again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call it again to carry on."
+      "description": "Show the user the proposals one at a time in the workspace's diff pane (a floating pane without a workspace tab) and wait. Returns {done, approved, denied, changed, edited, pending, commit}. commit lists the files to commit per repo. Act on each changed note with propose_update, then call again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call again to continue."
     },
     {
       "positionals": [],
@@ -1843,8 +1846,13 @@
       "positionals": [],
       "flags": [
         {
+          "name": "merge",
+          "description": "Merge, whatever sync.strategy says",
+          "type": "boolean"
+        },
+        {
           "name": "rebase",
-          "description": "Rebase instead of merge",
+          "description": "Rebase, whatever sync.strategy says",
           "type": "boolean"
         }
       ],
@@ -1854,7 +1862,7 @@
       "cli": [
         "sync-main"
       ],
-      "description": "Merge (or rebase onto) the default branch; stops at the first conflict, never pushes."
+      "description": "Merge (or rebase onto, per sync.strategy) the default branch; stops at the first conflict, never pushes."
     },
     {
       "positionals": [],
@@ -1888,7 +1896,7 @@
       "flags": [
         {
           "name": "layers",
-          "description": "Layers bottom first as branch:lines:files, with :independent for work that can land alone, as an array or comma-separated; adds the plan and build steps",
+          "description": "Layers, bottom first, as branch:lines:files (:independent for work that can land alone); array or comma-separated. Adds the plan and build steps.",
           "type": "list",
           "example": [
             "feat/1-a:120:3",
@@ -1909,7 +1917,7 @@
         "stack",
         "policy"
       ],
-      "description": "The repo's stack rules (style, max-depth, intensity thresholds) as JSON; with layers, the PR plan and build steps they call for. Read it instead of hardcoding PR sizes or stack depth; exit 1 when the depth cap refuses the plan."
+      "description": "The repo's stack rules (style, max-depth, intensity thresholds) as JSON; with layers, also the PR plan and build steps. Read it instead of hardcoding PR sizes or stack depth. Exits 1 when the depth cap refuses the plan."
     },
     {
       "positionals": [
@@ -1940,7 +1948,7 @@
       "flags": [
         {
           "name": "by",
-          "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, cache, blocked, hooks, jobs, calls, context",
+          "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, calls, context",
           "type": "string",
           "example": "commands"
         },
@@ -2084,12 +2092,13 @@
       ],
       "readOnly": false,
       "scope": "workspace",
+      "cancellable": true,
       "tool": "inbox_wait",
       "cli": [
         "inbox",
         "wait"
       ],
-      "description": "Wait in one call for this workspace's next inbox events: returns what is unread now, else the first that arrive, or nothing at the limit. Marks what it returns read."
+      "description": "Wait in one call for this workspace's next inbox events: the unread ones now, else the first to arrive, or nothing at the limit. Marks returned events read."
     },
     {
       "positionals": [
@@ -2274,7 +2283,7 @@
         "lsp",
         "enable"
       ],
-      "description": "Opt this workspace in to language servers. Nothing starts now: a server starts on your first lsp_* query, only while lsp.enabled is true in the root config, and at most lsp.max-servers run on the whole machine (a query over the cap is refused, not queued). Opt out with lsp_disable when you are done: it frees the server."
+      "description": "Opt this workspace in to language servers. Nothing starts until your first lsp_* query, and only while lsp.enabled is true in the root config. At most lsp.max-servers run machine-wide; a query over the cap is refused, not queued. When done, lsp_disable frees the server."
     },
     {
       "positionals": [],
@@ -2333,7 +2342,7 @@
         "lsp",
         "definition"
       ],
-      "description": "Where the symbol at file:line:col is defined, from a language server. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "description": "Where the symbol at file:line:col is defined, from a language server. Answers carry state ready or not-ready (indexing: retry later; never a partial list). Refused unless lsp_enable was run and lsp.enabled=true in the root config.",
       "json": true
     },
     {
@@ -2374,7 +2383,7 @@
         "lsp",
         "references"
       ],
-      "description": "Every reference to the symbol at file:line:col, declaration included. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "description": "Every reference to the symbol at file:line:col, declaration included. Answers carry state ready or not-ready (indexing: retry later; never a partial list). Refused unless lsp_enable was run and lsp.enabled=true in the root config.",
       "json": true
     },
     {
@@ -2415,7 +2424,7 @@
         "lsp",
         "hover"
       ],
-      "description": "Type and docs of the symbol at file:line:col. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "description": "Type and docs of the symbol at file:line:col. Answers carry state ready or not-ready (indexing: retry later; never a partial list). Refused unless lsp_enable was run and lsp.enabled=true in the root config.",
       "json": true
     },
     {
@@ -2448,7 +2457,7 @@
         "lsp",
         "symbols"
       ],
-      "description": "The symbols of a file, or with query a project-wide symbol search. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "description": "A file's symbols, or with query a project-wide symbol search. Answers carry state ready or not-ready (indexing: retry later; never a partial list). Refused unless lsp_enable was run and lsp.enabled=true in the root config.",
       "json": true
     },
     {
@@ -2475,7 +2484,7 @@
         "lsp",
         "diagnostics"
       ],
-      "description": "The errors a language server reports in a file, with 1-based lines, their total and ageMs, how long ago the server published them. A server view that can be wrong on code that compiles: overbridge check decides. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "description": "A file's language-server errors: 1-based lines, total, ageMs since published. Can be wrong on code that compiles: overbridge check decides. Answers carry state ready or not-ready (indexing: retry later; never a partial list). Refused unless lsp_enable was run and lsp.enabled=true in the root config.",
       "json": true
     },
     {
@@ -2522,7 +2531,7 @@
         "lsp",
         "rename-preview"
       ],
-      "description": "The edit a rename of the symbol at file:line:col would make, per file. It is a preview: nothing is changed. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "description": "Preview the edit, per file, that renaming the symbol at file:line:col would make. Changes nothing. Answers carry state ready or not-ready (indexing: retry later; never a partial list). Refused unless lsp_enable was run and lsp.enabled=true in the root config.",
       "json": true
     },
     {

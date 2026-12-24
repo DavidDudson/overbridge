@@ -1,0 +1,35 @@
+[
+  {
+    "at": 1759999000000,
+    "ws": "ra",
+    "skill": "ship-pr",
+    "outcome": "answered",
+    "waitMs": 120000,
+    "count": 1,
+    "questions": [
+      {
+        "header": "Proposal",
+        "question": "Has the proposal been sorted?",
+        "options": [
+          {
+            "label": "Yes",
+            "description": "carry on"
+          },
+          {
+            "label": "No",
+            "description": "wait"
+          }
+        ],
+        "answer": "Yes"
+      }
+    ]
+  },
+  {
+    "at": 1759999900000,
+    "ws": "ra",
+    "skill": "ship-pr",
+    "outcome": "open",
+    "count": 1,
+    "questions": []
+  }
+]

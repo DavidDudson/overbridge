@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 
 use ob_proto::gui::{StateCard, Top, TopButton, TopLink};
+use ob_state::Headline;
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::Ordered;
+use crate::sidebar::{named, priority};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ButtonIn {
@@ -22,6 +24,10 @@ pub struct Cache {
     pub headline: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
+    #[serde(default)]
+    pub priority: Option<String>,
+    #[serde(default, rename = "priorityIcon")]
+    pub priority_icon: Option<String>,
     pub links: Vec<TopLink>,
     #[serde(default)]
     pub buttons: Ordered<ButtonIn>,
@@ -44,11 +50,21 @@ pub struct Input {
 pub fn top(input: Input) -> Top {
     let Input { ws, cache, state } = input;
 
+    let (title, item) = named(
+        &ws,
+        &Headline {
+            headline: cache.headline.clone(),
+            title: cache.title,
+        },
+    );
+
     Top {
+        item,
+        priority: priority(cache.priority.as_deref(), cache.priority_icon.as_deref()),
         ws,
         at: cache.at,
         headline: cache.headline,
-        title: cache.title,
+        title,
         links: cache.links,
         buttons: cache
             .buttons

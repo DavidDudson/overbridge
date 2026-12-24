@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "overbridge root config.yml",
-  "description": "Settings that live outside the repos, at <OVERBRIDGE_ROOT>/config.yml. Each layer uses overbridge.yml's keys (see overbridge.schema.json), and any key may be left out because the layers merge. `overbridge config set <key> <value> [--repo name]` writes one value, such as defaults.ide zed, and refuses keys this schema and overbridge.schema.json do not describe.",
+  "description": "Settings outside the repos, in <OVERBRIDGE_ROOT>/config.yml. Each layer takes overbridge.yml's keys (see overbridge.schema.json); layers merge, so every key is optional. `overbridge config set <key> <value> [--repo name]` writes one value (such as defaults.ide zed) and refuses keys that neither schema describes.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "version": { "const": 1 },
     "agent": {
-      "description": "The coding agent a new workspace runs: claude (Claude Code, the default and the only one). `overbridge start --agent` overrides it for one workspace, which keeps its agent from then on.",
+      "description": "The coding agent a new workspace runs: claude (Claude Code, the default and the only one). `overbridge start --agent` overrides it for one workspace, and that workspace keeps it.",
       "enum": ["claude"]
     },
     "agent-rules": {
-      "description": "Rules that pick a new workspace's agent from its work item when `overbridge start` has no --agent. The first rule that matches wins; with none, `agent` applies. A rule matches when every criterion it sets matches, each by any of its values, ignoring case. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Rules that pick a new workspace's agent from its work item when `overbridge start` has no --agent. The first rule that matches wins; with none, `agent` applies. A rule matches when each criterion it sets matches any of its values, ignoring case. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "array",
       "items": {
         "type": "object",
@@ -22,7 +22,7 @@
           "agent": { "description": "The agent a matching item's workspace runs.", "enum": ["claude"] },
           "priority": { "description": "The item's priority name, such as Jira's Low. GitHub issues have no priority, so a rule with this never matches one.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
           "labels": { "description": "At least one of the item's labels.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
-          "parent": { "description": "The id of any item above it: its epic or the epic's initiative, such as ENG-100 for Jira or owner/repo#42 for a GitHub parent issue, since the rules apply to every repo. A bare #42 or 42 is rejected.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "not": { "pattern": "^\\s*#?\\d+\\s*$" } } }
+          "parent": { "description": "The id of any item above it: its epic or the epic's initiative, such as ENG-100 (Jira) or owner/repo#42 (GitHub parent issue). Rules apply to every repo, so a bare #42 or 42 is rejected.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "not": { "pattern": "^\\s*#?\\d+\\s*$" } } }
         }
       }
     },
@@ -53,18 +53,18 @@
       "items": { "type": "string", "minLength": 1 }
     },
     "persona-dirs": {
-      "description": "Directories of mob-review reviewer personas (persona-<name>/SKILL.md), read after the built-ins and before the repo's review.local-dir; a later one with the same name replaces an earlier one, and one with `extends: <name>` adds its rules to that persona. Absolute, ~/-relative or relative to the root. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Directories of mob-review reviewer personas (persona-<name>/SKILL.md), read after the built-ins and before the repo's review.local-dir; a later one with the same name replaces an earlier one, and one with `extends: <name>` adds its rules to that persona. Absolute, ~/-relative or relative to the root. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "array",
       "items": { "type": "string", "minLength": 1 }
     },
     "agent-launch": {
-      "description": "Extra environment and arguments each kind of agent starts with, in every workspace. `overbridge relaunch` stores a workspace's own settings, applied over these. Root-only, so a branch cannot change how agents start. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Extra environment and arguments each kind of agent starts with, in every workspace. `overbridge relaunch` stores a workspace's own settings, applied over these. Root-only, so a branch cannot change how agents start. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": { "claude": { "$ref": "#/$defs/agent-launch" } }
     },
     "agent-roles": {
-      "description": "The model and effort each role starts with: orchestrator, implementer (every workspace agent), reviewer, check-wake. orchestrator, implementer and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts. check-wake is applied when a finished check thaws a workspace or reopens its agent: each field it leaves unset comes from implementer, and a check result delivered to a running agent changes nothing. Never applied to a running session, so a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Model and effort per role: orchestrator, implementer (every workspace agent), reviewer, check-wake. orchestrator, implementer and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts. check-wake is applied when a finished check thaws a workspace or reopens its agent: each field it leaves unset comes from implementer, and a check result delivered to a running agent changes nothing. A running session is never changed: a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -80,16 +80,16 @@
       "minLength": 1
     },
     "tmux-conf": {
-      "description": "A tmux file of your own that the generated server config sources last (source-file -q), so it can add bindings or change overbridge's settings; base-index is set back to 0 after it, since the layout addresses tabs by number. Absolute, ~/-relative or relative to the root. Read when overbridge up starts the tmux server; a missing file is no error. Root-only, since a tmux line can run commands. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Your own tmux file, sourced last by the generated server config (source-file -q), so it can add bindings or override overbridge's settings; base-index is set back to 0 after it, since the layout addresses tabs by number. Absolute, ~/-relative or relative to the root. Read when overbridge up starts the tmux server; a missing file is no error. Root-only, since a tmux line can run commands. Builds without this key reject it: remove it before downgrading.",
       "type": "string",
       "minLength": 1
     },
     "bundled-mods": {
-      "description": "Whether every workspace Claude loads the mods that ship with overbridge (the package's mods/ folder, such as compact-work). They load in place from the installed package, so each upgrade brings their new versions. false turns them all off. Root-only. Default: true.",
+      "description": "Whether every workspace Claude loads the mods that ship with overbridge (the package's mods/ folder, such as compact-work). They load from the installed package, so upgrades update them. false turns them all off. Root-only. Default: true.",
       "type": "boolean"
     },
     "decorators": {
-      "description": "Commands that add badges, a sort and groups to the sidebar's workspace cards, and badges and columns to the Tickets and Pull Requests lists (lists). Each reads a list's rows as JSON on stdin and prints { \"<row key>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\", \"fields\": { \"<column>\": \"text\" } } }. The pane showing the list starts one when it is due, detached; the command runs in a process group of its own, bounded by timeout-seconds. s also orders the cards by a decorator's sort and b heads them by its groups. Root-only, since they run without a key press. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Commands that add badges, a sort and groups to the sidebar's workspace cards, and badges and columns to the Tickets and Pull Requests lists (lists). Each reads a list's rows as JSON on stdin and prints { \"<row key>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\", \"fields\": { \"<column>\": \"text\" } } }. The pane showing the list starts a due command detached, in its own process group, bounded by timeout-seconds. s also orders the cards by a decorator's sort and b heads them by its groups. Root-only, since they run without a key press. Builds without this key reject it: remove it before downgrading.",
       "type": "array",
       "items": {
         "type": "object",
@@ -106,7 +106,7 @@
       }
     },
     "prices": {
-      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the Stats (@perf) tab and `ob stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-6` also prices a dated id of it); the longest match wins. Nothing is built in, because prices change: with no price for a model its turns have no cost (shown as n/a), never 0. Cache prices left out leave a turn that used that kind of token unpriced. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the Stats (@perf) tab and `ob stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-6` also prices a dated id of it); the longest match wins. No prices are built in because they change. Turns of an unpriced model have no cost (shown as n/a), never 0. A turn that used a kind of cache token whose price is left out is unpriced. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": {
         "type": "object",
@@ -122,17 +122,17 @@
       }
     },
     "perf": {
-      "description": "Settings for the Stats (@perf) tab and the stats export. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Settings for the Stats (@perf) tab and the stats export. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "idle-days": { "description": "A workspace claim with no turn in this many days is listed in the Stats (@perf) dashboard as an icebox candidate. Default: 7.", "type": "integer", "minimum": 1 },
-        "usage-interval-seconds": { "description": "Seconds between the per-workspace and machine usage samples the Stats (@perf) usage and machine views are built from. The server samples every 10 s, so less than 10 behaves as 10. Default: 60.", "type": "integer", "minimum": 1 },
+        "usage-interval-seconds": { "description": "Seconds between per-workspace and machine usage samples for the Stats (@perf) usage and machine views. The server samples every 10 s, so less than 10 behaves as 10. Default: 60.", "type": "integer", "minimum": 1 },
         "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to ob stats export. Default: true.", "type": "boolean" }
       }
     },
     "pty": {
-      "description": "Settings for the PTY host daemon (`ptyd`) that keeps terminal sessions alive when the GUI closes. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Settings for the PTY host daemon (`ptyd`) that keeps terminal sessions alive when the GUI closes. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -140,7 +140,7 @@
       }
     },
     "working-hours": {
-      "description": "When this machine is expected to use Claude, in local time. With it set, the weekly limit's projection, burn, time to the limit and reset countdown count only working time (sidebar and Stats); the five-hour session window keeps wall time. Unset counts every hour. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "When this machine is expected to use Claude, in local time. When set, the weekly limit's projection, burn, time to limit and reset countdown (sidebar and Stats) count only working time; the five-hour session window uses wall time. Unset counts every hour. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "required": ["days", "start", "end"],
@@ -164,7 +164,7 @@
       }
     },
     "timeouts": {
-      "description": "The longest a periodic child of the server or a sidebar (reap, priority, usage, reclaim, sweep, watch tick, mention scan), a pane's refresh child, a gh call or a git call may run before its process group is killed (TERM, then KILL after 5 s). Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "The longest that a periodic child of the server or a sidebar (reap, priority, usage, reclaim, sweep, watch tick, mention scan), a pane's refresh child, a gh call or a git call may run before its process group is killed (TERM, then KILL after 5 s). Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -177,7 +177,7 @@
       }
     },
     "logs": {
-      "description": "Engine logs under <meta>/logs (0600): one file per component per process, one JSON line per event. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Engine logs under <meta>/logs (0600): one file per component per process, one JSON line per event. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -189,25 +189,25 @@
       }
     },
     "watch": {
-      "description": "How overbridge watches the open PR of a finished workspace. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "How overbridge watches the open PR of a finished workspace. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "enabled": { "description": "Watch finished workspaces with an open PR: list them under Watching, remove them once idle, and bring them back when a bot reviews or comments, a conflict appears or CI fails. Default: true.", "type": "boolean" },
         "idle-minutes": { "description": "A watched workspace whose agent has been at rest this long is removed (worktree and claim); its PR stays watched. Default: 10.", "type": "integer", "minimum": 1 },
-        "local-review": { "description": "Local review: a workspace agent marks finished work with local-review ready instead of asking whether to ship, the guard refuses an AskUserQuestion about shipping until it has, and an idle marked workspace is iceboxed into the Local review tab. False turns the refusal and the icebox off. Default: true.", "type": "boolean" },
+        "local-review": { "description": "Local review: a workspace agent marks finished work with local-review ready instead of asking whether to ship, the guard refuses an AskUserQuestion about shipping until it has, and an idle marked workspace is iceboxed into the Local review tab. false turns off the refusal and the icebox. Default: true.", "type": "boolean" },
         "local-review-idle-minutes": { "description": "A workspace awaiting local review whose agent has been at rest this long is iceboxed (worktree, claims and commits kept) and listed in the Local review tab, where Enter thaws it. Default: 30.", "type": "integer", "minimum": 1 },
         "bots": { "description": "Bot logins, as case-insensitive regular expressions, whose new review or comment brings a watched workspace back. Only GitHub app (Bot) accounts count, whatever the pattern. Default: ^coderabbitai$, ^copilot-pull-request-reviewer$, ^claude$.", "type": "array", "items": { "type": "string", "minLength": 1 } },
-        "nudge": { "description": "Send an idle workspace a message listing what its PR needs (merge conflict, failing checks, unresolved bot threads, behind the base), with a hash of the need-set so the same needs are not sent twice within the cooldown. Default: true.", "type": "boolean" },
+        "nudge": { "description": "Message an idle workspace what its PR needs (merge conflict, failing checks, unresolved bot threads, behind the base), with a hash of the need-set so the same needs are not resent within the cooldown. Default: true.", "type": "boolean" },
         "nudge-cooldown-minutes": { "description": "Minutes before the same need-set is sent to a workspace again. Default: 30.", "type": "integer", "minimum": 1 },
         "nudge-max": { "description": "Times one need-set is sent before the PR is flagged in @prs instead of nudged again. Default: 3.", "type": "integer", "minimum": 1 },
         "nudge-thaw": { "description": "Send the nudge to an iceboxed workspace whose PR has needs as an inbox task, which thaws it unless it was frozen by hand. Off, it is never nudged. Default: false.", "type": "boolean" },
-        "draft-hold-hours": { "description": "A draft PR last pushed at least this many hours ago (its head commit time, or the first check run on it when later) gets no conflict or CI trigger and no conflict, CI or behind-base nudge, so the watch starts no CI on a draft nobody is moving. Bot feedback still fires, a push or marking it ready lifts the hold, and a wake from @prs (W) ignores it. 0 never holds. Default: 24.", "type": "integer", "minimum": 0 },
-        "landed-refresh": { "description": "Refresh a workspace's PR state (the sidebar and GUI card, the @work tab) the moment its PR is seen merged or closed: on a fresh @prs list read that no longer holds the PR open, on a webhook (which expires the list), and after a gh write the hook reports for the workspace (at most once per 5 s). Without it the card waits for the sidebar's 60 s poll. Default: true.", "type": "boolean" },
+        "draft-hold-hours": { "description": "A draft PR last pushed at least this many hours ago (its head commit time, or the first check run on it when later) gets no conflict or CI trigger and no conflict, CI or behind-base nudge, so the watch starts no CI on an inactive draft. Bot feedback still fires, a push or marking it ready lifts the hold, and a wake from @prs (W) ignores it. 0 never holds. Default: 24.", "type": "integer", "minimum": 0 },
+        "landed-refresh": { "description": "Refresh a workspace's PR state (the sidebar and GUI card, the @work tab) the moment its PR is seen merged or closed: on a fresh @prs list read that no longer holds the PR open, on a webhook (which expires the list), and after a gh write the hook reports for the workspace (at most once per 5 s). When false, the card waits for the sidebar's 60 s poll. Default: true.", "type": "boolean" },
         "conditional-poll": { "description": "Ask GitHub's notification feed (a conditional GET, free when nothing changed and on the REST budget) before the @prs list's one-point GraphQL probe, and skip the probe while the feed is quiet. A notification for a listed PR makes the next refresh read in full; an unreadable feed or a paused gh falls back to the old probe. Default: true.", "type": "boolean" },
         "reconcile-minutes": { "description": "Minutes a quiet notification feed may stand in for the GraphQL probe before one real probe runs anyway, since a CI status does not always notify. Default: 5.", "type": "integer", "minimum": 1, "maximum": 1440 },
         "webhooks": {
-          "description": "Opt-in GitHub webhook receiver in the server, on 127.0.0.1 only. A verified delivery drops the server's cached reads for the PR, marks the @prs list old and asks for a watch tick now; the periodic reconcile poll stays as fallback since deliveries are lost while the machine is off. The secret is never written here.",
+          "description": "Opt-in GitHub webhook receiver in the server, on 127.0.0.1 only. A verified delivery drops the server's cached reads for the PR, marks the @prs list old and requests an immediate watch tick. The periodic reconcile poll remains, since deliveries are lost while the machine is off. The secret is never written here.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -219,11 +219,11 @@
             "events": { "description": "Events acted on; the rest are acknowledged and ignored. Default: all of them.", "type": "array", "items": { "enum": ["pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "check_suite", "check_run", "push"] } }
           }
         },
-        "skip-main-red": { "description": "A CI failure whose failing checks are all red on the default branch fires no watch trigger, since no push to the PR fixes it; the nudge still sends one workspace per repo to fix the default branch. A check list cut short at the query's page always fires. Default: true.", "type": "boolean" }
+        "skip-main-red": { "description": "No watch trigger fires for a CI failure whose failing checks are all red on the default branch, since no push to the PR fixes it; the nudge still sends one workspace per repo to fix the default branch. A check list cut short at the query's page always fires. Default: true.", "type": "boolean" }
       }
     },
     "review-env": {
-      "description": "Review environments: a workspace opened for each PR you are asked to review, with feedback prepared and held for you (nothing is posted until you say so). Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Review environments: a workspace opened for each PR you are asked to review, with feedback prepared and held for you (nothing is posted until you say so). Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -233,7 +233,7 @@
       }
     },
     "request": {
-      "description": "The request channel: what a workspace agent may ask you to run with overbridge request, and the limits on asking. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "The request channel: what a workspace agent may ask you to run with overbridge request, and the limits on asking. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -251,11 +251,11 @@
       }
     },
     "reap": {
-      "description": "Whether `overbridge reap` (every minute from the server, and from `overbridge up`) ends stray sessions and kills the processes of workspaces with no state entry and no folder. false stops it; `overbridge reap --dry-run` still reports. Default: true. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Whether `overbridge reap` (every minute from the server, and from `overbridge up`) ends stray sessions and kills the processes of workspaces with no state entry and no folder. false stops it; `overbridge reap --dry-run` still reports. Default: true. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "boolean"
     },
     "reclaim": {
-      "description": "The server force-stops the build and test processes (nx, ng, ngc, tsc, bundlers, test runners) of a workspace that alone holds more than cpu-percent of the machine's CPU or memory-percent of its memory for samples passes in a row (one pass every 20 seconds), then tells its agent to use CI or ask the user. It never touches the agent, overbridge, the multiplexer, an orchestration tab or the server. false turns it off. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "The server force-stops the build and test processes (cargo, nx, ng, ngc, tsc, bundlers, test runners) of a workspace that alone holds more than cpu-percent of the machine's CPU or memory-percent of its memory for samples passes in a row (one pass every 20 seconds), then tells its agent to use CI or ask the user. It never touches the agent, overbridge, the multiplexer, an orchestration tab or the server. false turns it off. Root-only. Builds without this key reject it: remove it before downgrading.",
       "oneOf": [
         { "type": "boolean", "const": false },
         {
@@ -268,7 +268,7 @@
             "samples": { "description": "Passes in a row over a limit before anything is stopped. Default 3.", "type": "integer", "minimum": 1 },
             "grace-seconds": { "description": "Seconds between TERM and KILL. Default 5.", "type": "integer", "minimum": 1 },
             "machine": {
-              "description": "The machine-wide loop: when the whole machine is over a limit for samples passes it renices, then SIGSTOPs, then kills the worst build tree of the lowest-priority workspaces, and tells their agents to use CI. Everything stopped resumes when the machine is calm, and after sleep-max-seconds at the latest. false turns it off.",
+              "description": "Machine-wide loop: after samples passes over a limit, it renices, then SIGSTOPs, then kills the worst build tree of the lowest-priority workspaces and tells their agents to use CI. Stopped processes resume when the machine is calm, or after sleep-max-seconds at the latest. false turns it off.",
               "oneOf": [
                 { "type": "boolean", "const": false },
                 {
@@ -300,7 +300,7 @@
       ]
     },
     "agent-gate": {
-      "description": "Paces subagents (Claude's Agent tool) across every workspace, so a mob review in each one does not start a dozen at once: a new subagent waits while max-running run or the CPU is over max-cpu-percent busy, and is refused after wait-seconds. One always starts on an idle machine. false lets every subagent start at once. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Paces subagents (Claude's Agent tool) across every workspace, so concurrent mob reviews do not start a dozen at once: a new subagent waits while max-running run or the CPU is over max-cpu-percent busy, and is refused after wait-seconds. One always starts on an idle machine. false lets every subagent start at once. Root-only. Builds without this key reject it: remove it before downgrading.",
       "oneOf": [
         { "const": false },
         {
@@ -315,7 +315,7 @@
       ]
     },
     "check-wake": {
-      "description": "An agent never waits on a busy check queue: its check waits at most agent-wait-seconds, then keeps its place as a detached run and the agent ends its turn. When every check it queued has ended, the watch tick puts the results in the agent's inbox (reopening its tab; an iceboxed workspace's inbox, which thaws it unless it is frozen or blocked). A workspace whose agent has rested icebox-after-minutes with only queued checks left is iceboxed until then. false keeps the old behaviour: the agent's check waits in the call and gives up. Root-only.",
+      "description": "An agent never waits on a busy check queue: its check waits at most agent-wait-seconds, then keeps its place as a detached run and the agent ends its turn. When every check it queued has ended, the watch tick puts the results in the agent's inbox (reopening its tab; an iceboxed workspace's inbox, which thaws it unless it is frozen or blocked). A workspace whose agent has rested icebox-after-minutes with only queued checks left is iceboxed until then. false: the agent's check waits in the call and gives up. Root-only.",
       "oneOf": [
         { "const": false },
         {
@@ -339,7 +339,7 @@
       }
     },
     "native-tools": {
-      "description": "Whether an agent's Bash tool may run the overbridge CLI. overbridge's own tools (the MCP server, tools named mcp__overbridge__*) return the same results as structured data with nothing to quote, so a Bash call that has one is refused (ban) or let through with advice (nudge). A command with no tool yet, and overbridge check and overbridge shell (which run the user's own command and stay shell), are always allowed. A session whose tool server is not running (it started before the tools existed) is only advised, never stranded. false is mode off. Hooks, the statusline, the sidebars and the user's terminal never pass through this guard. Root-only.",
+      "description": "Whether an agent's Bash tool may run the overbridge CLI. overbridge's MCP tools (mcp__overbridge__*) return the same results as structured data with nothing to quote, so a Bash call that has a tool is refused (ban) or run with advice (nudge). A command with no tool yet, and overbridge check and overbridge shell (which run the user's own command and stay shell), are always allowed. A session whose tool server is not running (it started before the tools existed) is only advised, never refused. false is mode off. Hooks, the statusline, the sidebars and the user's terminal never pass through this guard. Root-only.",
       "oneOf": [
         { "const": false },
         {
@@ -413,15 +413,15 @@
           "items": { "type": "string", "minLength": 1 }
         },
         "read-root-config": {
-          "description": "Whether a workspace agent may read the root config.yml with its Read, Grep and Glob tools (never through Bash, never in a review environment), so it can write a `guard propose` diff against it. Keep secrets out of config.yml while this is on. Default: true.",
+          "description": "Whether a workspace agent may read the root config.yml with its Read, Grep and Glob tools (never through Bash, never in a review environment), to write a `guard propose` diff against it. Keep secrets out of config.yml while this is on. Default: true.",
           "type": "boolean"
         },
         "browser-mcp": {
-          "description": "Whether a workspace agent may drive its own browser panel through chrome-devtools-mcp over the panel's debugging pipe (the `chrome-devtools` MCP server, started by `overbridge browser mcp`). Off, the server is not configured and the guard blocks every `mcp__chrome-devtools__*` call. Default: false.",
+          "description": "Whether a workspace agent may drive its own browser panel through chrome-devtools-mcp over the panel's debugging pipe (the `chrome-devtools` MCP server, started by `overbridge browser mcp`). When off, the server is not configured and the guard blocks every `mcp__chrome-devtools__*` call. Default: false.",
           "type": "boolean"
         },
         "require-check": {
-          "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright, ng, ngc, ng-packagr, karma, cypress, webpack, vite, esbuild, rollup, rspack, turbo, storybook, bun test. Builds older than the one that added it reject this key: remove it before downgrading.",
+          "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright, ng, ngc, ng-packagr, karma, cypress, webpack, vite, esbuild, rollup, rspack, turbo, storybook, bun test. Builds without this key reject it: remove it before downgrading.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },
@@ -498,7 +498,7 @@
             }
           }
         },
-        "close-fully": { "description": "Never partially close an item: a PR always closes it (Closes #N, or the Jira transition), and each gap the PR leaves becomes a new follow-up ticket listed in the PR body. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.", "type": "boolean" }
+        "close-fully": { "description": "Never partially close an item: a PR always closes it (Closes #N, or the Jira transition), and each criterion the PR leaves unmet becomes a new follow-up ticket listed in the PR body. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.", "type": "boolean" }
       }
     },
     "agent-role": {
@@ -532,7 +532,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "gates": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Case-insensitive regexes of check names that wait for a person (a policy or approval bot). pr status reports them apart, and the PR lists do not show a PR as running CI when these are its only pending checks." }
+        "gates": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Case-insensitive regexes of check names that wait for a person (a policy or approval bot). pr status reports them separately, and PR lists do not show CI as running when only these are pending." }
       }
     },
     "diff": {
@@ -555,7 +555,7 @@
       }
     },
     "check-assertions": {
-      "description": "The assertion-density gate of `overbridge check --assertions` (also run by `--changed`): fails a test added or changed on the branch that has no assertion, and a coverage threshold that went down or was removed; warns on a skipped test, a strong matcher swapped for a weak one and fewer assertions. Only allowed in the root config.yml, so a branch can't loosen it.",
+      "description": "The assertion-density gate of `overbridge check --assertions` (also run by `--changed`): fails a test added or changed on the branch with no assertion, and a lowered or removed coverage threshold; warns on a skipped test, a strong matcher swapped for a weak one and fewer assertions. Only allowed in the root config.yml, so a branch can't loosen it.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -573,7 +573,7 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
           "label": { "type": "string", "minLength": 1 },
-          "status": { "type": "string", "minLength": 1, "description": "Run in the worktree on a refresh: with a PR, only when the PR or the buttons changed, the last run is 5 minutes old, or on r; never while gh is rate limited. Prints text, or {\"text\", \"color\"}; printing nothing hides the button. Gets OVERBRIDGE_PR_JSON, the path of a file holding the PR view; empty with no PR." },
+          "status": { "type": "string", "minLength": 1, "description": "Run in the worktree on refresh: with a PR, only when the PR or the buttons changed, the last run is 5 minutes old, or on r; never while gh is rate limited. Prints text, or {\"text\", \"color\"}; printing nothing hides the button. Gets OVERBRIDGE_PR_JSON, the path of a file holding the PR view; empty with no PR." },
           "run": { "type": "string", "minLength": 1, "description": "Run in the worktree, detached, when the button is pressed." },
           "url": { "type": "string", "minLength": 1, "description": "Opened when the button is pressed. {ws}, {repo}, {branch} and {pr} are filled in." },
           "side": { "enum": ["left", "right"] }

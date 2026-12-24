@@ -1,4 +1,4 @@
-//! Claude's usage limits as its statusline wrote them to `<meta>/limits.json`, and which of them still hold.
+//! Claude usage limits from the statusline's `<meta>/limits.json`, and which still hold.
 
 use std::time::Duration;
 

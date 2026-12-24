@@ -193,12 +193,13 @@ async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
     }));
 
     let usage = crate::usage_pass::usage_path(&meta);
+    let marker = crate::pass::marker_path(&meta);
     let mut waited = 0;
-    while !usage.exists() && waited < 500 {
+    while !(usage.exists() && marker.exists()) && waited < 500 {
         tokio::time::sleep(Duration::from_millis(20)).await;
         waited += 1;
     }
-    let marker = fs::read_to_string(crate::pass::marker_path(&meta)).unwrap();
+    let marker = fs::read_to_string(marker).unwrap();
     stop.send(()).unwrap();
     run.await.unwrap();
 
@@ -246,7 +247,8 @@ fn config_reads_the_ts_servers_environment() {
     );
 }
 
-/// A stand-in TS server: answers `/status` with counters and echoes every other request's method, path and version header.
+/// Answers `/status` with counters and echoes every other request's method, path and version
+/// header.
 fn fake_upstream(sock: &Path) -> tokio::task::JoinHandle<()> {
     let listener = UnixListener::bind(sock).unwrap();
     tokio::spawn(async move {
@@ -256,7 +258,6 @@ fn fake_upstream(sock: &Path) -> tokio::task::JoinHandle<()> {
     })
 }
 
-/// The stand-in server's answer body for one request.
 fn fake_body(req: &Request<Incoming>) -> String {
     if req.uri().path() == "/status" {
         return r#"{"version":"v0","pid":7,"hits":3}"#.to_owned();
@@ -273,7 +274,6 @@ fn fake_body(req: &Request<Incoming>) -> String {
     )
 }
 
-/// Serve one connection of the stand-in server.
 async fn serve_fake(stream: UnixStream) {
     let svc = service_fn(|req: Request<Incoming>| async move {
         let body = fake_body(&req);
@@ -285,7 +285,6 @@ async fn serve_fake(stream: UnixStream) {
         .is_ok();
 }
 
-/// Wait until `path` exists.
 async fn wait_for_path(path: &Path) {
     while !path.exists() {
         tokio::task::yield_now().await;

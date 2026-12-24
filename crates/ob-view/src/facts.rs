@@ -16,6 +16,8 @@ use crate::sidebar::{AgentIn, StateIn};
 #[serde(rename_all = "camelCase")]
 struct Ticket {
     #[serde(default)]
+    pid: u32,
+    #[serde(default)]
     ws: String,
     #[serde(default)]
     command: String,
@@ -61,7 +63,7 @@ fn phase_facts(meta: &Path, ws: &str) -> Option<PhaseFacts> {
 }
 
 /// Oldest first; earlier ones are ahead of a queued one.
-fn check_facts(meta: &Path, ws: &str) -> Vec<CheckFacts> {
+fn check_facts(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> Vec<CheckFacts> {
     let Ok(entries) = fs::read_dir(meta.join("check-queue")) else {
         return Vec::new();
     };
@@ -69,7 +71,9 @@ fn check_facts(meta: &Path, ws: &str) -> Vec<CheckFacts> {
         .filter_map(Result::ok)
         .filter(|entry| entry.file_name().to_string_lossy().ends_with(".json"))
         .filter_map(|entry| fs::read_to_string(entry.path()).ok())
-        .filter_map(|text| serde_json::from_str(&text).ok())
+        .filter_map(|text| serde_json::from_str::<Ticket>(&text).ok())
+        // a killed check leaves its ticket behind until another check prunes it
+        .filter(|ticket| alive(ticket.pid))
         .collect();
 
     tickets.sort_by_key(|ticket| ticket.queued_at_ms);
@@ -120,6 +124,11 @@ fn pr_facts(meta: &Path, ws: &str) -> Option<PrFacts> {
         PrStatus::Blocked | PrStatus::Unknown | PrStatus::Unrecognized(_) => {}
     }
 
+    // checks still running: the PR waits on them before its conflict or failure is anyone's to fix
+    if matches!(status, PrStatus::Failing | PrStatus::Conflict) && pr.checks_pending == Some(true) {
+        facts.ci = Some("pending".to_owned());
+    }
+
     if pr.behind == Some(true) {
         facts.merge_state = Some("BEHIND".to_owned());
     }
@@ -147,6 +156,13 @@ fn watch_facts(state: &StateIn, ws: &str) -> Option<WatchFacts> {
     })
 }
 
+/// What a card needs beyond the files: how many requests of the workspace await an answer, and the pid probe.
+#[derive(Clone, Copy)]
+pub(crate) struct Live<'a> {
+    pub requests: u32,
+    pub alive: &'a dyn Fn(u32) -> bool,
+}
+
 /// `requests` counts requests awaiting an answer.
 #[must_use]
 pub(crate) fn gather(
@@ -154,16 +170,16 @@ pub(crate) fn gather(
     ws: &str,
     agent: Option<&AgentIn>,
     state: &StateIn,
-    requests: u32,
+    live: Live<'_>,
 ) -> Facts {
     Facts {
         agent: agent_facts(agent),
         phase: phase_facts(meta, ws),
-        checks: check_facts(meta, ws),
+        checks: check_facts(meta, ws, live.alive),
         pr: pr_facts(meta, ws),
         watch: watch_facts(state, ws),
         marks: Marks {
-            requests,
+            requests: live.requests,
             ..Marks::default()
         },
         layers_open: 0,
