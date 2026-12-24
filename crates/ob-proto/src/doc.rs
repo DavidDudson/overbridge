@@ -1,8 +1,8 @@
 //! A parsed file that writes back as it was read.
 //!
-//! The TypeScript writers emit keys in the order the code set them, which differs from record to record and
-//! from a struct's field order. `Doc` keeps the keys as read and writes the typed value back in that order
-//! (keys it did not read follow, in the type's order), so an unchanged file serializes byte for byte.
+//! Key order in the files differs from record to record and from a struct's field order. `Doc` writes keys
+//! in the order read (unread keys follow, in the type's order), so an unchanged file serializes byte for
+//! byte.
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};

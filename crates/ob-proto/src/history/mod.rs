@@ -1,5 +1,5 @@
 //! History records: one JSON object per line of `<meta>/history/<ws>.jsonl` and the other stores beside it
-//! (`hook-timing`, `job-history`, `engine-errors`). The Rust twin of the record types in `src/history.ts`.
+//! (`hook-timing`, `job-history`, `engine-errors`).
 //!
 //! A record is a struct per `kind` without its `kind` field; `HistoryRecord` adds it back when it writes, and
 //! keeps a line whose kind this build does not know as `Unknown`, byte for byte.
@@ -61,8 +61,8 @@ macro_rules! records {
                     $(Some($kind) => {
                         let mut body = map.clone();
                         body.shift_remove("kind");
-                        // a line of a known kind with a shape this build cannot type is kept whole, as the
-                        // stores keep it, rather than failing the file it sits in
+                        // a known kind with a shape this build cannot type is kept whole, as the stores keep
+                        // it, rather than failing its file
                         Ok(serde_json::from_value(Value::Object(body))
                             .map_or(Self::Unknown(map), |record| Self::$variant(Box::new(record))))
                     })+

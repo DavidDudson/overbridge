@@ -16,7 +16,6 @@ pub struct AgentFacts {
     pub state: String,
     /// The tool a `waiting` state is blocked on.
     pub tool: Option<String>,
-    /// The running call.
     pub action: Option<String>,
     /// An `end` with work left unsaved.
     pub unsaved: bool,
@@ -36,7 +35,6 @@ pub struct PhaseFacts {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CheckFacts {
-    /// `queued`, `running` or `failed`.
     pub status: String,
     /// Checks in front, while queued.
     pub ahead: u32,
@@ -44,13 +42,12 @@ pub struct CheckFacts {
     pub group: Option<String>,
 }
 
-/// The claimed PR, read once from the GitHub facts (the one derivation of what a PR is waiting for).
+/// The claimed PR, from the one derivation of what a PR waits for.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct PrFacts {
     /// `OPEN`, `MERGED` or `CLOSED`.
     pub state: String,
-    /// A draft.
     pub draft: bool,
     /// `success`, `failure` or `pending`.
     pub ci: Option<String>,
@@ -98,15 +95,10 @@ pub struct Marks {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Facts {
-    /// The agent file.
     pub agent: Option<AgentFacts>,
-    /// The recorded phase.
     pub phase: Option<PhaseFacts>,
-    /// The workspace's checks in the queue.
     pub checks: Vec<CheckFacts>,
-    /// The claimed PR.
     pub pr: Option<PrFacts>,
-    /// The watch entry.
     pub watch: Option<WatchFacts>,
     /// What waits on the user.
     pub marks: Marks,
@@ -117,7 +109,6 @@ pub struct Facts {
 /// A derived state and the events the machine refused on the way.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Derived {
-    /// The state.
     pub state: State,
     /// What was refused; the caller logs it.
     pub illegal: Vec<Illegal>,

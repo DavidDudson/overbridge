@@ -1,4 +1,4 @@
-//! The group a workspace sits in on the sidebar, derived from its card: the one place the order of the list comes from.
+//! The sidebar group of a workspace, from its card: the one source of the list order.
 
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +17,6 @@ pub enum Block {
 }
 
 impl Block {
-    /// The block's name as the sidebar prints it.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -70,7 +69,6 @@ impl Group {
         Self::Iceboxed,
     ];
 
-    /// The id the wire and the collapse file carry.
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
@@ -92,13 +90,11 @@ impl Group {
         }
     }
 
-    /// The group named by `key`.
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|group| group.key() == key)
     }
 
-    /// The header text.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -167,8 +163,8 @@ impl Group {
 pub struct GroupFacts<'a> {
     /// The card headline's registry key, such as `run.working`; empty when the server sent no card.
     pub headline: &'a str,
-    /// Each pending kind of the card (`comment-approval`, `permission`, ...) with the epoch ms its first item appeared, and
-    /// `checks` while local checks are queued or running.
+    /// Each pending kind (`comment-approval`, `permission`, ...) with the epoch ms its first item
+    /// appeared, plus `checks` while local checks are queued or running.
     pub pending: &'a [(&'a str, u64)],
     /// When the headline began, epoch ms, for a group with no pending item.
     pub since: Option<u64>,
@@ -205,8 +201,8 @@ pub fn busy_headline(action: Option<&str>) -> &'static str {
     }
 }
 
-/// The group of a workspace. Iceboxed and removing override all; an open pending item then outranks the headline, so a
-/// workspace with comment proposals sits in `CommentProposals` while its agent works.
+/// Iceboxed and removing override all. An open pending item then outranks the headline, so comment
+/// proposals sit in `CommentProposals` while the agent works.
 #[must_use]
 pub fn group_of(facts: &GroupFacts<'_>) -> Group {
     if facts.iceboxed {
@@ -257,7 +253,7 @@ pub fn group_of(facts: &GroupFacts<'_>) -> Group {
 #[must_use]
 pub fn rank_of(facts: &GroupFacts<'_>) -> Rank {
     let group = group_of(facts);
-    // `checks` is not something that waits on you, so it sets no wait age
+    // `checks` does not wait on the user, so it sets no wait age
     let oldest = facts
         .pending
         .iter()

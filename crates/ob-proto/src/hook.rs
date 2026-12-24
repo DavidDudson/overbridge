@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-/// The hook events overbridge records (`CLAUDE_EVENTS` in `src/history.ts`).
+/// The hook events overbridge records (`CLAUDE_EVENTS`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "HookEvent")]
 pub enum Event {

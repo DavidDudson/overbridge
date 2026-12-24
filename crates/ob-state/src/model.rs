@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 pub enum Blocker {
     /// A tool permission prompt.
     Permission,
-    /// An `AskUserQuestion`.
     Question,
     /// An `ExitPlanMode` plan to approve.
     Plan,
@@ -23,11 +22,9 @@ pub enum Agent {
     /// No session has been seen.
     #[default]
     NoSession,
-    /// Between turns.
     Idle,
     /// In a turn, with the call it is making.
     Working {
-        /// The running call, when known.
         action: Option<String>,
     },
     /// Stopped, with background shells still running.
@@ -50,17 +47,12 @@ pub enum Agent {
 pub enum CheckRun {
     /// Waiting in the queue behind `ahead` others.
     Queued {
-        /// Checks in front of this one.
         ahead: u32,
     },
-    /// Running.
     Running {
-        /// The command group.
         group: Option<String>,
     },
-    /// Failed.
     Failed {
-        /// The command group.
         group: Option<String>,
     },
 }
@@ -69,11 +61,9 @@ pub enum CheckRun {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ReviewRun {
-    /// The panel is running.
     Running,
     /// The panel found things to fix.
     Findings {
-        /// How many.
         count: u32,
     },
 }
@@ -85,18 +75,14 @@ pub enum Phase {
     /// None recorded.
     #[default]
     None,
-    /// Designing.
     Planning,
-    /// Coding.
     Implementing,
     /// A local check.
     Check {
-        /// Where it is.
         run: CheckRun,
     },
     /// The review panel.
     MobReview {
-        /// Where it is.
         run: ReviewRun,
     },
     /// Pushing and opening the PR.
@@ -118,21 +104,14 @@ pub enum Ci {
     /// No run known.
     #[default]
     None,
-    /// Waiting for a runner.
     Queued,
-    /// Running.
     Running {
-        /// Checks finished.
         done: u32,
-        /// Checks in all.
         total: u32,
     },
-    /// Failed.
     Failed {
-        /// The failing checks.
         failing: Vec<String>,
     },
-    /// Passed.
     Green,
 }
 
@@ -143,14 +122,12 @@ pub enum Review {
     /// Not requested.
     #[default]
     None,
-    /// Waiting on a reviewer.
     Awaiting {
         /// Who, when known.
         who: Option<String>,
     },
     /// A reviewer asked for changes.
     ChangesRequested,
-    /// Approved.
     Approved,
 }
 
@@ -158,10 +135,8 @@ pub enum Review {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Merge {
-    /// No PR.
     #[default]
     None,
-    /// A draft.
     Draft,
     /// Open, no verdict yet.
     Open,
@@ -169,11 +144,8 @@ pub enum Merge {
     Conflicted,
     /// Behind the base.
     Behind,
-    /// Ready to merge.
     Mergeable,
-    /// In the merge queue.
     Queued,
-    /// Merged.
     Merged,
     /// Closed without merging.
     Closed,
@@ -183,12 +155,9 @@ pub enum Merge {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Watch {
-    /// Not watched.
     #[default]
     Off,
-    /// Watched.
     Watching,
-    /// Paused.
     Paused,
     /// The nudges are used up.
     Stuck,
@@ -198,11 +167,8 @@ pub enum Watch {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PendingKind {
-    /// A tool permission.
     Permission,
-    /// A question.
     Question,
-    /// A plan to approve.
     PlanApproval,
     /// A request awaiting approval.
     Request,
@@ -233,7 +199,6 @@ impl PendingKind {
 /// One pending item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pending {
-    /// How many items of this kind.
     pub count: u32,
     /// Epoch ms the first appeared.
     pub since: u64,
