@@ -1,4 +1,4 @@
-//! Replays `test/fixtures/config-corpus.json`: the TypeScript parser's outcome for every case, which the Rust port must match.
+//! Replays `test/fixtures/config-corpus.json`: the expected outcome for every case.
 
 use ob_config::{
     ConfigError, Options, get_config_value, parse_yaml, resolve_config, root_layers_from,
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 const CORPUS: &str = include_str!("../../../test/fixtures/config-corpus.json");
 
-/// What native code made of a case: the same shape the fixture records.
+/// The shape the fixture records.
 fn outcome(case: &Value) -> Result<Value, ConfigError> {
     let text = |key: &str| case[key].as_str().unwrap_or_default();
     let flag = |key: &str| case[key].as_bool().unwrap_or(false);
@@ -64,7 +64,7 @@ fn outcome(case: &Value) -> Result<Value, ConfigError> {
     }
 }
 
-/// Cases native code cannot judge and leaves to TypeScript: a new deferral must be named here on purpose.
+/// A new deferral must be named here on purpose.
 const DEFERRED: [&str; 9] = [
     "root: ci gates bad regex",
     "partial root: ci gates bad regex",
@@ -94,7 +94,7 @@ fn native_matches_typescript_on_every_case() {
             expected.get("err").and_then(Value::as_str),
         ) {
             (Err(ConfigError::Defer(_)), _, _) => deferred.push(name.to_owned()),
-            // The YAML parsers word syntax errors differently, so only the "file: invalid YAML:" prefix is compared.
+            // YAML parsers word syntax errors differently, so only the "file: invalid YAML:" prefix is compared.
             (Err(ConfigError::Yaml(got)), None, Some(want))
                 if want.contains(": invalid YAML:") && got.contains(": invalid YAML:") => {}
             (Ok(got), Some(want), _) if &got == want => {}

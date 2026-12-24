@@ -1,6 +1,5 @@
-//! A small JSON Schema walker for the section schemas `ob-section` generates: types, enums, patterns,
-//! bounds, items, required and unknown keys with a did-you-mean. It reads only the keywords schemars
-//! emits for these structs (subschemas are inlined), and reports a path with each problem.
+//! A small JSON Schema walker for the section schemas `ob-section` generates. It reads only the keywords schemars emits
+//! for these structs (subschemas are inlined).
 
 use regex::Regex;
 use serde_json::Value;
@@ -60,7 +59,7 @@ fn example_hint(schema: &Value) -> String {
         .map_or_else(String::new, |example| format!(" such as {example}"))
 }
 
-/// Check `value` against `schema`, pushing one line per problem, each starting with its config path.
+/// Each problem line starts with its config path.
 pub(crate) fn validate(schema: &Value, value: &Value, path: &str, out: &mut Vec<String>) {
     for key in ["anyOf", "oneOf"] {
         if let Some(Value::Array(branches)) = schema.get(key) {

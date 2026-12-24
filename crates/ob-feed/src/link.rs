@@ -10,7 +10,7 @@ use std::time::Duration;
 use crate::feed::{Feed, Update};
 use crate::frame::Frames;
 
-/// How long a reconnect waits: `min`, doubling after each failure up to `max`, back to `min` after a stream that opened.
+/// `min`, doubling per failure up to `max`, back to `min` after a stream opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Backoff {
     min: Duration,
@@ -19,7 +19,6 @@ pub struct Backoff {
 }
 
 impl Backoff {
-    /// A backoff starting at `min` and capped at `max`.
     #[must_use]
     pub const fn new(min: Duration, max: Duration) -> Self {
         Self {
@@ -29,7 +28,6 @@ impl Backoff {
         }
     }
 
-    /// The wait before the next attempt; the one after is twice as long, up to the cap.
     pub fn wait(&mut self) -> Duration {
         let wait = self.next;
         self.next = self.next.saturating_mul(2).min(self.max);
@@ -37,14 +35,12 @@ impl Backoff {
         wait
     }
 
-    /// A stream opened: the next failure waits `min` again.
     pub const fn reset(&mut self) {
         self.next = self.min;
     }
 }
 
-/// The request line and headers of `GET /events`, with `Last-Event-ID` when `feed` can resume. `headers` is more header
-/// lines, each ending in `\r\n` (the version headers a client sends).
+/// `headers` is more header lines, each ending in `\r\n` (the version headers).
 #[must_use]
 pub fn request(feed: &Feed, headers: &str) -> String {
     let resume = feed
@@ -56,7 +52,7 @@ pub fn request(feed: &Feed, headers: &str) -> String {
     )
 }
 
-/// Read the response header: only a 200 opens the stream.
+/// Only a 200 opens the stream.
 fn read_header(reader: &mut impl BufRead) -> io::Result<()> {
     let mut status = String::new();
     reader.read_line(&mut status)?;
@@ -71,20 +67,15 @@ fn read_header(reader: &mut impl BufRead) -> io::Result<()> {
     }
 }
 
-/// How a stream is opened and judged.
 #[derive(Debug, Clone, Copy)]
 pub struct Settings<'a> {
-    /// More header lines for the request, each ending in `\r\n`.
+    /// Each ends in `\r\n`.
     pub headers: &'a str,
-    /// How long the stream may go without a byte (the daemon sends a heartbeat every 15 s, so a few times that): past it the
-    /// stream counts as broken.
+    /// The daemon sends a heartbeat every 15 s, so a few times that; past it the stream is broken.
     pub idle: Duration,
 }
 
-/// Open the stream on `sock` for `feed` and call `on_update` for every update until it ends.
-///
-/// `Ok` when the daemon closes it, `Err` when it cannot open or breaks. `opened` runs once the header is read, so the caller
-/// can reset its backoff.
+/// `Ok` when the daemon closes it, `Err` when it cannot open or breaks. `opened` runs once the header is read, to reset the backoff.
 ///
 /// # Errors
 /// The socket cannot be reached, answers other than 200, or breaks.
@@ -105,8 +96,6 @@ pub fn follow(
     pump(&mut reader, feed, on_update)
 }
 
-/// Read `reader` to its end, applying each frame to `feed`.
-///
 /// # Errors
 /// The reader breaks.
 pub fn pump(

@@ -1,7 +1,6 @@
 //! The guard's view of the root config.
 //!
-//! It is the `guard-config.json` cache the removed TypeScript guard kept (`src/guard-config.ts`),
-//! read under its key when one still matches, and `ob-config` when it does not (nothing writes the cache now).
+//! The `guard-config.json` cache when its key matches, else `ob-config`; nothing writes the cache.
 
 use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
@@ -10,7 +9,7 @@ use serde_json::Value;
 
 use crate::tools::{BrowserMcp, NativeMode};
 
-/// One `guard.deny` rule: a JavaScript regular expression over the command text, and why it blocks.
+/// A `guard.deny` rule; the pattern is a JavaScript regex.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Deny {
     pub regex: String,
@@ -18,16 +17,13 @@ pub struct Deny {
     pub reason: String,
 }
 
-/// What the guard reads of the `guard` block.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Config {
     pub read_paths: Vec<String>,
-    /// `None` when the config does not say; only `false` turns the exception off.
+    /// Only `false` turns the exception off.
     pub read_root_config: Option<bool>,
     pub deny: Vec<Deny>,
-    /// Programs a Bash call may run only inside `overbridge check`.
     pub require_check: Vec<String>,
-    /// Package script names that go through `overbridge check` too.
     pub require_check_scripts: Vec<String>,
     /// `check-wake.enabled`.
     pub check_wake: bool,
@@ -45,22 +41,19 @@ pub struct Config {
     pub browser_mcp: BrowserMcp,
 }
 
-/// Where the cache and the root config sit, and the build the cache must have been written by.
 #[derive(Debug, Clone, Copy)]
 pub struct Sources<'a> {
     pub cache: &'a Path,
     pub config: &'a Path,
-    /// The TypeScript build's version (`overbridgeVersion()`); `dev` and an empty value never use the cache.
+    /// Keys the cache; `dev` and empty never use it.
     pub version: &'a str,
     /// `OVERBRIDGE_NO_GUARD_CACHE` is set.
     pub no_cache: bool,
 }
 
-/// Slack when comparing the cached millisecond timestamps, which JavaScript computed from the same timespec as double arithmetic.
+/// Slack for cached ms timestamps, which JavaScript computed from the timespec in double arithmetic.
 const MS_SLACK: f64 = 0.002;
 
-/// The guard config: the cache when its key matches, else the root config parsed by `ob-config`.
-///
 /// # Errors
 /// The root config is invalid or unreadable. The caller blocks: the guard fails closed.
 pub fn load(src: &Sources<'_>) -> Result<Config, LoadError> {
@@ -73,18 +66,14 @@ pub fn load(src: &Sources<'_>) -> Result<Config, LoadError> {
     decode_layers(Some(layers.to_json())).ok_or(LoadError::NoGuardBlock)
 }
 
-/// Why the guard config could not be loaded.
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
-    /// The root config is unreadable or invalid.
     #[error(transparent)]
     Config(#[from] ob_config::ConfigError),
-    /// The root config parsed but holds no guard block the guard can read.
     #[error("the root config has no readable guard block")]
     NoGuardBlock,
 }
 
-/// The cached config when the file's key is the one for `src.config` right now.
 #[must_use]
 pub fn read_cache(src: &Sources<'_>) -> Option<Config> {
     if src.no_cache || src.version.is_empty() || src.version == "dev" {
@@ -100,7 +89,7 @@ pub fn read_cache(src: &Sources<'_>) -> Option<Config> {
     decode_layers(raw.get("layers"))
 }
 
-/// Whether `key` is `<version>|absent` for a missing file, or `<version>|<mtimeMs>|<ctimeMs>|<size>` for `config`.
+/// `key` is `<version>|absent` for a missing file, else `<version>|<mtimeMs>|<ctimeMs>|<size>` of `config`.
 fn key_matches(key: &str, config: &Path, version: &str) -> bool {
     let Some(rest) = key
         .strip_prefix(version)
@@ -130,7 +119,7 @@ fn key_matches(key: &str, config: &Path, version: &str) -> bool {
         && close(ch, meta.ctime(), meta.ctime_nsec())
 }
 
-/// A timestamp part as a double, as JavaScript reads it: two exact 32-bit halves, rounded once.
+/// As JavaScript reads it: two exact 32-bit halves, rounded once.
 fn float(value: i64) -> f64 {
     let high = i32::try_from(value >> 32).unwrap_or(i32::MAX);
     let low = u32::try_from(value & i64::from(u32::MAX)).unwrap_or(u32::MAX);
@@ -153,12 +142,11 @@ fn flag(layers: &Value, block: &str, key: &str) -> Option<bool> {
     layers.get(block)?.as_object()?.get(key)?.as_bool()
 }
 
-/// A list the config may leave out (an empty list turns the rule off); present and not a list of strings is `None`.
+/// Missing or empty turns the rule off; present and not a list of strings is `None`.
 fn optional_strings(guard: &serde_json::Map<String, Value>, key: &str) -> Option<Vec<String>> {
     guard.get(key).map_or_else(|| Some(Vec::new()), strings)
 }
 
-/// The native-tools mode; an unknown mode is `None`.
 fn native_mode(layers: &Value) -> Option<NativeMode> {
     match layers.get("nativeTools")?.get("mode")?.as_str()? {
         "off" => Some(NativeMode::Off),
@@ -168,10 +156,9 @@ fn native_mode(layers: &Value) -> Option<NativeMode> {
     }
 }
 
-/// A flag value that is not a bool.
 struct NotBool;
 
-/// The optional `readRootConfig` flag: absent or null is `Ok(None)`, a non-bool is an error.
+/// Absent or null is `Ok(None)`.
 fn optional_flag(
     guard: &serde_json::Map<String, Value>,
     key: &str,
@@ -182,7 +169,6 @@ fn optional_flag(
     }
 }
 
-/// The window of the `gh` bulk nudge, in milliseconds.
 fn gh_window_ms(layers: &Value) -> Option<u64> {
     Some(
         layers
@@ -193,12 +179,11 @@ fn gh_window_ms(layers: &Value) -> Option<u64> {
     )
 }
 
-/// The native tools the config allows.
 fn native_allow(layers: &Value) -> Option<Vec<String>> {
     optional_strings(layers.get("nativeTools")?.as_object()?, "allow")
 }
 
-/// The deny rules; any entry of the wrong shape makes the whole list `None`.
+/// One entry of the wrong shape makes the whole list `None`.
 fn deny_rules(guard: &serde_json::Map<String, Value>) -> Option<Vec<Deny>> {
     guard
         .get("deny")?
@@ -216,7 +201,7 @@ fn deny_rules(guard: &serde_json::Map<String, Value>) -> Option<Vec<Deny>> {
         .collect()
 }
 
-/// The layers the guard reads, field by field; anything that does not have the shape `pickGuardLayers` wrote is `None`.
+/// Any other shape is `None`.
 #[must_use]
 pub fn decode_layers(layers: Option<&Value>) -> Option<Config> {
     let layers = layers?;

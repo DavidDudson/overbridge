@@ -1,5 +1,3 @@
-//! `webhooks` and `watch`.
-
 use super::{WEBHOOK_EVENTS, check_bool, default_watch, default_webhooks, not_false, regex_value};
 use crate::js::put;
 use crate::problems::Problems;

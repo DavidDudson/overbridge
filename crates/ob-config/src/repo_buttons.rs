@@ -1,5 +1,3 @@
-//! One entry of `buttons`: its id, label, action and side.
-
 use crate::js::Obj;
 use crate::problems::Problems;
 use serde_json::Value;
@@ -7,7 +5,7 @@ use std::collections::HashSet;
 
 const BUTTON_KEYS: &[&str] = &["id", "label", "status", "run", "url", "side"];
 
-/// Report an app or button id that does not start with a letter or digit or uses other characters than `.`, `_` and `-`.
+/// An id must start with a letter or digit and use only those, `.`, `_` and `-`.
 pub(crate) fn check_app_id(pred: &mut Problems, id: Option<&String>, at: &str) {
     let Some(id) = id else {
         return;
@@ -75,7 +73,6 @@ pub(crate) fn validate_button(
     Some(Value::Object(button))
 }
 
-/// Report a repeated button id and remember the ones seen so far.
 fn record_button_id(
     pred: &mut Problems,
     id: Option<&String>,

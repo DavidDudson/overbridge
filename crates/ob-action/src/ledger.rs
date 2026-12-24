@@ -6,41 +6,37 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Response, Status};
 
-/// How a key stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// Another request of this key is running; the caller reports it as running under this id.
+    /// The caller reports a running key under this id.
     Running(String),
-    /// The key ran; this is the first answer.
+    /// The first answer.
     Done(Response),
 }
 
-/// What `begin` found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Begin {
-    /// A new key: run the action, then `finish` it.
+    /// Run the action, then `finish` it.
     Fresh(String),
-    /// A key seen before.
     Seen(Outcome),
 }
 
-/// One key as it is kept on disk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     pub key: String,
     pub id: String,
-    /// The first answer; none while the key is running.
+    /// None while the key is running.
     pub done: Option<Response>,
 }
 
-/// The whole ledger as it is kept on disk, oldest key first.
+/// Oldest key first.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub next: u64,
     pub entries: Vec<Entry>,
 }
 
-/// What a key that was running when the daemon stopped answers: it may have run, so it is never run again.
+/// A key running when the daemon stopped may have run, so it is never run again.
 fn interrupted(id: &str) -> Response {
     Response {
         id: id.to_owned(),
@@ -50,7 +46,6 @@ fn interrupted(id: &str) -> Response {
     }
 }
 
-/// The keys seen, oldest dropped past `capacity`.
 #[derive(Debug)]
 pub struct Ledger {
     capacity: usize,
@@ -70,7 +65,6 @@ impl Ledger {
         }
     }
 
-    /// The ledger as it stands, to keep on disk.
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
@@ -89,7 +83,7 @@ impl Ledger {
         }
     }
 
-    /// A ledger holding what `snapshot` kept. A key that was still running stays refused for a rerun, answered as failed.
+    /// A key that was still running stays refused for a rerun, answered as failed.
     #[must_use]
     pub fn restore(capacity: usize, snapshot: Snapshot) -> Self {
         let mut ledger = Self::new(capacity);
@@ -107,7 +101,6 @@ impl Ledger {
         ledger
     }
 
-    /// Claim `key`: a fresh one gets a run id, a known one gets what the first run holds.
     pub fn begin(&mut self, key: &str) -> Begin {
         if let Some((id, done)) = self.seen.get(key) {
             return Begin::Seen(
@@ -135,7 +128,6 @@ impl Ledger {
         Begin::Fresh(id)
     }
 
-    /// Record the answer of `key`.
     pub fn finish(&mut self, key: &str, response: Response) {
         if let Some(entry) = self.seen.get_mut(key) {
             entry.1 = Some(response);

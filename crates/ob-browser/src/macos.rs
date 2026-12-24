@@ -1,6 +1,6 @@
-//! macOS, driven with `osascript` and System Events (needs the Accessibility permission). Its script is one argument, never
-//! built from a window class: macOS Chromium ignores `--class`, so the window is the browser process's first window.
-//! Hiding minimises that window, so a Chromium window of the user's own stays where it is.
+//! macOS via `osascript` and System Events (needs the Accessibility permission).
+//!
+//! The script is one argument, never built from a window class: macOS Chromium ignores `--class`, so the window is the browser process's first, and hiding minimises only that one, not the user's own Chromium windows.
 
 use crate::compositor::{Compositor, CompositorError, Runner, has_area};
 use crate::geometry::Rect;
@@ -8,7 +8,7 @@ use crate::geometry::Rect;
 /// The process name System Events knows the browser by.
 const BROWSER_PROCESS: &str = "Chromium";
 
-/// A macOS session. The class and workspace are not used: one browser window is placed at a time, on the desktop it is on.
+/// Class and workspace are unused: one browser window is placed at a time, on the desktop it is on.
 #[derive(Debug)]
 pub struct Osascript<R> {
     runner: R,

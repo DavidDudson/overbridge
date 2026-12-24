@@ -1,10 +1,8 @@
-//! The keys each pane already uses, so a `bindings` entry never shadows one.
-//!
-//! The tables are copies of the panes' own key tables.
+//! The keys each pane already uses, so a `bindings` entry never shadows one. The tables copy the panes' own key tables.
 
 use serde_json::Value;
 
-/// The panes a key binding can live in, in the order conflicts are listed.
+/// In the order conflicts are listed.
 const PANES: [(&str, &str); 3] = [
     ("sidebar", "sidebar"),
     ("tickets", "Tickets pane"),
@@ -55,7 +53,7 @@ const TICKET_KEYS: &[(&str, &str)] = &[
     ("q", "quit"),
 ];
 
-/// Later rows win, as the table a pane builds from the shared keys, its actions and its watch keys does.
+/// Later rows win, as in the table a pane builds from the shared keys, its actions and its watch keys.
 const PR_KEYS: &[(&str, &str)] = &[
     ("j", "down"),
     ("k", "up"),
@@ -81,7 +79,7 @@ const PR_KEYS: &[(&str, &str)] = &[
     ("W", "wake workspace"),
 ];
 
-/// What already uses `key` in `pane`, or none when a binding may take it: a digit, or one of the pane's keys.
+/// None when a binding may take `key`; digits and the pane's own keys are taken.
 #[must_use]
 pub fn key_owner(pane: &str, key: &str) -> Option<&'static str> {
     if key.len() == 1 && key.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -101,7 +99,7 @@ pub fn key_owner(pane: &str, key: &str) -> Option<&'static str> {
         .map(|(_, what)| *what)
 }
 
-/// The keys of an object in JavaScript's order: whole-number keys first, ascending, then the rest as written.
+/// JavaScript's order: whole-number keys first, ascending, then the rest as written.
 fn js_key_order(keys: impl Iterator<Item = String>) -> Vec<String> {
     let (mut numbers, others): (Vec<String>, Vec<String>) = keys.partition(|key| {
         !key.is_empty()
@@ -115,7 +113,7 @@ fn js_key_order(keys: impl Iterator<Item = String>) -> Vec<String> {
     numbers
 }
 
-/// One line per binding whose key the pane already uses: `bindings.prs.m: 'm' is taken by merge in the Pull Requests pane`.
+/// One line per clash: `bindings.prs.m: 'm' is taken by merge in the Pull Requests pane`.
 #[must_use]
 pub fn binding_conflicts(bindings: Option<&Value>) -> Vec<String> {
     let mut out = Vec::new();
@@ -138,7 +136,7 @@ pub fn binding_conflicts(bindings: Option<&Value>) -> Vec<String> {
     out
 }
 
-/// The clashes in `after` that `before` did not have: what an edit of the root config adds.
+/// Clashes in `after` but not `before`: what an edit of the root config adds.
 #[must_use]
 pub fn new_conflicts(before: Option<&Value>, after: Option<&Value>) -> Vec<String> {
     let had = binding_conflicts(before);

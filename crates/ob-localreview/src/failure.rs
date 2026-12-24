@@ -2,7 +2,6 @@
 
 use thiserror::Error;
 
-/// Why the step stopped: the one line its caller prints on stderr.
 #[derive(Debug, Error, PartialEq, Eq)]
 #[error("{0}")]
 pub(crate) struct Failure(pub(crate) String);

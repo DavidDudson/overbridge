@@ -1,5 +1,4 @@
-//! Byte-for-byte parity with the TypeScript focused diff: `tests/golden/cases.json` was written from the TS
-//! implementation and is frozen: edit it by hand.
+//! The focused diff must reproduce `tests/golden/cases.json` byte for byte. Edit that file by hand.
 
 use ob_diff::{
     FocusOptions, Noise, SideRow, SideText, analyze, focused_diff, focused_stats, parse_diff,

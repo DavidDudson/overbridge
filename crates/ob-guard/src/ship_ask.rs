@@ -1,8 +1,6 @@
-//! The ship-ask rule of `check` in `src/guard.ts`.
+//! The ship-ask rule.
 //!
-//! An `AskUserQuestion` that asks whether to ship, push or open the PR is refused, in a
-//! workspace that has no PR and is not already waiting for the user's local review. Port of `src/ship-ask.ts` and the `shipAskFor`
-//! state read (`hasPr`, `awaitsLocalReview`, `liveMark`, `readHeadSha` of `src/cleanup-mark.ts`).
+//! An `AskUserQuestion` asking to ship, push or open the PR is refused in a workspace with no PR and no pending local review.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -20,7 +18,7 @@ static SHIP_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-/// Whether any question's text or header asks to ship (`asksToShip`).
+/// Any question's text or header.
 pub fn asks_to_ship(ti: &Map<String, Value>) -> bool {
     ti.get("questions")
         .and_then(Value::as_array)
@@ -41,7 +39,7 @@ fn is_sha(text: &str) -> bool {
             .all(|right| matches!(right, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// HEAD of the worktree at `wt` from its git files, with no process (`readHeadSha`); `None` when anything is unreadable.
+/// From the git files, with no process.
 fn read_head_sha(wt: &Path) -> Option<String> {
     let pointer = std::fs::read_to_string(wt.join(".git")).ok()?;
     let gitdir = wt.join(pointer.strip_prefix("gitdir:").unwrap_or(&pointer).trim());
@@ -72,7 +70,7 @@ fn read_head_sha(wt: &Path) -> Option<String> {
     Some(line.split(' ').next()?.to_owned()).filter(|str_val| is_sha(str_val))
 }
 
-/// Whether a mark's heads still describe the workspace: every repo it names is at that commit and has no PR (`markLive`).
+/// Every repo the mark names is at that commit and has no PR.
 #[must_use]
 pub fn mark_live(
     heads: &Map<String, Value>,
@@ -93,8 +91,7 @@ pub fn mark_live(
         })
 }
 
-/// `shipAskFor`: the workspace exists, is not a review or admin one, has no PR and is not awaiting local review. A state that cannot be
-/// read gives `false`.
+/// The workspace exists, is not a review or admin one, has no PR and no pending local review. An unreadable state gives `false`.
 #[must_use]
 pub fn applies(root: &Path, meta: &Path, ws: &str) -> bool {
     let Ok(text) = std::fs::read_to_string(meta.join("state.json")) else {
@@ -164,7 +161,6 @@ mod tests {
 
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 
-    /// A workspace `ws1` with one repo `app` whose worktree HEAD is `SHA`, and a state with `ws1` as `w`.
     fn world(word: &Value) -> (tempfile::TempDir, PathBuf, PathBuf) {
         let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
         let root = dir.path().to_path_buf();

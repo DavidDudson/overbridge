@@ -1,5 +1,3 @@
-//! `request`, `machine`, `reclaim` and `review-env`.
-
 use super::{
     Block, block, check_bool, default_machine, default_reclaim, default_request,
     default_review_env, not_false,

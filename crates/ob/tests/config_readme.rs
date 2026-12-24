@@ -22,7 +22,7 @@ fn top_level_keys(rel: &str) -> Result<Vec<String>, String> {
     Ok(properties.keys().cloned().collect())
 }
 
-/// A key is documented when the manual names it as a code span (`key`, `key.sub`, `key: value`) or a YAML line (`key:`).
+/// Documented means a code span (`key`, `key.sub`, `key: value`) or a YAML line (`key:`).
 fn documented(readme: &str, key: &str) -> bool {
     [
         format!("`{key}`"),

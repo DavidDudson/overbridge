@@ -6,11 +6,9 @@ use std::hash::{Hash as _, Hasher as _};
 
 use similar::{ChangeTag, TextDiff};
 
-/// A line longer than this (bytes, either side) is marked changed as a whole: a word diff of a minified bundle
-/// would stall the frame it is drawn in.
+/// A longer line (bytes, either side) is marked changed whole: a word diff of a minified bundle would stall the frame.
 pub const MAX_LINE_BYTES: usize = 2000;
 
-/// A byte range of a line and whether the word diff marked it changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
     pub start: usize,
@@ -37,7 +35,7 @@ fn grow(spans: &mut Vec<Span>, len: usize, changed: bool) {
     }
 }
 
-/// The spans of `old` and of `new`, each covering its whole line in order. Equal lines give one unchanged span each.
+/// Each side's spans cover its whole line in order; equal lines give one unchanged span each.
 #[must_use]
 pub fn word_spans(old: &str, new: &str) -> (Vec<Span>, Vec<Span>) {
     let (mut left, mut right): (Vec<Span>, Vec<Span>) = (Vec::new(), Vec::new());
@@ -63,10 +61,8 @@ pub fn word_spans(old: &str, new: &str) -> (Vec<Span>, Vec<Span>) {
     (left, right)
 }
 
-/// Spans per line pair, computed on first draw.
-///
-/// Keyed by a hash of both lines, so a cached entry can never describe other text after a refresh re-parses the
-/// diff. It empties itself at its cap rather than evicting one by one.
+/// Keyed by a hash of both lines, so an entry never describes other text after a refresh; empties itself at its cap
+/// instead of evicting one by one.
 #[derive(Debug)]
 pub struct SpanCache {
     cap: usize,
@@ -89,7 +85,6 @@ impl SpanCache {
         }
     }
 
-    /// The spans of the pair `old`, `new`, computed the first time.
     pub fn pair(&mut self, old: &str, new: &str) -> &(Vec<Span>, Vec<Span>) {
         let key = key_of(old, new);
         if self.map.len() >= self.cap && !self.map.contains_key(&key) {
@@ -171,7 +166,6 @@ mod tests {
         cache.pair("a b", "a c");
         cache.pair("a", "b");
         assert_eq!(cache.len(), 2);
-        // The same pair of lines gives the same spans; different text at the same place never reuses them.
         assert_eq!(
             marked("a b", &cache.pair("a b", "a c").0),
             [("a ", false), ("b", true)]

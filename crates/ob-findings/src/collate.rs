@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-/// ICU's order of the ASCII punctuation: all of it sorts before the digits, and the digits before the letters.
+/// ICU's order of the ASCII punctuation, all before digits, digits before letters.
 const PUNCTUATION: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 
 const DIGITS: u32 = 100;
@@ -30,7 +30,7 @@ fn primary(ch: char) -> u32 {
     }
 }
 
-/// Orders `left` and `right` as `left.localeCompare(right)` does: the weight of every character first, then lower case before upper case.
+/// As `localeCompare`: every character's weight first, then lower case before upper case.
 pub(crate) fn locale_cmp(left: &str, right: &str) -> Ordering {
     left.chars()
         .map(primary)

@@ -1,24 +1,19 @@
-//! `bindings`: key bindings per pane.
-
 use crate::js::{Obj, def, js_keys};
 use crate::problems::Problems;
 use serde_json::Value;
 
-/// The panes a key binding can live in (`BINDING_PANES` in `src/binding-types.ts`).
 const BINDING_PANES: &[&str] = &["sidebar", "tickets", "prs"];
 
-/// The keys of one binding.
 const BINDING_FIELDS: &[&str] = &["label", "run", "send", "prompt", "to"];
 
-/// A key a binding may take: one printable ASCII character, not a space (`isBindingKey`).
+/// One printable ASCII character, not a space.
 fn is_binding_key(key: &str) -> bool {
     let mut chars = key.chars();
 
     matches!((chars.next(), chars.next()), (Some(ch), None) if ch.is_ascii_graphic())
 }
 
-/// One binding at `here`: `{ label, run | send, prompt?, to? }`, as `parseBinding` checks it. `None` when it is not
-/// usable (a problem is recorded for it).
+/// `{ label, run | send, prompt?, to? }`; `None` when unusable, with a problem recorded.
 fn parse_binding(pred: &mut Problems, spec: &Obj, here: &str) -> Option<Value> {
     pred.unknown_keys(spec, BINDING_FIELDS, here);
     let label = pred.string(spec, "label", here, true);
@@ -39,7 +34,7 @@ fn parse_binding(pred: &mut Problems, spec: &Obj, here: &str) -> Option<Value> {
     let mut binding = Obj::new();
     binding.insert("label".into(), label.into());
 
-    // exactly one of run and send is set here
+    // Exactly one of run and send is set here.
     for (key, value) in [("run", run), ("send", send), ("prompt", prompt), ("to", to)] {
         if let Some(text) = value {
             binding.insert(key.into(), text.into());
@@ -63,7 +58,7 @@ fn check_binding_action(
         pred.add(here, "needs run or send");
     }
 
-    // a leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees
+    // A leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees.
     if send.is_some_and(|state| state.starts_with('!')) {
         pred.add(
             &format!("{here}.send"),
@@ -89,9 +84,9 @@ fn check_binding_target(
     }
 }
 
-/// `bindings`: per pane, a key of one printable character mapped to `{ label, run | send, prompt?, to? }`.
-/// Only the shape is checked, as in `parseBindings`; a clash with a pane's own keys is checked by the panes.
-/// `None` when the block is absent or binds nothing.
+/// Per pane, a key of one printable character mapped to `{ label, run | send, prompt?, to? }`.
+///
+/// Only the shape is checked; the panes check clashes with their own keys. `None` when absent or binding nothing.
 pub(super) fn parse_bindings(pred: &mut Problems, raw: Option<&Value>) -> Option<Value> {
     let raw = raw.filter(|result| !result.is_null())?;
     let Value::Object(raw) = raw else {

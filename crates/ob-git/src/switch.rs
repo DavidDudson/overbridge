@@ -1,14 +1,11 @@
-//! Fetching the bare clone and moving a worktree to a branch (`fetch`, `validateBranch`, `switchTo` of `src/git.ts`, and
-//! the fork-PR fetch of `resolveTarget` in `src/commands.ts`).
-//!
-//! Failures carry the text TypeScript's `must` gave: the command and what git printed.
+//! Fetching the bare clone and moving a worktree to a branch, fork PR heads included.
 
 use std::path::Path;
 use std::time::Duration;
 
 use crate::bare::{GitFailure, RepoSpec, ensure_bare, must};
 
-/// `git fetch origin --prune` in `spec`'s bare clone, cloning it first when it is missing.
+/// Clones first when the bare clone is missing.
 ///
 /// # Errors
 /// The first git command that failed.
@@ -36,13 +33,11 @@ pub fn fetch(
     Ok(())
 }
 
-/// Whether git accepts `name` as a branch name.
 #[must_use]
 pub fn is_branch_name(name: &str, limit: Duration) -> bool {
     must(None, &["check-ref-format", "--branch", name], limit).is_ok()
 }
 
-/// Whether `reference` names a ref of the repo `wt` belongs to.
 fn has_ref(wt: &Path, reference: &str, limit: Duration) -> bool {
     must(
         None,
@@ -59,7 +54,7 @@ fn has_ref(wt: &Path, reference: &str, limit: Duration) -> bool {
     .is_ok()
 }
 
-/// Switch `wt` to `branch`: the local one if it exists, else track origin's, else create it from `base`.
+/// The local branch if it exists, else track origin's, else create it from `base`.
 ///
 /// # Errors
 /// The `git switch` that failed.
@@ -86,8 +81,6 @@ pub fn switch_to(wt: &Path, branch: &str, base: &str, limit: Duration) -> Result
     Ok(())
 }
 
-/// Fetch the head of pull request `number` into `reference`.
-///
 /// # Errors
 /// The `git fetch` that failed.
 pub fn fetch_pull_head(

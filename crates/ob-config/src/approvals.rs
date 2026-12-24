@@ -1,15 +1,15 @@
-//! `agent.approvals`: which kinds of change need the user's approval, and the marker a workspace's scaffold writes for them.
+//! `agent.approvals`: which kinds of change need the user's approval.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-/// The config names of the kinds, in the order the marker and the brief list them.
+/// Config names of the kinds, in the order the marker and the brief list them.
 pub const APPROVAL_KINDS: &[&str] = &["agent-files", "readmes", "docs", "comments"];
 
 const STORED: [&str; 4] = ["agentFiles", "readmes", "docs", "comments"];
 
-/// One switch per kind of change; on means the change is proposed for the user to approve.
+/// On means the change is proposed for the user to approve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Approvals([bool; 4]);
 
@@ -20,7 +20,7 @@ impl Default for Approvals {
 }
 
 impl Approvals {
-    /// The settings of a resolved config; a kind it does not set keeps its default.
+    /// A kind the config does not set keeps its default.
     #[must_use]
     pub fn from_config(config: &Value) -> Self {
         let mut out = Self::default();
@@ -60,7 +60,6 @@ impl Approvals {
             .any(|(name, on)| on && *name == kind)
     }
 
-    /// The kinds that need approval.
     #[must_use]
     pub fn kinds(self) -> Vec<&'static str> {
         APPROVAL_KINDS
@@ -70,7 +69,7 @@ impl Approvals {
             .collect()
     }
 
-    /// Every kind with its setting, as `ship prepare` prints it.
+    /// As `ship prepare` prints it.
     #[must_use]
     pub fn to_json(self) -> Value {
         Value::Object(
@@ -82,19 +81,19 @@ impl Approvals {
         )
     }
 
-    /// Where a workspace's scaffold leaves the settings for the hook, the proposal gate and the diff pane.
+    /// Read by the hook, the proposal gate and the diff pane.
     #[must_use]
     pub fn marker(meta: &Path, ws: &str) -> PathBuf {
         meta.join("agent").join(format!("{ws}.approvals"))
     }
 
-    /// The marker's text: one kind that needs approval per line.
+    /// One kind that needs approval per line.
     #[must_use]
     pub fn marker_text(self) -> String {
         self.kinds().iter().flat_map(|kind| [kind, "\n"]).collect()
     }
 
-    /// The settings a workspace launched with; `None` when no scaffold has written them.
+    /// `None` when no scaffold has written them.
     #[must_use]
     pub fn read_marker(meta: &Path, ws: &str) -> Option<Self> {
         let text = std::fs::read_to_string(Self::marker(meta, ws)).ok()?;

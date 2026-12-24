@@ -8,21 +8,18 @@ use crate::failure::Failure;
 use crate::patch::try_patch;
 use crate::store::{Proposal, Status, create, read, read_config, read_text, write};
 
-/// The exit code for a call an agent may not make.
 const REFUSED: i32 = 77;
 
-/// The reply for a command that stops before it changes anything.
 fn refused(code: i32, command: &str, why: &str) -> Reply {
     Reply::said(code, &format!("overbridge guard {command}: {why}"))
 }
 
-/// Why `parsed` names its patch twice.
 fn conflict(parsed: &Parsed) -> Option<&'static str> {
     (parsed.patch.is_some() && parsed.diff.is_some())
         .then_some("give the patch once: --patch <file> or --diff <text>, not both")
 }
 
-/// The patch text `parsed` names: `--diff` inline, or the `--patch` file.
+/// `--diff` inline, or the `--patch` file.
 fn patch_text(parsed: &Parsed) -> Result<String, Failure> {
     parsed.diff.as_ref().map_or_else(
         || read_text(Path::new(parsed.patch.as_deref().unwrap_or_default())),
@@ -30,7 +27,7 @@ fn patch_text(parsed: &Parsed) -> Result<String, Failure> {
     )
 }
 
-/// Save `patch` on `found` after checking it against the current config.
+/// Checks it against the current config first.
 fn attach(env: &Env<'_>, found: &Proposal, patch: &str) -> Result<(), Failure> {
     let current = read_config(env.config_file)?;
 
@@ -56,12 +53,10 @@ fn attach(env: &Env<'_>, found: &Proposal, patch: &str) -> Result<(), Failure> {
     )
 }
 
-/// The first eight characters of an id.
 fn short(id: &str) -> &str {
     id.get(..8).unwrap_or(id)
 }
 
-/// `guard propose`: save a proposal, and its patch when one is given.
 pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
     let parsed = match parse(rest, &["why", "patch", "diff"], false) {
         Ok(parsed) => parsed,
@@ -114,7 +109,6 @@ pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
     )
 }
 
-/// `guard draft`: attach a patch to a proposal.
 pub(crate) fn draft(env: &Env<'_>, rest: &[String]) -> Reply {
     let parsed = match parse(rest, &["patch", "diff"], true) {
         Ok(parsed) => parsed,

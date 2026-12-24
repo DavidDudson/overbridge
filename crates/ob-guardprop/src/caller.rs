@@ -3,16 +3,14 @@
 use ob_proc::tree::is_orchestration_tab;
 use std::path::Path;
 
-/// The workspace a call is bound to, and whether it may draft any proposal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Caller {
-    /// The workspace, or the orchestration tab; none when the call speaks for no one.
+    /// Or the orchestration tab; none when the call speaks for no one.
     pub ws: Option<String>,
-    /// Whether that workspace is an admin workspace.
     pub admin: bool,
 }
 
-/// The first folder of `cwd` under `root`, unless it is hidden.
+/// A hidden folder is not a workspace.
 fn folder_of(root: &Path, cwd: &Path) -> Option<String> {
     let first = cwd
         .strip_prefix(root)
@@ -26,7 +24,7 @@ fn folder_of(root: &Path, cwd: &Path) -> Option<String> {
     (!first.starts_with('.')).then_some(first)
 }
 
-/// Whether `ws` is an admin workspace; a state file that cannot be read counts as none, so a doubt grants no draft rights.
+/// A state file that cannot be read counts as not admin, so a doubt grants no draft rights.
 fn is_admin(meta: &Path, ws: &str) -> bool {
     let text = match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => text,
@@ -42,10 +40,7 @@ fn is_admin(meta: &Path, ws: &str) -> bool {
     })
 }
 
-/// The caller for a process in `cwd` under `root`, named `name` and on orchestration tab `tab`.
-///
-/// `name` must agree with the folder, so a name set by hand cannot speak for another workspace. A tab speaks only from the root
-/// folder itself, which no workspace agent can stand in.
+/// `name` must agree with the folder, so a name set by hand cannot speak for another workspace. A tab speaks only from the root folder itself, which no workspace agent can stand in.
 #[must_use]
 pub fn caller(
     root: &Path,

@@ -1,27 +1,25 @@
 //! `git rebase` and `git pull --rebase` aimed at a shared checkout.
 //!
-//! A shared checkout is a folder under the root that is not this workspace's: the bare clones in `.bare/`, the `@explore/`
-//! checkouts, another workspace's folder. Every worktree hangs off a bare clone, so a rebase run there rewrites refs and the
-//! index while fetches and other workspaces' git take the same locks (`index.lock`, `packed-refs.lock`). The target is the call's
-//! folder, a `cd` before it, `-C`, `--git-dir`, `--work-tree` or `GIT_DIR`/`GIT_WORK_TREE`.
+//! A shared checkout is a folder under the root that is not this workspace's: the bare clones in `.bare/`, the `@explore/` checkouts,
+//! another workspace's folder. Every worktree hangs off a bare clone, so a rebase there rewrites refs and the index while fetches and
+//! other workspaces' git take the same locks (`index.lock`, `packed-refs.lock`). The target is the call's folder, a `cd` before it,
+//! `-C`, `--git-dir`, `--work-tree` or `GIT_DIR`/`GIT_WORK_TREE`.
 
 use std::path::{Path, PathBuf};
 
 use ob_shellview::{Invocation, cd_target, command_invocations, shell_view};
 
-/// What the denial tells the agent to do instead.
 pub(crate) const SHARED_REBASE: &str = "`git rebase` and `git pull --rebase` are not allowed in a shared checkout (a bare clone, an @explore checkout or another workspace's folder): every worktree shares its locks, so a rebase there collides with fetches and other workspaces' git (index.lock, packed-refs.lock). Fetch, then `git merge --ff-only origin/<branch>`, or do the rebase inside a workspace worktree";
 
-/// Where one `git` call that rebases points, as written.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Target {
-    /// The `-C` folders, applied in order.
+    /// Applied in order.
     chain: Vec<String>,
     git_dir: Option<String>,
     work_tree: Option<String>,
 }
 
-/// Whether a `pull` short-flag cluster holds `-r`: it stops at a flag that takes a value (`-Xours` is a merge option, not `-r`).
+/// A flag that takes a value ends the cluster: `-Xours` is a merge option, not `-r`.
 fn short_rebase(arg: &str) -> bool {
     let Some(flags) = arg
         .strip_prefix('-')
@@ -51,7 +49,7 @@ fn truthy(value: &str) -> bool {
     )
 }
 
-/// Whether `git <sub> <rest>` rebases: `rebase`, or a `pull` that a flag (the last one wins) or `pull.rebase` turns into one.
+/// `rebase`, or a `pull` that a flag (the last one wins) or `pull.rebase` makes one.
 pub(crate) fn rebasing(sub: &str, rest: &[String], configured: Option<bool>) -> bool {
     match sub {
         "rebase" => !rest
@@ -144,8 +142,7 @@ fn rebase_target(call: &Invocation) -> Option<Target> {
     Some(target)
 }
 
-/// The folders the command may run in when it rebases: `cwd`, and where each `cd` before the last piece that rebases or pulls may
-/// have moved (a `cd` that may have failed keeps both). A `cd` after it cannot change where the rebase ran.
+/// `cwd` and where each `cd` before the last piece that rebases or pulls may have moved (one that may have failed keeps both).
 fn start_dirs(cmd: &str, expand: &dyn Fn(&Path, &str) -> PathBuf, cwd: &Path) -> Vec<PathBuf> {
     let mut dirs = vec![cwd.to_path_buf()];
     let view = shell_view(cmd)
@@ -175,8 +172,7 @@ fn start_dirs(cmd: &str, expand: &dyn Fn(&Path, &str) -> PathBuf, cwd: &Path) ->
     dirs
 }
 
-/// The denial for a `git` call in `cmd` that rebases a shared checkout, else `None`. `expand` resolves a path named in a folder and
-/// `shared` says whether a resolved path is a shared checkout.
+/// `expand` resolves a path named in a folder; `shared` says whether it is a shared checkout.
 pub(crate) fn rebase_reason(
     cmd: &str,
     cwd: &Path,

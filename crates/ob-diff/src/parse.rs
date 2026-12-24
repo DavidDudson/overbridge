@@ -28,8 +28,6 @@ fn number(msg: Option<regex::Match<'_>>) -> usize {
     msg.and_then(|msg| msg.as_str().parse().ok()).unwrap_or(0)
 }
 
-/// Reads unified diff text into files.
-///
 /// # Errors
 ///
 /// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
@@ -53,12 +51,11 @@ fn new_file(rest: &str) -> FileDiff {
     }
 }
 
-/// Applies an extended header line (mode, rename, binary, `---`, `+++`) to its file; `false` when the line is not one.
+/// `false` when the line is not an extended header line.
 fn file_header(file: &mut FileDiff, left: &str) -> bool {
     meta_header(file, left) || path_header(file, left)
 }
 
-/// The mode, rename, similarity and binary lines of an extended header.
 fn meta_header(file: &mut FileDiff, left: &str) -> bool {
     if left.starts_with("new file mode") {
         file.status = FileStatus::Added;
@@ -103,13 +100,13 @@ fn path_header(file: &mut FileDiff, left: &str) -> bool {
     true
 }
 
-/// The path of a `---` or `+++` line. Git ends one that holds a space with a tab.
+/// Git ends a `---` or `+++` path that holds a space with a tab.
 fn path_of(line: &str, skip: usize) -> &str {
     let path = line.get(skip..).unwrap_or("");
     path.strip_suffix('\t').unwrap_or(path)
 }
 
-/// Reads the body of the hunk whose header `msg` matched, from `lines[*idx]`, and leaves `*idx` past it.
+/// Leaves `*idx` past the hunk.
 fn read_hunk(
     pred: &Patterns,
     lines: &[&str],

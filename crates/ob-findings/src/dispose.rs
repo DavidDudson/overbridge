@@ -1,4 +1,4 @@
-//! `findings dispose`: what became of findings, checked as `dispositionFrom` and `dispose` did.
+//! `findings dispose`: what became of findings.
 
 use serde_json::{Map, Value};
 
@@ -8,7 +8,6 @@ use crate::reasons;
 use crate::record::Disposition;
 use crate::store::Store;
 
-/// What a disposition looks like, for the message that names a wrong one.
 pub(crate) const EXAMPLE: &str = r#"{"id":"a1b2c3d4","outcome":"not-actioned","reason":"incorrect-claim","note":"the caller already validates the input"}"#;
 
 const SHAPE: &str = r#"expected an object like {"id":"a1b2c3d4","outcome":"not-actioned","reason":"incorrect-claim","note":"the call site already validates"}"#;
@@ -27,7 +26,7 @@ fn text<'obj>(object: &'obj Map<String, Value>, key: &str) -> Option<&'obj str> 
     object.get(key).and_then(Value::as_str)
 }
 
-/// `JSON.stringify(value ?? "")`: a missing or null value prints as an empty string.
+/// `JSON.stringify(value ?? "")`.
 fn shown_or_empty(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => "\"\"".to_owned(),
@@ -141,7 +140,6 @@ fn apply_extras(
     None
 }
 
-/// A disposition from loose input, or why it is not one.
 fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Failure> {
     let Some(object) = raw.as_object() else {
         return Err(Failure(format!(
@@ -189,7 +187,7 @@ fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Fail
     Ok(disposition)
 }
 
-/// Records the dispositions of every item, or none when any is wrong. The reply is the line the command printed.
+/// All items or none.
 pub(crate) fn dispose(
     items: &[Value],
     ws: &str,

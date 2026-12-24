@@ -1,8 +1,7 @@
-//! The browser's debugging pipe, shared with one client at a time over a unix socket.
+//! Shares the browser's debugging pipe with one client at a time over a unix socket.
 //!
-//! Chromium's `--remote-debugging-pipe` has one pair of ends, held by the process that started it. [`serve`] keeps them
-//! and relays the `NUL`-framed CDP bytes to whoever connects to the workspace's socket, so an agent's `DevTools` client
-//! reaches that workspace's browser and no other. The socket sits in a folder only its owner can enter and is itself 0600.
+//! [`serve`] keeps the one pair of ends and relays `NUL`-framed CDP, so an agent's `DevTools` client reaches that workspace's browser and no other.
+//! The socket sits in a folder only its owner can enter and is itself 0600.
 
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
@@ -18,19 +17,18 @@ use crate::launch::{BROWSER_TMPDIR, NameError, plain};
 const READ_BYTES: usize = 64 * 1024;
 const WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The folder of the sockets: short, because a unix socket's path is capped near 100 bytes, and private to `uid`.
+/// Short because a unix socket path is capped near 100 bytes; private to `uid`.
 #[must_use]
 pub fn socket_dir(uid: u32) -> PathBuf {
     Path::new(BROWSER_TMPDIR).join(format!("overbridge-cdp-{uid}"))
 }
 
-/// [`socket_dir`] for the user running this process.
 #[must_use]
 pub fn user_socket_dir() -> PathBuf {
     socket_dir(rustix::process::getuid().as_raw())
 }
 
-/// The socket of one workspace's browser. `@` is no part of a plain name, so two pairs never share a path.
+/// `@` is no part of a plain name, so two pairs never share a path.
 ///
 /// # Errors
 ///
@@ -42,7 +40,7 @@ pub fn socket_path(dir: &Path, repo: &str, workspace: &str) -> Result<PathBuf, N
     Ok(dir.join(format!("{repo}@{workspace}.sock")))
 }
 
-/// Listens on `path`, replacing a stale socket: its folder is made 0700 and the socket 0600.
+/// Replaces a stale socket; the folder is made 0700 and the socket 0600.
 ///
 /// # Errors
 ///
@@ -69,10 +67,9 @@ pub fn bind(path: &Path) -> std::io::Result<UnixListener> {
 
 type Client = Arc<Mutex<Option<UnixStream>>>;
 
-/// Relays between the browser and the clients of `listener`, one at a time.
+/// Relays between the browser and the clients of `listener`, one at a time, until the browser's output ends.
 ///
 /// `output` is what the browser writes and `input` what it reads. What it writes while nobody is connected is dropped.
-/// Returns when the browser's output ends.
 pub fn serve<R, W>(listener: &UnixListener, mut output: R, mut input: W)
 where
     R: Read + Send + 'static,
@@ -151,7 +148,6 @@ fn relay_out<R: Read>(output: &mut R, client: &Client) {
     }
 }
 
-/// Writes to whichever client is connected now.
 struct ToClient(Client);
 
 impl Write for ToClient {
@@ -169,7 +165,9 @@ impl Write for ToClient {
     }
 }
 
-/// CDP requests that load a page: their `url` must be http(s) or `about:blank`, so a client cannot open `file:` or `javascript:` (the address bar refuses them in `normalize_url`, which a CDP client skips).
+/// CDP requests that load a page: their `url` must be http(s) or `about:blank`.
+///
+/// So a client cannot open `file:` or `javascript:`; the address bar refuses them in `normalize_url`, which a CDP client skips.
 const NAVIGATING: [&str; 2] = ["Page.navigate", "Target.createTarget"];
 
 /// CDP requests an agent's client may never send: they would end or crash the user's panel.
@@ -183,7 +181,6 @@ const PATH_METHODS: [&str; 4] = [
     "Browser.setDownloadBehavior",
 ];
 
-/// One writer shared by the threads that answer on it.
 #[derive(Debug)]
 pub struct Shared<W>(Arc<Mutex<W>>);
 
@@ -216,21 +213,19 @@ impl<W: Write> Write for Shared<W> {
     }
 }
 
-/// What to do with one request.
 enum Verdict {
     Pass,
     Answer(Vec<u8>),
     Drop,
 }
 
-/// A request that is not a JSON object with a string `method` is dropped: the holder does not forward what it cannot read.
-/// Whether `url` is a page the panel may load.
 fn web_url(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
 
     lower == "about:blank" || lower.starts_with("http://") || lower.starts_with("https://")
 }
 
+/// Anything but a JSON object with a string `method` is dropped, not forwarded.
 fn judge(frame: &[u8]) -> Verdict {
     let Ok(request) = serde_json::from_slice::<serde_json::Value>(frame) else {
         return Verdict::Drop;
@@ -290,7 +285,6 @@ struct Framer {
 }
 
 impl Framer {
-    /// Takes in one byte; the message it completes, if any.
     fn push(&mut self, byte: u8) -> Option<Vec<u8>> {
         if byte == 0 {
             let done = !self.skipping && !self.frame.is_empty();
@@ -314,10 +308,9 @@ impl Framer {
     }
 }
 
-/// Passes the NUL-framed requests of `from` to `to_browser`, except the ones in `REFUSED`.
+/// Passes the NUL-framed requests of `from` to `to_browser`, except those `judge` refuses or drops.
 ///
-/// A refused request gets an empty result on `answers` instead, and a frame over [`MAX_MESSAGE_BYTES`] is dropped
-/// whole. Returns when `from` ends or a write fails.
+/// A refused request gets an empty result on `answers`; a frame over [`MAX_MESSAGE_BYTES`] is dropped whole. Returns when `from` ends or a write fails.
 pub fn guard_requests<R: Read, W: Write, A: Write>(mut from: R, mut to_browser: W, mut answers: A) {
     let mut buffer = vec![0_u8; READ_BYTES];
     let mut framer = Framer::default();

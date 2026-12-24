@@ -1,9 +1,6 @@
 //! The browser panel that takes the diff slot when an app launches.
 //!
-//! Pure and toolkit-free: [`BrowserConfig`] says when a browser opens and how long it may sit hidden, and
-//! [`Host`] is the state machine that turns events (app ready, show, hide, tick, crash) into the one effect the
-//! caller runs (launch, reveal, conceal, terminate). Nothing here spawns a process or reads a clock, so the
-//! lifecycle is tested without a browser.
+//! Pure and toolkit-free: [`BrowserConfig`] says when a browser opens and how long it may sit hidden, and [`Host`] turns events into the one effect the caller runs.
 
 mod adapter;
 mod bridge;

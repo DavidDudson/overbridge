@@ -1,25 +1,23 @@
-//! The dispatcher behind the `ob` binary: per command, say whether Rust owns it.
+//! The dispatcher behind the `ob` binary: a pure function over the registry of ported commands says whether `ob` owns a command.
 //!
-//! The decision is a pure function over a registry of ported commands, so porting a command only adds a registry row.
+//! Porting a command only adds a registry row.
 
 pub mod sections;
 
 use std::ffi::OsString;
 
-/// Who runs a command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Route {
     External,
     Rust,
 }
 
-/// A command the Rust port has taken over: its leading words, such as `["status"]`.
+/// The leading words, such as `["status"]`.
 pub type Ported = &'static [&'static str];
 
-/// The commands the Rust port has taken over: the read-only ones `ob-cli` serves.
+/// The read-only commands `ob-cli` serves.
 pub const PORTED: &[Ported] = ob_cli::PORTED;
 
-/// Whether `args` starts with the words of a ported command.
 fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
     ported.iter().any(|words| {
         // the empty row is a bare `ob`, not a prefix of every command
@@ -29,7 +27,7 @@ fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
     })
 }
 
-/// Pick the implementation for `args`: Rust when it starts with the words of a ported command, else `External` (an external subcommand or an unknown one).
+/// `External` is an external subcommand or an unknown one.
 #[must_use]
 pub fn route(ported: &[Ported], args: &[OsString]) -> Route {
     if is_ported(ported, args) {
@@ -39,7 +37,7 @@ pub fn route(ported: &[Ported], args: &[OsString]) -> Route {
     }
 }
 
-/// The commands Rust runs itself, with the process's stdout, stderr and exit code, not as text in and text out: `ob check`.
+/// Run with the process's stdout, stderr and exit code, not as text in and text out: `ob check`.
 pub const CLIENTS: &[Ported] = &[
     &["check"],
     &["shell"],
@@ -50,55 +48,55 @@ pub const CLIENTS: &[Ported] = &[
     &["reviews", "refresh"],
 ];
 
-/// The commands `ob-work` runs with the process's stdout, stderr and exit code: `whoami`, `phase`, `ahead`.
+/// Run with stdout, stderr and exit code: `whoami`, `phase`, `ahead`.
 pub const WORK: &[Ported] = ob_work::ROUTES;
 
-/// The commands `ob-life` runs with the process's stderr and exit code: the workspace lifecycle, `release`, `cleanup mark`.
+/// Run with stderr and exit code: the workspace lifecycle, `release`, `cleanup mark`.
 pub const LIFE: &[Ported] = ob_life::ROUTES;
 
-/// The commands `ob-request-cmd` runs with the process's stdout, stderr and exit code: `request`.
+/// Run with stdout, stderr and exit code: `request`.
 pub const REQUEST: &[Ported] = ob_request_cmd::ROUTES;
 
-/// The commands `ob-explore` runs with the process's terminal and exit code: the bare `explore` list.
+/// Run with the terminal and exit code: the bare `explore` list.
 pub const EXPLORE: &[Ported] = ob_explore::ROUTES;
 
-/// The commands `ob-perf-cmd` runs with the process's terminal and exit code: `perf`.
+/// Run with the terminal and exit code: `perf`.
 pub const PERF: &[Ported] = ob_perf_cmd::ROUTES;
 
-/// The commands `ob-sidebar-run` runs with the process's terminal and exit code: `sidebar`.
+/// Run with the terminal and exit code: `sidebar`.
 pub const SIDEBAR: &[Ported] = ob_sidebar_run::ROUTES;
 
-/// The commands `ob-worklist-run` runs with the process's terminal and exit code: the bare `worklist` pane.
+/// Run with the terminal and exit code: the bare `worklist` pane.
 pub const WORKLIST: &[Ported] = ob_worklist_run::ROUTES;
 
-/// The commands `ob-prs-run` runs with the process's terminal and exit code: the bare `prs` and `reviews` panes.
+/// Run with the terminal and exit code: the bare `prs` and `reviews` panes.
 pub const PRS: &[Ported] = ob_prs_run::ROUTES;
 
-/// The commands `ob-top-run` runs with the process's terminal and exit code: the `top` pane, `top run` and `explore panel`.
+/// Run with the terminal and exit code: the `top` pane, `top run` and `explore panel`.
 pub const TOP: &[Ported] = ob_top_run::ROUTES;
 
-/// The commands `ob-guardprop` runs with the process's stdout, stderr and exit code: `guard ls` and `guard show`.
+/// Run with stdout, stderr and exit code: `guard ls` and `guard show`.
 pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
 
-/// The commands `ob-propose` runs with the process's stdout, stderr and exit code: `propose add`, `update`, `status`, `clear`.
+/// Run with stdout, stderr and exit code: `propose add`, `update`, `status`, `clear`.
 pub const PROPOSE: &[Ported] = ob_propose::ROUTES;
 
-/// The commands `ob-propose-ui` runs: the review pane, `propose-ui`.
+/// The review pane, `propose-ui`.
 pub const PROPOSE_UI: &[Ported] = ob_propose_ui::ROUTES;
 
-/// The commands `ob-mods` runs with the process's stdout, stderr and exit code: `mods` and `upgrade`.
+/// Run with stdout, stderr and exit code: `mods` and `upgrade`.
 pub const MODS: &[Ported] = ob_mods::ROUTES;
 
-/// The commands `obd-cmd` runs with the process's stdout, stderr and exit code: the ones the daemon owns, `priority`.
+/// The daemon-owned commands, run with stdout, stderr and exit code: `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
 
-/// The commands `ob-sandbox` answers from the sandbox event files: `sandbox summary|events|suggest`.
+/// Answered from the sandbox event files: `sandbox summary|events|suggest`.
 pub const SANDBOX: &[Ported] = &[&["sandbox"]];
 
-/// The commands `obd-client` runs with the process's stdout, stderr and exit code: `server` and `serve`.
+/// Run with stdout, stderr and exit code: `server` and `serve`.
 pub const SERVER: &[Ported] = obd_client::SERVER_ROUTES;
 
-/// Whether `args` is exactly `mcp`: the stdio tool server, which `ob` serves itself.
+/// Exactly `mcp`: the stdio tool server `ob` serves itself.
 #[must_use]
 pub fn is_mcp(args: &[OsString]) -> bool {
     matches!(args, [word] if word == "mcp")

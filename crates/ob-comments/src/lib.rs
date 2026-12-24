@@ -94,13 +94,13 @@ const fn block(family: Family) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// Files that instruct an agent: `CLAUDE.md`, skills, `.claude/` and their like.
+/// `CLAUDE.md`, skills, `.claude/` and their like.
 #[must_use]
 pub fn is_agent_file(path: &str) -> bool {
     js::is_match(&AGENT_FILE, path)
 }
 
-/// A file with a comment syntax that is not prose: it counts as code wherever it sits.
+/// Counts as code wherever it sits.
 #[must_use]
 pub fn is_code_path(path: &str) -> bool {
     family_of(path).is_some()
@@ -108,7 +108,7 @@ pub fn is_code_path(path: &str) -> bool {
         && !js::is_match(&README_PATH, path)
 }
 
-/// The `agent.approvals` kind a change to `path` falls under; `None` for code and other files, whose comments are a kind of their own.
+/// The `agent.approvals` kind; `None` for code and other files, whose comments are a kind of their own.
 #[must_use]
 pub fn prose_kind(path: &str) -> Option<&'static str> {
     if is_code_path(path) {
@@ -130,7 +130,6 @@ pub fn is_generated_path(path: &str) -> bool {
     js::is_match(&GENERATED_PATH, path)
 }
 
-/// README and docs files: a change to one is a docs edit.
 #[must_use]
 pub fn is_docs_path(path: &str) -> bool {
     js::is_match(&DOCS_PATH, path)
@@ -159,14 +158,13 @@ fn family_of(path: &str) -> Option<Family> {
         .map(|(family, _)| *family)
 }
 
-/// Whether every kind of quote is closed in `s`, so a token after it is not inside a string.
 fn quotes_balanced(text: &str) -> bool {
     ['\'', '"', '`']
         .iter()
         .all(|quote| text.matches(*quote).count() % 2 == 0)
 }
 
-/// Where a comment starts in the trimmed `t`: at 0, or after code (not inside a string, and after a space except in HTML).
+/// At 0, or after code: not inside a string, and after a space except in HTML.
 fn comment_start(line: &str, family: Family) -> Option<usize> {
     if tokens(family).iter().any(|token| line.starts_with(token)) {
         return Some(0);
@@ -205,7 +203,7 @@ struct Scan {
     in_block: bool,
 }
 
-/// Whether the added `line` holds a comment in `family`: all of it, or after code. `in_block` carries an open block comment across lines.
+/// `in_block` carries an open block comment across lines.
 fn comment_in(line: &str, family: Family, in_block: bool) -> Scan {
     let line = js::trim(line);
     let blk = block(family);
@@ -246,7 +244,6 @@ fn comment_in(line: &str, family: Family, in_block: bool) -> Scan {
     }
 }
 
-/// A comment line an edit added.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddedComment {
     /// Line in the new file.
@@ -254,14 +251,13 @@ pub struct AddedComment {
     pub text: String,
 }
 
-/// What an edit added: comment lines (none for a generated file, and none for a licence header) and whether it touched README or docs.
+/// No comment lines for a generated file or a licence header.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Added {
     pub comments: Vec<AddedComment>,
     pub docs: bool,
 }
 
-/// The added comment lines of an edit, and the run of them being read.
 #[derive(Default)]
 struct Collect {
     comments: Vec<AddedComment>,
@@ -270,7 +266,7 @@ struct Collect {
 }
 
 impl Collect {
-    /// A run of added comment lines that starts in the header and names a licence is the file's licence header; one that says it is generated marks the file.
+    /// A run of added comments that starts in the header and names a licence is the licence header; one that says it is generated marks the file.
     fn end_run(&mut self) {
         let Some(first) = self.run.first() else {
             return;
@@ -292,7 +288,7 @@ impl Collect {
         self.run.clear();
     }
 
-    /// Reads the added line `text` at `line`; `in_block` carries an open block comment to the next one.
+    /// `in_block` carries an open block comment to the next line.
     fn add_line(&mut self, text: &str, line: u64, family: Option<Family>, in_block: &mut bool) {
         let was_block = *in_block;
         let scan = family.map(|fmt| comment_in(text, fmt, was_block));
@@ -314,7 +310,6 @@ impl Collect {
     }
 }
 
-/// The new-file line a hunk header starts at.
 fn hunk_start(raw: &str) -> Option<u64> {
     let found = HUNK.find(raw)?;
 
@@ -325,14 +320,13 @@ fn hunk_start(raw: &str) -> Option<u64> {
     )
 }
 
-/// Whether a diff line is a file header, a removal or a "no newline" marker: none of them is in the new file.
+/// None of these lines is in the new file.
 fn is_skipped_diff_line(raw: &str) -> bool {
     ["+++", "---", "diff ", "-", "\\"]
         .iter()
         .any(|prefix| raw.starts_with(prefix))
 }
 
-/// The comments and docs change in `diff`, the unified diff of one edit to `path`.
 #[must_use]
 pub fn added_comments(path: &str, diff: &str) -> Added {
     let docs = is_docs_path(path) && !is_code_path(path);

@@ -1,4 +1,4 @@
-//! The path and tool rules of `check` in `src/guard.ts`: what a `Read`, `Glob`, `Grep`, `LS`, `Write`, `Edit`, `MultiEdit` or `NotebookEdit`
+//! The path and tool rules: what a `Read`, `Glob`, `Grep`, `LS`, `Write`, `Edit`, `MultiEdit` or `NotebookEdit`
 //! call may touch; a Bash call goes to `bash.rs`.
 
 use std::path::{Path, PathBuf};
@@ -9,53 +9,48 @@ use serde_json::{Map, Value};
 use crate::config::Deny;
 use crate::paths::{expand_in, is_inside, join, real_path};
 
-/// The guard's answer for one call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Allow,
     Block(String),
-    /// Allowed, with advice for the agent beside it (the native-tools nudge): printed as `additionalContext`, never a refusal.
+    /// Allowed, with `additionalContext` for the agent (native-tools nudge), never a refusal.
     Advice(String),
-    /// A rule this crate does not decide in this run (the gh-read record is not kept in this run).
+    /// A rule not decided in this run (the gh-read record is not kept).
     Deferred(&'static str),
 }
 
-/// What `check` needs besides the call: the workspace it runs in and the root config's `guard` block.
 #[derive(Debug, Clone, Default)]
 pub struct Ctx {
     pub root: PathBuf,
     pub ws: String,
     pub home: PathBuf,
     pub read_paths: Vec<String>,
-    /// `false` takes the root config.yml off the read tools' list; unset or `true` keeps it.
+    /// `false` takes the root config.yml off the read tools' list.
     pub read_root_config: Option<bool>,
-    /// Whose PR the workspace holds.
     pub setting: Setting,
-    /// The `guard.deny` rules: patterns over a Bash command and why each blocks.
     pub deny: Vec<Deny>,
-    /// Programs a Bash call may run only inside `overbridge check` (`guard.require-check`).
+    /// `guard.require-check`: programs a Bash call may run only inside `overbridge check`.
     pub require_check: Vec<String>,
-    /// Package script names that go through `overbridge check` too (`guard.require-check-scripts`).
+    /// `guard.require-check-scripts`: package scripts that go through `overbridge check` too.
     pub require_check_scripts: Vec<String>,
-    /// `check-wake.enabled`: a Bash call that waits on a check is refused.
+    /// `check-wake.enabled`: a call that waits on a check is refused.
     pub check_wake: bool,
-    /// The repos the workspace holds; `None` when the state cannot be read.
+    /// `None` when the state cannot be read.
     pub repos: Option<Vec<String>>,
-    /// `native-tools.mode`: `overbridge` through Bash is advised or banned.
+    /// `native-tools.mode`.
     pub native: NativeMode,
-    /// `native-tools.allow`: the CLI forms Bash keeps.
+    /// `native-tools.allow`: CLI forms Bash keeps.
     pub native_allow: Vec<String>,
-    /// This session's tool server is running (its `.mcp` marker names a live process).
+    /// The `.mcp` marker names a live process.
     pub native_loaded: bool,
-    /// `gh-bulk.nudge`: a per-item `gh` read is refused once with the bulk command.
+    /// `gh-bulk.nudge`.
     pub gh_nudge: GhNudge,
-    /// An `AskUserQuestion` that asks to ship is refused: the workspace has no PR and no local review pending (`shipAskFor`), and `watch.local-review` is on.
+    /// Refuse an `AskUserQuestion` asking to ship: no PR, no local review pending, `watch.local-review` on.
     pub ship_ask: bool,
-    /// `guard.browser-mcp`: whether the agent may call the `chrome-devtools` MCP server that drives its browser panel.
+    /// `guard.browser-mcp`: may the agent call the `chrome-devtools` MCP server that drives its browser panel.
     pub browser_mcp: BrowserMcp,
 }
 
-/// Whose PR the workspace holds: its own, or someone else's under review.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Setting {
     #[default]
@@ -69,12 +64,11 @@ impl From<bool> for Setting {
     }
 }
 
-/// What the guard does about per-item `gh` reads.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum GhNudge {
     #[default]
     Off,
-    /// On, but this run keeps no record of recent reads (a caller that must not write the guard's record), so a read is not judged.
+    /// The caller must not write the guard's record, so no read is judged.
     Unrecorded,
     Record(crate::gh_nudge::Nudge),
 }
@@ -108,7 +102,6 @@ const PATH_KEYS: [&str; 3] = ["file_path", "path", "notebook_path"];
 
 const ASK_TOOL: &str = "AskUserQuestion";
 const BASH_TOOL: &str = "Bash";
-/// The `chrome-devtools` MCP server that drives the workspace's browser panel.
 const BROWSER_MCP_PREFIX: &str = "mcp__chrome-devtools__";
 const BROWSER_MCP_REASON: &str = "Driving the browser panel through chrome-devtools is off: the root config.yml needs `guard.browser-mcp: true`. Propose it with the `guard_propose` tool; the user applies it.";
 const GLOB_TOOL: &str = "Glob";
@@ -125,21 +118,19 @@ fn string_field<'a>(ti: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     ti.get(key).and_then(Value::as_str)
 }
 
-/// The root config.yml, resolved (`rootConfigOf`).
 pub(crate) fn root_config(root: &Path) -> PathBuf {
     real_path(&join(&real_path(root), &["config.yml"]))
 }
 
-/// Where a call runs and what it may reach: the workspace, its scratch folder and the `read-paths`, with every path resolved as the
-/// TypeScript guard resolves it (symlinks followed, `~` from the home folder, relative paths from the call's folder).
+/// Every path is resolved: symlinks followed, `~` from home, relative paths from the call's folder.
 pub(crate) struct Scope<'a> {
     pub(crate) ctx: &'a Ctx,
     pub(crate) ws_path: PathBuf,
-    /// The workspace's own scratch folder, granted only when not reached through a symlink: `tmp/ws1 -> ws2` would hand ws1 the other workspace's scratch.
+    /// Only when not reached through a symlink: `tmp/ws1 -> ws2` would hand ws1 the other workspace's scratch.
     tmp_path: Option<PathBuf>,
     root_path: PathBuf,
     readable: Vec<PathBuf>,
-    /// Where the call runs, as the payload names it (the workspace folder when it names none).
+    /// The workspace folder when the payload names none.
     cwd: PathBuf,
 }
 
@@ -179,12 +170,11 @@ impl<'a> Scope<'a> {
         self.expand_in(&self.cwd, path)
     }
 
-    /// `p` as named, for a message: absolute but with no symlink followed.
+    /// Absolute, no symlink followed, for messages.
     fn named(&self, path: &str) -> PathBuf {
         crate::paths::named_in(&self.ctx.home, &self.cwd, path)
     }
 
-    /// The folder a Bash call runs in, resolved.
     pub(crate) fn cwd(&self) -> PathBuf {
         self.expand(&self.cwd.to_string_lossy())
     }
@@ -195,13 +185,12 @@ impl<'a> Scope<'a> {
             .is_some_and(|tmp| is_inside(abs, tmp))
     }
 
-    /// Under the root but outside this workspace and its scratch folder: a bare clone, an `@explore` checkout, another workspace.
-    /// Unlike [`Self::foreign`], `read-paths` do not relax it.
+    /// Under the root outside this workspace and its scratch folder; unlike [`Self::foreign`], `read-paths` do not relax it.
     pub(crate) fn shared(&self, abs: &Path) -> bool {
         is_inside(abs, &self.root_path) && !is_inside(abs, &self.ws_path) && !self.in_tmp(abs)
     }
 
-    /// Under the root but outside this workspace; `read-paths` only ever relax reads, never writes.
+    /// `read-paths` only relax reads, never writes.
     pub(crate) fn foreign(&self, abs: &Path) -> bool {
         is_inside(abs, &self.root_path)
             && !is_inside(abs, &self.ws_path)
@@ -210,7 +199,7 @@ impl<'a> Scope<'a> {
     }
 }
 
-/// Why the call is blocked, or [`Verdict::Allow`]. A payload with no `cwd` runs in the workspace folder.
+/// A payload with no `cwd` runs in the workspace folder.
 #[must_use]
 pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
     let scope = Scope::new(input, ctx);
@@ -264,7 +253,6 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
     Verdict::Allow
 }
 
-/// The paths a file tool call names.
 fn tool_paths(tool: &str, ti: &Map<String, Value>) -> Vec<String> {
     let mut paths: Vec<String> = PATH_KEYS
         .iter()
@@ -287,7 +275,6 @@ fn tool_paths(tool: &str, ti: &Map<String, Value>) -> Vec<String> {
     paths
 }
 
-/// Why a write to `abs` (named `named` in messages) is refused, or `None`.
 fn write_refusal(
     tool: &str,
     scope: &Scope<'_>,
@@ -318,7 +305,7 @@ fn write_refusal(
         .map(|dir| format!("workspace {dir} config is managed by overbridge"))
 }
 
-/// Why a read of `abs` is refused, or `None`. `readable_root` is the root config when reads of it are allowed.
+/// `readable_root` is the root config when reads of it are allowed.
 fn read_refusal(
     scope: &Scope<'_>,
     abs: &Path,

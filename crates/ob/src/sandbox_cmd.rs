@@ -1,4 +1,4 @@
-//! `ob sandbox`: the would-prompt events of the observe-mode policy. It has no TypeScript command, so a failure is reported here.
+//! `ob sandbox`: the would-prompt events of the observe-mode policy.
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -14,7 +14,7 @@ fn epoch_ms() -> u64 {
         })
 }
 
-/// The exit code, or None when the words are not `sandbox`.
+/// None when the words are not `sandbox`.
 pub(crate) fn run(args: &[OsString]) -> Option<i32> {
     if route(SANDBOX, args) != Route::Rust {
         return None;

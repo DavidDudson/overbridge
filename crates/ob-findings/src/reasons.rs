@@ -1,6 +1,6 @@
 //! The reasons a finding may be not actioned, with the text `findings taxonomy` prints.
 
-/// The ids a not-actioned disposition may name, in the order the taxonomy lists them.
+/// In taxonomy order.
 pub(crate) const REASON_IDS: [&str; 16] = [
     "incorrect-claim",
     "misread-context",
@@ -20,7 +20,7 @@ pub(crate) const REASON_IDS: [&str; 16] = [
     "ignored",
 ];
 
-/// `(id, counts as noise, meaning)` of each reason.
+/// `(id, counts as noise, meaning)`.
 const MEANINGS: [(&str, bool, &str); 16] = [
     (
         "incorrect-claim",
@@ -104,12 +104,11 @@ const MEANINGS: [(&str, bool, &str); 16] = [
     ),
 ];
 
-/// The reason with this id, as the `'static` text the record stores.
 pub(crate) fn find(id: &str) -> Option<&'static str> {
     REASON_IDS.iter().copied().find(|reason| *reason == id)
 }
 
-/// Whether a not-actioned reason counts against a reviewer's noise rate; a reason the table does not list does.
+/// An unlisted reason counts as noise.
 pub(crate) fn is_noise(id: &str) -> bool {
     MEANINGS
         .iter()
@@ -117,7 +116,7 @@ pub(crate) fn is_noise(id: &str) -> bool {
         .is_none_or(|(_, noise, _)| *noise)
 }
 
-/// What `findings taxonomy` prints, without the final newline.
+/// No final newline.
 pub(crate) fn taxonomy() -> String {
     let mut lines = vec![
         "Actioned: fix as-suggested or different (fix).".to_owned(),

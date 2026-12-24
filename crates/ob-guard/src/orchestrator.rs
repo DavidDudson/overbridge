@@ -1,7 +1,5 @@
 //! The orchestration tab's guard.
-//!
-//! The orchestrator coordinates (reads, status, starting workspaces), so
-//! everything outside an allow list is blocked and the guard fails closed: an unknown tool, command or shell construct is refused.
+//! The guard fails closed: anything outside an allow list, including an unknown tool, command or shell construct, is refused.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -15,25 +13,20 @@ use crate::native::{self, Policy, Who};
 use crate::paths::{expand_in, is_inside, real_path, resolve};
 use crate::tools::{NativeMode, Verdict, root_config};
 
-/// What the refusals tell the orchestrator to do instead (`START_HINT`).
 pub const START_HINT: &str = "All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet.";
 
-/// `ORCHESTRATOR_PROPOSE_HINT`.
 const PROPOSE_HINT: &str = "To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`.";
 
 fn blocked(what: &str) -> String {
     format!("the orchestrator only coordinates, so {what} is not allowed here. {START_HINT}")
 }
 
-/// What the orchestrator's check needs besides the call.
 #[derive(Debug, Clone)]
 pub struct OrchCtx {
-    /// The overbridge root (`root()`).
     pub root: PathBuf,
-    /// `<meta>/orchestration/plans`: the one place the orchestrator may write.
+    /// The one place the orchestrator may write.
     pub plans_dir: PathBuf,
     pub home: PathBuf,
-    /// `native-tools.mode`, its `allow` list, and whether this tab's tool server runs.
     pub native: NativeMode,
     pub native_allow: Vec<String>,
     pub native_loaded: bool,
@@ -85,7 +78,7 @@ static METHOD_EQ: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:-X|--method=)(.+)$
 static API_BODY: LazyLock<Regex> =
     LazyLock::new(|| re(r"^(?:-[fF]|--field|--raw-field|--input)", ""));
 
-/// Utilities that only read or print, each with the flags that would let it write or run a command.
+/// Read-or-print utilities, each with the flags that would let it write or run a command.
 fn read_util(cmd: &str) -> Option<&'static [&'static str]> {
     let flags: &'static [&'static str] = match cmd {
         "ls" | "eza" | "tree" | "cat" | "bat" | "head" | "tail" | "grep" | "wc" | "jq" | "pwd"
@@ -128,7 +121,7 @@ const GIT_READ: [&str; 21] = [
     "reflog",
 ];
 
-/// `gh` groups and their read-only subcommands; an empty list allows the group.
+/// An empty list allows the whole group.
 fn gh_read(group: &str) -> Option<&'static [&'static str]> {
     let subs: &'static [&'static str] = match group {
         "pr" => &["list", "view", "diff", "checks", "status"],
@@ -144,7 +137,7 @@ fn gh_read(group: &str) -> Option<&'static [&'static str]> {
     Some(subs)
 }
 
-/// `overbridge` subcommands the orchestrator may run, with the actions allowed (empty: all).
+/// An empty action list allows all.
 fn overbridge_allowed(sub: &str) -> Option<&'static [&'static str]> {
     let actions: &'static [&'static str] = match sub {
         "status" | "ahead" | "whoami" | "gh" | "next" | "start" | "rm" | "icebox" | "block"
@@ -166,7 +159,7 @@ fn overbridge_allowed(sub: &str) -> Option<&'static [&'static str]> {
     Some(actions)
 }
 
-/// JavaScript's `\s`: the characters `/\s/.test` accepts.
+/// JavaScript's `\s`.
 fn js_space(ch: char) -> bool {
     matches!(
         ch,
@@ -210,10 +203,8 @@ fn end_segment(
     words.clear();
 }
 
-/// Why a scan stopped: the guard message for a construct it cannot show safely.
 pub(crate) struct Refused(String);
 
-/// The state of a `split_command` scan: the finished segments, the word being read and any open quote.
 #[derive(Default)]
 struct Scan {
     segments: Vec<Vec<String>>,
@@ -237,7 +228,7 @@ impl Scan {
         );
     }
 
-    /// Reads the character at `idx`; the index of the next one to read.
+    /// Returns the index of the next character to read.
     fn step(&mut self, chars: &[char], idx: usize, ch: char) -> Result<usize, Refused> {
         let next = chars.get(idx.saturating_add(1)).copied();
 
@@ -264,7 +255,7 @@ impl Scan {
         Ok(last.saturating_add(1))
     }
 
-    /// A character inside double quotes; the index of the last character it took.
+    /// Returns the index of the last character taken.
     fn double_quoted(&mut self, chars: &[char], idx: usize, ch: char) -> usize {
         if ch == '"' {
             self.quote = None;
@@ -279,7 +270,7 @@ impl Scan {
         idx
     }
 
-    /// A character outside any quote; the index of the last character it took.
+    /// Returns the index of the last character taken.
     fn unquoted(&mut self, chars: &[char], idx: usize, ch: char) -> Result<usize, Refused> {
         let next = chars.get(idx.saturating_add(1)).copied();
 
@@ -315,14 +306,14 @@ impl Scan {
         Ok(idx)
     }
 
-    /// A `>` at `idx`: only the safe redirects pass; the index of the last character of the one it read.
+    /// Only safe redirects pass; returns the index of the last character read.
     fn output_redirect(&mut self, chars: &[char], idx: usize) -> Result<usize, Refused> {
         let rest: String = chars.get(idx..).unwrap_or_default().iter().collect();
         let Some(safe) = SAFE_REDIRECT.find(&rest) else {
             return Err(Refused(blocked("redirection to a file")));
         };
 
-        // the `2` of `2>&1` names a descriptor, not an argument
+        // the `2` of `2>&1` is a descriptor, not an argument
         if self.in_word && self.word.len() == 1 && self.word.chars().all(|dir| dir.is_ascii_digit())
         {
             self.word.clear();
@@ -339,7 +330,6 @@ impl Scan {
     }
 }
 
-/// `splitCommand`: simple commands as word lists, or the reason the command cannot be shown safely.
 pub(crate) fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
     let chars: Vec<char> = cmd.chars().collect();
     let mut scan = Scan::default();
@@ -362,7 +352,7 @@ fn has_positional(args: &[String]) -> bool {
     args.iter().any(|arg| !arg.starts_with('-'))
 }
 
-/// `git branch` and `git tag` read only when they list and write nothing.
+/// `git branch` and `git tag` pass only when they list and write nothing.
 fn branch_read_only(rest: &[String]) -> bool {
     let listing = rest.iter().any(|arg| arg == "--list" || arg == "-l");
     let writes = rest.iter().any(|arg| GIT_BRANCH_WRITE.find(arg).is_some());
@@ -370,7 +360,6 @@ fn branch_read_only(rest: &[String]) -> bool {
     !writes && (listing || !has_positional(rest))
 }
 
-/// Whether the read-only verb `verb` runs with these arguments.
 fn git_verb_allowed(verb: &str, rest: &[String]) -> bool {
     let sub = rest.first().map(String::as_str);
 
@@ -528,7 +517,7 @@ fn overbridge_reason(args: &[String]) -> Option<String> {
 }
 
 fn segment_reason(words: &[String]) -> Option<String> {
-    // leading `VAR=value` words only set the environment of the command after them
+    // leading `VAR=value` words only set the environment
     let at = words.iter().position(|word| ASSIGN.find(word).is_none())?;
     let program = words.get(at)?.rsplit('/').next().unwrap_or_default();
     let args = words.get(at.saturating_add(1)..).unwrap_or_default();
@@ -583,7 +572,6 @@ fn own_tool(tool: &str) -> bool {
         .is_some_and(native::orchestrator_may)
 }
 
-/// `checkOrchestrator`: [`Verdict::Block`] with the reason, [`Verdict::Advice`] for an allowed call with a native-tools nudge, else [`Verdict::Allow`].
 #[must_use]
 pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
     let tool = input.tool_name.as_deref().unwrap_or_default();
@@ -663,7 +651,7 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
     )))
 }
 
-/// JavaScript's `String(value)` for a JSON value.
+/// JavaScript's `String(value)`.
 fn js_string(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(sub_arg) => sub_arg.clone(),

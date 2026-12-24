@@ -1,12 +1,11 @@
-//! Lexes one side of a hunk into classified tokens. The grammar of each language is a row of data in [`syntax_of`].
+//! Lexes one side of a hunk into classified tokens; each language is a data row in [`syntax_of`].
+//!
 //! It never guesses: a side it cannot lex to a clean end has no tokens, and the line rules judge it alone.
 
 use crate::types::{Token, TokenKind};
 
-/// What a language does beyond its keywords, comment marks and quotes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Feature {
-    /// C-style block comments.
     BlockComments,
     /// Ordinary quoted strings may span lines.
     MultilineStrings,
@@ -31,7 +30,6 @@ use Feature::{
     RustLiterals, SpacedComment,
 };
 
-/// What the scanner has to know about a language.
 #[derive(Clone, Copy)]
 pub(crate) struct Syntax {
     keywords: &'static [&'static str],
@@ -354,7 +352,6 @@ const CSS: Syntax = Syntax {
     ..PLAIN
 };
 
-/// The grammar of a path; `None` for one the scanner does not know.
 pub(crate) fn syntax_of(path: &str) -> Option<Syntax> {
     let ext = path.rsplit_once('.').map(|(_, ext)| ext.to_lowercase())?;
 
@@ -377,7 +374,6 @@ pub(crate) fn syntax_of(path: &str) -> Option<Syntax> {
     })
 }
 
-/// What is still open at the end of a line.
 #[derive(Clone, PartialEq, Eq)]
 enum Open {
     Code,
@@ -405,7 +401,6 @@ fn is_word(ch: char) -> bool {
     ch.is_alphanumeric() || ch == '_' || ch == '$'
 }
 
-/// The byte length of a string body up to and including `closer`, skipping escapes; `None` when it does not close.
 fn closing(text: &str, closer: &str) -> Option<usize> {
     let mut escaped = false;
 
@@ -419,7 +414,6 @@ fn closing(text: &str, closer: &str) -> Option<usize> {
     None
 }
 
-/// The byte length of a `/…/` literal at the start of `text`.
 fn regex_len(text: &str) -> Option<usize> {
     let mut escaped = false;
     let mut class = false;
@@ -436,7 +430,6 @@ fn regex_len(text: &str) -> Option<usize> {
 }
 
 impl<'a> Scanner<'a> {
-    /// Takes `len` bytes off the line.
     fn advance(&mut self, len: usize) -> &'a str {
         let (taken, rest) = self.rest.split_at_checked(len).unwrap_or((self.rest, ""));
         self.before = taken.chars().next_back().or(self.before);
@@ -459,7 +452,6 @@ impl<'a> Scanner<'a> {
         }
     }
 
-    /// Carries on a block comment or a string left open.
     fn resume(&mut self) {
         let (kind, end) = match &self.open {
             Open::Code => return,
@@ -506,7 +498,7 @@ impl<'a> Scanner<'a> {
         line
     }
 
-    /// Opens a string whose body starts after `skip` bytes. `false` when it must close on this line and does not.
+    /// `false` when the string must close on this line and does not.
     fn string(&mut self, skip: usize, closer: &str, spans: bool) -> bool {
         let end = self
             .rest
@@ -525,7 +517,7 @@ impl<'a> Scanner<'a> {
         true
     }
 
-    /// The raw string at the start of the line, as the length of its opener and its closer.
+    /// A raw string opening here: its opener's length and its closer.
     fn raw_string(&self) -> Option<(usize, String)> {
         if !self.syntax.has(RustLiterals) || self.before.is_some_and(is_word) {
             return None;
@@ -541,7 +533,7 @@ impl<'a> Scanner<'a> {
         Some((skip, format!("\"{}", "#".repeat(hashes))))
     }
 
-    /// A string at the start of the line, if one opens there: `Some(false)` when it cannot be lexed.
+    /// `None` when no string opens here, `Some(false)` when it cannot be lexed.
     fn quoted(&mut self, first: char) -> Option<bool> {
         if let Some(mark) = self
             .syntax
@@ -577,7 +569,7 @@ impl<'a> Scanner<'a> {
         ))
     }
 
-    /// Whether an operand may start here, so a `/` opens a regular expression and does not divide.
+    /// When true, a `/` here opens a regular expression and does not divide.
     fn operand_may_start(&self) -> bool {
         self.out.last().is_none_or(|last| match last.kind {
             TokenKind::Delimiter => !matches!(last.text.as_str(), ")" | "]" | "}" | "<"),
@@ -600,7 +592,7 @@ impl<'a> Scanner<'a> {
         self.out.push(token(kind, text));
     }
 
-    /// Takes the next token; `false` when the line cannot be lexed.
+    /// `false` when the line cannot be lexed.
     fn step(&mut self) -> bool {
         let Some(first) = self.rest.chars().next() else {
             return true;
@@ -676,7 +668,7 @@ fn starts_in_comment(syntax: Syntax, lines: &[&str]) -> bool {
             .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '/']))
 }
 
-/// The tokens of each line of one side of a hunk; `None` when a comment or string is left open at the end.
+/// `None` when a comment or string is left open at the end.
 pub(crate) fn lex(syntax: Syntax, lines: &[&str]) -> Option<Vec<Vec<Token>>> {
     let mut scanner = Scanner {
         syntax,

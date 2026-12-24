@@ -70,7 +70,7 @@ fn unique(pred: &Patterns, lines: &[String]) -> Vec<String> {
     out
 }
 
-/// `⋯ imports +zod −lodash`: what a hidden block was, short enough to scan.
+/// E.g. `⋯ imports +zod −lodash`, short enough to scan.
 fn marker(pred: &Patterns, ch: &Change, kind: Noise) -> String {
     if kind == Noise::Imports {
         let gone = unique(pred, &ch.removed);
@@ -114,7 +114,6 @@ fn marker(pred: &Patterns, ch: &Change, kind: Noise) -> String {
     )
 }
 
-/// The context lines kept beside a change: the head of every part after the first, the tail of every part before the last.
 fn context_edges(lines: &[String], index: usize, total: usize, context: usize) -> Vec<&String> {
     let head: Vec<&String> = if index > 0 {
         lines.iter().take(context).collect()
@@ -179,8 +178,8 @@ fn render_hunk(pred: &Patterns, hunk: &AnalyzedHunk, context: usize) -> Vec<Stri
     out
 }
 
-/// A whole file in at most `max` lines: the top two nesting levels, without imports, comments, closers or blank
-/// lines (declarations, class members, test titles, top keys). A file that fits is returned as is.
+/// The top two nesting levels without imports, comments, closers or blanks (declarations, class members, test titles,
+/// top keys), in at most `max` lines; a file that fits is returned as is.
 fn outline(pred: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<String> {
     if lines.len() <= max {
         return lines.to_vec();
@@ -252,7 +251,6 @@ const fn plural(num: usize) -> &'static str {
     if num == 1 { "" } else { "s" }
 }
 
-/// The collapsed line of a file that was all noise.
 fn noise_line(file: &AnalyzedFile, cs: &[&Change], kind: Noise) -> String {
     let (added, removed) = count_changed_lines(cs.iter().copied());
     let same = file
@@ -268,7 +266,6 @@ fn noise_line(file: &AnalyzedFile, cs: &[&Change], kind: Noise) -> String {
     format!("  {}  {kind}{same}{size}", file_name(file))
 }
 
-/// What the header of a file says after its name: the status, or that its edit repeats in other files.
 fn file_tag(file: &AnalyzedFile) -> String {
     if file.repeats.is_empty() {
         match file.status {
@@ -301,12 +298,11 @@ fn whole_cap(file: &AnalyzedFile, max_whole: usize) -> usize {
     }
 }
 
-/// Said when the header alone would not show that a file's mode changed.
+/// For when the header alone would not show the mode change.
 fn mode_changed(file: &AnalyzedFile) -> bool {
     file.mode_change && (file.hunks.is_empty() || changes_instructions(file))
 }
 
-/// A new or deleted file: its outline down one side, and how much of it was left out.
 fn whole_file_rows(
     pred: &Patterns,
     file: &AnalyzedFile,
@@ -346,7 +342,6 @@ fn whole_file_rows(
     rows
 }
 
-/// A file with a change worth reading: its header, then each hunk that has signal, then what the rest hid.
 fn render_file(
     pred: &Patterns,
     file: &AnalyzedFile,
@@ -397,7 +392,6 @@ fn render_file(
     body
 }
 
-/// What follows the shown files: the collapsed ones, then the note on instruction files.
 fn tail_of(files: &[AnalyzedFile], collapsed: &[String], any_hidden: bool) -> Vec<String> {
     let mut tail: Vec<String> = Vec::new();
 
@@ -417,7 +411,7 @@ fn tail_of(files: &[AnalyzedFile], collapsed: &[String], any_hidden: bool) -> Ve
     tail
 }
 
-/// The mini diff: files with real changes first, then one line per file that was all noise.
+/// Files with real changes come first, then one line per all-noise file.
 ///
 /// # Errors
 ///
@@ -487,7 +481,6 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
         .join("\n")
 }
 
-/// One side of a side-by-side row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SideText {
     pub text: String,
@@ -495,7 +488,7 @@ pub struct SideText {
     pub changed: bool,
 }
 
-/// One row of a side-by-side view: a full-width note, or the old line on the left and the new one on the right.
+/// A full-width note, or the old line on the left and the new one on the right.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SideRow {
     Note(String),
@@ -512,11 +505,10 @@ fn side(text: &str, changed: bool) -> SideText {
     }
 }
 
-/// One file as side-by-side rows with the same cuts as `render_focused`.
+/// Cuts like `render_focused`: noise as one-line notes, trimmed context, removed runs beside the added runs that
+/// replaced them.
 ///
-/// Noise blocks become one-line notes, context is trimmed to the context length beside a change, a removed run sits
-/// beside the added run that replaced it, and a new or deleted file is outlined down one side. A file with nothing
-/// worth reading is a single note.
+/// New and deleted files are outlined down one side; a file with nothing worth reading is a single note.
 ///
 /// # Errors
 ///
@@ -529,7 +521,6 @@ pub fn side_rows(
     Ok(side_rows_in(patterns()?, file, max_whole, context))
 }
 
-/// The rows of a file that shows nothing line by line, when it is one.
 fn hidden_file_rows(file: &AnalyzedFile, cs: &[&Change]) -> Option<Vec<SideRow>> {
     if let Some(kind) = file.noise {
         return Some(vec![SideRow::Note(format!(
@@ -558,7 +549,6 @@ fn hidden_file_rows(file: &AnalyzedFile, cs: &[&Change]) -> Option<Vec<SideRow>>
     None
 }
 
-/// One line of a new or deleted file, down the right or the left side.
 fn whole_side_row(added: bool, text: &str) -> SideRow {
     if added {
         SideRow::Pair {
@@ -573,7 +563,6 @@ fn whole_side_row(added: bool, text: &str) -> SideRow {
     }
 }
 
-/// A new or deleted file as rows: its outline down one side, and how much of it was left out.
 fn whole_file_side_rows(
     pred: &Patterns,
     file: &AnalyzedFile,
@@ -616,7 +605,6 @@ const fn change_of(part: &Part) -> Option<&Change> {
     }
 }
 
-/// The rows of one change block: a note for noise, else its lines side by side.
 fn change_rows(pred: &Patterns, ch: &Change) -> Vec<SideRow> {
     if let Some(kind) = ch.noise {
         return vec![SideRow::Note(marker(pred, ch, kind))];
@@ -636,7 +624,6 @@ fn change_rows(pred: &Patterns, ch: &Change) -> Vec<SideRow> {
     rows
 }
 
-/// The rows of a hunk that has signal: its header, then its parts.
 fn hunk_side_rows(pred: &Patterns, handle: &AnalyzedHunk, context: usize) -> Vec<SideRow> {
     let mut rows = vec![SideRow::Note(handle.header.clone())];
     let total = handle.parts.len();
@@ -661,7 +648,6 @@ fn hunk_side_rows(pred: &Patterns, handle: &AnalyzedHunk, context: usize) -> Vec
     rows
 }
 
-/// Whether a hunk has a change worth reading.
 fn has_signal(handle: &AnalyzedHunk) -> bool {
     handle
         .parts
@@ -669,7 +655,6 @@ fn has_signal(handle: &AnalyzedHunk) -> bool {
         .any(|part| matches!(part, Part::Change(ch) if is_signal(ch)))
 }
 
-/// Counts the kinds of noise in a hunk that has no signal.
 fn note_quiet(quiet: &mut OrdMap<Noise, usize>, handle: &AnalyzedHunk) {
     for kind in handle
         .parts
@@ -722,8 +707,6 @@ fn side_rows_in(
     rows
 }
 
-/// Unified diff text in, mini diff out.
-///
 /// # Errors
 ///
 /// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.

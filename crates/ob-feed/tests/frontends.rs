@@ -8,7 +8,6 @@ use pretty_assertions::assert_eq;
 
 type Res = Result<(), Box<dyn std::error::Error>>;
 
-/// A frontend: its feed, and the stream it is connected to, if any.
 struct Frontend {
     feed: Feed,
     stream: Option<EventStream>,
@@ -28,7 +27,6 @@ impl Frontend {
         self.stream = Some(hub.subscribe(HEARTBEAT, self.feed.resume_id()));
     }
 
-    /// Read the next `count` frames of the stream.
     async fn read(&mut self, count: usize) -> Res {
         let mut frames = Frames::new();
         for _ in 0..count {
@@ -56,7 +54,7 @@ fn changed(key: &str) -> Update {
     Update::Changed(key.to_owned())
 }
 
-/// The hello and connected frames, then the snapshot of a stream with nothing to resume.
+/// Hello and connected frames, then the snapshot of a stream with nothing to resume.
 const OPENING: usize = 3;
 
 #[tokio::test]
@@ -125,7 +123,6 @@ async fn a_frontend_dropped_for_being_slow_reloads_and_the_other_is_untouched() 
     gui.take();
     tui.take();
 
-    // the GUI stops reading; the TUI keeps up
     let mut tui_seen = 0_usize;
     for round in 0..1000 {
         hub.publish(&format!("k{}", round % 3));
@@ -138,7 +135,6 @@ async fn a_frontend_dropped_for_being_slow_reloads_and_the_other_is_untouched() 
     assert_eq!(hub.count(), 1, "the stuck GUI was dropped");
     assert_eq!(tui.take().len(), tui_seen, "the TUI heard every change");
 
-    // the GUI drains what it was sent: its stream ends, then it reconnects with what it last saw
     let mut stuck = gui.stream.take().ok_or("the GUI was never connected")?;
     let mut frames = Frames::new();
     while let Some(bytes) = tokio::time::timeout(Duration::from_secs(1), stuck.next()).await? {

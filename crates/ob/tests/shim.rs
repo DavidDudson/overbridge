@@ -10,7 +10,7 @@ use predicates::prelude::*;
 
 type Res = Result<(), Box<dyn Error>>;
 
-/// A script that prints its arguments, one per line, then `marker`, and exits 3.
+/// Prints its arguments one per line, then `marker`, and exits 3.
 fn fake_cli(dir: &Path, marker: &str) -> Result<PathBuf, Box<dyn Error>> {
     let path = dir.join("fake-overbridge");
     let script =
@@ -21,7 +21,7 @@ fn fake_cli(dir: &Path, marker: &str) -> Result<PathBuf, Box<dyn Error>> {
     Ok(path)
 }
 
-/// `ob` over the folder holding the fake CLI as its root, so the host's own root and workspace never decide the route.
+/// The fake CLI's folder is the root, so the host's own root and workspace never decide the route.
 fn ob(cli: &Path) -> Result<Command, Box<dyn Error>> {
     let mut cmd = Command::cargo_bin("ob")?;
     cmd.env("OVERBRIDGE_ROOT", cli.parent().ok_or("no parent")?)
@@ -106,7 +106,6 @@ fn mcp_is_served_in_rust() -> Res {
     Ok(())
 }
 
-/// A root whose `.overbridge` is the history golden meta folder.
 fn history_root() -> Result<tempfile::TempDir, Box<dyn Error>> {
     let dir = temp_dir()?;
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-history/tests/golden");

@@ -1,6 +1,6 @@
-//! The agent's local-review marks, `local-review ready|risk|clear`, as library code for the `local_review_*` tools: the mark on a
-//! workspace record in `state.json` that lists the work in the user's Local review tab. There is no CLI subcommand; the MCP
-//! server calls [`run`]. A reply carries what the command wrote to stderr and how it exited.
+//! The `local-review ready|risk|clear` marks behind the `local_review_*` tools: the mark on a workspace record in `state.json` that lists the work in the user's Local review tab.
+//!
+//! No CLI subcommand; the MCP server calls [`run`].
 
 mod failure;
 mod mark;
@@ -15,27 +15,22 @@ use crate::rules::RiskRequest;
 
 const USAGE: &str = "usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review clear";
 
-/// Where the command runs.
 #[derive(Debug, Clone, Copy)]
 pub struct Env<'path> {
-    /// The workspaces root: a worktree is `<root>/<workspace>/<repo>`.
+    /// A worktree is `<root>/<workspace>/<repo>`.
     pub root: &'path Path,
-    /// The folder holding `state.json` and its lock.
+    /// Holds `state.json` and its lock.
     pub meta: &'path Path,
     /// The workspace the process is bound to.
     pub name: Option<&'path str>,
-    /// The time now, in milliseconds since the epoch.
+    /// Milliseconds since the epoch.
     pub now_ms: u64,
 }
 
-/// What the command printed and how it exited.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reply {
-    /// The exit code.
     pub code: i32,
-    /// What it writes to stdout.
     pub stdout: String,
-    /// What it writes to stderr.
     pub stderr: String,
 }
 
@@ -57,7 +52,7 @@ impl Reply {
     }
 }
 
-/// The flags of one call, each given once with a value.
+/// Each given once with a value.
 #[derive(Debug, Default)]
 struct Flags<'text> {
     ws: Option<&'text str>,
@@ -120,7 +115,7 @@ pub fn run(argv: &[String], env: &Env<'_>) -> Reply {
     run_with(argv, env, &Git::new(Backends::default(), CliGit::default()))
 }
 
-/// [`run`] over any git, so a test can say what each worktree holds.
+/// Any git, for tests.
 #[must_use]
 pub(crate) fn run_with(argv: &[String], env: &Env<'_>, git: &impl GitRead) -> Reply {
     let words = argv.get(1..).unwrap_or_default();

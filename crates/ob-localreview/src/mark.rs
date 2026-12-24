@@ -12,7 +12,6 @@ use crate::rules::{RiskRequest, js_trim, parse_risk, summary_problem};
 
 type Record = Map<String, Value>;
 
-/// The `reason` of an icebox that waits on a local review.
 const ICEBOX_LOCAL_REVIEW: &str = "local review";
 const ICEBOX_FROZEN: &str = "frozen";
 
@@ -28,7 +27,7 @@ fn no_workspace(name: &str) -> Failure {
     Failure(format!("no workspace '{name}'"))
 }
 
-/// A copy of the record of workspace `name`, read without the lock.
+/// Read without the lock.
 fn read_record(env: &Env<'_>, name: &str) -> Result<Record, Failure> {
     let state: Option<Value> =
         read_json(&state_file(env)).map_err(|fault: FsError| Failure(fault.to_string()))?;
@@ -42,7 +41,7 @@ fn read_record(env: &Env<'_>, name: &str) -> Result<Record, Failure> {
         .ok_or_else(|| no_workspace(name))
 }
 
-/// The workspace to act on: `--ws`, else the bound one; it must be in `state.json`.
+/// `--ws`, else the bound one; it must be in `state.json`.
 pub(crate) fn require_ws(env: &Env<'_>, explicit: Option<&str>) -> Result<String, Failure> {
     let name = explicit
         .or(env.name)
@@ -71,7 +70,7 @@ fn has_pr(record: &Record) -> bool {
         })
 }
 
-/// Whether the mark still describes the workspace: each repo it names is at the recorded commit and has no PR.
+/// True while each repo the mark names is at the recorded commit and has no PR.
 fn awaits_review(env: &Env<'_>, git: &impl GitRead, name: &str, record: &Record) -> bool {
     let Some(heads) = record
         .get("localReview")
@@ -114,7 +113,7 @@ fn heads_of(
     Ok(heads)
 }
 
-/// Read, change and write `state.json` under its lock; nothing is written when `change` fails.
+/// Under the `state.json` lock; nothing is written when `change` fails.
 fn with_state<Out>(
     env: &Env<'_>,
     change: impl FnOnce(&mut Value) -> Result<Out, Failure>,
@@ -143,7 +142,7 @@ fn record_mut<'state>(state: &'state mut Value, name: &str) -> Result<&'state mu
         .ok_or_else(|| no_workspace(name))
 }
 
-/// `local-review ready`: mark the committed work as awaiting review. The line to print on success.
+/// Returns the line to print.
 pub(crate) fn ready(
     env: &Env<'_>,
     git: &impl GitRead,
@@ -201,7 +200,7 @@ pub(crate) fn ready(
     ))
 }
 
-/// `local-review risk`: add a risk mark to the review. The line to print on success.
+/// Returns the line to print.
 pub(crate) fn risk(
     env: &Env<'_>,
     git: &impl GitRead,
@@ -259,7 +258,7 @@ pub(crate) fn risk(
     ))
 }
 
-/// `local-review clear`: take the mark back. The line to print on success.
+/// Returns the line to print.
 pub(crate) fn clear(env: &Env<'_>, explicit: Option<&str>) -> Result<String, Failure> {
     let name = require_ws(env, explicit)?;
 

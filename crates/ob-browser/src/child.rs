@@ -10,12 +10,11 @@ use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 use crate::driver::{Process, ProcessError};
 use crate::launch::BROWSER_TMPDIR;
 
-/// Time the browser gets to leave after SIGTERM before SIGKILL, and after SIGKILL before giving up.
+/// Grace after SIGTERM before SIGKILL, and after SIGKILL before giving up.
 const TERM_GRACE_MS: u64 = 5_000;
 const KILL_GRACE_MS: u64 = 2_000;
 const POLL_MS: u64 = 50;
 
-/// A program to spawn and the child it became.
 #[derive(Debug)]
 pub struct ChildProcess {
     program: String,
@@ -37,22 +36,22 @@ impl ChildProcess {
         }
     }
 
-    /// Keeps the browser in this process's group, so ending the group ends both. The holder uses it: its own group is
-    /// the one `browser close` signals.
+    /// Shares this process's group, so ending the group ends both.
+    ///
+    /// The holder uses it: its own group is the one `browser close` signals.
     #[must_use]
     pub const fn in_parent_group(mut self) -> Self {
         self.own_group = false;
         self
     }
 
-    /// Lets go of the child without ending it: the browser outlives the process that started it.
+    /// The browser outlives the process that started it.
     pub fn release(&mut self) {
         self.child = None;
     }
 
-    /// Starts the browser with CDP's pipe: the browser reads requests on fd 3 and writes on fd 4, which this process
-    /// holds the other ends of. Safe Rust cannot place a fd number, so `sh` does it (`3<&0 4>&1`) before it `exec`s
-    /// the program, with stdin and stdout of the program on /dev/null.
+    /// The browser reads CDP requests on fd 3 and writes on fd 4. Safe Rust cannot place an fd number, so `sh` does it (`3<&0 4>&1`)
+    /// before it `exec`s the program, whose stdin and stdout are /dev/null.
     ///
     /// # Errors
     ///
@@ -113,7 +112,7 @@ impl ChildProcess {
             .is_none_or(|child| child.try_wait().map_or(true, |status| status.is_some()))
     }
 
-    /// Waits until the leader is reaped and no member of its group is left, or the grace is over.
+    /// Returns once the leader is reaped and its group is empty, or the grace is over.
     fn wait_gone(&mut self, pid: u32, grace_ms: u64) -> bool {
         let mut waited = 0;
 

@@ -1,7 +1,7 @@
-//! The Bash rules of `check` in `src/guard.ts` (`shellReason`), for Claude only.
+//! The guard's Bash rules, for Claude only.
 //!
-//! The native-tools rule gives advice (a ban blocks); the per-item `gh` read nudge is judged only when the run keeps the record of
-//! recent reads, else the call is [`Verdict::Deferred`].
+//! The native-tools rule advises (a ban blocks); the per-item `gh` read nudge is judged only when the run keeps a record of recent reads,
+//! else the call is [`Verdict::Deferred`].
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -22,7 +22,6 @@ use crate::shared_git;
 use crate::suggest::{suggest_check, unchecked_tool};
 use crate::tools::{GhNudge, Scope, Setting, Verdict, propose_hint, root_config};
 
-/// Path tokens in a shell command: absolute, home-relative, parent-relative, or any word with a `/` (`app/../../ws2`).
 static PATH_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r#"(?:^|[\s=:'"(<>])((?:~|\.\.)[^\s'";|&()<>]*|/[^\s'";|&()<>]*|[^\s'";|&()<>=:]+/[^\s'";|&()<>]*)"#,
@@ -39,7 +38,6 @@ static GH_READ: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-/// The Bash call's verdict.
 pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
     let ctx = scope.ctx;
     let cwd = scope.cwd();
@@ -59,7 +57,7 @@ pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
         return Verdict::Block(reason);
     }
 
-    // the folder the command runs in, whole: the token scan below stops at a space in it
+    // checked whole: the token scan below stops at a space
     if scope.foreign(&cwd) {
         return Verdict::Block(outside(scope, &cwd));
     }
@@ -94,7 +92,7 @@ pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
     )
 }
 
-/// Allow, with the advice the rules gave on the way (a later block wins over it, as in the TypeScript guard).
+/// A later block wins over the advice.
 fn advised(advice: &[String]) -> Verdict {
     if advice.is_empty() {
         Verdict::Allow
@@ -112,7 +110,6 @@ fn outside(scope: &Scope<'_>, abs: &Path) -> String {
     )
 }
 
-/// The first rule that decides `cmd`: a block, a deferral, or `None` for allow. A rule that only advises pushes its text to `advice`.
 fn shell_reason(
     cmd: &str,
     scope: &Scope<'_>,
@@ -120,7 +117,7 @@ fn shell_reason(
     advice: &mut Vec<String>,
 ) -> Option<Verdict> {
     let ctx = scope.ctx;
-    // the text rules read the command without its data (heredoc bodies, commit messages, echo strings), which they would otherwise take for commands and paths
+    // heredoc bodies, commit messages and echo strings are data the text rules would take for commands and paths
     let view = shell_view(cmd);
     let block = |reason: String| Some(Verdict::Block(reason));
 
@@ -130,7 +127,7 @@ fn shell_reason(
 
     let calls = command_invocations(cmd);
 
-    // before the runner ban: `bunx nx run app:build` is a compile that belongs in the queue, and the reply says how
+    // before the runner ban, so `bunx nx run app:build` is sent to the check queue
     if let Some(unchecked) = unchecked_tool(&calls, &ctx.require_check, &ctx.require_check_scripts)
     {
         return block(unchecked_reason(
@@ -197,7 +194,7 @@ fn shell_reason(
         Err((rule, err)) => return block(unreadable_rule(rule, &err)),
     }
 
-    // every `--ws`, not the first: the CLI honours the last one
+    // every `--ws`: the CLI honours the last one
     if let Some(other) = OTHER_WS
         .find_iter(&view)
         .filter_map(|matched| group(&matched, &view, 1))
@@ -213,7 +210,7 @@ fn shell_reason(
         return block(reason);
     }
 
-    // last, so a call another rule blocks is not recorded as a read
+    // last, so a blocked call is not recorded as a read
     match &ctx.gh_nudge {
         GhNudge::Off => None,
         GhNudge::Unrecorded => is_match(&GH_READ, &view).then_some(Verdict::Deferred("gh nudge")),
@@ -223,13 +220,12 @@ fn shell_reason(
     }
 }
 
-/// The paths `view` names, each read from the folder the commands before it have `cd`-ed to: a relative path means what it does after
-/// `cd app && rg x ../lib`, and a `cd` that may have failed (`cd x || ...`, `cd x; ...`) leaves both folders in play.
+/// A relative path is read after the earlier `cd`s; a `cd` that may have failed (`cd x || ...`, `cd x; ...`) leaves both folders in play.
 fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
     let shown = path_view(view);
     let mut dirs: Vec<PathBuf> = vec![cwd.to_path_buf()];
     let mut from = 0;
-    // a `cd` the guard could not resolve ran: a relative path after it means a folder it cannot name
+    // after a `cd` the guard cannot resolve, a relative path names an unknown folder
     let mut lost = false;
     let mut pieces: Vec<(&str, Option<&str>)> = Vec::new();
 
@@ -298,7 +294,6 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
     None
 }
 
-/// `dirs` followed by each of `moved` it lacks.
 fn union_dirs(mut dirs: Vec<PathBuf>, moved: Vec<PathBuf>) -> Vec<PathBuf> {
     for matched in moved {
         if !dirs.contains(&matched) {
@@ -308,7 +303,7 @@ fn union_dirs(mut dirs: Vec<PathBuf>, moved: Vec<PathBuf>) -> Vec<PathBuf> {
     dirs
 }
 
-/// The repo a command in `cwd` belongs to: the first folder under the workspace, else the workspace's only repo, else a placeholder.
+/// The first folder under the workspace, else the only repo, else a placeholder.
 fn repo_of(scope: &Scope<'_>, cwd: &Path) -> String {
     let first = cwd
         .strip_prefix(&scope.ws_path)
@@ -331,7 +326,6 @@ fn repo_of(scope: &Scope<'_>, cwd: &Path) -> String {
     }
 }
 
-/// The block message for a compile or test run outside the check queue: the exact `overbridge check` command to run instead.
 fn unchecked_reason(exact: Option<&String>, unchecked: &str, repo: &str) -> String {
     let instead = exact.map_or_else(
         || format!("run it as `overbridge check {repo} -- <the same command>`"),
@@ -343,7 +337,6 @@ fn unchecked_reason(exact: Option<&String>, unchecked: &str, repo: &str) -> Stri
     )
 }
 
-/// The block reason for a `guard.deny` pattern that does not compile.
 fn unreadable_rule(rule: &crate::config::Deny, err: &regress::Error) -> String {
     format!(
         "internal error, blocking to be safe: guard.deny pattern {}: {err}",

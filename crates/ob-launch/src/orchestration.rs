@@ -1,4 +1,4 @@
-//! What starts an orchestration tab's Claude: its argv, settings and env (`firstSessionArgs` and `orchestrationArgs` of `src/claude.ts`).
+//! What starts an orchestration tab's Claude.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -19,21 +19,18 @@ use crate::site::{Site, SiteFiles};
 
 const ROOT_TAB: &str = "@root";
 
-/// What an orchestration tab's Claude is started with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OrchestrationLaunch {
-    /// The first session's arguments after the caller's.
+    /// Follows the caller's arguments.
     pub first: Vec<String>,
-    /// The whole argv.
     pub argv: Vec<String>,
-    /// The settings file it loads, which this wrote.
+    /// Written by this launch.
     pub settings: PathBuf,
-    /// What the loop adds to this process's env.
+    /// Added to this process's env.
     pub env: Vars,
 }
 
-/// The first session's args: unless they carry a prompt (a word that is not a flag, or anything after `--`), the orchestrator triages
-/// every open PR as it opens.
+/// Without a prompt (a non-flag word, or anything after `--`), the orchestrator triages every open PR as it opens.
 #[must_use]
 pub fn first_session_args(tab: &str, extra: &[String]) -> Vec<String> {
     let has_prompt = extra
@@ -49,7 +46,6 @@ pub fn first_session_args(tab: &str, extra: &[String]) -> Vec<String> {
     args
 }
 
-/// The orchestrator's `claude` argv: its settings (hooks and guard) and its brief appended to the system prompt.
 fn orchestration_args(settings: &str, mcp: &str, prompt: &str, extra: &[String]) -> Vec<String> {
     [
         "claude",
@@ -73,7 +69,7 @@ pub fn process_env() -> Vars {
         .collect()
 }
 
-/// What an orchestration tab's session starts with: the settings written, the env the loop adds and the argv over `extra`.
+/// Writes the settings file.
 ///
 /// # Errors
 ///
@@ -130,7 +126,7 @@ pub fn launch_of(
     })
 }
 
-/// [`launch_of`] for `tab`'s first session with nothing after the caller's arguments.
+/// [`launch_of`] for `tab`'s first session, with nothing after the caller's arguments.
 ///
 /// # Errors
 /// The root config cannot be read or a settings file cannot be written.

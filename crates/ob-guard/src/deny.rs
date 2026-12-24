@@ -4,8 +4,6 @@ use regress::Regex;
 
 use crate::config::Deny;
 
-/// The reason of the first rule whose pattern matches `text`.
-///
 /// # Errors
 /// A pattern that does not compile. The caller blocks: a rule it cannot read must not read as no rule.
 pub fn first_match<'a>(

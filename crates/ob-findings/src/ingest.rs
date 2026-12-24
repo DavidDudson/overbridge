@@ -1,7 +1,6 @@
-//! `findings ingest`: the bot-opened review threads of a PR, recorded as findings (`threadFindings` and `ingest` of the TypeScript command).
+//! `findings ingest`: the bot-opened review threads of a PR, recorded as findings.
 //!
-//! The command reads the PR's context from `pr context --full --json`, which the caller runs ([`request`] builds its words); [`record`]
-//! turns that JSON into findings and stores each one once.
+//! The caller runs `pr context --full --json` ([`request`] builds its words); [`record`] stores each finding once.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -17,7 +16,6 @@ const USAGE: &str = "usage: overbridge findings ingest [<repo>] [--pr <n>] [--fr
 
 const BODY_HEAD_UNITS: usize = 300;
 
-/// The words of `pr context` that read the PR this command was asked about, or why the command cannot start.
 pub(crate) fn request(words: &crate::args::Words) -> Result<Vec<String>, Failure> {
     if words.positionals.len() > 1 {
         return Err(Failure::from(USAGE));
@@ -38,7 +36,7 @@ pub(crate) fn request(words: &crate::args::Words) -> Result<Vec<String>, Failure
     Ok(argv)
 }
 
-/// `/\b<word>\b/` over text already lowercased.
+/// `/\b<word>\b/` over lowercased text.
 fn has_word(text: &str, word: &str) -> bool {
     let is_word = |ch: char| ch.is_ascii_alphanumeric() || ch == '_';
 
@@ -52,7 +50,7 @@ fn has_word(text: &str, word: &str) -> bool {
     })
 }
 
-/// The first 300 units of a comment without its HTML comments, lowercased (JavaScript's `i` flag folds only ASCII here).
+/// First 300 units, HTML comments removed, lowercased (JavaScript's `i` flag folds only ASCII here).
 fn head_of(body: &str) -> String {
     js::utf16_prefix(&js::strip_comments(body, ""), BODY_HEAD_UNITS).to_ascii_lowercase()
 }
@@ -69,7 +67,7 @@ fn source_of(login: &str) -> &'static str {
     }
 }
 
-/// The severity a `CodeRabbit` badge states; any other bot states none.
+/// Only a `CodeRabbit` badge states a severity.
 fn severity_of(source: &str, body: &str) -> &'static str {
     if source != "coderabbit" {
         return "unrated";
@@ -94,7 +92,6 @@ fn severity_of(source: &str, body: &str) -> &'static str {
     }
 }
 
-/// The tag in a `CodeRabbit` badge, else empty.
 fn category_of(body: &str) -> String {
     let head = head_of(body);
 
@@ -110,7 +107,7 @@ fn category_of(body: &str) -> String {
     .map_or_else(String::new, |(_, tag)| tag.to_owned())
 }
 
-/// A finding as `threadFindings` stored it, keys in its order.
+/// The key order is part of the stored format.
 #[derive(Serialize)]
 struct Stored {
     kind: &'static str,
@@ -154,7 +151,7 @@ fn text<'val>(object: &'val Value, key: &str) -> &'val str {
     object.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// One finding per bot-opened thread, from its first comment; a human's thread, or a first comment with no text, is none.
+/// One per bot-opened thread, from its first comment; a human thread or an empty first comment gives none.
 fn stored_from(thread: &Value, ws: &str, repo: &str, pr: u64, now_ms: u64) -> Option<Stored> {
     let first = thread.get("comments")?.as_array()?.first()?;
     let body = text(first, "body");
@@ -190,7 +187,7 @@ fn stored_from(thread: &Value, ws: &str, repo: &str, pr: u64, now_ms: u64) -> Op
     })
 }
 
-/// The `<owner>/<repo>#<n>` of the context as the repo's name and the PR number.
+/// Splits `<owner>/<repo>#<n>` into repo name and PR number.
 fn target(pr: &str) -> Option<(&str, u64)> {
     let (slug, number) = pr.rsplit_once('#')?;
 
@@ -200,7 +197,7 @@ fn target(pr: &str) -> Option<(&str, u64)> {
     ))
 }
 
-/// Records the bot threads of the context JSON that `pr context --full --json` printed; the reply is the JSON line the command printed.
+/// The reply is the JSON line the command printed.
 pub(crate) fn record(
     context: &str,
     ws: &str,

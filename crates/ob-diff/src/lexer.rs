@@ -1,5 +1,5 @@
-//! The language-agnostic lexer: per-language patterns, token normalisation and the line-level noise tests
-//! (formatting only, imports, comments, moved lines). Conservative: when in doubt a block is signal.
+//! The language-agnostic lexer: per-language patterns, token normalisation and line-level noise tests (formatting,
+//! imports, comments, moved lines). When in doubt a block is signal.
 
 use regex::Regex;
 use std::collections::BTreeSet;
@@ -7,17 +7,14 @@ use std::collections::BTreeSet;
 use crate::js::trim;
 use crate::patterns::Patterns;
 
-/// Picks one of the crate's compiled patterns out of the set.
 pub(crate) type Re = fn(&Patterns) -> &Regex;
 
-/// The comment forms a language has besides the line comment.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Comments {
     Line,
     Block,
 }
 
-/// Per-language lexing rules.
 pub(crate) struct Lang {
     /// A trimmed line that is only a comment.
     pub(crate) comment: Re,
@@ -31,27 +28,22 @@ pub(crate) struct Lang {
     pub(crate) quotes: bool,
     /// A trailing `;` is optional.
     pub(crate) semicolons: bool,
-    /// Whether C-style block comments, whose continuation lines start with `*`, exist.
     pub(crate) comments: Comments,
 }
 
 impl Lang {
-    /// Whether the language has C-style block comments.
     pub(crate) const fn block(&self) -> bool {
         matches!(self.comments, Comments::Block)
     }
 
-    /// The line-comment pattern of the language.
     pub(crate) fn comment<'p>(&self, pred: &'p Patterns) -> &'p Regex {
         (self.comment)(pred)
     }
 
-    /// The import-statement pattern, when the language has one.
     pub(crate) fn imports<'p>(&self, pred: &'p Patterns) -> Option<&'p Regex> {
         self.imports.map(|func| func(pred))
     }
 
-    /// The pattern of the line before an import's member list, when the language has one.
     pub(crate) fn opener<'p>(&self, pred: &'p Patterns) -> Option<&'p Regex> {
         self.opener.map(|func| func(pred))
     }
@@ -305,8 +297,10 @@ pub(crate) fn tokens<State: AsRef<str>>(
         .collect()
 }
 
-/// True when only layout changed. Joining lines can change meaning (onto a line comment, after `return`) and
-/// `;` is optional only line for line, so a block whose line count changed with either at stake is signal.
+/// True when only layout changed.
+///
+/// Joining lines can change meaning (onto a line comment, after `return`) and `;` is optional only line for line, so a
+/// block whose line count changed with either at stake is signal.
 pub(crate) fn format_only(
     pred: &Patterns,
     removed: &[String],
@@ -340,7 +334,6 @@ pub(crate) fn non_blank(lines: &[String]) -> Vec<&String> {
     lines.iter().filter(|left| !trim(left).is_empty()).collect()
 }
 
-/// True when every line of a change is an import statement, or a member inside an import's braces.
 pub(crate) fn only_imports(
     pred: &Patterns,
     lines: &[String],
@@ -370,7 +363,7 @@ pub(crate) fn only_imports(
         && inside_import_braces(pred, before, lang)
 }
 
-/// True when the lines before sit inside an import's braces: members back to an opener.
+/// Members run back to an opener.
 fn inside_import_braces(pred: &Patterns, before: &[String], lang: &Lang) -> bool {
     let Some(opener) = lang.opener(pred) else {
         return false;
@@ -391,7 +384,7 @@ fn inside_import_braces(pred: &Patterns, before: &[String], lang: &Lang) -> bool
     false
 }
 
-/// The byte offset at which each line starts in the lines joined with newlines.
+/// Offsets into the lines joined with newlines.
 fn line_starts(lines: &[String]) -> Vec<usize> {
     let mut at = 0_usize;
 
@@ -406,7 +399,6 @@ fn line_starts(lines: &[String]) -> Vec<usize> {
         .collect()
 }
 
-/// Indexes of the lines that are import statements (or members inside an import's braces, given `before`).
 pub(crate) fn import_lines(
     pred: &Patterns,
     lines: &[String],
@@ -477,7 +469,7 @@ pub(crate) fn import_rows(pred: &Patterns, lines: &[String], lang: &Lang) -> BTr
     imported
 }
 
-/// The tokens of one line, joined: the key two lines share when only layout separates them.
+/// Two lines share this key when only layout separates them.
 pub(crate) fn line_key(pred: &Patterns, line: &str, lang: &Lang) -> String {
     tokens(pred, &[line], style_of(lang, true)).join(" ")
 }
@@ -490,7 +482,6 @@ pub(crate) fn is_directive(pred: &Patterns, ticket: &str) -> bool {
     pred.directive.is_match(ticket)
 }
 
-/// True when the line is nothing but comment: no code after a closing star-slash or before an opener.
 fn comment_only(pred: &Patterns, line: &str, lang: &Lang) -> bool {
     let mut ticket = trim(line).to_owned();
 
@@ -515,7 +506,6 @@ fn comment_only(pred: &Patterns, line: &str, lang: &Lang) -> bool {
             && !ticket.starts_with("*/"))
 }
 
-/// True when `before` leaves a block comment open.
 fn in_block_comment(before: &[String]) -> bool {
     let mut open = false;
 

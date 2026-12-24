@@ -1,6 +1,7 @@
-//! Time the diff view model on a synthetic 96k-row diff:
-//! `cargo run --release -p ob-diffview --example bench`. The budget is the frame the pane scrolls in (16.7 ms p50,
-//! #590 spike); the numbers here are what the model adds before a row is drawn.
+//! Times the diff view model on a synthetic 96k-row diff.
+//!
+//! `cargo run --release -p ob-diffview --example bench`. The budget is the pane's scroll frame (16.7 ms p50); these
+//! numbers are what the model adds before a row is drawn.
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -63,7 +64,6 @@ fn timed<T>(mut work: impl FnMut() -> T) -> f64 {
         .collect())
 }
 
-/// What a frame does with the model: resolve the rows in view and take the spans of each pair.
 fn draw(layout: &Layout, files: &[FileDiff], start: usize, cache: &mut SpanCache) -> usize {
     layout
         .window(start, VIEWPORT)
@@ -110,7 +110,7 @@ fn main() -> Result<(), String> {
     let split_ms = timed(|| Layout::build(&files, Mode::Split, &none));
     let inline_ms = timed(|| Layout::build(&files, Mode::Inline, &none));
     let fold_ms = timed(|| Layout::build(&files, Mode::Split, &folds));
-    // A viewport of never-seen rows: one cold cache per run, so every pair pays its word diff.
+    // one cold cache per run, so every pair pays its word diff
     let frame_ms = timed(|| {
         let mut cold = SpanCache::new(4096);
         draw(&layout, &files, middle, &mut cold)

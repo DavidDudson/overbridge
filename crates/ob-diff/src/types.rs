@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 use std::fmt;
 
-/// Why a block or file is not worth reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Noise {
     Format,
@@ -131,7 +130,6 @@ pub struct FileDiff {
     pub hunks: Vec<Hunk>,
 }
 
-/// The grammar class of a token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenKind {
     /// A name or a number.
@@ -143,14 +141,12 @@ pub enum TokenKind {
     Delimiter,
 }
 
-/// One changed token: its text and grammar class.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token {
     pub text: String,
     pub kind: TokenKind,
 }
 
-/// What the changed tokens say changed in a block, for the cross-block kinds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenSet {
     pub removed: Vec<Token>,
@@ -158,7 +154,7 @@ pub struct TokenSet {
     pub paired: bool,
 }
 
-/// A run of removed and added lines; `noise` is set when it is not worth reading.
+/// `noise` is set when the run is not worth reading.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Change {
     pub removed: Vec<String>,
@@ -175,7 +171,6 @@ pub struct Change {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Part {
-    /// Unchanged lines between change blocks.
     Context(Vec<String>),
     Change(Change),
 }
@@ -194,7 +189,6 @@ pub struct AnalyzedFile {
     pub similarity: Option<i64>,
     pub mode_change: bool,
     pub binary: bool,
-    /// Set when the whole file is noise.
     pub noise: Option<Noise>,
     /// On a file hidden as repeated: the file whose identical change is shown.
     pub same_as: Option<String>,
@@ -203,7 +197,6 @@ pub struct AnalyzedFile {
     pub hunks: Vec<AnalyzedHunk>,
 }
 
-/// The change blocks of a file, in order.
 pub fn changes(file: &AnalyzedFile) -> impl Iterator<Item = &Change> {
     file.hunks
         .iter()
@@ -214,7 +207,6 @@ pub fn changes(file: &AnalyzedFile) -> impl Iterator<Item = &Change> {
         })
 }
 
-/// Added and removed line totals of some blocks.
 pub fn count_changed_lines<'a>(cs: impl IntoIterator<Item = &'a Change>) -> (usize, usize) {
     cs.into_iter().fold((0, 0), |(arg, rule), ch| {
         (

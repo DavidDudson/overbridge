@@ -1,21 +1,17 @@
-//! A badge: a short label after a row's title, and how badges fit beside it.
-
 use ob_termtext::{Color, colorize, fit, text_width};
 
-/// Badges a row keeps from all its decorators together.
+/// Across all of a row's decorators.
 pub const MAX_BADGES: usize = 4;
 
-/// Narrowest a row's badges are cut to before the text beside them gives way.
+/// Badges are cut to no narrower than this before the text beside them gives way.
 const MIN_BADGE_COLS: usize = 6;
 
-/// A short label, in a colour when the decorator named a known one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Badge {
     pub text: String,
     pub color: Option<Color>,
 }
 
-/// Text with badges after it, fitted to a width: the text as cut, the badges kept (each perhaps cut) and the padding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Badged {
     pub text: String,
@@ -30,8 +26,7 @@ fn wanted(badges: &[Badge]) -> usize {
     })
 }
 
-/// `text` and `badges` fitted to `room` columns: the badges follow the text; a short room cuts them first, down to a
-/// few columns, then the text.
+/// A short room cuts the badges first, down to a few columns, then the text.
 #[must_use]
 pub fn fit_with_badges(text: &str, badges: &[Badge], room: usize) -> Badged {
     let text_cols = text_width(text);
@@ -88,13 +83,13 @@ pub fn fit_with_badges(text: &str, badges: &[Badge], room: usize) -> Badged {
     }
 }
 
-/// Badges as plain text, with the space before them; "" with none.
+/// Led by a space; "" with none.
 #[must_use]
 pub fn plain_badges(badges: &[Badge]) -> String {
     joined(badges, |badge| badge.text.clone())
 }
 
-/// Badges each in its own colour, with the space before them; "" with none.
+/// Led by a space; "" with none.
 #[must_use]
 pub fn painted_badges(badges: &[Badge]) -> String {
     joined(badges, |badge| {

@@ -1,17 +1,17 @@
-//! Which keys the config schemas know (`unknownKeyProblem` in `src/config-set.ts`).
+//! Which keys the config schemas know.
 
 use regex::Regex;
 use serde_json::{Map, Value};
 
 use crate::js::suggest;
 
-/// The `config.schema.json` that ships with the CLI: the root config's keys.
+/// The root config's keys.
 const ROOT_SCHEMA: &str = include_str!("../../../config.schema.json");
 
-/// The `overbridge.schema.json` that ships with the CLI: the keys of `defaults`, `owners.<owner>` and `repos.<name>`.
+/// The keys of `defaults`, `owners.<owner>` and `repos.<name>`.
 const LAYER_SCHEMA: &str = include_str!("../../../overbridge.schema.json");
 
-/// Root config paths whose value is a layer in `overbridge.yml`'s format.
+/// Paths whose value is a layer in `overbridge.yml`'s format.
 fn is_layer_path(path: &[&str]) -> bool {
     matches!(path, ["defaults"] | ["owners" | "repos", _])
 }
@@ -31,7 +31,7 @@ fn resolve_ref<'a>(schema: &'a Value, docs: &[&'a Value]) -> &'a Value {
     target.map_or(schema, |found| resolve_ref(found, docs))
 }
 
-/// `schema` and the branches of its oneOf, anyOf and allOf, with every reference followed.
+/// Follows every reference.
 fn branches<'a>(schema: &'a Value, docs: &[&'a Value]) -> Vec<&'a Value> {
     let node = resolve_ref(schema, docs);
     let mut out = vec![node];
@@ -68,7 +68,6 @@ fn is_open(node: &Value) -> bool {
     SHAPE_KEYS.iter().all(|part| node.get(part).is_none())
 }
 
-/// The schema of `key` below `schema`: a named property, a matching pattern, `additionalProperties`, or open.
 fn child_schema(schema: &Value, key: &str, docs: &[&Value]) -> Option<Value> {
     let nodes = branches(schema, docs);
 
@@ -130,7 +129,7 @@ fn merged(base: Option<&Value>, over: &Value, key: &str) -> Value {
     Value::Object(out)
 }
 
-/// A layer's schema: `overbridge.yml`'s keys plus the root-only keys the root schema lists for that layer.
+/// `overbridge.yml`'s keys plus the root-only keys the root schema lists for that layer.
 fn layer_schema(root_node: &Value, layer: &Value, docs: &[&Value]) -> Value {
     let node = resolve_ref(root_node, docs);
 
@@ -142,7 +141,7 @@ fn layer_schema(root_node: &Value, layer: &Value, docs: &[&Value]) -> Value {
     })
 }
 
-/// Why the root config schema does not know `path`, or none when it does.
+/// None when the root schema knows `path`.
 #[must_use]
 pub fn unknown_key_problem(path: &[&str]) -> Option<String> {
     let root_schema: Value = serde_json::from_str(ROOT_SCHEMA).ok()?;

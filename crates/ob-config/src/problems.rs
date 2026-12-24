@@ -1,5 +1,3 @@
-//! The list of problems a validation collects, and the typed readers that add to it.
-
 use crate::js::{
     MAX_SAFE, Obj, def, fmt_num, is_extension_key, is_int, js_keys, stringify, suggest,
 };
@@ -8,7 +6,7 @@ use std::ops::RangeInclusive;
 
 pub(crate) struct Problems {
     pub(crate) list: Vec<String>,
-    /// A partial layer of a merged config: required keys may come from another layer.
+    /// Required keys may come from another layer of a merged config.
     pub(crate) partial: bool,
     /// Set when native code could not judge an input (see `ConfigError::Defer`).
     pub(crate) defer: Option<String>,
@@ -43,7 +41,7 @@ impl Problems {
         self.defer.get_or_insert_with(|| why.to_owned());
     }
 
-    /// Report every key of `obj` not in `allowed`, suggesting the nearest valid key.
+    /// Suggests the nearest valid key.
     pub(crate) fn unknown_keys(&mut self, obj: &Obj, allowed: &[&str], path: &str) {
         self.unknown_keys_with(obj, allowed, path, false);
     }
@@ -100,7 +98,7 @@ impl Problems {
         }
     }
 
-    /// A list of non-empty strings, or `None` when the key is absent.
+    /// `None` when the key is absent.
     pub(crate) fn string_list(&mut self, obj: &Obj, key: &str, path: &str) -> Option<Vec<String>> {
         let here = at(path, key);
 
@@ -128,7 +126,7 @@ impl Problems {
         Some(out)
     }
 
-    /// A whole number from 1 to `max`, or `None` when the key is absent.
+    /// 1 to `max`; `None` when the key is absent.
     pub(crate) fn positive_int(
         &mut self,
         obj: &Obj,
@@ -139,7 +137,7 @@ impl Problems {
         self.whole_number(obj, key, path, 1.0..=max.unwrap_or(MAX_SAFE))
     }
 
-    /// A whole number from 0 up, or `None` when the key is absent.
+    /// 0 or more; `None` when the key is absent.
     pub(crate) fn whole_int(&mut self, obj: &Obj, key: &str, path: &str) -> Option<i64> {
         self.whole_number(obj, key, path, 0.0..=MAX_SAFE)
     }
@@ -177,7 +175,6 @@ impl Problems {
         None
     }
 
-    /// A boolean, or `None` when the key is absent.
     pub(crate) fn bool(&mut self, obj: &Obj, key: &str, path: &str) -> Option<bool> {
         let val = def(obj, key)?;
 
@@ -211,7 +208,6 @@ impl Problems {
         None
     }
 
-    /// Turn the collected problems into the TypeScript error text, or a deferral.
     pub(crate) fn finish(self, file: &str) -> Result<(), crate::error::ConfigError> {
         if let Some(why) = self.defer {
             return Err(crate::error::ConfigError::Defer(why));
@@ -233,7 +229,7 @@ impl Problems {
         )))
     }
 
-    /// A regex source: `false` (and a deferral) when native code cannot tell whether JS accepts it.
+    /// `false` (and a deferral) when native code cannot tell whether JS accepts it.
     pub(crate) fn pattern_ok(&mut self, source: &str) -> bool {
         let ok = crate::js::regex_compiles(source);
 

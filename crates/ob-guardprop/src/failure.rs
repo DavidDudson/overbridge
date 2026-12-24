@@ -1,6 +1,5 @@
 //! A message to print, as the command words it.
 
-/// Why a step failed: the text the user is shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Failure(pub(crate) String);
 

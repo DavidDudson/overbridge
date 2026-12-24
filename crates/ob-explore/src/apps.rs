@@ -1,5 +1,3 @@
-//! Stopping the apps of the repo the list leaves.
-
 use std::path::Path;
 
 use ob_apps::{Found, System, apps_dir, kill_recorded, stop_app, stoppable_of};
@@ -7,7 +5,6 @@ use ob_config::{ConfigError, load_config_file, load_root_layers};
 
 use crate::panes::{EXPLORE_TAB, explore_dir};
 
-/// The ids a repo has a record for.
 fn record_ids(root: &Path, repo: &str) -> Vec<String> {
     let mut ids: Vec<String> = std::fs::read_dir(apps_dir(root, EXPLORE_TAB, repo))
         .into_iter()
@@ -35,7 +32,7 @@ fn configured(root: &Path, repo: &str) -> Result<Vec<ob_apps::Spec>, ConfigError
     Ok(stoppable_of(&config))
 }
 
-/// Stop every explore app of `repo`, so a repo you have left holds no pool port. Returns what failed, for the panel.
+/// So a repo you have left holds no pool port. Returns what failed.
 pub(crate) fn stop_explore_apps(root: &Path, repo: &str) -> Option<String> {
     let host = System;
     let specs = match configured(root, repo) {

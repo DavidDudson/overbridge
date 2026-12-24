@@ -1,5 +1,5 @@
-//! What really changed in one hunk, from the tokens of both sides: the lines that differ, those that differ only in
-//! comments, and the changed tokens on each line. Pure, and `None` for a hunk the scanner cannot lex.
+//! What changed in one hunk, from both sides' tokens: differing lines, comment-only ones and changed tokens per line.
+//! Pure; `None` for a hunk the scanner cannot lex.
 
 use std::collections::{HashMap, HashSet};
 
@@ -23,7 +23,6 @@ pub(crate) struct Facts {
     pub(crate) new_tokens: HashMap<usize, Vec<Token>>,
 }
 
-/// One token of a block, the line it sits on and the line of the token it pairs with.
 struct Placed {
     line: usize,
     token: Token,
@@ -34,7 +33,6 @@ struct Placed {
     partner: Option<usize>,
 }
 
-/// Every line of one side with its tokens.
 type Lexed<'a> = Vec<(&'a DiffLine, Vec<Token>)>;
 
 fn side(syntax: Syntax, hunk: &Hunk, skip: LineKind) -> Option<Lexed<'_>> {
@@ -45,7 +43,7 @@ fn side(syntax: Syntax, hunk: &Hunk, skip: LineKind) -> Option<Lexed<'_>> {
     Some(lines.into_iter().zip(tokens).collect())
 }
 
-/// For each token of a line, whether space parts it from the one before.
+/// `true` where space parts a token from the one before.
 fn spacing(text: &str, tokens: &[Token]) -> Vec<Option<bool>> {
     let mut rest = text;
 
@@ -63,12 +61,11 @@ fn spacing(text: &str, tokens: &[Token]) -> Vec<Option<bool>> {
         .collect()
 }
 
-/// Indentation and line-ending tokens, which are not code.
 fn is_layout(token: &Token) -> bool {
     token.text.starts_with('⇥') || token.text == "␍"
 }
 
-/// The tokens of the changed lines, in blocks split at the context lines.
+/// Blocks are split at the context lines.
 fn blocks(syntax: Syntax, lexed: Lexed<'_>) -> Vec<Vec<Placed>> {
     let mut blocks = vec![Vec::new()];
 
@@ -118,7 +115,7 @@ fn blocks(syntax: Syntax, lexed: Lexed<'_>) -> Vec<Vec<Placed>> {
     blocks
 }
 
-/// The longest common subsequence lengths of every pair of suffixes, one row per old token and one past the end.
+/// One row per old token and one past the end.
 fn suffix_lengths(old: &[Placed], new: &[Placed]) -> Vec<Vec<u32>> {
     let width = new.len().saturating_add(1);
     let mut rows = vec![vec![0_u32; width]];
@@ -156,7 +153,6 @@ fn pair(old: &mut Placed, new: &mut Placed) {
     new.partner = Some(old.line);
 }
 
-/// Pairs the equal tokens of the two sides of a block.
 fn align(old: &mut [Placed], new: &mut [Placed]) {
     if old.len().saturating_mul(new.len()) > MAX_CELLS {
         return;
@@ -187,9 +183,8 @@ fn align(old: &mut [Placed], new: &mut [Placed]) {
 #[derive(Clone, Copy, Default)]
 struct Count {
     all: usize,
-    /// Tokens that are not comments.
     code: usize,
-    /// Code tokens that are not layout either.
+    /// Code tokens that are not layout.
     words: usize,
 }
 
@@ -230,7 +225,6 @@ fn one_line<'a>(
         && tokens.all(|placed| placed.partner == Some(target) && !placed.respaced)
 }
 
-/// Records what one side of a block changed.
 fn record(
     side: &[Placed],
     other: &HashMap<usize, Count>,
@@ -308,7 +302,6 @@ fn all_changed(hunk: &Hunk) -> Facts {
     facts
 }
 
-/// The facts of a hunk, or `None` when either side cannot be lexed.
 pub(crate) fn facts_of(syntax: Syntax, hunk: &Hunk) -> Option<Facts> {
     if hunk
         .lines

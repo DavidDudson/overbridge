@@ -1,7 +1,4 @@
 //! What the guard reads about the world it runs in.
-//!
-//! That is variable lookups, the workspaces root, which workspace a folder is in,
-//! whether it is a review environment, whether a tool server runs, and which repos it holds.
 
 use std::path::{Path, PathBuf};
 
@@ -9,7 +6,7 @@ use serde_json::Value;
 
 use crate::paths::resolve;
 
-/// Variable lookups, so a test needs no process environment.
+/// Lets a test run without the process environment.
 pub trait Vars {
     fn get(&self, key: &str) -> Option<String>;
 }
@@ -20,7 +17,7 @@ impl<Func: Fn(&str) -> Option<String>> Vars for Func {
     }
 }
 
-/// The workspaces root: `OVERBRIDGE_ROOT` or `~/workspaces`, symlinks resolved when it exists.
+/// `OVERBRIDGE_ROOT` or `~/workspaces`, symlinks resolved when it exists.
 pub(crate) fn root_of(vars: &dyn Vars, home: &Path) -> PathBuf {
     let dir = vars
         .get("OVERBRIDGE_ROOT")
@@ -30,7 +27,7 @@ pub(crate) fn root_of(vars: &dyn Vars, home: &Path) -> PathBuf {
     std::fs::canonicalize(&dir).unwrap_or(dir)
 }
 
-/// `workspaceOf`: the first folder of `dir` under `root`, unless it is hidden.
+/// Hidden folders are no workspace.
 pub(crate) fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
     let rel = resolve(Path::new("/"), dir)
         .strip_prefix(root)
@@ -41,8 +38,9 @@ pub(crate) fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
     (!first.starts_with('.')).then_some(first)
 }
 
-/// Whether `ws` is a review environment: its state entry has a `review` key. A state file that cannot be used counts as
-/// one for a workspace named like one, so the guard fails closed where it matters.
+/// A state entry with a `review` key.
+///
+/// An unusable state file counts as one for a workspace named like one, so the guard fails closed where it matters.
 pub(crate) fn is_review(meta: &Path, ws: &str) -> bool {
     let by_name = ws.starts_with("review-");
     let text = match std::fs::read_to_string(meta.join("state.json")) {
@@ -63,8 +61,7 @@ pub(crate) fn is_review(meta: &Path, ws: &str) -> bool {
         .is_some_and(|word| word.contains_key("review"))
 }
 
-/// Whether session `key` has a tool server running (`mcpLoaded`): its `.mcp` marker names a live process. Without `/proc` a marker is
-/// taken as live.
+/// The `.mcp` marker of `key` names a live process; without `/proc` a marker counts as live.
 pub(crate) fn mcp_loaded(meta: &Path, key: &str) -> bool {
     let pid = std::fs::read_to_string(meta.join("agent").join(format!("{key}.mcp")))
         .ok()
@@ -75,7 +72,7 @@ pub(crate) fn mcp_loaded(meta: &Path, key: &str) -> bool {
     pid.is_some_and(|pid| !proc.exists() || proc.join(pid.to_string()).exists())
 }
 
-/// The repos `ws` holds (`reposOf`): the keys of its state entry's `repos`; `None` when the state cannot be read.
+/// `None` when the state cannot be read.
 pub(crate) fn repos_of(meta: &Path, ws: &str) -> Option<Vec<String>> {
     let text = std::fs::read_to_string(meta.join("state.json")).ok()?;
     let state: Value = serde_json::from_str(&text).ok()?;

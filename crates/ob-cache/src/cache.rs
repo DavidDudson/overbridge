@@ -1,5 +1,4 @@
-//! The cache itself: the decisions of a cache `get`, made synchronously at call time, then a
-//! future that waits for the flight they chose.
+//! Cache `get` decides at call time, then returns a future that waits for the chosen flight.
 
 use std::fmt::{self, Display};
 use std::pin::Pin;
@@ -14,7 +13,7 @@ use crate::flight::Flight;
 use crate::limiter::Limiter;
 use crate::lock;
 
-/// A failed fetch, as text: it is shared by every caller waiting on the same flight.
+/// Text, because every caller waiting on the flight shares it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CacheError(pub String);
 
@@ -26,17 +25,17 @@ impl Display for CacheError {
 
 impl std::error::Error for CacheError {}
 
-/// Told of every failed fetch (key, message), including those whose caller gets a stale value instead.
+/// Also told of failures whose caller gets a stale value instead.
 pub type OnError = Arc<dyn Fn(&str, &str) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Options {
-    /// Fetches running at once, across every key.
+    /// Across every key.
     pub max_in_flight: usize,
-    /// Wait after a key's first failure; doubles per further failure.
+    /// Doubles per further failure.
     pub backoff_base_ms: i64,
     pub backoff_max_ms: i64,
-    /// Entries kept; the oldest idle one goes first.
+    /// The oldest idle entry goes first.
     pub max_entries: usize,
     pub clock: Arc<dyn Clock>,
     pub on_error: Option<OnError>,
@@ -68,15 +67,13 @@ impl Default for Options {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GetOptions {
-    /// A value fetched less than this long ago is served as it is.
     pub ttl_ms: i64,
-    /// An older value up to this age may be served while a refetch runs (with `swr`).
+    /// Older values up to this age may be served while a refetch runs (with `swr`).
     pub stale_ms: i64,
     /// Serve a value fetched after this call, whatever the TTL and any fetch already running.
     pub force: bool,
-    /// Return a stale value at once and refetch in the background instead of waiting.
     pub swr: bool,
-    /// The caller knows the cached value is out of date (its file is gone): refetch, but share a fetch already running.
+    /// The cached value is out of date (its file is gone): refetch, but share a fetch already running.
     pub expired: bool,
 }
 
@@ -122,8 +119,7 @@ pub enum Served {
     Shared,
 }
 
-/// The refetch behind a stale value served with `swr`. It makes progress while polled, and so does any later call
-/// for the key; spawn it to run it in the background. Dropping it is harmless.
+/// Progresses while this or any later call for the key polls it; spawn it to run in the background. Dropping it is harmless.
 pub struct Refresh(Pin<Box<dyn Future<Output = ()> + Send>>);
 
 impl fmt::Debug for Refresh {
@@ -144,13 +140,11 @@ impl Future for Refresh {
 pub struct Got<T> {
     pub value: T,
     pub served: Served,
-    /// The last failure, when `value` is a stale one served after it.
+    /// Set when `value` is a stale one served after a failure.
     pub error: Option<String>,
-    /// Set on a stale value served with `swr` while a refetch runs.
     pub refresh: Option<Refresh>,
 }
 
-/// What `Cache::get` resolves to.
 pub type GetFuture<T> = Pin<Box<dyn Future<Output = Result<Got<T>, CacheError>> + Send>>;
 
 struct Entry<T> {
@@ -160,13 +154,13 @@ struct Entry<T> {
     failures: u32,
     retry_at_ms: i64,
     error: Option<String>,
-    /// The last failure, kept after a success clears `error`.
+    /// Kept after a success clears `error`.
     last_error: Option<String>,
     last_error_at_ms: Option<i64>,
     hits: usize,
     misses: usize,
     flight: Option<Flight<T>>,
-    /// The fetch a forced call queued behind the running one.
+    /// Queued behind the running fetch.
     forced: Option<Flight<T>>,
 }
 
@@ -191,7 +185,7 @@ impl<T> Entry<T> {
 type SharedEntry<T> = Arc<Mutex<Entry<T>>>;
 
 struct Entries<T> {
-    /// In insertion order: eviction takes the oldest.
+    /// Eviction takes the oldest inserted.
     by_key: IndexMap<String, SharedEntry<T>>,
 }
 
@@ -303,15 +297,14 @@ impl<T: Clone + Send + 'static> Cache<T> {
         self.inner.opts.clock.now_ms()
     }
 
-    /// The value held for `key` whatever its age, without fetching or counting a hit.
+    /// Whatever its age, without fetching or counting a hit.
     #[must_use]
     pub fn peek(&self, key: &str) -> Option<T> {
         let cell = lock(&self.inner.map).by_key.get(key).cloned()?;
         lock(&cell).value.clone()
     }
 
-    /// Make the value held for `key` count as old, so the next get fetches (honouring a pause and backoff) and a
-    /// failed fetch still serves it as stale.
+    /// The next get fetches (honouring a pause and backoff); a failed fetch still serves the old value as stale.
     pub fn expire(&self, key: &str) {
         let cell = lock(&self.inner.map).by_key.get(key).cloned();
 
@@ -320,7 +313,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
         }
     }
 
-    /// Whether any fetch is running or queued.
+    /// Running or queued.
     #[must_use]
     pub fn busy(&self) -> bool {
         let (active, queued) = self.inner.limiter.counts();
@@ -351,8 +344,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
         cell
     }
 
-    /// Serve `key` per `o`, running `fetch` when it must. The choice of what to do happens now, at the call; the
-    /// returned future only waits. `fetch` starts when something first polls the flight it joins.
+    /// The decision is made at the call; `fetch` starts when something first polls the flight it joins.
     pub fn get<F, Fut, E>(&self, key: &str, fetch: F, opts: GetOptions) -> GetFuture<T>
     where
         F: FnOnce() -> Fut + Send + 'static,
@@ -454,8 +446,8 @@ impl<T: Clone + Send + 'static> Cache<T> {
         })
     }
 
-    /// A fetch that starts after this call: the caller changed something (merged a PR) and must not be handed a fetch
-    /// that began before it. Waits for a running fetch, then runs one more that every forced caller meanwhile shares.
+    /// A forced caller changed something (merged a PR) and must not get a fetch that began before it: waits for a running
+    /// fetch, then runs one more that every forced caller meanwhile shares.
     fn forced(&self, cell: &SharedEntry<T>, key: &str, fetch: Fetch<T>) -> GetFuture<T> {
         let mut entry = lock(cell);
 
@@ -529,7 +521,6 @@ impl<T: Clone + Send + 'static> Cache<T> {
         }
     }
 
-    /// Counts a failed fetch against `cell` and schedules the next retry with exponential backoff.
     fn record_failure(&self, cell: &SharedEntry<T>, key: &str, message: &str) {
         let now = self.now();
         let mut entry = lock(cell);

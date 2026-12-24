@@ -1,22 +1,17 @@
-//! When the browser is streamed and how fast: the controller that keeps the screencast's CPU cost near zero.
+//! When the browser is streamed and how fast, keeping the screencast's CPU cost near zero.
 //!
-//! Chromium produces a frame only when the page changes, and sends the next one only after the last is acknowledged.
-//! The controller adds three things on top: nothing is streamed unless the pane is visible and focused, the stream
-//! slows to an idle rate once the user has not touched it for a while, and acknowledgements are paced so a busy page
-//! cannot run past the rate cap. It is pure: events and a clock in, [`CastCommand`]s out.
+//! Chromium sends a frame only when the page changes, and the next only after the last is acknowledged. Nothing streams unless the pane is visible and focused,
+//! the stream idles once the user stops touching it, and acks are paced so a busy page cannot run past the rate cap. Pure.
 
 /// Chromium renders at the display's rate; `everyNthFrame` divides it.
 const DISPLAY_HZ: u32 = 60;
 
-/// The tunables, all with defaults.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScreencastConfig {
-    /// Frames per second while the user is working in the panel.
     pub active_fps: u32,
-    /// Frames per second once the user has been idle for `idle_after_ms`.
     pub idle_fps: u32,
     pub idle_after_ms: u64,
-    /// JPEG quality, 0 to 100.
+    /// 0 to 100.
     pub quality: u8,
     pub max_width: u32,
     pub max_height: u32,
@@ -35,22 +30,18 @@ impl Default for ScreencastConfig {
     }
 }
 
-/// What happened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastEvent {
-    /// The pane is shown or hidden.
     Visible(bool),
-    /// The pane has or lost keyboard focus.
     Focus(bool),
-    /// The user clicked, typed or scrolled in the panel.
     Input,
-    /// Chromium sent a frame (`Page.screencastFrame`) with this session id.
-    Frame { session_id: i64 },
-    /// Time passed.
+    /// `Page.screencastFrame` with this session id.
+    Frame {
+        session_id: i64,
+    },
     Tick,
 }
 
-/// What to do about it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastCommand {
     /// `Page.startScreencast`.
@@ -63,8 +54,9 @@ pub enum CastCommand {
     /// `Page.stopScreencast`.
     Stop,
     /// `Page.screencastFrameAck`.
-    Ack { session_id: i64 },
-    /// Decode the frame just received and show it.
+    Ack {
+        session_id: i64,
+    },
     Paint,
 }
 
@@ -74,7 +66,6 @@ enum Rate {
     Idle,
 }
 
-/// The screencast of one browser.
 #[derive(Clone, Debug)]
 pub struct Screencast {
     config: ScreencastConfig,
@@ -108,13 +99,11 @@ impl Screencast {
         }
     }
 
-    /// Whether Chromium is being asked for frames.
     #[must_use]
     pub const fn streaming(&self) -> bool {
         self.running.is_some()
     }
 
-    /// Take one event at `now_ms`; the commands to send, in order.
     pub fn step(&mut self, event: CastEvent, now_ms: u64) -> Vec<CastCommand> {
         match event {
             CastEvent::Visible(shown) => self.visible = shown,

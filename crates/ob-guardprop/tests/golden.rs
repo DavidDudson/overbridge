@@ -1,4 +1,4 @@
-//! Replays `golden/cases.json`, recorded from the TypeScript `guard` command; cases for words this crate does not serve are skipped.
+//! Replays `golden/cases.json`; cases for words this crate does not serve are skipped.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -25,7 +25,6 @@ struct Golden {
     cases: Vec<Case>,
 }
 
-/// What the user at the terminal can do.
 #[derive(Debug, Deserialize)]
 struct Terminal {
     interactive: bool,
@@ -63,7 +62,6 @@ fn fixed_id() -> String {
     FIXED_ID.to_owned()
 }
 
-/// Every stored proposal and the config, by path under the case folder.
 fn snapshot(dir: &Path) -> Res<BTreeMap<String, String>> {
     let mut files = BTreeMap::new();
     let proposals = dir.join("meta").join("proposals");

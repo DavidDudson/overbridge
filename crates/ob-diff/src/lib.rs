@@ -1,6 +1,8 @@
-//! Focused diff: unified diff text in, analysis, mini diff out. Pure, deterministic and conservative (a block that cannot be proven noise is shown).
-//! Parsing never fails. Where the language is known, each hunk is also lexed into tokens (`syntax`, `facts`), and the
-//! kinds that need to know what a word is read those.
+//! Focused diff: unified diff text in, analysis, mini diff out.
+//!
+//! Pure, deterministic and conservative (a block that cannot be proven noise is shown). Parsing never fails. Where the
+//! language is known, each hunk is also lexed into tokens (`syntax`, `facts`), and the kinds that need to know what a
+//! word is read those.
 
 mod analyze;
 mod error;

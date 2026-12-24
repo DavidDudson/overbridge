@@ -1,4 +1,4 @@
-//! Layering: how the root `defaults`, `owners` and `repos` and a repo's own file merge into one config.
+//! How the root `defaults`, `owners` and `repos` and a repo's own file merge into one config.
 
 use crate::error::ConfigError;
 use crate::js::{Json, Obj, is_extension_key, js_keys, put_in};
@@ -7,7 +7,7 @@ use crate::root::RootLayers;
 use serde_json::Value;
 
 const IDES: &[&str] = &["vscode", "zed", "webstorm", "none"];
-/// The check-queue keys only the root config sets: a repo file can never raise the root's limits.
+/// Only the root config sets these: a repo file can never raise the root's limits.
 const ROOT_ONLY_QUEUE_KEYS: &[&str] = &[
     "timeout-seconds",
     "heavy-timeout-seconds",
@@ -19,8 +19,7 @@ const ROOT_ONLY_QUEUE_KEYS: &[&str] = &[
     "heavy-memory-mb",
 ];
 
-/// Lay `over` on `base`: mappings merge key by key, anything else (lists included) replaces, and a
-/// `null` in `over` removes the key.
+/// Mappings merge key by key, anything else (lists included) replaces, and a `null` in `over` removes the key.
 #[must_use]
 pub fn overlay(base: Option<&Json>, over: Option<&Json>) -> Option<Json> {
     match over {
@@ -49,8 +48,7 @@ fn merge(base: Option<&Value>, over: &Value) -> Value {
     Value::Object(out)
 }
 
-/// A layer whose `ide` names an editor, written as a name or a mapping with `name` and no `link`, gets
-/// `{ name, link: null }`, so a plain name layers under a mapping that sets only `github`.
+/// An `ide` name or `link`-less mapping becomes `{ name, link: null }`, so a plain name layers under a mapping that sets only `github`.
 fn ide_as_mapping(layer: Option<Value>) -> Option<Value> {
     let Some(Value::Object(mut map)) = layer else {
         return layer;
@@ -72,7 +70,7 @@ fn ide_as_mapping(layer: Option<Value>) -> Option<Value> {
     Some(Value::Object(map))
 }
 
-/// `raw` without the root-only `check-queue` keys. A `check-queue: null` goes too, since the overlay would drop the root's limits with it.
+/// A `check-queue: null` goes too, since the overlay would drop the root's limits with it.
 fn without_root_only_timeout(raw: Option<&Value>) -> Option<Value> {
     let Some(Value::Object(map)) = raw else {
         return raw.cloned();
@@ -101,14 +99,14 @@ fn without_root_only_timeout(raw: Option<&Value>) -> Option<Value> {
     }
 }
 
-/// The config for `repo`, layered from built-in defaults to the root's per-repo entry.
+/// Built-in defaults, then the root `defaults`, then `owners.<owner>`, then the repo's own file (`repo_raw`, parsed from
+/// `file`; none when there is no file), then the root's `repos.<repo>`.
 ///
-/// Built-in defaults, then the root `defaults`, then the root's `owners.<owner>`, then the
-/// repo's own file (`repo_raw`, parsed from `file`; none when there is no file), then the root's `repos.<repo>`.
-/// `owner` is the GitHub owner of the repo's remote; the caller reads it from `repos.toml`.
+/// `owner` is the GitHub owner of the repo's remote,
+/// read by the caller from `repos.toml`.
 ///
 /// # Errors
-/// [`ConfigError::Rejected`] with the TypeScript parser's text, or [`ConfigError::Defer`].
+/// [`ConfigError::Rejected`] with the validation message, or [`ConfigError::Defer`].
 pub fn resolve_config(
     repo_raw: Option<&Json>,
     repo: Option<&str>,
@@ -178,7 +176,7 @@ pub fn resolve_config(
         },
     )?;
 
-    // an unknown class name falls back to the default class, so a repo file naming a class this user's root lacks never blocks loading
+    // An unknown class name falls back to the default class, so a repo file naming a class this user's root lacks never blocks loading.
     put_in(
         &mut config,
         &["checkQueue", "classes"],
@@ -211,10 +209,8 @@ fn camel(key: &str) -> String {
     out
 }
 
-/// Look up a dotted key in a resolved config.
-///
-/// Keys (`commands.test`, `project-management.name`, `review.local-dir`) use the file's spelling. An `x-<name>` key reads an extension's settings as written.
-/// None when the key is unset.
+/// Keys (`commands.test`, `project-management.name`, `review.local-dir`) use the file's spelling. An `x-<name>` key reads an
+/// extension's settings as written. None when the key is unset.
 #[must_use]
 pub fn get_config_value(config: &Json, key: &str) -> Option<Json> {
     let mut parts = key.split('.');

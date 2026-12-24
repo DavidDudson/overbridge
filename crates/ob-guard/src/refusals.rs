@@ -6,10 +6,10 @@ use ob_shellview::js::{group, is_match, is_ws, re};
 use ob_shellview::{Invocation, runner_in};
 use regress::Regex;
 
-/// Commands that block on CI. Nothing waits on CI: an agent stops after the push and the watch takes every PR it owns.
+/// Nothing waits on CI: an agent stops after the push and the watch takes every PR it owns.
 pub(crate) const CI_WAIT_REASON: &str = "nothing waits on CI: push, make sure the PR is open and everything is pushed, then stop. overbridge's watch brings this workspace back when CI fails on any of its PRs (every layer of a stack), a conflict appears or a review bot comments. `overbridge pr checks` (the `pr_checks` tool) reads the checks once";
 
-/// Whether a line blocks on CI: `overbridge ci wait`, `gh pr checks --watch` and `gh run watch`.
+/// `overbridge ci wait`, `gh pr checks --watch` and `gh run watch`.
 pub(crate) fn waits_on_ci(calls: &[Invocation]) -> bool {
     calls.iter().any(|inv| {
         // `gh -R o/r pr checks`: drop the repo flag and its value
@@ -43,7 +43,7 @@ pub(crate) fn waits_on_ci(calls: &[Invocation]) -> bool {
     })
 }
 
-/// The reason `cmd` is refused for running npx, bunx, pnpx or an equivalent.
+/// npx, bunx, pnpx or an equivalent.
 pub(crate) fn runner_refusal(cmd: &str) -> Option<String> {
     runner_in(cmd).map(|runner| format!("`{runner}` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."))
 }
@@ -65,13 +65,13 @@ const WRAPPER_REASON: [&str; 6] = [
     "Other commands have native tools that return compact results (`pr_checks`, `pr_status`, `pr_context`, `status`, `history`); for another folder give the path (`overbridge check <repo> --dir <path>`, `git -C <dir>`), not a `cd`.",
 ];
 
-/// The refusal of a shell wrapper around `overbridge`: `set -o pipefail` and `bash -c '...'`, which hide its exit code and output.
+/// `set -o pipefail` and `bash -c '...'` wrappers hide the exit code and output of `overbridge`.
 pub(crate) fn wrapper_refusal(view: &str, calls_overbridge: bool) -> Option<String> {
     (calls_overbridge && (is_match(&PIPEFAIL, view) || is_match(&SHELL_C, view)))
         .then(|| WRAPPER_REASON.join("\n"))
 }
 
-/// A PR title or commit subject longer than this is cut in lists, sidebars and `git log --oneline`.
+/// Longer PR titles and commit subjects are cut in lists, sidebars and `git log --oneline`.
 const TITLE_MAX_UTF16: usize = 72;
 
 fn too_long(what: &str, text: &str) -> String {
@@ -82,7 +82,7 @@ fn too_long(what: &str, text: &str) -> String {
     )
 }
 
-/// The value of the first `--flag value`, `--flag=value` or `-f value` among `args`.
+/// `--flag value`, `--flag=value` or `-f value`.
 fn flag_value<'a>(args: &'a [String], long: &str, short: &str) -> Option<&'a str> {
     args.iter().enumerate().find_map(|(idx, arg)| {
         if arg == long || arg == short {
@@ -101,7 +101,7 @@ fn first_line(text: &str) -> &str {
     text.split('\n').next().unwrap_or_default()
 }
 
-/// Why `calls` are refused for a PR title or commit subject over the limit. A commit read from a file (`-F`) is not checked.
+/// A commit message read from a file (`-F`) is not checked.
 pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
     calls.iter().find_map(|inv| {
         let pr = inv.program == "gh"
@@ -160,7 +160,7 @@ fn sleep_args(view: &str) -> Vec<&str> {
         .collect()
 }
 
-/// `sleep 1m 30`-style word lists summed in seconds; a word that is no duration adds nothing, an unparsable number makes the sum NaN as in JavaScript.
+/// `sleep 1m 30` summed in seconds; a word that is no duration adds nothing, an unparsable number makes the sum NaN as in JavaScript.
 fn sleep_seconds(args: &str) -> f64 {
     args.split(is_ws)
         .filter(|word| !word.is_empty())
@@ -193,7 +193,7 @@ fn longest_sleep(view: &str) -> f64 {
         })
 }
 
-/// Why a command that waits on a check or sleeps long is refused; `view` is the command as `shellView` shows it.
+/// `view` is the command as `shellView` shows it.
 pub(crate) fn check_wait_refusal(view: &str, background: bool) -> Option<&'static str> {
     let runs_check = is_match(&CHECK, view);
     let sleeps = !sleep_args(view).is_empty();

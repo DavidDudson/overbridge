@@ -1,7 +1,7 @@
 //! The `lsp:` config section: whether the language server host runs and what bounds it.
 //!
-//! Off by default. Only the root `config.yml` sets it: the bounds decide how much memory and CPU the daemon spends on
-//! servers, and a repo file must not loosen them. Memory, not latency, is the budget.
+//! Off by default. Only the root `config.yml` sets it: the bounds decide the daemon's memory and CPU spend on servers,
+//! and a repo file must not loosen them. Memory, not latency, is the budget.
 
 use std::collections::BTreeMap;
 
@@ -110,7 +110,6 @@ pub struct ServerEntry {
 }
 
 impl ServerEntry {
-    /// The language id to open `path` with.
     #[must_use]
     pub fn language_id(&self, path: &std::path::Path) -> String {
         path.extension()
@@ -217,7 +216,7 @@ impl Section for LspSection {
 }
 
 impl LspSection {
-    /// This section from the root config's top-level mapping; the defaults when it is absent.
+    /// Defaults when the section is absent.
     ///
     /// # Errors
     /// The value does not fit: an unknown key, a wrong type, a bad unit, a count below 1 or two servers for one language.
@@ -243,7 +242,6 @@ impl LspSection {
         Ok(section)
     }
 
-    /// The entry whose `extensions` list the extension of `path`.
     #[must_use]
     pub fn server_for(&self, path: &std::path::Path) -> Option<&ServerEntry> {
         let extension = path.extension()?.to_str()?;
@@ -253,7 +251,6 @@ impl LspSection {
             .find(|entry| entry.extensions.iter().any(|item| item == extension))
     }
 
-    /// The entry for a language.
     #[must_use]
     pub fn server(&self, lang: &str) -> Option<&ServerEntry> {
         self.servers.iter().find(|entry| entry.lang == lang)

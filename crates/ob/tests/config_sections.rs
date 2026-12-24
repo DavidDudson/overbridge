@@ -1,6 +1,7 @@
-//! The generated config files must match the section structs: `config.sections.schema.json`,
-//! `config.sections.example.yml` and `docs/config-sections-reference.md`. `OB_CONFIG_BLESS=1 cargo test -p ob`
-//! rewrites them (the pattern of `OB_PROTO_BLESS` in `ob-proto`).
+//! Generated `config.sections.schema.json`, `config.sections.example.yml` and `docs/config-sections-reference.md` must match the
+//! section structs.
+//!
+//! `OB_CONFIG_BLESS=1 cargo test -p ob` rewrites them.
 
 use std::path::PathBuf;
 

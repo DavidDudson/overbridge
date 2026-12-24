@@ -1,5 +1,3 @@
-//! The `browser` block of a config layer: when the browser panel opens, how long it may sit hidden and whose profile it uses.
-
 use crate::js::{Obj, def, put_in};
 use crate::problems::Problems;
 use serde_json::Value;
@@ -22,7 +20,7 @@ pub(super) fn browser(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     };
 
     pred.unknown_keys(block, BROWSER_KEYS, "browser");
-    // YAML 1.1 reads a bare `off` as false
+    // YAML 1.1 reads a bare `off` as false.
     let mode = if block.get("mode") == Some(&Value::Bool(false)) {
         Some("off")
     } else {

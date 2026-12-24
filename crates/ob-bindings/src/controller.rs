@@ -1,5 +1,5 @@
-//! How a pane runs its bindings: the prompt a binding opens, the row it was opened on and the one
-//! run allowed at a time. Pure: the pane runs what a step says to start and calls [`Controller::finish`] when it ends.
+//! Pane bindings state: the open prompt, its row, and one run at a time. The pane runs what a step starts and calls
+//! [`Controller::finish`] when it ends.
 
 use ob_config::key_owner;
 use ob_pane::Input;
@@ -7,16 +7,15 @@ use ob_pane::Input;
 use crate::prompt::{Prompt, PromptStep, prompt_chunk, prompt_line};
 use crate::types::{BindingPane, KeyBinding, binding_for, is_binding_key};
 
-/// What a key or an input chunk did, for the pane to show.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
-    /// Not a binding: the pane handles the key itself.
+    /// The pane handles the key itself.
     Pass,
-    /// A footer line; `error` draws it as one. An empty message clears the footer.
+    /// An empty message clears the footer.
     Note { message: String, error: bool },
-    /// The prompt opened or was edited; the pane draws [`Controller::prompt_text`].
+    /// The pane draws [`Controller::prompt_text`].
     Prompt,
-    /// Run `binding` on the row `row` names, with the prompt's text; call [`Controller::finish`] when it ends.
+    /// Call [`Controller::finish`] when the run ends.
     Start {
         binding: Box<KeyBinding>,
         row: String,
@@ -24,7 +23,6 @@ pub enum Step {
     },
 }
 
-/// A pane's bindings state.
 #[derive(Debug, Clone)]
 pub struct Controller {
     pane: BindingPane,
@@ -41,7 +39,7 @@ const fn note(message: String) -> Step {
 }
 
 impl Controller {
-    /// A controller for `pane`; `noun` is what a row is called in a footer: `ticket`, `PR`.
+    /// `noun` names a row in a footer: `ticket`, `PR`.
     #[must_use]
     pub const fn new(pane: BindingPane, noun: &'static str) -> Self {
         Self {
@@ -52,19 +50,17 @@ impl Controller {
         }
     }
 
-    /// Whether a prompt is open, so the rest of an input chunk goes to it.
+    /// The rest of an input chunk then goes to the prompt.
     #[must_use]
     pub const fn prompting(&self) -> bool {
         self.prompting.is_some()
     }
 
-    /// The open prompt, with the row it was opened on.
     #[must_use]
     pub const fn prompt(&self) -> Option<&Prompt> {
         self.prompting.as_ref()
     }
 
-    /// The open prompt as one footer line (question, text, cursor).
     #[must_use]
     pub fn prompt_text(&self) -> Option<String> {
         self.prompting
@@ -72,13 +68,12 @@ impl Controller {
             .map(|prompt| prompt_line(&format!("{}: ", prompt.label), prompt))
     }
 
-    /// Whether a run is going: a second one waits for it.
+    /// A second run waits for it.
     #[must_use]
     pub const fn running(&self) -> bool {
         self.running.is_some()
     }
 
-    /// A run ended.
     pub fn finish(&mut self) {
         self.running = None;
     }
@@ -90,8 +85,7 @@ impl Controller {
         ))
     }
 
-    /// A key the pane does not bind itself, with the id of the selected row (none in an empty list). `reload` re-reads the config
-    /// and gives the bindings and the load fault; it runs only for a key a binding may take, never on a draw.
+    /// `reload` re-reads the config; it runs only for a key a binding may take, never on a draw.
     pub fn press(
         &mut self,
         key: &str,
@@ -137,8 +131,7 @@ impl Controller {
         }
     }
 
-    /// The rest of an input chunk while the prompt is open. `bindings` are the pane's now, `has_row` says whether a row is still in
-    /// the list: the text goes to the row the prompt was opened on, or to none.
+    /// The text goes to the row the prompt was opened on, or to none when `has_row` says it left the list.
     pub fn feed(
         &mut self,
         inputs: &[Input],

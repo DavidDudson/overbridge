@@ -7,7 +7,7 @@ use std::process::Command;
 
 use tempfile::TempDir;
 
-/// A bare `origin` and a clone of it, under one temp folder that is removed on drop.
+/// Removed on drop.
 #[derive(Debug)]
 pub(crate) struct Fixture {
     _dir: TempDir,
@@ -15,7 +15,7 @@ pub(crate) struct Fixture {
     wt: PathBuf,
 }
 
-/// Run `git args` in `cwd` with a fixed identity and dates; the trimmed stdout.
+/// Fixed identity and dates; trimmed stdout.
 pub(crate) fn git(cwd: &Path, args: &[&str]) -> io::Result<String> {
     let out = Command::new("git")
         .args(args)
@@ -40,7 +40,7 @@ pub(crate) fn git(cwd: &Path, args: &[&str]) -> io::Result<String> {
 }
 
 impl Fixture {
-    /// A bare `origin` and a clone on `main`, both holding one pushed commit.
+    /// A bare `origin` and a clone, both with one pushed commit on `main`.
     pub(crate) fn new() -> io::Result<Self> {
         let dir = TempDir::new()?;
         let origin = dir.path().join("origin.git");
@@ -64,27 +64,23 @@ impl Fixture {
         Ok(fixture)
     }
 
-    /// The bare repository the clone pushes to.
     pub(crate) fn origin(&self) -> &Path {
         &self.origin
     }
 
-    /// The clone's working tree.
     pub(crate) fn wt(&self) -> &Path {
         &self.wt
     }
 
-    /// Run `git args` in the clone.
     pub(crate) fn git(&self, args: &[&str]) -> io::Result<String> {
         git(&self.wt, args)
     }
 
-    /// Write `body` to `name` in the clone.
     pub(crate) fn write(&self, name: &str, body: &str) -> io::Result<()> {
         fs::write(self.wt.join(name), body)
     }
 
-    /// Stage everything and commit; the new commit's sha.
+    /// Returns the new commit's sha.
     pub(crate) fn commit(&self, message: &str) -> io::Result<String> {
         self.git(&["add", "-A"])?;
         self.git(&["commit", "--quiet", "-m", message])?;
@@ -92,7 +88,6 @@ impl Fixture {
         self.sha()
     }
 
-    /// The clone's `HEAD` sha.
     pub(crate) fn sha(&self) -> io::Result<String> {
         self.git(&["rev-parse", "HEAD"])
     }
