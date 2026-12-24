@@ -1,6 +1,7 @@
-//! The stack facts the watch tick asks the TS `watch effect` for.
+//! The stack facts of a watch tick.
 //!
-//! The stack catalogs and claim owner come from `ob-stacks`; the registered repos' `owner/name` slugs (`slugOf`, `loadRepos`, `ownerRepo`) are read here.
+//! The stack catalogs and claim owner come from `ob-stacks`; the registered repos' `owner/name`
+//! slugs are read here.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -18,8 +19,8 @@ pub(crate) struct StackFacts {
     pub local: Vec<Vec<Layer>>,
 }
 
-/// `stacks` of `watchFacts`: for each repo, the display and local stacks. A repo whose catalogs cannot be read has no
-/// entry (TS catches the throw), whichever of the two reads fails.
+/// For each repo, the display and local stacks. A repo whose catalogs cannot be read has no entry,
+/// whichever of the two reads fails.
 #[must_use]
 pub(crate) fn stack_facts<'a>(
     root: &Path,
@@ -66,10 +67,10 @@ pub(crate) fn owner_repo(url: &str) -> Option<String> {
     ))
 }
 
-/// `repos` of `watchFacts`: every registered repo and its `slugOf`.
+/// Every registered repo and its slug.
 ///
-/// The repos are in `repos.toml` under `root` (none when the file is missing), each with its
-/// `slugOf` (null for a non-GitHub url). An error where `loadRepos` fails: a file that is not TOML, or a repo with no url.
+/// The repos are in `repos.toml` under `root` (none when the file is missing), each with its slug
+/// (null for a non-GitHub url). A file that is not TOML, or a repo with no url, is an error.
 ///
 /// # Errors
 ///

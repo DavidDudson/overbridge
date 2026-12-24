@@ -1,4 +1,4 @@
-//! `POST /watch/expire` and `POST /watch/wake` answered in obd (port of `watchExpireRoute` and `watchWakeRoute` in `src/server.ts`).
+//! `POST /watch/expire` and `POST /watch/wake` answered in obd.
 //!
 //! A webhook hint says a PR changed: `/watch/expire` counts the open-PR list as old so the next refresh reads it again (a failure still serves
 //! the last one), and `/watch/wake` makes the next watch tick due now (`watchAt` of `state.json` is moved back a tick, under the state lock).
