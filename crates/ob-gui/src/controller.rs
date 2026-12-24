@@ -7,12 +7,14 @@ use ob_gui_api::{
     Action, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
 use ob_gui_views::{
-    ActionCall, button_press_call, icebox_call, kill_call, relaunch_call, start_call, thaw_call,
+    ActionCall, Query, Ready, button_press_call, icebox_call, kill_call, relaunch_call, rows,
+    start_call, thaw_call,
 };
-use ob_proto::gui::{RowDecor, Sidebar, Top};
+use ob_proto::gui::{Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
 
 use crate::changes::{Change, States};
 use crate::sidebar::{self, Arrangement, Decorations, ListSort};
+use crate::workspace_list::{self, ListState, Shown};
 
 /// What the window must do after a key press.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +98,9 @@ pub(crate) const TOGGLE_SIDEBAR_COMMAND: &str = "window:sidebar";
 /// The key after the leader that collapses or expands the sidebar, ahead of the top panel buttons.
 pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "s";
 
+/// How many work items the empty screen offers, each on its number key.
+const SUGGESTED: usize = 3;
+
 /// A second `d` this long after the first still kills, as in the tmux sidebar.
 const KILL_ARM: Duration = Duration::from_secs(5);
 
@@ -126,6 +131,10 @@ pub(crate) struct Controller {
     /// Whether the leader chord was pressed and the next key picks a button.
     awaiting_button: bool,
     column: Column,
+    /// The agents the server is still attaching to; none once it has them all.
+    restore: Option<Restore>,
+    /// The top items of the work list that are ready to start.
+    suggested: Vec<WorkRow>,
     /// Whether the workspace list has the keyboard: a key a pane leaves reaches `press` too.
     list_keyboard: bool,
 }
@@ -155,6 +164,8 @@ impl Controller {
             leader: None,
             awaiting_button: false,
             column: Column::List,
+            restore: None,
+            suggested: Vec::new(),
             list_keyboard: true,
         }
     }
@@ -347,7 +358,11 @@ impl Controller {
         self.workspaces.set_server(server);
         let cards = sidebar::cards(&sidebar, None);
         let decorations = Decorations::of(&sidebar);
-        let changed = moved || cards != self.latest || decorations != self.decorations;
+        let changed = moved
+            || cards != self.latest
+            || decorations != self.decorations
+            || sidebar.restore != self.restore;
+        self.restore.clone_from(&sidebar.restore);
         self.latest = cards;
         self.decorations = decorations;
         self.drop_unoffered();
@@ -357,6 +372,46 @@ impl Controller {
         self.arrange();
 
         Ok((changed, self.states.take_in(&sidebar)))
+    }
+
+    pub(crate) const fn restore(&self) -> Option<&Restore> {
+        self.restore.as_ref()
+    }
+
+    pub(crate) fn suggested(&self) -> &[WorkRow] {
+        &self.suggested
+    }
+
+    /// Takes in a `GET /view/worklist` body. Returns whether the suggested items changed; a body that is not a work list
+    /// leaves them as they were.
+    pub(crate) fn apply_worklist(&mut self, body: &str) -> bool {
+        let Ok(list) = serde_json::from_str::<Worklist>(body) else {
+            return false;
+        };
+        let suggested: Vec<WorkRow> = rows(&list, &Query::default())
+            .into_iter()
+            .filter(|row| row.ready == Ready::Yes)
+            .take(SUGGESTED)
+            .map(|row| row.work.clone())
+            .collect();
+        let changed = suggested != self.suggested;
+        self.suggested = suggested;
+
+        changed
+    }
+
+    /// The start a number key asks for while the suggestions are on screen; none for any other key or state.
+    pub(crate) fn start_suggested(&self, key: &Key, list: &ListState) -> Option<Outcome> {
+        let empty = self.workspaces.cards().is_empty();
+        if workspace_list::shown(list, empty, self.restore()) != Some(Shown::NoWorkspaces)
+            || self.prompt.is_some()
+        {
+            return None;
+        }
+        let number: usize = key_name(key).parse().ok()?;
+        let item = self.suggested.get(number.checked_sub(1)?)?;
+
+        Some(Outcome::Act(start_call(&item.repo, &item.id)))
     }
 
     /// Drops what was seen, for a switch to another server: its first read posts nothing.
@@ -618,6 +673,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::{Controller, Leader, Outcome};
+    use crate::workspace_list::ListState;
 
     fn key(name: &str, modifiers: Modifiers) -> Key {
         Key {
@@ -1123,6 +1179,51 @@ mod tests {
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
     const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
+
+    #[test]
+    fn a_number_starts_a_ready_work_item_only_while_there_is_no_workspace() {
+        const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
+        let number = |name| key(name, Modifiers::NONE);
+        let mut empty = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        let mut busy = controller();
+
+        assert!(empty.apply_worklist(WORKLIST));
+        assert!(busy.apply_worklist(WORKLIST));
+
+        assert_eq!(
+            empty.start_suggested(&number("1"), &ListState::Ready),
+            Some(Outcome::Act(start_call("app", "1")))
+        );
+        assert_eq!(
+            empty.start_suggested(&number("2"), &ListState::Ready),
+            None,
+            "not ready"
+        );
+        assert_eq!(empty.start_suggested(&number("0"), &ListState::Ready), None);
+        assert_eq!(busy.start_suggested(&number("1"), &ListState::Ready), None);
+        for hidden in [ListState::Loading, ListState::Failed("down".to_owned())] {
+            assert_eq!(empty.start_suggested(&number("1"), &hidden), None);
+        }
+    }
+
+    #[test]
+    fn a_take_over_moving_on_redraws_though_no_card_changed() {
+        let mut controller = controller();
+        let at = |done: u64| {
+            let mut sidebar: serde_json::Value = serde_json::from_str(SIDEBAR).unwrap();
+            sidebar["restore"] =
+                serde_json::json!({ "done": done, "total": 2, "current": null, "pending": [] });
+            sidebar.to_string()
+        };
+
+        let changed: Vec<_> = [at(0), at(0), at(1), SIDEBAR.to_owned()]
+            .iter()
+            .map(|body| controller.apply_sidebar(body).unwrap().0)
+            .collect();
+
+        assert_eq!(changed, [true, false, true, true]);
+        assert_eq!(controller.restore(), None);
+    }
 
     #[test]
     fn a_sidebar_read_replaces_the_list_and_closes_tabs_of_gone_workspaces() {

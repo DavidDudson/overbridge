@@ -267,7 +267,7 @@ fn chords() -> Group {
 }
 
 fn list() -> Group {
-    let rows = WORKSPACE_LIST
+    let mut rows: Vec<_> = WORKSPACE_LIST
         .into_iter()
         .zip(action_commands(&WORKSPACE_LIST))
         .map(|(action, command)| {
@@ -284,6 +284,11 @@ fn list() -> Group {
                 .map(|(key, _, does)| binding(key, shown(key), does)),
         )
         .collect();
+    rows.push(binding(
+        "1",
+        "1-3".to_owned(),
+        "Start a suggested item, with no workspaces",
+    ));
 
     Group {
         place: Place::List,

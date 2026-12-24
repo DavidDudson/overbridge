@@ -48,6 +48,8 @@ pub(crate) struct CardLook {
     ask: Option<String>,
     /// The lifecycle bar; empty when the server does not know it.
     bar: Vec<(StageGroup, Segment)>,
+    /// The server has not attached to the agent yet, so the plate shows that instead of a state.
+    attaching: bool,
 }
 
 /// `text` on one line: the card's lines are cut, never wrapped, and a server or agent wrote them.
@@ -155,6 +157,23 @@ impl CardLook {
                 .progress
                 .as_ref()
                 .map_or_else(Vec::new, |progress| segments(&progress.cells)),
+            attaching: false,
+        }
+    }
+
+    /// The quiet look of a card while the server attaches to its agent: what names it, and nothing of its state.
+    pub(crate) fn attaching(card: &Card) -> Self {
+        Self {
+            plate: PlateState::Idle,
+            priority: None,
+            title_ink: Token::InkMuted,
+            detail: "Attaching to agent".to_owned(),
+            detail_ink: Token::InkMuted,
+            tasks: None,
+            ask: None,
+            bar: Vec::new(),
+            attaching: true,
+            ..Self::of(card)
         }
     }
 }
@@ -313,6 +332,7 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
         size::CARD
     };
     let plate = look.plate;
+    let attaching = look.attaching;
     let body = if marks.compact {
         compact_body(&look, &group, theme)
     } else {
@@ -336,7 +356,11 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
                     .hover(move |style| style.bg(hull))
             }
         })
-        .child(StatePlate::new(theme, plate))
+        .child(if attaching {
+            StatePlate::new(theme, plate).icon(Lucide::Ellipsis)
+        } else {
+            StatePlate::new(theme, plate)
+        })
         .child(body);
     let ring = marks.ringed.then(|| ink(theme, Token::Focus).into());
 
@@ -369,6 +393,26 @@ mod tests {
 
     fn working(face: Face) -> CardLook {
         CardLook::of(&workspace("burning-tokens", "active", face))
+    }
+
+    #[test]
+    fn an_attaching_card_names_the_workspace_and_nothing_of_its_state() {
+        let card = Card {
+            tasks: Some("2 left".to_owned()),
+            ..workspace("working", "active", Face::default())
+        };
+
+        let look = CardLook::attaching(&card);
+
+        assert_eq!(
+            (
+                look.title.as_str(),
+                look.detail.as_str(),
+                look.plate,
+                look.tasks
+            ),
+            ("ws1", "Attaching to agent", PlateState::Idle, None)
+        );
     }
 
     #[test]

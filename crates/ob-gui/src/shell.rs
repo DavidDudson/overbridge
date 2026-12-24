@@ -22,7 +22,8 @@ use ob_gui_api::{
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
-use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, std_duration};
+use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, start_call, std_duration};
+use ob_proto::gui::WorkRow;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
@@ -849,7 +850,11 @@ impl Shell {
         body: Result<String, FetchError>,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.tabs.apply(key, body) {
+        let suggested = match (key, &body) {
+            (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
+            _ => false,
+        };
+        if self.tabs.apply(key, body) || suggested {
             cx.notify();
         }
     }
@@ -1275,6 +1280,7 @@ impl Shell {
                 self.sync_top(cx);
             }
             self.set_list_state(failure.map_or(ListState::Ready, ListState::Failed), cx);
+            self.suggest_when_empty(cx);
             return;
         }
         if let Event::Read(ViewKey::Worklist, Err(error)) = &event
@@ -1289,6 +1295,16 @@ impl Shell {
         }
         if self.top.as_mut().is_some_and(|top| top.host.apply(event)) {
             cx.notify();
+        }
+    }
+
+    /// Reads the work list the first time the list turns out empty; later changes arrive on their own.
+    fn suggest_when_empty(&self, cx: &Context<'_, Self>) {
+        if self.list_state == ListState::Ready
+            && self.controller.workspaces().cards().is_empty()
+            && self.controller.suggested().is_empty()
+        {
+            self.read_view(ViewKey::Worklist, cx);
         }
     }
 
@@ -1659,17 +1675,60 @@ impl Shell {
     /// The pane while there is no workspace to show: loading, or how to start one.
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let empty = self.controller.workspaces().cards().is_empty();
-        match workspace_list::shown(&self.list_state, empty)? {
+        match workspace_list::shown(&self.list_state, empty, self.controller.restore())? {
             Shown::Loading => Some(empty_state::loading(&self.theme).into_any_element()),
+            Shown::Restoring(restore) => {
+                Some(empty_state::restoring(&self.theme, restore).into_any_element())
+            }
             Shown::NoWorkspaces => {
                 let open = Button::new("open-work-list", "Open the work list", &self.theme)
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.toggle_tab(Tab::Work, window, cx);
                     }));
-                Some(empty_state::no_workspaces(&self.theme, open).into_any_element())
+                let items = self.controller.suggested();
+                let pressed = |item: &WorkRow, row: Div| self.suggestion_row(item, row, cx);
+                let start = self.start_button(cx);
+                Some(
+                    empty_state::no_workspaces(&self.theme, items, &pressed, start, open)
+                        .into_any_element(),
+                )
             }
             Shown::Failed(_) => None,
         }
+    }
+
+    /// A suggested item's row, which starts it on a click.
+    fn suggestion_row(&self, item: &WorkRow, row: Div, cx: &Context<'_, Self>) -> AnyElement {
+        let hull = rgb(self.theme.color(Token::Hull).hex());
+        let call = start_call(&item.repo, &item.id);
+
+        row.id(SharedString::from(format!(
+            "suggested-{}-{}",
+            item.repo, item.id
+        )))
+        .cursor_pointer()
+        .hover(move |style| style.bg(hull))
+        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            this.carry_out(Outcome::Act(call.clone()), window, cx);
+            cx.notify();
+        }))
+        .into_any_element()
+    }
+
+    /// Starts the first suggested item; none while there is nothing to suggest.
+    fn start_button(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let item = self.controller.suggested().first()?;
+        let label = format!("Start an agent on {}", empty_state::item_name(&item.id));
+        let call = start_call(&item.repo, &item.id);
+        let button = Button::new("start-suggested", label, &self.theme)
+            .variant(Variant::Primary)
+            .hint("1")
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.carry_out(Outcome::Act(call.clone()), window, cx);
+                cx.notify();
+            }));
+
+        Some(button.into_any_element())
     }
 
     /// A click on the scope switch: compare `scope`, and give the keyboard back to the diff.
@@ -2083,6 +2142,14 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         self.notice = None;
+        if self.overlay == Overlay::None
+            && self.cover == Cover::None
+            && let Some(outcome) = self.controller.start_suggested(key, &self.list_state)
+        {
+            self.carry_out(outcome, window, cx);
+            cx.notify();
+            return;
+        }
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
         let outcome = self.controller.press(key, text);
@@ -2164,11 +2231,12 @@ impl Shell {
     /// The line above the workspace list: the server's error, or what an empty list is for.
     fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
         let empty = self.controller.workspaces().cards().is_empty();
-        let (token, text) = match workspace_list::shown(&self.list_state, empty)? {
-            Shown::Failed(error) => (Token::StatusFailed, error.to_owned()),
-            Shown::NoWorkspaces => (Token::InkMuted, empty_state::LIST_HINT.to_owned()),
-            Shown::Loading => return None,
-        };
+        let (token, text) =
+            match workspace_list::shown(&self.list_state, empty, self.controller.restore())? {
+                Shown::Failed(error) => (Token::StatusFailed, error.to_owned()),
+                Shown::NoWorkspaces => (Token::InkMuted, empty_state::LIST_HINT.to_owned()),
+                Shown::Loading | Shown::Restoring(_) => return None,
+            };
 
         Some(
             div()
@@ -2204,6 +2272,7 @@ impl Shell {
 
         workspace_list::list(
             self.controller.workspaces(),
+            self.controller.restore(),
             &view,
             &self.theme,
             &list_pointer(cx, self.listed_pull_requests()),
@@ -2338,6 +2407,7 @@ impl Shell {
                 &self.theme,
                 &pick,
                 &list_pointer(cx, self.listed_pull_requests()),
+                self.controller.restore(),
             )))
             .child(self.sidebar_toggle(cx))
     }

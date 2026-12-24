@@ -8,9 +8,11 @@ use gpui::{StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Card, Theme, Token, Workspaces};
+use ob_proto::gui::Restore;
 use ob_state::Group;
 
 use crate::fonts::Typeset as _;
+use crate::lucide::Lucide;
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, rail};
 use crate::state_plate::{PlateState, StatePlate};
@@ -24,11 +26,19 @@ fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
     rgb(theme.color(token).hex())
 }
 
+/// Where a plate's workspace stands in the window.
+#[derive(Debug, Clone, Copy)]
+struct Standing {
+    selected: bool,
+    attaching: bool,
+}
+
 /// The plate's tooltip and accessible name.
-fn label(card: &Card) -> String {
+fn label(card: &Card, attaching: bool) -> String {
     let title = one_line(card.face.title.as_deref().unwrap_or(&card.ws));
 
     match card.group.as_deref().and_then(Group::from_key) {
+        _ if attaching => format!("{title}: Attaching to agent"),
         Some(group) => format!("{title}: {}", group.label()),
         None => title,
     }
@@ -37,22 +47,25 @@ fn label(card: &Card) -> String {
 fn plate(
     card: &Card,
     number: Option<usize>,
-    selected: bool,
+    standing: Standing,
     theme: &Theme,
     pick: &Pick,
 ) -> impl IntoElement {
     let name = card.ws.clone();
     let pick = Rc::clone(pick);
+    let state = if standing.attaching {
+        StatePlate::new(theme, CardLook::attaching(card).plate()).icon(Lucide::Ellipsis)
+    } else {
+        StatePlate::new(theme, CardLook::of(card).plate())
+    };
     let face = div()
         .id(SharedString::from(format!("rail-open-{}", card.ws)))
         .on_click(move |_, window, cx| pick(&name, window, cx))
-        .child(
-            StatePlate::new(theme, CardLook::of(card).plate()).numbered(theme, number, selected),
-        );
+        .child(state.numbered(theme, number, standing.selected));
 
     Tooltip::new(
         SharedString::from(format!("rail-{}", card.ws)),
-        label(card),
+        label(card, standing.attaching),
         face,
         theme,
     )
@@ -99,6 +112,7 @@ pub(crate) fn plates(
     theme: &Theme,
     pick: &Pick,
     pointer: &Pointer,
+    restore: Option<&Restore>,
 ) -> impl IntoElement {
     let shown = rail(workspaces.cards());
     let line = ink(theme, Token::Line);
@@ -115,6 +129,11 @@ pub(crate) fn plates(
         .children(shown.plates.into_iter().map(|(card, number)| {
             let selected = workspaces.focused() == Some(card.ws.as_str());
 
+            let attaching = restore.is_some_and(|restore| restore.pending.contains(&card.ws));
+            let standing = Standing {
+                selected,
+                attaching,
+            };
             let hover = Rc::clone(&pointer.hover);
             let hovered = card.ws.clone();
 
@@ -122,7 +141,7 @@ pub(crate) fn plates(
                 .id(SharedString::from(format!("rail-card-{}", card.ws)))
                 .on_hover(move |over, window, cx| hover(&hovered, *over, window, cx))
                 .flex_none()
-                .child(plate(card, number, selected, theme, pick))
+                .child(plate(card, number, standing, theme, pick))
         }))
         .children(shown.rest.into_iter().map(|(block, badges)| {
             div()
