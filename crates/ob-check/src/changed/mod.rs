@@ -36,7 +36,7 @@ const TEST_TARGETS: [&str; 2] = ["test", "test:unit"];
 #[derive(Debug, Clone)]
 pub(crate) struct ChangedPlan {
     pub(crate) repo: String,
-    /// The ref the changes are measured against (Nx only).
+    /// The ref the changes are measured against.
     pub(crate) base: String,
     /// Targets to run, in order.
     pub(crate) targets: Vec<String>,
@@ -48,9 +48,9 @@ pub(crate) struct ChangedPlan {
     pub(crate) split: Option<bool>,
     /// Nx, split: words added to a `test` target; `{base}` is the plan's base ref.
     pub(crate) test_args: Option<Vec<String>>,
-    /// Without Nx: commands by target that take `{packages}`.
+    /// A Cargo repo without Nx: commands by target that take `{packages}`.
     pub(crate) cargo: BTreeMap<String, String>,
-    /// The files changed since the merge base with `base`; `None` when git could not say.
+    /// Files changed since the merge base with `base`; `None` when `cargo` is empty or git could not say.
     pub(crate) changed: Option<Vec<String>>,
 }
 
@@ -450,7 +450,7 @@ fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> cargo::Reach {
     reach
 }
 
-/// The command of each target that has one; a Cargo target with nothing changed has none.
+/// The command of each target that has one, and whether a target was skipped because nothing changed.
 fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String)>, bool) {
     let scoped = plan
         .targets
@@ -458,7 +458,7 @@ fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String
         .any(|target| plan.cargo.contains_key(target));
     let reach = scoped.then(|| cargo_reach(plan, deps));
     let mut planned = Vec::new();
-    let mut unchanged = false;
+    let mut skipped_unchanged = false;
 
     for target in &plan.targets {
         let configured = plan.commands.get(target).filter(|text| !text.is_empty());
@@ -476,7 +476,7 @@ fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String
         if let Some(command) = cargo::command(template, reach, configured.map(String::as_str)) {
             planned.push((target.clone(), command));
         } else {
-            unchanged = true;
+            skipped_unchanged = true;
             say(
                 deps,
                 &format!("nothing changed since {}; `{target}` skipped", plan.base),
@@ -484,11 +484,11 @@ fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String
         }
     }
 
-    (planned, unchanged)
+    (planned, skipped_unchanged)
 }
 
 fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
-    let (planned, unchanged) = planned_commands(plan, deps);
+    let (planned, skipped_unchanged) = planned_commands(plan, deps);
     let mut rows: Vec<Row> = Vec::new();
     let mut failures: Vec<Failure> = Vec::new();
     let mut rerun: Vec<String> = Vec::new();
@@ -517,7 +517,7 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
             failures.extend(step_failures(&plan.repo, target, outcome, &result.output));
         }
     }
-    if rows.is_empty() && unchanged {
+    if rows.is_empty() && skipped_unchanged {
         return exit_only(0);
     }
     if rows.is_empty() {

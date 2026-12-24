@@ -553,7 +553,7 @@ fn check_changed(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     cargo_commands(pred, changed, config);
 }
 
-/// `check-changed.cargo`: commands by target name, each holding `{packages}`.
+/// `check-changed.cargo`: by target name, a command holding `{packages}`, or `false` for no Cargo scoping.
 fn cargo_commands(pred: &mut Problems, changed: &Obj, config: &mut Value) {
     let Some(val) = def(changed, "cargo") else {
         return;
@@ -568,13 +568,15 @@ fn cargo_commands(pred: &mut Problems, changed: &Obj, config: &mut Value) {
     };
 
     for (target, command) in commands {
-        if !command
+        let off = command.as_bool() == Some(false);
+        let scoped = command
             .as_str()
-            .is_some_and(|text| text.contains("{packages}"))
-        {
+            .is_some_and(|text| text.contains("{packages}"));
+
+        if !off && !scoped {
             pred.add(
                 &format!("check-changed.cargo.{target}"),
-                "expected a command with {packages} in it",
+                "expected false or a command with {packages} in it",
             );
         }
     }

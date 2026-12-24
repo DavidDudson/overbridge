@@ -17,14 +17,20 @@ const DEFAULT_COMMANDS: [(&str, &str); 2] = [
     ("test", "cargo test {packages}"),
 ];
 
-/// The commands by target that take `{packages}`: the defaults, each replaced by the repo's own.
-pub(crate) fn commands(configured: BTreeMap<String, String>) -> BTreeMap<String, String> {
+/// The commands by target that take `{packages}`: the defaults, each replaced by the repo's own, or dropped when
+/// the repo's entry is `None`.
+pub(crate) fn commands(configured: BTreeMap<String, Option<String>>) -> BTreeMap<String, String> {
     let mut all: BTreeMap<String, String> = DEFAULT_COMMANDS
         .iter()
         .map(|(target, command)| ((*target).to_owned(), (*command).to_owned()))
         .collect();
 
-    all.extend(configured);
+    for (target, command) in configured {
+        match command {
+            Some(command) => all.insert(target, command),
+            None => all.remove(&target),
+        };
+    }
 
     all
 }

@@ -3702,7 +3702,7 @@
     "kind": "repo",
     "yaml": "check-changed:\n  cargo:\n    test: cargo test\n",
     "expect": {
-      "err": "f.yml:\n  check-changed.cargo.test: expected a command with {packages} in it"
+      "err": "f.yml:\n  check-changed.cargo.test: expected false or a command with {packages} in it"
     }
   },
   {

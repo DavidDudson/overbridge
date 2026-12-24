@@ -248,6 +248,17 @@ fn string_map(config: &Value, pointer: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// The `check-changed.cargo` entries by target; `false` is `None`.
+fn cargo_entries(config: &Value) -> BTreeMap<String, Option<String>> {
+    config
+        .pointer("/checkChanged/cargo")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(key, word)| (key.clone(), word.as_str().map(str::to_owned)))
+        .collect()
+}
+
 /// The files that differ from the merge base with `base`, untracked ones included; both sides of a rename.
 fn changed_since(dir: &Path, base: &str) -> Option<Vec<String>> {
     let read = |args: &[&str]| {
@@ -314,7 +325,7 @@ fn changed(
     };
     let nx = target.dir.join("nx.json").exists();
     let cargo = if !nx && target.dir.join("Cargo.toml").exists() {
-        cargo::commands(string_map(&target.config, "/checkChanged/cargo"))
+        cargo::commands(cargo_entries(&target.config))
     } else {
         BTreeMap::new()
     };

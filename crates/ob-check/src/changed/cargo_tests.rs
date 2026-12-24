@@ -10,7 +10,7 @@ use serde_json::json;
 use super::cargo::{Reach, command, commands, reach};
 use super::{ChangedPlan, Deps, StepKind, StepResult, check_changed};
 
-/// `base` is used by `mid`, `mid` by the tests of `top`; `lone` stands alone; `root` sits at the workspace root.
+/// `base` is used by `mid`, `mid` by `top`; `lone` stands alone; `root` sits at the workspace root.
 fn metadata() -> String {
     let package = |name: &str, dir: &str, needs: &[&str]| {
         json!({
@@ -79,15 +79,15 @@ fn a_command_follows_the_reach(
 }
 
 #[test]
-fn a_repo_replaces_a_default_command_per_target() {
-    let own = BTreeMap::from([("test".to_owned(), "cargo nextest run {packages}".to_owned())]);
-    let expected = BTreeMap::from([
-        ("test".to_owned(), "cargo nextest run {packages}".to_owned()),
+fn a_repo_replaces_or_drops_a_default_command_per_target() {
+    let own = BTreeMap::from([
         (
-            "typecheck".to_owned(),
-            "cargo clippy {packages} --all-targets -- -D warnings".to_owned(),
+            "test".to_owned(),
+            Some("cargo nextest run {packages}".to_owned()),
         ),
+        ("typecheck".to_owned(), None),
     ]);
+    let expected = BTreeMap::from([("test".to_owned(), "cargo nextest run {packages}".to_owned())]);
 
     assert_eq!(commands(own), expected);
 }
