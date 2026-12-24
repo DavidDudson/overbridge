@@ -80,7 +80,8 @@ impl Shortcuts {
                         .text_color(ink(Token::InkBright))
                         .child(group.title),
                 )
-                .children(group.rows.into_iter().map(|(key, does)| {
+                .children(group.rows.into_iter().map(|row| {
+                    let (key, does) = (row.keys, row.does);
                     div()
                         .flex()
                         .justify_between()

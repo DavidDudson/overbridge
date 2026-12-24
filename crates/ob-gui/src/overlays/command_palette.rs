@@ -214,6 +214,7 @@ pub(crate) struct CommandPalette {
     shown: Vec<(SharedString, Vec<Row>)>,
     theme: Theme,
     in_dialog: bool,
+    offers_thread: bool,
 }
 
 impl EventEmitter<Chosen> for CommandPalette {}
@@ -233,7 +234,14 @@ impl CommandPalette {
             shown: Vec::new(),
             theme: theme.clone(),
             in_dialog: false,
+            offers_thread: true,
         }
+    }
+
+    /// A query nothing matches shows no rows, for a caller with no thread to start.
+    pub(crate) const fn without_new_thread(mut self) -> Self {
+        self.offers_thread = false;
+        self
     }
 
     pub(crate) fn set_theme(&mut self, theme: Theme) {
@@ -316,6 +324,10 @@ impl Render for CommandPalette {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let query = self.state.read(cx).query(cx);
         self.shown = sections(&self.groups, &self.recents, &query);
+        if !self.offers_thread {
+            self.shown
+                .retain(|(_, rows)| !matches!(rows.as_slice(), [Row::NewThread(_)]));
+        }
         let count = (!query.trim().is_empty()).then(|| {
             div()
                 .absolute()

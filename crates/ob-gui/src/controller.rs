@@ -4,8 +4,7 @@ use std::time::{Duration, Instant};
 
 use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
-    Action, Card, Command, Key, Modifiers, Palette, Step, Target, WORKSPACE_LIST, Workspaces,
-    key_name, resolve,
+    Action, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
 use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, start_call, thaw_call};
 use ob_proto::gui::{Sidebar, Top};
@@ -86,7 +85,6 @@ pub(crate) struct Controller {
     commands: Vec<Command>,
     /// The focused workspace's top-panel buttons, as the server last told them.
     buttons: Vec<Command>,
-    palette: Option<Palette>,
     slot: DiffSlot,
     /// The workspace whose kill the last key armed, and when; any other key disarms it.
     armed_kill: Option<(String, Instant)>,
@@ -113,7 +111,6 @@ impl Controller {
             held: None,
             commands,
             buttons: Vec::new(),
-            palette: None,
             slot: DiffSlot::new(window_available),
             armed_kill: None,
             clock: Instant::now,
@@ -272,8 +269,14 @@ impl Controller {
         self.workspaces.open_step(forward);
     }
 
-    pub(crate) const fn palette(&self) -> Option<&Palette> {
-        self.palette.as_ref()
+    /// Forgets a first kill key, as opening the palette does.
+    pub(crate) fn disarm_kill(&mut self) {
+        self.armed_kill = None;
+    }
+
+    /// The window's own commands, then the focused workspace's top buttons.
+    pub(crate) fn commands(&self) -> (&[Command], &[Command]) {
+        (&self.commands, &self.buttons)
     }
 
     /// The text typed into the new-workspace prompt, when it is open.
@@ -287,16 +290,6 @@ impl Controller {
         if self.prompt.is_some() {
             self.armed_kill = None;
             return self.press_in_prompt(&name, text);
-        }
-        if self.palette.is_some() {
-            self.armed_kill = None;
-            return self.press_in_palette(&name, text);
-        }
-        if name == OPEN_PALETTE {
-            self.palette = Some(Palette::new(
-                self.commands.iter().chain(&self.buttons).cloned().collect(),
-            ));
-            return Outcome::Idle;
         }
         let action = resolve(&WORKSPACE_LIST, &name);
         if action != Some(Action::Delete) {
@@ -334,37 +327,8 @@ impl Controller {
         Outcome::Idle
     }
 
-    fn press_in_palette(&mut self, name: &str, text: Option<&str>) -> Outcome {
-        let Some(palette) = self.palette.as_mut() else {
-            return Outcome::Idle;
-        };
-        match name {
-            "escape" => self.palette = None,
-            "enter" => {
-                let target = palette.chosen().map(|command| command.target.clone());
-                self.palette = None;
-                return target.map_or(Outcome::Idle, |target| self.choose(target));
-            }
-            "down" => palette.highlight(Step::Next),
-            "up" => palette.highlight(Step::Previous),
-            "backspace" => {
-                let mut query = palette.query().to_owned();
-                query.pop();
-                palette.set_query(&query);
-            }
-            _ => {
-                if let Some(typed) =
-                    text.filter(|typed| typed.chars().all(|letter| !letter.is_control()))
-                {
-                    let query = format!("{}{typed}", palette.query());
-                    palette.set_query(&query);
-                }
-            }
-        }
-        Outcome::Idle
-    }
-
-    fn choose(&mut self, target: Target) -> Outcome {
+    /// Carries out a command picked from the palette.
+    pub(crate) fn choose(&mut self, target: Target) -> Outcome {
         match target {
             Target::Action(action) => self.run(action),
             Target::Button(key) if key == TOGGLE_COMMAND => Outcome::Slot(self.slot.toggle()),
@@ -754,51 +718,10 @@ mod tests {
     }
 
     #[test]
-    fn the_palette_filters_runs_an_action_and_closes() {
-        let mut controller = controller();
-        press(&mut controller, "k", Modifiers::CTRL, None);
-        assert!(controller.palette().is_some());
-        for (name, text) in [("l", "l"), ("a", "a"), ("s", "s")] {
-            press(&mut controller, name, Modifiers::NONE, Some(text));
-        }
-        assert_eq!(
-            controller
-                .palette()
-                .map(|palette| palette.query().to_owned()),
-            Some("las".to_owned())
-        );
-        press(&mut controller, "enter", Modifiers::NONE, None);
-        assert!(controller.palette().is_none());
-        assert_eq!(selected(&controller), Some("c"));
-    }
-
-    #[test]
-    fn the_palette_edits_its_query_and_a_button_choice_is_pressed() {
-        let mut controller = controller();
-        press(&mut controller, "k", Modifiers::CTRL, None);
-        press(&mut controller, "t", Modifiers::NONE, Some("t"));
-        press(&mut controller, "x", Modifiers::NONE, Some("x"));
-        press(&mut controller, "backspace", Modifiers::NONE, None);
-        assert_eq!(
-            controller
-                .palette()
-                .map(|palette| palette.query().to_owned()),
-            Some("t".to_owned())
-        );
-        press(&mut controller, "down", Modifiers::NONE, None);
-        press(&mut controller, "up", Modifiers::NONE, None);
-        press(&mut controller, "o", Modifiers::NONE, Some("op"));
-        let outcome = press(&mut controller, "enter", Modifiers::NONE, None);
-        assert_eq!(outcome, Outcome::Press("app/open".to_owned()));
-    }
-
-    #[test]
     fn the_browser_toggle_takes_the_slot_and_gives_it_back() {
         let mut controller = controller();
         let toggle = |controller: &mut Controller| {
-            press(controller, "k", Modifiers::CTRL, None);
-            press(controller, "b", Modifiers::NONE, Some("browser"));
-            press(controller, "enter", Modifiers::NONE, None)
+            controller.choose(Target::Button(ob_browser::TOGGLE_COMMAND.to_owned()))
         };
 
         assert_eq!(
@@ -856,25 +779,16 @@ mod tests {
     #[test]
     fn a_top_read_adds_its_buttons_to_the_palette() {
         let mut controller = controller();
+
         assert_eq!(controller.apply_top(TOP), Ok(()));
-        press(&mut controller, "k", Modifiers::CTRL, None);
-        press(&mut controller, "b", Modifiers::NONE, Some("button"));
-        let outcome = press(&mut controller, "enter", Modifiers::NONE, None);
 
-        assert_eq!(outcome, Outcome::Press("app/open".to_owned()));
-    }
-
-    #[test]
-    fn escape_closes_the_palette_without_running_anything() {
-        let mut controller = controller();
-        press(&mut controller, "k", Modifiers::CTRL, None);
-        press(&mut controller, "escape", Modifiers::NONE, None);
-        assert!(controller.palette().is_none());
-        assert_eq!(selected(&controller), Some("a"));
-        assert_eq!(
-            press(&mut controller, "enter", Modifiers::NONE, None),
-            Outcome::Idle
-        );
+        let buttons: Vec<&Target> = controller
+            .commands()
+            .1
+            .iter()
+            .map(|command| &command.target)
+            .collect();
+        assert_eq!(buttons, [&Target::Button("app/open".to_owned())]);
     }
 
     #[test]
@@ -931,8 +845,7 @@ mod tests {
     fn a_palette_key_disarms_the_kill_and_extra_modifiers_miss_the_leader() {
         let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
         press(&mut controller, "d", Modifiers::NONE, None);
-        press(&mut controller, "k", Modifiers::CTRL, None);
-        press(&mut controller, "escape", Modifiers::NONE, None);
+        controller.disarm_kill();
         let again = press(&mut controller, "d", Modifiers::NONE, None);
         let wider = controller.leader_press(&key("space", Modifiers::CTRL.with(Modifiers::SHIFT)));
 
