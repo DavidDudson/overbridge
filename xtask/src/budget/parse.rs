@@ -1,19 +1,16 @@
-//! Reads `cargo tree --prefix none --format "{p}"` output.
+//! Input is `cargo tree --prefix none --format "{p}"` output.
 
 use std::collections::BTreeSet;
 
-/// The crates of a dependency tree, workspace members left out.
+/// Workspace members left out.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct TreeFacts {
-    /// `name vX.Y.Z` entries, each once.
+    /// `name vX.Y.Z`.
     pub(crate) crates: BTreeSet<String>,
-    /// Names of those that are proc-macro crates.
     pub(crate) proc_macros: BTreeSet<String>,
 }
 
-/// Fold the lines of one `cargo tree` run. A line is `name vX.Y.Z` plus optional
-/// ` (proc-macro)`, ` (/abs/path)` (a workspace member or path dependency) and ` (*)`
-/// (a repeat); blank lines and the `[dev-dependencies]`-style headers are skipped.
+/// Lines are `name vX.Y.Z` with optional ` (proc-macro)`, ` (/abs/path)` (member or path dependency) and ` (*)` (repeat).
 pub(crate) fn parse_tree(text: &str) -> TreeFacts {
     let mut facts = TreeFacts::default();
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {

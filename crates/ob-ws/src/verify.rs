@@ -1,15 +1,12 @@
-//! After a tab opened or a pane restarted, make sure the agent really runs. The process and the clock are injected, so the loop is tested
-//! without waiting.
+//! Process and clock are injected, so the loop is tested without waiting.
 
-/// How long a new agent has to come up (a burst of starts under load is slow, not broken).
+/// A burst of starts under load is slow, not broken.
 pub const AGENT_UP_MS: u64 = 60_000;
 
-/// How long it must stay up to count as started.
 pub const AGENT_STABLE_MS: u64 = 2_000;
 
 const POLL_MS: u64 = 500;
 
-/// The agent's supervisor and the agent's process are both running; the clock to wait by.
 #[derive(Clone, Copy)]
 pub struct Watch<'watch> {
     pub up: &'watch dyn Fn() -> bool,
@@ -23,7 +20,7 @@ impl std::fmt::Debug for Watch<'_> {
     }
 }
 
-/// Wait until the agent has been running for `AGENT_STABLE_MS` without a break; false when `AGENT_UP_MS` passes first.
+/// True after `AGENT_STABLE_MS` unbroken; false when `AGENT_UP_MS` passes first.
 #[must_use]
 pub fn agent_came_up(watch: &Watch<'_>) -> bool {
     let deadline = (watch.now)().saturating_add(AGENT_UP_MS);
@@ -43,11 +40,9 @@ pub fn agent_came_up(watch: &Watch<'_>) -> bool {
     false
 }
 
-/// What to do when the agent does not come up.
 pub struct Recovery<'recovery> {
-    /// Open Claude's pane again with the first message it lost; false when it could not be.
+    /// Reopens with the lost first message; false when it could not.
     pub reopen: &'recovery dyn Fn(Option<&str>) -> bool,
-    /// How many times to reopen a pane that never came up before giving up.
     pub retries: u32,
     pub log: &'recovery dyn Fn(&str),
 }
@@ -60,7 +55,7 @@ impl std::fmt::Debug for Recovery<'_> {
     }
 }
 
-/// The agent never started, though its tab is open: a tab with only the top bar looks like a working workspace.
+/// A tab with only the top bar looks like a working workspace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotStarted {
     ws: String,
@@ -79,10 +74,8 @@ impl std::fmt::Display for NotStarted {
 
 impl std::error::Error for NotStarted {}
 
-/// Make sure `ws`'s agent runs: it came up, or its pane is opened again up to `retries` times.
-///
 /// # Errors
-/// [`NotStarted`] when it never did.
+/// [`NotStarted`] when the agent never came up.
 pub fn require_agent(
     ws: &str,
     watch: &Watch<'_>,
@@ -119,7 +112,7 @@ mod tests {
 
     use super::{AGENT_STABLE_MS, AGENT_UP_MS, Recovery, Watch, agent_came_up, require_agent};
 
-    /// A clock that moves only when slept on, and an agent that is up during `windows` (start, end) in clock ms.
+    /// Clock moves only on sleep; the agent is up during `windows` (start, end) ms.
     struct World {
         clock: Cell<u64>,
         windows: RefCell<Vec<(u64, u64)>>,

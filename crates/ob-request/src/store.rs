@@ -1,5 +1,3 @@
-//! The store's files and its lock.
-
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -14,15 +12,14 @@ use crate::policy::{WHY_MAX, js_trim};
 use crate::record::{Identity, Kind, Record, Status, argv_key, digest_of, hex};
 
 const HOUR_MS: u64 = 3_600_000;
-/// Finished requests older than this are removed when a new one is stored.
+/// Removed when a new request is stored.
 const KEEP_MS: u64 = 24 * HOUR_MS;
-/// How long an argv the user denied stays blocked, for every workspace.
+/// Applies to every workspace.
 const BLOCK_MS: u64 = HOUR_MS;
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 const LOCK_STALE: Duration = Duration::from_secs(10);
 const LOCK_POLL: Duration = Duration::from_millis(25);
 
-/// What the root config's `request` block limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     pub max_pending: usize,
@@ -41,36 +38,32 @@ pub struct NewRequest {
     pub tainted: bool,
     pub taint: Vec<String>,
     pub timeout_ms: u64,
-    /// A sudo command: stored for the user to see, never runnable.
+    /// Sudo: never runnable.
     pub manual: bool,
-    /// A routed permission prompt: no deny block, pending cap or hourly cap applies (the agent is blocked while it waits).
+    /// A permission prompt skips deny block, pending cap and hourly cap: the agent is blocked while it waits.
     pub kind: Option<Kind>,
 }
 
-/// Why a request was not stored.
 #[derive(Debug, thiserror::Error)]
 pub enum Refusal {
-    /// The limits or a recent denial say no; the text is for the agent.
     #[error("{0}")]
     Limit(String),
     /// Another process holds the store's lock.
     #[error("the request store is locked ({0}); delete it if no overbridge request is running")]
     Locked(PathBuf),
-    /// The store's folder or a file in it could not be written.
     #[error("the request store could not be written: {0}")]
     Io(#[from] io::Error),
 }
 
-/// The folder of one meta dir's requests.
 #[derive(Debug, Clone)]
 pub struct Store {
     dir: PathBuf,
 }
 
-/// A fresh request id: 16 random bytes as 32 hex digits.
+/// 32 hex digits.
 ///
 /// # Errors
-/// The operating system has no random bytes to give.
+/// The OS has no random bytes.
 pub fn random_id() -> io::Result<String> {
     let mut bytes = [0_u8; 16];
 
@@ -79,7 +72,7 @@ pub fn random_id() -> io::Result<String> {
     Ok(hex(&bytes))
 }
 
-/// Clean text for the user to read: no control characters, bounded.
+/// Strips control characters and bounds the length.
 fn clean_text(text: &str) -> String {
     let mut out = String::new();
     let mut in_run = false;
@@ -132,7 +125,7 @@ impl Store {
         self.dir.join(".lock")
     }
 
-    /// One request, or `None` when it does not exist or its file fails validation or its digest (a changed file is never trusted).
+    /// None also when the file fails validation or its digest.
     #[must_use]
     pub fn read(&self, id: &str) -> Option<Record> {
         let text = fs::read_to_string(self.file(id)).ok()?;
@@ -140,7 +133,7 @@ impl Store {
         Record::parse(&serde_json::from_str(&text).ok()?).filter(|record| record.id == id)
     }
 
-    /// Every valid request, newest first.
+    /// Newest first.
     #[must_use]
     pub fn list(&self) -> Vec<Record> {
         let Ok(names) = fs::read_dir(&self.dir) else {
@@ -163,7 +156,7 @@ impl Store {
         all
     }
 
-    /// Append one line to the audit log. Best effort: the request's own file is the record.
+    /// Best effort: the request's own file is the record.
     pub fn audit(&self, event: &str, record: &Record, now: u64) {
         let mut line = Map::new();
 
@@ -196,7 +189,7 @@ impl Store {
         drop(written);
     }
 
-    /// Run `work` holding the store's lock; a lock older than 10 seconds belongs to a dead process and is broken.
+    /// A lock older than 10 seconds belongs to a dead process and is broken.
     fn locked<Output>(
         &self,
         work: impl FnOnce() -> Result<Output, Refusal>,
@@ -231,11 +224,10 @@ impl Store {
         result
     }
 
-    /// Store a request, or say why not: more than `max_pending` pending for the workspace, more than `max_per_hour` in the last hour,
-    /// or the same argv denied within the last hour (by anyone). Old finished requests are removed.
+    /// Refuses over `max_pending` pending per workspace, over `max_per_hour` in an hour, or an argv denied by anyone in the last hour.
     ///
     /// # Errors
-    /// [`Refusal`]: a limit, a lock another process holds, or a file that cannot be written.
+    /// [`Refusal`]: a limit, a held lock, or a file that cannot be written.
     pub fn create(
         &self,
         new: &NewRequest,
@@ -278,8 +270,7 @@ impl DirMode for DirBuilder {
     }
 }
 
-/// Remove a lock a dead process left. It is renamed away first, so of two waiters only one gets it, and put back when the one
-/// that was renamed turns out to be a fresh lock another waiter just took.
+/// Renamed away first so only one waiter gets it, and put back if it turns out to be another waiter's fresh lock.
 fn break_stale(lock: &Path) {
     let aside = lock.with_extension(format!(
         "stale.{}.{}",
@@ -302,7 +293,6 @@ fn break_stale(lock: &Path) {
     drop(fs::remove_dir_all(&aside));
 }
 
-/// Why a new request is refused, or `None` when it may be stored; `all` is every stored request.
 fn refusal_of(all: &[Record], new: &NewRequest, limits: &Limits, now: u64) -> Option<String> {
     if new.kind == Some(Kind::Permission) {
         return None;
@@ -360,7 +350,6 @@ fn refusal_of(all: &[Record], new: &NewRequest, limits: &Limits, now: u64) -> Op
     None
 }
 
-/// A new pending (or manual) request for `new`, with its digest.
 fn new_record(new: &NewRequest, id: &str, limits: &Limits, now: u64) -> Record {
     Record {
         id: id.to_owned(),

@@ -1,5 +1,3 @@
-//! The hooks view against `tests/golden/hooks.json`.
-
 use ob_history::hooks::MissingPre;
 use ob_perf::{
     HOOK_COLUMNS, HookExtras, HookOffender, HookRow, ListCursor, ViewFrame, list_hooks,

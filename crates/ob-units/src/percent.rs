@@ -1,5 +1,3 @@
-//! A whole percentage from 0 to 100.
-
 use std::fmt;
 use std::num::ParseIntError;
 use std::str::FromStr;
@@ -8,23 +6,20 @@ use thiserror::Error;
 
 use crate::Count;
 
-/// A whole number of percent, 0 to 100 inclusive.
+/// 0 to 100 inclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Percent(u8);
 
-/// Why a value is not a `Percent`.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum PercentError {
-    /// The value is above 100.
     #[error("{0} is above 100 percent")]
     Above(u8),
-    /// The text is not a whole number from 0 to 255.
     #[error("not a valid percent: {0}")]
     NotANumber(#[from] ParseIntError),
 }
 
 impl Percent {
-    /// `part` of `whole`, rounded down; `None` when `whole` is zero or `part` exceeds it.
+    /// Rounded down; None when `whole` is zero or `part` exceeds it.
     #[must_use]
     pub fn of(part: Count, whole: Count) -> Option<Self> {
         let (part, whole) = (u128::from(u64::from(part)), u128::from(u64::from(whole)));

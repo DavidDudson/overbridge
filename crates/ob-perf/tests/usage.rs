@@ -1,5 +1,3 @@
-//! The usage view against `tests/golden/usage.json`.
-
 use ob_perf::{LimitsView, USAGE_COLUMNS, UsageFrame, UsageRow, list_usage, render_usage};
 use ob_table::SortState;
 use pretty_assertions::assert_eq;

@@ -1,5 +1,4 @@
-//! `overbridge worklist`: the Tickets pane of `ob-worklist-cmd` on this machine: the cache file, the check-queue classes, the refresh,
-//! start and silence children and the browser. The pane's keys and rows are `ob-worklist-cmd`'s; this crate is only its [`ob_worklist_cmd::Host`].
+//! `overbridge worklist` on this machine: the [`ob_worklist_cmd::Host`] of the Tickets pane.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -15,22 +14,19 @@ use ob_worklist_cmd::{
     Actions, Bound, Cache, Decorate, Decorated, Failure, Refresher, Source, Worklist,
 };
 
-/// The commands this crate answers: the bare `worklist` pane. A word after it is another command's, which the caller leaves to them.
+/// Bare `worklist` only; a word after it is another command's.
 pub const ROUTES: &[&[&str]] = &[&["worklist"]];
 
-/// How often the pane reads the world.
 const TICK_MS: i64 = 1000;
 
-/// A refresh that runs longer than this is killed, as the pane's other children are.
+/// Matches the pane's other children.
 const REFRESH_LIMIT: Duration = Duration::from_secs(120);
 
-/// A start that runs longer than this is killed.
 const START_LIMIT: Duration = Duration::from_secs(120);
 
 mod bound;
 mod decor;
 
-/// The pane's host on this machine.
 pub struct Machine {
     env: Env,
     own: Vec<String>,
@@ -73,7 +69,7 @@ impl Machine {
     }
 }
 
-/// The cached list: its rows that read as work rows, its notes and its time; empty when the file is missing or is not a cache.
+/// Empty when the file is missing or not a cache.
 fn read_cache(text: &str) -> (i64, Vec<WorkRow>, Vec<String>) {
     let Ok(serde_json::Value::Object(cache)) = serde_json::from_str(text) else {
         return (0, Vec::new(), Vec::new());
@@ -107,7 +103,7 @@ fn now() -> i64 {
         .unwrap_or_default()
 }
 
-/// The last non-empty stderr line without its `overbridge: ` prefix, else `what` failed with the exit.
+/// Strips the `overbridge: ` prefix.
 fn child_error(what: &str, stderr: &str, exit: Option<i32>) -> String {
     stderr
         .lines()
@@ -309,7 +305,6 @@ impl Actions for Machine {
     }
 }
 
-/// Run the Tickets pane in this terminal: the exit code.
 pub fn run(env: Env, own: Vec<String>, err: &mut dyn std::io::Write) -> i32 {
     let mut pane = Worklist::new(Machine::new(env, own));
 

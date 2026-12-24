@@ -1,5 +1,3 @@
-//! The panel's frame: where each button sits at a width, which button a cell hits, and the paint that draws it.
-
 use ob_termtext::{Color, box_bottom, box_row, box_top, colorize, dim, fit, inverse, text_width};
 
 use crate::buttons::{Button, buttons};
@@ -7,8 +5,7 @@ use crate::model::{Side, Snapshot};
 
 const ESC: char = '\u{1b}';
 
-/// A button set at a cell of the frame: 0-based row and column, and the columns it spans.
-/// A column can be negative when a PR row's actions are wider than the panel.
+/// 0-based; `col` can be negative when a PR row's actions are wider than the panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Placed {
     pub button: usize,
@@ -17,23 +14,18 @@ pub struct Placed {
     pub width: usize,
 }
 
-/// A section divider: plain text across one row, no button.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub row: usize,
     pub text: String,
 }
 
-/// The panel laid out for one width.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
-    /// Plain text rows, border included.
     pub rows: Vec<String>,
     pub placed: Vec<Placed>,
     pub rules: Vec<Rule>,
-    /// The task name set into the top border.
     pub title: String,
-    /// The note set into the bottom border.
     pub message: String,
     pub width: usize,
 }
@@ -42,7 +34,6 @@ fn wide(count: usize) -> i64 {
     i64::try_from(count).unwrap_or(i64::MAX)
 }
 
-/// The text of a button: its label, then its key hint when it has one.
 #[must_use]
 pub fn cell_text(button: &Button) -> String {
     button.key.map_or_else(
@@ -55,7 +46,6 @@ fn clip(text: &str, width: usize) -> String {
     fit(text, width).trim_end().to_owned()
 }
 
-/// `text` without its colour sequences.
 fn plain(text: &str) -> String {
     let mut out = String::new();
     let mut chars = text.chars().peekable();
@@ -71,7 +61,6 @@ fn plain(text: &str) -> String {
     out
 }
 
-/// A button with its text clipped to the panel.
 struct Cell {
     button: usize,
     text: String,
@@ -101,7 +90,6 @@ fn width_of(items: &[&Cell]) -> usize {
         .saturating_sub(1)
 }
 
-/// Where a flow puts its rows: the panel's inner width and the list it appends placed buttons to.
 struct Area {
     inner: usize,
     placed: Vec<Placed>,
@@ -113,7 +101,6 @@ enum Align {
     Right,
 }
 
-/// The first row of a flow and the columns already taken on it.
 #[derive(Clone, Copy)]
 struct Start {
     row: usize,
@@ -145,8 +132,7 @@ fn flush(line: &[&Cell], align: Align, area: &mut Area, start: Start, row: usize
     row.saturating_add(1)
 }
 
-/// Wrap `items` into rows of at most `inner`, the first on `start.row` after `start.used` columns already taken;
-/// returns the next free row.
+/// The first row is `start.row` after `start.used` columns; returns the next free row.
 fn flow(items: &[Cell], align: Align, area: &mut Area, start: Start) -> usize {
     let mut row = start.row;
     let mut line: Vec<&Cell> = Vec::new();
@@ -171,7 +157,7 @@ fn flow(items: &[Cell], align: Align, area: &mut Area, start: Start) -> usize {
     flush(&line, align, area, start, row)
 }
 
-/// One row per level of the work item hierarchy, top level first; returns the rows used.
+/// Top level first; returns the rows used.
 fn place_item_rows(all: &[Button], area: &mut Area) -> usize {
     let mut rows = 0_usize;
 
@@ -192,7 +178,6 @@ fn place_item_rows(all: &[Button], area: &mut Area) -> usize {
     rows
 }
 
-/// One PR row: the PR first, its actions against the right edge.
 fn place_pr_row(area: &mut Area, base: usize, main: (usize, &Button), actions: &[Cell]) {
     let refs: Vec<&Cell> = actions.iter().collect();
     let taken = width_of(&refs).saturating_add(if actions.is_empty() { 0 } else { 2 });
@@ -217,7 +202,7 @@ fn place_pr_row(area: &mut Area, base: usize, main: (usize, &Button), actions: &
     }
 }
 
-/// One row per PR from row `first`; returns the next free row.
+/// Returns the next free row.
 fn place_pr_rows(all: &[Button], area: &mut Area, first: usize) -> usize {
     let mut rows: Vec<usize> = Vec::new();
 
@@ -251,7 +236,7 @@ fn place_pr_rows(all: &[Button], area: &mut Area, first: usize) -> usize {
     base
 }
 
-/// The launchers (apps, editor, panes, plain buttons) from row `base`; the divider rows it drew.
+/// Returns the divider rows it drew.
 fn place_launchers(all: &[Button], area: &mut Area, base: usize, item_rows: usize) -> Vec<Rule> {
     let inner = area.inner;
     let side_cells = |side: Side| {
@@ -267,7 +252,7 @@ fn place_launchers(all: &[Button], area: &mut Area, base: usize, item_rows: usiz
     let mut rules = Vec::new();
 
     if base > item_rows && !right.is_empty() {
-        // PR rows above: the launchers get their own section under a divider, so they never read as PR actions
+        // PR rows above: the launchers get their own divided section, so they never read as PR actions
         let next = flow(&left, Align::Left, area, top);
         rules.push(Rule {
             row: next,
@@ -299,7 +284,6 @@ fn place_launchers(all: &[Button], area: &mut Area, base: usize, item_rows: usiz
     rules
 }
 
-/// The divider that heads the launcher section: `── actions ` filled out with rules.
 fn actions_rule(width: usize) -> String {
     let head = "── actions ";
     let pad = width.saturating_sub(text_width(head));
@@ -307,7 +291,6 @@ fn actions_rule(width: usize) -> String {
     format!("{head}{}", "─".repeat(pad))
 }
 
-/// The text of every row of the panel, buttons set at their columns and dividers drawn.
 fn content_rows(all: &[Button], area: &Area, rules: &[Rule], height: usize) -> Vec<String> {
     let used = area
         .placed
@@ -343,10 +326,7 @@ fn content_rows(all: &[Button], area: &Area, rules: &[Rule], height: usize) -> V
         .collect()
 }
 
-/// Lay the panel out for `width` columns in a rounded frame titled with the task name.
-///
-/// A row per work item level, a row per PR, then the launchers, padded to `height` rows with the message in the bottom
-/// border. Pure, so resizing is calling it again.
+/// Pure, so resizing is calling it again.
 #[must_use]
 pub fn layout_top(snap: &Snapshot, width: usize, height: usize) -> Frame {
     let inner = width.saturating_sub(4).max(1);
@@ -373,7 +353,7 @@ pub fn layout_top(snap: &Snapshot, width: usize, height: usize) -> Frame {
     rows.extend(content.iter().map(|row| plain(&box_row(&fit(row, inner)))));
     rows.push(plain(&box_bottom(width, &message, Color::Yellow)));
 
-    // inside the frame: one row down for the top border, two columns across for the border and padding
+    // the border takes one row and, with padding, two columns
     Frame {
         rows,
         placed: area
@@ -398,13 +378,13 @@ pub fn layout_top(snap: &Snapshot, width: usize, height: usize) -> Frame {
     }
 }
 
-/// The pane height, border included, that shows every button of `snap` at `width` columns.
+/// Height includes the border.
 #[must_use]
 pub fn top_rows_needed(snap: &Snapshot, width: usize) -> usize {
     layout_top(snap, width, 0).rows.len()
 }
 
-/// The index into `frame.placed` of the button under a 0-based cell, if any.
+/// `col` and `row` are 0-based.
 #[must_use]
 pub fn hit(frame: &Frame, col: i64, row: usize) -> Option<usize> {
     frame.placed.iter().position(|item| {
@@ -412,8 +392,7 @@ pub fn hit(frame: &Frame, col: i64, row: usize) -> Option<usize> {
     })
 }
 
-/// The terminal output that draws `frame`: clear, the frame (title bold in the top border, the message in yellow in
-/// the bottom one), then each button at its cell in its colour, inverse under `cursor`.
+/// The button under `cursor` is drawn inverse.
 #[must_use]
 pub fn paint_top(frame: &Frame, all: &[Button], cursor: usize) -> String {
     let mut parts = vec![format!("{ESC}[H{ESC}[2J")];
@@ -463,8 +442,7 @@ pub fn paint_top(frame: &Frame, all: &[Button], cursor: usize) -> String {
     parts.concat()
 }
 
-/// One content row of the frame as styled text: rules dim at the left, each button at its column in its colour,
-/// inverse under `cursor`.
+/// Rules dim; the button under `cursor` inverse.
 fn styled_row(frame: &Frame, all: &[Button], cursor: usize, row: usize) -> String {
     let inner = frame.width.saturating_sub(4).max(1);
     let mut text = frame
@@ -512,7 +490,6 @@ fn styled_row(frame: &Frame, all: &[Button], cursor: usize, row: usize) -> Strin
     box_row(&text)
 }
 
-/// The screen rows of `frame`: the top border with the title, one row per content row, the bottom border with the message.
 #[must_use]
 pub fn render_top(frame: &Frame, all: &[Button], cursor: usize) -> Vec<String> {
     let last = frame.rows.len().saturating_sub(1);

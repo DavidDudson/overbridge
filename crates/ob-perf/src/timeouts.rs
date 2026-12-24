@@ -1,5 +1,3 @@
-//! The timeouts view: per repo and check command, how often the queue stopped a run, against its runs.
-
 use ob_history::num::{round_js, to_f64};
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, box_bottom, box_row, box_top, dim, fit, plural};
@@ -8,12 +6,11 @@ use serde::Deserialize;
 use crate::frame::{ListCursor, VIEW_CHROME, ViewFrame, filler_rows, footer_row, selectable_rows};
 use crate::text::{head, pad_end, pad_start};
 
-/// Columns besides the command, with their separators.
+// columns besides the command, with separators
 const FIXED: usize = 71;
 
 const LEGEND: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window";
 
-/// One repo and check command folded from the window's check records.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct TimeoutRow {
     pub repo: String,
@@ -30,7 +27,7 @@ pub struct TimeoutRow {
     pub stopped: i64,
     #[serde(rename = "hitPct")]
     pub hit_pct: i64,
-    /// The longest time limit a run had, in seconds.
+    /// Seconds.
     #[serde(rename = "limitS")]
     pub limit_s: Option<f64>,
     #[serde(rename = "slowestPassMs")]
@@ -45,7 +42,6 @@ const fn count(value: i64) -> Cell {
     Cell::Number(value)
 }
 
-/// The timeouts view's columns: what the header cells are and how each sorts.
 pub const TIMEOUT_COLUMNS: [Column<TimeoutRow>; 10] = [
     Column {
         id: "repo",
@@ -119,16 +115,14 @@ pub const TIMEOUT_COLUMNS: [Column<TimeoutRow>; 10] = [
     },
 ];
 
-/// The columns `s` steps through, in order.
 pub const TIMEOUT_PRESETS: [&str; 6] = ["timeout", "hit", "gaveup", "stall", "runs", "last"];
 
-/// The sort the view starts in: most stopped first.
 pub const TIMEOUT_DEFAULT: SortState = SortState {
     column: "timeout",
     desc: true,
 };
 
-/// The rows ordered by `sort` (the default when there is none); equal rows keep the order they come in.
+/// Equal rows keep input order.
 #[must_use]
 pub fn list_timeouts(rows: &[TimeoutRow], sort: Option<SortState>) -> Vec<TimeoutRow> {
     sort_rows(rows, &TIMEOUT_COLUMNS, sort.or(Some(TIMEOUT_DEFAULT)))
@@ -141,7 +135,7 @@ fn secs(millis: Option<f64>) -> String {
     )
 }
 
-/// A non-negative quotient, a half rounding up.
+/// Non-negative operands; a half rounds up.
 const fn rounded(numerator: i64, divisor: i64) -> i64 {
     numerator
         .saturating_add(divisor.div_euclid(2))
@@ -204,7 +198,7 @@ fn header_line(sort: Option<SortState>, width: usize) -> String {
     .join(" ")
 }
 
-/// The timeouts view as screen rows; `suggest` gives the rule to raise for the selected row when it hit its time limit. `now` is epoch ms.
+/// `suggest` gives the rule to raise for a selected row that hit its time limit; `now` is epoch ms.
 #[must_use]
 pub fn render_timeouts(
     list: &[TimeoutRow],

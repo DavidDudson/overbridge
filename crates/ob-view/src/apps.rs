@@ -1,14 +1,13 @@
-//! The apps of every checkout: which show, under which name and in what order.
+//! Which apps show, under which name and in what order.
 
 use ob_proto::gui::{AppProblem, AppRow, Apps, RunStatus};
 use serde::Deserialize;
 
-/// The workspace key of the Explore checkouts.
+/// Workspace key of the Explore checkouts.
 const EXPLORE: &str = "@explore";
-/// The label of the Explore checkouts, which sit on the default branch.
+/// Explore checkouts sit on the default branch.
 const EXPLORE_OWNER: &str = "main";
 
-/// One app as the reader found it.
 #[derive(Debug, Clone, Deserialize)]
 pub struct AppIn {
     pub id: String,
@@ -23,15 +22,14 @@ pub struct AppIn {
     pub log: String,
 }
 
-/// One checkout: its declared apps, or why they cannot be read.
 #[derive(Debug, Clone, Deserialize)]
 pub struct CheckoutIn {
     pub workspace: String,
     pub repo: String,
-    /// An admin, iceboxed or review workspace: only an app with a record shows.
+    /// Admin, iceboxed or review: only apps with a record show.
     #[serde(default, rename = "setAside")]
     pub set_aside: bool,
-    /// The checkout holds an app record.
+    /// Has an app record.
     #[serde(default)]
     pub recorded: bool,
     #[serde(default)]
@@ -40,7 +38,6 @@ pub struct CheckoutIn {
     pub error: Option<String>,
 }
 
-/// The checkouts, in the order they are listed.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub checkouts: Vec<CheckoutIn>,
@@ -54,7 +51,6 @@ fn owner_of(workspace: &str) -> String {
     }
 }
 
-/// The `apps` model of `input`.
 #[must_use]
 pub fn apps(input: Input) -> Apps {
     let mut rows = Vec::new();

@@ -1,7 +1,4 @@
-//! What every terminal pane shares: the screen (frame and box drawing), raw terminal input and the loop that owns the tty.
-//!
-//! A pane is a [`Pane`]: it draws rows, takes keys and ticks. [`run`] puts the terminal in raw mode on the alternate screen, repaints when a
-//! frame changed and puts the terminal back, whatever ends the loop.
+//! What every terminal pane shares: screen drawing, raw terminal input and the loop that owns the tty.
 
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]

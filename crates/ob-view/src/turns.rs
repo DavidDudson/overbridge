@@ -1,4 +1,4 @@
-//! The turns view: the ring joined with the workspace's history by `ob_turn::timeline`, as the TUI turns pane reads it.
+//! As the TUI turns pane reads it.
 
 use ob_proto::gui::{CategoryTotal, ToolCalls, Turn, TurnCategory, TurnChecks, TurnFile, Turns};
 use ob_turn::category::{Category, totals};
@@ -6,14 +6,13 @@ use ob_turn::timeline::{self, Record, RingTurn, TurnEntry, entries_of, record_of
 use serde::Deserialize;
 use serde_json::Value;
 
-/// What the turns view reads of a ring entry; its start and end trees are not shown.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RingTurnIn {
     pub at: u64,
     #[serde(default)]
     pub ended_at: Option<u64>,
-    /// The end trees: present once the turn stopped.
+    /// Present once the turn stopped.
     #[serde(default)]
     pub end: Option<Value>,
     #[serde(default)]
@@ -22,14 +21,13 @@ pub struct RingTurnIn {
     pub files: Option<Vec<TurnFile>>,
 }
 
-/// The inputs of `GET /view/turns/<ws>`: the workspace's turn ring, oldest first, its history records and the time.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub ws: String,
     pub ring: Vec<RingTurnIn>,
     #[serde(default)]
     pub history: Vec<Value>,
-    /// Epoch ms: where a running turn's duration ends.
+    /// Epoch ms; a running turn ends here.
     #[serde(default)]
     pub now: u64,
 }
@@ -93,7 +91,7 @@ fn turn_of(item: RingTurnIn, entry: TurnEntry) -> Turn {
     }
 }
 
-/// The turns of `ws`, oldest first, and their totals per category; a turn with no recorded files lists none.
+/// Oldest first.
 #[must_use]
 pub fn turns(input: Input) -> Turns {
     let ring: Vec<RingTurn> = input.ring.iter().map(ring_turn).collect();

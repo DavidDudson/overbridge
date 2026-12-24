@@ -1,5 +1,3 @@
-//! The dashboard against `tests/golden/dashboard.json`.
-
 use ob_perf::{DashboardExtra, Summary, ViewFrame, dashboard_view, render_dashboard};
 use ob_table::SortState;
 use pretty_assertions::assert_eq;

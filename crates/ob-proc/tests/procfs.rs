@@ -1,5 +1,3 @@
-//! The Linux reader over a fake `/proc` tree, and the `ps` reader over canned output.
-
 use std::collections::HashSet;
 use std::fs;
 use std::io;
@@ -13,8 +11,7 @@ use ob_proc::{ProcCache, ProcFs, Procs};
 use pretty_assertions::assert_eq;
 use tempfile::TempDir;
 
-/// The /proc/<pid>/stat fields the readers use: state, ppid, pgrp, utime (11), stime (12), nice (16), starttime (19),
-/// rss pages (21).
+/// state, ppid, pgrp, utime (11), stime (12), nice (16), starttime (19), rss pages (21).
 struct Stat<'a> {
     pid: u32,
     comm: &'a str,
@@ -46,10 +43,10 @@ impl Stat<'_> {
     }
 }
 
-/// Six hours: a marker this old is a leaked one.
+// six hours
 const LEAK_MS: f64 = 21_600_000.0;
 
-/// Each argument followed by a NUL, as /proc writes cmdline and environ.
+/// As /proc writes cmdline and environ.
 fn nul_terminated(args: &[&str]) -> String {
     let mut out = String::new();
     for arg in args {
@@ -379,12 +376,12 @@ fn a_cached_scan_matches_a_plain_one_and_rereads_only_a_new_process() {
     let first = fs_.list_proc_info_cached(&mut cache).expect("scan");
     assert_eq!(first, plain);
 
-    // a rewritten environ for the same process (same start time and comm) is not read again
+    // same start time and comm: not read again
     fs::write(root.join("10").join("environ"), "OVERBRIDGE_NAME=other\0").expect("environ");
     let second = fs_.list_proc_info_cached(&mut cache).expect("scan");
     assert_eq!(second, plain);
 
-    // a new start time means a new process under a reused pid: it is read again
+    // a new start time means a reused pid: read again
     let stat = fs::read_to_string(root.join("10").join("stat")).expect("stat");
     let mut fields: Vec<String> = stat.split(' ').map(str::to_owned).collect();
     fields[21] = "999".to_owned();

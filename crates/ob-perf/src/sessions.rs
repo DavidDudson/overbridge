@@ -1,5 +1,3 @@
-//! The sessions view (one row per workspace) and the repos view (one row per repo): the table, and the selected row's detail lines.
-
 use std::collections::BTreeMap;
 
 use ob_history::num::{js_str, to_fixed};
@@ -13,10 +11,9 @@ use crate::fmt::{duration, format_tokens, pct};
 use crate::frame::{ListCursor, VIEW_CHROME, ViewFrame, filler_rows, footer_row, selectable_rows};
 use crate::text::{head, pad_end, pad_start};
 
-/// Rows of the sessions view's frame besides its table: the repos view's chrome and three more detail rows.
+// the repos view's chrome plus three detail rows
 pub const SESSIONS_CHROME: usize = VIEW_CHROME + 3;
 
-/// One workspace's folded history of the window.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct WorkspaceSummary {
@@ -25,7 +22,6 @@ pub struct WorkspaceSummary {
     pub stages: Vec<StageTally>,
 }
 
-/// Check runs of one group of a repo, with the commands that ran.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct RepoGroup {
@@ -36,7 +32,6 @@ pub struct RepoGroup {
     pub fulls: Vec<String>,
 }
 
-/// One repo's check runs from every workspace.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct RepoSummary {
@@ -67,7 +62,6 @@ pub(crate) fn check_totals(summary: &Summary) -> (f64, f64) {
         })
 }
 
-/// The workspace rows' columns.
 pub const WORKSPACE_COLUMNS: [Column<WorkspaceSummary>; 9] = [
     column("workspace", Kind::Text, |row| {
         Some(Cell::Text(row.ws.clone()))
@@ -98,7 +92,6 @@ pub const WORKSPACE_COLUMNS: [Column<WorkspaceSummary>; 9] = [
     }),
 ];
 
-/// The repo rows' columns.
 pub const REPO_COLUMNS: [Column<RepoSummary>; 5] = [
     column("repo", Kind::Text, |row| Some(Cell::Text(row.repo.clone()))),
     column("runs", Kind::Number, |row| Some(Cell::Float(row.count))),
@@ -109,19 +102,17 @@ pub const REPO_COLUMNS: [Column<RepoSummary>; 5] = [
     column("failed", Kind::Number, |row| Some(Cell::Float(row.failed))),
 ];
 
-/// The sort the sessions view starts in: most time in turns first.
 pub const WORKSPACE_DEFAULT: SortState = SortState {
     column: "in turns",
     desc: true,
 };
 
-/// The sort the repos view starts in: most run time first.
 pub const REPO_DEFAULT: SortState = SortState {
     column: "run time",
     desc: true,
 };
 
-/// Workspaces with the most time first (turns, idle and checks); then by name; ordered by `sort` on top.
+/// Most time (turns, idle, checks) first, then name; `sort` applies on top.
 #[must_use]
 pub fn list_sessions(rows: &[WorkspaceSummary], sort: Option<SortState>) -> Vec<WorkspaceSummary> {
     let total = |row: &WorkspaceSummary| {
@@ -138,7 +129,7 @@ pub fn list_sessions(rows: &[WorkspaceSummary], sort: Option<SortState>) -> Vec<
     sort_rows(&base, &WORKSPACE_COLUMNS, sort)
 }
 
-/// Repos with the most check time first, then by name; ordered by `sort` on top.
+/// Most check time first, then name; `sort` applies on top.
 #[must_use]
 pub fn list_repos(rows: &[RepoSummary], sort: Option<SortState>) -> Vec<RepoSummary> {
     let mut base = rows.to_vec();
@@ -488,7 +479,7 @@ fn render(page: &Page<'_>, cursor: ListCursor, frame: &ViewFrame<'_>) -> Vec<Str
     rows
 }
 
-/// The sessions view as screen rows: `list` is in the order shown, `cursor.offset` its first row.
+/// `list` is in the order shown; `cursor.offset` is its first row.
 #[must_use]
 pub fn render_sessions(
     list: &[WorkspaceSummary],
@@ -534,7 +525,6 @@ pub fn render_sessions(
     )
 }
 
-/// The repos view as screen rows.
 #[must_use]
 pub fn render_repos(
     list: &[RepoSummary],

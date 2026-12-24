@@ -1,5 +1,3 @@
-//! The frozen view of the Tickets tab: every iceboxed workspace, ticketed or not, with `z` to thaw the selected one.
-
 use std::cmp::Ordering;
 use std::str::FromStr as _;
 
@@ -11,17 +9,16 @@ use ob_table::locale_cmp;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FrozenRow {
     pub ws: String,
-    /// When it was iceboxed (ISO).
+    /// ISO.
     pub since: String,
-    /// `repo:branch` per claim, with its PR number when it has one.
+    /// `repo:branch`, plus PR number.
     pub claims: Vec<String>,
-    /// Whether `icebox --drop-worktree` gave back its worktrees.
+    /// By `icebox --drop-worktree`.
     pub dropped: bool,
-    /// Why it is frozen: `frozen`, `paused`, or what it waits on.
     pub why: String,
 }
 
-/// `a.localeCompare(b, undefined, { numeric: true })`: runs of digits compare as numbers.
+/// As `localeCompare` with `numeric: true`.
 fn natural_cmp(first: &str, second: &str) -> Ordering {
     let mut left = first.chars().peekable();
     let mut right = second.chars().peekable();
@@ -70,7 +67,7 @@ fn describe_pr(slug: &str, number: u64) -> String {
     format!("{slug}#{number}")
 }
 
-/// What a blocked workspace waits on, or that its blocker went without merging; `None` for a record that names neither.
+/// Also says when the blocker went without merging; None when the record names neither.
 fn blocked_label(blocked: &Blocked) -> Option<String> {
     if let Some(pr) = &blocked.on_pr {
         let named = describe_pr(&pr.slug, pr.pr);
@@ -108,7 +105,7 @@ fn icebox_label(iceboxed: &Iceboxed) -> Option<String> {
     }
 }
 
-/// The iceboxed workspaces of `state`, oldest first; a record that cannot be read shows as `unreadable record`.
+/// Oldest first; an unreadable record shows as `unreadable record`.
 #[must_use]
 pub fn frozen_rows(state: &State) -> Vec<FrozenRow> {
     let mut rows: Vec<FrozenRow> = state
@@ -158,7 +155,7 @@ pub fn frozen_rows(state: &State) -> Vec<FrozenRow> {
     rows
 }
 
-/// How long ago `iso` was at `now_ms`: `5m`, `3h`, `2d`; "" when it cannot be read or lies ahead.
+/// `5m`, `3h`, `2d`; "" when unreadable or ahead of `now_ms`.
 #[must_use]
 pub fn age(iso: &str, now_ms: i64) -> String {
     let Some(then) = jiff::Timestamp::from_str(iso)
@@ -186,13 +183,12 @@ pub fn age(iso: &str, now_ms: i64) -> String {
 const EMPTY: &str = "nothing frozen; press z in a workspace's sidebar to freeze it";
 const LEGEND: &str = "j/k move   g/G ends   z thaw   v tickets   r refresh   q quit";
 
-/// Rows the frame takes beyond the list: top border, header, footer, bottom border.
+/// Top border, header, footer, bottom border.
 pub const FROZEN_CHROME: usize = 4;
 
 const WS_COLUMNS: usize = 28;
 const AGE_COLUMNS: usize = 4;
 
-/// What `render_frozen` draws beside the rows.
 #[derive(Debug, Clone, Copy)]
 pub struct FrozenView<'a> {
     pub selected: usize,
@@ -203,7 +199,6 @@ pub struct FrozenView<'a> {
     pub now_ms: i64,
 }
 
-/// The frozen view as screen rows.
 #[must_use]
 pub fn render_frozen(rows: &[FrozenRow], view: FrozenView<'_>) -> Vec<String> {
     let inner = view.width.saturating_sub(4);

@@ -1,6 +1,4 @@
-//! JavaScript's `String.prototype.trim`, applied to the comment text.
-
-/// `text` without the white space JavaScript trims: Unicode white space and the byte order mark, but not U+0085.
+/// Unlike Rust's `trim`: includes the byte order mark, excludes U+0085.
 pub(crate) fn js_trim(text: &str) -> &str {
     text.trim_matches(is_js_space)
 }

@@ -1,5 +1,4 @@
-//! Times one `/proc` scan (real and a fake 300-process tree) and the pure planners over the golden 300-process machine:
-//! `cargo run --release -p ob-proc --example scan`.
+//! `cargo run --release -p ob-proc --example scan`
 
 use std::collections::HashSet;
 use std::error::Error;

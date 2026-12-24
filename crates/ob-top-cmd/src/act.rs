@@ -1,31 +1,26 @@
-//! What a press does, as a value the host carries out, and the two-press Cleanup rule.
-
 use crate::buttons::{Action, Button, Pane, button_url};
 use crate::model::{AppStatus, PrTarget, Snapshot};
 
-/// What a host does for a pressed button. Starting, stopping and the configured commands go through the daemon.
+/// Start, stop and configured commands go through the daemon.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Act {
     Open(String),
-    /// Launch the command detached.
     Spawn(Vec<String>),
-    /// Start the app at this index of the snapshot.
     Start(usize),
     Stop(usize),
     Pane(Pane),
     Cleanup,
-    /// Turn the PR (or its stack) ready for review (`ready`), or back to draft.
+    /// `ready` false turns the PR (or stack) back to draft.
     Ready {
         pr: PrTarget,
         ready: bool,
     },
     Merge(PrTarget),
-    /// Run the configured button at this index of the snapshot.
     Run(usize),
     Back,
 }
 
-/// What pressing `button` does, or nothing for a configured button with neither a URL nor a command.
+/// Nothing for a configured button with neither a URL nor a command.
 #[must_use]
 pub fn activate(button: &Button, snap: &Snapshot) -> Option<Act> {
     match &button.action {
@@ -71,7 +66,7 @@ pub fn activate(button: &Button, snap: &Snapshot) -> Option<Act> {
     }
 }
 
-/// `o` on an app button: its URL when it is running.
+/// An app button's URL, only while it runs.
 #[must_use]
 pub fn open_target(button: &Button, snap: &Snapshot) -> Option<String> {
     let Action::App(at) = &button.action else {
@@ -84,17 +79,15 @@ pub fn open_target(button: &Button, snap: &Snapshot) -> Option<String> {
         .flatten()
 }
 
-/// Presses of Cleanup within this long of the first one confirm it.
 pub const CLEANUP_ARM_MS: u64 = 5_000;
 
-/// The state after a Cleanup press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CleanupPress {
     pub confirmed: bool,
     pub armed_at: Option<u64>,
 }
 
-/// The first press arms Cleanup; a second within `CLEANUP_ARM_MS` confirms.
+/// The first press arms; a second within `CLEANUP_ARM_MS` confirms.
 #[must_use]
 pub const fn press_cleanup(armed_at: Option<u64>, now: u64) -> CleanupPress {
     match armed_at {

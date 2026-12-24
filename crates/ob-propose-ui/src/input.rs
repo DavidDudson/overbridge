@@ -1,23 +1,17 @@
-//! What a raw terminal sends: keys, wheel notches and mouse reports.
-
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// One decoded input. Clicks and drags are read and dropped: the review pane has no use for them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Input {
-    /// A named key (`up`, `enter`, `ctrl-c`) or one typed character.
     Key(String),
-    /// A wheel notch: negative scrolls up.
+    /// Negative scrolls up.
     Wheel(i32),
-    /// A mouse report that is not a wheel notch.
     Other,
 }
 
 const WHEEL_LINES: i32 = 3;
 
-/// The multi-character sequences and the single control bytes.
 const NAMED: [(&str, &str); 17] = [
     ("\u{1b}[A", "up"),
     ("\u{1b}OA", "up"),
@@ -50,7 +44,7 @@ fn single(letter: char) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
-/// Reads a chunk from a raw terminal with SGR mouse reporting on: keys, wheel notches and the mouse reports around them.
+/// Expects SGR mouse reporting.
 #[must_use]
 pub(crate) fn decode(data: &str) -> Vec<Input> {
     let mut out = Vec::new();

@@ -1,11 +1,7 @@
-//! The file-link section of an agent's brief.
-
 use serde_json::Value as Json;
 
-/// A commit-pinned GitHub permalink to one line.
 const GITHUB_LINK: &str = "https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line}";
 
-/// The resolved `ide` key: `ide: zed` or `ide: { name, link?, github? }`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ide {
     link: Option<String>,
@@ -13,7 +9,7 @@ pub struct Ide {
 }
 
 impl Ide {
-    /// The config a bare ide name resolves to: its default link, and the GitHub link on. None for a name that is no editor.
+    /// None for a name that is no editor.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         let link = match name {
@@ -30,7 +26,7 @@ impl Ide {
         })
     }
 
-    /// The `ide` of a resolved config: its `link` and whether the GitHub link follows (default true).
+    /// The GitHub link defaults to on.
     #[must_use]
     pub fn from_config(ide: &Json) -> Option<Self> {
         ide.get("name").and_then(Json::as_str)?;
@@ -41,7 +37,6 @@ impl Ide {
         })
     }
 
-    /// `$OVERBRIDGE_IDE` when it names a known ide.
     #[must_use]
     pub fn from_env(value: Option<&str>) -> Option<Self> {
         Self::named(value?.trim())
@@ -58,8 +53,7 @@ fn fill(template: &str, values: &[(&str, &str)]) -> String {
     out
 }
 
-/// The brief's "File references" section: how an agent writes a `file:line` reference as a markdown link. Empty when `ide` is unset, or
-/// has neither an editor link nor the GitHub link.
+/// Empty when `ide` is unset or has neither link.
 #[must_use]
 pub fn file_link_section(ide: Option<&Ide>) -> String {
     let Some(ide) = ide else {

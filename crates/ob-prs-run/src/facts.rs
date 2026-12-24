@@ -1,5 +1,3 @@
-//! What the machine says about the rows: the silence, the watch, the workspace behind each PR and each review request's environment.
-
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
@@ -12,7 +10,6 @@ use serde_json::Value;
 
 use crate::held;
 
-/// The state file; none when it cannot be read.
 pub(crate) fn read_state(env: &Env) -> Option<State> {
     serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()
 }
@@ -29,7 +26,6 @@ const fn mark_of(mark: ob_watch::WatchMark) -> WatchMark {
     }
 }
 
-/// The watch part of the view: watched rows by link and when the watch last ran.
 pub(crate) fn watch_of(state: &State, rows: &[PrRow]) -> Watch {
     let facts: Vec<PrFacts> = rows
         .iter()
@@ -71,7 +67,7 @@ pub(crate) fn watch_of(state: &State, rows: &[PrRow]) -> Watch {
     }
 }
 
-/// The hotkey numbers the focused sidebar published; else the workspaces in name order, orchestration tabs left out.
+/// Falls back to name order, orchestration tabs left out, when the focused sidebar published none.
 fn numbers(env: &Env, state: &State) -> HashMap<String, u64> {
     let published: Option<HashMap<String, u64>> =
         std::fs::read_to_string(env.meta().join("sidebar-digits.json"))
@@ -129,7 +125,7 @@ impl Lookup<'_> {
     }
 }
 
-/// The workspace each row's PR belongs to, by link: the one claiming it, else the one a watch entry names (asleep when removed).
+/// The claiming one, else the one a watch entry names (asleep when removed).
 pub(crate) fn workspaces_of(
     env: &Env,
     state: &State,
@@ -146,7 +142,6 @@ pub(crate) fn workspaces_of(
         .cloned()
         .unwrap_or_default();
     let claims = ob_work::pr_claims(env, &raw, &watching, now_ms);
-    // milliseconds as the agent files count them
     let lookup = Lookup {
         env,
         numbers: numbers(env, state),
@@ -182,7 +177,6 @@ pub(crate) fn workspaces_of(
     out
 }
 
-/// The silence, watch and workspace facts of `rows`.
 pub(crate) fn facts(env: &Env, rows: &[PrRow], now_ms: u64) -> Facts {
     let urls: Vec<String> = rows.iter().map(|row| row.url.clone()).collect();
     let silenced = ob_work::silenced_among(&env.meta(), &urls);
@@ -201,7 +195,6 @@ pub(crate) fn facts(env: &Env, rows: &[PrRow], now_ms: u64) -> Facts {
     }
 }
 
-/// `rows` with each request's review environment status and held counts attached.
 pub(crate) fn with_reviews(env: &Env, rows: Vec<PrRow>) -> Vec<PrRow> {
     let Some(state) = read_state(env) else {
         return rows;
@@ -241,7 +234,6 @@ pub(crate) fn with_reviews(env: &Env, rows: Vec<PrRow>) -> Vec<PrRow> {
         .collect()
 }
 
-/// The review environment of `row`'s PR, if one is open.
 pub(crate) fn review_ws(state: &State, row: &PrRow) -> Option<String> {
     state
         .workspaces

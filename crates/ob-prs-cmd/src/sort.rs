@@ -1,22 +1,19 @@
-//! How a list is ordered: every mode ends in the name, so the order never changes between two draws.
+//! Every mode ties on the name, so the order never changes between draws.
 
 use std::cmp::Ordering;
 
 use crate::row::PrRow;
 use crate::time::parse_iso_ms;
 
-/// The orderings a list cycles through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SortMode {
     Alpha,
-    /// What needs doing first.
     #[default]
     Status,
     Age,
 }
 
 impl SortMode {
-    /// What the mode is called on screen.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -26,7 +23,6 @@ impl SortMode {
         }
     }
 
-    /// The mode after this one, wrapping.
     #[must_use]
     pub const fn next(self) -> Self {
         match self {
@@ -37,7 +33,6 @@ impl SortMode {
     }
 }
 
-/// What a PR needs, worst first.
 fn health_rank(row: &PrRow) -> u8 {
     let decision = row.decision.as_deref();
 
@@ -56,8 +51,7 @@ fn health_rank(row: &PrRow) -> u8 {
     }
 }
 
-/// Weight of one non-digit character: the punctuation of a `repo#number` name sorts before digits, digits before letters, and
-/// letters ignore case.
+/// `repo#number` punctuation sorts before digits, digits before letters, case ignored.
 fn primary(letter: char) -> u32 {
     match letter {
         '_' => 0,
@@ -88,7 +82,7 @@ fn value(run: &[char]) -> &[char] {
     run.get(start..).unwrap_or_default()
 }
 
-/// The digit runs at the head of both texts: their lengths and how their values order.
+/// Returns both runs' lengths and their value order.
 fn numbers(ours: &[char], theirs: &[char]) -> (usize, usize, Ordering) {
     let (ours_len, theirs_len) = (run_of(ours), run_of(theirs));
     let (ours_value, theirs_value) = (
@@ -106,7 +100,7 @@ fn numbers(ours: &[char], theirs: &[char]) -> (usize, usize, Ordering) {
     )
 }
 
-/// How two letters of the same weight order: the lower case one first; equal for any other pair.
+/// Lower case first.
 fn case_of(mine: char, other: char) -> Ordering {
     if mine == other || primary(mine) != primary(other) {
         Ordering::Equal
@@ -117,8 +111,7 @@ fn case_of(mine: char, other: char) -> Ordering {
     }
 }
 
-/// Numeric collation for the names a PR list holds: numbers go by value, characters by primary weight, and the first
-/// case difference decides a tie, lower case first.
+/// Numbers by value, else primary weight; the first case difference breaks a tie, lower first.
 #[must_use]
 pub fn natural_cmp(left: &str, right: &str) -> Ordering {
     let (first, second): (Vec<char>, Vec<char>) = (left.chars().collect(), right.chars().collect());
@@ -147,8 +140,7 @@ pub fn natural_cmp(left: &str, right: &str) -> Ordering {
     ours.len().cmp(&theirs.len()).then(case)
 }
 
-/// The PR rows ordered by `mode`: repo and number, how much each needs (conflicts first), or the longest-waiting first. Ties
-/// fall back to the name, so a refresh never reshuffles.
+/// `Status` puts conflicts first, `Age` the longest waiting; ties fall back to the name.
 #[must_use]
 pub fn sort_pr_rows(rows: &[PrRow], mode: SortMode) -> Vec<PrRow> {
     let name = |row: &PrRow| format!("{}#{}", row.repo, row.number);

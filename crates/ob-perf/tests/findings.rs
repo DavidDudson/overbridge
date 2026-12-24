@@ -1,5 +1,3 @@
-//! The findings view against `tests/golden/findings.json`.
-
 use ob_perf::{
     FINDING_COLUMNS, FindingRow, FindingsMatrix, FindingsMode, FindingsTotals, ListCursor,
     ViewFrame, list_findings, render_findings,

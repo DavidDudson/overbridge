@@ -1,14 +1,11 @@
-//! The running subagents of a workspace: one marker file each, written by the SubagentStart/Stop hooks.
-
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use crate::usage::SubagentNode;
 
-/// A marker older than this is a leak: its `SubagentStop` never ran.
+/// Older than this is a leak: its `SubagentStop` never ran.
 pub const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
 
-/// `^[\w.:-]{1,64}$`.
 fn is_tool_name(text: &str) -> bool {
     (1..=64).contains(&text.chars().count())
         && text
@@ -16,8 +13,7 @@ fn is_tool_name(text: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | ':' | '-'))
 }
 
-/// The running subagents in marker dir `dir`, oldest first, ignoring leaked markers. A marker removed while
-/// listing, or an unreadable directory, is skipped.
+/// Oldest first, ignoring leaked markers; a vanished marker or unreadable directory is skipped.
 #[must_use]
 pub fn list(dir: &Path, now_ms: f64) -> Vec<SubagentNode> {
     let Ok(entries) = std::fs::read_dir(dir) else {

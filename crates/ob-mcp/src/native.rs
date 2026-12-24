@@ -1,7 +1,4 @@
-//! Commands answered inside this process instead of by a child CLI.
-//!
-//! A call is taken only when every word of its argv is understood and the answer is a success; anything else, errors
-//! included, is left to the wrapped executor so the text stays the CLI's own.
+//! A call is served only when every argv word is understood and it succeeds; otherwise the child runs, so error text stays the CLI's.
 
 use std::path::PathBuf;
 
@@ -11,13 +8,11 @@ use ob_config::Approvals;
 use crate::js;
 use crate::server::{Exec, Ran};
 
-/// The environment variable listing the commands served in process, comma separated; empty serves none.
 pub const NATIVE_VAR: &str = "OVERBRIDGE_MCP_NATIVE";
 
-/// The commands served in process when `OVERBRIDGE_MCP_NATIVE` is unset.
+/// Used when `OVERBRIDGE_MCP_NATIVE` is unset.
 pub const DEFAULT_NATIVE: &str = "history,status,config,repo";
 
-/// The commands the variable names (or the default when unset).
 #[must_use]
 pub fn enabled(var: Option<&str>) -> Vec<String> {
     var.unwrap_or(DEFAULT_NATIVE)
@@ -27,7 +22,6 @@ pub fn enabled(var: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// Serves the in-process commands and hands the rest to the fallback.
 #[derive(Debug)]
 pub struct InProcess {
     meta: Option<PathBuf>,
@@ -47,14 +41,14 @@ impl InProcess {
         }
     }
 
-    /// The context the CLI commands (`status`, `config get`, `repo ls`) run in; none leaves them to the child.
+    /// Without it, `status`, `config get` and `repo ls` go to the child.
     #[must_use]
     pub fn with_env(mut self, env: Option<Env>) -> Self {
         self.env = env;
         self
     }
 
-    /// A CLI command (`status`, `config get`, `repo ls`) answered by `ob-cli`, the text the CLI prints; none when it cannot judge.
+    /// None when `ob-cli` cannot judge.
     fn cli(&self, argv: &[String]) -> Option<Ran> {
         match ob_cli::run(self.env.as_ref()?, &GitCli, argv) {
             Outcome::Done(stdout) => Some(Ran {
@@ -76,8 +70,7 @@ impl InProcess {
         }
     }
 
-    /// `comment-recommend`, library code with no CLI form: always answered here, never by the child. Whether comments need approval comes
-    /// from the marker the scaffold writes for the workspace, as the agent hook reads it.
+    /// Never run by a child; approval need comes from the workspace's scaffold marker, as the agent hook reads it.
     fn recommend(&self, argv: &[String]) -> Ran {
         let Some(env) = self.env.as_ref() else {
             return Ran {
@@ -100,7 +93,7 @@ impl InProcess {
         }
     }
 
-    /// `local-review`, library code with no CLI form: always answered here, never by the child.
+    /// Never run by a child.
     fn local_review(&self, argv: &[String]) -> Ran {
         let Some(env) = self.env.as_ref() else {
             return Ran {
@@ -130,8 +123,7 @@ impl InProcess {
         }
     }
 
-    /// `findings taxonomy|dispose|add|link|ls|stats|ingest`, library code with no CLI form: answered here, never by the child. `ingest`
-    /// asks the child only for the PR's context (`pr context --full --json`). Any other word is none.
+    /// Never run by a child, except that `ingest` asks it for `pr context --full --json`. None for any other word.
     fn findings(&self, argv: &[String]) -> Option<Ran> {
         let env = self.env.as_ref()?;
         let now_ms = std::time::SystemTime::now()
@@ -176,7 +168,7 @@ impl InProcess {
         })
     }
 
-    /// `guard ls|show|propose|draft`: answered here, never by the child, which has no such word. Other words are none.
+    /// The child has no `guard ls|show|propose|draft`. None for other words.
     fn guard(&self, argv: &[String]) -> Option<Ran> {
         if !matches!(
             argv.get(1).map(String::as_str),
@@ -596,7 +588,6 @@ mod tests {
             "{}",
             listed.stdout
         );
-        // the child answers `pr context --full --json`; the findings of its bot threads are stored here
         assert_eq!(
             say(&["findings", "ingest"]),
             Ran {

@@ -1,5 +1,4 @@
-//! Proves the workspace dependency set resolves, compiles and links.
-//! Delete this crate once real crates exercise the dependencies.
+//! Proves the workspace dependency set resolves and links. Delete once real crates exercise the dependencies.
 
 #[cfg(test)]
 mod tests {

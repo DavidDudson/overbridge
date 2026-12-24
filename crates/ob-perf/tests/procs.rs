@@ -1,5 +1,3 @@
-//! The process view against `tests/golden/procs.json`.
-
 use ob_perf::{
     GroupKind, ListCursor, PROC_COLUMNS, ProcsState, UsageSnapshot, ViewFrame, proc_rows,
     render_procs,

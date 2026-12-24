@@ -1,7 +1,4 @@
-//! The Pull Requests pane on a terminal.
-//!
-//! my PRs above the reviews asked of me, their cursor, the merge confirmation, the review checklist and the bound keys.
-//! Everything it reads or runs goes through [`Host`].
+//! Everything the pane reads or runs goes through [`Host`].
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -23,7 +20,6 @@ use crate::sort::{SortMode, sort_pr_rows};
 use crate::stacks::{fold_stacks, own_row, own_rows, stack_key_of, toggle_stack};
 use crate::ui::{ViewState, Watch, WsCell};
 
-/// How long a list stays fresh before the pane asks for a refresh.
 pub const REFRESH_MS: i64 = 60_000;
 
 #[derive(Debug)]
@@ -33,14 +29,12 @@ pub struct PrPane<H: Host> {
     reviews: List,
     focus: Table,
     sort: SortMode,
-    /// Stacks shown layer by layer, by their bottom PR's URL; every other stack is one summary row.
+    /// Stacks shown layer by layer, keyed by bottom PR URL.
     expanded: BTreeSet<String>,
-    /// The post checklist that has the keys while it is open.
     overlay: Option<Checklist>,
-    /// A pending dismissal, awaiting its confirmation.
     confirm_dismiss: Option<String>,
     sending: Option<Send>,
-    /// An action waiting for y/enter: a merge cannot be undone, so it asks first.
+    /// A merge cannot be undone, so it asks first.
     confirming: Option<Pending>,
     silenced: HashSet<String>,
     watch: Option<Watch>,
@@ -53,7 +47,7 @@ pub struct PrPane<H: Host> {
 }
 
 impl<H: Host> PrPane<H> {
-    /// The pane with the cursor in `first`; a list with nothing cached starts a refresh.
+    /// A list with nothing cached starts a refresh.
     #[must_use]
     pub fn new(mut host: H, first: Table) -> Self {
         let prs = List::new(host.read(Table::Prs));
@@ -92,7 +86,6 @@ impl<H: Host> PrPane<H> {
         pane
     }
 
-    /// The host, for a caller that wants to read what it did.
     #[must_use]
     pub const fn host(&self) -> &H {
         &self.host
@@ -112,7 +105,7 @@ impl<H: Host> PrPane<H> {
         }
     }
 
-    /// The rows of `table` as drawn and as the cursor walks them. Only the reviews table sorts.
+    /// Only the reviews table sorts.
     fn rows_of(&self, table: Table) -> Vec<PrRow> {
         match table {
             Table::Prs => prs_view::order(&fold_stacks(&self.prs.cache.rows, &self.expanded)),
@@ -153,7 +146,7 @@ impl<H: Host> PrPane<H> {
             .decorate(&self.prs.cache.rows, &self.reviews.cache.rows);
     }
 
-    /// Replace a list's rows; the cursor stays on the same PR when the new order moves it.
+    /// The cursor follows the same PR when the new order moves it.
     fn install(&mut self, table: Table, next: Cache) {
         let url = self
             .rows_of(table)
@@ -179,7 +172,7 @@ impl<H: Host> PrPane<H> {
             return;
         }
 
-        // Nor may rows move under a binding's prompt; the refresh runs once the prompt closes.
+        // Rows must not move under a binding's prompt; the refresh runs once it closes.
         if table == self.focus && self.keys.prompting() {
             return;
         }
@@ -199,7 +192,7 @@ impl<H: Host> PrPane<H> {
         self.host.begin_refresh(table, force);
     }
 
-    /// A refresh ended: show its rows and what it said, and run the full read a key asked for meanwhile.
+    /// Also runs the full read a key asked for meanwhile.
     fn finish_refresh(&mut self, table: Table) {
         if !self.list(table).busy || self.child.is_some_and(|_| table == Table::Prs) {
             return;
@@ -268,7 +261,6 @@ impl<H: Host> PrPane<H> {
         }
     }
 
-    /// Show what a binding key or prompt did in `table`'s footer; an open prompt draws itself.
     fn show_step(&mut self, table: Table, step: Step) {
         match step {
             Step::Pass | Step::Prompt => {}
@@ -304,7 +296,6 @@ impl<H: Host> PrPane<H> {
         }
     }
 
-    /// A row as a binding names it: its table and link.
     fn row_id(table: Table, row: &PrRow) -> String {
         format!("{} {}", name(table), row.url)
     }
@@ -347,7 +338,6 @@ impl<H: Host> PrPane<H> {
         self.read_facts();
     }
 
-    /// Run what the checklist asked for.
     fn run_effect(&mut self, effect: Option<Effect>) {
         let Some(effect) = effect else {
             return;
@@ -385,7 +375,7 @@ impl<H: Host> PrPane<H> {
         }
     }
 
-    /// A key on a review request: the diff, the post checklist, an approval or a dismissal. Nothing is sent from here.
+    /// Nothing is sent from here.
     fn on_review_key(&mut self, row: &PrRow, act: Act) {
         let ws = match self.host.review_ws(row) {
             Err(fault) => {
@@ -428,7 +418,7 @@ impl<H: Host> PrPane<H> {
         }
     }
 
-    /// Expand or fold the stack of the selected row; folding from a layer puts the cursor on the summary.
+    /// Folding from a layer puts the cursor on the summary.
     fn toggle_selected_stack(&mut self, row: &PrRow) {
         let Some(key) = stack_key_of(Some(row)).map(str::to_owned) else {
             "not part of a stack".clone_into(&mut self.list_mut(self.focus).message);
@@ -479,11 +469,10 @@ impl<H: Host> PrPane<H> {
         }
     }
 
-    /// A key that changes the focused list: sort, silence or reload.
     fn list_action(&mut self, act: Act, shown: Option<&PrRow>) {
         match act {
             Act::Sort => {
-                // the cursor stays on the same PR when the order changes under it
+                // The cursor stays on the same PR when the order changes under it.
                 let url = self
                     .rows_of(Table::Reviews)
                     .get(self.reviews.selected)
@@ -523,11 +512,9 @@ impl<H: Host> PrPane<H> {
         }
     }
 
-    /// What a key does once the checklist, the dismissal and the prompt have passed it by.
     fn pane_action(&mut self, key: &str, shown: Option<&PrRow>, chosen: Option<&PrRow>) -> Flow {
         let Some(act) = act_of(self.focus, key) else {
-            // A key the pane does not bind may be a binding: one runs at a time, beside a refresh, and a prompt keeps
-            // its PR.
+            // An unbound key may be a binding: one runs at a time, beside a refresh, and a prompt keeps its PR.
             let id = chosen.map(|row| Self::row_id(self.focus, row));
             let host = &mut self.host;
             let step = self.keys.press(key, id.as_deref(), || host.bindings(true));
@@ -560,7 +547,6 @@ impl<H: Host> PrPane<H> {
         Flow::Stay
     }
 
-    /// The merge confirmation or panel action of the key, when it is one: whether it armed a confirmation.
     fn confirm_key(&mut self, key: &str, chosen: Option<&PrRow>) -> Option<bool> {
         if self.focus != Table::Prs && self.confirming.is_none() {
             return None;
@@ -606,7 +592,6 @@ impl<H: Host> PrPane<H> {
         Some(waiting)
     }
 
-    /// A watch key on the chosen PR; whether it was one.
     fn watch_key(&mut self, key: &str, chosen: Option<&PrRow>) -> bool {
         if self.watch.is_none() || self.focus != Table::Prs {
             return false;
@@ -633,7 +618,7 @@ impl<H: Host> PrPane<H> {
         self.list_mut(focus).note.clear();
 
         let shown = self.rows_of(focus).get(self.list(focus).selected).cloned();
-        // a folded stack's keys act on its bottom PR, never on the summary drawn for it
+        // A folded stack's keys act on its bottom PR, never on the summary row.
         let chosen = shown.as_ref().map(|row| own_row(row).clone());
 
         if let Some(overlay) = self.overlay.take() {
@@ -687,7 +672,7 @@ impl<H: Host> PrPane<H> {
         self.pane_action(key, shown.as_ref(), chosen.as_ref())
     }
 
-    /// The offset that keeps the focused table's cursor on screen; an unfocused table keeps its place.
+    /// An unfocused table keeps its place.
     fn offset_of(&self, table: Table, rows: &[PrRow], selected: usize, body: usize) -> usize {
         let list = self.list(table);
         let lines = match table {
@@ -705,8 +690,7 @@ impl<H: Host> PrPane<H> {
         }
     }
 
-    /// The footer of a table: an open prompt, else what it last said (a failed decorator's line when it said nothing), with a
-    /// spinner while it works.
+    /// An open prompt, else the last message, else a failed decorator's line.
     fn footer(&self, table: Table, frame: Frame) -> String {
         let list = self.list(table);
 
@@ -730,7 +714,6 @@ impl<H: Host> PrPane<H> {
         }
     }
 
-    /// The table's rows settled for the size: its cursor, scroll and footer.
     fn table_view(&self, table: Table, rows: &[PrRow], frame: Frame) -> Vec<String> {
         let focused = table == self.focus;
         let selected = self.list(table).selected.min(rows.len().saturating_sub(1));
@@ -777,7 +760,6 @@ impl<H: Host> PrPane<H> {
     }
 }
 
-/// The room and time a table is drawn with.
 #[derive(Debug, Clone, Copy)]
 struct Frame {
     height: usize,

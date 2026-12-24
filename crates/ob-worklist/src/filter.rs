@@ -1,11 +1,8 @@
-//! The `/` filter and the detail view.
-
 use ob_termtext::strip_control;
 
 use crate::rank::Ranked;
 
-/// Whether `item` matches every term of `query`, ignoring case. `label:x` matches a label, `stream:3` or `s3` the stream,
-/// `status:blocked` the status; any other term is text matched against the key and title.
+/// Every term must match, ignoring case: `label:x`, `stream:3` or `s3`, `status:blocked`, else text in key or title.
 #[must_use]
 pub fn matches_filter(item: &Ranked, query: &str) -> bool {
     query
@@ -53,7 +50,7 @@ fn matches_term(item: &Ranked, term: &str) -> bool {
     item.key.to_lowercase().contains(term) || item.row.title.to_lowercase().contains(term)
 }
 
-/// The items that match, in rank order. An empty query keeps everything.
+/// Keeps rank order.
 #[must_use]
 pub fn filter_ranked(list: &[Ranked], query: &str) -> Vec<Ranked> {
     if query.trim().is_empty() {
@@ -73,7 +70,6 @@ fn blocker_line(all: &[Ranked], key: &str) -> String {
     )
 }
 
-/// The detail view of one item as plain lines: what it is, why it sits where it does, what blocks it, and where it lives.
 #[must_use]
 pub fn detail_lines(item: &Ranked, all: &[Ranked]) -> Vec<String> {
     let row = &item.row;

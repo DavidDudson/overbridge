@@ -1,13 +1,11 @@
 //! The parent-session markers an agent must not inherit.
 //!
-//! A Claude Code session exports variables describing itself (`CLAUDE_CODE_CHILD_SESSION`, its messaging socket and token, its
-//! session id...). An agent that inherits them acts as a child session: it saves no transcript and may talk to the parent's socket.
-//! Every spawn of an agent, session host or server drops them through [`scrub_command`]; what overbridge sets after wins.
+//! An agent inheriting them acts as a child session: no transcript, and it may talk to the parent's socket. Every agent, session
+//! host and server spawn drops them via [`scrub_command`]; what overbridge sets after wins.
 
 use std::collections::BTreeMap;
 use std::process::Command;
 
-/// Names that describe the session that started this process.
 const MARKERS: &[&str] = &[
     "CLAUDECODE",
     "CLAUDE_PID",
@@ -22,8 +20,7 @@ const MARKERS: &[&str] = &[
     "CLAUDE_CODE_MESSAGING_TOKEN",
 ];
 
-///
-/// Auth, provider and config variables (`CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CONFIG_DIR`) and overbridge's own (`CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`) are not.
+/// Auth, provider and config variables and overbridge's own (`CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`) are not markers.
 #[must_use]
 pub fn is_session_marker(name: &str) -> bool {
     MARKERS.contains(&name)
@@ -31,7 +28,7 @@ pub fn is_session_marker(name: &str) -> bool {
         || name.starts_with("CLAUDE_CODE_CHILD_")
 }
 
-/// Drop the parent-session markers from `env`; the names dropped.
+/// Returns the names dropped.
 pub fn scrub_env(env: &mut BTreeMap<String, String>) -> Vec<String> {
     let gone: Vec<String> = env
         .keys()
@@ -46,9 +43,7 @@ pub fn scrub_env(env: &mut BTreeMap<String, String>) -> Vec<String> {
     gone
 }
 
-/// Remove the parent-session markers this process holds from what `command` will start with.
-///
-/// Call it before the `env`/`envs` that set a marker on purpose.
+/// Call before any `env`/`envs` that sets a marker on purpose.
 pub fn scrub_command(command: &mut Command) -> &mut Command {
     for (name, _value) in std::env::vars_os() {
         if name.to_str().is_some_and(is_session_marker) {

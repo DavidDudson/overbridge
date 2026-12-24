@@ -1,9 +1,7 @@
-//! The `requests` pane: the user's inbox of what agents asked to run.
+//! A decision key only arms a confirmation; `y` acts on what the row showed, bound to the digest as drawn.
 //!
-//! The model, its keys and its screen are pure; `run` puts them on the terminal through `ob-pane`. A decision is a separate, read step: a decision
-//! key only arms a confirmation, and the `y` after it carries out the action the row showed, bound to the digest of the request as it was drawn.
-//! A decision goes to the daemon through the `Forward` the caller gives, so the daemon runs an approved request and closing the pane does not stop
-//! it. Only when no daemon answers does the pane decide here, in the user's own terminal and never the agent's.
+//! Decisions go to the daemon through `Forward`, so closing the pane does not stop an approved run.
+//! Only when no daemon answers does the pane decide, in the user's terminal, never the agent's.
 
 use ob_pane::{
     Flow, Input, Pane, Size, box_bottom, box_divider, box_row, box_top, run as run_terminal,
@@ -18,7 +16,6 @@ use crate::run::{self, Decision};
 use crate::store::{Record, Status, list_requests, read_request};
 use crate::view::{age_text, describe_request, escape_arg, short_id};
 
-/// What a person decided about the request they were shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     Once,
@@ -26,36 +23,31 @@ pub enum Verdict {
     Deny,
 }
 
-/// What the daemon did with a decision the pane forwarded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Forwarded {
-    /// No daemon to ask, or one without the action route: the pane decides here. A daemon that has the route but not this action refuses, and that is final.
+    /// No daemon, or one without the action route: the pane decides here. A daemon that has the route but refuses is final.
     Unreachable,
-    /// The daemon answered; a refusal or an answer that never came is final and never retried here.
+    /// A refusal, or an answer that never came, is final and never retried here.
     Answered(Result<(), String>),
 }
 
-/// Forwards `(id, digest, verdict)` to the daemon as the person who holds its human token.
 pub type Forward<'forward> = &'forward dyn Fn(&str, &str, Verdict) -> Forwarded;
 
-/// How often the pane reads the store again.
 const REFRESH_MS: i64 = 1_000;
 
-/// Rows of frame and chrome around the list and the detail: top border, header, divider, divider, footer, bottom border.
+/// Frame rows around the list and detail: top border, header, two dividers, footer, bottom border.
 const CHROME_ROWS: usize = 6;
 
-/// The legend under the detail: the keys of the pane, then the one the keyset cannot hold.
 const LEGEND: &str =
     "j/k move   g/G ends   A approve once   d deny   q quit  w approve for workspace";
 
-/// What a decision applies to: this run only, or this exact argv in this folder for the workspace while no outside text is in play.
+/// `Workspace` covers this exact argv in this folder while no outside text is in play.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Scope {
     Once,
     Workspace,
 }
 
-/// What a key asks the pane to do, once the user has confirmed it after reading the request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Action {
     Approve {
@@ -96,7 +88,6 @@ impl Action {
     }
 }
 
-/// A decision waiting for a `y`, and the prompt that names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Pending {
     action: Action,
@@ -108,13 +99,13 @@ pub(crate) struct Model {
     rows: Vec<Record>,
     selected: usize,
     pending: Option<Pending>,
-    /// False when the selected request does not fit on screen whole: approving is refused until the terminal is larger.
+    /// False when the selected request does not fit whole: approval is refused until the terminal is larger.
     fits: Option<bool>,
-    /// The last outcome or refusal, shown in place of the legend.
+    /// Shown in place of the legend.
     notice: String,
 }
 
-/// The requests that wait on the user, oldest first: pending ones, and sudo commands shown to be run by hand.
+/// Pending ones and sudo commands to run by hand, oldest first.
 fn waiting_rows(records: &[Record], now: i64) -> Vec<Record> {
     let mut rows: Vec<Record> = records
         .iter()
@@ -127,7 +118,7 @@ fn waiting_rows(records: &[Record], now: i64) -> Vec<Record> {
     rows
 }
 
-/// The model over fresh records, keeping the cursor on the same request and dropping a decision whose request is gone or changed.
+/// Keeps the cursor on the same request and drops a decision whose request is gone or changed.
 fn reload(model: Model, records: &[Record], now: i64) -> Model {
     let rows = waiting_rows(records, now);
     let id = model
@@ -170,7 +161,7 @@ fn confirm_prompt(record: &Record, scope: Option<Scope>) -> String {
     )
 }
 
-/// A decision key: the confirmation it arms, or why it cannot be asked. `scope` is None for a denial.
+/// `scope` is none for a denial.
 fn arm(model: &mut Model, scope: Option<Scope>) {
     let Some(selected) = model.rows.get(model.selected) else {
         "nothing selected".clone_into(&mut model.notice);
@@ -208,7 +199,6 @@ fn arm(model: &mut Model, scope: Option<Scope>) {
     model.pending = Some(Pending { action, prompt });
 }
 
-/// One key. A decision key only arms a confirmation; the `y` that follows returns the action.
 fn step(model: &mut Model, key: &str) -> Option<Action> {
     if let Some(pending) = model.pending.take() {
         if key == "y" {
@@ -267,7 +257,7 @@ fn layout_of(model: &Model, height: usize, width: usize) -> Layout {
     }
 }
 
-/// Whether the selected request is drawn whole: every line of it in the rows left, none cut at the width. Approving needs it.
+/// Every line must be in the rows left and none cut at the width; approving needs it.
 fn detail_fits(model: &Model, now: i64, height: usize, width: usize) -> bool {
     let Some(selected) = model.rows.get(model.selected) else {
         return true;
@@ -307,7 +297,7 @@ fn row(record: &Record, now: i64, inner: usize) -> String {
     )
 }
 
-/// The inbox as screen rows: the list on top, the whole selected request below it exactly as the approval will run it.
+/// The selected request is shown exactly as approval will run it.
 fn render(model: &Model, now: i64, height: usize, width: usize) -> Vec<String> {
     let Layout {
         inner,
@@ -390,7 +380,6 @@ fn render(model: &Model, now: i64, height: usize, width: usize) -> Vec<String> {
     rows
 }
 
-/// How a finished run reads in the footer.
 fn outcome_words(result: &crate::store::Finished) -> String {
     if result.timed_out {
         "timed out".to_owned()
@@ -404,7 +393,6 @@ fn outcome_words(result: &crate::store::Finished) -> String {
     }
 }
 
-/// Carry out a confirmed decision and say how it went in one line.
 fn decide(action: &Action, facts: &Facts<'_>, forward: Forward<'_>) -> String {
     let permission = read_request(facts.meta, action.id()).is_some_and(|record| record.permission);
     let verdict = action.verdict();
@@ -447,7 +435,6 @@ fn decide(action: &Action, facts: &Facts<'_>, forward: Forward<'_>) -> String {
     }
 }
 
-/// One line for what the daemon answered.
 fn answered(verdict: Verdict, permission: bool, outcome: Result<&(), &str>) -> String {
     let (denied, allowed) = (verdict == Verdict::Deny, !permission);
 
@@ -534,7 +521,7 @@ impl Pane for Inbox<'_> {
     }
 }
 
-/// Run the inbox on the terminal until the user quits. The user's alone: an agent, or an admin workspace, never decides a request.
+/// User only: an agent or admin workspace never decides a request.
 pub(crate) fn run(facts: &Facts<'_>, forward: Forward<'_>, io: &mut Io<'_>) -> i32 {
     if facts.under_agent || facts.admin {
         writeln!(

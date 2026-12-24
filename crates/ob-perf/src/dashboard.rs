@@ -1,5 +1,3 @@
-//! The dashboard: totals, where Claude's time went, tokens, cost and the top tools, Bash kinds, checks and skills.
-
 use std::collections::BTreeMap;
 
 use ob_history::num::{js_str, round_js, to_f64, to_fixed};
@@ -14,14 +12,13 @@ use crate::frame::{ViewFrame, footer_row};
 use crate::human::{HumanStats, human_lines};
 use crate::text::{head, pad_end, pad_start};
 
-/// Rows the dashboard frame uses besides its body: top border, legend, bottom border.
+// top border, legend, bottom border
 const DASHBOARD_CHROME: usize = 3;
 
 const BAR_WIDTH_CELLS: usize = 20;
 
 const LEGEND: &str = "j/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window";
 
-/// How often and how long.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Tally {
@@ -29,7 +26,6 @@ pub struct Tally {
     pub ms: f64,
 }
 
-/// Check runs of one group.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct GroupTally {
@@ -39,7 +35,6 @@ pub struct GroupTally {
     pub queued_ms: f64,
 }
 
-/// Token counts of a summary.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Tokens {
@@ -55,7 +50,6 @@ pub struct Tokens {
     pub sidechain_calls: f64,
 }
 
-/// What the turns cost, over the turns that could be priced.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Cost {
@@ -64,7 +58,6 @@ pub struct Cost {
     pub unpriced: f64,
 }
 
-/// Compactions of the context.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Compaction {
@@ -78,7 +71,6 @@ pub struct Compaction {
     pub gaps: f64,
 }
 
-/// Subagent runs, their time, tokens and cost.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Subagents {
@@ -89,7 +81,6 @@ pub struct Subagents {
     pub cost: Cost,
 }
 
-/// What the turns that invoked a skill spent.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct SkillCost {
@@ -99,7 +90,6 @@ pub struct SkillCost {
     pub priced: f64,
 }
 
-/// The folded history of the window (`Summary`), the parts the dashboard draws.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Summary {
@@ -130,7 +120,6 @@ pub struct Summary {
     pub skill_tokens: BTreeMap<String, SkillCost>,
 }
 
-/// The dashboard's lines and the tables in them, in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DashboardView {
     pub lines: Vec<String>,
@@ -205,7 +194,6 @@ pub(crate) const SKILL_TOKEN_COLUMNS: [Column<NamedSkill>; 4] = [
     }),
 ];
 
-/// A bar `BAR_WIDTH_CELLS` cells wide filled to `part` of `whole`.
 fn bar(part: f64, whole: f64) -> String {
     let filled = if whole > 0.0 {
         round_js(part.min(whole) / whole * 20.0)
@@ -235,7 +223,7 @@ fn counted(count: f64, word: &str) -> String {
     )
 }
 
-/// `$1.23` plus a note when some turns had no price; `n/a` when none had.
+/// Notes unpriced turns; `n/a` when no turn had a price.
 pub(crate) fn cost_label(cost: &Cost) -> String {
     if cost.priced <= 0.0 {
         "n/a".to_owned()
@@ -254,14 +242,13 @@ pub(crate) fn context_tokens(tokens: &Tokens) -> f64 {
     tokens.input + tokens.cache_create + tokens.cache_read
 }
 
-/// The share of the context read from the cache, in percent; none when nothing was read.
+/// Percent; none when nothing was read.
 pub(crate) fn hit_pct(tokens: &Tokens) -> Option<f64> {
     let all = context_tokens(tokens);
 
     (all > 0.0).then(|| tokens.cache_read / all * 100.0)
 }
 
-/// The mean context of a turn.
 pub(crate) fn mean_context(tokens: &Tokens) -> f64 {
     if tokens.turns > 0.0 {
         tokens.context_sum / tokens.turns
@@ -270,24 +257,21 @@ pub(crate) fn mean_context(tokens: &Tokens) -> f64 {
     }
 }
 
-/// The mean cost of a priced turn.
 pub(crate) fn usd_per_turn(cost: &Cost) -> Option<f64> {
     (cost.priced > 0.0).then(|| cost.usd / cost.priced)
 }
 
-/// The mean context before and after a measured compaction.
 pub(crate) fn compaction_means(compaction: &Compaction) -> (Option<f64>, Option<f64>) {
     let mean = |sum: f64| (compaction.measured > 0.0).then(|| sum / compaction.measured);
 
     (mean(compaction.before_sum), mean(compaction.after_sum))
 }
 
-/// The mean turns from one compaction to the next; none before a second one.
+/// None before a second compaction.
 pub(crate) fn turns_between(compaction: &Compaction) -> Option<f64> {
     (compaction.gaps > 0.0).then(|| compaction.gap_turns / compaction.gaps)
 }
 
-/// Every token a subagent run read or wrote.
 pub(crate) fn subagent_tokens(agents: &Subagents) -> f64 {
     context_tokens(&agents.tokens) + agents.tokens.output
 }
@@ -321,7 +305,6 @@ fn token_lines(tokens: &Tokens) -> [String; 2] {
     ]
 }
 
-/// Cost, compaction and subagent lines; none when there is nothing to say.
 fn extra_lines(summary: &Summary) -> Vec<String> {
     let mut lines = Vec::new();
     let cost = &summary.cost;
@@ -370,7 +353,6 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
     lines
 }
 
-/// Every check run of the summary, added up.
 pub(crate) fn check_total(summary: &Summary) -> Tally {
     summary
         .checks
@@ -381,12 +363,11 @@ pub(crate) fn check_total(summary: &Summary) -> Tally {
         })
 }
 
-/// The time the split of Claude's time is a share of.
+/// The denominator of the split of Claude's time.
 pub(crate) fn active_ms(summary: &Summary) -> f64 {
     summary.model_ms + summary.tool_ms + summary.blocked_ms + summary.idle_ms
 }
 
-/// Skills by the tokens they spent, most first.
 pub(crate) fn by_tokens(summary: &Summary) -> Vec<NamedSkill> {
     let mut rows: Vec<NamedSkill> = summary
         .skill_tokens
@@ -404,7 +385,6 @@ pub(crate) fn by_tokens(summary: &Summary) -> Vec<NamedSkill> {
     rows
 }
 
-/// Check groups by their time, most first.
 pub(crate) fn by_group_ms(summary: &Summary) -> Vec<NamedGroup> {
     let mut groups: Vec<NamedGroup> = summary
         .groups
@@ -422,7 +402,6 @@ pub(crate) fn by_group_ms(summary: &Summary) -> Vec<NamedGroup> {
     groups
 }
 
-/// Skills by their runs, most first; equal runs by time.
 pub(crate) fn by_runs(summary: &Summary) -> Vec<Named> {
     let mut skills = by_ms(&summary.skills);
 
@@ -448,7 +427,6 @@ pub(crate) fn by_ms(map: &BTreeMap<String, Tally>) -> Vec<Named> {
     rows
 }
 
-/// One stat row: name, count, total time, share of `total` and mean.
 fn tally_row(name: &str, tally: &Tally, total: f64) -> String {
     format!(
         "  {} {} {} {} {}",
@@ -710,7 +688,6 @@ fn skills_section(builder: &mut Builder<'_>, summary: &Summary) {
     }
 }
 
-/// The dashboard as lines (colour aside) and its sortable tables: totals, where Claude's time went, tokens, cost, then the top tools, Bash kinds, checks and skills.
 #[must_use]
 pub fn dashboard_view(
     summary: &Summary,
@@ -758,7 +735,6 @@ pub fn dashboard_view(
     }
 }
 
-/// The dashboard's `lines` as screen rows, scrolled by `offset`.
 #[must_use]
 pub fn render_dashboard(lines: &[String], offset: usize, frame: &ViewFrame<'_>) -> Vec<String> {
     let inner = frame.width.saturating_sub(4);
@@ -787,7 +763,6 @@ pub fn render_dashboard(lines: &[String], offset: usize, frame: &ViewFrame<'_>) 
     rows
 }
 
-/// Longest dashboard scroll for a height, so the pane can clamp the offset.
 #[must_use]
 pub fn dashboard_max_offset(line_count: usize, height: usize) -> usize {
     line_count.saturating_sub(height.saturating_sub(DASHBOARD_CHROME).max(1))

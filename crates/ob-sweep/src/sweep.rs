@@ -1,5 +1,3 @@
-//! The merged-PR sweep: which merged workspaces are removed, held by unsaved work, or finished by a cleanup mark.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::parse_utc;
@@ -9,38 +7,31 @@ use serde::{Deserialize, Serialize};
 
 use crate::common::{PortError, is_orchestration_tab, is_removing};
 
-/// How often the merged-PR sweep runs, across every sidebar together.
 pub const MERGE_SWEEP_MS: u64 = 60_000;
 
-/// How long the first failed removal holds the sweep off; each further failure doubles it, up to [`REMOVE_RETRY_MAX_MS`].
+/// Doubles with each further failure, up to [`REMOVE_RETRY_MAX_MS`].
 pub const REMOVE_RETRY_MS: u64 = 30 * 60_000;
 pub const REMOVE_RETRY_MAX_MS: u64 = 24 * 60 * 60_000;
 
-/// What the sweep knows of a workspace's agent session.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentFacts {
-    /// Mid-turn (or waiting on the user, or with tasks running) with edits this turn, so building something such as the next
-    /// layer of a stack.
-    ///
-    /// An agent that is watching or tidying up after the merge has edited nothing.
+    /// Mid-turn, waiting on the user or with tasks running, and edited this turn; watching or tidying after a merge does not count.
     #[serde(default)]
     pub working: bool,
 }
 
-/// What the merged-PR sweep does with one workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Verdict {
-    /// Not every PR has merged, or the workspace is not the sweep's to remove.
     Keep,
-    /// Every PR merged, but a repo holds uncommitted changes, a stash, or a HEAD other than its PR's head.
+    /// Uncommitted changes, a stash, or a HEAD other than its PR's head.
     MergedUnsaved,
-    /// Every PR merged and nothing is unsaved: remove it, stopping a busy agent.
+    /// Stops a busy agent.
     Remove,
 }
 
-/// Whether a recorded removal failure still holds the sweep off; an error with no time never does.
+/// An error with no time never holds.
 #[must_use]
 pub fn error_holds(workspace: &Workspace, now: u64) -> bool {
     let (Some(_), Some(at)) = (&workspace.remove_error, &workspace.remove_error_at) else {
@@ -62,41 +53,35 @@ fn claims(workspace: &Workspace) -> impl Iterator<Item = &ob_proto::state::Claim
     })
 }
 
-/// The workspace holds one claim (a stack's layers share it); a workspace on several repos' branches is left to the user.
+/// A stack's layers share one claim; a workspace on several repos' branches is left to the user.
 #[must_use]
 pub fn single_claim(workspace: &Workspace) -> bool {
     claims(workspace).count() == 1
 }
 
-/// Every claimed branch has a PR, so the network check is worth making.
 #[must_use]
 pub fn every_claim_has_pr(workspace: &Workspace) -> bool {
     let mut claimed = claims(workspace).peekable();
     claimed.peek().is_some() && claimed.all(|claim| claim.pr.is_some())
 }
 
-/// What `verdict_for` reads of one workspace.
 #[derive(Debug, Clone, Copy)]
 pub struct VerdictInput<'a> {
     pub ws: &'a str,
     pub workspace: &'a Workspace,
-    /// Whether every claimed PR merged (`TopCache.merged` is set).
     pub merged: bool,
     pub now: u64,
     pub open_proposals: u64,
-    /// The agent session; a workspace whose agent is active is kept.
     pub agent: AgentFacts,
 }
 
-/// Decide one workspace.
+/// Keeps any workspace the sweep must not touch.
 ///
-/// Orchestration tabs, multi-claim or iceboxed workspaces, ones being removed, ones inside a failed removal's backoff
-/// and ones whose agent is building something (a stack's next layer may be under way) are kept. `clean` is asked only
-/// once every PR has merged.
+/// Orchestration tabs, multi-claim or iceboxed, being removed, in failure backoff, or with a busy agent. `clean` is asked only once every PR merged.
 ///
 /// # Errors
 ///
-/// Returns the [`PortError`] of `clean` when git cannot be read.
+/// What `clean` returns.
 pub fn verdict_for(
     input: &VerdictInput<'_>,
     alive: impl FnOnce(u64) -> bool,
@@ -121,7 +106,6 @@ pub fn verdict_for(
     })
 }
 
-/// A workspace no sweep may touch: an orchestration tab, a review environment, an admin or iceboxed workspace, one being removed.
 fn off_limits(ws: &str, workspace: &Workspace, now: u64, alive: &impl Fn(u64) -> bool) -> bool {
     is_orchestration_tab(ws)
         || workspace.review.is_some()
@@ -130,7 +114,6 @@ fn off_limits(ws: &str, workspace: &Workspace, now: u64, alive: &impl Fn(u64) ->
         || is_removing(workspace, now, alive)
 }
 
-/// The workspaces a sweep checks: one claim, with a PR, and none is being removed.
 pub fn sweep_candidates(state: &State, now: u64, alive: &impl Fn(u64) -> bool) -> Vec<String> {
     state
         .workspaces
@@ -144,9 +127,7 @@ pub fn sweep_candidates(state: &State, now: u64, alive: &impl Fn(u64) -> bool) -
         .collect()
 }
 
-/// Workspaces with no PR to read that their agent marked ready for cleanup (`overbridge cleanup mark`).
-///
-/// a task that filed tickets, a spike that came to nothing. A workspace whose claims all have PRs is the PR check's.
+/// Marked with `overbridge cleanup mark`. A workspace whose claims all have PRs is the PR check's.
 pub fn marked_candidates(state: &State, now: u64, alive: &impl Fn(u64) -> bool) -> Vec<String> {
     state
         .workspaces
@@ -160,7 +141,7 @@ pub fn marked_candidates(state: &State, now: u64, alive: &impl Fn(u64) -> bool) 
         .collect()
 }
 
-/// Candidates whose cache is old enough for the sweep to refresh; `cache_at` is the time of a workspace's top cache.
+/// `cache_at` gives the time of a workspace's top cache.
 pub fn stale_candidates(
     state: &State,
     now: u64,
@@ -173,80 +154,66 @@ pub fn stale_candidates(
         .collect()
 }
 
-/// What the sweep reads of the world, one workspace at a time. A failed read keeps that workspace.
+/// A failed read keeps that workspace.
 pub trait SweepFacts: AgentSource {
-    /// When the workspace's top cache was written.
-    ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the cache cannot be read.
+    /// The cache cannot be read.
     fn cache_at(&self, ws: &str) -> Result<Option<u64>, PortError>;
-    /// Whether every claimed PR has merged (the cache, after any refresh).
-    ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the cache cannot be read.
+    /// The cache cannot be read.
     fn merged(&self, ws: &str) -> Result<bool, PortError>;
-    /// Whether git holds no unsaved work: nothing uncommitted, no stash, each HEAD its PR's head.
+    /// Nothing uncommitted, no stash, each HEAD its PR's head.
     ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when git cannot be read.
+    /// Git cannot be read.
     fn clean(&self, ws: &str) -> Result<bool, PortError>;
-    /// Whether a marked workspace may go: the mark is live and git holds nothing unsaved.
+    /// Needs a live mark and nothing unsaved.
     ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the mark or git cannot be read.
+    /// The mark or git cannot be read.
     fn rm_ok(&self, ws: &str) -> Result<bool, PortError>;
-    /// Proposals still waiting on the user.
-    ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the proposals cannot be counted.
+    /// The proposals cannot be counted.
     fn open_proposals(&self, ws: &str) -> Result<u64, PortError>;
 }
 
-/// Where the sweep reads a workspace's agent session.
 pub trait AgentSource {
-    /// The workspace's agent session.
-    ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the agent record cannot be read.
+    /// The agent record cannot be read.
     fn agent(&self, ws: &str) -> Result<AgentFacts, PortError>;
 }
 
-/// Refreshes a workspace's top cache (GraphQL, or REST when it is limited).
 pub trait Refresh {
     fn refresh(&mut self, ws: &str);
 }
 
-/// One workspace to start removing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Removal {
     pub ws: String,
     pub cause: CleanupCause,
 }
 
-/// What a sweep decided.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SweepOutcome {
-    /// The single-claim workspaces with a PR.
+    /// Single-claim workspaces with a PR.
     pub verdicts: BTreeMap<String, Verdict>,
-    /// The workspaces a cleanup mark finishes.
+    /// Finished by a cleanup mark.
     pub marked: BTreeMap<String, Verdict>,
-    /// Log lines for the checks that failed, whose workspaces were kept.
+    /// Failed checks, whose workspaces were kept.
     pub faults: Vec<String>,
-    /// The workspaces whose check failed: a mark they hold stays as it is.
+    /// A mark they hold stays as it is.
     pub faulted: BTreeSet<String>,
-    /// Marked ones first (`CleanupCause::Cleanup`), then merged ones (`CleanupCause::Merged`). The caller applies
-    /// [`record_blocks`] to `verdicts` under the state lock and resolves blocked workspaces before it starts these.
+    /// Marked (`Cleanup`) before merged (`Merged`). The caller applies [`record_blocks`] to `verdicts` under the state lock first.
     pub removals: Vec<Removal>,
 }
 
 impl SweepOutcome {
-    /// Every checked workspace's verdict.
     #[must_use]
     pub fn all(&self) -> BTreeMap<String, Verdict> {
         self.verdicts
@@ -257,7 +224,6 @@ impl SweepOutcome {
     }
 }
 
-/// What a merged-PR check reads and refreshes through.
 struct Probe<'a, F, R> {
     facts: &'a F,
     refresher: &'a mut R,
@@ -288,8 +254,7 @@ fn check_one<F: SweepFacts, R: Refresh>(
     verdict_for(&input, alive, || facts.clean(ws))
 }
 
-/// A marked workspace goes once the mark is live (no commit, push or PR since), git holds nothing unsaved and its agent
-/// is not building something; a failed removal's backoff applies.
+/// Needs a live mark (no commit, push or PR since), nothing unsaved and an idle agent; failure backoff applies.
 fn check_marked(
     ws: &str,
     state: &State,
@@ -309,10 +274,7 @@ fn check_marked(
     })
 }
 
-/// `overbridge top sweep`.
-///
-/// Refresh every single-claim workspace with a PR whose cache is old, decide each and list the removals. A failed check
-/// keeps its workspace.
+/// Refreshes old caches first; a failed check keeps its workspace.
 pub fn sweep_merged(
     state: &State,
     now: u64,
@@ -370,8 +332,7 @@ fn removal_list(
         })
 }
 
-/// Set or clear each workspace's "merged · unsaved work" mark from the sweep's verdicts; true when a mark changed, so the caller
-/// writes state only then. A workspace with no verdict has its mark cleared.
+/// True when a mark changed, so state is written only then; no verdict clears the mark.
 pub fn record_blocks(state: &mut State, verdicts: &BTreeMap<String, Verdict>) -> bool {
     let wanted = |ws: &str| {
         (verdicts.get(ws) == Some(&Verdict::MergedUnsaved)).then_some(RemovalBlock::MergedUnsaved)
@@ -387,10 +348,7 @@ pub fn record_blocks(state: &mut State, verdicts: &BTreeMap<String, Verdict>) ->
     changed
 }
 
-/// Persist each removal as the workspace's `markedForRemoval`.
-///
-/// A workspace the sweep no longer lists (moved, gained work, re-bound or iceboxed) loses its mark. `heads` holds each
-/// removal's repo HEADs; a removal without them, and a workspace in `kept` (a failed fact read), keep their mark.
+/// A workspace no longer listed loses its mark. One without `heads`, or in `kept` (failed fact read), keeps it.
 pub fn record_marks(
     state: &mut State,
     removals: &[Removal],
@@ -430,7 +388,7 @@ pub fn record_marks(
     changed
 }
 
-/// Take this interval's merged-PR sweep, so one sidebar runs it and the others skip. Run it under the state lock.
+/// One sidebar runs each interval's sweep. Call under the state lock.
 pub fn claim_sweep(state: &mut State, now: u64, interval_ms: u64) -> bool {
     if !is_due(state.merge_sweep_at, now, interval_ms) {
         return false;
@@ -506,7 +464,6 @@ mod tests {
         verdict_for(input, |_| false, || Ok(clean)).expect("a verdict")
     }
 
-    /// The verdict for a workspace whose tree is clean.
     fn verdict(workspace: &Workspace, name: &str, merged: bool, proposals: u64) -> Verdict {
         let input = VerdictInput {
             ws: name,
@@ -519,7 +476,6 @@ mod tests {
         run_verdict(&input, true)
     }
 
-    /// The verdict for a merged workspace whose tree holds unsaved work.
     fn dirty_verdict(workspace: &Workspace, name: &str) -> Verdict {
         let input = VerdictInput {
             ws: name,

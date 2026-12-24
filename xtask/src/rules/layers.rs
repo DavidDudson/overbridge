@@ -1,32 +1,23 @@
-//! `layer-edge`, `layer-unmapped`, `layer-stale`: the dependency graph against `arch/arch.toml`.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Violation;
 use crate::config::Arch;
 
-/// Rule id: a crate depends on one that is not in a lower layer.
 pub const EDGE: &str = "layer-edge";
-/// Rule id: a workspace crate is missing from the layer map.
 pub const UNMAPPED: &str = "layer-unmapped";
-/// Rule id: the layer map names a crate that is not in the workspace.
 pub const STALE: &str = "layer-stale";
 
-/// Rule id: a layer number has no name in `[layer-names]`.
 pub const UNNAMED: &str = "layer-unnamed";
 
-/// One workspace crate as `cargo metadata` reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrateInfo {
-    /// Package name.
     pub name: String,
-    /// Manifest path relative to the repo root.
     pub manifest: String,
-    /// Workspace crates it depends on (normal and build dependencies, not dev).
+    /// Normal and build dependencies, not dev.
     pub deps: Vec<String>,
 }
 
-/// Checks every edge goes to a strictly lower layer. `manifest_text` locates the dependency line.
+/// `manifest_text` locates the dependency line.
 #[must_use]
 pub fn check(
     crates: &[CrateInfo],

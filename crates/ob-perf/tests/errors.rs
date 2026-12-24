@@ -1,5 +1,3 @@
-//! The errors view against `tests/golden/errors.json`.
-
 use ob_perf::{ERROR_COLUMNS, ErrorRow, ErrorsScreen, list_errors, render_errors};
 use ob_table::SortState;
 use pretty_assertions::assert_eq;

@@ -1,5 +1,4 @@
-//! A shell command as a list of simple commands, each a list of words with quotes removed. It refuses what a word list cannot
-//! show safely.
+//! Splits a command into simple commands with quotes removed; refuses what a word list cannot show safely.
 
 use std::sync::LazyLock;
 
@@ -8,26 +7,22 @@ use thiserror::Error;
 
 use crate::js::{is_ws, re};
 
-/// Redirections that cannot write a file: to another descriptor or to /dev/null.
+/// Cannot write a file: to a descriptor or /dev/null.
 static SAFE_REDIRECT: LazyLock<Regex> =
     LazyLock::new(|| re(r"^>>?\s*(?:&\d|/dev/null(?![^\s;&|]))", ""));
 
-/// What a word list cannot show safely. The text is the phrase the orchestrator's refusal names.
+/// The `error` text is the phrase the orchestrator's refusal names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum Refused {
-    /// A backtick or `$(`.
     #[error("command substitution")]
     CommandSubstitution,
-    /// `<(` or `>(`.
     #[error("process substitution")]
     ProcessSubstitution,
-    /// `<>`.
     #[error("redirection")]
     Redirection,
-    /// A `>` that is not to another descriptor or /dev/null.
+    /// Not to a descriptor or /dev/null.
     #[error("redirection to a file")]
     FileRedirection,
-    /// A quote that never closes.
     #[error("an unterminated quote")]
     UnterminatedQuote,
 }
@@ -59,7 +54,6 @@ impl Parts {
     }
 }
 
-/// Scanner state for [`split_command`].
 struct Splitter {
     chars: Vec<char>,
     index: usize,
@@ -68,7 +62,6 @@ struct Splitter {
 }
 
 impl Splitter {
-    /// Skip to the next character and add it to the word as is.
     fn push_escaped(&mut self) {
         self.index = self.index.saturating_add(1);
         self.parts.word.extend(self.chars.get(self.index));
@@ -176,10 +169,10 @@ impl Splitter {
     }
 }
 
-/// Split `cmd` into simple commands (on `;`, `&&`, `||`, `|`, `&` and newlines), each a list of words with quotes removed.
+/// Splits on `;`, `&&`, `||`, `|`, `&` and newlines.
 ///
 /// # Errors
-/// [`Refused`]: command or process substitution, an unterminated quote, and redirection that could write a file.
+/// [`Refused`]: substitution, an unterminated quote, or redirection that could write a file.
 pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
     let mut state = Splitter {
         chars: cmd.chars().collect(),

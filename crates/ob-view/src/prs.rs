@@ -1,14 +1,10 @@
-//! The PR list model, with the silences and review environments the TUI table shows.
+//! With the silences and review environments the TUI table shows.
 
 use ob_proto::gui::{PrReviewEnv, PrRow, Prs};
 use serde::Deserialize;
 
 use crate::Silence;
 
-/// The inputs of `GET /view/prs/<kind>`.
-///
-/// The list's kind (`prs` or `reviews`), when it was read, its rows, what silences them and the review environments. A
-/// row field beyond the model's is read past.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub kind: String,
@@ -20,7 +16,6 @@ pub struct Input {
     pub envs: Vec<Env>,
 }
 
-/// A cached row and when it was first seen.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Row {
     #[serde(flatten)]
@@ -29,7 +24,7 @@ pub struct Row {
     pub seen_at: Option<String>,
 }
 
-/// A workspace opened to review a PR, with the findings it holds.
+/// Workspace opened to review a PR, with its findings.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Env {
     pub ws: String,
@@ -42,7 +37,7 @@ pub struct Env {
     pub held: Option<Held>,
 }
 
-/// What a row reads of `<meta>/review-held/<ws>.json`.
+/// `<meta>/review-held/<ws>.json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Held {
     #[serde(default)]
@@ -59,7 +54,7 @@ pub struct Finding {
     pub keep: bool,
 }
 
-/// The tiers a post knows; a finding of another is not held.
+/// A finding of another tier is not held.
 const TIERS: [&str; 3] = ["change-requested", "nit", "future"];
 
 fn review_of(env: &Env) -> PrReviewEnv {
@@ -83,7 +78,6 @@ fn review_of(env: &Env) -> PrReviewEnv {
     }
 }
 
-/// A PR list as the GUI reads it.
 #[must_use]
 pub fn prs(input: Input) -> Prs {
     let Input {

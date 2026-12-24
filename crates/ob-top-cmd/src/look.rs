@@ -1,5 +1,3 @@
-//! The marks and colours of PR statuses and reviewers.
-
 use ob_termtext::{Color, strip_control};
 
 use crate::model::{Item, Reviewer, ReviewerState, Status};
@@ -22,7 +20,6 @@ const FLASH: &str = "\u{f0241}";
 const COMMENTS: &str = "\u{f0188}";
 const LIMITED: &str = "\u{f073a}";
 
-/// The mark and colour of a PR link in `status`.
 pub(crate) const fn status_look(status: Status) -> (&'static str, Color) {
     match status {
         Status::Merged => (MERGED, Color::Purple),
@@ -36,7 +33,6 @@ pub(crate) const fn status_look(status: Status) -> (&'static str, Color) {
     }
 }
 
-/// The mark and colour of a reviewer in `state`.
 pub(crate) const fn reviewer_look(state: ReviewerState) -> (&'static str, Color) {
     match state {
         ReviewerState::Reviewing => (PENDING, Color::Yellow),
@@ -48,7 +44,6 @@ pub(crate) const fn reviewer_look(state: ReviewerState) -> (&'static str, Color)
     }
 }
 
-/// A reviewer button's text: its mark, name and detail.
 pub(crate) fn reviewer_label(reviewer: &Reviewer) -> String {
     let (icon, _) = reviewer_look(reviewer.state);
 
@@ -58,7 +53,6 @@ pub(crate) fn reviewer_label(reviewer: &Reviewer) -> String {
     }
 }
 
-/// A work item button's text: the id, the status in brackets and the title when known.
 pub(crate) fn item_label(item: &Item) -> String {
     let id = strip_control(&item.id);
     let status = strip_control(&item.status);

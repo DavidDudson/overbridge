@@ -1,9 +1,4 @@
-//! What the PR list refreshes share, free of any HTTP client or async runtime, so the native CLI, the daemon and the GitHub
-//! client all use one copy.
-//!
-//! the webhook hints, the CI gates applied to rows (`ob_config::gate_lookup` finds a repo's patterns) and the notification
-//! probe's judge and state. A gate pattern is handed back as text: the caller compiles it with the regex engine whose matching it
-//! must equal (`regress` for JavaScript, `regex` where an engine's difference is accepted).
+//! What the PR list refreshes share, free of any HTTP client or async runtime.
 
 mod ci;
 mod coderabbit;

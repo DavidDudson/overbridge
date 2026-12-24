@@ -1,4 +1,4 @@
-//! A command line for history, with what looks like a secret blanked.
+//! Blanks what looks like a secret.
 
 use std::sync::LazyLock;
 
@@ -6,13 +6,12 @@ use regress::{Match, Regex};
 
 use crate::js::{self, group, replace_with, trim, utf16_prefix};
 
-/// `redact_command` keeps at most this many characters.
 const REDACTED_MAX_CHARS: usize = 500;
 
 const SECRET_FLAG: &str = r"--?[\w-]*(?:token|secret|passw|key|auth|cred)[\w-]*";
 const VALUE: &str = r#""[^"]*"|'[^']*'|[^\s'"]+"#;
 
-/// One secret shape and what replaces it; `$1` and `$2` in `to` are the match's groups.
+/// `$1` and `$2` in `to` are the match's groups.
 struct Redaction {
     re: Regex,
     to: &'static str,
@@ -60,7 +59,7 @@ static REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
     ]
 });
 
-/// The shapes blanked in a log message: only what is named or shaped like a secret, so `error=…` keeps its cause.
+/// Only what is named or shaped like a secret, so `error=...` keeps its cause.
 static MESSAGE_REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
     let rule = |pattern: &str, to: &'static str| Redaction {
         re: js::re(pattern, "gi"),
@@ -108,14 +107,13 @@ fn expand(to: &str, msg: &Match, text: &str) -> String {
     out
 }
 
-/// A command line for history: the whole line with what looks like a secret blanked, at most 500 characters.
-/// The key of an estimate is built from this text.
+/// At most 500 characters. The key of an estimate is built from this text.
 #[must_use]
 pub fn redact_command(command: &str) -> String {
     redact(&REDACTIONS, command)
 }
 
-/// A log message with what looks like a secret blanked, at most 500 characters.
+/// At most 500 characters.
 #[must_use]
 pub fn redact_message(message: &str) -> String {
     redact(&MESSAGE_REDACTIONS, message)

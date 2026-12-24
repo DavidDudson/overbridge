@@ -1,5 +1,3 @@
-//! The files that bind a Claude session to a workspace: its `settings.json`, the agent-state hooks and the tool server config.
-
 use std::path::Path;
 
 use ob_shellview::shell_quote;
@@ -7,15 +5,13 @@ use serde_json::{Map, Value as Json, json};
 
 use crate::plugins::PluginSettings;
 
-/// The tool server's name, so Claude's tool names are `mcp__overbridge__<tool>`.
+/// Claude names its tools `mcp__overbridge__<tool>`.
 const MCP_SERVER: &str = "overbridge";
-/// The `DevTools` server's name: the guard's `guard.browser-mcp` rule names its tools `mcp__chrome-devtools__*`.
+/// The guard's `guard.browser-mcp` rule names its tools `mcp__chrome-devtools__*`.
 const BROWSER_MCP_SERVER: &str = "chrome-devtools";
 
-/// Where a workspace agent's plan-mode plans go, relative to its start folder.
 pub const PLANS_DIR: &str = ".overbridge-plans";
 
-/// Tools Claude asks about every time in an admin workspace.
 const ADMIN_ASK: [&str; 6] = [
     "Edit",
     "Write",
@@ -25,7 +21,7 @@ const ADMIN_ASK: [&str; 6] = [
     "Bash(gh pr create:*)",
 ];
 
-/// Intent rules for the auto-mode classifier: actions a command pattern cannot express.
+/// Actions a command pattern cannot express.
 const AUTO_MODE_ALLOW: [&str; 3] = [
     "Requesting a Copilot review on the user's own PR (POST requested_reviewers) is allowed.",
     "Replying to and resolving review threads left by automated reviewers (Copilot and other bots) on the user's own PR is allowed. Never resolve a human's thread.",
@@ -37,10 +33,10 @@ const GUARD_TIMEOUT_SECONDS: u64 = 30;
 const HOOK_TIMEOUT_SECONDS: u64 = 15;
 const STATE_HOOK_TIMEOUT_SECONDS: u64 = 60;
 
-/// The inbox waiter lives as long as the session stays idle, so its limit is a week.
+/// The inbox waiter lives as long as the session stays idle.
 const INBOX_WAIT_SECONDS: u64 = 7 * 24 * 60 * 60;
 
-/// The gap between a prompt's wait and its hook's timeout, which leaves room for the refusal.
+/// Leaves room for the refusal before the hook times out.
 const GATE_SLACK_SECONDS: u64 = 30;
 
 const STATE_EVENTS: [&str; 8] = [
@@ -54,7 +50,6 @@ const STATE_EVENTS: [&str; 8] = [
     "SessionEnd",
 ];
 
-/// `mcp__overbridge` and the commands the skills run that auto mode would otherwise block.
 fn allowed_commands() -> Vec<String> {
     let mut out = vec![
         "Bash(overbridge:*)".to_owned(),
@@ -72,14 +67,12 @@ fn allowed_commands() -> Vec<String> {
     out
 }
 
-/// What the agent-state hooks depend on.
 #[derive(Clone, Copy, Debug)]
 pub struct HookSettings<'set> {
-    /// The `ob-hook` binary; none writes no hooks.
     pub bin: Option<&'set str>,
-    /// How long the agent gate waits (the root config's `agent-gate.wait-seconds`).
+    /// The root config's `agent-gate.wait-seconds`.
     pub gate_wait_seconds: u64,
-    /// The permission prompt's wait, when `request.prompts` is on.
+    /// Set when `request.prompts` is on.
     pub prompt_seconds: Option<u64>,
 }
 
@@ -99,9 +92,7 @@ fn permission_gate(bin: &str, seconds: u64) -> Json {
     })
 }
 
-/// The hooks every Claude gets, all run by `ob-hook`.
-///
-/// They are the guard, the agent gate, the recorder of what the agent is doing and, when `request.prompts` is on, the permission-prompt gate. With no binary there are no hooks at all.
+/// All run by `ob-hook`; no binary means no hooks.
 #[must_use]
 pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
     let Some(bin) = settings.bin else {
@@ -179,21 +170,20 @@ pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
     Json::Object(out)
 }
 
-/// What a workspace's `settings.json` holds.
 #[derive(Clone, Copy, Debug)]
 pub struct WorkspaceSettings<'set> {
     pub name: &'set str,
     pub root: &'set Path,
-    /// The agent's scratch folder, its `TMPDIR`.
+    /// The agent's `TMPDIR`.
     pub scratch: &'set Path,
     pub plugins: &'set PluginSettings,
     pub admin: bool,
     pub hooks: &'set Json,
-    /// The MCP servers of the repo the agent starts in, enabled without Claude asking.
+    /// Enabled without Claude asking.
     pub mcp_servers: &'set [String],
 }
 
-/// The JSON written to `<workspace>/.claude/settings.json`, with the trailing newline.
+/// For `<workspace>/.claude/settings.json`, with a trailing newline.
 #[must_use]
 pub fn workspace_settings(settings: &WorkspaceSettings<'_>) -> String {
     let scratch = settings.scratch.display().to_string();
@@ -233,10 +223,9 @@ pub fn workspace_settings(settings: &WorkspaceSettings<'_>) -> String {
     pretty(&Json::Object(out))
 }
 
-/// What an orchestration tab's settings hold.
 #[derive(Clone, Copy, Debug)]
 pub struct OrchestrationSettings<'set> {
-    /// The tab's name, under which the agent-state hook records its state.
+    /// The agent-state hook records state under this name.
     pub tab: &'set str,
     pub root: &'set Path,
     pub plugins: &'set PluginSettings,
@@ -244,7 +233,6 @@ pub struct OrchestrationSettings<'set> {
     pub plans_dir: &'set Path,
 }
 
-/// The settings an orchestration tab's Claude loads with `--settings`.
 #[must_use]
 pub fn orchestration_settings(settings: &OrchestrationSettings<'_>) -> String {
     let mut out = Map::new();
@@ -266,14 +254,12 @@ pub fn orchestration_settings(settings: &OrchestrationSettings<'_>) -> String {
     pretty(&Json::Object(out))
 }
 
-/// The plugin settings alone, as `--settings` loads them.
 #[must_use]
 pub fn plugins_settings_file(plugins: &PluginSettings) -> String {
     pretty(&plugins.to_json())
 }
 
-/// The `--mcp-config` JSON that starts the tool server (`ob mcp`); no server when `ob` is not installed. With `browser`,
-/// the `DevTools` server (`ob browser mcp`) for the workspace's own browser panel comes too.
+/// No server when `ob` is not installed; `browser` adds the `DevTools` server for the workspace's browser panel.
 #[must_use]
 pub fn mcp_config(bin: Option<&str>, browser: bool) -> String {
     let servers = bin.map_or_else(

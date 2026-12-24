@@ -1,4 +1,4 @@
-//! Which edits go through `overbridge propose`: rules, docs, markdown and comments. Pure: it reads one file's unified diff and path.
+//! Which edits go through `overbridge propose`: rules, docs, markdown and comments.
 
 use std::sync::LazyLock;
 
@@ -45,7 +45,7 @@ impl Kind {
     }
 }
 
-/// A fixed pattern; one that did not compile would match nothing, and the golden tests fail on it.
+/// A pattern that did not compile would match nothing; the golden tests fail on it.
 struct Pattern(Option<Regex>);
 
 impl Pattern {
@@ -81,7 +81,6 @@ static HUNK: LazyLock<Pattern> =
 static HUNK_SIDES: LazyLock<Pattern> =
     LazyLock::new(|| Pattern::new(r"^@@ -(\d+(?:,\d+)?) \+(\d+(?:,\d+)?) @@(.*)$"));
 
-/// One line of a hunk. `line` is its number in the new file for a context or added line, in the old file for a removed one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PatchLine {
     pub sign: String,
@@ -94,7 +93,7 @@ pub struct ParsedPatch {
     pub file: String,
     pub created: bool,
     pub lines: Vec<PatchLine>,
-    /// The first changed line in the new file: where an editor lands.
+    /// In the new file.
     #[serde(rename = "firstChange")]
     pub first_change: u64,
 }
@@ -241,10 +240,7 @@ fn finish(scan: Scan) -> Result<ParsedPatch, PatchError> {
     })
 }
 
-/// The diff's one file and its lines, or the reason it cannot be used.
-///
 /// # Errors
-///
 /// The diff covers more than one file, names none, changes nothing or holds a line a diff cannot.
 pub fn parse_patch(diff: &str) -> Result<ParsedPatch, PatchError> {
     let trimmed = diff
@@ -276,7 +272,7 @@ pub fn parse_patch(diff: &str) -> Result<ParsedPatch, PatchError> {
     finish(scan)
 }
 
-/// The diff with each change undone: + and - swapped and the hunk headers' sides swapped.
+/// Swaps + and - and the hunk headers' sides.
 fn reversed(diff: &str) -> String {
     diff.split('\n')
         .map(|line| {
@@ -296,7 +292,7 @@ fn reversed(diff: &str) -> String {
         .join("\n")
 }
 
-/// Whether every non-blank line the diff adds or removes is a comment.
+/// Blank lines do not count.
 fn only_comments(file: &str, parsed: &ParsedPatch, diff: &str) -> bool {
     let kept = |sign: &str| -> Vec<u64> {
         parsed
@@ -349,7 +345,6 @@ pub fn classify(file: &str, diff: &str) -> Kind {
     }
 }
 
-/// Why a code change is not a proposal, for the refusal.
 #[must_use]
 pub fn code_refusal(file: &str) -> String {
     format!(

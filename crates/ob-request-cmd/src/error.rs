@@ -1,5 +1,3 @@
-//! Why `overbridge request` stopped before it had a reply, each variant with its message.
-
 use ob_argv::ArgError;
 use ob_config::ConfigError;
 use ob_request_policy::WHY_MAX;
@@ -7,10 +5,8 @@ use ob_request_policy::WHY_MAX;
 use crate::reply::USAGE;
 use crate::store::StoreError;
 
-/// A failure printed as `overbridge: <message>` with exit 1.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum CommandError {
-    /// A command line Node's `parseArgs` refuses.
     #[error(transparent)]
     Args(#[from] ArgError),
     #[error("unexpected {0} before --: put the command after --\n{USAGE}", USAGE = USAGE)]
@@ -30,10 +26,10 @@ pub(crate) enum CommandError {
         min: i64,
         text: String,
     },
-    /// `status` or `wait` with no id, more than one, or a count that is not a whole number of seconds.
+    /// A count must be a whole number of seconds.
     #[error("{USAGE}", USAGE = USAGE)]
     Usage,
-    /// The root config cannot be read; the words are the ones `ob config` prints.
+    /// Worded as `ob config` prints it.
     #[error("{}", .0.refusal())]
     Config(#[from] ConfigError),
     #[error(transparent)]

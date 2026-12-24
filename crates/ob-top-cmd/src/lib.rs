@@ -1,4 +1,4 @@
-//! overbridge top: the task panel's buttons, their layout and paint, and what a press does. Pure: no clock, no terminal, no files.
+//! `overbridge top`: the task panel's buttons, layout and presses. Pure: no clock, no terminal, no files.
 
 mod act;
 mod buttons;

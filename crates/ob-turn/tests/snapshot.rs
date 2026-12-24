@@ -1,4 +1,4 @@
-//! The snapshot and the turn close against real repositories built with the `git` CLI.
+//! Against real repositories built with the `git` CLI.
 
 use std::fs;
 use std::path::Path;
@@ -59,7 +59,6 @@ fn put(dir: &Path, name: &str, text: &str) -> Fallible {
     Ok(())
 }
 
-/// A repo with a commit, then every kind of change: edit, delete, untracked, ignored, and a staged new file.
 fn busy(dir: &Path) -> Fallible {
     repo(dir)?;
     put(dir, ".gitignore", "ignored.log\nbuild/\n")?;
@@ -160,7 +159,7 @@ fn a_same_size_edit_made_as_the_index_was_written_is_in_the_tree() {
             .unwrap();
         file.set_modified(then).unwrap();
     };
-    // ctime cannot be set, so take it out of the comparison
+    // ctime cannot be set, so take it out of the comparison.
     git(dir, &["config", "core.trustctime", "false"]).unwrap();
     put(dir, "racy.txt", "one\n").unwrap();
     stamp("racy.txt");
@@ -188,7 +187,7 @@ fn flagged_index_entries_still_show_their_edits() {
         let dir = tempfile::tempdir().unwrap();
         busy(dir.path()).unwrap();
         git(dir.path(), &flag).unwrap();
-        // a later edit to a flagged file: its stat data in the index is stale
+        // A later edit to a flagged file leaves its index stat data stale.
         put(dir.path(), "edit.txt", "one\ntwo\nthree\nfour\n").unwrap();
 
         assert_eq!(

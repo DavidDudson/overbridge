@@ -1,5 +1,3 @@
-//! The commands view: Bash calls and check runs, one row per command.
-
 use ob_history::num::to_f64;
 use ob_table::{Cell, Column, Kind, SortState, locale_cmp, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, box_bottom, box_row, box_top, colorize, dim, fit, plural};
@@ -11,7 +9,6 @@ use crate::frame::{
 };
 use crate::text::{head, pad_end, pad_start};
 
-/// Where a command ran: Claude's Bash tool or `overbridge check`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandSource {
     All,
@@ -29,10 +26,8 @@ impl CommandSource {
     }
 }
 
-/// One row of `commands` in `perf.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct CommandRow {
-    /// `bash` or `check`.
     pub source: String,
     /// `bun test` for Bash, the group for a check run.
     pub label: String,
@@ -45,18 +40,18 @@ pub struct CommandRow {
     pub max_ms: i64,
     #[serde(default)]
     pub failed: i64,
-    /// Check queue wait; always 0 for Bash.
+    /// Always 0 for Bash.
     #[serde(rename = "queuedMs", deserialize_with = "crate::whole::whole")]
     pub queued_ms: i64,
-    /// Whole command lines, check runs only.
+    /// Check runs only.
     pub fulls: Vec<String>,
-    /// Context the runs added, summed over the `ctx_n` runs whose turn was read.
+    /// Summed over the `ctx_n` runs whose turn was read.
     pub ctx: i64,
     #[serde(rename = "ctxN")]
     pub ctx_n: i64,
 }
 
-/// A row's mean run time in millionths of a millisecond, so equal means compare equal.
+/// Millionths of a millisecond, so equal means compare equal.
 fn mean_cell(row: &CommandRow) -> i64 {
     row.ms
         .saturating_mul(1_000_000)
@@ -64,7 +59,7 @@ fn mean_cell(row: &CommandRow) -> i64 {
         .unwrap_or(0)
 }
 
-/// Mean context a run added; none when no run was measured.
+/// None when no run was measured.
 pub(crate) fn mean_ctx(row: &CommandRow) -> Option<i64> {
     // a half rounds up, for a negative total too
     (row.ctx_n > 0).then(|| {
@@ -83,7 +78,6 @@ fn ctx_cell(row: &CommandRow) -> String {
     }
 }
 
-/// The commands view's columns: what the header cells are and how each sorts.
 pub const COMMAND_COLUMNS: [Column<CommandRow>; 9] = [
     Column {
         id: "command",
@@ -150,16 +144,14 @@ pub const COMMAND_COLUMNS: [Column<CommandRow>; 9] = [
     },
 ];
 
-/// The columns `s` steps through, in order.
 pub const COMMAND_PRESETS: [&str; 5] = ["total", "runs", "worst", "mean", "context"];
 
-/// The sort the view starts in: the slowest single run first.
 pub const COMMAND_DEFAULT: SortState = SortState {
     column: "worst",
     desc: true,
 };
 
-/// The rows to list: only `source`, ordered by `sort` (the default when there is none). Equal rows keep the base order: most total time, then label.
+/// Equal rows keep the base order: most total time, then label.
 #[must_use]
 pub fn list_commands(
     rows: &[CommandRow],
@@ -182,7 +174,6 @@ pub fn list_commands(
     sort_rows(&base, &COMMAND_COLUMNS, sort.or(Some(COMMAND_DEFAULT)))
 }
 
-/// What a filter on the list says of itself: its note for the title and how many rows there were before it.
 #[derive(Debug, Clone, Default)]
 pub struct FilterNote<'a> {
     pub note: &'a str,
@@ -209,7 +200,7 @@ fn command_line(row: &CommandRow) -> String {
     )
 }
 
-/// The full command a row stands for: only a check run keeps it; Bash history stores the leading words.
+// only a check run keeps the full command; Bash history stores the leading words
 fn command_full(row: &CommandRow) -> String {
     if !row.fulls.is_empty() {
         return format!("full    {}", row.fulls.join("   "));
@@ -257,7 +248,6 @@ fn command_detail(row: Option<&CommandRow>, total: i64) -> [String; 3] {
 
 const LEGEND: &str = "j/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit   t threshold   w window";
 
-/// The commands view as screen rows; the selected row's whole command (check runs only) and queue wait show below.
 #[must_use]
 pub fn render_commands(
     list: &[CommandRow],

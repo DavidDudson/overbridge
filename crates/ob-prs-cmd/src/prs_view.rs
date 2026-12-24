@@ -1,4 +1,4 @@
-//! The Pull Requests table: my PRs in sections by stage, each with what to do next. Pure.
+//! Pure.
 
 use ob_decor::{
     FieldColumn, field_cells, field_columns, field_header, painted_tail, plain_cell, title_cell,
@@ -13,7 +13,7 @@ use crate::stage::{PrAction, Stage, mergeability, needs_me, next_of, sections_of
 use crate::time::age;
 use crate::ui::{ViewState, Watch, WatchEntry, WatchMark, WsCell};
 
-/// Rows the frame uses besides the PR rows: top border, header, legend, bottom border, and the detail line.
+/// Top border, header, legend, bottom border and detail line.
 pub const PRS_CHROME: usize = 5;
 
 const NEXT_WIDTH: usize = 20;
@@ -30,7 +30,6 @@ const ALERT_ICON: &str = "\u{f0028}";
 const MUTED_ICON: &str = "\u{f009b}";
 const WORKING: [&str; 3] = ["busy", "bg", "waiting"];
 
-/// One screen line of the list: a section header, or the PR at `Row` of the ordered rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Line<H> {
     Header { head: H, count: usize },
@@ -44,7 +43,7 @@ fn sections_with_layers(rows: &[PrRow]) -> Vec<(Stage, Vec<PrRow>)> {
         .collect()
 }
 
-/// The ordered rows as screen lines: a header before each stage's rows, counting every PR a folded stack holds.
+/// A folded stack's header count includes every PR it holds.
 #[must_use]
 pub fn lines_of(rows: &[PrRow]) -> Vec<Line<Stage>> {
     let mut out = Vec::new();
@@ -65,7 +64,7 @@ pub fn lines_of(rows: &[PrRow]) -> Vec<Line<Stage>> {
     out
 }
 
-/// Cursor order: rows grouped by stage, each keeping the order the search gave, a stack's layers under its bottom PR.
+/// Grouped by stage, keeping search order; a stack's layers stay under its bottom PR.
 #[must_use]
 pub fn order(rows: &[PrRow]) -> Vec<PrRow> {
     sections_with_layers(rows)
@@ -74,7 +73,7 @@ pub fn order(rows: &[PrRow]) -> Vec<PrRow> {
         .collect()
 }
 
-/// The line offset that keeps row `selected`, and its header when it leads a section, in `body` lines.
+/// Keeps the section header on screen when the selected row leads it.
 #[must_use]
 pub fn scroll_lines<H: PartialEq>(
     lines: &[Line<H>],
@@ -103,19 +102,18 @@ pub fn scroll_lines<H: PartialEq>(
     next.min(lines.len().saturating_sub(body))
 }
 
-/// The scroll offset for the ordered `rows`.
+/// `rows` must already be ordered.
 #[must_use]
 pub fn scroll(rows: &[PrRow], selected: usize, offset: usize, body: usize) -> usize {
     scroll_lines(&lines_of(rows), selected, offset, body)
 }
 
-/// Whether anything on screen moves: a conflict pulses.
+/// A conflict pulses.
 #[must_use]
 pub fn animated(rows: &[PrRow]) -> bool {
     rows.iter().any(is_conflict)
 }
 
-/// Screen lines the rows take, section headers included.
 #[must_use]
 pub fn line_count(rows: &[PrRow]) -> usize {
     lines_of(rows).len()
@@ -163,7 +161,7 @@ fn watch_legend(mark: Option<WatchMark>) -> Vec<String> {
     }
 }
 
-/// The footer legend: the keys that act on the selected row first, then the movement keys.
+/// Keys acting on the selected row come before movement keys.
 #[must_use]
 pub fn legend_for(row: Option<&PrRow>, mark: Option<WatchMark>, bound: &str) -> String {
     let mut parts: Vec<String> = match row {
@@ -214,7 +212,6 @@ fn age_of_ms(at: i64, now_ms: i64) -> String {
     }
 }
 
-/// What a watch trigger's reason asks the workspace to do, in the words the summary uses.
 fn doing_of(fired_for: Option<&str>) -> &'static str {
     let why = fired_for.unwrap_or("").to_lowercase();
 
@@ -227,7 +224,7 @@ fn doing_of(fired_for: Option<&str>) -> &'static str {
     }
 }
 
-/// How many watched workspaces are at work on a trigger, by what they do: `2 resolving conflicts, 1 fixing CI`.
+/// E.g. `2 resolving conflicts, 1 fixing CI`.
 fn watch_activity(watch: &Watch, workspaces: &std::collections::HashMap<String, WsCell>) -> String {
     let mut counts: Vec<(&'static str, usize)> = Vec::new();
 
@@ -259,7 +256,7 @@ fn watch_activity(watch: &Watch, workspaces: &std::collections::HashMap<String, 
         .join(", ")
 }
 
-/// The bottom border's watch part: how many PRs are watched and when the watch tick last ran.
+/// PRs watched and the watch tick's last run.
 fn watch_summary(ui: &ViewState<'_>) -> Vec<String> {
     let empty = Watch::default();
     let watch = ui.watch.unwrap_or(&empty);
@@ -349,7 +346,6 @@ fn workspace_part(found: &WsCell) -> String {
     format!("workspace {}: {state}", found.ws)
 }
 
-/// The detail line for the selected PR: what the watch did with it and what its workspace is doing.
 #[must_use]
 pub fn detail_line(row: Option<&PrRow>, ui: &ViewState<'_>) -> String {
     let Some(found) = row.filter(|found| !PrRow::flag(found.merged)) else {
@@ -369,7 +365,6 @@ pub fn detail_line(row: Option<&PrRow>, ui: &ViewState<'_>) -> String {
         .join(" · ")
 }
 
-/// The workspace column: hotkey number, state glyph and state; empty when no workspace holds the PR.
 fn ws_text(found: Option<&WsCell>) -> String {
     let Some(found) = found else {
         return String::new();
@@ -396,7 +391,6 @@ fn ws_text(found: Option<&WsCell>) -> String {
 
 struct Layout {
     inner: usize,
-    /// The columns the merge and workspace cells take, with their gaps.
     optional: usize,
     show_merge: bool,
     show_ws: bool,
@@ -405,7 +399,7 @@ struct Layout {
 
 fn layout_of(ui: &ViewState<'_>) -> Layout {
     let inner = ui.width.saturating_sub(4);
-    // A narrow pane drops the workspace column first, then the merge one, so a row never runs past the frame.
+    // A narrow pane drops the workspace column before the merge one, so a row never overruns the frame.
     let fixed = BEFORE_WIDTH + NEXT_WIDTH + 2;
     let room = inner.saturating_sub(fixed).saturating_sub(MIN_TITLE);
     let show_merge = room > MERGE_WIDTH;
@@ -626,7 +620,6 @@ fn bottom_row(rows: &[PrRow], ui: &ViewState<'_>) -> String {
     )
 }
 
-/// The Pull Requests panel as screen rows. `rows` are in cursor order.
 #[must_use]
 pub fn render(rows: &[PrRow], ui: &ViewState<'_>) -> Vec<String> {
     let layout = layout_of(ui);

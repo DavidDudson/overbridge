@@ -1,5 +1,3 @@
-//! The commands view against `tests/golden/commands.json`.
-
 use ob_perf::{
     COMMAND_COLUMNS, CommandRow, CommandSource, FilterNote, ListCursor, ViewFrame, list_commands,
     render_commands,

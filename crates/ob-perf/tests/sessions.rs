@@ -1,5 +1,3 @@
-//! The sessions and repos views against `tests/golden/sessions.json`.
-
 use ob_perf::{
     ListCursor, REPO_COLUMNS, RepoSummary, ViewFrame, WORKSPACE_COLUMNS, WorkspaceSummary,
     render_repos, render_sessions,

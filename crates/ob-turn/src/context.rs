@@ -1,9 +1,6 @@
-//! Where a turn's context growth came from, read from Claude's transcript.
+//! Context size is what a call read (fresh, cached and cache-written input).
 //!
-//! Context size is what the model read for a call (fresh, cached and cache-written input). A tool call has a `before` (the
-//! size of the call that asked for it) and an `after` (the size of the next call, which has its result), and `added`: the
-//! growth between them minus the model's own output and the loads, shared out by result size when calls ran in parallel.
-//! A load is context the harness pulled in beside a result. Its size is an estimate from its text.
+//! A call's `added` is the next call's size minus its own, the model's output and the loads (harness additions, size estimated from text), shared by result size across parallel calls.
 
 use std::collections::HashMap;
 
@@ -11,12 +8,12 @@ use serde_json::{Map, Value};
 
 use crate::js::{head16, len_float, len16, num, num_field, obj_field, str_field, tail16};
 
-/// The most calls and loads one record keeps.
+/// Cap per record.
 pub const MAX_CALLS: usize = 400;
 pub const MAX_LOADS: usize = 100;
 const MAX_SRC: usize = 160;
 
-/// Tools whose result a nested memory file arrives beside: the ones that touch a path.
+/// Path-touching tools, beside whose results a nested memory file arrives.
 const FILE_TOOLS: [&str; 7] = [
     "Read",
     "Edit",
@@ -27,7 +24,6 @@ const FILE_TOOLS: [&str; 7] = [
     "Grep",
 ];
 
-/// What a load is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoadKind {
     Memory,
@@ -54,7 +50,6 @@ impl LoadKind {
     }
 }
 
-/// One tool call's place in the context.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Call {
     pub id: String,
@@ -64,7 +59,6 @@ pub struct Call {
     pub added: Option<f64>,
 }
 
-/// Context a harness addition put in, with the source it came from.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Addition {
     pub kind: LoadKind,
@@ -73,7 +67,6 @@ pub struct Addition {
     pub call: Option<String>,
 }
 
-/// What one turn's transcript lines did to the context.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Turn {
     pub start: Option<f64>,
@@ -133,7 +126,7 @@ fn put_opt(opts: &mut Map<String, Value>, key: &str, value: Option<f64>) {
     }
 }
 
-/// Characters as an approximate token count (about 3.5 characters a token, rounded up).
+/// About 3.5 characters a token, rounded up.
 #[must_use]
 pub fn estimate_tokens(chars: usize) -> f64 {
     let chars = len_float(chars);
@@ -159,7 +152,7 @@ struct Load {
     tokens: f64,
 }
 
-/// A string's length, else the length of its JSON text.
+/// Non-strings count their JSON length.
 fn size_of(value: Option<&Value>) -> usize {
     match value {
         None => 0,
@@ -213,7 +206,7 @@ fn memory_loads(att: &Map<String, Value>, home: Option<&str>) -> Vec<Load> {
         })
 }
 
-/// The loads one attachment line stands for; none for the kinds that are not context additions.
+/// None for kinds that are not context additions.
 fn loads_of(att: &Map<String, Value>, home: Option<&str>) -> Vec<Load> {
     match str_field(att, "type") {
         Some("instructions") => memory_loads(att, home),
@@ -262,7 +255,7 @@ fn loads_of(att: &Map<String, Value>, home: Option<&str>) -> Vec<Load> {
     }
 }
 
-/// One call's part of the context growth: by result size, or evenly when no result had a size.
+/// By result size, or evenly when no result had a size.
 fn share(growth: f64, weight: f64, total: f64, n_tools: f64) -> f64 {
     let part = if total > 0.0 {
         (growth * weight) / total
@@ -294,7 +287,7 @@ fn tools_of(message: &Map<String, Value>) -> Vec<(String, String)> {
         })
 }
 
-/// Add `tools` to `into`, skipping ids `into` already held before the call (two equal ids inside `tools` both stay).
+/// Skips ids `into` already held; equal ids within `tools` both stay.
 fn join_tools(into: &mut Vec<(String, String)>, tools: Vec<(String, String)>) {
     let fresh: Vec<_> = tools
         .into_iter()
@@ -309,7 +302,6 @@ const KINDS: [&str; 3] = [
     "\"type\":\"attachment\"",
 ];
 
-/// Messages, ids and loads folded from transcript lines so far.
 #[derive(Default)]
 struct ContextFold {
     msgs: Vec<Msg>,
@@ -336,7 +328,7 @@ impl ContextFold {
             + get("cache_read_input_tokens");
         let tools = tools_of(message);
 
-        // no usage: the call's own bookkeeping line, whose tools belong to the message before it
+        // No usage: bookkeeping line whose tools belong to the message before it.
         if ctx == 0.0 {
             if let Some(last) = self.msgs.last_mut() {
                 join_tools(&mut last.tools, tools);
@@ -353,7 +345,6 @@ impl ContextFold {
         }
     }
 
-    /// The position of the message with this id, adding one when it is new.
     fn slot_of(&mut self, id: Option<&str>) -> usize {
         if let Some(&at) = id.and_then(|idx| self.by_id.get(idx)) {
             return at;
@@ -406,7 +397,6 @@ impl ContextFold {
     }
 }
 
-/// The main-thread line as an object, when it is one of the kinds that matter.
 fn context_line(line: &str) -> Option<Map<String, Value>> {
     if !KINDS.iter().any(|key| line.contains(key)) {
         return None;
@@ -423,12 +413,9 @@ fn context_line(line: &str) -> Option<Map<String, Value>> {
     Some(raw)
 }
 
-/// Fold transcript text (JSONL) into one turn's context.
+/// A message is written several times per id, so the last usage counts and tool calls join.
 ///
-/// A streamed message is written several times with the same id,
-/// so the last usage per id counts and its tool calls are joined. Subagent lines, synthetic messages and messages with no
-/// usage (the REPL's own) are not calls of their own: a tool call they carry belongs to the call before. `None` when
-/// the text has no main-thread call. `prev` is the context size the previous turn ended on; `home` is shortened to `~`.
+/// Subagent, synthetic and no-usage (REPL) lines are not calls; their tools go to the call before. `None` without a main-thread call. `prev` is the previous turn's end size; `home` shortens to `~`.
 pub fn parse(text: &str, prev: Option<f64>, home: Option<&str>) -> Option<Turn> {
     let mut fold = ContextFold::default();
 
@@ -443,7 +430,6 @@ pub fn parse(text: &str, prev: Option<f64>, home: Option<&str>) -> Option<Turn> 
     summarize(&fold.msgs, fold.free, prev)
 }
 
-/// The turn's calls and loads from the messages folded so far.
 fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<Turn> {
     let end = msgs.last().map(|found| found.ctx + found.out)?;
     let mut calls: Vec<Call> = Vec::new();

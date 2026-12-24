@@ -1,7 +1,6 @@
-//! The config section contract. Each crate that has tunables declares one struct, implements
-//! [`Section`] for it and reads its settings with [`Section::load`]; `ob-config` combines the
-//! sections it is handed (a [`SectionInfo`] each) without knowing any of them. See
-//! `docs/config-sections.md`.
+//! The config section contract. See `docs/config-sections.md`.
+//!
+//! A crate implements [`Section`] for one struct; `ob-config` combines the [`SectionInfo`]s without knowing them.
 
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
@@ -10,25 +9,22 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use thiserror::Error;
 
-/// When a changed value takes effect in a running process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reload {
-    /// Read again on use (or on SIGHUP / a changed file in the daemon).
+    /// Read again on use, or on SIGHUP or a changed file in the daemon.
     Hot,
-    /// Read once at start; a change needs a restart.
+    /// A change needs a restart.
     Restart,
 }
 
-/// Which config files may set a section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
-    /// Only the root `config.yml`: the section can loosen safety, so a repo file never sets it.
+    /// The section can loosen safety, so a repo file never sets it.
     Root,
-    /// The root `config.yml` (top level, `owners`, `repos`) and a repo's `overbridge.yml`.
+    /// Root `config.yml` (top level, `owners`, `repos`) and a repo's `overbridge.yml`.
     Repo,
 }
 
-/// Why a section's settings cannot be read.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("{section}: {message}")]
 pub struct SectionError {
@@ -37,7 +33,6 @@ pub struct SectionError {
 }
 
 impl SectionError {
-    /// The section name and what is wrong with its value.
     #[must_use]
     pub fn new(section: &'static str, message: impl Into<String>) -> Self {
         Self {
@@ -47,25 +42,21 @@ impl SectionError {
     }
 }
 
-/// One crate's settings: a struct whose `Default` holds every default, written as literals.
+/// `Default` holds every default, as literals.
 ///
-/// Derive `Serialize`, `Deserialize`, `JsonSchema` and use
-/// `#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]`.
+/// Derive `Serialize`, `Deserialize`, `JsonSchema` with `#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]`.
 pub trait Section: Default + Serialize + DeserializeOwned + JsonSchema {
-    /// The top-level config key: the crate name without `ob-` (`obd` stays `obd`).
+    /// The crate name without `ob-` (`obd` stays `obd`).
     const NAME: &'static str;
-    /// Whether a running process picks up a change.
     const RELOAD: Reload;
-    /// Which files may set it.
     const SCOPE: Scope;
     /// Whether `OVERBRIDGE_<SECTION>_<KEY>` may override its scalar keys.
     const ENV: bool = false;
 
-    /// This section from the effective config (the merged mapping holding `<NAME>:`); the default
-    /// when it is absent or null.
+    /// The default when absent or null.
     ///
     /// # Errors
-    /// The value does not fit the struct: an unknown key, a wrong type or a bad unit.
+    /// An unknown key, a wrong type or a bad unit.
     fn load(effective: &Value) -> Result<Self, SectionError> {
         match effective.get(Self::NAME) {
             None | Some(Value::Null) => Ok(Self::default()),
@@ -75,7 +66,6 @@ pub trait Section: Default + Serialize + DeserializeOwned + JsonSchema {
     }
 }
 
-/// What the aggregator needs to know about a section, without its type.
 #[derive(Debug, Clone, Copy)]
 pub struct SectionInfo {
     name: &'static str,
@@ -104,7 +94,6 @@ fn defaults_of<S: Section>() -> Value {
 }
 
 impl SectionInfo {
-    /// The description of section `S`.
     #[must_use]
     pub fn of<S: Section>() -> Self {
         Self {
@@ -122,31 +111,28 @@ impl SectionInfo {
         self.name
     }
 
-    /// Whether a running process picks up a change.
     #[must_use]
     pub const fn reload(&self) -> Reload {
         self.reload
     }
 
-    /// Which files may set the section.
     #[must_use]
     pub const fn scope(&self) -> Scope {
         self.scope
     }
 
-    /// Whether environment overrides are on.
     #[must_use]
     pub const fn env(&self) -> bool {
         self.env
     }
 
-    /// The JSON Schema of the section (draft 2020-12, subschemas inlined, no `$schema`).
+    /// Draft 2020-12, subschemas inlined, no `$schema`.
     #[must_use]
     pub fn schema(&self) -> Value {
         (self.schema)()
     }
 
-    /// Every key at its compiled default, as the YAML-facing (kebab-case) JSON.
+    /// Kebab-case keys.
     #[must_use]
     pub fn defaults(&self) -> Value {
         (self.defaults)()

@@ -1,44 +1,33 @@
-//! What the watch does with a workspace blocked on a PR.
-
 use std::collections::BTreeMap;
 
 use ob_gh::GhItem;
 use ob_proto::state::{BlockSeen, Blocked, PrBlocker, State, Workspace};
 use serde::Serialize;
 
-/// What the watch does with a workspace blocked on a PR.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BlockVerdict {
-    /// Still open, with nothing new to report: keep waiting.
     Wait,
-    /// Merged: thaw the workspace to carry on.
     Merged,
-    /// Its CI failed or it conflicts on a head the block had not seen: thaw the workspace to decide what to do.
+    /// CI failed or conflict on a head the block had not seen.
     Changed,
-    /// Closed without merging, or not found: surface it, thaw nothing.
+    /// Closed unmerged or not found: surface, thaw nothing.
     Gone,
 }
 
-/// A verdict and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PrBlockDecision {
-    /// What to do.
     pub verdict: BlockVerdict,
-    /// Why, as logged.
     pub why: String,
-    /// What changed on the PR, for `Changed`: "its CI failed", "it has a merge conflict".
+    /// E.g. "its CI failed", "it has a merge conflict".
     pub changes: Vec<&'static str>,
 }
 
-/// One read of a blocking PR.
 #[derive(Debug, Clone, Copy)]
 pub enum BlockRead<'a> {
-    /// The read failed, or the reply did not show this number.
+    /// Read failed, or the reply omitted the number.
     Unread,
-    /// GitHub has no such PR.
     Missing,
-    /// The PR.
     Item(&'a GhItem),
 }
 
@@ -48,7 +37,7 @@ pub fn describe_blocker(blocker: &PrBlocker) -> String {
     format!("{}#{}", blocker.slug, blocker.pr)
 }
 
-/// The head of `item` with failed CI and the head with a conflict, as `Blocked.seen` records them.
+/// As `Blocked.seen` records them.
 #[must_use]
 pub fn seen_of(item: &GhItem) -> BlockSeen {
     let head = item.head_sha.clone().unwrap_or_default();
@@ -59,7 +48,6 @@ pub fn seen_of(item: &GhItem) -> BlockSeen {
     }
 }
 
-/// Decide one workspace blocked on a PR, from its read.
 #[must_use]
 pub fn pr_block_verdict(
     blocker: &PrBlocker,
@@ -127,7 +115,7 @@ fn is_slug(text: &str) -> bool {
         .is_some_and(|(owner, name)| part(owner) && part(name))
 }
 
-/// `owner/name#n` or a GitHub PR URL as a PR blocker; `None` when it is neither.
+/// `owner/name#n` or a GitHub PR URL.
 #[must_use]
 pub fn parse_pr_blocker(text: &str) -> Option<PrBlocker> {
     let (slug, number) = text.split_once('#').or_else(|| {
@@ -148,7 +136,7 @@ pub fn parse_pr_blocker(text: &str) -> Option<PrBlocker> {
     })
 }
 
-/// Why `ws` cannot be blocked on a PR; `None` when it can. `removing` says whether a workspace is being removed.
+/// `removing` says whether a workspace is being removed.
 pub fn pr_block_refusal(
     state: &State,
     ws: &str,
@@ -171,7 +159,7 @@ pub fn pr_block_refusal(
     removing(workspace).then(|| format!("{ws} is being removed"))
 }
 
-/// The handoff's next line for a workspace blocked on `b`.
+/// The handoff's next line.
 #[must_use]
 pub fn pr_blocked_next(blocker: &PrBlocker) -> String {
     format!(
@@ -180,7 +168,6 @@ pub fn pr_blocked_next(blocker: &PrBlocker) -> String {
     )
 }
 
-/// The task a workspace gets when its blocker merged.
 #[must_use]
 pub fn pr_merged_prompt(blocker: &PrBlocker) -> String {
     format!(
@@ -189,7 +176,6 @@ pub fn pr_merged_prompt(blocker: &PrBlocker) -> String {
     )
 }
 
-/// The task a workspace gets when its blocker's CI failed or it conflicts.
 #[must_use]
 pub fn pr_changed_prompt(blocker: &PrBlocker, changes: &[&str]) -> String {
     let name = describe_blocker(blocker);
@@ -199,31 +185,22 @@ pub fn pr_changed_prompt(blocker: &PrBlocker, changes: &[&str]) -> String {
     )
 }
 
-/// What the shell does for one blocked workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BlockEffect {
-    /// Nothing.
     None,
-    /// Thaw the workspace with this task.
     Thaw(String),
-    /// Record that the blocker went without merging.
     Gone(String),
 }
 
-/// One blocked workspace's verdict and what to do about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockAction {
-    /// The workspace.
     pub ws: String,
-    /// The verdict.
     pub verdict: BlockVerdict,
-    /// What the shell does.
     pub effect: BlockEffect,
-    /// The line to log, if any.
     pub log: Option<String>,
 }
 
-/// Each workspace blocked on a PR, with its block; one being removed or whose blocker already went is left out.
+/// Skips workspaces being removed or whose blocker already went.
 pub fn pr_blocked(
     state: &State,
     removing: impl Fn(&Workspace) -> bool,
@@ -240,14 +217,10 @@ pub fn pr_blocked(
         .collect()
 }
 
-/// Reads by lowercased slug, then PR number: `None` for a number GitHub has none of. A slug whose read failed is absent,
-/// and so is a number the reply did not show.
+/// By lowercased slug, then PR number: `None` when GitHub has none. Failed or unshown reads are absent.
 pub type BlockReads = BTreeMap<String, BTreeMap<u64, Option<GhItem>>>;
 
-/// Decide each workspace blocked on a PR.
-///
-/// Thaw the ones whose PR merged or changed, surface the ones whose PR closed. The shell reads each repo once, runs the
-/// effects and logs; one workspace's failure never stops the rest.
+/// The shell reads each repo once; one workspace's failure never stops the rest.
 pub fn block_actions(
     state: &State,
     removing: impl Fn(&Workspace) -> bool,

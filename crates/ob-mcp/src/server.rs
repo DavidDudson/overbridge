@@ -1,5 +1,3 @@
-//! The server: which tools a caller sees, one request to one reply, and one tool call run through an `Exec`.
-
 use std::fmt;
 
 use crate::args::{Kind, Param, describe_param, failure_text, soft_failure, to_argv};
@@ -7,16 +5,14 @@ use crate::js;
 use crate::json::{Json, insert_pair};
 use crate::table::{Spec, Table};
 
-/// The MCP protocol version answered when the client names none.
+/// Answered when the client names none.
 pub const PROTOCOL_VERSION: &str = "2024-11-05";
 
-/// Longest reply sent back to the model; the rest is cut with a note, so one call cannot flood the context.
+/// Longer replies are cut, so one call cannot flood the context.
 pub const MAX_REPLY: usize = 30_000;
 
-/// The server's name, so Claude's tool names are `mcp__overbridge__<tool>`.
 pub const SERVER_NAME: &str = "overbridge";
 
-/// Which kind of caller a server process serves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Who {
     Workspace,
@@ -32,7 +28,6 @@ impl fmt::Display for Who {
     }
 }
 
-/// What a CLI run left behind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ran {
     pub code: i32,
@@ -40,17 +35,14 @@ pub struct Ran {
     pub stderr: String,
 }
 
-/// Runs the overbridge CLI with `argv`, in a child process or in this one.
 pub trait Exec: Send + Sync + fmt::Debug {
     fn run(&self, argv: &[String]) -> Ran;
 }
 
-/// Saves a reply that is too long to send whole, and says where.
 pub trait Spill: Send + Sync + fmt::Debug {
     fn save(&self, tool: &str, text: &str) -> Option<String>;
 }
 
-/// One JSON-RPC request. `id` is none for a notification.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Request {
     pub id: Option<Json>,
@@ -59,7 +51,7 @@ pub struct Request {
 }
 
 impl Request {
-    /// Read a request from a JSON value: none when it is no object. An `id` that is no string or number reads as null.
+    /// None when not an object; an `id` that is no string or number reads as null.
     pub fn from_json(value: &Json) -> Option<Self> {
         if !value.is_object() {
             return None;
@@ -78,7 +70,6 @@ impl Request {
         })
     }
 
-    /// Read one line of input: none when it is no JSON object.
     #[must_use]
     pub fn parse_line(line: &str) -> Option<Self> {
         Json::parse(line)
@@ -99,7 +90,6 @@ fn failure(id: Json, code: f64, message: &str) -> Json {
     )
 }
 
-/// The reply to a line that was no JSON object.
 #[must_use]
 pub fn parse_error() -> Json {
     failure(Json::Null, -32700.0, "parse error")
@@ -114,12 +104,10 @@ fn text_result(text: impl Into<String>, is_error: bool) -> Json {
     ])
 }
 
-/// Whether text starts like a JSON document.
 fn looks_json(text: &str) -> bool {
     text.starts_with(['[', '{'])
 }
 
-/// A JSON reply compacted; anything else trimmed.
 fn normalize(stdout: &str) -> String {
     let text = js::trim(stdout);
 
@@ -130,7 +118,7 @@ fn normalize(stdout: &str) -> String {
     Json::parse(text).map_or_else(|_| String::from(text), |value| value.stringify())
 }
 
-/// `out` cut at `MAX_REPLY` with a note; `save` is asked for a place holding the whole reply.
+/// `save` is asked for a place holding the whole reply.
 fn cut(out: &str, save: impl FnOnce() -> Option<String>) -> String {
     let len = js::utf16_len(out);
 
@@ -183,7 +171,6 @@ fn property(table: &Table, path: Param<'_>) -> Json {
     Json::Obj(pairs)
 }
 
-/// The MCP tool definition of `s`.
 #[must_use]
 pub fn definition(table: &Table, string: &Spec) -> Json {
     let mut properties = Vec::new();
@@ -242,7 +229,6 @@ pub fn definition(table: &Table, string: &Spec) -> Json {
     ])
 }
 
-/// The tool server: a table, and what runs a call.
 #[derive(Debug)]
 pub struct Server {
     table: Table,
@@ -256,7 +242,6 @@ impl Server {
         Self { table, exec, spill }
     }
 
-    /// The tools `who` may call.
     pub fn tools_for(&self, who: Who) -> impl Iterator<Item = &Spec> {
         self.table
             .tools
@@ -264,7 +249,7 @@ impl Server {
             .filter(move |string| string.allowed_for(who))
     }
 
-    /// Run one tool call. A bad argument or a failing command comes back as a tool error the model can read, never a protocol error.
+    /// A bad argument or failing command is a tool error, never a protocol error.
     #[must_use]
     pub fn call(&self, who: Who, name: &str, given: &Json) -> Json {
         let Some(spec) = self.tools_for(who).find(|item| item.tool == name) else {
@@ -312,7 +297,6 @@ impl Server {
         )
     }
 
-    /// The reply to one request, or none for a notification.
     pub fn handle(&self, who: Who, req: &Request) -> Option<Json> {
         let id = req.id.clone()?;
 

@@ -1,6 +1,3 @@
-//! gh-stack catalogs and the claims over them: the stacks of a repo, what a claim covers (`cover`) and the workspace holding a
-//! branch.
-//!
 //! A catalog that cannot be read is an error, so a claim never fails open.
 
 use std::collections::BTreeSet;
@@ -15,7 +12,6 @@ use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
-/// Why a catalog could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StackError(String);
 
@@ -37,10 +33,8 @@ impl std::fmt::Display for StackError {
 
 impl std::error::Error for StackError {}
 
-/// How long a `git branch --show-current` may run.
 const GIT_LIMIT: Duration = Duration::from_secs(5);
 
-/// One branch of a stack and its PR.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Layer {
     pub branch: String,
@@ -48,7 +42,6 @@ pub struct Layer {
     pub pr: Option<u64>,
 }
 
-/// One gh-stack stack: its PR number, trunk and layers, bottom first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stack {
     pub number: Option<u64>,
@@ -57,7 +50,7 @@ pub struct Stack {
 }
 
 impl Stack {
-    /// The JSON `status --json` shows: `number` and a layer's `pr` only when set.
+    /// `number` and a layer's `pr` appear only when set.
     #[must_use]
     pub fn to_json(&self) -> Value {
         let mut stack = serde_json::Map::new();
@@ -84,7 +77,6 @@ impl Stack {
     }
 }
 
-/// Branches, PRs and issues a claim covers.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Cover {
     pub branches: BTreeSet<String>,
@@ -104,7 +96,7 @@ impl Cover {
 static ISSUE_BRANCH: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"^[a-z]+/([0-9]+)-[a-z]").ok());
 
-/// The issue a `<type>/<n>-<slug>` branch works on.
+/// From a `<type>/<n>-<slug>` branch.
 #[must_use]
 pub fn issue_of(branch: &str) -> Option<u64> {
     ISSUE_BRANCH
@@ -116,9 +108,9 @@ pub fn issue_of(branch: &str) -> Option<u64> {
         .ok()
 }
 
-/// Each live worktree's `gh-stack` catalog in name order, then the shared one.
+/// In name order, then the shared one.
 ///
-/// A worktree whose folder is gone is left out; an unreadable `gitdir` keeps it. Only a missing `worktrees` folder means none.
+/// A gone worktree folder is left out, an unreadable `gitdir` keeps it; only a missing `worktrees` folder means none.
 fn catalog_paths(bare: &Path) -> Result<Vec<PathBuf>, StackError> {
     let admin = bare.join("worktrees");
     let mut names: Vec<String> = match std::fs::read_dir(&admin) {
@@ -148,7 +140,7 @@ fn catalog_paths(bare: &Path) -> Result<Vec<PathBuf>, StackError> {
     Ok(paths)
 }
 
-/// A missing file has no stacks, any other failure is an error.
+/// A missing file has no stacks; any other failure is an error.
 fn read_catalog(path: &Path) -> Result<Vec<Stack>, StackError> {
     let text = match std::fs::read_to_string(path) {
         Ok(ticket) => ticket,
@@ -221,11 +213,11 @@ fn parse_layer(second: &Value) -> Result<Layer, StackError> {
     Ok(Layer { branch, pr })
 }
 
-/// Bad worktree catalogs already logged, so a tick does not repeat the line.
+/// So a tick does not repeat the log line.
 static LOGGED_BAD: LazyLock<Mutex<BTreeSet<String>>> =
     LazyLock::new(|| Mutex::new(BTreeSet::new()));
 
-/// A worktree catalog that cannot be read is skipped and logged once.
+/// An unreadable one is skipped and logged once.
 fn read_worktree_catalog(path: &Path) -> Vec<Stack> {
     read_catalog(path).unwrap_or_else(|err| {
         let line = format!("skipped gh-stack catalog {}: {err}", path.display());
@@ -239,8 +231,7 @@ fn read_worktree_catalog(path: &Path) -> Vec<Stack> {
     })
 }
 
-/// Every catalog of `bare`, a stack listed twice once (the first in catalog order). The shared catalog always errors when bad;
-/// a worktree catalog goes through `worktree`.
+/// A stack listed twice counts once (first wins). A bad shared catalog always errors; worktree catalogs go through `worktree`.
 fn stacks_in(
     bare: &Path,
     worktree: fn(&Path) -> Result<Vec<Stack>, StackError>,
@@ -270,18 +261,18 @@ fn stacks_in(
         .collect())
 }
 
-/// Every stack in the catalogs of the bare repo `bare`, a stack listed twice once; any unreadable catalog is an error.
+/// Any unreadable catalog is an error.
 ///
 /// # Errors
-/// A catalog or folder that cannot be read, or one whose shape is not the one gh-stack writes.
+/// A catalog or folder cannot be read or is not shaped as gh-stack writes it.
 pub fn stacks_at(bare: &Path) -> Result<Vec<Stack>, StackError> {
     stacks_in(bare, read_catalog)
 }
 
-/// For claim checks: any unreadable catalog is an error so a claim never fails open.
+/// For claim checks, which must never fail open.
 ///
 /// # Errors
-/// A catalog or folder that cannot be read, or one whose shape is not the one gh-stack writes.
+/// A catalog or folder cannot be read or is not shaped as gh-stack writes it.
 pub fn local_stacks(root: &Path, repo: &str) -> Result<Vec<Stack>, StackError> {
     stacks_in(&bare_path(root, repo), read_catalog)
 }
@@ -289,20 +280,19 @@ pub fn local_stacks(root: &Path, repo: &str) -> Result<Vec<Stack>, StackError> {
 /// For display: an unreadable worktree catalog is skipped and logged.
 ///
 /// # Errors
-/// The shared catalog or the worktrees folder cannot be read, or the shared catalog is not shaped as gh-stack writes it.
+/// The shared catalog or worktrees folder cannot be read, or the catalog is misshapen.
 pub fn display_stacks(root: &Path, repo: &str) -> Result<Vec<Stack>, StackError> {
     stacks_in(&bare_path(root, repo), |pred| {
         Ok(read_worktree_catalog(pred))
     })
 }
 
-/// `<root>/.bare/<repo>.git`.
 #[must_use]
 pub fn bare_path(root: &Path, repo: &str) -> PathBuf {
     root.join(".bare").join(format!("{repo}.git"))
 }
 
-/// The stack with `branch` as a layer (the trunk is not one).
+/// The trunk is not a layer.
 #[must_use]
 pub fn containing<'a>(stacks: &'a [Stack], branch: &str) -> Option<&'a Stack> {
     if branch.is_empty() {
@@ -314,7 +304,7 @@ pub fn containing<'a>(stacks: &'a [Stack], branch: &str) -> Option<&'a Stack> {
         .find(|text_s| text_s.layers.iter().any(|left| left.branch == branch))
 }
 
-/// The branches of the multi-layer stack `branch` sits in; none when it is in no stack or the catalogs cannot be read.
+/// Multi-layer stacks only; empty when in none or the catalogs cannot be read.
 #[must_use]
 pub fn stack_branches(root: &Path, repo: &str, branch: &str) -> Vec<String> {
     let Ok(stacks) = display_stacks(root, repo) else {
@@ -329,8 +319,7 @@ pub fn stack_branches(root: &Path, repo: &str, branch: &str) -> Vec<String> {
     }
 }
 
-/// The branches, PRs and issues of `branches`/`prs`, widened to every layer of any stack they touch. A `None`, an empty branch
-/// and a PR of 0 add nothing.
+/// Widened to every layer of any stack touched. None, an empty branch and PR 0 add nothing.
 #[must_use]
 pub fn cover(stacks: &[Stack], branches: &[Option<&str>], prs: &[Option<u64>]) -> Cover {
     let mut ch = Cover::default();
@@ -376,13 +365,12 @@ pub fn cover(stacks: &[Stack], branches: &[Option<&str>], prs: &[Option<u64>]) -
     ch
 }
 
-/// `<root>/<ws>/<repo>`.
 #[must_use]
 pub fn worktree_path(root: &Path, ws: &str, repo: &str) -> PathBuf {
     root.join(ws).join(repo)
 }
 
-/// The branch checked out in `wt`; none for a missing folder, a detached HEAD or a git failure.
+/// None for a missing folder, a detached HEAD or a git failure.
 #[must_use]
 pub fn current_branch(wt: &Path) -> Option<String> {
     if !wt.exists() {
@@ -406,9 +394,7 @@ pub fn current_branch(wt: &Path) -> Option<String> {
     Some(out.trim().to_owned()).filter(|second| !second.is_empty())
 }
 
-/// The workspace whose claim on `repo` overlaps `layer` widened by `stacks`.
-///
-/// `head_of(ws)` is the branch checked out in that workspace's worktree of `repo`. Workspaces are tried in name order.
+/// `head_of(ws)` is the branch in that workspace's worktree of `repo`; workspaces are tried in name order.
 pub fn holder_of(
     state: &State,
     repo: &str,
@@ -431,7 +417,7 @@ pub fn holder_of(
     })
 }
 
-/// The holder of `layer`: reads every catalog, then tries each claimant with its real worktree head.
+/// Uses each claimant's real worktree head.
 ///
 /// # Errors
 /// A catalog that cannot be read.
@@ -485,7 +471,6 @@ mod tests {
 
     const CATALOG: &str = r#"{"stacks":[{"number":7,"trunk":{"branch":"main"},"branches":[{"branch":"a","pullRequest":{"number":1}},{"branch":"b"}]}]}"#;
 
-    /// A bare repo `app` under a fresh root with the given shared catalog.
     fn root_with(shared: Option<&str>) -> tempfile::TempDir {
         let root = tempfile::tempdir().unwrap();
         let bare = bare_path(root.path(), "app");

@@ -1,17 +1,13 @@
-//! Drawing: the frame that replaces the screen, and the dim rounded box around a pane.
-
 use ob_termtext::{Color, bold, colorize, fit, text_width};
 
 const ESC: char = '\u{1b}';
 const RESET: &str = "\u{1b}[0m";
 
-/// The alternate screen, no cursor, and mouse reporting on.
+/// Includes mouse reporting.
 pub const ENTER_SCREEN: &str = "\u{1b}[?1049h\u{1b}[?25l\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1006h";
 
-/// Everything `ENTER_SCREEN` set, undone.
 pub const LEAVE_SCREEN: &str = "\u{1b}[?1002l\u{1b}[?1000l\u{1b}[?1006l\u{1b}[?25h\u{1b}[?1049l";
 
-/// `row` without its colour and weight sequences.
 fn plain(row: &str) -> String {
     let mut out = String::new();
     let mut rest = row;
@@ -47,8 +43,7 @@ fn plain(row: &str) -> String {
     out
 }
 
-/// `row` padded with blanks to `width` columns, so it overwrites everything an earlier, longer row left on its line. The pad follows a colour
-/// reset, so a style left open at the end of the row does not tint it. A full row is unchanged.
+/// The pad follows a colour reset, so a style left open does not tint it.
 fn pad_row(row: &str, width: usize) -> String {
     let short = width.saturating_sub(text_width(&plain(row)));
 
@@ -61,10 +56,7 @@ fn pad_row(row: &str, width: usize) -> String {
     format!("{row}{reset}{}", " ".repeat(short))
 }
 
-/// Draw `rows` top-down in a `height`-row screen.
-///
-/// Rows are styled, at most `width` columns each, and padded to the full width; rows past
-/// the end are blanked, so a shorter row or a shrinking list leaves nothing of the previous frame behind.
+/// Rows are padded to `width` and rows past the end blanked, so nothing of the previous frame stays.
 #[must_use]
 pub fn frame(rows: &[String], height: usize, width: usize) -> String {
     (0..height)
@@ -87,7 +79,6 @@ fn rule(count: usize) -> String {
     "─".repeat(count)
 }
 
-/// The top border with `title` set into it. `width` is the full pane width.
 #[must_use]
 pub fn box_top(title: &str, width: usize) -> String {
     let label = if title.is_empty() {
@@ -108,13 +99,11 @@ pub fn box_top(title: &str, width: usize) -> String {
     )
 }
 
-/// The divider between two parts of a pane.
 #[must_use]
 pub fn box_divider(width: usize) -> String {
     edge(&format!("├{}┤", rule(width.saturating_sub(2))))
 }
 
-/// The bottom border, with an optional `label` set into it in `color`.
 #[must_use]
 pub fn box_bottom(width: usize, label: &str, color: Color) -> String {
     if label.is_empty() {
@@ -135,7 +124,6 @@ pub fn box_bottom(width: usize, label: &str, color: Color) -> String {
     )
 }
 
-/// A row of content (already styled, fitted to `width - 4`) between the side borders with one column of padding.
 #[must_use]
 pub fn box_row(content: &str) -> String {
     format!("{} {content} {}", edge("│"), edge("│"))

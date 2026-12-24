@@ -1,5 +1,4 @@
-//! Every input in `proto/fixtures/gui-input` goes through the builder and must equal the model
-//! `proto/fixtures/gui/<same name>.json`.
+//! Every `proto/fixtures/gui-input` file must build `proto/fixtures/gui/<same name>.json`.
 
 use ob_perf::gui as perf_views;
 use ob_proto::gui::perf::{Perf, Procs};

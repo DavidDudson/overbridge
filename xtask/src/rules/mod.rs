@@ -1,5 +1,3 @@
-//! One module per rule family. Source rules take parsed files; manifest rules take file text.
-
 pub mod constructors;
 pub mod layers;
 pub mod manifest;

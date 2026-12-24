@@ -1,8 +1,7 @@
-//! What an agent may never ask the user to run: the argv deny list and the path rules.
+//! What an agent may never ask the user to run.
 //!
-//! A request is an argv array that runs with no shell. This is the second line after the user's own click: it holds what the
-//! approval screen cannot show (a script's contents, what a wrapper launches, a config key that runs a program). Pure: no
-//! file or process is read, so the config parser can use it.
+//! A request runs with no shell; this second line after the user's click holds what the approval screen cannot show (a script's
+//! contents, what a wrapper launches, a config key that runs a program). Pure, so the config parser can use it.
 
 mod paths;
 
@@ -10,19 +9,18 @@ pub use paths::within;
 use paths::{basename, join, resolve};
 
 const ARGV_MAX_ITEMS: usize = 64;
-/// The longest one argument may be, in UTF-16 units as JavaScript counts them.
+/// UTF-16 units, as JavaScript counts.
 pub const ARGV_ITEM_MAX: usize = 4096;
 const ARGV_TOTAL_MAX: usize = 32768;
-/// The longest reason an agent may give, in UTF-16 units.
+/// UTF-16 units.
 pub const WHY_MAX: usize = 1000;
 
-/// What the policy says of an argv.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Ok,
     /// Never runs from a request.
     Deny(String),
-    /// A sudo command: shown to the user, never run.
+    /// Sudo: shown to the user, never run.
     Manual(String),
 }
 
@@ -34,7 +32,7 @@ fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// JavaScript's `trim` set: white space and line terminators, with the byte order mark and without U+0085.
+/// JavaScript's `trim` set: with the byte order mark, without U+0085.
 const fn js_space(letter: char) -> bool {
     match letter {
         '\u{feff}' => true,
@@ -43,7 +41,7 @@ const fn js_space(letter: char) -> bool {
     }
 }
 
-/// Why `argv` is not an argv at all: a non-empty list of bounded strings with no NUL, whose program is a plain word.
+/// None when valid: a non-empty list of bounded strings with no NUL, whose program is a plain word.
 #[must_use]
 pub fn argv_problem(argv: &[String]) -> Option<String> {
     let Some(program) = argv.first() else {
@@ -81,7 +79,7 @@ pub fn argv_problem(argv: &[String]) -> Option<String> {
 
 const PRIVILEGE: [&str; 6] = ["sudo", "sudoedit", "doas", "su", "pkexec", "run0"];
 
-/// Program names by why they never run, whoever asks. Compared lower case, with a version suffix and `.exe` dropped.
+/// Compared lower case, with a version suffix and `.exe` dropped.
 const PROGRAMS: [(&str, &str); 10] = [
     (
         "sh bash zsh dash ksh mksh fish csh tcsh ash rbash busybox nu pwsh elvish xonsh yash posh",
@@ -125,7 +123,7 @@ const PROGRAMS: [(&str, &str); 10] = [
     ),
 ];
 
-/// The lower-cased base name of a program, then the same without a trailing version (`python3.12` gives `python`).
+/// Also without a trailing version: `python3.12` gives `python`.
 fn program_names(program: &str) -> [String; 2] {
     let lowered = basename(program).to_lowercase();
     let plain = lowered.strip_suffix(".exe").unwrap_or(&lowered).to_owned();
@@ -153,7 +151,7 @@ fn program_reason(program: &str) -> Option<&'static str> {
         .map(|(_names, why)| *why)
 }
 
-/// `--name` or an abbreviation of it that getopt accepts (at least `--` plus 2 letters), without a value.
+/// Also getopt abbreviations (at least `--` plus 2 letters), without a value.
 fn abbrev(arg: &str, name: &str) -> bool {
     let Some(rest) = arg.strip_prefix("--") else {
         return false;
@@ -169,7 +167,7 @@ fn before_dashes(args: &[String]) -> &[String] {
         .map_or(args, |end| args.get(..end).unwrap_or(args))
 }
 
-/// `-` then letters only, the first run of which holds one of `wanted`: the regex `^-[A-Za-z]*[wanted]`.
+/// The regex `^-[A-Za-z]*[wanted]`.
 fn short_run_has(arg: &str, wanted: &str) -> bool {
     arg.strip_prefix('-').is_some_and(|rest| {
         rest.chars()
@@ -200,7 +198,7 @@ const GIT_GLOBAL_OK: [&str; 6] = [
 
 const GIT_SUBS: &str = "status log diff show ls-files ls-remote ls-tree rev-parse rev-list describe blame show-ref for-each-ref cat-file count-objects fsck reflog shortlog grep name-rev merge-base fetch pull push commit add restore rm mv merge rebase cherry-pick revert tag branch reset gc stash";
 
-/// Long options of any git command that run a program or move the repository.
+/// These run a program or move the repository, on any git command.
 const GIT_LONG: [&str; 13] = [
     "upload-pack",
     "receive-pack",
@@ -374,7 +372,6 @@ const TAR_DENIED: [&str; 6] = [
     "new-volume-script",
 ];
 
-/// An argument rule: the names it covers, what makes it refuse, and what it says.
 struct ProgramRule {
     names: &'static [&'static str],
     denies: fn(&[String]) -> bool,
@@ -459,7 +456,7 @@ fn nix_verdict(args: &[String]) -> Verdict {
         })
 }
 
-/// What the program and its arguments say, ignoring paths. The config parser uses it too: an `allow` entry that fails here can never match.
+/// Ignores paths. The config parser uses it too: an `allow` entry that fails here can never match.
 #[must_use]
 pub fn program_verdict(argv: &[String]) -> Verdict {
     if let Some(malformed) = argv_problem(argv) {
@@ -498,14 +495,14 @@ pub fn program_verdict(argv: &[String]) -> Verdict {
         .map_or(Verdict::Ok, |rule| deny((rule.message)(&name)))
 }
 
-/// Where a request runs and what it may name. `real` resolves symlinks; `resolved` is the program's own real path.
+/// `real` resolves symlinks; `resolved` is the program's own real path.
 #[derive(Clone, Copy)]
 pub struct PolicyCtx<'ctx> {
     pub home: &'ctx str,
     pub root: &'ctx str,
     pub meta: &'ctx str,
     pub ws_dir: &'ctx str,
-    /// The workspace's scratch folder, the one place under the meta dir it may name.
+    /// The one place under the meta dir it may name.
     pub tmp: &'ctx str,
     pub cwd: &'ctx str,
     pub real: &'ctx dyn Fn(&str) -> String,
@@ -577,7 +574,6 @@ const ETC_PROTECTED: [&str; 5] = [
 const COMPONENT_PROTECTED: [&str; 4] = [".claude", ".agents", ".ssh", ".gnupg"];
 const GIT_GUARDED: [&str; 3] = ["config", "config.worktree", "hooks"];
 
-/// `BASENAME_PROTECTED`: configuration, secret and key file names.
 fn basename_protected(name: &str) -> bool {
     let line_end = |letter: char| matches!(letter, '\n' | '\r' | '\u{2028}' | '\u{2029}');
     let dotted =
@@ -646,7 +642,7 @@ fn name_reason(abs: &str, parts: &[&str]) -> Option<String> {
         .then(|| format!("{abs} is repository configuration or hooks, which run programs"))
 }
 
-/// Why `abs` (absolute, symlinks resolved) is off limits to a request that is not the user's own.
+/// `abs` is absolute with symlinks resolved.
 #[must_use]
 pub fn protected_reason(abs: &str, ctx: &PolicyCtx<'_>) -> Option<String> {
     let in_tmp = within(abs, ctx.tmp);
@@ -664,7 +660,7 @@ pub fn protected_reason(abs: &str, ctx: &PolicyCtx<'_>) -> Option<String> {
         .then(|| format!("{abs} is outside the workspace"))
 }
 
-/// The path-like values an argument carries: itself, the value of `--opt=value`, the tail of `-ovalue`.
+/// Includes `--opt=value` and `-ovalue` tails.
 fn candidates(arg: &str) -> Vec<String> {
     let mut out = vec![arg.to_owned()];
     let equals = if arg.starts_with('-') {
@@ -695,7 +691,7 @@ fn candidates(arg: &str) -> Vec<String> {
     out
 }
 
-/// `^-[A-Za-z].`: a short option with something after its letter.
+/// `^-[A-Za-z].`
 fn short_option_with_tail(arg: &str) -> bool {
     let mut letters = arg.chars();
 
@@ -708,7 +704,7 @@ fn short_option_with_tail(arg: &str) -> bool {
             .is_some_and(|tail| !matches!(tail, '\n' | '\r' | '\u{2028}' | '\u{2029}'))
 }
 
-/// Every argument checked as a path. Nothing here expands a variable, since no shell runs; `~` is expanded anyway, to be safe.
+/// No shell expands variables; `~` is expanded anyway, to be safe.
 fn path_verdict(argv: &[String], ctx: &PolicyCtx<'_>) -> Verdict {
     let list = match argv.split_first() {
         Some((program, rest)) if !program.contains('/') => rest,
@@ -721,7 +717,7 @@ fn path_verdict(argv: &[String], ctx: &PolicyCtx<'_>) -> Verdict {
         .map_or(Verdict::Ok, deny)
 }
 
-/// Why one path-like value is off limits, as written and with its symlinks resolved.
+/// Checked as written and with symlinks resolved.
 fn candidate_reason(found: &str, ctx: &PolicyCtx<'_>) -> Option<String> {
     let expanded = if found == "~" || found.starts_with("~/") {
         join(ctx.home, found.get(1..).unwrap_or_default())
@@ -736,10 +732,7 @@ fn candidate_reason(found: &str, ctx: &PolicyCtx<'_>) -> Option<String> {
         .find_map(|path| protected_reason(path, ctx))
 }
 
-/// Whether `argv` may be asked for at all, in `ctx`: ok, never (deny), or sudo (manual).
-///
-/// The program is judged by the name given and by the real file it resolves to; a program under the overbridge root is
-/// agent-written, so it never runs.
+/// Judged by the name given and by the real file it resolves to; a program under the overbridge root is agent-written, so never runs.
 #[must_use]
 pub fn classify(argv: &[String], ctx: &PolicyCtx<'_>) -> Verdict {
     let program = program_verdict(argv);

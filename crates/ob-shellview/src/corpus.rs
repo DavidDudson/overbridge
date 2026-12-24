@@ -1,5 +1,4 @@
-//! Replays one corpus case (`proto/fixtures/shellview`) with every output field computed here. Used by the corpus test; not part of
-//! the crate's API proper.
+//! Corpus-test replay of `proto/fixtures/shellview`; not part of the crate's API proper.
 
 use serde_json::{Map, Value};
 
@@ -19,7 +18,7 @@ fn some(opt: Option<String>) -> Value {
     opt.map_or(Value::Null, Value::String)
 }
 
-/// The record for `case`: its input fields as given, plus the outputs this crate computes for them.
+/// Input fields as given, plus the computed outputs.
 pub fn replay(case: &Value) -> Value {
     let mut out: Map<String, Value> = case.as_object().cloned().unwrap_or_default();
 

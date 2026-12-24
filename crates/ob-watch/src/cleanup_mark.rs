@@ -1,4 +1,4 @@
-//! What the watch does with a `blocked:` cleanup mark: drop it once everything it names has closed.
+//! A mark is dropped once everything it names has closed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,10 +10,8 @@ const PREFIX: &str = "blocked:";
 const LEADS: [&str; 3] = ["depends on", "waits on", "waiting on"];
 const SEPARATORS: [&str; 4] = [", and", ",", "and", "&"];
 
-/// The numbers a `blocked:` reason waits on. Empty when the mark is not to be re-checked.
-///
-/// Only a reason that says nothing but what it waits on is re-checked: `blocked:`, an optional lead (`depends on`), the
-/// `#n` list, an optional parenthetical and `still open`. Anything else may name a blocker this cannot read.
+/// Only a reason that says nothing but its waits is re-checked (`blocked:`, optional lead, `#n` list, optional parenthetical,
+/// `still open`); else empty.
 #[must_use]
 pub fn mark_waits(reason: &str) -> Vec<u64> {
     refs_of(reason).unwrap_or_default()
@@ -47,7 +45,7 @@ fn refs_of(reason: &str) -> Option<Vec<u64>> {
     closes_reason(rest).then(|| numbers.into_iter().collect())
 }
 
-/// The leading `#n` of `text` and what follows it. A number past GraphQL's `Int` would fail the whole read.
+/// A number past GraphQL's `Int` would fail the whole read.
 fn take_ref(text: &str) -> Option<(u64, &str)> {
     let digits = text.strip_prefix('#')?;
     let end = digits
@@ -59,7 +57,6 @@ fn take_ref(text: &str) -> Option<(u64, &str)> {
     Some((u64::try_from(number).ok()?, after))
 }
 
-/// Whether what follows the refs adds nothing to wait on.
 fn closes_reason(rest: &str) -> bool {
     let rest = match rest.strip_prefix('(') {
         Some(inside) => match inside.split_once(')') {
@@ -75,21 +72,15 @@ fn closes_reason(rest: &str) -> bool {
     rest.is_empty() || rest == "still open"
 }
 
-/// A workspace waiting on issues or PRs of one repo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarkWait<'a> {
-    /// The workspace.
     pub ws: &'a str,
-    /// The lowercased `owner/name` its numbers belong to.
+    /// Lowercased `owner/name`.
     pub slug: String,
-    /// What it names.
     pub numbers: Vec<u64>,
 }
 
-/// Each workspace whose `blocked:` mark can be re-checked.
-///
-/// The mark's repos must name exactly one GitHub repo (`slug_of`). Admin, review and iceboxed workspaces and ones
-/// being removed are left out.
+/// Marks must name exactly one GitHub repo. Skips admin, review, iceboxed and removing workspaces.
 pub fn marks_waiting(
     state: &State,
     slug_of: impl Fn(&str) -> Option<String>,
@@ -126,8 +117,7 @@ pub fn marks_waiting(
         .collect()
 }
 
-/// Why each waiting mark is stale: every number it names was read as closed or merged. Workspaces with any other
-/// number are absent.
+/// Only when every number was read closed or merged.
 #[must_use]
 pub fn stale_marks(waits: &[MarkWait<'_>], reads: &BlockReads) -> BTreeMap<String, String> {
     waits

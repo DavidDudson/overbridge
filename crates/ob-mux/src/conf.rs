@@ -1,10 +1,8 @@
-//! The tmux server config `overbridge up` starts the server with.
-
 use ob_shellview::shell_quote;
 
 use crate::script::{Leader, quote, quote_escaping};
 
-/// tmux events after which the widths are re-fitted; each run changes only what differs, so none churns the layout.
+// each run changes only what differs, so none churns the layout
 const FIT_HOOKS: [&str; 7] = [
     "client-attached",
     "client-resized",
@@ -15,23 +13,19 @@ const FIT_HOOKS: [&str; 7] = [
     "after-new-window",
 ];
 
-/// A pane border title in bold between corners, as the Workspaces frame has it.
 const BORDER_FORMAT: &str = "╭─ #[bold]#{pane_title}#[nobold] ─╮";
 
 const TABLE: &str = "overbridge";
 
-/// How many tabs `Alt+<digit>` reaches.
 const DIGIT_TABS: u32 = 9;
 
-/// An app that asked for the mouse gets the wheel; else an alternate-screen app (the diff pager) gets arrow keys, three lines a notch;
-/// any other pane scrolls its history in copy mode.
+// mouse-aware apps get the wheel; alternate-screen apps (diff pager) get arrows, three lines a notch; others scroll in copy mode
 fn wheel_binding(direction: &str, copy: &str) -> String {
     format!(
         "bind -n Wheel{direction}Pane if -F -t = \"#{{||:#{{mouse_any_flag}},#{{pane_in_mode}}}}\" \"send-keys -M\" \"if -F -t = '#{{alternate_on}}' 'send-keys -N 3 {direction}' '{copy}'\""
     )
 }
 
-/// tmux's name for the leader: `C-Space`, `M-x`.
 fn leader_key(leader: &Leader) -> String {
     format!(
         "{}-{}",
@@ -44,7 +38,6 @@ fn leader_key(leader: &Leader) -> String {
     )
 }
 
-/// Binds the leader chord to the `overbridge` key table, where each of `press_keys` runs `top press`.
 fn leader_lines(command: &str, leader: &Leader, press_keys: &str) -> Vec<String> {
     let mut lines = vec![format!(
         "bind -n {} switch-client -T {TABLE}",
@@ -62,12 +55,10 @@ fn leader_lines(command: &str, leader: &Leader, press_keys: &str) -> Vec<String>
     lines
 }
 
-/// No prefix, no status bar, mouse on, extended keys forwarded, truecolour.
+/// No key is taken from apps, so Shift+Enter and Ctrl+Enter reach Claude.
 ///
-/// No key is taken from the apps, so Shift+Enter and Ctrl+Enter reach Claude; pane titles are left to overbridge. The only bindings
-/// are the root-table Alt keys that run the CLI's `go` and `next`, and the leader chord, if any. `own` is the program that runs
-/// overbridge. `include` (the root `tmux-conf`, resolved) is sourced last and quietly, so the user's lines can add or override
-/// bindings and a missing file is no error. `base-index 0` is set again after it because the layout script addresses tabs from 0.
+/// `include` (resolved `tmux-conf`) is sourced last and quietly, so user lines override and a missing file is no error.
+/// `base-index 0` is set again after it: layout addresses tabs from 0.
 #[must_use]
 pub fn conf(
     own: &[String],

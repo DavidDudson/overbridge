@@ -1,5 +1,4 @@
-//! Token usage from Claude's transcripts: the hook reads a turn's new lines and history keeps one `usage` record per
-//! turn.
+//! History keeps one `usage` record per turn.
 
 use std::collections::HashMap;
 use std::fs;
@@ -10,13 +9,12 @@ use serde_json::{Map, Value};
 
 use crate::js::{num, num_field, obj_field, str_field, write_atomic};
 
-/// A transcript this small with no saved offset is a new session, read whole; a larger one is earlier history, skipped.
+/// A transcript this small with no saved offset is a new session, read whole; a larger one is skipped as earlier history.
 pub const FRESH_TRANSCRIPT_BYTES: u64 = 256 * 1024;
 
-/// The most one Stop reads: the newest part of an unread transcript.
+/// Per Stop, the newest part.
 pub const MAX_READ_BYTES: u64 = 8 * 1024 * 1024;
 
-/// Token counts, summed over some API calls.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct TokenTotals {
     pub input: f64,
@@ -68,7 +66,7 @@ impl TokenTotals {
     }
 }
 
-/// A compaction the transcript records: what triggered it and the context size either side of it.
+/// Context size either side of the compaction.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CompactionNote {
     pub trigger: Option<String>,
@@ -76,11 +74,9 @@ pub struct CompactionNote {
     pub after: Option<f64>,
 }
 
-/// What one turn's new transcript lines add up to.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Usage {
     pub totals: TokenTotals,
-    /// Calls by model name, in the order the models first appear.
     pub models: Vec<(String, f64)>,
     pub last_context: f64,
     pub peak_context: f64,
@@ -147,7 +143,6 @@ impl Usage {
     }
 }
 
-/// One API call as the transcript has it.
 struct Call {
     totals: TokenTotals,
     model: String,
@@ -182,7 +177,6 @@ fn call_of(usage: &Map<String, Value>, model: &str, side: bool, session: Option<
     }
 }
 
-/// Calls and compactions folded from transcript lines so far.
 #[derive(Default)]
 struct UsageFold {
     calls: Vec<Call>,
@@ -249,7 +243,7 @@ impl UsageFold {
         self.record(id, call);
     }
 
-    /// The message id, or a fresh one for a message that has none.
+    /// A fresh id when the message has none.
     fn id_of(&mut self, message: &Map<String, Value>) -> String {
         str_field(message, "id").map_or_else(
             || {
@@ -286,7 +280,6 @@ impl UsageFold {
     }
 }
 
-/// Add one call to the running totals and the per-model tallies.
 fn tally_call(total: &mut Usage, by_model: &mut Vec<(String, TokenTotals)>, call: &Call) {
     total.totals.add(&call.totals);
 
@@ -313,11 +306,8 @@ fn tally_call(total: &mut Usage, by_model: &mut Vec<(String, TokenTotals)>, call
     total.peak_context = total.peak_context.max(total.last_context);
 }
 
-/// Fold transcript text (JSONL) into usage.
-///
-/// A streamed message is written several times with the same id, so the last
-/// line per id counts once. Synthetic messages and lines that are not assistant messages are skipped. `None` when nothing
-/// in `text` carries usage.
+/// A message is written several times per id, so the last line counts. Synthetic and non-assistant lines are skipped.
+/// `None` when nothing carries usage.
 #[must_use]
 pub fn parse(text: &str) -> Option<Usage> {
     let mut fold = UsageFold::default();
@@ -351,7 +341,7 @@ pub fn parse(text: &str) -> Option<Usage> {
     Some(total)
 }
 
-/// Where the hook remembers how far into a transcript it has read.
+/// How far into a transcript the hook has read.
 #[must_use]
 pub fn offset_file(meta: &Path, ws: &str) -> PathBuf {
     let name: String = ws
@@ -368,7 +358,7 @@ pub fn offset_file(meta: &Path, ws: &str) -> PathBuf {
     meta.join("usage").join(format!("{name}.json"))
 }
 
-/// Transcript lines read since the last call, and the context size the previous turn ended on (`remember_context`), when known.
+/// `carry` is the context size the previous turn ended on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Taken {
     pub text: String,
@@ -393,16 +383,13 @@ fn saved_offset(file: &Path) -> Option<Map<String, Value>> {
     }
 }
 
-/// The transcript lines appended since the last call for `ws`; the offset moves past them.
+/// Moves the offset.
 ///
-/// A transcript new to `ws` (another session) or shorter than the offset (rewritten) is read from the start only when
-/// it is small (a fresh session); a larger one is earlier history, so the offset jumps to its end and nothing is
-/// returned. One read is at most `MAX_READ_BYTES`, the newest part. Only whole lines are read. `Ok(None)` when there is
-/// nothing, or the transcript is unreadable.
+/// A new or shrunk transcript is read whole only when small, else skipped to its end. Reads at most `MAX_READ_BYTES` (newest), whole lines only. `Ok(None)` when nothing or unreadable.
 ///
 /// # Errors
 ///
-/// The I/O error when the transcript range cannot be read or the offset file cannot be written.
+/// The range cannot be read or the offset file written.
 pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Option<Taken>> {
     let file = offset_file(meta, ws);
     let saved =
@@ -433,7 +420,7 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
 
     let from = offset.max(size.saturating_sub(MAX_READ_BYTES));
     let chunk = read_range(Path::new(transcript), from, size)?;
-    // a read that starts inside a line drops that partial line
+    // A read starting mid-line drops the partial line.
     let start = if from > offset {
         chunk
             .iter()
@@ -459,7 +446,7 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
         Value::from(from.saturating_add(u64::try_from(whole).unwrap_or(u64::MAX))),
     );
 
-    // a skipped transcript is earlier history: its end context says nothing about the turn after it
+    // A skipped transcript's end context says nothing about the next turn.
     if let (Some(ch), false) = (carry, skipped) {
         kept.insert("ctx".to_owned(), num(ch));
     }
@@ -478,20 +465,18 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
     }))
 }
 
-/// The usage in the lines `take_transcript` returns.
-///
 /// # Errors
 ///
-/// The errors of [`take_transcript`].
+/// Those of [`take_transcript`].
 pub fn take(meta: &Path, ws: &str, transcript: &str) -> io::Result<Option<Usage>> {
     Ok(take_transcript(meta, ws, transcript)?.and_then(|tail| parse(&tail.text)))
 }
 
-/// Remember the context size a turn ended on, which the next `take_transcript` returns as `carry`. A no-op before the first read of a transcript.
+/// No-op before the first read of a transcript.
 ///
 /// # Errors
 ///
-/// The I/O error when the offset file cannot be written.
+/// The offset file cannot be written.
 pub fn remember_context(meta: &Path, ws: &str, transcript: &str, end: f64) -> io::Result<()> {
     let file = offset_file(meta, ws);
 

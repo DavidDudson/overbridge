@@ -1,5 +1,3 @@
-//! The machine view against `tests/golden/machine.json`.
-
 use ob_perf::{MachineFrame, MachineView, render_machine};
 use pretty_assertions::assert_eq;
 use serde::Deserialize;

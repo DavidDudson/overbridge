@@ -1,8 +1,5 @@
-//! Snapshot cost against the git CLI. Run from the repo root:
-//! `cargo run --release -p ob-turn --example snapshot -- <worktree> [runs]`, and
-//! Times `worktree_tree` over a worktree.
-//! Prints p50 and p95 of: the git CLI sequence (read-tree HEAD, add -A, write-tree), this crate seeded from HEAD (same
-//! commands, no node start-up) and this crate seeded from a copy of the worktree's index.
+//! Run from the repo root: `cargo run --release -p ob-turn --example snapshot -- <worktree> [runs]`.
+//! Times the git CLI sequence against `worktree_tree` seeded from HEAD and from a copy of the index.
 
 use std::io::Write as _;
 use std::path::Path;
@@ -33,7 +30,7 @@ fn cli(dir: &Path) -> Option<String> {
     run(&["write-tree"]).map(|opts| String::from_utf8_lossy(&opts.stdout).trim().to_owned())
 }
 
-/// p50, p95 and the last tree of `runs` runs; `None` when there were none.
+/// `None` when there were no runs.
 fn time(
     runs: usize,
     mut file: impl FnMut() -> Option<String>,

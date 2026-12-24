@@ -1,7 +1,4 @@
-//! `overbridge request`: an agent asks for one command it may not run itself, the user decides, and the result comes back.
-//!
-//! A refusal is `overbridge: <message>` on stderr with exit 1, a config that cannot be read is worded as `ob config root` words it, and a
-//! refused flag as `util.parseArgs` words it.
+//! A refusal is `overbridge: <message>` on stderr with exit 1; a config error is worded as `ob config root` words it, a bad flag as `util.parseArgs` does.
 
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
@@ -31,10 +28,8 @@ mod view;
 
 pub use pane::{Forward, Forwarded, Verdict};
 
-/// The commands this crate serves: leading words of `overbridge request`.
 pub const ROUTES: &[&[&str]] = &[&["request"], &["requests"]];
 
-/// The two output streams of a command.
 pub struct Io<'a> {
     pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
@@ -54,7 +49,7 @@ fn epoch_ms() -> i64 {
         .unwrap_or_default()
 }
 
-/// Whether `ws` is an admin workspace; a state file that cannot be read counts as one, so a doubt refuses.
+/// An unreadable state file counts as admin, so doubt refuses.
 fn is_admin(meta: &Path, ws: Option<&str>) -> bool {
     let Some(ws) = ws else {
         return false;
@@ -73,7 +68,7 @@ fn is_admin(meta: &Path, ws: Option<&str>) -> bool {
     })
 }
 
-/// The first folder of `dir` under `root`, unless it is hidden.
+/// None when the folder is hidden.
 fn folder_workspace(root: &Path, dir: &Path) -> Option<String> {
     let rel = dir.strip_prefix(root).ok()?;
     let first = rel.components().next()?.as_os_str().to_str()?.to_owned();
@@ -81,7 +76,7 @@ fn folder_workspace(root: &Path, dir: &Path) -> Option<String> {
     (!first.starts_with('.')).then_some(first)
 }
 
-/// The workspace this process is in: `OVERBRIDGE_NAME` must agree with the folder, so a name set by hand cannot speak for another workspace.
+/// `OVERBRIDGE_NAME` must agree with the folder, so a hand-set name cannot speak for another workspace.
 fn bound_workspace(env: &Env) -> Option<String> {
     let by_folder = folder_workspace(&env.root, &env.cwd);
 
@@ -91,7 +86,6 @@ fn bound_workspace(env: &Env) -> Option<String> {
     }
 }
 
-/// The root config's `request` block, or the message of the config that cannot be read.
 fn request_config(env: &Env) -> Result<serde_json::Value, CommandError> {
     let layers = ob_config::load_root_layers(&env.root.join("config.yml"))?;
 
@@ -102,7 +96,6 @@ fn request_config(env: &Env) -> Result<serde_json::Value, CommandError> {
         .unwrap_or(serde_json::Value::Null))
 }
 
-/// A whole-number setting of the `request` block, or its default.
 fn setting(config: &serde_json::Value, key: &str, default: i64) -> i64 {
     config
         .get(key)
@@ -110,7 +103,7 @@ fn setting(config: &serde_json::Value, key: &str, default: i64) -> i64 {
         .unwrap_or(default)
 }
 
-/// Show `question` and read one line: only `y` agrees.
+/// Only `y` agrees.
 fn ask(question: &str) -> bool {
     let mut out = std::io::stdout();
 
@@ -123,7 +116,6 @@ fn ask(question: &str) -> bool {
     answer.trim().eq_ignore_ascii_case("y")
 }
 
-/// Run `overbridge request <words>`: the exit code.
 pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> i32 {
     match run_words(env, words, io) {
         Ok(code) => code,
@@ -136,7 +128,6 @@ pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> i32 {
     }
 }
 
-/// Build the facts a command reads (the root config's `request` block, the clock, the runner) and hand them to `body`.
 fn with_facts<T>(
     env: &Env,
     body: impl FnOnce(&reply::Facts<'_>) -> Result<T, CommandError>,
@@ -254,7 +245,6 @@ fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, Comman
     })
 }
 
-/// Run `overbridge requests`: the inbox pane, over the same facts as the commands. The exit code.
 pub fn requests_pane(env: &Env, forward: Forward<'_>, io: &mut Io<'_>) -> i32 {
     match with_facts(env, |facts| Ok(pane::run(facts, forward, io))) {
         Ok(code) => code,

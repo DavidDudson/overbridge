@@ -1,44 +1,33 @@
-//! The branch and base topology each style calls for, as an ordered list of steps a skill or command carries out.
-
 use serde::Serialize;
 
 use crate::config::Style;
 use crate::plan::Plan;
 
-/// One action that builds the stack.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum Step {
-    /// `git branch <name> <base>`: a branch cut from `base`.
+    /// `git branch <name> <base>`
     CreateBranch {
-        /// The new branch.
         name: String,
-        /// What it starts from.
         base: String,
     },
-    /// `gh stack init` on the first layer's branch, or `gh stack add` for a later one.
     GhStackLayer {
-        /// The layer's branch.
         name: String,
     },
-    /// `gh stack submit`: push every layer and open or update the linked PRs.
+    /// `gh stack submit`
     GhStackSubmit,
-    /// Open or retarget a PR for `branch` onto `base`.
+    /// Opens or retargets.
     OpenPr {
-        /// The PR's head.
         branch: String,
-        /// The PR's base.
         base: String,
     },
-    /// Merge or rebase the default branch into `branch`: the stackless way to take its conflicts.
+    /// Merge or rebase the default branch in: the stackless way to take its conflicts.
     SyncTrunk {
-        /// The branch to bring up to date.
         branch: String,
     },
 }
 
-/// The steps for `plan` under `style`, with `trunk` as the default branch. Layers that are siblings or that
-/// `style` does not stack are cut from `trunk`; the rest from the branch of their parent.
+/// Siblings and layers `style` does not stack are cut from `trunk`, the rest from their parent's branch.
 #[must_use]
 pub fn steps(style: Style, trunk: &str, plan: &Plan) -> Vec<Step> {
     let mut out = Vec::new();

@@ -1,16 +1,14 @@
-/// A REST reply, read whatever its status (a conditional read answers 304).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RestReply {
-    /// HTTP status.
+    /// HTTP status; a conditional read answers 304.
     pub status: u16,
-    /// Header names lowercased, in the order received.
+    /// Names are lowercased.
     pub headers: Vec<(String, String)>,
-    /// The body text.
     pub body: String,
 }
 
 impl RestReply {
-    /// The first header named `name` (any case).
+    /// Case-insensitive.
     #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers

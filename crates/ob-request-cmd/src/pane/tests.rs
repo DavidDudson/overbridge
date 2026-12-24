@@ -1,4 +1,4 @@
-//! `tests/golden/requests-pane.json` holds what the pane draws and decides for each case (records, keys, size).
+//! `tests/golden/requests-pane.json` holds what the pane draws and decides for each case.
 
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};

@@ -1,53 +1,36 @@
-//! From measured layers to a PR plan: what stays one PR, what merges into a neighbour, what must split, what is a
-//! sibling on the default branch and where the depth cap bites.
-
 use serde::Serialize;
 
 use crate::config::{Intensity, OnDepth, Style};
 use crate::policy::Policy;
 
-/// One piece of work as the author split it: a branch and how big it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
-    /// The branch the layer lives on.
     pub branch: String,
-    /// Changed lines, added plus removed.
     pub lines: u32,
-    /// Files touched.
     pub files: u32,
-    /// Whether it can land without the layers before it.
     pub independent: bool,
 }
 
-/// One PR of the plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Pr {
-    /// The branch the PR is opened from.
+    /// Squashed into this one, as commits.
     pub branch: String,
-    /// Branches squashed into this one, as commits.
     pub absorbed: Vec<String>,
-    /// Changed lines.
     pub lines: u32,
-    /// Files touched.
     pub files: u32,
-    /// Whether it can land without the PRs before it.
     pub independent: bool,
-    /// Index of the PR this one is based on; none is the default branch.
+    /// Index in `prs`; None is the default branch.
     pub parent: Option<usize>,
-    /// The PR is over a size limit and must be split before it ships.
+    /// Over a size limit: must be split before it ships.
     pub split: bool,
 }
 
-/// What to build.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Plan {
-    /// The PRs, bottom first.
     pub prs: Vec<Pr>,
-    /// Why the plan differs from the layers given.
     pub notes: Vec<String>,
-    /// Set when the plan cannot be built: the stack would pass `max-depth` and `on-depth` is `refuse`.
     pub refused: Option<String>,
 }
 
@@ -59,7 +42,7 @@ fn join(into: &mut Pr, from: Pr) {
     into.independent &= from.independent;
 }
 
-/// Everything in one PR when it is small enough: the layers become commits.
+/// Small enough plans become one PR; layers become commits.
 fn collapse(policy: &Policy, prs: &mut Vec<Pr>, notes: &mut Vec<String>) {
     let total = prs
         .iter()
@@ -86,7 +69,7 @@ fn collapse(policy: &Policy, prs: &mut Vec<Pr>, notes: &mut Vec<String>) {
     }
 }
 
-/// Layers under `min-lines` join the one below them; the first joins the one above.
+/// Under `min-lines` joins the one below; the first joins the one above.
 fn merge_small(policy: &Policy, prs: &mut Vec<Pr>, notes: &mut Vec<String>) {
     while prs.len() > 1
         && policy.min_lines > 0
@@ -107,13 +90,12 @@ fn merge_small(policy: &Policy, prs: &mut Vec<Pr>, notes: &mut Vec<String>) {
     }
 }
 
-/// Whether PR `at` stacks on the one before it: not a sibling, and the style stacks at all.
 fn chained(policy: &Policy, prs: &[Pr], at: usize) -> bool {
     policy.style != Style::None
         && (at == 0 || !(policy.siblings && prs.get(at).is_some_and(|pr| pr.independent)))
 }
 
-/// Squash the layers past `max-depth` into the top allowed one, or say why not.
+/// Returns why when `on-depth` refuses.
 fn cap_depth(policy: &Policy, prs: &mut Vec<Pr>, notes: &mut Vec<String>) -> Option<String> {
     let chain: Vec<usize> = (0..prs.len())
         .filter(|&at| chained(policy, prs, at))
@@ -160,7 +142,6 @@ fn cap_depth(policy: &Policy, prs: &mut Vec<Pr>, notes: &mut Vec<String>) -> Opt
     None
 }
 
-/// Point each PR at its parent and say which are siblings.
 fn link(policy: &Policy, prs: &mut [Pr], notes: &mut Vec<String>) {
     let links: Vec<bool> = (0..prs.len()).map(|at| chained(policy, prs, at)).collect();
     let mut last: Option<usize> = None;
@@ -178,7 +159,6 @@ fn link(policy: &Policy, prs: &mut [Pr], notes: &mut Vec<String>) {
     }
 }
 
-/// Flag the PRs over a size limit.
 fn flag_splits(policy: &Policy, prs: &mut [Pr], notes: &mut Vec<String>) {
     for pr in prs {
         pr.split = (policy.max_lines > 0 && pr.lines > policy.max_lines)
@@ -193,7 +173,6 @@ fn flag_splits(policy: &Policy, prs: &mut [Pr], notes: &mut Vec<String>) {
     }
 }
 
-/// The plan for `changes`, bottom first, under `policy`.
 #[must_use]
 pub fn plan(policy: &Policy, changes: &[Change]) -> Plan {
     let mut notes = Vec::new();
@@ -257,7 +236,6 @@ mod tests {
         }
     }
 
-    /// Branch, absorbed branches, parent index and split flag of every PR.
     fn shape(plan: &Plan) -> Vec<(String, Vec<String>, Option<usize>, bool)> {
         plan.prs
             .iter()

@@ -1,5 +1,3 @@
-//! The Mob review view against `tests/golden/review.json`.
-
 use ob_perf::{
     ListCursor, REVIEWER_COLUMNS, RUN_COLUMNS, ReviewList, ReviewScope, ReviewerRow, RunRow,
     ViewFrame, list_reviewers, list_runs, render_review,

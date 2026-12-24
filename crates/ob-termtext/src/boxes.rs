@@ -1,11 +1,9 @@
-//! The rounded, dim frame around a pane.
-
 use crate::color::{Color, bold, colorize};
 use crate::width::{fit, text_width};
 
-/// Columns the title or label cannot use: the corners, the rule beside it and its padding.
+/// The corners, the rule beside the label and its padding.
 const LABEL_MARGIN: usize = 6;
-/// Columns the rule shares with the corners and the label's lead.
+/// The corners and the label's lead.
 const RULE_MARGIN: usize = 3;
 
 fn edge(text: &str) -> String {
@@ -16,7 +14,7 @@ fn rule(count: usize) -> String {
     "─".repeat(count)
 }
 
-/// ` text ` fitted to a frame `width` columns wide, or none for an empty text.
+/// None for empty text.
 fn padded(text: &str, width: usize) -> String {
     if text.is_empty() {
         return String::new();
@@ -28,7 +26,7 @@ fn padded(text: &str, width: usize) -> String {
     )
 }
 
-/// The top border with `title` set into it in bold.
+/// The title is bold.
 #[must_use]
 pub fn box_top(title: &str, width: usize) -> String {
     let label = padded(title, width);
@@ -51,7 +49,7 @@ pub fn box_divider(width: usize) -> String {
     edge(&format!("├{}┤", rule(width.saturating_sub(2))))
 }
 
-/// The bottom border, with an optional `label` set into it in `color` (the caller's default for a message is yellow).
+/// The default message colour is yellow.
 #[must_use]
 pub fn box_bottom(width: usize, label: &str, color: Color) -> String {
     if label.is_empty() {
@@ -73,7 +71,6 @@ pub fn box_bottom(width: usize, label: &str, color: Color) -> String {
     )
 }
 
-/// A row of content (already styled, fitted to `width - 4`) between the side borders with one column of padding.
 #[must_use]
 pub fn box_row(content: &str) -> String {
     format!("{} {content} {}", edge("│"), edge("│"))

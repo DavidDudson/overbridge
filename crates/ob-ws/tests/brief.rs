@@ -1,5 +1,3 @@
-//! The generated briefs against their golden text.
-
 use std::path::Path;
 
 use ob_ws::{

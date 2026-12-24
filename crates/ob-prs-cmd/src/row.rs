@@ -1,28 +1,24 @@
-//! The PR row as the `@prs` list caches it, the fields the pane reads.
-
 use serde::Deserialize;
 
-/// Where a drawn row sits in a stack of PRs, set when the list is folded and never cached.
+/// Set when the list is folded, never cached.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StackMark {
-    /// The URL of the stack's bottom PR, which names the stack.
+    /// Bottom PR URL.
     pub key: String,
-    /// 0 for the bottom PR, then one more per layer it sits on.
+    /// 0 for the bottom PR.
     pub depth: usize,
-    /// Place among the stack's layers, bottom first.
+    /// Bottom first.
     pub position: usize,
-    /// PRs in the stack.
     pub size: usize,
     pub expanded: bool,
-    /// The last of its siblings, so its tree glyph closes the branch.
+    /// Last of its siblings.
     pub last: bool,
-    /// Every layer's own row while the stack is folded: the bottom one is what keys act on, never the summary.
+    /// Set while folded; keys act on the bottom row, never the summary.
     #[serde(default)]
     pub layers: Option<Vec<PrRow>>,
 }
 
-/// One of the automated reviewers' state on a PR (Copilot, `CodeRabbit`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Bot {
     pub name: String,
@@ -31,7 +27,7 @@ pub struct Bot {
     pub detail: Option<String>,
 }
 
-/// A review environment's progress on a request: where its preparation is and how many findings will be sent.
+/// Preparation state and count of findings to send.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ReviewEnv {
     pub status: String,
@@ -39,7 +35,6 @@ pub struct ReviewEnv {
     pub total: u64,
 }
 
-/// One PR of a list.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PrRow {
@@ -50,50 +45,44 @@ pub struct PrRow {
     pub author: String,
     pub draft: bool,
     pub updated_at: String,
-    /// GitHub's `mergeable`: `CONFLICTING` is a merge conflict.
+    /// `CONFLICTING` is a merge conflict.
     pub mergeable: Option<String>,
-    /// GitHub's `mergeStateStatus` (`BEHIND`, `BLOCKED`, `CLEAN`, ...).
+    /// GitHub's `mergeStateStatus`.
     pub merge_state: Option<String>,
-    /// Unresolved review threads opened by people.
+    /// Unresolved, opened by people.
     pub human_threads: Option<u64>,
-    /// Unresolved review threads opened by bots.
+    /// Unresolved, opened by bots.
     pub bot_threads: Option<u64>,
-    /// The PR's head commit, so an action acts on the commit it was asked for.
+    /// So an action applies only to the commit it was asked for.
     pub head: Option<String>,
-    /// The PR's head branch.
     pub branch: Option<String>,
-    /// The branch the PR merges into: another PR's head branch when the two are stacked.
+    /// Another PR's head branch when stacked.
     pub base: Option<String>,
-    /// The head branch is in a fork, so no PR of the base repo can sit on it.
+    /// Head is in a fork, so no base-repo PR can sit on it.
     pub cross_repo: Option<bool>,
-    /// A reviewer is asked and has not answered yet.
+    /// Requested and not yet answered.
     pub review_requested: Option<bool>,
-    /// In GitHub's merge queue.
     pub queued: Option<bool>,
-    /// Auto-merge is on.
     pub auto_merge: Option<bool>,
-    /// A gate of the repo's keeps the PR from merging.
+    /// A repo gate blocks the merge.
     pub gated: Option<bool>,
-    /// Merged recently: shown in the list's last section.
+    /// Merged recently.
     pub merged: Option<bool>,
     pub ci: Option<String>,
-    /// Names of the failed checks on the head commit.
+    /// Failed check names on the head commit.
     pub failing: Option<Vec<String>>,
-    /// GitHub's `reviewDecision`.
     pub decision: Option<String>,
-    /// Copilot and `CodeRabbit`.
     pub bots: Option<Vec<Bot>>,
-    /// Reviews list: whether the review was asked of me directly or of a team of mine.
+    /// Reviews list: asked of me or of my team.
     pub group: Option<String>,
-    /// Reviews list: the teams the request came through, `org/core, org/infra`.
+    /// Reviews list: `org/core, org/infra`.
     pub via: Option<String>,
-    /// Reviews list: the review environment opened for this PR.
+    /// Reviews list only.
     pub review: Option<ReviewEnv>,
     pub stack: Option<StackMark>,
 }
 
 impl PrRow {
-    /// A merge conflict, by GitHub's `mergeable` or its merge state.
     #[must_use]
     pub fn conflicted(&self) -> bool {
         self.mergeable.as_deref() == Some("CONFLICTING")

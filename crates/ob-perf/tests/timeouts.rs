@@ -1,5 +1,3 @@
-//! The timeouts view against `tests/golden/timeouts.json`.
-
 use std::collections::HashMap;
 
 use ob_perf::{ListCursor, TIMEOUT_COLUMNS, TimeoutRow, ViewFrame, list_timeouts, render_timeouts};

@@ -1,4 +1,4 @@
-//! The human view against `tests/golden/human.json` (recorded in UTC+5:30).
+//! The golden was recorded in UTC+5:30.
 
 use ob_perf::{
     HUMAN_COLUMNS, HumanInput, HumanScreen, HumanStats, ListCursor, ViewFrame, list_human,

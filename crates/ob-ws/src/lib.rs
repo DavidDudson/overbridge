@@ -1,4 +1,4 @@
-//! Building blocks the workspace lifecycle commands share: the handoff file, the repo hooks and the work item id a branch names.
+//! Building blocks the workspace lifecycle commands share.
 
 mod admin;
 mod agent_settings;

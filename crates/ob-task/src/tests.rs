@@ -3,7 +3,7 @@ use rstest::rstest;
 
 use super::*;
 
-/// Tasks 1, 2 and 3, where 2 waits on 1 and 3 waits on 2.
+/// 2 waits on 1 and 3 waits on 2.
 fn chain() -> Vec<Task> {
     let mut tasks = Vec::new();
 

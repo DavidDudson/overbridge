@@ -1,5 +1,3 @@
-//! The Mob review view: each reviewer's metrics, and the recent panels with their findings.
-
 use ob_history::num::{js_str, round_js, to_fixed};
 use ob_table::{Cell, Column, Kind, SortState, locale_cmp, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, box_bottom, box_row, box_top, colorize, fit, plural};
@@ -13,7 +11,6 @@ const LEGEND_REVIEWERS: &str = "j/k move   g/G ends   </> column   ⏎ runs   v 
 const LEGEND_RUNS: &str = "j/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace";
 const NO_PANELS: &str = "no mob-review panels yet: ship-pr and review-pr record each run";
 
-/// Findings per severity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct SeverityCounts {
     #[serde(rename = "changeRequested")]
@@ -30,7 +27,6 @@ impl SeverityCounts {
     }
 }
 
-/// One reviewer's metrics over the panels in view.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ReviewerRow {
     pub name: String,
@@ -63,11 +59,9 @@ pub struct ReviewerRow {
     pub useful_per_usd: Option<f64>,
     #[serde(rename = "costUsd")]
     pub cost_usd: Option<f64>,
-    /// `never-finds` or `only-duplicates`.
     pub verdict: Option<String>,
 }
 
-/// One finding as the panel recorded it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct FindingNote {
     pub severity: String,
@@ -77,7 +71,6 @@ pub struct FindingNote {
     pub outcome: String,
 }
 
-/// What one reviewer of a panel reported.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct PanelReviewer {
     pub name: String,
@@ -87,14 +80,12 @@ pub struct PanelReviewer {
     pub findings: Option<Vec<FindingNote>>,
 }
 
-/// Why a persona was left out of a panel.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct SkippedWhy {
     pub name: String,
     pub reason: String,
 }
 
-/// One mob-review panel, as the review record keeps it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct RunRow {
     pub at: i64,
@@ -183,7 +174,7 @@ const fn column<T>(
     }
 }
 
-/// The reviewer rows' columns: what the header cells are and how each sorts. A reviewer with no value for one sorts last.
+/// A reviewer with no value for a column sorts last.
 pub const REVIEWER_COLUMNS: [Column<ReviewerRow>; 14] = [
     column("reviewer", "reviewer", Kind::Text, |row| {
         Some(text(&row.name))
@@ -213,7 +204,7 @@ pub const REVIEWER_COLUMNS: [Column<ReviewerRow>; 14] = [
     column("cost", "cost", Kind::Number, |row| maybe(row.cost_usd)),
 ];
 
-/// The panel rows' columns. `ago` sorts by time, so its first press lists the newest first.
+/// `ago` sorts by time, so its first press lists newest first.
 pub const RUN_COLUMNS: [Column<RunRow>; 10] = [
     Column {
         id: "ago",
@@ -251,25 +242,21 @@ pub const RUN_COLUMNS: [Column<RunRow>; 10] = [
     column("wall", "wall", Kind::Number, |row| maybe(row.wall_ms)),
 ];
 
-/// The columns `s` steps through for reviewers.
 pub const REVIEWER_PRESETS: [&str; 5] = ["use/min", "runs", "found", "p95", "cost"];
 
-/// The columns `s` steps through for panels.
 pub const RUN_PRESETS: [&str; 5] = ["ago", "found", "kept", "fixed", "wall"];
 
-/// The sort the reviewers start in: the slowest reviewer (p95).
 pub const REVIEWER_DEFAULT: SortState = SortState {
     column: "p95",
     desc: true,
 };
 
-/// The sort the panels start in: the slowest panel (wall).
 pub const RUN_DEFAULT: SortState = SortState {
     column: "wall",
     desc: true,
 };
 
-/// The reviewers ordered by `sort` (the default when none); equal rows go by name.
+/// Equal rows go by name.
 #[must_use]
 pub fn list_reviewers(rows: &[ReviewerRow], sort: Option<SortState>) -> Vec<ReviewerRow> {
     let mut named = rows.to_vec();
@@ -279,7 +266,7 @@ pub fn list_reviewers(rows: &[ReviewerRow], sort: Option<SortState>) -> Vec<Revi
     sort_rows(&named, &REVIEWER_COLUMNS, sort.or(Some(REVIEWER_DEFAULT)))
 }
 
-/// The panels, newest first unless `sort` says otherwise.
+/// Newest first unless `sort` says otherwise.
 #[must_use]
 pub fn list_runs(rows: &[RunRow], sort: Option<SortState>) -> Vec<RunRow> {
     let mut newest = rows.to_vec();
@@ -289,14 +276,12 @@ pub fn list_runs(rows: &[RunRow], sort: Option<SortState>) -> Vec<RunRow> {
     sort_rows(&newest, &RUN_COLUMNS, sort)
 }
 
-/// What the view lists.
 #[derive(Debug, Clone, Copy)]
 pub enum ReviewList<'a> {
     Reviewers(&'a [ReviewerRow]),
     Runs(&'a [RunRow]),
 }
 
-/// The repo and workspace the list is narrowed to, for the title.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ReviewScope<'a> {
     pub repo: Option<&'a str>,
@@ -512,7 +497,7 @@ fn run_detail(run: Option<&RunRow>, inner: usize) -> Vec<String> {
     ]
 }
 
-/// The Mob review view as screen rows. The selected row's detail (a reviewer's verdict, or a panel's findings) shows below. `now` is epoch ms.
+/// `now` is epoch ms.
 #[must_use]
 pub fn render_review(
     list: ReviewList<'_>,

@@ -1,20 +1,11 @@
-//! The tab layout's widths and heights as a pure plan.
-//!
-//! The sidebar holds `SIDEBAR_PERCENT` of the window; the agent and diff panes split the rest evenly.
-
-/// The sidebar's share of the window, in percent.
 pub const SIDEBAR_PERCENT: i64 = 25;
 
-/// Rows the top panel starts with, and its floor.
 pub const TOP_ROWS: i64 = 3;
 
-/// The most rows the turns panel takes.
 pub const TURNS_MAX_ROWS: i64 = 12;
 
-/// Rows the agent pane keeps at least, whatever the panels above it ask for.
 const CLAUDE_MIN_ROWS: i64 = 8;
 
-/// One pane as the multiplexer reports it, with the width of the window it sits in.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PaneBox {
     pub id: String,
@@ -26,7 +17,6 @@ pub struct PaneBox {
     pub active: Option<bool>,
     pub window_height: Option<i64>,
     pub height: Option<i64>,
-    /// The rows the pane asked for (`@rows`).
     pub want_rows: Option<i64>,
 }
 
@@ -36,7 +26,7 @@ pub enum ResizeStep {
     Height { id: String, height: i64 },
 }
 
-/// True when the window the session shows is not yet as wide as the client, so its size is still settling.
+/// Its size is still settling.
 #[must_use]
 pub fn active_is_stale(panes: &[PaneBox], client_width: i64) -> bool {
     panes
@@ -44,7 +34,6 @@ pub fn active_is_stale(panes: &[PaneBox], client_width: i64) -> bool {
         .any(|pane| pane.active == Some(true) && pane.window_width != client_width)
 }
 
-/// The sidebar's columns in a window `window_width` wide.
 #[must_use]
 pub const fn sidebar_width(window_width: i64) -> i64 {
     window_width.saturating_mul(SIDEBAR_PERCENT) / 100
@@ -58,7 +47,6 @@ fn clamp(num: i64, lo: i64, hi: i64) -> i64 {
     lo.max(hi.min(num))
 }
 
-/// Panes grouped by window, in the order the windows first appear.
 fn by_window(panes: &[PaneBox]) -> Vec<Vec<&PaneBox>> {
     let mut groups: Vec<(&str, Vec<&PaneBox>)> = Vec::new();
 
@@ -72,9 +60,7 @@ fn by_window(panes: &[PaneBox]) -> Vec<Vec<&PaneBox>> {
     groups.into_iter().map(|(_, group)| group).collect()
 }
 
-/// The resizes that fix each window's widths, sidebar first.
-///
-/// A window with no sidebar is left alone, as is one not yet as wide as `client_width` when that is given.
+/// Leaves alone a window with no sidebar, or not yet as wide as `client_width` when given.
 #[must_use]
 pub fn plan(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
     let mut steps = Vec::new();
@@ -112,7 +98,7 @@ pub fn plan(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
             continue;
         }
 
-        // a border cell sits after the sidebar and another between the agent and the diff; the agent takes the smaller half
+        // two border cells; the agent takes the smaller half
         let content = total.saturating_sub(side).saturating_sub(2);
         let want = content / 2;
 
@@ -131,7 +117,7 @@ pub fn plan(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
     steps
 }
 
-/// The resizes that give the top and turns panels the rows they asked for, top first; the agent pane takes the rest.
+/// Top first; the agent pane takes the rest.
 #[must_use]
 pub fn plan_heights(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
     let mut steps = Vec::new();

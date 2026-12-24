@@ -1,5 +1,3 @@
-//! `cargo xtask release-next`, run as the release workflow runs it: the log on stdin, the version on stdout.
-
 use std::io::Write as _;
 use std::process::{Command, Stdio};
 
@@ -42,7 +40,7 @@ fn release_next_with(
 #[case::note("fix: z\n\nBREAKING CHANGE: gone\0", "2.0.0\n")]
 #[case::bullet_note("fix: z\n\n* BREAKING CHANGE: gone\0", "2.0.0\n")]
 #[case::largest_wins("fix: a\0feat: b\0chore: c\0", "1.3.0\n")]
-// `git log --format=%B%x00` puts a newline after each NUL.
+// `git log --format=%B%x00` puts a newline after each NUL
 #[case::older_commit_as_git_prints_it("chore: bump\n\0\nfeat: b\n\0\n", "1.3.0\n")]
 #[case::chore("chore: bump\0docs: words\0test: more\0", "")]
 #[case::merge("Merge branch 'main' into x\0", "")]
@@ -69,7 +67,7 @@ fn a_malformed_last_tag_is_refused(#[case] tag: &str) -> Result<(), std::io::Err
     Ok(())
 }
 
-/// A manifest ahead of the last tag is the next release, whatever bump the commits ask for; one at or behind it changes nothing.
+/// A manifest at or behind the tag changes nothing.
 #[rstest]
 #[case::jump_over_fix("2.0.0", "fix: a\0", "2.0.0\n")]
 #[case::jump_over_feat("2.0.0", "feat: a\0", "2.0.0\n")]

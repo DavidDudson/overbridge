@@ -1,5 +1,3 @@
-//! `<meta>/perf.json`: the history views obd computes for every window.
-
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
@@ -10,10 +8,9 @@ use crate::{
     WorkspaceSummary,
 };
 
-/// The window labels of `perf.json`, shortest first.
+/// Shortest first.
 pub const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
 
-/// One window's views.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Window {
@@ -34,11 +31,10 @@ pub struct Window {
     pub errors: Vec<ErrorRow>,
 }
 
-/// The file: every window by its label, and the claims with no recent turn.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Views {
-    /// Epoch ms the file was computed.
+    /// Epoch ms.
     pub at: Option<f64>,
     pub windows: BTreeMap<String, Window>,
     pub idle: Vec<IdleWorkspace>,
@@ -46,17 +42,14 @@ pub struct Views {
 }
 
 impl Views {
-    /// The views in the text of `perf.json`.
-    ///
     /// # Errors
     ///
-    /// Why the text does not parse.
+    /// The text does not parse.
     pub fn parse(text: &str) -> Result<Self, ViewsError> {
         Ok(serde_json::from_str(text)?)
     }
 }
 
-/// Why the text of `perf.json` does not parse.
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
 pub struct ViewsError(#[from] serde_json::Error);

@@ -1,5 +1,3 @@
-//! The tool denials view: one row per case; the selected row's reason, tools and workspaces show below.
-
 use ob_table::{Cell, Column, Kind, SortState, locale_cmp, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, box_bottom, box_row, box_top, dim, fit, plural};
 use serde::Deserialize;
@@ -9,12 +7,11 @@ use crate::frame::{
 };
 use crate::text::{ago, head, pad_end, pad_start};
 
-/// One refusal case of `denials` in `perf.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct DenialRow {
     pub source: String,
     pub rule: String,
-    /// The newest record's reason.
+    /// From the newest record.
     pub reason: String,
     pub count: i64,
     pub workspaces: Vec<String>,
@@ -27,7 +24,6 @@ pub struct DenialRow {
     pub last_at: i64,
 }
 
-/// The denials view's columns: what the header cells are and how each sorts.
 pub const DENIAL_COLUMNS: [Column<DenialRow>; 5] = [
     Column {
         id: "from",
@@ -70,16 +66,14 @@ pub const DENIAL_COLUMNS: [Column<DenialRow>; 5] = [
     },
 ];
 
-/// The columns `s` steps through, in order.
 pub const DENIAL_PRESETS: [&str; 3] = ["count", "last", "ws"];
 
-/// The sort the view starts in: most refused first.
 pub const DENIAL_DEFAULT: SortState = SortState {
     column: "count",
     desc: true,
 };
 
-/// The rows ordered by `sort` (the default when there is none); equal rows keep the default order: most refused, newest, rule.
+/// Equal rows keep the default order: most refused, newest, rule.
 #[must_use]
 pub fn list_denials(rows: &[DenialRow], sort: Option<SortState>) -> Vec<DenialRow> {
     let mut base = rows.to_vec();
@@ -95,7 +89,6 @@ pub fn list_denials(rows: &[DenialRow], sort: Option<SortState>) -> Vec<DenialRo
     sort_rows(&base, &DENIAL_COLUMNS, sort.or(Some(DENIAL_DEFAULT)))
 }
 
-/// One line per case: source, rule, count, workspaces hit and when it was last seen.
 fn table_line(row: &DenialRow, now: i64) -> String {
     format!(
         "{} {} {}  {}  last {}",
@@ -129,7 +122,7 @@ fn detail(row: Option<&DenialRow>, total: i64, now: i64) -> [String; 3] {
     ]
 }
 
-/// The tool denials view as screen rows. `now` is epoch ms.
+/// `now` is epoch ms.
 #[must_use]
 pub fn render_denials(
     list: &[DenialRow],

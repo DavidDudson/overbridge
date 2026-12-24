@@ -1,5 +1,3 @@
-//! The shell: read the workspace from disk and `cargo metadata`, feed the rules.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -32,10 +30,8 @@ struct Dependency {
     path: Option<String>,
 }
 
-/// Reads the workspace crates and their workspace-internal dependencies from `cargo metadata --no-deps`.
-///
 /// # Errors
-/// Returns an error when `json` is not valid `cargo metadata` output.
+/// `json` is not valid `cargo metadata` output.
 pub fn parse_metadata(json: &str, root: &Path) -> Result<Vec<CrateInfo>, Failure> {
     let metadata: Metadata = serde_json::from_str(json)?;
     let names: Vec<&str> = metadata
@@ -182,10 +178,10 @@ fn scan(root: &Path) -> Result<Scanned, Failure> {
     Ok(scanned)
 }
 
-/// Runs every rule over the workspace at `root`; the result is sorted by path and line.
+/// Sorted by path and line.
 ///
 /// # Errors
-/// Returns an error when the workspace cannot be scanned: `cargo metadata`, the config or a source file cannot be read or parsed.
+/// `cargo metadata`, the config or a source file cannot be read or parsed.
 pub fn run_arch(root: &Path) -> Result<Vec<Violation>, Failure> {
     let mut scanned = scan(root)?;
     let mut found = std::mem::take(&mut scanned.found);
@@ -227,11 +223,10 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, Failure> {
     Ok(found)
 }
 
-/// The layer of every crate and the workspace crates it depends on, for `cargo xtask arch --report`.
 /// Informational; nothing here fails the build.
 ///
 /// # Errors
-/// Returns an error when the workspace cannot be scanned: `cargo metadata`, the config or a source file cannot be read or parsed.
+/// `cargo metadata`, the config or a source file cannot be read or parsed.
 pub fn report(root: &Path) -> Result<Vec<String>, Failure> {
     let scanned = scan(root)?;
     Ok(scanned

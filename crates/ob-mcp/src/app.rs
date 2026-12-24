@@ -1,5 +1,3 @@
-//! The process around the server: who the caller is, the marker the guard reads, and the CLI to run.
-
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -12,13 +10,11 @@ use crate::serve::serve;
 use crate::server::{Server, Who};
 use crate::table::Table;
 
-/// The environment variable naming the `ob` binary that runs each call.
 const OB_VAR: &str = "OVERBRIDGE_OB";
 
-/// The `ob` binary when `OVERBRIDGE_OB` is unset: `ob` on `PATH`.
 const DEFAULT_OB: &str = "ob";
 
-/// Which kind of caller this process serves, from the environment Claude gave it: a tab with no workspace is the orchestrator.
+/// A tab with no workspace is the orchestrator.
 #[must_use]
 pub fn who_is(tab: Option<&str>, name: Option<&str>) -> Who {
     let set = |value: Option<&str>| value.is_some_and(|text| !text.is_empty());
@@ -30,7 +26,6 @@ pub fn who_is(tab: Option<&str>, name: Option<&str>) -> Who {
     }
 }
 
-/// The session key for the marker: the workspace name, else the tab, else none.
 pub fn marker_key(tab: Option<&str>, name: Option<&str>) -> String {
     [name, tab]
         .into_iter()
@@ -43,11 +38,10 @@ fn marker_path(meta: &Path, key: &str) -> PathBuf {
     meta.join("agent").join(format!("{key}.mcp"))
 }
 
-/// Record that this session's tool server (process `pid`) is up; the guard bans the CLI in Bash only while a marker names a live server.
+/// The guard bans the CLI in Bash only while a marker names a live server.
 ///
 /// # Errors
-///
-/// Returns the I/O error when the marker directory or file cannot be written.
+/// The marker directory or file cannot be written.
 pub fn write_marker(meta: &Path, key: &str, pid: u32) -> io::Result<()> {
     let path = marker_path(meta, key);
 
@@ -58,7 +52,6 @@ pub fn write_marker(meta: &Path, key: &str, pid: u32) -> io::Result<()> {
     fs::write(path, format!("{{\"pid\":{pid}}}\n"))
 }
 
-/// Remove the marker if it is still this process's.
 pub fn clear_marker(meta: &Path, key: &str, pid: u32) {
     let path = marker_path(meta, key);
     let mine = fs::read_to_string(&path)
@@ -71,7 +64,7 @@ pub fn clear_marker(meta: &Path, key: &str, pid: u32) {
     }
 }
 
-/// The meta directory: `<OVERBRIDGE_ROOT or ~/workspaces>/.overbridge`.
+/// `<OVERBRIDGE_ROOT or ~/workspaces>/.overbridge`.
 pub fn meta_dir() -> Option<PathBuf> {
     let root = std::env::var_os("OVERBRIDGE_ROOT")
         .map(PathBuf::from)
@@ -80,7 +73,7 @@ pub fn meta_dir() -> Option<PathBuf> {
     Some(root.join(".overbridge"))
 }
 
-/// The program that runs a call: `OVERBRIDGE_OB` (an empty value counts as unset), else `ob`.
+/// An empty `OVERBRIDGE_OB` counts as unset.
 fn ob_program() -> OsString {
     std::env::var_os(OB_VAR)
         .filter(|value| !value.is_empty())
@@ -91,26 +84,18 @@ fn env_text(key: &str) -> Option<String> {
     std::env::var(key).ok()
 }
 
-/// Why the tool server stopped.
 #[derive(Debug, thiserror::Error)]
 pub enum ServeError {
-    /// The embedded tool table does not load.
     #[error(transparent)]
     Table(#[from] crate::table::LoadError),
-    /// The marker file could not be written.
     #[error("cannot write the tool-server marker: {0}")]
     Marker(#[source] io::Error),
-    /// Reading stdin or writing stdout failed.
     #[error("stdio: {0}")]
     Stdio(#[source] io::Error),
 }
 
-/// Serve stdin to stdout as this process's caller, running each call through `exec` until stdin closes.
-///
 /// # Errors
-///
-/// Returns a `ServeError` when the embedded tool table does not load, the marker cannot be written, or reading stdin or
-/// writing stdout fails.
+/// The embedded tool table does not load, the marker cannot be written, or stdio fails.
 pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), ServeError> {
     let table = Table::embedded()?;
     let server = Server::new(table, exec, Box::new(FileSpill::from_env()));
@@ -137,11 +122,8 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), ServeError> {
     outcome.map_err(ServeError::Stdio)
 }
 
-/// `run_stdio` with the CLI run as a child process.
-///
 /// # Errors
-///
-/// Returns the same errors as `run_stdio`.
+/// As `run_stdio`.
 pub fn run_child() -> Result<(), ServeError> {
     let child = Box::new(Subprocess::new(ob_program()));
     let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());

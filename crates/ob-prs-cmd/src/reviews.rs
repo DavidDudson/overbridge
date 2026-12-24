@@ -1,5 +1,4 @@
-//! The reviews table of the Pull Requests tab. The requests asked of you sit above those asked of your teams, each
-//! under its own header. Pure.
+//! Direct requests sit above team requests. Pure.
 
 use ob_decor::{FieldColumn, field_columns, painted_tail, plain_cell, title_cell};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, colorize, dim, fit, inverse};
@@ -12,7 +11,7 @@ use crate::stacks::{prs_in, stack_prefix, with_layers, without_layers};
 use crate::time::{age, parse_iso_ms};
 use crate::ui::ViewState;
 
-/// Rows the frame uses besides the PR rows: top border, header, legend and bottom border.
+/// Top border, header, legend and bottom border.
 pub const CHROME: usize = 4;
 
 const MIN_TITLE: usize = 16;
@@ -27,7 +26,6 @@ const FIRE: &str = "\u{f0238}";
 const COMMENTS: &str = "\u{f0188}";
 const LIMITED: &str = "\u{f073a}";
 
-/// Which of the two tables a request is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
     Direct,
@@ -57,7 +55,6 @@ impl Group {
     }
 }
 
-/// What the reviews table draws: the shared view state and how the rows are sorted, which the legend names.
 #[derive(Debug, Clone, Copy)]
 pub struct State<'view> {
     pub view: ViewState<'view>,
@@ -72,8 +69,7 @@ fn group_of(row: &PrRow) -> Option<Group> {
     }
 }
 
-/// The rows split into the two tables, each keeping the order of `rows`; an expanded stack's layers stay under its bottom
-/// PR's table.
+/// Order is kept; an expanded stack's layers stay in their bottom PR's table.
 #[must_use]
 pub fn split(rows: &[PrRow]) -> (Vec<PrRow>, Vec<PrRow>) {
     let leads = without_layers(rows);
@@ -90,7 +86,7 @@ pub fn split(rows: &[PrRow]) -> (Vec<PrRow>, Vec<PrRow>) {
     (of(Group::Direct), of(Group::Team))
 }
 
-/// Cursor order: the direct table, then the team table.
+/// Direct before team.
 #[must_use]
 pub fn order(rows: &[PrRow]) -> Vec<PrRow> {
     let (direct, team) = split(rows);
@@ -98,7 +94,7 @@ pub fn order(rows: &[PrRow]) -> Vec<PrRow> {
     direct.into_iter().chain(team).collect()
 }
 
-/// The ordered rows as screen lines: a header before each table that has rows, direct requests first.
+/// A header only before a table that has rows.
 #[must_use]
 pub fn lines_of(rows: &[PrRow]) -> Vec<Line<Group>> {
     let (direct, team) = split(rows);
@@ -124,19 +120,18 @@ pub fn lines_of(rows: &[PrRow]) -> Vec<Line<Group>> {
     out
 }
 
-/// The line offset that keeps row `selected` and its header in `body` lines.
+/// Keeps the row's header visible too.
 #[must_use]
 pub fn scroll(rows: &[PrRow], selected: usize, offset: usize, body: usize) -> usize {
     scroll_lines(&lines_of(rows), selected, offset, body)
 }
 
-/// Screen lines the rows take, headers included.
 #[must_use]
 pub fn line_count(rows: &[PrRow]) -> usize {
     lines_of(rows).len()
 }
 
-/// Whether anything on screen moves: a preparing review, a conflict, running checks or a reviewing bot.
+/// A preparing review, a conflict, running checks or a reviewing bot.
 #[must_use]
 pub fn animated(rows: &[PrRow]) -> bool {
     rows.iter().any(|row| {
@@ -172,7 +167,7 @@ struct Column {
     key: Key,
     title: &'static str,
     width: usize,
-    /// When the title would be too narrow, columns with a drop order go, lowest first.
+    /// Columns with a drop order go when the title gets too narrow, lowest first.
     drop: Option<u8>,
 }
 
@@ -185,7 +180,7 @@ const fn column(key: Key, title: &'static str, width: usize, drop: Option<u8>) -
     }
 }
 
-/// Both tables use these, so every column lines up from one table to the next.
+/// Shared by both tables so columns line up.
 const COLUMNS: [Column; 10] = [
     column(Key::Merge, "merge", 11, None),
     column(Key::Repo, "repo", 18, None),
@@ -205,7 +200,7 @@ fn used(columns: &[Column]) -> usize {
     })
 }
 
-/// The columns that fit in `inner` columns while leaving the title `MIN_TITLE`.
+/// Leaves the title at least `MIN_TITLE`.
 fn columns_for(inner: usize) -> Vec<Column> {
     let mut columns = COLUMNS.to_vec();
 
@@ -321,7 +316,7 @@ fn ci_cell(row: &PrRow, now_ms: i64) -> Cell {
     }
 }
 
-/// `org/core, org/infra` as `core, infra`: the filter keeps one owner, so the org is noise.
+/// `org/core, org/infra` becomes `core, infra`: the filter keeps one owner, so the org is noise.
 fn team_names(via: Option<&str>) -> String {
     match via {
         Some(names) if !names.is_empty() => names
@@ -485,7 +480,6 @@ fn footer(state: &State<'_>, inner: usize) -> String {
     }
 }
 
-/// The reviews table as screen rows. `rows` are in cursor order.
 #[must_use]
 pub fn render(rows: &[PrRow], state: &State<'_>) -> Vec<String> {
     let ui = &state.view;

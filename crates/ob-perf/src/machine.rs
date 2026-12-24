@@ -1,5 +1,3 @@
-//! The machine view: the whole machine's CPU, memory, load and stalls as numbers and sparklines.
-
 use ob_history::num::{js_str, round_js, to_f64, to_fixed};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, dim, fit};
 use serde::Deserialize;
@@ -15,7 +13,6 @@ const NO_SAMPLES: &str =
 
 const LEGEND: &str = "j/k move   g/G ends   v view   r reload   q quit   w window";
 
-/// The newest machine sample, as far as the view reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct MachineLast {
     #[serde(rename = "memTotalKb")]
@@ -24,7 +21,6 @@ pub struct MachineLast {
     pub at: i64,
 }
 
-/// The machine over a window.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct MachineStats {
     pub samples: i64,
@@ -43,7 +39,7 @@ pub struct MachineStats {
     pub last: MachineLast,
 }
 
-/// The machine over a window, with bucketed series (`None` where no sample falls) for the sparkline rows.
+/// Series are bucketed; `None` where no sample falls.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct MachineView {
     pub stats: MachineStats,
@@ -53,20 +49,19 @@ pub struct MachineView {
     pub stall: Vec<Option<f64>>,
 }
 
-/// Where the machine view sits on screen.
 #[derive(Debug, Clone)]
 pub struct MachineFrame<'a> {
     pub height: usize,
     pub width: usize,
     pub window_label: &'a str,
     pub message: &'a str,
-    /// Epoch ms the ages are counted from.
+    /// Epoch ms.
     pub now: i64,
-    /// The usage-limit lines to show under the summary, already formatted.
+    /// Already formatted.
     pub limit_lines: &'a [String],
 }
 
-/// `values` as at most `cells` values: each the mean of its group's samples, `None` when the group has none.
+/// Each cell is its group's mean; `None` when the group has none.
 fn downsample(values: &[Option<f64>], cells: usize) -> Vec<Option<f64>> {
     if values.len() <= cells {
         return values.to_vec();
@@ -96,7 +91,7 @@ fn downsample(values: &[Option<f64>], cells: usize) -> Vec<Option<f64>> {
         .collect()
 }
 
-/// A cell per value, scaled 0..`max`; a space where there was no sample. More values than `cells` are averaged in groups.
+/// Scaled 0..`max`; a space means no sample. Extra values are averaged in groups.
 fn sparkline(values: &[Option<f64>], max: f64, cells: usize) -> String {
     let top = to_f64(BLOCKS.len().saturating_sub(1));
     let scale = if max == 0.0 { 1.0 } else { max };
@@ -207,7 +202,6 @@ fn machine_lines(view: &MachineView, cells: usize, now: i64) -> Vec<String> {
     ]
 }
 
-/// The machine view as screen rows; `view` is `None` before the first sample.
 #[must_use]
 pub fn render_machine(view: Option<&MachineView>, frame: &MachineFrame<'_>) -> Vec<String> {
     let inner = frame.width.saturating_sub(4);

@@ -1,27 +1,22 @@
-//! Word-level marks inside a changed line: a removed line and its replacement are split into words, and shared words are told
-//! from changed ones.
-
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::text::{BOLD, DIM, RESET};
 
-/// A run of text and whether it changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Seg {
     pub text: String,
     pub changed: bool,
 }
 
-/// The segments of the old line and of the new one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WordPair {
     pub old: Vec<Seg>,
     pub new: Vec<Seg>,
 }
 
-/// Longer lines than this many words are shown whole: the comparison is quadratic.
+/// Longer lines are shown whole: the comparison is quadratic.
 const MAX_WORDS: usize = 300;
 
 static TOKEN: LazyLock<Option<Regex>> =
@@ -37,7 +32,6 @@ fn tokens(text: &str) -> Vec<&str> {
     })
 }
 
-/// Marks the tokens outside `kept` as changed, merges neighbours, and folds a blank between two changes into them.
 fn to_segs(parts: &[&str], kept: &[bool]) -> Vec<Seg> {
     let mut marks: Vec<(String, bool)> = parts
         .iter()
@@ -89,7 +83,6 @@ fn size(parts: &[&str]) -> usize {
         .sum()
 }
 
-/// The longest-common-subsequence table of two token lists, row-major with `new.len() + 1` columns.
 fn lcs_table(old: &[&str], new: &[&str]) -> Vec<usize> {
     let width = new.len().saturating_add(1);
     let mut table = vec![0_usize; old.len().saturating_add(1).saturating_mul(width)];
@@ -130,7 +123,6 @@ fn keep(flags: &mut [bool], index: usize) {
     }
 }
 
-/// Which tokens of each list the common subsequence keeps, and how many non-blank characters they share.
 fn walk(old: &[&str], new: &[&str]) -> (Vec<bool>, Vec<bool>, usize) {
     let width = new.len().saturating_add(1);
     let table = lcs_table(old, new);
@@ -171,7 +163,7 @@ fn walk(old: &[&str], new: &[&str]) -> (Vec<bool>, Vec<bool>, usize) {
     (kept_old, kept_new, shared)
 }
 
-/// The words two versions of a line share and the words that changed; none when the lines are too long or too unlike to read as an edit.
+/// None when the lines are too long or too unlike to read as an edit.
 #[must_use]
 pub(crate) fn word_segments(before: &str, after: &str) -> Option<WordPair> {
     let old = tokens(before);
@@ -194,7 +186,7 @@ pub(crate) fn word_segments(before: &str, after: &str) -> Option<WordPair> {
     })
 }
 
-/// `segs` in colour `sgr` (an escape sequence): the changed words bold, the words around them dim.
+/// Changed words bold, the rest dim.
 #[must_use]
 pub(crate) fn paint_segs(segs: &[Seg], sgr: &str) -> String {
     segs.iter()

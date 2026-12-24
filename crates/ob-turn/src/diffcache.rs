@@ -1,7 +1,4 @@
-//! Cached turn diffs.
-//!
-//! A turn's start and end are git trees, so the diff between them never changes: the hook writes each raw diff here when the turn
-//! stops and the viewer reads it back instead of running git.
+//! Start and end are git trees, so a diff never changes: the hook writes it at turn stop and the viewer reads it back.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -11,10 +8,9 @@ use std::time::{Duration, SystemTime};
 
 use sha1::{Digest as _, Sha1};
 
-/// Lines of context the cached diff holds.
 pub const MIN_CONTEXT: u32 = 3;
 
-/// A cached diff untouched this long is dropped: its turn has left the ring.
+/// Untouched this long, the turn has left the ring.
 pub const CACHE_MAX_AGE: Duration = Duration::from_hours(3 * 24);
 
 #[must_use]
@@ -22,7 +18,7 @@ pub fn turn_diff_dir(meta: &Path) -> PathBuf {
     meta.join("turn-diff")
 }
 
-/// The `git diff` arguments every focused view is built from, shared so a precomputed diff is the one the viewer would have read.
+/// Shared so a precomputed diff is what the viewer would have read.
 pub fn focused_diff_args(context: u32, base: &str, target: Option<&str>) -> Vec<String> {
     let mut args: Vec<String> = [
         "-c",
@@ -48,7 +44,7 @@ pub fn focused_diff_args(context: u32, base: &str, target: Option<&str>) -> Vec<
     args
 }
 
-/// The cache key: sha1 of `base NUL target NUL context`, in hex.
+/// Sha1 hex of `base NUL target NUL context`.
 #[must_use]
 pub fn key_of(base: &str, target: &str, context: u32) -> String {
     let digest = Sha1::digest(format!("{base}\0{target}\0{context}").as_bytes());
@@ -65,7 +61,7 @@ fn file_of(meta: &Path, base: &str, target: &str, context: u32) -> PathBuf {
     turn_diff_dir(meta).join(format!("{}.diff", key_of(base, target, context)))
 }
 
-/// The cached diff of two trees at `context` lines; `None` when none is kept.
+/// `None` when none is kept.
 #[must_use]
 pub fn read_cached_diff(meta: &Path, base: &str, target: &str, context: u32) -> Option<String> {
     fs::read(file_of(meta, base, target, context))
@@ -73,7 +69,7 @@ pub fn read_cached_diff(meta: &Path, base: &str, target: &str, context: u32) -> 
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Keep the diff of two trees; best effort, an atomic rename so a reader never sees half a file.
+/// Best effort; atomic rename so a reader never sees half a file.
 pub fn write_cached_diff(meta: &Path, base: &str, target: &str, context: u32, text: &str) {
     let file = file_of(meta, base, target, context);
     let dir = fs::DirBuilder::new()
@@ -83,7 +79,7 @@ pub fn write_cached_diff(meta: &Path, base: &str, target: &str, context: u32, te
     let _written = dir.is_ok() && ob_fs::write_atomic_mode(&file, text.as_bytes(), 0o600).is_ok();
 }
 
-/// Drop every cached diff last written more than `max_age` before `now`.
+/// By last write time.
 pub fn prune_diff_cache(meta: &Path, now: SystemTime, max_age: Duration) {
     let Ok(entries) = fs::read_dir(turn_diff_dir(meta)) else {
         return;

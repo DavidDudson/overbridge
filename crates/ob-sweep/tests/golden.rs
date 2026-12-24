@@ -1,4 +1,4 @@
-//! Golden cases in `proto/fixtures/sweep/cases.json`, edited by hand when the rule changes.
+//! Edit the cases by hand when the rule changes.
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -168,7 +168,7 @@ fn claims() -> Res<()> {
     Ok(())
 }
 
-/// The reaper's world as one script sets it, changed between steps.
+/// One script's world, changed between steps.
 struct World {
     ended: BTreeSet<String>,
     dirty: RefCell<BTreeSet<String>>,

@@ -1,5 +1,3 @@
-//! A fraction from 0 to 1.
-
 use std::fmt;
 use std::num::ParseFloatError;
 use std::str::FromStr;
@@ -8,23 +6,19 @@ use thiserror::Error;
 
 use crate::Count;
 
-/// A finite fraction, 0.0 to 1.0 inclusive.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Ratio(f64);
 
-/// Why a value is not a `Ratio`.
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum RatioError {
-    /// NaN, infinite, negative or above 1.
     #[error("{0} is not a fraction from 0 to 1")]
     OutOfRange(f64),
-    /// The text is not a number.
     #[error("not a valid ratio: {0}")]
     NotANumber(#[from] ParseFloatError),
 }
 
 impl Ratio {
-    /// `part / whole`; `None` when `whole` is zero or `part` exceeds it.
+    /// None when `whole` is zero or `part` exceeds it.
     #[must_use]
     pub fn of(part: Count, whole: Count) -> Option<Self> {
         let (part, whole) = (u64::from(part), u64::from(whole));
@@ -35,8 +29,7 @@ impl Ratio {
     }
 }
 
-/// The one audited integer to float step: two exact 32-bit halves, rounded once on the sum, so
-/// very large counts lose low bits, which is fine for a display fraction.
+/// The one audited int-to-float step: very large counts lose low bits, fine for a display fraction.
 pub(crate) fn float_of(count: u64) -> f64 {
     let high = u32::try_from(count >> 32).unwrap_or(u32::MAX);
     let low = u32::try_from(count & u64::from(u32::MAX)).unwrap_or(u32::MAX);

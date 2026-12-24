@@ -1,5 +1,3 @@
-//! The decorators of the Pull Requests list on this machine: the rows a decorator is handed, their key, and the records read back.
-
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -8,11 +6,9 @@ use ob_prs_cmd::{Decorated, PrRow};
 use serde_json::{Map, Value, json};
 use sha1::{Digest as _, Sha1};
 
-/// The rows a decorator reads: their link, and the reviews each carried in the cache.
 pub(crate) struct Tables<'rows> {
     pub(crate) prs: &'rows [PrRow],
     pub(crate) reviews: &'rows [PrRow],
-    /// Each row's cached `reviews`, by link.
     pub(crate) seen: &'rows HashMap<String, Value>,
 }
 
@@ -45,7 +41,7 @@ fn pr_of(table: &str, row: &PrRow, seen: &HashMap<String, Value>) -> Map<String,
     pr
 }
 
-/// What a decorator reads on stdin: both tables' rows as cached, my PRs first.
+/// Rows as cached, my PRs first.
 pub(crate) fn prs_input(tables: &Tables<'_>, viewer: Option<&str>) -> Value {
     let prs: Vec<Value> = tables
         .prs
@@ -65,7 +61,7 @@ fn text_of<'field>(pr: &'field Value, field: &str) -> &'field str {
     pr.get(field).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// A stable key of a decorator's PRs, in link order: a push, review, draft flip or new title reruns it; a reorder does not.
+/// A push, review, draft flip or new title changes it; a reorder does not.
 pub(crate) fn prs_key(input: &Value) -> String {
     let mut sorted: Vec<&Value> = input
         .get("prs")
@@ -114,7 +110,7 @@ pub(crate) fn prs_key(input: &Value) -> String {
         })
 }
 
-/// The rows and columns the records give, and the first failed decorator's line (`decorator <id>: <error>`).
+/// The error line reads `decorator <id>: <error>`.
 pub(crate) fn decorated(records: &[(String, Option<Value>)]) -> Decorated {
     let parsed: Vec<(&str, Option<Record>)> = records
         .iter()

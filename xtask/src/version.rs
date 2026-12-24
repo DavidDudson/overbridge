@@ -1,20 +1,16 @@
-//! `cargo xtask version-check` and `version-set`: the app version has one source, `[workspace.package]` in the root `Cargo.toml`.
+//! `[workspace.package]` is the one version source.
 //!
-//! Every crate (GUI too) inherits it, `Cargo.lock` repeats it per workspace crate, `flake.nix` reads it, and a `version` key in a
-//! plugin JSON file must equal it. Protocol, schema and mod versions are independent and not read here.
+//! Crates inherit it, `Cargo.lock` repeats it, `flake.nix` reads it, and a plugin JSON `version` must equal it. Protocol, schema
+//! and mod versions are independent and not read here.
 
-/// The files that declare or repeat the app version, read once so the checks stay pure.
 pub(crate) struct Tree {
     pub root: String,
-    /// Path and text of each workspace member manifest.
     pub members: Vec<(String, String)>,
     pub lock: String,
     pub flake: String,
-    /// Path and text of each plugin or marketplace JSON file.
     pub jsons: Vec<(String, String)>,
 }
 
-/// The `[workspace.package]` version of a root manifest.
 pub(crate) fn source_version(root: &str) -> Option<String> {
     let table = root.parse::<toml::Table>().ok()?;
 
@@ -26,7 +22,7 @@ pub(crate) fn source_version(root: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The package name of each member, and a problem for each member that does not inherit the version.
+/// Returns member names, and a problem for each member that does not inherit the version.
 fn members(tree: &Tree) -> (Vec<String>, Vec<String>) {
     let mut names = Vec::new();
     let mut found = Vec::new();
@@ -138,7 +134,7 @@ fn json_problems(jsons: &[(String, String)], want: &str) -> Vec<String> {
     found
 }
 
-/// Every place that disagrees with the source version; empty when the tree is consistent.
+/// Empty when the tree is consistent.
 pub(crate) fn problems(tree: &Tree) -> Vec<String> {
     let Some(want) = source_version(&tree.root) else {
         return vec!["Cargo.toml: no [workspace.package] version".to_owned()];
@@ -152,7 +148,7 @@ pub(crate) fn problems(tree: &Tree) -> Vec<String> {
     found
 }
 
-/// A problem when a built binary does not report the source version, or its store path names 0.0.0.
+/// A binary must report the source version, and its store path must not name 0.0.0.
 pub(crate) fn binary_problem(want: &str, path: &str, output: &str) -> Option<String> {
     let reported = output.split_whitespace().last().unwrap_or_default();
 
@@ -177,7 +173,6 @@ fn split_eol(line: &str) -> (&str, &str) {
     (body, line.strip_prefix(body).unwrap_or_default())
 }
 
-/// `text` with each line that `wanted` accepts rewritten to `version`.
 fn rewrite(text: &str, version: &str, mut wanted: impl FnMut(&str) -> bool) -> String {
     let mut out = String::new();
 
@@ -195,7 +190,6 @@ fn rewrite(text: &str, version: &str, mut wanted: impl FnMut(&str) -> bool) -> S
     out
 }
 
-/// The root manifest with `[workspace.package]` set to `version`.
 pub(crate) fn set_root(root: &str, version: &str) -> String {
     let mut in_package = false;
 
@@ -208,7 +202,7 @@ pub(crate) fn set_root(root: &str, version: &str) -> String {
     })
 }
 
-/// The lock file with each workspace crate (no `source`) at `version`.
+/// Workspace crates are those with no `source`.
 pub(crate) fn set_lock(lock: &str, names: &[String], version: &str) -> String {
     let blocks: Vec<String> = lock
         .split("\n[[package]]\n")
@@ -230,7 +224,6 @@ pub(crate) fn set_lock(lock: &str, names: &[String], version: &str) -> String {
     blocks.join("\n[[package]]\n")
 }
 
-/// A plugin JSON file with every `"version"` string set to `version`.
 pub(crate) fn set_json(text: &str, version: &str) -> String {
     let mut out = String::new();
 
@@ -256,7 +249,6 @@ pub(crate) fn set_json(text: &str, version: &str) -> String {
     out
 }
 
-/// The package name of each member manifest.
 pub(crate) fn member_names(tree: &Tree) -> Vec<String> {
     members(tree).0
 }

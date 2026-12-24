@@ -12,18 +12,15 @@ use std::path::Path;
 
 pub use pane::{Host, PerfPane};
 
-/// The commands this crate answers.
 pub const ROUTES: &[&[&str]] = &[&["perf"]];
 
-/// How often the pane reads the world, in milliseconds.
 pub const TICK_MS: i64 = 5_000;
 
-/// What the pane says about a `POST /refresh/perf` reply; a failed rebuild names why, also on a 200 or 202 that carries
-/// the last `error`.
+/// A failed rebuild can also come on a 200 or 202 that carries the last `error`.
 ///
 /// # Errors
 ///
-/// The notice to show when the reply is not a success or names an error.
+/// The notice when the reply is not a success or names an error.
 pub fn refresh_outcome(status: u16, body: &str) -> Result<(), String> {
     let why = serde_json::from_str::<serde_json::Value>(body)
         .ok()
@@ -36,11 +33,9 @@ pub fn refresh_outcome(status: u16, body: &str) -> Result<(), String> {
     }
 }
 
-/// Run the pane on the terminal until it quits.
-///
 /// # Errors
 ///
-/// Fails when the terminal cannot be put in raw mode.
+/// The terminal cannot be put in raw mode.
 pub fn run(meta: &Path, host: &mut dyn Host) -> io::Result<()> {
     let mut pane = PerfPane::new(meta, host);
 

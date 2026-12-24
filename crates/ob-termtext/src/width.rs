@@ -1,5 +1,3 @@
-//! Display width and fitting.
-
 /// Emoji below U+1F000 that terminals draw two columns wide.
 const WIDE_BMP: [u32; 7] = [0x231b, 0x23f3, 0x2705, 0x2753, 0x274c, 0x26aa, 0x26ab];
 
@@ -9,7 +7,7 @@ const fn is_private_use(code: u32) -> bool {
     (code >= 0xe000 && code <= 0xf8ff) || code >= 0xf0000
 }
 
-/// Columns one character takes: 2 for emoji, 0 for variation selectors and joiners, 1 for a Nerd Font glyph, else 1.
+/// 2 for emoji, 0 for variation selectors and joiners, else 1 (Nerd Font glyphs too).
 #[must_use]
 pub fn char_width(letter: char) -> usize {
     let code = u32::from(letter);
@@ -25,7 +23,7 @@ pub fn char_width(letter: char) -> usize {
     }
 }
 
-/// Terminal columns `text` takes (no escape sequences).
+/// Expects no escape sequences.
 #[must_use]
 pub fn text_width(text: &str) -> usize {
     text.chars().fold(0_usize, |sum, letter| {
@@ -37,13 +35,13 @@ fn spaces(count: usize) -> String {
     " ".repeat(count)
 }
 
-/// `text` padded with spaces to `width` columns by display width, so emoji cells line up.
+/// Pads by display width, so emoji cells line up.
 #[must_use]
 pub fn cell(text: &str, width: usize) -> String {
     format!("{text}{}", spaces(width.saturating_sub(text_width(text))))
 }
 
-/// `text` cut or padded to exactly `width` columns; a cut ends in an ellipsis.
+/// A cut ends in an ellipsis.
 #[must_use]
 pub fn fit(text: &str, width: usize) -> String {
     if width == 0 {
@@ -74,7 +72,7 @@ pub fn fit(text: &str, width: usize) -> String {
     format!("{kept}{ELLIPSIS}{}", spaces(room.saturating_sub(used)))
 }
 
-/// `text` in `width` columns, keeping its end visible: a cut starts with an ellipsis, so a prompt's cursor stays on screen.
+/// Keeps the end visible behind a leading ellipsis, so a prompt's cursor stays on screen.
 #[must_use]
 pub fn fit_tail(text: &str, width: usize) -> String {
     if width == 0 {
@@ -108,7 +106,7 @@ const fn is_control_code(code: u32) -> bool {
     code <= 0x1f || (code >= 0x7f && code <= 0x9f)
 }
 
-/// `text` without control characters, so API text cannot move the cursor or spoof a row on the tty.
+/// So API text cannot move the cursor or spoof a row.
 #[must_use]
 pub fn strip_control(text: &str) -> String {
     text.chars()
@@ -116,8 +114,7 @@ pub fn strip_control(text: &str) -> String {
         .collect()
 }
 
-/// Whether a character is a control character other than tab and newline, or a bidi or line-separator character that
-/// reorders or breaks a line.
+/// Bidi marks, which reorder or break a line.
 const BIDI_MARKS: [u32; 3] = [0x61c, 0x200e, 0x200f];
 const LINE_SEPARATORS: [u32; 2] = [0x2028, 0x2029];
 
@@ -132,7 +129,7 @@ pub fn is_unsafe_code(letter: char) -> bool {
         || (0x2066..=0x2069).contains(&code)
 }
 
-/// `text` as one line: each run of control characters (newline, carriage return, escape) becomes a space, and the ends are trimmed.
+/// Each run of control characters becomes a space; ends are trimmed.
 #[must_use]
 pub fn flat_line(text: &str) -> String {
     let mut out = String::new();
@@ -156,12 +153,11 @@ pub fn flat_line(text: &str) -> String {
     out.trim_matches(is_js_space).to_owned()
 }
 
-/// The characters JavaScript `trim` strips (not U+0085, which Rust `trim` strips; U+FEFF too).
+/// JavaScript `trim` keeps U+0085 (Rust strips it) and strips U+FEFF.
 fn is_js_space(letter: char) -> bool {
     matches!(u32::from(letter), 0x09..=0x0d | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff)
 }
 
-/// `1 noun` or `n nouns`.
 #[must_use]
 pub fn plural(count: usize, noun: &str) -> String {
     format!("{count} {noun}{}", if count == 1 { "" } else { "s" })

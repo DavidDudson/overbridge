@@ -1,9 +1,6 @@
-//! Colour and weight sequences.
-
 const ESC: char = '\u{1b}';
 const RESET: &str = "\u{1b}[0m";
 
-/// The colours the panes draw in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Color {
     Red,
@@ -16,7 +13,6 @@ pub enum Color {
 }
 
 impl Color {
-    /// The colour named `name`.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
@@ -31,7 +27,6 @@ impl Color {
         }
     }
 
-    /// The SGR parameters of the colour.
     #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
@@ -46,7 +41,6 @@ impl Color {
     }
 }
 
-/// `text` in `color`, then a reset.
 #[must_use]
 pub fn colorize(text: &str, color: Color) -> String {
     format!("{ESC}[{}m{text}{RESET}", color.code())

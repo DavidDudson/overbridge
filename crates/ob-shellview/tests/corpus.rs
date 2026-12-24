@@ -1,5 +1,3 @@
-//! The committed corpus (`proto/fixtures/shellview/corpus.jsonl`) replays to the same records.
-
 use ob_shellview::corpus::replay;
 use serde_json::Value;
 

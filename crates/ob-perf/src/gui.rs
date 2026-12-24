@@ -1,4 +1,4 @@
-//! The Perf views as the GUI's models. Rows are ordered by the functions the pane draws with, so both show the same.
+//! Rows are ordered by the functions the pane draws with, so GUI and pane agree.
 
 use ob_history::num::num;
 use ob_proto::gui::perf::{
@@ -32,10 +32,9 @@ use crate::{
     list_usage,
 };
 
-/// The days a claim is idle for when `perf.json` names none.
+// used when `perf.json` names none
 const IDLE_DAYS: f64 = 7.0;
 
-/// What [`perf`] is built from.
 #[derive(Debug, Default, Deserialize)]
 pub struct Input {
     pub window: String,
@@ -45,7 +44,6 @@ pub struct Input {
     pub problem: Option<String>,
 }
 
-/// What [`procs`] is built from.
 #[derive(Debug, Default, Deserialize)]
 pub struct ProcsInput {
     #[serde(default)]
@@ -490,13 +488,12 @@ fn error(found: &ErrorRow) -> PerfError {
     }
 }
 
-/// One window of `perf.json`; a window it does not hold has no rows.
+/// A window `perf.json` does not hold has no rows.
 #[must_use]
 pub fn perf(input: Input) -> Perf {
     perf_of(&input.window, &input.views, input.problem)
 }
 
-/// [`perf`] over views the caller keeps.
 #[must_use]
 pub fn perf_of(window: &str, views: &Views, problem: Option<String>) -> Perf {
     let empty = Window::default();
@@ -563,13 +560,12 @@ fn group(found: &UsageGroup) -> PerfProcGroup {
     }
 }
 
-/// The process sample, busiest group first after the strays and gone workspaces.
+/// Strays and gone workspaces come first, then the busiest groups.
 #[must_use]
 pub fn procs(input: ProcsInput) -> Procs {
     procs_of(input.snapshot.as_ref(), input.problem)
 }
 
-/// [`procs`] over a sample the caller keeps.
 #[must_use]
 pub fn procs_of(snapshot: Option<&UsageSnapshot>, problem: Option<String>) -> Procs {
     Procs {

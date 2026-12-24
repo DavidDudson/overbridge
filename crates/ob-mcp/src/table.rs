@@ -1,4 +1,4 @@
-//! The tool table with its failure hints and example values: `proto/mcp-tools.json`, edited by hand and embedded here.
+//! Edited by hand in `proto/mcp-tools.json` and embedded.
 
 use std::collections::HashMap;
 
@@ -7,7 +7,6 @@ use serde::Deserialize;
 
 use crate::json::Json;
 
-/// Who may call a tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Scope {
@@ -16,7 +15,6 @@ pub enum Scope {
     Orchestrator,
 }
 
-/// What a flag accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FlagType {
@@ -26,7 +24,6 @@ pub enum FlagType {
     List,
 }
 
-/// A word after the CLI's command words.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Positional {
     pub name: String,
@@ -39,7 +36,6 @@ pub struct Positional {
     pub example: Option<Json>,
 }
 
-/// How a positional's words are read.
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 pub struct Shape {
     #[serde(default)]
@@ -50,7 +46,6 @@ pub struct Shape {
     pub numeric: bool,
 }
 
-/// A `--name` flag.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Flag {
     pub name: String,
@@ -63,7 +58,6 @@ pub struct Flag {
     pub example: Option<Json>,
 }
 
-/// One tool.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Spec {
     pub tool: String,
@@ -80,7 +74,6 @@ pub struct Spec {
     pub scope: Scope,
 }
 
-/// A fact about a failed call that the CLI's own message lacks.
 #[derive(Debug)]
 pub struct Hint {
     pub tool: String,
@@ -88,12 +81,11 @@ pub struct Hint {
     pub hint: String,
 }
 
-/// The whole table.
 #[derive(Debug)]
 pub struct Table {
     pub tools: Vec<Spec>,
     pub hints: Vec<Hint>,
-    /// A working value by argument name.
+    /// By argument name.
     pub examples: HashMap<String, Json>,
 }
 
@@ -118,28 +110,17 @@ struct Raw {
     examples: HashMap<String, Json>,
 }
 
-/// Why a tool table did not load.
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
-    /// The text is not a valid table.
     #[error("tool table: {0}")]
     Json(#[source] serde_json::Error),
-    /// A hint pattern does not compile.
     #[error("tool table: hint pattern {source_text}: {reason}")]
-    Pattern {
-        /// The pattern's source text.
-        source_text: String,
-        /// What the regex engine said.
-        reason: String,
-    },
+    Pattern { source_text: String, reason: String },
 }
 
 impl Table {
-    /// Read a table from its JSON text.
-    ///
     /// # Errors
-    ///
-    /// Returns a `LoadError` when the text is not a valid table or a hint pattern does not compile.
+    /// The text is not a valid table or a hint pattern does not compile.
     pub fn parse(text: &str) -> Result<Self, LoadError> {
         let raw: Raw = serde_json::from_str(text).map_err(LoadError::Json)?;
         let mut hints = Vec::new();
@@ -164,11 +145,8 @@ impl Table {
         })
     }
 
-    /// The table this build was made with.
-    ///
     /// # Errors
-    ///
-    /// Returns the same errors as `parse` when the embedded table is invalid.
+    /// As `parse`.
     pub fn embedded() -> Result<Self, LoadError> {
         Self::parse(include_str!("../../../proto/mcp-tools.json"))
     }

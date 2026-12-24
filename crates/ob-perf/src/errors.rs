@@ -1,15 +1,11 @@
-//! The errors view: internal errors the engine caught or crashed on, one row per fingerprint.
-
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, dim, fit, inverse, plural};
 use serde::Deserialize;
 
 use crate::text::{ago, head, pad_end, pad_start};
 
-/// Rows of the frame around the list: borders, header, detail lines and the footer.
 const CHROME: usize = 8;
 
-/// The operation an error failed in.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct ErrorOp {
     pub cmd: Option<String>,
@@ -18,7 +14,6 @@ pub struct ErrorOp {
     pub timeout: Option<bool>,
 }
 
-/// One row of `errors` in `perf.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ErrorRow {
     pub component: String,
@@ -37,7 +32,6 @@ pub struct ErrorRow {
     pub op: Option<ErrorOp>,
 }
 
-/// The sortable columns, in the order of the table.
 pub const ERROR_COLUMNS: [Column<ErrorRow>; 6] = [
     Column {
         id: "component",
@@ -87,22 +81,19 @@ pub const ERROR_COLUMNS: [Column<ErrorRow>; 6] = [
     },
 ];
 
-/// The columns `s` steps through, in order.
 pub const ERROR_PRESETS: [&str; 4] = ["count", "last", "first", "component"];
 
-/// The sort the view starts in: most frequent first.
 pub const ERROR_DEFAULT: SortState = SortState {
     column: "count",
     desc: true,
 };
 
-/// The rows ordered by `sort`, or by the default sort when there is none; equal rows keep the fold's order.
+/// Equal rows keep the fold's order.
 #[must_use]
 pub fn list_errors(rows: &[ErrorRow], sort: Option<SortState>) -> Vec<ErrorRow> {
     sort_rows(rows, &ERROR_COLUMNS, sort.or(Some(ERROR_DEFAULT)))
 }
 
-/// Where and how the errors view is drawn.
 #[derive(Debug, Clone)]
 pub struct ErrorsScreen<'a> {
     pub selected: usize,
@@ -112,7 +103,7 @@ pub struct ErrorsScreen<'a> {
     pub window_label: &'a str,
     pub sort: Option<SortState>,
     pub message: &'a str,
-    /// Epoch ms the ages are counted from.
+    /// Epoch ms.
     pub now: i64,
 }
 
@@ -131,7 +122,6 @@ fn header_line(sort: Option<SortState>) -> String {
     )
 }
 
-/// A table row: component, count, workspaces, last seen and message.
 fn error_line(row: &ErrorRow, now: i64) -> String {
     format!(
         "{} {} {}  last {}  {}",
@@ -197,7 +187,7 @@ fn failed_op(op: Option<&ErrorOp>) -> String {
     format!("; failed op {what}{exit}{timeout}")
 }
 
-/// The selected row's three detail lines: when, where and the stack; empty with no selection.
+/// Empty with no selection.
 fn detail_lines(row: Option<&ErrorRow>, now: i64) -> [String; 3] {
     let Some(row) = row else {
         return [String::new(), String::new(), String::new()];
@@ -242,10 +232,8 @@ fn detail_lines(row: Option<&ErrorRow>, now: i64) -> [String; 3] {
     ]
 }
 
-/// The legend under the detail: the keys of the pane, then the ones its words add.
 const HINT: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window; overbridge logs tail for the lines";
 
-/// The view as screen rows; the selected row's workspaces, build and stack show below.
 #[must_use]
 pub fn render_errors(list: &[ErrorRow], screen: &ErrorsScreen<'_>) -> Vec<String> {
     let inner = screen.width.saturating_sub(4);

@@ -1,7 +1,4 @@
-//! The request store behind `overbridge request` and the permission-prompt gate.
-//!
-//! one file per request in `<meta>/requests`, an audit log, and a digest over each request's identity so an approval binds to
-//! what was shown.
+//! One file per request in `<meta>/requests`, an audit log, and a digest over each request's identity so approval binds to what was shown.
 
 mod policy;
 mod record;

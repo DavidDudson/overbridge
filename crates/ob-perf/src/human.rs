@@ -1,5 +1,3 @@
-//! The human view: the prompts a person sent the agents, with their lengths and the involvement summary.
-
 use ob_history::num::{js_str, round_js, to_f64};
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, dim, fit, plural};
@@ -8,7 +6,7 @@ use serde::Deserialize;
 use crate::frame::{ListCursor, VIEW_CHROME, ViewFrame, filler_rows, selectable_rows};
 use crate::text::{pad_end, pad_start};
 
-/// Rows the human view's frame uses besides its body: a denials-style frame plus the distribution line.
+// the distribution line adds one
 const HUMAN_CHROME: usize = VIEW_CHROME + 1;
 
 const LEGEND: &str = "j/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window";
@@ -19,31 +17,28 @@ const BUCKET_LIMITS: [i64; 4] = [20, 100, 500, 2000];
 const MS_PER_MINUTE: i64 = 60_000;
 const MINUTES_PER_DAY: i64 = 1440;
 
-/// One prompt a person sent, as the store keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct HumanInput {
     /// Epoch ms.
     pub at: i64,
     pub ws: String,
-    /// The prompt's whole length; `text` may be cut.
+    /// The whole prompt's length; `text` may be cut.
     pub chars: i64,
     pub text: String,
-    /// Epoch ms the workspace's work merged.
+    /// Epoch ms.
     pub merged: Option<i64>,
 }
 
-/// Human involvement over the window: prompts, their lengths, and the questions put to the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct HumanStats {
     pub prompts: i64,
-    /// Prompts the watch or another automation typed.
+    /// Typed by the watch or other automation.
     #[serde(default)]
     pub auto: i64,
     pub measured: i64,
     pub chars: i64,
     #[serde(rename = "maxChars")]
     pub max_chars: i64,
-    /// Measured prompts per length bucket.
     #[serde(default)]
     pub buckets: [i64; 5],
     #[serde(rename = "questionsAsked")]
@@ -60,17 +55,15 @@ pub struct HumanStats {
     pub permissions_declined: i64,
 }
 
-/// What the human view shows besides its rows: the search box, the involvement stats and the local time zone.
 #[derive(Debug, Clone, Copy)]
 pub struct HumanScreen<'a> {
     pub query: &'a str,
     pub searching: bool,
     pub stats: &'a HumanStats,
-    /// Minutes east of UTC the stamps are drawn in.
+    /// Minutes east of UTC.
     pub offset_minutes: i64,
 }
 
-/// The human view's columns: when it was sent, where, how long, and what it said.
 pub const HUMAN_COLUMNS: [Column<HumanInput>; 5] = [
     Column {
         id: "when",
@@ -109,16 +102,14 @@ pub const HUMAN_COLUMNS: [Column<HumanInput>; 5] = [
     },
 ];
 
-/// The columns `s` steps through, in order.
 pub const HUMAN_PRESETS: [&str; 4] = ["when", "merged", "chars", "ws"];
 
-/// The sort the view starts in: newest first.
 pub const HUMAN_DEFAULT: SortState = SortState {
     column: "when",
     desc: true,
 };
 
-/// The rows whose text or workspace contains `query` (case-insensitive), ordered by `sort` (newest first when none).
+/// Case-insensitive match on text or workspace; newest first when `sort` is none.
 #[must_use]
 pub fn list_human(rows: &[HumanInput], query: &str, sort: Option<SortState>) -> Vec<HumanInput> {
     let needle = query.trim().to_lowercase();
@@ -135,7 +126,7 @@ pub fn list_human(rows: &[HumanInput], query: &str, sort: Option<SortState>) -> 
     sort_rows(&found, &HUMAN_COLUMNS, sort.or(Some(HUMAN_DEFAULT)))
 }
 
-/// The date of day number `days` since 1970-01-01, as (month, day).
+/// `days` since 1970-01-01; returns (month, day).
 const fn month_day(days: i64) -> (i64, i64) {
     let shifted = days.saturating_add(719_468);
     let day_of_era = shifted.rem_euclid(146_097);
@@ -171,7 +162,7 @@ const fn month_day(days: i64) -> (i64, i64) {
     (month, day)
 }
 
-/// `MM-DD HH:MM` in the local time `offset_minutes` east of UTC.
+/// `offset_minutes` is east of UTC.
 fn stamp(at: i64, offset_minutes: i64) -> String {
     let minutes = at.div_euclid(MS_PER_MINUTE).saturating_add(offset_minutes);
     let (month, day) = month_day(minutes.div_euclid(MINUTES_PER_DAY));
@@ -188,7 +179,6 @@ const fn is_blank(letter: char) -> bool {
     letter <= ' ' || (letter >= '\u{7f}' && letter <= '\u{9f}')
 }
 
-/// One line of a prompt: line breaks and runs of spaces become single spaces.
 fn one_line(text: &str) -> String {
     let mut out = String::new();
     let mut gap = false;
@@ -214,14 +204,14 @@ fn units(text: &str) -> usize {
     text.chars().map(char::len_utf16).sum()
 }
 
-/// UTF-16 units `from..to` of `text` (the way `slice` counts).
+/// UTF-16 units, as JavaScript `slice` counts.
 fn slice_units(text: &str, from: usize, to: usize) -> String {
     let all: Vec<u16> = text.encode_utf16().collect();
 
     String::from_utf16_lossy(all.get(from..to.min(all.len())).unwrap_or_default())
 }
 
-/// `text` cut into lines of at most `width` units, at most `max` of them (the last ends in an ellipsis when cut).
+/// At most `max` lines; the last ends in an ellipsis when cut.
 fn wrap(text: &str, width: usize, max: usize) -> Vec<String> {
     let flat = one_line(text);
     let total = units(&flat);
@@ -249,7 +239,6 @@ const fn unanswered(asked: i64, answered: i64, declined: i64) -> i64 {
     if open < 0 { 0 } else { open }
 }
 
-/// The involvement summary line shown under the list.
 fn human_footer(stats: &HumanStats) -> String {
     let asked = stats
         .questions_asked
@@ -283,12 +272,11 @@ fn human_footer(stats: &HumanStats) -> String {
     )
 }
 
-/// The mean length of a measured prompt, to the nearest character.
+/// To the nearest character.
 pub(crate) fn mean_chars(stats: &HumanStats) -> Option<f64> {
     (stats.measured > 0).then(|| round_js(to_f64(stats.chars) / to_f64(stats.measured)))
 }
 
-/// The involvement lines of a summary, or none when there was none.
 pub(crate) fn human_lines(stats: &HumanStats) -> Vec<String> {
     if stats.prompts == 0 && stats.questions_asked == 0 && stats.permissions_asked == 0 {
         return Vec::new();
@@ -339,7 +327,6 @@ pub(crate) fn human_lines(stats: &HumanStats) -> Vec<String> {
     lines
 }
 
-/// The lengths of the listed prompts as bucket counts, for the distribution line.
 fn length_buckets(rows: &[HumanInput]) -> String {
     let mut counts = [0_usize; 5];
 
@@ -408,8 +395,7 @@ fn preview_rows(picked: Option<&HumanInput>, inner: usize) -> Vec<String> {
         .collect()
 }
 
-/// One row per prompt; the selected one's full text (cut to three lines) shows below. `offset_minutes` is the local time zone,
-/// east of UTC, of the stamps.
+/// `offset_minutes` is east of UTC.
 #[must_use]
 pub fn render_human(
     list: &[HumanInput],

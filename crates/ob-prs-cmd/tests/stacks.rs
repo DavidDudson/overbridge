@@ -1,5 +1,3 @@
-//! The stack folding of the PR lists against recorded results for the same rows.
-
 use std::collections::BTreeSet;
 
 use ob_prs_cmd::{

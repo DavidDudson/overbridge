@@ -1,5 +1,3 @@
-//! The panel's buttons in display order, their keys, and the URL and optimistic rules they share.
-
 use ob_termtext::Color;
 
 use crate::look::{
@@ -8,7 +6,6 @@ use crate::look::{
 };
 use crate::model::{AppStatus, Custom, Ide, Link, Pr, PrTarget, Side, Snapshot, Status};
 
-/// The panes a button toggles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pane {
     Terminal,
@@ -16,7 +13,6 @@ pub enum Pane {
 }
 
 impl Pane {
-    /// The pane's name as the mux knows it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -26,27 +22,21 @@ impl Pane {
     }
 }
 
-/// What pressing a button does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Link(String),
-    Editor {
-        cmd: Vec<String>,
-        dir: String,
-    },
-    /// The app at this index of the snapshot.
+    Editor { cmd: Vec<String>, dir: String },
     App(usize),
     Pane(Pane),
     Ready(PrTarget),
     Merge(PrTarget),
     Cleanup,
     Back,
-    /// The configured button at this index of the snapshot.
     Custom(usize),
 }
 
 impl Action {
-    /// The action's kind, as the panel's tests and logs name it.
+    /// As tests and logs name it.
     #[must_use]
     pub const fn kind(&self) -> &'static str {
         match self {
@@ -63,18 +53,17 @@ impl Action {
     }
 }
 
-/// A button of the panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Button {
     pub label: String,
     pub action: Action,
-    /// The key that presses it while the panel is focused; shown in the button.
+    /// Pressed while the panel is focused.
     pub key: Option<char>,
     pub color: Option<Color>,
     pub side: Side,
-    /// The PR row the button belongs to: the PR first, its actions at the right.
+    /// The PR row it belongs to: the PR first, its actions at the right.
     pub pr_row: Option<usize>,
-    /// The work item level it links to, 0 at the top.
+    /// 0 at the top.
     pub item_row: Option<usize>,
 }
 
@@ -92,14 +81,14 @@ impl Button {
     }
 }
 
-/// A Ready, Draft or Merge press the panel shows at once, before the refetch confirms it.
+/// Shown at once, before the refetch confirms it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PrChange {
     Ready { pr: PrTarget, ready: bool },
     Merge { pr: PrTarget },
 }
 
-/// `snap` as it should look right after `change`: the PR (or every PR of its stack) flipped to draft or ready, or merged.
+/// Applies to the PR, or every PR of its stack.
 #[must_use]
 pub fn apply_optimistic(snap: &Snapshot, change: &PrChange) -> Snapshot {
     let target = match change {
@@ -130,7 +119,7 @@ pub fn apply_optimistic(snap: &Snapshot, change: &PrChange) -> Snapshot {
 
 const PR_KEYS: [char; 4] = ['p', 'u', 'w', 'c'];
 
-/// The keys links take: `i` for the claimed work item, then `p` `u` `w` `c` for PRs and `i` for a plain link.
+/// `i` for the claimed work item, then `p` `u` `w` `c` for PRs and `i` for a plain link.
 struct LinkKeys {
     prs: std::slice::Iter<'static, char>,
     issue: Option<char>,
@@ -163,7 +152,6 @@ impl LinkKeys {
     }
 }
 
-/// The text of a link button: a PR's repo, number, layer and title, a work item's label, or the link's own.
 fn link_name(link: &Link) -> String {
     let Some(pr) = &link.pr else {
         return link
@@ -183,7 +171,6 @@ fn link_name(link: &Link) -> String {
     format!("{} #{}{layer}{title}", pr.repo, pr.number)
 }
 
-/// A PR's reviewers, then its Ready/Draft and Merge actions, on the PR's own row.
 fn pr_buttons(link: &Link, pr: &Pr, row: usize) -> Vec<Button> {
     let mut out: Vec<Button> = pr
         .reviewers
@@ -230,7 +217,6 @@ fn pr_buttons(link: &Link, pr: &Pr, row: usize) -> Vec<Button> {
     out
 }
 
-/// A button per link: each level of the work item hierarchy and each PR, the PR followed by its reviewers and actions.
 fn link_buttons(snap: &Snapshot) -> Vec<Button> {
     let mut keys = LinkKeys::new(snap);
     let mut out = Vec::new();
@@ -270,7 +256,7 @@ fn link_buttons(snap: &Snapshot) -> Vec<Button> {
     out
 }
 
-/// The configured buttons, named by repo when the workspace holds several.
+/// Named by repo when the workspace holds several.
 fn custom_buttons(snap: &Snapshot) -> Vec<Button> {
     let mut repos: Vec<&str> = snap.custom.iter().map(|item| item.repo.as_str()).collect();
     repos.sort_unstable();
@@ -343,7 +329,7 @@ fn ide_named(name: &str) -> Option<Ide> {
         .find(|ide| ide_command(*ide).0 == name)
 }
 
-/// Split an editor env value like `code -w` (or an ide name like `zed`) into a label and a command.
+/// `editor` is like `code -w` or `zed`.
 fn editor_from_env(editor: &str) -> Option<(String, Vec<String>)> {
     let words: Vec<String> = editor.split_whitespace().map(str::to_owned).collect();
 
@@ -362,7 +348,6 @@ fn base_name(path: &str) -> String {
     path.rsplit('/').next().unwrap_or(path).to_owned()
 }
 
-/// The editor button, then a toggle per pane.
 fn launcher_buttons(snap: &Snapshot) -> Vec<Button> {
     let mut out = Vec::new();
     let editor = snap.ide.map_or_else(
@@ -402,8 +387,8 @@ fn launcher_buttons(snap: &Snapshot) -> Vec<Button> {
     out
 }
 
-/// The key of a button that has none yet: `y` ready/draft and `m` merge on the first PR's row, `1` to `9` the apps,
-/// `e` the editor, `t` `D` the panes, `C` Cleanup, `b` back. Links keep the key they were given.
+/// `y` ready/draft and `m` merge on the first PR row, `1` to `9` apps, `e` editor, `t` `D` panes, `C` Cleanup, `b` back. Links keep
+/// their key.
 fn key_of(button: &Button, apps: &mut usize) -> Option<char> {
     let first_row = button.pr_row == Some(0);
 
@@ -427,8 +412,8 @@ fn key_of(button: &Button, apps: &mut usize) -> Option<char> {
     }
 }
 
-/// Buttons in display order. Left: work item and PR links, then Cleanup when the workspace can be wiped.
-/// Right: apps, the editor, then the terminal and diff toggles. Apps ruled out by `when:` are left out.
+/// Left: work item and PR links, then Cleanup when the workspace can be wiped. Right: apps, editor, terminal and diff toggles.
+/// Apps ruled out by `when:` are left out.
 #[must_use]
 pub fn buttons(snap: &Snapshot) -> Vec<Button> {
     let mut out = Vec::new();
@@ -461,7 +446,7 @@ pub fn buttons(snap: &Snapshot) -> Vec<Button> {
         .collect()
 }
 
-/// `encodeURIComponent`: everything but letters, digits and `-_.!~*'()` is percent-encoded as UTF-8.
+// `encodeURIComponent`: all but letters, digits and `-_.!~*'()` is percent-encoded as UTF-8
 fn encode_component(text: &str) -> String {
     let mut out = String::new();
 
@@ -482,7 +467,7 @@ fn encode_component(text: &str) -> String {
     out
 }
 
-/// Fill `{ws}`, `{repo}`, `{branch}`, `{pr}` and `{item}` in a button's URL from its env, each URL-encoded.
+/// Fills `{ws}`, `{repo}`, `{branch}`, `{pr}` and `{item}`, each URL-encoded.
 #[must_use]
 pub fn button_url(template: &str, env: &std::collections::BTreeMap<String, String>) -> String {
     let mut out = template.to_owned();

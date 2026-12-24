@@ -1,23 +1,19 @@
-//! One request as stored, and the checks that make a file trustworthy.
-
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
 use crate::policy::argv_problem;
 
-/// A request's state; the words are the ones in the file.
+/// The words are the ones in the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Pending,
     Running,
     Done,
     Failed,
-    /// The user said no.
     Denied,
     Expired,
-    /// The policy refused it at run time.
     Refused,
-    /// A sudo command: shown to the user, never run.
+    /// Sudo: shown, never run.
     Manual,
 }
 
@@ -33,7 +29,6 @@ impl Status {
         Self::Manual,
     ];
 
-    /// The word the file holds.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -48,17 +43,15 @@ impl Status {
         }
     }
 
-    /// Whether the request is decided, one way or another.
     #[must_use]
     pub const fn is_terminal(self) -> bool {
         !matches!(self, Self::Pending | Self::Running)
     }
 }
 
-/// What a request is for, when it is not a command to run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// A routed permission prompt: approving it allows the tool call once and runs nothing.
+    /// Approving allows the tool call once and runs nothing.
     Permission,
 }
 
@@ -70,10 +63,10 @@ impl Kind {
     }
 }
 
-/// How long past its timeout a request still marked running is read as failed: its runner is gone.
+/// A request still running this long past its timeout reads as failed: its runner is gone.
 const RUNNER_SLACK_MS: u64 = 60_000;
 
-/// A stored request: the fields every request has. Fields only the runner sets (the decision, the result) are not read here.
+/// Fields only the runner sets (decision, result) are not read here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     pub id: String,
@@ -83,7 +76,7 @@ pub struct Record {
     pub ws: String,
     pub session: Option<String>,
     pub turn: Option<String>,
-    /// Written by the agent: shown to the user labelled as such, never trusted.
+    /// Agent-written: shown to the user as such, never trusted.
     pub why: String,
     pub tainted: bool,
     pub taint: Vec<String>,
@@ -93,9 +86,9 @@ pub struct Record {
     pub status: Status,
     pub digest: String,
     pub kind: Option<Kind>,
-    /// `startedAt`, set once a runner has it.
+    /// `startedAt`
     pub started_at: Option<u64>,
-    /// `decidedAt`, set once the user has decided it.
+    /// `decidedAt`
     pub decided_at: Option<u64>,
 }
 
@@ -114,13 +107,13 @@ fn sha256_of(value: &Value) -> String {
     hex(&Sha256::digest(value.to_string().as_bytes()))
 }
 
-/// The key two requests for the same argv share: sha256 of the argv as JSON.
+/// sha256 of the argv as JSON.
 #[must_use]
 pub fn argv_key(argv: &[String]) -> String {
     sha256_of(&Value::from(argv))
 }
 
-/// What an approval authorises: the id, the argv, where it runs, for whom and for how long.
+/// What an approval authorises.
 #[derive(Debug, Clone, Copy)]
 pub struct Identity<'req> {
     pub id: &'req str,
@@ -131,7 +124,6 @@ pub struct Identity<'req> {
     pub kind: Option<Kind>,
 }
 
-/// The digest that covers an [`Identity`].
 #[must_use]
 pub fn digest_of(identity: &Identity<'_>) -> String {
     let mut parts = vec![
@@ -159,7 +151,7 @@ fn texts(raw: &Map<String, Value>, key: &str) -> Option<Vec<String>> {
         .collect()
 }
 
-/// The `kind` field: absent is a command, `permission` a prompt; anything else makes the file unreadable (`Err`).
+/// Absent is a command; an unknown value makes the file unreadable.
 fn kind_of(raw: &Map<String, Value>) -> Result<Option<Kind>, ()> {
     raw.get("kind").map_or(Ok(None), |value| {
         if value.as_str() == Some(Kind::Permission.word()) {
@@ -182,7 +174,7 @@ fn is_id(text: &str) -> bool {
 }
 
 impl Record {
-    /// A request from its parsed file: every field checked, and the digest must still match what the file says it authorises.
+    /// The digest must still match what the file says it authorises.
     #[must_use]
     pub fn parse(raw: &Value) -> Option<Self> {
         let record = Self::fields(raw.as_object()?)?;
@@ -192,7 +184,6 @@ impl Record {
         sound.then_some(record)
     }
 
-    /// What the digest covers.
     #[must_use]
     pub fn identity(&self) -> Identity<'_> {
         Identity {
@@ -235,7 +226,7 @@ impl Record {
         })
     }
 
-    /// The file's text: two-space JSON and a newline, keys in a fixed order.
+    /// Two-space JSON and a newline, keys in a fixed order.
     #[must_use]
     pub fn to_file(&self) -> String {
         let mut fields = Map::new();
@@ -274,7 +265,7 @@ impl Record {
         file
     }
 
-    /// The status as of `now`: a pending request past its expiry is expired, and one running long past its timeout is failed (its runner died), whatever the file says.
+    /// Whatever the file says, a pending request past expiry is expired and one running long past its timeout is failed.
     #[must_use]
     pub fn effective_status(&self, now: u64) -> Status {
         let runner_gone = now

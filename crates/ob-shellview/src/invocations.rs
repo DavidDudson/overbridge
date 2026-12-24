@@ -1,4 +1,4 @@
-//! The commands a shell command line runs, unwrapped from shells, env prefixes, package runners and wrappers such as `timeout`.
+//! Commands are unwrapped from shells, env prefixes, package runners and wrappers such as `timeout`.
 
 use std::sync::LazyLock;
 
@@ -13,7 +13,7 @@ const PACKAGE_MANAGERS: [&str; 4] = ["pnpm", "npm", "yarn", "bun"];
 const EXEC_SUBCOMMANDS: [&str; 3] = ["exec", "dlx", "x"];
 const TEST_RUNNERS: [&str; 2] = ["vitest", "jest"];
 
-/// Package manager flags that take the next word as their value (pnpm's `-w` is a switch, so it is not here).
+/// These take the next word as their value (pnpm's `-w` is a switch, so it is not here).
 const PM_VALUE_FLAGS: [&str; 7] = [
     "-C",
     "--dir",
@@ -24,7 +24,7 @@ const PM_VALUE_FLAGS: [&str; 7] = [
     "--workspace",
 ];
 
-/// Programs whose `-c`/`--command`/`--run` value (or the words after `--`) is a command line.
+/// Their `-c`/`--command`/`--run` value, or the words after `--`, is a command line.
 const COMMAND_FLAG_PROGRAMS: [&str; 12] = [
     "ob",
     "nix",
@@ -41,7 +41,7 @@ const COMMAND_FLAG_PROGRAMS: [&str; 12] = [
 ];
 const COMMAND_FLAGS: [&str; 3] = ["-c", "--command", "--run"];
 
-/// Interpreters run on a script: the script's name stands in for the program.
+/// The script's name stands in for the program.
 const SCRIPT_INTERPRETERS: [&str; 4] = ["node", "nodejs", "bun", "deno"];
 const INTERPRETER_VALUE_FLAGS: [&str; 13] = [
     "-r",
@@ -72,7 +72,7 @@ static REDIRECTS: LazyLock<Regex> = LazyLock::new(|| re(r"\d*(?:>>?|<)&?\s*[^\s;
 static OPERATORS: LazyLock<Regex> = LazyLock::new(|| re(r"&&|\|\||;|\||\n", "g"));
 static EDGE_QUOTE: LazyLock<Regex> = LazyLock::new(|| re(r#"^['"]|['"]$"#, "g"));
 
-/// Programs that run the rest of their words as a command: the flags that take a value, and how many positionals come first.
+/// Returns the flags that take a value and how many positionals come first.
 fn prefix(program: &str) -> Option<(&'static [&'static str], usize)> {
     match program {
         "time" | "command" | "nohup" | "setsid" | "corepack" | "cross-env" => Some((&[], 0)),
@@ -88,18 +88,15 @@ fn prefix(program: &str) -> Option<(&'static [&'static str], usize)> {
     }
 }
 
-/// One command a line runs.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Invocation {
-    /// `VAR=value` words before the program.
     pub env: Vec<String>,
     pub program: String,
     pub args: Vec<String>,
-    /// A package script (`pnpm test`) rather than a binary.
     pub is_package_script: bool,
-    /// The package manager a package script ran through (`pnpm` in `pnpm build`).
+    /// `pnpm` in `pnpm build`.
     pub manager: Option<String>,
-    /// The manager's own flags before the script (`--filter web`, `-C dir`), which pick where it runs.
+    /// Flags before the script (`--filter web`, `-C dir`) pick where it runs.
     pub manager_flags: Vec<String>,
 }
 
@@ -115,7 +112,6 @@ fn has(set: &[&str], word: &str) -> bool {
     set.contains(&word)
 }
 
-/// `words.slice(from, to)`.
 fn span(words: &[String], from: usize, to: usize) -> Vec<String> {
     words
         .iter()
@@ -125,7 +121,6 @@ fn span(words: &[String], from: usize, to: usize) -> Vec<String> {
         .collect()
 }
 
-/// `words.slice(from)`.
 fn tail(words: &[String], from: usize) -> Vec<String> {
     words.iter().skip(from).cloned().collect()
 }
@@ -148,8 +143,7 @@ fn split_on(re: &Regex, text: &str) -> Vec<String> {
     out
 }
 
-/// The words of `cmd`, one list per simple command. A command the splitter refuses (substitutions, redirects) is retried with
-/// the redirects dropped and each substitution split out as its own command, and split on spaces as a last resort.
+/// A command the splitter refuses is retried with redirects dropped and substitutions split out, then split on spaces.
 fn segments_of(cmd: &str) -> Vec<Vec<String>> {
     if let Ok(segments) = split_command(cmd) {
         return segments;
@@ -176,7 +170,7 @@ fn segments_of(cmd: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// `words` without its leading `VAR=value` assignments and `env` wrapper: (the assignments, the rest).
+/// Returns (assignments, rest).
 fn strip_env(words: &[String]) -> (Vec<String>, Vec<String>) {
     let start = words.iter().position(|word| !is_assignment(word));
     let lead = start.map_or_else(|| words.to_vec(), |at| span(words, 0, at));
@@ -192,7 +186,7 @@ fn strip_env(words: &[String]) -> (Vec<String>, Vec<String>) {
     (joined(&lead, &inner_env), inner_rest)
 }
 
-/// The index of the first word at or after `from` that is not a flag or the value of one of `value_flags`; `words.len()` when none.
+/// Skips flags and the values of `value_flags`; `words.len()` when none.
 fn first_positional(words: &[String], from: usize, value_flags: &[&str]) -> usize {
     words
         .iter()
@@ -210,8 +204,7 @@ fn first_positional(words: &[String], from: usize, value_flags: &[&str]) -> usiz
         .map_or(words.len(), |(index, _)| index)
 }
 
-/// The words a wrapper runs as its command, or `None` when `program` is no such wrapper: `direnv exec <dir> cmd`, `overbridge shell [repo] -- cmd`
-/// (never `overbridge check`, the sanctioned path), `nix develop -c cmd`, `nix-shell --run "cmd"`, `devenv shell -- cmd`, `mise exec -- cmd`.
+/// `overbridge shell` is unwrapped, never `overbridge check`, the sanctioned path.
 fn wrapped_command(program: &str, rest: &[String]) -> Option<Vec<String>> {
     if !has(&COMMAND_FLAG_PROGRAMS, program) {
         return None;
@@ -260,7 +253,7 @@ fn wrapped_command(program: &str, rest: &[String]) -> Option<Vec<String>> {
         .map(|dash| tail(rest, dash.saturating_add(1)))
 }
 
-/// `node ./node_modules/.bin/ng build`: the script's name (no directory, no `.js`) and the words after it.
+/// `node ./node_modules/.bin/ng build` gives the script name without directory or `.js`.
 fn interpreted_script(program: &str, rest: &[String]) -> Option<(String, Vec<String>)> {
     if !has(&SCRIPT_INTERPRETERS, program) {
         return None;
@@ -284,7 +277,6 @@ fn interpreted_script(program: &str, rest: &[String]) -> Option<(String, Vec<Str
     ))
 }
 
-/// The inner shell script of `sh -c '...'`, when `rest` is a shell run that way.
 fn shell_script(rest: &[String]) -> Option<&str> {
     let flag = rest
         .iter()
@@ -295,7 +287,7 @@ fn shell_script(rest: &[String]) -> Option<&str> {
     rest.get(flag.saturating_add(1)).map(String::as_str)
 }
 
-/// Every command a shell command line runs, quote-aware and unwrapped as [`invocations`] does.
+/// Quote-aware.
 #[must_use]
 pub fn command_invocations(cmd: &str) -> Vec<Invocation> {
     segments_of(cmd)
@@ -304,8 +296,7 @@ pub fn command_invocations(cmd: &str) -> Vec<Invocation> {
         .collect()
 }
 
-/// The package runner (`npx`, `pnpm dlx`, `bun x`, `npm exec` ...) a shell command line runs in command position, unwrapped like
-/// [`invocations`]; `None` when it runs none. Quoted text never matches.
+/// Only a runner in command position counts; quoted text never matches.
 #[must_use]
 pub fn runner_in(cmd: &str) -> Option<String> {
     segments_of(cmd)
@@ -360,7 +351,6 @@ fn runner_of(argv: &[String], depth: usize) -> Option<String> {
     }
 }
 
-/// Every command `argv` runs, unwrapped from shells, env prefixes, runners, package managers and prefixes such as `timeout`.
 #[must_use]
 pub fn invocations(argv: &[String], depth: usize) -> Vec<Invocation> {
     let (env, rest) = strip_env(argv);
@@ -481,7 +471,7 @@ fn package_manager_calls(
     )]
 }
 
-/// `pnpm nx …` runs the nx binary and `pnpm vitest …` the runner; any other name is a package script.
+/// `pnpm nx` and `pnpm vitest` run the binary; any other name is a package script.
 fn package_call(
     env: &[String],
     name: &str,

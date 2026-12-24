@@ -1,5 +1,3 @@
-//! Replays `tests/golden/cases.json` for `mods` and `upgrade`.
-
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -46,7 +44,7 @@ struct Case {
     changed: BTreeMap<String, Option<String>>,
 }
 
-/// Answers each command from the first unused script whose text it contains, and writes the files that script says.
+/// Answers each command from the first unused script whose text it contains, and writes that script's files.
 struct Scripted<'script> {
     base: &'script str,
     scripts: RefCell<Vec<(&'script Script, bool)>>,
@@ -150,7 +148,7 @@ fn lay_out(case: &Case, base: &Path, text: &str) -> Outcome {
     Ok(())
 }
 
-/// What the case did: its exit code, lines, error, commands and changed files, with the folder written as `{dir}`.
+/// Exit code, lines, error, commands and changed files; the folder is written as `{dir}`.
 type Seen = (
     i32,
     Vec<String>,

@@ -67,7 +67,6 @@ fn meta(perf: &str) -> TempDir {
     dir
 }
 
-/// `rows` without colour and weight sequences, one line each.
 fn plain(rows: &[String]) -> String {
     let mut out = String::new();
 

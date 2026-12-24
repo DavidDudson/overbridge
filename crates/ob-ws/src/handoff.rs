@@ -1,14 +1,12 @@
-//! The handoff a paused workspace leaves for `/read-handoff`: its text, its file name and where it is written.
-//! The format is the one in `plugin/skills/read-handoff/HANDOFF-FORMAT.md`.
+//! The format is `plugin/skills/read-handoff/HANDOFF-FORMAT.md`.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The first message of an agent that starts from a handoff (`thaw`, `relaunch`).
 pub const THAW_PROMPT: &str = "/read-handoff";
 
-/// Read the handoff, then carry out `prompt` in place of the handoff's Next line when one is given.
+/// A given `prompt` replaces the handoff's Next line.
 #[must_use]
 pub fn thaw_first_message(prompt: Option<&str>) -> String {
     prompt.filter(|text| !text.is_empty()).map_or_else(
@@ -17,7 +15,6 @@ pub fn thaw_first_message(prompt: Option<&str>) -> String {
     )
 }
 
-/// Why a handoff was written; it names the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
     Context,
@@ -27,7 +24,6 @@ pub enum Reason {
 }
 
 impl Reason {
-    /// The word the file and its `Reason:` line use.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -39,7 +35,7 @@ impl Reason {
     }
 }
 
-/// One repo of the State table; an empty `branch` or `head` prints as `-`.
+/// An empty `branch` or `head` prints as `-`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub repo: String,
@@ -48,7 +44,6 @@ pub struct Row {
     pub pr: Option<u64>,
 }
 
-/// What a handoff says.
 #[derive(Clone, Copy, Debug)]
 pub struct Handoff<'handoff> {
     pub ws: &'handoff str,
@@ -61,7 +56,6 @@ const fn dash(text: &str) -> &str {
     if text.is_empty() { "-" } else { text }
 }
 
-/// The handoff as `read-handoff` reads it.
 #[must_use]
 pub fn render(handoff: &Handoff<'_>) -> String {
     let mut lines = vec![
@@ -105,7 +99,7 @@ pub fn render(handoff: &Handoff<'_>) -> String {
     lines.join("\n")
 }
 
-/// `YYYYMMDD-HHMM` in UTC, so file names sort in time order.
+/// UTC `YYYYMMDD-HHMM`, so file names sort by time.
 #[must_use]
 pub fn stamp(now_ms: u64) -> String {
     let iso = ob_gh::iso_text(now_ms);
@@ -116,8 +110,6 @@ pub fn stamp(now_ms: u64) -> String {
         .replace('T', "-")
 }
 
-/// Write the handoff under `<root>/<ws>/.overbridge/handoffs` and return its path.
-///
 /// # Errors
 /// The folder or file cannot be written.
 pub fn write(root: &Path, handoff: &Handoff<'_>, now_ms: u64) -> io::Result<PathBuf> {
@@ -144,7 +136,6 @@ mod tests {
         }
     }
 
-    // the expected handoff text, literal
     #[test]
     fn the_state_table_and_the_prs_in_progress_are_listed() {
         let rows = [

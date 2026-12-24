@@ -1,64 +1,54 @@
-//! Auto-remove: removes a workspace whose session the user closed on purpose once its git work is all pushed.
+//! Removes a workspace whose session the user closed on purpose, once its git work is all pushed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::common::{PortError, is_orchestration_tab};
 
-/// How long one sidebar trusts a git check of an ended workspace, or waits after a failure, before trying again.
 pub const GIT_RECHECK_MS: u64 = 10_000;
 
-/// What the reaper asks of the world, one workspace at a time. A failed answer is that workspace's fault; the others go on.
+/// A failed answer is that workspace's fault only.
 pub trait ReapPort {
-    /// Whether the user ended the workspace's session on purpose.
-    ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the session record cannot be read.
+    /// The session record cannot be read.
     fn ended_for_good(&self, ws: &str) -> Result<bool, PortError>;
-    /// Whether git holds no unsaved work.
-    ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when git cannot be read.
+    /// Git cannot be read.
     fn git_clean(&self, ws: &str) -> Result<bool, PortError>;
-    /// Start removing `ws`; the refusal, or none once it is under way.
+    /// Returns the refusal, or none once under way.
     ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the removal cannot be started.
+    /// The removal cannot be started.
     fn remove(&self, ws: &str) -> Result<Option<String>, PortError>;
-    /// Proposals still waiting on the user.
-    ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the proposals cannot be counted.
+    /// The proposals cannot be counted.
     fn open_proposals(&self, ws: &str) -> Result<u64, PortError>;
 }
 
-/// A sidebar entry the reaper looks at.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReapCandidate {
     pub tab: String,
-    /// A failed earlier removal; the workspace waits for the user instead of failing again every poll.
+    /// A failed removal waits for the user instead of failing every poll.
     pub error: Option<String>,
-    /// The entry could not be read (bad cache or state record); the reaper leaves it alone.
+    /// Unreadable cache or state record; left alone.
     pub fault: Option<String>,
-    /// An admin workspace: it ends only when the user removes it.
+    /// Ends only when the user removes it.
     pub admin: bool,
-    /// A review environment or an iceboxed workspace: the reaper never ends those.
+    /// Review environment or iceboxed: never ended.
     pub parked: bool,
 }
 
-/// What one reap found: the ended workspaces kept for unsaved work, and those a check or removal failed on.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReapResult {
-    /// In the order they were found.
+    /// In found order.
     pub unsaved: Vec<String>,
-    /// Workspace to the message of what failed; retried after [`GIT_RECHECK_MS`].
+    /// Retried after [`GIT_RECHECK_MS`].
     pub faults: BTreeMap<String, String>,
 }
 
-/// What the last look at an ended workspace found, trusted for [`GIT_RECHECK_MS`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Memo {
     Clean { at: u64, clean: bool },
@@ -73,7 +63,6 @@ impl Memo {
     }
 }
 
-/// The reaper's memory across polls of one sidebar.
 #[derive(Debug, Clone, Default)]
 pub struct Reaper {
     memos: BTreeMap<String, Memo>,
@@ -101,7 +90,7 @@ impl Reaper {
         Ok(clean)
     }
 
-    /// Looks at one candidate: true when it is a workspace the reaper dealt with, so its memo is kept; the unsaved list grows.
+    /// True when the reaper dealt with the workspace, so its memo is kept.
     fn look(
         &mut self,
         ws: &str,
@@ -120,7 +109,6 @@ impl Reaper {
         Ok(true)
     }
 
-    /// Removes every candidate the user closed on purpose with its work pushed, one at a time, reporting each failure.
     pub fn reap(
         &mut self,
         candidates: &[ReapCandidate],
@@ -178,7 +166,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use std::cell::RefCell;
 
-    /// Answers fixed per workspace, recording git checks and removals; `broken` names what throws for a workspace.
+    /// `broken` names what fails for a workspace.
     #[derive(Default)]
     struct Fake {
         ended: BTreeSet<&'static str>,

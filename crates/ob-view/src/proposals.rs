@@ -1,14 +1,11 @@
-//! The changes the agent proposed, waiting on the user's decision.
-//!
-//! This is the user's view: it carries the revision a decision is bound to, so the user decides on what the view
-//! showed.
+//! Carries the revision a decision binds to, so the user decides on what was shown.
 
 use std::collections::BTreeMap;
 
 use ob_proto::gui::{ProposalRow, Proposals};
 use serde::Deserialize;
 
-/// One stored proposal; a field beyond these is read past.
+/// Extra fields are ignored.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Stored {
     pub id: u64,
@@ -24,18 +21,17 @@ pub struct Stored {
     pub note: Option<String>,
 }
 
-/// The inputs of `GET /view/proposals`: each workspace's stored proposals.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub batches: BTreeMap<String, Vec<Stored>>,
 }
 
-/// A proposal waits on the user while it is pending or was sent back with a change.
+/// Pending, or sent back with a change.
 fn open(status: &str) -> bool {
     matches!(status, "pending" | "changed")
 }
 
-/// The open proposals, by workspace name and then number.
+/// By workspace name, then number.
 #[must_use]
 pub fn proposals(input: Input) -> Proposals {
     let mut rows: Vec<ProposalRow> = input

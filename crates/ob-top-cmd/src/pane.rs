@@ -1,5 +1,3 @@
-//! The top pane: the panel's buttons on a terminal, the keys and clicks that press them, and the timer that keeps them current.
-
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
@@ -12,20 +10,18 @@ use crate::host::{Done, Due, Host, Job};
 use crate::layout::{Frame, hit, layout_top, render_top, top_rows_needed};
 use crate::model::{AppStatus, PrTarget, Snapshot};
 
-/// How often the pane's timer runs, in ms.
+/// In ms.
 pub const POLL_MS: i64 = 2_000;
 
-/// The least rows the pane asks the multiplexer for.
 const MIN_ROWS: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exit {
-    /// The back button: the caller shows its own view next.
     Back,
     Quit,
 }
 
-/// The top pane of a workspace, or of the explore tab's panel (`panel`, which never refreshes the PR cache).
+/// `panel` (the explore tab) never refreshes the PR cache.
 #[derive(Debug)]
 pub struct TopPane<H: Host> {
     host: H,
@@ -34,21 +30,21 @@ pub struct TopPane<H: Host> {
     snap: Snapshot,
     cursor: usize,
     note: Option<String>,
-    /// When Cleanup was first pressed, in ms.
+    /// In ms.
     armed_at: Option<u64>,
-    /// When Merge was first pressed, by PR number.
+    /// By PR number.
     merge_armed: BTreeMap<u64, u64>,
-    /// A PR action is in flight: its answer repaints, so a reload would put the old state over the optimistic paint.
+    // a PR action's answer repaints, so a reload now would put old state over the optimistic paint
     holds_reload: bool,
     pane_pressing: bool,
-    /// A rebuild is running; what the message row shows once it ends (empty for nothing).
+    /// The message to show once the rebuild ends; empty for none.
     refreshing: Option<String>,
     last_reload: u64,
     last_refresh: u64,
     wanted_rows: Option<usize>,
     size: Cell<Option<Size>>,
     exit: Exit,
-    /// A key pressed from outside the pane asked to close it; the loop reads it through [`TermPane::done`].
+    /// The loop reads it through [`TermPane::done`].
     leaving: Option<Exit>,
 }
 
@@ -61,7 +57,7 @@ fn moved(key: &str) -> Option<bool> {
 }
 
 impl<H: Host> TopPane<H> {
-    /// A pane over `host`; `panel` is the explore tab's, which draws what the host reads and refreshes nothing.
+    /// `panel` is the explore tab's, which refreshes nothing.
     pub fn new(mut host: H, ws: &str, panel: bool, note: Option<String>) -> Self {
         let snap = host.read().sanitized();
         let now = host.now_ms();
@@ -111,7 +107,7 @@ impl<H: Host> TopPane<H> {
 
     fn reload(&mut self) {
         self.last_reload = self.host.now_ms();
-        // a PR action is in flight: its answer repaints, and a read would put the old state over the optimistic paint
+        // a PR action is in flight: a read would put old state over the optimistic paint
         if self.holds_reload {
             return;
         }
@@ -129,7 +125,7 @@ impl<H: Host> TopPane<H> {
         self.cursor = self.cursor.min(count.saturating_sub(1));
     }
 
-    /// Rebuild the cache and read it; `keep` is a message (an action's result) to leave on the message row afterwards.
+    /// `keep` is a message to leave on the message row afterwards.
     fn refresh(&mut self, keep: Option<String>, force: bool) {
         self.last_refresh = self.host.now_ms();
 
@@ -176,7 +172,7 @@ impl<H: Host> TopPane<H> {
         self.finish(done);
     }
 
-    /// A run ended: show what it said and read the state it changed (a PR action is never answered from the cache).
+    /// A PR action is never answered from the cache.
     fn finish(&mut self, done: Done) {
         let pr_changed = matches!(done.job, Job::Ready { .. } | Job::Merge(_));
 
@@ -200,7 +196,7 @@ impl<H: Host> TopPane<H> {
             return;
         }
 
-        // remembered only once it took, so a call that could not (no client attached yet) is made again by the next one
+        // remembered only once it took, so a failed call (no client yet) is retried
         if self.host.fit_rows(needed) {
             self.wanted_rows = Some(needed);
         }
@@ -217,7 +213,7 @@ impl<H: Host> TopPane<H> {
         }
     }
 
-    /// Ask the daemon to act on the PR; the message row shows the answer, and the refetch that follows corrects the optimistic paint.
+    /// The refetch that follows corrects the optimistic paint.
     fn act_on_pr(&mut self, pr: &PrTarget, ready: Option<bool>) -> String {
         let number = pr.number;
         let (change, job, said) = match ready {
@@ -323,7 +319,7 @@ impl<H: Host> TopPane<H> {
         }
     }
 
-    /// Do what `act` says; the message for the message row, if it has one, and whether the rest of the chunk may go on.
+    /// Returns the message, if any, and whether the rest of the chunk may go on.
     fn carry_out(&mut self, act: Act) -> Option<(String, Flow)> {
         match act {
             Act::Open(url) => self.host.open(&url),
@@ -410,7 +406,7 @@ impl<H: Host> TopPane<H> {
         });
     }
 
-    /// The keys pressed from outside the pane, until one closes it or arms a confirmation.
+    /// Stops when one closes the pane or arms a confirmation.
     fn press_all(&mut self, size: Size) {
         for key in self.host.presses() {
             if matches!(self.press(&key, size), Flow::Quit | Flow::DropRest) {
@@ -419,7 +415,6 @@ impl<H: Host> TopPane<H> {
         }
     }
 
-    /// One key, from the terminal or pressed from outside the pane.
     fn press(&mut self, key: &str, size: Size) -> Flow {
         self.note = None;
 

@@ -1,5 +1,3 @@
-//! The snapshot, the button lookup and the usage title against the recorded answers.
-
 #![cfg(test)]
 
 use std::collections::BTreeMap;
@@ -16,7 +14,7 @@ fn golden() -> Value {
     serde_json::from_str(include_str!("golden/snapshot.json")).expect("the golden is JSON")
 }
 
-/// The answers the TypeScript's reads gave for one fixture.
+/// What the TypeScript reads answered for one fixture.
 struct Recorded {
     repos: BTreeMap<String, Value>,
     pr_json: BTreeMap<String, String>,

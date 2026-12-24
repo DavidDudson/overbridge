@@ -1,22 +1,14 @@
-//! The pure comparison of measured numbers with the budget.
-
 use std::fmt;
 use std::time::Duration;
 
 use super::model::{Budget, Graph, Measured, Mode};
 
-/// One way the budget is broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Violation {
-    /// More unique crates than the cap.
     TooManyCrates { measured: usize, max: usize },
-    /// A proc-macro crate that is not on the allow-list.
     ProcMacro { name: String },
-    /// A clean check slower than the limit (cap plus tolerance).
     CheckTooSlow { median: Duration, limit: Duration },
-    /// More unique crates in the GUI graph than its cap.
     GuiTooManyCrates { measured: usize, max: usize },
-    /// A proc-macro crate in the GUI graph that is not on its allow-list.
     GuiProcMacro { name: String },
 }
 
@@ -49,17 +41,16 @@ impl fmt::Display for Violation {
     }
 }
 
-/// Breaches and things worth a look.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Verdict {
-    /// Each one fails a blocking run.
+    /// Each fails a blocking run.
     pub(crate) violations: Vec<Violation>,
     /// Never fail a run.
     pub(crate) notes: Vec<String>,
 }
 
 impl Violation {
-    /// A time breach follows `time-mode`, every count and proc-macro breach follows `mode`; `enforce` blocks them all.
+    /// Time breaches follow `time-mode`, count and proc-macro breaches `mode`; `enforce` blocks all.
     const fn blocks(&self, budget: &Budget, enforce: bool) -> bool {
         let mode = match self {
             Self::CheckTooSlow { .. } => budget.time_mode,
@@ -73,7 +64,6 @@ impl Violation {
 }
 
 impl Verdict {
-    /// Whether any breach fails the run.
     pub(crate) fn fails(&self, budget: &Budget, enforce: bool) -> bool {
         self.violations
             .iter()
@@ -81,7 +71,7 @@ impl Verdict {
     }
 }
 
-/// The time limit: the cap plus its tolerance.
+/// Cap plus tolerance.
 pub(crate) const fn time_limit(budget: &Budget) -> Duration {
     let millis = budget
         .max_check_seconds
@@ -116,7 +106,6 @@ fn evaluate_gui(budget: &Budget, graph: &Graph, verdict: &mut Verdict) {
     );
 }
 
-/// Compare one measurement with the budget.
 pub(crate) fn evaluate(budget: &Budget, measured: &Measured) -> Verdict {
     let mut verdict = Verdict::default();
     if measured.unique_crates > budget.max_unique_crates {
@@ -165,7 +154,6 @@ pub(crate) fn evaluate(budget: &Budget, measured: &Measured) -> Verdict {
     verdict
 }
 
-/// The report `budget` prints.
 pub(crate) fn render(budget: &Budget, measured: &Measured, verdict: &Verdict) -> String {
     let word = |mode: Mode| match mode {
         Mode::Report => "report-only",

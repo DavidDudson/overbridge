@@ -1,4 +1,4 @@
-//! What asks the pane for a read between its timer's: the server's change stream, which names `top:<ws>` when the workspace's cache changed.
+//! The change stream names `top:<ws>` when the workspace cache changed.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -7,16 +7,16 @@ use ob_feed::link::{Backoff, Settings, follow};
 use ob_feed::{Feed, Update};
 use ob_pane::Waker;
 
-/// The least time between two wakes: a burst of changes is one read.
+/// So a burst of changes is one read.
 const GAP: Duration = Duration::from_millis(100);
 
-/// How long the stream may be silent before it counts as broken: three of the daemon's 15 s heartbeats.
+/// Three of the daemon's 15 s heartbeats.
 const STREAM_IDLE: Duration = Duration::from_secs(45);
 
-/// Where a reconnect waits, from the first failure to the cap.
+/// First-failure and cap delays.
 const RECONNECT: (Duration, Duration) = (Duration::from_secs(1), Duration::from_secs(5));
 
-/// Whether `update` asks for a read of the view `key`: its change, or a reload of everything.
+/// True for a change to `key` or a reload of everything.
 pub(crate) fn concerns(update: &Update, key: &str) -> bool {
     match update {
         Update::Changed(changed) => changed == key,
@@ -25,7 +25,7 @@ pub(crate) fn concerns(update: &Update, key: &str) -> bool {
     }
 }
 
-/// Wake on every change of the view `key` on the server's stream. The thread ends with the process.
+/// The thread ends with the process.
 pub(crate) fn start(waker: &Waker, sock: PathBuf, key: String) {
     let waker = waker.clone();
 

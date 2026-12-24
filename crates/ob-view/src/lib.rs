@@ -1,12 +1,5 @@
-//! GUI view-model builders.
-//!
-//! each is a pure function from state and cache data to a model of `ob_proto::gui`. No file, clock or socket is touched: a caller
-//! reads, parses into the input types and calls a builder.
-//!
-//! Object key order in the inputs is significant, so a map the output keeps in order is read as [`Ordered`], never as a
-//! sorted map.
+//! Builders are pure: a caller reads files into input types. Key order matters, so maps kept in order are [`Ordered`].
 
-// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 pub mod apps;

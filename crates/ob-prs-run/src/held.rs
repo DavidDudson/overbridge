@@ -1,5 +1,3 @@
-//! The held review feedback of a review environment (`<meta>/review-held/<ws>.json`).
-
 use std::path::{Path, PathBuf};
 
 use ob_prs_cmd::Held;
@@ -9,7 +7,7 @@ fn path_of(meta: &Path, ws: &str) -> PathBuf {
     meta.join("review-held").join(format!("{ws}.json"))
 }
 
-/// The held feedback of `ws`; findings of an unknown tier are dropped. None when there is no readable held review.
+/// Findings of an unknown tier are dropped. None when there is no readable held review.
 pub(crate) fn read(meta: &Path, ws: &str) -> Option<Held> {
     let mut file: Value =
         serde_json::from_str(&std::fs::read_to_string(path_of(meta, ws)).ok()?).ok()?;
@@ -27,7 +25,7 @@ pub(crate) fn read(meta: &Path, ws: &str) -> Option<Held> {
     (!held.slug.is_empty() && held.pr != 0).then_some(held)
 }
 
-/// Replace the held file, atomically and readable by the user only: two-space JSON and a newline.
+/// Atomic, user-only, two-space JSON with a newline.
 pub(crate) fn write(meta: &Path, ws: &str, held: &Held) -> bool {
     let Ok(body) = serde_json::to_string_pretty(held) else {
         return false;

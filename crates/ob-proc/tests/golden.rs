@@ -1,4 +1,4 @@
-//! The process reads against `tests/fixtures/golden.json`, which is edited by hand with its test.
+//! `tests/fixtures/golden.json` is edited by hand, with its test.
 
 use std::collections::{HashMap, HashSet};
 
@@ -10,12 +10,12 @@ use pretty_assertions::assert_eq;
 use serde::Serialize;
 use serde_json::{Number, Value};
 
-/// The fixture, or Null when it does not parse: every test then fails on its own non-empty checks.
+/// Null when it does not parse: every test then fails on its own non-empty checks.
 fn fixture() -> Value {
     serde_json::from_str(include_str!("fixtures/golden.json")).unwrap_or(Value::Null)
 }
 
-/// JSON numbers as f64, so `40` equals `40.0`.
+/// So `40` equals `40.0`.
 fn norm(value: Value) -> Value {
     match value {
         Value::Number(num) => num

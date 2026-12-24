@@ -1,27 +1,22 @@
-//! Bringing Claude back into a tab whose pane was closed or left behind exited. `plan_reopen` decides from the listed panes;
-//! `ensure_agent_pane` carries it out.
-
 use ob_mux::tmux::{Direction, Mux, MuxPane, NewPane};
 
 use crate::LaunchRole;
 
-/// After opening a Claude pane, leave the multiplexer this long to list it before another is opened.
+/// Time for the multiplexer to list a new pane before another is opened.
 pub const REOPEN_COOLDOWN_MS: u64 = 10_000;
 
-/// Whether a replacement Claude given a prompt starts a new conversation or continues the last one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Conversation {
     Fresh,
     Continue,
 }
 
-/// The title of `ws`'s pane of `kind` (`claude`, `diff`, `terminal`, `top`).
+/// `kind`: `claude`, `diff`, `terminal`, `top`.
 #[must_use]
 pub fn pane_title(ws: &str, kind: &str) -> String {
     format!("{ws} · {kind}")
 }
 
-/// The live pane of `kind` in `ws`'s tab, if any.
 #[must_use]
 pub fn find_pane<'panes>(
     panes: &'panes [MuxPane],
@@ -35,14 +30,14 @@ pub fn find_pane<'panes>(
         .find(|pane| !pane.exited && pane.tab == ws && pane.title == title)
 }
 
-/// What to do to bring Claude back: the exited Claude panes to clear, then where to open it (none: nowhere to put it).
+/// The exited Claude panes to clear, then where to open it (none: nowhere).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plan {
     pub close: Vec<String>,
     pub open: Option<(String, Direction)>,
 }
 
-/// Where a replacement Claude opens: left of the diff (or terminal) pane, which hold the right-hand column, else under the top panel.
+/// Left of the diff or terminal pane (the right column), else under the top panel.
 #[must_use]
 pub fn placement(panes: &[MuxPane], ws: &str) -> Option<(String, Direction)> {
     find_pane(panes, ws, "diff")
@@ -51,10 +46,7 @@ pub fn placement(panes: &[MuxPane], ws: &str) -> Option<(String, Direction)> {
         .or_else(|| find_pane(panes, ws, "top").map(|top| (top.id.clone(), Direction::Down)))
 }
 
-/// Decide whether to reopen Claude in `ws`.
-///
-/// None unless the tab's sidebar pane is listed (a failed multiplexer query lists no panes, so it never opens any), Claude is
-/// not running and the last open is older than the cooldown.
+/// None unless the sidebar pane is listed (a failed multiplexer query lists none, so nothing opens), Claude is down and the cooldown passed.
 #[must_use]
 pub fn plan_reopen(
     panes: &[MuxPane],
@@ -73,7 +65,7 @@ pub fn plan_reopen(
         return None;
     }
     let title = pane_title(ws, "claude");
-    // a command pane that exited stays behind in tmux; clear it so the tab does not collect corpses
+    // An exited command pane stays behind in tmux; clear it so corpses do not collect.
     let close = panes
         .iter()
         .filter(|pane| pane.exited && pane.tab == ws && pane.title == title)
@@ -86,8 +78,7 @@ pub fn plan_reopen(
     })
 }
 
-/// The command Claude's pane runs: `overbridge claude <ws> -- ...`. With a prompt it starts on it (continuing the last
-/// conversation when asked), else it continues.
+/// With a prompt it starts on it (continuing when asked), else it continues.
 #[must_use]
 pub fn agent_command(
     own: &[String],
@@ -115,7 +106,6 @@ pub fn agent_command(
     command
 }
 
-/// One reopen: the workspace, where Claude starts, the command that runs it and when.
 #[derive(Clone, Copy, Debug)]
 pub struct Reopen<'reopen> {
     pub ws: &'reopen str,
@@ -127,7 +117,6 @@ pub struct Reopen<'reopen> {
     pub conversation: Conversation,
 }
 
-/// Bring Claude back into the tab when `plan_reopen` says so; `last_opened_ms` is when this process last opened one.
 /// Returns whether a pane was opened.
 pub fn ensure_agent_pane(
     mux: &dyn Mux,
@@ -140,7 +129,7 @@ pub fn ensure_agent_pane(
     };
 
     for id in &plan.close {
-        // a pane already gone is as good as closed
+        // A pane already gone counts as closed.
         match mux.close_pane(id) {
             true | false => {}
         }
@@ -148,7 +137,7 @@ pub fn ensure_agent_pane(
     let Some((anchor, direction)) = plan.open else {
         return false;
     };
-    // a refused open is not retried until the cooldown ends either, since opening focuses the anchor pane
+    // A refused open waits out the cooldown too, since opening focuses the anchor pane.
     *last_opened_ms = Some(reopen.now_ms);
 
     mux.new_pane(&NewPane {

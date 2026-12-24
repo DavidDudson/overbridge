@@ -1,5 +1,3 @@
-//! The process side of `run_git_hook`: git, the repo's config, the repo's own hook and stderr.
-
 use std::io::Write as _;
 use std::path::{Component, Path};
 use std::process::{Command, Stdio};
@@ -67,7 +65,7 @@ impl GitHookHost for Process {
     }
 }
 
-/// The second folder under the root, unless either is hidden.
+/// None when either of the first two folders is hidden.
 fn repo_of(root: &Path, dir: &Path) -> Option<String> {
     let mut names = dir
         .strip_prefix(root)
@@ -85,7 +83,7 @@ fn repo_of(root: &Path, dir: &Path) -> Option<String> {
     (!ws.starts_with('.') && !repo.starts_with('.')).then(|| repo.to_owned())
 }
 
-/// Run `overbridge git-hook <args>` on the real process: the exit code git sees. `root` is the workspaces root, `own` the command that runs overbridge.
+/// `root` is the workspaces root, `own` the command that runs overbridge.
 #[must_use]
 pub fn git_hook_main(args: &[String], root: std::path::PathBuf, own: Vec<String>) -> i32 {
     let site = GitHookSite {

@@ -1,7 +1,4 @@
-//! The request store: one JSON file per request in `<meta>/requests`, the workspace grants, and the lock every change takes.
-//!
-//! The lock is a `mkdir` lock, and a request is read only when every field checks out and its digest still matches what the file says it
-//! authorises.
+//! Changes take a `mkdir` lock; a request is read only when every field checks out and its digest matches.
 
 use std::fs;
 use std::os::unix::fs::DirBuilderExt as _;
@@ -13,10 +10,10 @@ use ob_request_policy::{WHY_MAX, argv_problem};
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 
-/// A permission prompt routed to the inbox: approving it allows one tool call and runs nothing.
+/// Approving it allows one tool call and runs nothing.
 pub(crate) const PERMISSION_KIND: &str = "permission";
 
-/// Time past its timeout before a request still marked running is read as failed: its runner is gone.
+/// Past its timeout plus this, a running request reads as failed: its runner is gone.
 const RUNNER_SLACK_MS: i64 = 60_000;
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 const LOCK_STALE: Duration = Duration::from_secs(10);
@@ -39,12 +36,11 @@ pub(crate) enum Status {
     Running,
     Done,
     Failed,
-    /// The user said no.
     Denied,
     Expired,
-    /// The policy refused it at run time.
+    /// By the policy, at run time.
     Refused,
-    /// A sudo command: shown to the user, never run.
+    /// A sudo command: shown, never run.
     Manual,
 }
 
@@ -82,7 +78,6 @@ impl Status {
     }
 }
 
-/// What came of running a request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Finished {
     pub(crate) exit: Option<i64>,
@@ -90,12 +85,10 @@ pub(crate) struct Finished {
     pub(crate) truncated: bool,
     pub(crate) output: String,
     pub(crate) ms: i64,
-    /// The signal that ended the command, when one did.
     pub(crate) signal: Option<String>,
 }
 
 impl Finished {
-    /// The result as the request file keeps it.
     pub(crate) fn to_json(&self) -> Value {
         let mut out = json!({
             "exit": self.exit,
@@ -113,14 +106,13 @@ impl Finished {
     }
 }
 
-/// A stored request whose every field checked out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Record {
     pub(crate) id: String,
     pub(crate) argv: Vec<String>,
     pub(crate) cwd: String,
     pub(crate) ws: String,
-    /// Written by the agent: shown to the user labelled as such, never trusted.
+    /// Written by the agent: shown as such, never trusted.
     pub(crate) why: String,
     pub(crate) tainted: bool,
     pub(crate) taint: Vec<String>,
@@ -137,8 +129,7 @@ pub(crate) struct Record {
 }
 
 impl Record {
-    /// The status as of `now`: a pending request past its expiry is expired, and one running long past its timeout is
-    /// failed (its runner died), whatever the file says.
+    /// A pending request past expiry is expired, and one running far past its timeout is failed, whatever the file says.
     pub(crate) fn status_at(&self, now: i64) -> Status {
         let started = self.started_at.unwrap_or(self.created_at);
         let runner_gone = started
@@ -155,7 +146,7 @@ impl Record {
     }
 }
 
-/// A workspace grant: the same argv and folder runs again without asking, while no outside text is in play.
+/// Runs the same argv and folder without asking, while no outside text is in play.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Grant {
     pub(crate) ws: String,
@@ -184,12 +175,12 @@ fn sha256_hex(text: &str) -> String {
         .collect()
 }
 
-/// The key a grant and an `allow` entry are matched by: the hash of the argv as JSON.
+/// Hash of the argv as JSON.
 pub(crate) fn argv_key_of(argv: &[String]) -> String {
     sha256_hex(&json!(argv).to_string())
 }
 
-/// Covers what an approval authorises: the id, the argv, where it runs, for whom and for how long.
+/// Covers the id, argv, folder, workspace and lifetime.
 pub(crate) fn digest_of(record: &Record) -> String {
     let mut parts = vec![
         json!(record.id),
@@ -240,7 +231,7 @@ fn parse_finished(raw: &Map<String, Value>) -> Option<Finished> {
     })
 }
 
-/// A request from its parsed file: every field checked, and the digest must still match what the file says it authorises.
+/// The digest must still match.
 pub(crate) fn parse_record(raw: &Value) -> Option<Record> {
     let raw = raw.as_object()?;
 
@@ -250,7 +241,7 @@ pub(crate) fn parse_record(raw: &Value) -> Option<Record> {
     (key_ok && record.digest == digest_of(&record)).then_some(record)
 }
 
-/// Every field of a request file, each checked; the keys and digest are checked by the caller.
+/// The caller checks the keys and digest.
 fn fields_of(raw: &Map<String, Value>) -> Option<Record> {
     if raw.get("v").and_then(Value::as_i64) != Some(1) {
         return None;
@@ -282,14 +273,14 @@ fn fields_of(raw: &Map<String, Value>) -> Option<Record> {
     })
 }
 
-/// Whether the file is a routed permission prompt; None for a kind that is not one.
+/// None for a kind that is not a permission prompt.
 fn is_permission(raw: &Map<String, Value>) -> Option<bool> {
     raw.get("kind").map_or(Some(false), |kind| {
         (kind.as_str() == Some(PERMISSION_KIND)).then_some(true)
     })
 }
 
-/// One request, or None when it does not exist or its file fails validation or its digest (a changed file is never trusted).
+/// None when missing or failing validation or its digest.
 pub(crate) fn read_request(meta: &Path, id: &str) -> Option<Record> {
     if !is_id(id) {
         return None;
@@ -299,7 +290,7 @@ pub(crate) fn read_request(meta: &Path, id: &str) -> Option<Record> {
     parse_record(&serde_json::from_str(&text).ok()?)
 }
 
-/// Every valid request, newest first.
+/// Newest first.
 pub(crate) fn list_requests(meta: &Path) -> Vec<Record> {
     let Ok(entries) = fs::read_dir(requests_dir(meta)) else {
         return Vec::new();
@@ -318,7 +309,6 @@ pub(crate) fn list_requests(meta: &Path) -> Vec<Record> {
     records
 }
 
-/// Why a prefix names no single request.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum PrefixError {
     #[error("give at least 6 characters of the id")]
@@ -329,7 +319,7 @@ pub(crate) enum PrefixError {
     Ambiguous { count: usize, prefix: String },
 }
 
-/// The record named by `id_or_prefix`: a full id, or a prefix of at least 6 characters that only one request has.
+/// A full id, or a unique prefix of at least 6 characters.
 pub(crate) fn find_by_prefix(meta: &Path, id_or_prefix: &str) -> Result<Record, PrefixError> {
     if id_or_prefix.encode_utf16().count() < 6 {
         return Err(PrefixError::TooShort);
@@ -365,7 +355,6 @@ fn grants_file(meta: &Path) -> PathBuf {
     requests_dir(meta).join("grants.json")
 }
 
-/// The grants still in force.
 pub(crate) fn list_grants(meta: &Path, now: i64) -> Vec<Grant> {
     let parsed = fs::read_to_string(grants_file(meta))
         .ok()
@@ -415,8 +404,7 @@ fn millis_since(now: SystemTime, then: SystemTime) -> Duration {
     now.duration_since(then).unwrap_or_default()
 }
 
-/// Remove a lock a dead process left. It is renamed away first, so of two waiters only one gets it, and put back when the one
-/// that was renamed turns out to be a fresh lock another waiter just took.
+/// Renames the lock away first so only one waiter gets it, and puts it back if it was a fresh lock just taken.
 fn break_stale(dir: &Path, pace: &impl Pace) {
     let stamp = millis_since(pace.now(), SystemTime::UNIX_EPOCH).as_millis();
     let aside = PathBuf::from(format!(
@@ -447,7 +435,7 @@ fn break_stale(dir: &Path, pace: &impl Pace) {
     drop(fs::remove_dir_all(&aside));
 }
 
-/// Run `work` holding the store's lock; a lock older than 10 seconds belongs to a dead process and is broken.
+/// A lock older than 10 seconds belongs to a dead process and is broken.
 pub(crate) fn locked<Out>(
     meta: &Path,
     pace: &impl Pace,
@@ -487,7 +475,7 @@ pub(crate) fn locked<Out>(
     Ok(out)
 }
 
-/// Grant `ws` the same argv in the same folder for `grant_ms`, replacing an earlier grant for it.
+/// Replaces an earlier grant for the same.
 pub(crate) fn add_grant(
     meta: &Path,
     (ws, argv_key, cwd): (&str, &str, &str),
@@ -512,7 +500,6 @@ pub(crate) fn add_grant(
     })?
 }
 
-/// The grant for this workspace, argv and folder, when one is still in force.
 pub(crate) fn find_grant(
     meta: &Path,
     (ws, argv_key, cwd): (&str, &str, &str),
@@ -523,15 +510,12 @@ pub(crate) fn find_grant(
         .find(|grant| grant.ws == ws && grant.argv_key == argv_key && grant.cwd == cwd)
 }
 
-/// Finished requests are kept this long.
 const KEEP_MS: i64 = 24 * HOUR_MS;
-/// A command the user denied is blocked this long, for everyone.
+/// A denied command is blocked this long, for everyone.
 const BLOCK_MS: i64 = HOUR_MS;
-/// The window the per-hour cap counts over.
 const RATE_WINDOW_MS: i64 = HOUR_MS;
 pub(crate) const HOUR_MS: i64 = 3_600_000;
 
-/// What the store caps: pending requests, how long one waits for the user, requests per hour.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Limits {
     pub(crate) max_pending: i64,
@@ -539,11 +523,9 @@ pub(crate) struct Limits {
     pub(crate) max_per_hour: i64,
 }
 
-/// Why a new request was not stored.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Refusal(pub(crate) String);
 
-/// What an agent asked for.
 #[derive(Debug)]
 pub(crate) struct NewRequest<'a> {
     pub(crate) argv: &'a [String],
@@ -554,11 +536,11 @@ pub(crate) struct NewRequest<'a> {
     pub(crate) why: &'a str,
     pub(crate) taint: &'a [String],
     pub(crate) timeout_ms: i64,
-    /// A sudo command: stored for the user to see, never runnable.
+    /// A sudo command: stored to be seen, never run.
     pub(crate) manual: bool,
 }
 
-/// Each run of control characters becomes one space; the text is trimmed and cut to `max` UTF-16 units.
+/// Control runs become one space; trimmed and cut to `max` UTF-16 units.
 fn clean_text(text: &str, max: usize) -> String {
     let mut out = String::new();
     let mut in_run = false;
@@ -585,14 +567,13 @@ fn clean_text(text: &str, max: usize) -> String {
         .collect()
 }
 
-/// JavaScript's `trim`: white space and line terminators, with the byte order mark and without U+0085.
+/// JavaScript's `trim`: includes the BOM, not U+0085.
 fn js_trim(text: &str) -> &str {
     text.trim_matches(|letter: char| {
         letter == '\u{feff}' || (letter != '\u{85}' && letter.is_whitespace())
     })
 }
 
-/// Why a new request is refused, or None when it may be stored.
 fn refusal_of(all: &[Record], new: &NewRequest<'_>, limits: &Limits, now: i64) -> Option<String> {
     let key = argv_key_of(new.argv);
     let denied = all.iter().find(|found| {
@@ -638,7 +619,7 @@ fn refusal_of(all: &[Record], new: &NewRequest<'_>, limits: &Limits, now: i64) -
     })
 }
 
-/// The file of a new pending (or manual) request, keys in a fixed order.
+/// Keys in a fixed order.
 fn new_file(id: &str, new: &NewRequest<'_>, limits: &Limits, now: i64) -> Map<String, Value> {
     let base = Record {
         id: id.to_owned(),
@@ -695,8 +676,7 @@ fn new_file(id: &str, new: &NewRequest<'_>, limits: &Limits, now: i64) -> Map<St
     file
 }
 
-/// Store a request, or say why not: more than `max_pending` pending for the workspace, more than `max_per_hour` in the last hour, or the same
-/// argv denied within the last hour (by anyone). Finished requests older than a day are removed.
+/// Refused past `max_pending`, `max_per_hour`, or for an argv anyone denied within the hour; removes finished requests older than a day.
 pub(crate) fn create_request(
     meta: &Path,
     new: &NewRequest<'_>,
@@ -736,7 +716,7 @@ pub(crate) fn create_request(
     })?
 }
 
-/// Drop every grant of `ws` (or only `argv_key`'s); returns how many went.
+/// All of `ws`'s grants, or only `argv_key`'s; returns how many went.
 pub(crate) fn revoke_grants(
     meta: &Path,
     ws: &str,
@@ -769,7 +749,7 @@ fn save_raw(meta: &Path, id: &str, raw: Map<String, Value>) -> Result<(), StoreE
     })
 }
 
-/// Append one line to `audit.jsonl` with the keys `at`, `event`, `id` and `ws`, then `fields`. Best effort: the request's own file is the record.
+/// Best effort: the request's own file is the record.
 pub(crate) fn audit_line(
     meta: &Path,
     (event, id, ws): (&str, &str, &str),
@@ -790,7 +770,6 @@ pub(crate) fn audit_line(
     ));
 }
 
-/// Append one line about `record` to `audit.jsonl`, with `extra` fields after the usual ones.
 pub(crate) fn audit(meta: &Path, event: &str, record: &Record, now: i64, extra: &[(&str, Value)]) {
     let mut fields = vec![
         ("program", json!(record.argv.first())),
@@ -802,8 +781,9 @@ pub(crate) fn audit(meta: &Path, event: &str, record: &Record, now: i64, extra: 
     audit_line(meta, (event, &record.id, &record.ws), now, &fields);
 }
 
-/// Move a request from one of `from` to a new state with `patch` (fields set on its file). None when it is gone, in another state, or pending
-/// and past its expiry (which is then recorded as expired). Two deciders cannot both win: the check and the write share the lock.
+/// None when gone, in another state, or pending past expiry (then recorded as expired).
+///
+/// Check and write share the lock, so two deciders cannot both win.
 pub(crate) fn transition(
     meta: &Path,
     id: &str,
@@ -852,7 +832,7 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
 
-    /// A clock that only moves when the lock waits, so the 5 s wait costs no real time.
+    /// The clock moves only when the lock waits, so the 5 s wait costs no real time.
     struct FakePace {
         at: Cell<SystemTime>,
     }
@@ -931,7 +911,7 @@ mod tests {
         }
     }
 
-    /// Store a request for `ws` running `argv` at `now`; the id is `n` as 32 hex digits, so each call needs its own `n`.
+    /// The id is `n` as 32 hex digits, so each call needs its own `n`.
     fn ask(
         meta: &Path,
         ws: &str,

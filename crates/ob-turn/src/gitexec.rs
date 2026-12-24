@@ -1,5 +1,3 @@
-//! One bounded `git` call: the CLI under a time limit, killed past it.
-
 use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -7,8 +5,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-/// Stdout of `git -C dir args` when it exits 0 within `timeout`; `None` when it cannot run, fails or runs out of time.
-/// `index` becomes `GIT_INDEX_FILE`.
+/// `None` when it cannot run, fails or exceeds `timeout`. `index` becomes `GIT_INDEX_FILE`.
 pub(crate) fn run(
     dir: &Path,
     args: &[&str],
@@ -51,7 +48,6 @@ pub(crate) fn run(
     }
 }
 
-/// `run` with the output trimmed.
 pub(crate) fn run_trim(
     dir: &Path,
     args: &[&str],

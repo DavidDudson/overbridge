@@ -1,5 +1,4 @@
-//! An agent asks for one command it may not run itself: the argv is judged, stored, run at once only if the user already allowed
-//! exactly it, else the agent waits for the user.
+//! Runs at once only if the user already allowed exactly this argv, else waits for the user.
 
 use std::path::Path;
 
@@ -13,7 +12,6 @@ use crate::reply::{Facts, Reply, reply_owned};
 use crate::run::{Decision, RunCtx, judge, resolve_program, run_now, safe_path};
 use crate::store::{NewRequest, Record, argv_key_of, audit_line, create_request, find_grant};
 
-/// What an agent asked for, from its command line.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Submit {
     pub(crate) argv: Vec<String>,
@@ -25,7 +23,7 @@ pub(crate) struct Submit {
 
 const FLAGS: [&str; 5] = ["--why", "--cwd", "--timeout", "--wait", "--no-wait"];
 
-/// Each run of control characters (C0 and DEL) becomes one space.
+/// C0 and DEL runs become one space.
 fn controls_to_space(text: &str) -> String {
     let mut out = String::new();
     let mut in_run = false;
@@ -44,8 +42,7 @@ fn controls_to_space(text: &str) -> String {
     out
 }
 
-/// JavaScript's `Number(text)` when it is a whole number: white space is trimmed, empty is 0, and decimal, exponent and 0x, 0o and 0b forms read as it reads them.
-/// A number past 64 bits stays as large as one holds.
+/// JavaScript's `Number(text)` when whole (empty is 0; decimal, exponent, 0x, 0o, 0b); past 64 bits it saturates.
 pub(crate) fn js_integer(text: &str) -> Option<i64> {
     let text = js_trim(text);
 
@@ -91,7 +88,7 @@ pub(crate) fn js_integer(text: &str) -> Option<i64> {
     )
 }
 
-/// A whole number of seconds, `min` or more, as `--<name>` states it.
+/// `min` or more seconds.
 fn whole(name: &'static str, text: &str, min: i64) -> Result<i64, CommandError> {
     js_integer(text)
         .filter(|count| *count >= min)
@@ -125,10 +122,7 @@ const OPTIONS: [Opt; 5] = [
     },
 ];
 
-/// `-- argv...` ends the flags.
-///
-/// Without `--`, the argv is everything before the first flag, so a request can still read `overbridge request git status --why
-/// x`. The error is the parser's message.
+/// Without `--`, the argv is everything before the first flag. The error is the parser's message.
 pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, CommandError> {
     let dashes = args.iter().position(|arg| arg == "--");
     let first_flag = args.iter().position(|arg| {
@@ -192,14 +186,13 @@ pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, CommandError> {
     })
 }
 
-/// JavaScript's `trim`: white space and line terminators, with the byte order mark and without U+0085.
+/// JavaScript's `trim`: includes the BOM, not U+0085.
 fn js_trim(text: &str) -> &str {
     text.trim_matches(|letter: char| {
         letter == '\u{feff}' || (letter != '\u{85}' && letter.is_whitespace())
     })
 }
 
-/// The hook's record of the turn that is running: the reasons it is tainted, and which session and turn it is.
 #[derive(Debug, PartialEq, Eq)]
 struct Origin {
     session: Option<String>,
@@ -207,7 +200,7 @@ struct Origin {
     taint: Vec<String>,
 }
 
-/// `<meta>/agent/<ws>.origin.json`, or None when it is missing or not what the hook writes.
+/// `<meta>/agent/<ws>.origin.json`; none when missing or not what the hook writes.
 fn read_origin(meta: &Path, ws: &str) -> Option<Origin> {
     let text =
         std::fs::read_to_string(meta.join("agent").join(format!("{ws}.origin.json"))).ok()?;
@@ -231,7 +224,7 @@ fn read_origin(meta: &Path, ws: &str) -> Option<Origin> {
     })
 }
 
-/// A lexical `path.resolve(base, rel)`.
+/// Lexical `path.resolve(base, rel)`.
 fn resolve_path(base: &str, rel: &str) -> String {
     let joined = if rel.starts_with('/') {
         rel.to_owned()
@@ -257,7 +250,7 @@ fn refused(text: String) -> Reply {
     reply_owned(EXIT_REFUSED, &[text])
 }
 
-/// A pre-approved argv runs here, in the agent's process, only on a turn with no outside text, and only after the same checks.
+/// A pre-approved argv runs here, in the agent's process, only on a turn with no outside text, after the same checks.
 fn run_if_approved(record: &Record, cwd: &str, facts: &Facts<'_>) -> Option<Reply> {
     let ctx = facts.runner;
     let key = argv_key_of(&record.argv);
@@ -280,8 +273,7 @@ fn run_if_approved(record: &Record, cwd: &str, facts: &Facts<'_>) -> Option<Repl
     })
 }
 
-/// Judge the argv, store the request, run it at once only if the user already allowed exactly it, else wait for the user. The error is a
-/// command line the parser refuses or a store that cannot be written.
+/// The error is a command line the parser refuses or a store that cannot be written.
 pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Result<Reply, CommandError> {
     let asked = parse_submit(args)?;
     let ctx: &RunCtx<'_> = facts.runner;
@@ -398,7 +390,7 @@ mod tests {
         }
     }
 
-    /// Every recorded command line: what the parser returns, or the message it throws.
+    /// Each recorded line gives what the parser returns or the message it throws.
     #[test]
     fn every_recorded_command_line_parses_as_typescript_parsed_it() {
         let golden =

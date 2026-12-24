@@ -30,7 +30,6 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
-/// A workspace `w1` holding a worktree `app` on branch `feat`, with one pushed commit past `main`.
 fn world(root: &Path) -> (PathBuf, PathBuf) {
     let origin = root.join("origin.git");
     git(root, &["init", "--bare", "-b", "main", "origin.git"]);
@@ -154,7 +153,6 @@ fn a_nested_repository_blocks_the_repo() {
     );
 }
 
-/// Git that cannot list untracked files.
 struct NoListing;
 
 impl LocalGit for NoListing {

@@ -1,7 +1,5 @@
-//! The proposal batch of one workspace, `<meta>/propose/<ws>.json`.
-//!
-//! The agent and the review pane both write it, so every change is a read-modify-write under the shared state lock
-//! (`ob_fs::StateLock`), written by atomic rename.
+//! `<meta>/propose/<ws>.json`. The agent and the review pane both write it, so every change is a read-modify-write under
+//! `ob_fs::StateLock`, written by atomic rename.
 
 use std::fs;
 use std::io;
@@ -28,7 +26,7 @@ fn whole(value: &Value, key: &str) -> Option<u64> {
     value.get(key)?.as_u64()
 }
 
-/// One stored proposal, or none when a field is missing or of the wrong kind.
+/// None when a field is missing or of the wrong kind.
 fn proposal_of(value: &Value) -> Option<ChangeProposal> {
     value.as_object()?;
 
@@ -52,7 +50,7 @@ fn pid_of(value: &Value, key: &str) -> Option<u32> {
     whole(value, key).and_then(|number| u32::try_from(number).ok())
 }
 
-/// The batch in `raw`; an empty one when it is not a batch.
+/// Empty when `raw` is not a batch.
 fn parse_batch(raw: &str) -> Batch {
     let Ok(value) = serde_json::from_str::<Value>(raw) else {
         return Batch::empty();
@@ -73,7 +71,7 @@ fn parse_batch(raw: &str) -> Batch {
     }
 }
 
-/// The stored batch; an empty one when there is none or it does not read.
+/// Empty when there is none or it does not read.
 #[must_use]
 pub fn read_batch(meta: &Path, ws: &str) -> Batch {
     fs::read_to_string(batch_path(meta, ws))
@@ -90,11 +88,9 @@ pub enum UpdateError<E> {
     Refused(E),
 }
 
-/// Held while one decision reads the batch, applies its diff and records it, so two never apply the same proposal. It is not the
-/// batch's own lock: the agent can still write meanwhile.
+/// Held across read, apply and record so two never apply the same proposal; not the batch's lock, so the agent can still write.
 ///
 /// # Errors
-///
 /// Another decision holds it past the wait.
 pub fn lock_decisions(meta: &Path, ws: &str) -> Result<StateLock, String> {
     let lock_file = PathBuf::from(format!("{}.decide.lock", batch_path(meta, ws).display()));
@@ -103,10 +99,9 @@ pub fn lock_decisions(meta: &Path, ws: &str) -> Result<StateLock, String> {
         .map_err(|held| format!("another decision is running ({held})"))
 }
 
-/// Applies `change` to the stored batch and writes what it returns; hands back that batch. A refusal writes nothing.
+/// A refusal writes nothing.
 ///
 /// # Errors
-///
 /// The lock stays held past its wait, a file does not write, or `change` refuses.
 pub fn update_batch<E>(
     meta: &Path,

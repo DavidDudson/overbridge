@@ -1,4 +1,4 @@
-//! Buttons, frames, paint and presses against the golden of six workspaces at four widths.
+//! The golden is six workspaces at four widths.
 
 use std::collections::BTreeMap;
 

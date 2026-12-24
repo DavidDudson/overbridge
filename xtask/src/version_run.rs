@@ -1,5 +1,3 @@
-//! The shell around `version`: reads the tree, runs the built binaries, writes the bumped files.
-
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -53,7 +51,7 @@ fn read_tree(root: &Path) -> io::Result<Tree> {
     })
 }
 
-/// `version-get`: the source version, for the release workflow.
+/// For the release workflow.
 pub(crate) fn get(root: &Path, out: &mut impl Write) -> io::Result<ExitCode> {
     let text = std::fs::read_to_string(root.join("Cargo.toml"))?;
 
@@ -66,7 +64,7 @@ pub(crate) fn get(root: &Path, out: &mut impl Write) -> io::Result<ExitCode> {
     }
 }
 
-/// `version-check [--root <dir>] [<binary>...]`: the declared versions agree, and each binary reports the source version.
+/// `version-check [--root <dir>] [<binary>...]`
 pub(crate) fn check(
     rest: &[String],
     default_root: &Path,
@@ -102,7 +100,7 @@ pub(crate) fn check(
     })
 }
 
-/// `version-set <X.Y.Z> [--root <dir>]`: write the version into the root manifest, the lock file and any plugin JSON version.
+/// `version-set <X.Y.Z> [--root <dir>]`
 pub(crate) fn set(
     rest: &[String],
     default_root: &Path,

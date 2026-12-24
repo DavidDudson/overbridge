@@ -1,30 +1,24 @@
-//! What a workspace's agent starts with: the env and arguments layered from the root config, the workspace and the command line.
-
 use std::collections::BTreeMap;
 
 use ob_config::EFFORTS;
 use ob_proto::gui::{AgentSettings, Setting, SettingSource};
 use ob_proto::state::AgentLaunch;
 
-/// Claude Code's Code Mode switch: `1` gives the agent only REPL and Poll, `0` its normal tools.
+/// `1` gives the agent only REPL and Poll, `0` its normal tools.
 pub const CODE_MODE_ENV: &str = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE";
 
-/// Starts Claude Code with Claude in Chrome.
 pub const CHROME_ARG: &str = "--chrome";
 
-/// As a model name, clears the workspace's model, so the agent starts on the root config's or its own default.
+/// As a model name, clears the workspace's model.
 pub const DEFAULT_MODEL: &str = "default";
 
-/// overbridge sets these itself; a launch setting may not, or the agent could bind to another workspace.
+/// overbridge sets these; a launch setting may not, or the agent could bind to another workspace.
 const RESERVED_ENV_PREFIX: &str = "OVERBRIDGE_";
 
-/// The agent flag that picks its model; Claude Code takes it.
 const MODEL_ARG: &str = "--model";
 
-/// The agent flag that sets its effort level.
 const EFFORT_ARG: &str = "--effort";
 
-/// A launch with this env and these arguments.
 #[must_use]
 pub fn launch_of(env: BTreeMap<String, String>, args: Vec<String>) -> AgentLaunch {
     AgentLaunch {
@@ -34,7 +28,6 @@ pub fn launch_of(env: BTreeMap<String, String>, args: Vec<String>) -> AgentLaunc
     }
 }
 
-/// Why `name` cannot be a launch env variable, or none when it can.
 #[must_use]
 pub fn env_name_fault(name: &str) -> Option<String> {
     let mut chars = name.chars();
@@ -53,7 +46,6 @@ pub fn env_name_fault(name: &str) -> Option<String> {
         .then(|| format!("{RESERVED_ENV_PREFIX}* variables are set by overbridge"))
 }
 
-/// Why a stored `launch` is not an env mapping and a list of arguments, or none when it is.
 #[must_use]
 pub fn launch_fault(launch: &serde_json::Value) -> Option<String> {
     let Some(fields) = launch.as_object() else {
@@ -92,13 +84,12 @@ pub fn merge_launch(layers: &[Option<&AgentLaunch>]) -> AgentLaunch {
     launch_of(env, args)
 }
 
-/// Whether the launch sets nothing.
 #[must_use]
 pub fn is_empty_launch(launch: &AgentLaunch) -> bool {
     launch.env.is_empty() && launch.args.is_empty()
 }
 
-/// A malformed `--env` pair, worded as the command prints it.
+/// Worded as the command prints it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnvFault {
     pair: String,
@@ -113,8 +104,6 @@ impl std::fmt::Display for EnvFault {
 
 impl std::error::Error for EnvFault {}
 
-/// `NAME=VALUE` pairs as an env map.
-///
 /// # Errors
 /// The first malformed pair.
 pub fn parse_env_pairs(pairs: &[String]) -> Result<BTreeMap<String, String>, EnvFault> {
@@ -142,7 +131,6 @@ pub fn parse_env_pairs(pairs: &[String]) -> Result<BTreeMap<String, String>, Env
         .collect()
 }
 
-/// What `relaunch`'s shorthand flags and `--env`/`-- args` add up to.
 #[derive(Clone, Debug, Default)]
 pub struct LaunchFlags {
     pub no_code_mode: bool,
@@ -151,8 +139,6 @@ pub struct LaunchFlags {
     pub args: Vec<String>,
 }
 
-/// The launch the flags ask for.
-///
 /// # Errors
 /// A malformed `--env` pair.
 pub fn launch_from_flags(flags: &LaunchFlags) -> Result<AgentLaunch, EnvFault> {
@@ -172,7 +158,7 @@ pub fn launch_from_flags(flags: &LaunchFlags) -> Result<AgentLaunch, EnvFault> {
     Ok(launch_of(env, args))
 }
 
-/// Env that turns Code Mode on for a Claude agent, unless the launching shell already sets it.
+/// Unless the launching shell already sets it.
 #[must_use]
 pub fn code_mode_default(inherited: Option<&str>) -> (String, String) {
     (
@@ -184,13 +170,12 @@ pub fn code_mode_default(inherited: Option<&str>) -> (String, String) {
     )
 }
 
-/// Whether the launch uses a setting only Claude Code understands.
 #[must_use]
 pub fn uses_claude_only(launch: &AgentLaunch) -> bool {
     launch.env.contains_key(CODE_MODE_ENV) || launch.args.iter().any(|arg| arg == CHROME_ARG)
 }
 
-/// Whether the launch holds only what `--no-code-mode` and `--chrome` set: all an agent may choose for itself.
+/// All an agent may choose for itself: what `--no-code-mode` and `--chrome` set.
 #[must_use]
 pub fn only_shorthands(launch: &AgentLaunch) -> bool {
     launch
@@ -200,7 +185,7 @@ pub fn only_shorthands(launch: &AgentLaunch) -> bool {
         && launch.args.iter().all(|arg| arg == CHROME_ARG)
 }
 
-/// Why `name` cannot be a model name, or none when it can; a leading `-` would read as another agent flag.
+/// A leading `-` would read as another agent flag.
 #[must_use]
 pub fn model_fault(name: &str) -> Option<String> {
     let mut chars = name.chars();
@@ -218,10 +203,8 @@ pub fn model_fault(name: &str) -> Option<String> {
     })
 }
 
-/// What the installed agent said to a model probe, or why it could not run.
 pub type ProbeRun = Result<(bool, String), String>;
 
-/// How one model id fared against the installed agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModelVerdict {
     Accepted,
@@ -231,8 +214,7 @@ pub enum ModelVerdict {
 
 const UNRECOGNIZED_MODEL: &str = "unrecognized_model";
 
-/// Each distinct id in `ids`, in order, with what `probe` says of it: `unrecognized_model` in its output rejects it; a failed run
-/// without that marker, or one that could not run, leaves it unknown.
+/// `unrecognized_model` in the output rejects; any other failed run is unknown.
 pub fn probe_models(
     ids: &[String],
     mut probe: impl FnMut(&str) -> ProbeRun,
@@ -266,7 +248,7 @@ pub fn probe_models(
         .collect()
 }
 
-/// The arguments split at the first `--`: the agent's flags, and the separator with what follows it (prompt text, never a flag).
+/// What follows `--` is prompt text, never a flag.
 fn split_flags(args: &[String]) -> (&[String], &[String]) {
     let cut = args
         .iter()
@@ -276,32 +258,30 @@ fn split_flags(args: &[String]) -> (&[String], &[String]) {
     args.split_at(cut)
 }
 
-/// The model the launch sets, if any; the last setting wins.
+/// The last setting wins.
 #[must_use]
 pub fn launch_model(launch: &AgentLaunch) -> Option<String> {
     flag_value(launch, MODEL_ARG)
 }
 
-/// The effort level the launch sets, if any; the last setting wins.
+/// The last setting wins.
 #[must_use]
 pub fn launch_effort(launch: &AgentLaunch) -> Option<String> {
     flag_value(launch, EFFORT_ARG)
 }
 
-/// The launch with its model set to `model`, or with no model when `model` is none; every other setting stays, and the model
-/// goes before any `--`.
+/// The model goes before any `--`.
 #[must_use]
 pub fn with_model(launch: &AgentLaunch, model: Option<&str>) -> AgentLaunch {
     with_flag(launch, MODEL_ARG, model)
 }
 
-/// [`with_model`] for the effort level.
 #[must_use]
 pub fn with_effort(launch: &AgentLaunch, effort: Option<&str>) -> AgentLaunch {
     with_flag(launch, EFFORT_ARG, effort)
 }
 
-/// The value of `arg` among the flags, as `arg value` or `arg=value`; the last one wins.
+/// `arg value` or `arg=value`; the last wins.
 fn flag_value(launch: &AgentLaunch, arg: &str) -> Option<String> {
     let (flags, _prompt) = split_flags(&launch.args);
 
@@ -321,7 +301,7 @@ fn flag_value(launch: &AgentLaunch, arg: &str) -> Option<String> {
         .next_back()
 }
 
-/// The launch with `arg` set to `value`, or without it when `value` is none, before any `--`.
+/// Set before any `--`.
 fn with_flag(launch: &AgentLaunch, arg: &str, value: Option<&str>) -> AgentLaunch {
     let without = without_flag(&launch.args, arg);
     let (flags, tail) = split_flags(&without);
@@ -335,17 +315,14 @@ fn with_flag(launch: &AgentLaunch, arg: &str, value: Option<&str>) -> AgentLaunc
     launch_of(launch.env.clone(), args)
 }
 
-/// Which `agent-roles` entry a workspace's agent starts with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LaunchRole {
     #[default]
     Implementer,
-    /// Started to handle a finished check.
     CheckWake,
 }
 
 impl LaunchRole {
-    /// The `overbridge claude` words that ask for this role; none for the default.
     #[must_use]
     pub const fn words(self) -> &'static [&'static str] {
         match self {
@@ -355,7 +332,6 @@ impl LaunchRole {
     }
 }
 
-/// The launch a role's `model` and `effort` make; empty when it sets neither.
 #[must_use]
 pub fn role_launch(model: Option<&str>, effort: Option<&str>) -> AgentLaunch {
     let args = model
@@ -369,8 +345,7 @@ pub fn role_launch(model: Option<&str>, effort: Option<&str>) -> AgentLaunch {
     launch_of(BTreeMap::new(), args)
 }
 
-/// The model and effort a workspace's agent starts on and which layer set each: the workspace's own launch, else the
-/// root's `agent-launch`, else the implementer role.
+/// Layers: the workspace's launch, else the root's `agent-launch`, else the implementer role.
 #[must_use]
 pub fn resolve_settings(
     ws: &AgentLaunch,
@@ -404,7 +379,6 @@ pub fn resolve_settings(
     }
 }
 
-/// Whether the flags (before any `--`) set `arg`, as `arg value` or `arg=value`.
 fn sets_flag(flags: &[String], arg: &str) -> bool {
     flags.iter().any(|found| {
         found == arg
@@ -414,7 +388,6 @@ fn sets_flag(flags: &[String], arg: &str) -> bool {
     })
 }
 
-/// `args` without the flag `arg` and its value; the arguments after a `--` stay.
 fn without_flag(args: &[String], arg: &str) -> Vec<String> {
     let (flags, tail) = split_flags(args);
     let mut kept = Vec::new();
@@ -437,7 +410,7 @@ fn without_flag(args: &[String], arg: &str) -> Vec<String> {
     kept
 }
 
-/// `role` under `over`: a model or effort that `over` sets replaces the role's, so the agent never gets two. Roles apply at launch only; a running session keeps its settings until it is relaunched.
+/// A model or effort in `over` replaces the role's, so the agent never gets two; roles apply at launch only.
 #[must_use]
 pub fn layer_role(role: &AgentLaunch, over: &AgentLaunch) -> AgentLaunch {
     let (flags, _prompt) = split_flags(&over.args);
@@ -452,8 +425,7 @@ pub fn layer_role(role: &AgentLaunch, over: &AgentLaunch) -> AgentLaunch {
     merge_launch(&[Some(&launch_of(role.env.clone(), args)), Some(over)])
 }
 
-/// Whether `next` is exactly what `overbridge model` builds from `current`: the same settings, with a valid model or none and a
-/// known effort level or none.
+/// True only for what `overbridge model` builds: same settings, a valid model or none, a known effort or none.
 #[must_use]
 pub fn only_model_changed(next: &AgentLaunch, current: &AgentLaunch) -> bool {
     let (model, effort) = (launch_model(next), launch_effort(next));
@@ -470,14 +442,12 @@ pub fn only_model_changed(next: &AgentLaunch, current: &AgentLaunch) -> bool {
         && again.args == built.args
 }
 
-/// Why `level` is not an effort level, or none when it is.
 #[must_use]
 pub fn effort_fault(level: &str) -> Option<String> {
     (!EFFORTS.contains(&level)).then(|| format!("expected one of {}", EFFORTS.join(", ")))
 }
 
-/// The root config's launch layer under the workspace's own; a workspace model or effort replaces the root's, so the agent never
-/// gets two.
+/// A workspace model or effort replaces the root's, so the agent never gets two.
 #[must_use]
 pub fn layer_launch(root: Option<&AgentLaunch>, ws: Option<&AgentLaunch>) -> AgentLaunch {
     let cleared = root.zip(ws).map(|(base, own)| {

@@ -1,5 +1,4 @@
-//! `explore panel <repo>`: the top panel over the @explore checkout of `repo`, with its terminal button and the sync that keeps
-//! the checkout current while its tab is focused.
+//! The sync keeps the @explore checkout current while its tab is focused.
 
 use ob_cli::Env;
 use ob_explore::{EXPLORE_TAB, Panes, explore_dir};
@@ -27,14 +26,13 @@ fn default_branch(env: &Env, repo: &str, limits: Limits) -> Option<String> {
     .filter(|name| !name.is_empty())
 }
 
-/// Show `text` until a line is entered, so a pane that closes on exit does not vanish before its error is read.
+/// So a pane that closes on exit does not vanish before its error is read.
 fn hold_error(io: &mut RunIo<'_>, text: &str) {
     // a closed stream cannot be reported anywhere
     writeln!(io.err, "{text}\npress enter to close").unwrap_or_default();
     drop(std::io::stdin().lock().read_line(&mut String::new()));
 }
 
-/// Run the explore panel of `repo` in this terminal: the exit code.
 pub(crate) fn run(env: &Env, repo: &str, io: &mut RunIo<'_>) -> i32 {
     if !io.terminal {
         // a closed stderr cannot be reported anywhere

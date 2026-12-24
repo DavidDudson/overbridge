@@ -1,34 +1,23 @@
-//! The CI state of a PR with `CodeRabbit` left out: it is advisory, so its running, failed or cancelled check never makes a PR pending or red.
-
-/// How one check context ended up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckOutcome {
-    /// Queued or in progress.
     Running,
-    /// Completed and failed.
     Failed,
-    /// Anything else.
     Passed,
 }
 
-/// One check context of the head commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CheckFact<'text> {
-    /// The check run name or commit status context.
     pub name: &'text str,
-    /// Where it stands.
     pub outcome: CheckOutcome,
 }
 
-/// Whether a check or status is `CodeRabbit`'s.
+/// Covers both a check and a status.
 #[must_use]
 pub fn is_rabbit_check(name: &str) -> bool {
     name.to_ascii_lowercase().contains("coderabbit")
 }
 
-/// GitHub's rollup `state` as the row's `ci`, recomputed without `CodeRabbit`'s checks when the rollup is not yet green.
-///
-/// A rollup that is green, or that has no `CodeRabbit` context to ignore, keeps GitHub's answer.
+/// A rollup that is green, or has no `CodeRabbit` context, keeps GitHub's answer.
 #[must_use]
 pub fn ci_ignoring_rabbit(rollup: Option<&str>, facts: &[CheckFact<'_>]) -> &'static str {
     let github = match rollup {

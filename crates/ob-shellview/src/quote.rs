@@ -1,5 +1,4 @@
-/// `arg` as one shell word: bare when non-empty and every character is in `[A-Za-z0-9_@%+=:,./-]`, else single-quoted with
-/// inner quotes escaped.
+/// Bare when non-empty and all in `[A-Za-z0-9_@%+=:,./-]`, else single-quoted.
 #[must_use]
 pub fn shell_quote(arg: &str) -> String {
     let safe = !arg.is_empty()

@@ -1,14 +1,10 @@
-//! The digest the watch puts in an agent's task.
-//!
-//! what the cached PR context bundle holds about the trigger, kept short so a long prompt does not spend the round trips it
-//! saves. The task and digest are one line. Only a bot thread shows comment text, as quoted data: a human's words and CI log text
-//! never ride in an automated prompt (a failing check is named; `pr_context` has its tail).
+//! The task and digest are one line. Only bot thread text is quoted: human words and CI log text never ride in an automated prompt.
 
 use ob_gh::PrContext;
 
 use crate::trigger::Wants;
 
-/// The whole digest, in characters; longer is cut and says so. The full bundle stays on disk.
+/// Characters; longer is cut and says so.
 pub(crate) const MAX_DIGEST_CHARS: usize = 1800;
 
 const MAX_THREADS: usize = 8;
@@ -17,18 +13,15 @@ const MAX_FILES: usize = 8;
 const SNIPPET_CHARS: usize = 100;
 const NAME_CHARS: usize = 60;
 
-/// A held bundle, where it is on disk and how old it is.
 #[derive(Debug, Clone, Copy)]
 pub struct DigestSource<'a> {
-    /// The bundle.
     pub bundle: &'a PrContext,
-    /// Where the full bundle is.
     pub file: &'a str,
-    /// Milliseconds since it was read.
+    /// Milliseconds since read.
     pub age_ms: u64,
 }
 
-/// `ms` as the short age the digest names: seconds under 90 s, minutes under 90 min, else hours.
+/// Seconds under 90 s, minutes under 90 min, else hours.
 #[must_use]
 pub fn age_text(ms: u64) -> String {
     let secs = ms.saturating_add(500) / 1000;
@@ -68,7 +61,7 @@ fn more(shown: usize, total: usize) -> String {
     }
 }
 
-/// The text before the first whitespace that follows `.`, `!` or `?`.
+/// Ends at whitespace after `.`, `!` or `?`.
 fn first_sentence(text: &str) -> &str {
     let mut prev = None;
     for (index, ch) in text.char_indices() {
@@ -149,7 +142,7 @@ fn conflict_part(context: &PrContext, age_ms: u64) -> String {
             .map_or_else(String::new, |reason| format!(": {}", flat(reason)));
         return format!("Conflicts not measured{why}.");
     }
-    // the trigger says it conflicts now: a bundle that says otherwise is older than the base's move, not a contradiction to act on
+    // The trigger says it conflicts now, so a bundle saying otherwise predates the base's move.
     if ch.conflicts != Some(true) {
         return format!(
             "Bundle shows no conflict as of {} ago; read it again with `fresh`.",
@@ -167,8 +160,7 @@ fn conflict_part(context: &PrContext, age_ms: u64) -> String {
     )
 }
 
-/// The digest of `src` for `wants`, or none when it has nothing to say. It gives the bundle's age and the way to the
-/// rest.
+/// None when there is nothing to say.
 #[must_use]
 pub fn digest_of(src: DigestSource<'_>, wants: Wants) -> Option<String> {
     let context = src.bundle;
@@ -179,7 +171,7 @@ pub fn digest_of(src: DigestSource<'_>, wants: Wants) -> Option<String> {
     if wants.feedback || wants.ci {
         parts.push(failing_part(context));
     }
-    // a feedback digest names conflicts only when the bundle found some; a conflict trigger always says what the bundle holds
+    // A feedback digest names conflicts only when the bundle found some; a conflict trigger always says what it holds.
     if wants.conflict
         || (wants.feedback && context.conflict.known && context.conflict.conflicts == Some(true))
     {

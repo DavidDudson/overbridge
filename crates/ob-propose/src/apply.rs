@@ -1,5 +1,3 @@
-//! What approving, denying and editing a proposal do to the working tree: `git apply` of its diff forward or backward.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -8,16 +6,14 @@ use ob_spawn::capture;
 
 const APPLY_LIMIT: Duration = Duration::from_secs(30);
 
-/// How a diff is run against the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApplyMode {
     Apply,
     Revert,
     CheckApply,
     CheckRevert,
-    /// Applies only where every context line matches.
     Exact,
-    /// Whether the tree already holds the change, every context line included.
+    /// Every context line included.
     Held,
 }
 
@@ -72,9 +68,7 @@ fn attempt(dir: &Path, patch: &Path, mode: ApplyMode, context: &[&str]) -> Resul
     }
 }
 
-/// Runs the diff against the repo at `dir`; the error git gave, or none when it went through.
-///
-/// Two comments proposed a line apart carry each other's lines as context, so a refusal is retried with one line of context.
+/// Returns git's error. Comments a line apart carry each other's lines as context, so a refusal is retried with one line of context.
 #[must_use]
 pub fn apply_diff(dir: &Path, diff: &str, mode: ApplyMode) -> Option<String> {
     let Ok(scratch) = tempfile::tempdir() else {
@@ -100,7 +94,6 @@ pub fn apply_diff(dir: &Path, diff: &str, mode: ApplyMode) -> Option<String> {
     }
 }
 
-/// The top of the git repo holding `dir`, none outside one.
 #[must_use]
 pub fn repo_root(dir: &Path) -> Option<PathBuf> {
     let mut command = Command::new("git");

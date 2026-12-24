@@ -1,6 +1,4 @@
-//! The JavaScript string and number rules the replies depend on, byte for byte.
-
-/// ECMAScript `\s`, and what `String.prototype.trim` removes. Rust's `char::is_whitespace` differs (it has U+0085, lacks U+FEFF).
+/// ECMAScript `\s`: unlike `char::is_whitespace`, it lacks U+0085 and has U+FEFF.
 #[must_use]
 pub const fn is_space(ch: char) -> bool {
     matches!(
@@ -16,22 +14,19 @@ pub const fn is_space(ch: char) -> bool {
     )
 }
 
-/// `s.trim()`.
 pub fn trim(text: &str) -> &str {
     text.trim_matches(is_space)
 }
 
-/// `s.trimStart()`.
 pub fn trim_start(text: &str) -> &str {
     text.trim_start_matches(is_space)
 }
 
-/// `s.length`: UTF-16 code units.
 pub fn utf16_len(text: &str) -> usize {
     text.chars().map(char::len_utf16).sum()
 }
 
-/// `s.slice(0, units)`, cut back to a character boundary: a cut through a surrogate pair drops the whole character.
+/// A cut through a surrogate pair drops the whole character.
 #[must_use]
 pub fn utf16_prefix(text: &str, units: usize) -> &str {
     let mut used = 0_usize;
@@ -47,7 +42,7 @@ pub fn utf16_prefix(text: &str, units: usize) -> &str {
     text
 }
 
-/// `String(x)` for a number: the shortest digits that read back, in JavaScript's fixed and exponent layouts.
+/// As JavaScript's `String(x)`.
 pub fn number_to_string(elem: f64) -> String {
     if elem.is_nan() {
         return String::from("NaN");
@@ -107,7 +102,7 @@ fn parse_radix(digits: &str, radix: u32) -> f64 {
     value
 }
 
-/// `Number(s)` for a string: NaN when it is no number.
+/// As JavaScript's `Number(s)`: NaN when it is no number.
 #[must_use]
 pub fn parse_number(text: &str) -> f64 {
     let item = trim(text);

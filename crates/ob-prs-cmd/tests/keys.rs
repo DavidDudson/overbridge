@@ -1,5 +1,3 @@
-//! The pane's keys, the table height split and cursor moves across tables.
-
 use ob_prs_cmd::{
     Cursor, Nav, Pair, PrAction, PrRow, Table, WatchMark, WatchStep, action_for_key, key_step,
     move_across, split_height, watch_key_step,

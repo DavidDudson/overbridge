@@ -1,15 +1,10 @@
-//! Rules over files that are not Rust: `Cargo.toml` and `clippy.toml`.
-
 use crate::Violation;
 
-/// Rule id: a crate does not opt into the workspace lints.
 pub const LINTS: &str = "lints-workspace";
-/// Rule id: a `cargo-machete` ignore with no comment saying why.
 pub const MACHETE: &str = "machete-comment";
-/// Rule id: a core crate's `clippy.toml` differs from `clippy.core.toml`.
 pub const CLIPPY_COPY: &str = "core-clippy";
 
-/// Every crate must carry `[lints] workspace = true`; there is no per-crate override.
+/// There is no per-crate override.
 #[must_use]
 pub fn lints_workspace(path: &str, text: &str) -> Option<Violation> {
     let opted_in = text
@@ -26,7 +21,7 @@ pub fn lints_workspace(path: &str, text: &str) -> Option<Violation> {
     })
 }
 
-/// Each entry of `[package.metadata.cargo-machete] ignored` needs a `#` comment on its own line.
+/// The `#` comment must be on the entry's own line.
 #[must_use]
 pub fn machete_comments(path: &str, text: &str) -> Vec<Violation> {
     let mut out = Vec::new();
@@ -65,8 +60,7 @@ pub fn machete_comments(path: &str, text: &str) -> Vec<Violation> {
     out
 }
 
-/// A core crate carries a byte-for-byte copy of the template, because a crate's `clippy.toml` replaces
-/// the root one instead of merging with it. `actual` is `None` when the file is missing.
+/// The copy must be byte-for-byte, since a crate's `clippy.toml` replaces the root one. `actual` is `None` when missing.
 #[must_use]
 pub fn core_clippy(path: &str, template: &str, actual: Option<&str>) -> Option<Violation> {
     match actual {

@@ -1,31 +1,27 @@
-//! `top run <id> --repo <repo> [--ws <ws>]`: run the `run` command of one configured button, as the panel would.
-
 use ob_top_cmd::Failure;
 
 use crate::snapshot::CustomButton;
 
-/// What one button press said: the exit code and the line for the message row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ButtonRun {
     pub code: i32,
     pub message: String,
 }
 
-/// The variable the TypeScript front sets on the `ob` it forwards to, so a command `ob` declines is not forwarded again.
+/// Set by the TypeScript front on the `ob` it forwards to, so a declined command is not forwarded again.
 ///
-/// A child of the pane must not inherit it, or a command only the TypeScript serves would refuse to run.
+/// A child of the pane must not inherit it, or a command only TypeScript serves would refuse to run.
 const VIA_OB: &str = "OVERBRIDGE_VIA_OB";
 
-/// Leave the forwarding mark out of the environment of `command`.
 pub(crate) fn without_via_ob(command: &mut std::process::Command) {
     command.env_remove(VIA_OB);
 }
 
-/// Starts `command` detached in `dir` with `env` on top of ours.
+/// `env` is on top of ours.
 pub trait Starter {
     /// # Errors
     ///
-    /// Why the command could not start.
+    /// The command could not start.
     fn start(
         &self,
         command: &str,
@@ -34,7 +30,6 @@ pub trait Starter {
     ) -> Result<(), Failure>;
 }
 
-/// Run the button `found` names, or say why there is none.
 pub fn run_button(
     found: Option<CustomButton>,
     repo: &str,
@@ -66,7 +61,7 @@ pub fn run_button(
     }
 }
 
-/// Starts commands as `sh -c` in a process group of their own, with no stdio.
+/// `sh -c` in its own process group, with no stdio.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Detached;
 
@@ -108,7 +103,6 @@ mod tests {
 
     type Started = Vec<(String, String, BTreeMap<String, String>)>;
 
-    /// Records what it was asked to start, and fails when told to.
     struct Fake {
         started: RefCell<Started>,
         fail: Option<&'static str>,

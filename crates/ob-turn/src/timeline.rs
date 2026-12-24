@@ -1,5 +1,4 @@
-//! One entry per turn of the ring joined with what the workspace's history says happened in it. The TUI turns pane and
-//! the `turns` view both read it, so they cannot disagree.
+//! The TUI turns pane and the `turns` view share this, so they cannot disagree.
 
 use std::path::{Path, PathBuf};
 
@@ -7,7 +6,6 @@ use serde_json::Value;
 
 use crate::category::{Category, Counted, Facts, classify};
 
-/// A file a turn changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TurnFile {
     pub repo: String,
@@ -16,35 +14,31 @@ pub struct TurnFile {
     pub deleted: u64,
 }
 
-/// A turn of the ring, as the panel reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RingTurn {
     pub at: u64,
     pub ended_at: Option<u64>,
-    /// The ring holds the turn's end trees: it stopped.
+    /// The ring has its end trees.
     pub ended: bool,
     pub prompt: Option<String>,
     pub files: Vec<TurnFile>,
 }
 
-/// What a history record says, of the kinds the panes read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordKind {
-    /// A tool call that is about to run, with the label of a Bash program or skill.
     Tool {
         tool: String,
         label: Option<String>,
     },
-    /// A check run.
     Check {
         failed: bool,
     },
-    /// A usage record: the context tokens (input plus both caches) and the output tokens.
+    /// Context is input plus both caches.
     Usage {
         context: u64,
         output: u64,
     },
-    /// A context record: how much the turn grew the context (negative after a compaction) and the size it ended on.
+    /// `added` is negative after a compaction.
     Context {
         added: Option<i64>,
         after: u64,
@@ -52,14 +46,12 @@ pub enum RecordKind {
     Other,
 }
 
-/// One history record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     pub at: u64,
     pub kind: RecordKind,
 }
 
-/// One turn with what happened in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TurnEntry {
     pub at: u64,
@@ -68,28 +60,27 @@ pub struct TurnEntry {
     pub prompt: String,
     pub duration_ms: u64,
     pub calls: u64,
-    /// Tool name and count, most used first.
+    /// Most used first.
     pub tools: Vec<(String, u64)>,
     pub checks: u64,
     pub failed_checks: u64,
     pub category: Category,
     pub labels: Vec<String>,
-    /// Context plus output tokens, and output alone; unset with no usage record.
+    /// Context plus output, and output alone; unset with no usage record.
     pub tokens: Option<u64>,
     pub output: Option<u64>,
-    /// Tokens the turn added to the context, and the size it ended on; unset with no context record.
+    /// Unset with no context record.
     pub context_added: Option<i64>,
     pub context_after: Option<u64>,
     pub files: Vec<TurnFile>,
     pub added: u64,
     pub deleted: u64,
-    /// The repo that holds more than half of the change.
+    /// Holds more than half of the change.
     pub repo: Option<String>,
     pub repos: Vec<String>,
 }
 
 impl TurnEntry {
-    /// What the category totals read of the turn.
     #[must_use]
     pub const fn counted(&self) -> Counted {
         Counted {
@@ -101,7 +92,7 @@ impl TurnEntry {
     }
 }
 
-/// The repo holding more than half of the turn's changed lines (files when no line counts).
+/// By changed lines, or files when no line counts.
 #[must_use]
 pub fn dominant_repo(files: &[TurnFile]) -> Option<String> {
     let mut weights: Vec<(&str, u64)> = Vec::new();
@@ -126,16 +117,14 @@ pub fn dominant_repo(files: &[TurnFile]) -> Option<String> {
         .map(|(repo, _)| (*repo).to_owned())
 }
 
-/// The turn a record written at `at` belongs to: the last one started by then, because the hook stamps its records
-/// before it writes the turn's end.
+/// The last turn started by then, as the hook stamps records before writing the turn's end.
 fn turn_of(ring: &[RingTurn], at: u64) -> Option<usize> {
     ring.iter().rposition(|turn| turn.at <= at)
 }
 
-/// What the records a Stop writes say about one turn.
 #[derive(Debug, Clone, Default)]
 struct AtStop {
-    /// Context and output tokens of each usage record.
+    /// (context, output) per record.
     usage: Vec<(u64, u64)>,
     context_added: Option<i64>,
     context_after: Option<u64>,
@@ -165,7 +154,7 @@ fn at_stop_by_turn(ring: &[RingTurn], records: &[Record]) -> Vec<AtStop> {
     out
 }
 
-/// Entries newest first. `now` ends a running turn's duration and window.
+/// Newest first; `now` ends a running turn.
 #[must_use]
 pub fn entries_of(ring: &[RingTurn], records: &[Record], now: u64) -> Vec<TurnEntry> {
     let at_stop = at_stop_by_turn(ring, records);
@@ -285,7 +274,7 @@ fn entry_of(
     }
 }
 
-/// The whole milliseconds of a JSON number; 0 for one that is negative or not finite.
+/// 0 for negative or non-finite.
 fn whole(value: f64) -> u64 {
     if value.is_finite() && value > 0.0 {
         format!("{:.0}", value.floor()).parse().unwrap_or(0)
@@ -294,7 +283,6 @@ fn whole(value: f64) -> u64 {
     }
 }
 
-/// The characters a history file name keeps.
 fn safe_name(ws: &str) -> String {
     ws.chars()
         .map(|letter| {
@@ -307,14 +295,13 @@ fn safe_name(ws: &str) -> String {
         .collect()
 }
 
-/// `<meta>/history/<ws>.jsonl`.
 #[must_use]
 pub fn history_file(meta: &Path, ws: &str) -> PathBuf {
     meta.join("history")
         .join(format!("{}.jsonl", safe_name(ws)))
 }
 
-/// A history record as the panes read it; None for a value that is not one.
+/// None for a value that is not a record.
 #[must_use]
 pub fn record_of(value: &Value) -> Option<Record> {
     let map = value.as_object()?;
@@ -352,7 +339,7 @@ pub fn record_of(value: &Value) -> Option<Record> {
     Some(Record { at, kind })
 }
 
-/// The records of `text`, a history file, at or after `since`; a line that is not a record is skipped.
+/// At or after `since`; other lines are skipped.
 #[must_use]
 pub fn parse_records(text: &str, since: u64) -> Vec<Record> {
     text.lines()
@@ -361,7 +348,7 @@ pub fn parse_records(text: &str, since: u64) -> Vec<Record> {
         .collect()
 }
 
-/// The history records of `ws` at or after `since`; a missing file holds none.
+/// A missing file holds none.
 #[must_use]
 pub fn read_records(meta: &Path, ws: &str, since: u64) -> Vec<Record> {
     std::fs::read_to_string(history_file(meta, ws))
@@ -418,7 +405,7 @@ not json
             prompt: None,
             files: Vec::new(),
         };
-        // the hook stamps its records before the turn's end is written, here 2s after the previous turn's
+        // The hook stamps records before the turn's end is written, here 2s after the previous turn's.
         let ring = [turn(0, 100_000), turn(102_000, 106_000)];
         let records = parse_records(r#"{"kind":"context","at":105000,"added":700,"end":900}"#, 0);
         let added: Vec<Option<i64>> = entries_of(&ring, &records, 200_000)

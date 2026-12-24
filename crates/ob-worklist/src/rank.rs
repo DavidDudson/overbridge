@@ -1,18 +1,15 @@
-//! Which ticket to pick up next, and why.
-
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use ob_proto::gui::{Frees, WorkRow, WorkStatus};
 
-/// A row's place in the repo's `priority-classes` (0 first) and its name.
+/// Rank 0 is first in the repo's `priority-classes`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Class {
     pub name: String,
     pub rank: usize,
 }
 
-/// A row with where it sits in the list and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ranked {
     pub row: WorkRow,
@@ -21,16 +18,15 @@ pub struct Ranked {
     pub ready: bool,
     pub stream: usize,
     pub reasons: Vec<String>,
-    /// The priority used: the row's field, else its labels (0 most urgent, 9 none).
+    /// The row's field, else its labels (0 most urgent, 9 none).
     pub prio: u8,
-    /// The class's rank, none without a class.
     pub class_rank: Option<usize>,
 }
 
-/// No priority: sorts after every labelled one.
+/// Sorts after every labelled priority.
 const NO_PRIORITY: u8 = 9;
 
-/// The repos a row can be started in: its `repos`, else its own repo.
+/// Its `repos`, else its own repo.
 #[must_use]
 pub fn row_repos(row: &WorkRow) -> Vec<&str> {
     row.repos.as_ref().map_or_else(
@@ -65,7 +61,7 @@ pub fn key_of(row: &WorkRow) -> String {
     }
 }
 
-/// What a row's class depends on: rows sharing a key still differ in repos, labels or type.
+/// Rows sharing a key can still differ in repos, labels or type, hence class.
 pub type ClassKey = (String, Vec<String>, Vec<String>, Option<String>);
 
 #[must_use]
@@ -78,7 +74,7 @@ pub fn class_key(row: &WorkRow) -> ClassKey {
     )
 }
 
-/// JavaScript's string order: by UTF-16 code unit.
+/// As JavaScript: by UTF-16 code unit.
 fn utf16_cmp(first: &str, second: &str) -> Ordering {
     first.encode_utf16().cmp(second.encode_utf16())
 }
@@ -109,7 +105,7 @@ fn label_priority(label: &str) -> Option<u8> {
     }
 }
 
-/// `p0`..`p3` or `priority: high|medium|low`: the most urgent label's, else none.
+/// From `p0`..`p3` or `priority: high|medium|low`; the most urgent wins.
 fn priority_of(labels: &[String]) -> u8 {
     labels
         .iter()
@@ -148,7 +144,7 @@ fn union(parent: &mut HashMap<String, String>, first: &str, second: &str) {
     parent.insert(high, low);
 }
 
-/// Connected components over blocker and parent edges, numbered from 1 by smallest member key.
+/// Components over blocker and parent edges, numbered from 1 by smallest member key.
 fn streams(rows: &[WorkRow]) -> HashMap<String, usize> {
     let mut keys: Vec<String> = rows.iter().map(key_of).collect();
     keys.sort_by(|first, second| utf16_cmp(first, second));
@@ -238,10 +234,7 @@ fn order(first: &Scored, second: &Scored) -> Ordering {
         .then_with(|| utf16_cmp(&first.key, &second.key))
 }
 
-/// What waits on each open row that blocks another, by its key.
-///
-/// A row is counted whether it waits directly or through others. A done row neither waits nor passes waiting on, and a
-/// blocker cycle counts each row once, never the row itself.
+/// Counts direct and indirect waiters. A done row neither waits nor passes it on; a cycle counts each row once, never itself.
 #[must_use]
 pub fn frees(rows: &[WorkRow]) -> HashMap<String, Frees> {
     let mut waiting: HashMap<&str, Vec<String>> = HashMap::new();
@@ -285,10 +278,8 @@ pub fn frees(rows: &[WorkRow]) -> HashMap<String, Frees> {
         .collect()
 }
 
-/// The open rows in pick-up order.
-///
-/// The first rule that differs decides: ready before not ready, the priority field else label, the priority class from
-/// `class_of`, more open items unblocked, a parent already in progress, least recently updated, then `repo#id`.
+/// First differing rule decides: ready, priority field else label, class from `class_of`, more open items unblocked,
+/// parent in progress, least recently updated, `repo#id`.
 #[must_use]
 pub fn rank(rows: &[WorkRow], class_of: &dyn Fn(&WorkRow) -> Option<Class>) -> Vec<Ranked> {
     let by_key: HashMap<String, &WorkRow> = rows.iter().map(|row| (key_of(row), row)).collect();

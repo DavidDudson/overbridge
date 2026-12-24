@@ -1,11 +1,8 @@
-//! The system prompt appended to an admin workspace's Claude, from `admin_prompt.md`.
-
 const PROMPT: &str = include_str!("admin_prompt.md");
 
-/// Every admin workspace's name starts with this, so the tab says what it is.
 const ADMIN_PREFIX: &str = "admin-";
 
-/// The workspace name for `name`: `admin-<name>`, unless it already starts with `admin-`.
+/// Adds `admin-` unless already there.
 #[must_use]
 pub fn admin_name(name: &str) -> String {
     if name.starts_with(ADMIN_PREFIX) {
@@ -15,7 +12,6 @@ pub fn admin_name(name: &str) -> String {
     }
 }
 
-/// Appended to the agent's system prompt in an admin workspace.
 #[must_use]
 pub fn admin_prompt() -> &'static str {
     PROMPT.trim_end()

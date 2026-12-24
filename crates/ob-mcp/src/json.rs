@@ -1,7 +1,6 @@
-//! A JSON value that keeps object keys in the order they arrived.
+//! Keys keep arrival order and numbers and strings are written as `JSON.stringify` does; `serde_json::Value` would change the wire bytes.
 //!
-//! It writes numbers and strings as `JSON.stringify` does,
-//! and reads a duplicate key as `JSON.parse` does (last value, first position). `serde_json::Value` sorts its keys, which would change the wire bytes.
+//! A duplicate key reads as `JSON.parse` does: last value, first position.
 
 use std::fmt;
 
@@ -11,7 +10,6 @@ use ob_units::Count;
 
 use crate::js;
 
-/// One JSON value. Numbers are doubles, as in JavaScript.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Json {
     Null,
@@ -23,16 +21,12 @@ pub enum Json {
 }
 
 impl Json {
-    /// Parse one JSON document.
-    ///
     /// # Errors
-    ///
-    /// Returns the `serde_json` error when `text` is not valid JSON.
+    /// `text` is not valid JSON.
     pub fn parse(text: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(text)
     }
 
-    /// An object from `pairs`, in order.
     #[must_use]
     pub fn object<const COUNT: usize>(pairs: [(&str, Self); COUNT]) -> Self {
         Self::Obj(
@@ -43,12 +37,10 @@ impl Json {
         )
     }
 
-    /// A string value.
     pub fn text(string: impl Into<String>) -> Self {
         Self::Str(string.into())
     }
 
-    /// The value of `key` in an object.
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&Self> {
         match self {
@@ -60,7 +52,6 @@ impl Json {
         }
     }
 
-    /// The text of a string value.
     #[must_use]
     pub fn as_str(&self) -> Option<&str> {
         match self {
@@ -69,13 +60,12 @@ impl Json {
         }
     }
 
-    /// Whether this is an object (not an array, not null).
     #[must_use]
     pub const fn is_object(&self) -> bool {
         matches!(self, Self::Obj(_))
     }
 
-    /// An object's keys, in order; none for any other value.
+    /// None for a non-object.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         let pairs: &[(String, Self)] = match self {
             Self::Obj(pairs) => pairs,
@@ -84,7 +74,6 @@ impl Json {
         pairs.iter().map(|(kind, _)| kind.as_str())
     }
 
-    /// `typeof`, for the scalar kinds an error message names.
     #[must_use]
     pub const fn type_name(&self) -> &'static str {
         match self {
@@ -96,7 +85,6 @@ impl Json {
         }
     }
 
-    /// `JSON.stringify(self)`.
     #[must_use]
     pub fn stringify(&self) -> String {
         let mut out = String::new();
@@ -116,7 +104,7 @@ impl Json {
     }
 }
 
-/// Set `key` in an ordered list of pairs: replaced in place when present, else added last.
+/// Replaces in place when the key is present, else appends.
 pub fn insert_pair(pairs: &mut Vec<(String, Json)>, key: String, value: Json) {
     match pairs.iter_mut().find(|(kind, _)| *kind == key) {
         Some(slot) => slot.1 = value,

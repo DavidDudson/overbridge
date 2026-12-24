@@ -1,5 +1,3 @@
-//! The Tickets list's columns and sorts.
-
 use ob_proto::gui::WorkStatus;
 use ob_termtext::strip_control;
 
@@ -19,7 +17,6 @@ const fn ready_order(item: &Ranked) -> i64 {
     }
 }
 
-/// The `ready` column's text: yes, wip or no.
 #[must_use]
 pub const fn ready_label(item: &Ranked) -> &'static str {
     match ready_order(item) {
@@ -29,7 +26,7 @@ pub const fn ready_label(item: &Ranked) -> &'static str {
     }
 }
 
-/// The epic column's text: the epic's title, else its key, else blank.
+/// Title, else key, else blank.
 #[must_use]
 pub fn epic_cell(item: &Ranked) -> String {
     let row = &item.row;
@@ -42,7 +39,7 @@ pub fn epic_cell(item: &Ranked) -> String {
     strip_control(text)
 }
 
-/// What keeps the cursor on a ticket across a re-sort: its link, else its key.
+/// Link, else key: keeps the cursor across a re-sort.
 #[must_use]
 pub fn row_key(item: &Ranked) -> String {
     if item.row.url.is_empty() {
@@ -52,7 +49,7 @@ pub fn row_key(item: &Ranked) -> String {
     }
 }
 
-/// Digit runs padded to twelve, so `ENG-999` sorts before `ENG-1000` as text.
+/// Pads digit runs to twelve, so `ENG-999` sorts before `ENG-1000`.
 fn natural_key(key: &str) -> String {
     let mut out = String::new();
     let mut digits = String::new();
@@ -88,7 +85,7 @@ fn epic_of(item: &Ranked) -> Option<Cell> {
         .map(Cell::Text)
 }
 
-/// The most class ranks the priority sort tells apart; a ticket with no class sorts after every class.
+/// A ticket with no class sorts after every class.
 const MAX_CLASS_RANK: usize = 999;
 
 fn priority_cell(item: &Ranked) -> Cell {
@@ -103,7 +100,6 @@ fn priority_cell(item: &Ranked) -> Cell {
     )
 }
 
-/// One per printed column, in screen order, so `<`/`>` step left and right.
 pub const WORK_COLUMNS: [Column<Ranked>; 6] = [
     Column {
         id: "rank",
@@ -149,7 +145,6 @@ pub const WORK_COLUMNS: [Column<Ranked>; 6] = [
     },
 ];
 
-/// Every sort the pane can be in: the printed columns and the priority sort, which `<`/`>` skip.
 pub const SORT_COLUMNS: [Column<Ranked>; 7] = [
     WORK_COLUMNS[0],
     WORK_COLUMNS[1],
@@ -166,20 +161,15 @@ pub const SORT_COLUMNS: [Column<Ranked>; 7] = [
     },
 ];
 
-/// A sort key of the Tickets list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortKey {
-    /// `s`: the next preset.
     Preset,
-    /// `>`: the column to the right.
     Next,
-    /// `<`: the column to the left.
     Prev,
-    /// `S`: the other direction.
     Flip,
 }
 
-/// The presets `s` steps through; epic only when some ticket has one, so the first press always changes something.
+/// Epic only when some ticket has one, so the first press always changes something.
 fn presets_for(has_epic: bool) -> Vec<&'static str> {
     ["epic", "priority", "item"]
         .into_iter()
@@ -187,7 +177,7 @@ fn presets_for(has_epic: bool) -> Vec<&'static str> {
         .collect()
 }
 
-/// The sort after `key`; after the last preset, `s` goes back to no sort.
+/// After the last preset, `s` returns to no sort.
 #[must_use]
 pub fn next_work_sort(state: Option<SortState>, key: SortKey, has_epic: bool) -> Option<SortState> {
     match key {
@@ -207,15 +197,13 @@ pub fn next_work_sort(state: Option<SortState>, key: SortKey, has_epic: bool) ->
     }
 }
 
-/// The sort after a sort key, and the cursor's row in the list it gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Resorted {
     pub sort: Option<SortState>,
     pub selected: usize,
 }
 
-/// A sort key pressed on `rows` (ranked and filtered, before the column sort): the next sort, and the cursor moved so it
-/// stays on the ticket it was on.
+/// `rows` are ranked and filtered, before the column sort; the cursor stays on its ticket.
 #[must_use]
 pub fn resort_tickets(
     rows: &[Ranked],

@@ -1,18 +1,13 @@
-//! The events a call earns: one record per access that would prompt or block. Targets only; no arguments, no prompt text.
-
 use serde_json::{Map, Value, json};
 
 use crate::access::{Ctx, accesses};
 use crate::config::SandboxSection;
 use crate::judge::{Verdict, judge};
 
-/// Who made the call and when.
 #[derive(Debug, Clone, Copy)]
 pub struct Call<'a> {
     pub ctx: Ctx<'a>,
-    /// The agent that made the call: `claude`.
     pub agent: &'a str,
-    /// Epoch milliseconds.
     pub now: u64,
 }
 
@@ -22,7 +17,7 @@ fn put(record: &mut Map<String, Value>, key: &str, value: Option<&str>) {
     }
 }
 
-/// The event records for the hook payload `input`, in the order of the accesses. Allowed accesses are kept only with `log-allowed`.
+/// Allowed accesses are kept only with `log-allowed`.
 #[must_use]
 pub fn events(cfg: &SandboxSection, call: &Call<'_>, input: &Value) -> Vec<Value> {
     let str_of = |key: &str| input.get(key).and_then(Value::as_str);

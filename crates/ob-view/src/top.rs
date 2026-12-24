@@ -1,5 +1,3 @@
-//! The top panel model.
-
 use std::collections::BTreeMap;
 
 use ob_proto::gui::{StateCard, Top, TopButton, TopLink};
@@ -8,7 +6,6 @@ use serde_json::Value;
 
 use crate::Ordered;
 
-/// What a button's `status` command last printed.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ButtonIn {
     #[serde(default)]
@@ -17,8 +14,7 @@ pub struct ButtonIn {
     pub color: Option<String>,
 }
 
-/// What the top cache stores, less what the GUI does not show. A link's PR may carry more than the model
-/// names (the worktree it acts in, its reviewers); those fields are read past.
+/// Fields the model does not name (worktree, reviewers) are ignored.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Cache {
     pub at: u64,
@@ -31,12 +27,11 @@ pub struct Cache {
     pub buttons: Ordered<ButtonIn>,
     #[serde(default)]
     pub message: Option<String>,
-    /// The PRs of the workspace that have merged; the progress bar reads only whether there are any.
+    /// The progress bar reads only whether there are any.
     #[serde(default)]
     pub merged: BTreeMap<String, Value>,
 }
 
-/// The inputs of `GET /view/top/<ws>`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub ws: String,
@@ -45,7 +40,6 @@ pub struct Input {
     pub state: Option<StateCard>,
 }
 
-/// The top panel of workspace `ws`: its links, then its buttons in the order the cache lists them.
 #[must_use]
 pub fn top(input: Input) -> Top {
     let Input { ws, cache, state } = input;

@@ -1,4 +1,4 @@
-//! ISO times as milliseconds and ages as `5m`, `3h`, `2d`.
+//! Ages look like `5m`, `3h`, `2d`.
 
 const fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let shifted = if month <= 2 {
@@ -30,7 +30,7 @@ fn field(text: &str, from: usize, to: usize) -> Option<i64> {
     text.get(from..to)?.parse().ok()
 }
 
-/// An ISO time in UTC (`2026-12-10T12:00:00Z`, with optional fraction) as milliseconds since the epoch; none for any other form.
+/// UTC only (`2026-12-10T12:00:00Z`, optional fraction); none for any other form.
 #[must_use]
 pub fn parse_iso_ms(text: &str) -> Option<i64> {
     let bytes = text.as_bytes();
@@ -58,7 +58,7 @@ pub fn parse_iso_ms(text: &str) -> Option<i64> {
     Some(seconds.saturating_mul(1000).saturating_add(millis))
 }
 
-/// Age as `5m`, `3h`, `2d`; empty for an unreadable or future date.
+/// Empty for an unreadable or future date.
 #[must_use]
 pub fn age(iso: &str, now_ms: i64) -> String {
     let Some(then) = parse_iso_ms(iso) else {

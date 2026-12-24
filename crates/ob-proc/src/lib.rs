@@ -1,7 +1,4 @@
-//! Process reads and attribution for overbridge.
-//!
-//! a `/proc` reader on Linux, `ps` on macOS, and pure planners over injected samples (`tree`: which workspace a process belongs
-//! to, `usage`: the usage view's groups).
+//! Process reads and attribution: `/proc` on Linux, `ps` on macOS, and pure planners over injected samples.
 
 pub mod collate;
 pub mod model;
