@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use crate::review::held::{Read, Severity, read_held};
+use ob_findings::held::{Read, Severity, read_held};
 
 use super::term::{RESET, dim, fit};
 

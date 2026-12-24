@@ -10,6 +10,6 @@ mod rows;
 mod syntax;
 
 pub use keys::{Command, Effect, SCOPES, apply, command, next_scope, scope_label};
-pub use pane::{DiffConfig, DiffPane};
-pub use rows::{Cell, RowView, Segment, Tone, row_view};
+pub use pane::{DiffConfig, DiffPane, OnPick, Pick};
+pub use rows::{Cell, Flag, RowView, Segment, Tone, row_view};
 pub use syntax::{Colour, Syntax};

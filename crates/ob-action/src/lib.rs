@@ -16,7 +16,7 @@ pub use request::{
 };
 pub use runner::{Git, SystemGit};
 pub use worktree::{
-    DiffHost, DiffView, PatchArgs, PatchKind, RepoDiff, RepoTrees, Scope, TurnSpan,
+    DiffHost, DiffView, HeldMark, PatchArgs, PatchKind, RepoDiff, RepoTrees, Scope, Tier, TurnSpan,
 };
 
 /// The schema version of the action API; a request of another version is refused.

@@ -11,9 +11,9 @@ use ob_cli::Env;
 use ob_fs::{LockPolicy, SystemPace, update_json};
 use serde_json::{Value, json};
 
-use super::held::{Finding, Held, Severity, write_held};
 use super::{fail, print, review_of, usage};
 use crate::{Exit, Io};
+use ob_findings::held::{Finding, Held, Severity, write_held};
 
 /// The `<dir>` and `--summary` of the command line. None for any other flag, a `--summary` with no value, or not exactly one folder.
 fn parse<'a>(args: &[&'a str]) -> Option<(&'a str, &'a str)> {

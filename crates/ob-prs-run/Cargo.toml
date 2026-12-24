@@ -15,6 +15,7 @@ ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-decor = { path = "../ob-decor" }
 ob-fs = { path = "../ob-fs" }
+ob-inbox = { path = "../ob-inbox" }
 ob-mux = { path = "../ob-mux" }
 ob-pane = { path = "../ob-pane" }
 ob-proc = { path = "../ob-proc" }

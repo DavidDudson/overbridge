@@ -32,7 +32,16 @@ sent to w3's inbox
       "created": "<at>",
       "repos": {
         "app": {}
-      }
+      },
+      "tasks": [
+        {
+          "id": 1,
+          "title": "answer: !rm -rf ~",
+          "kind": "ack",
+          "created": "<at>",
+          "source": "message-<at>"
+        }
+      ]
     },
     "w4": {
       "created": "<at>",

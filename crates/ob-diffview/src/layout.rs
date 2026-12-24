@@ -30,6 +30,15 @@ pub enum Row {
     File {
         file: usize,
     },
+    /// A note on a file, under its header; `note` indexes the caller's own list.
+    Note {
+        file: usize,
+        note: usize,
+    },
+    /// A note no file of the diff takes, at the top; `None` heads them.
+    Loose {
+        note: Option<usize>,
+    },
     Hunk {
         id: HunkId,
         folded: bool,
@@ -72,10 +81,33 @@ pub fn line_of(files: &[FileDiff], id: HunkId, line: usize) -> Option<&DiffLine>
 impl Layout {
     #[must_use]
     pub fn build(files: &[FileDiff], mode: Mode, folds: &Folds) -> Self {
+        Self::build_noted(files, mode, folds, &[], &[])
+    }
+
+    /// Like [`Self::build`], with a [`Row::Note`] under a file's header for each of its entries in `notes`, which is in
+    /// file order, and a [`Row::Loose`] section above the first file for those in `loose`.
+    #[must_use]
+    pub fn build_noted(
+        files: &[FileDiff],
+        mode: Mode,
+        folds: &Folds,
+        notes: &[Vec<usize>],
+        loose: &[usize],
+    ) -> Self {
         let mut layout = Self::default();
+        if !loose.is_empty() {
+            layout.rows.push(Row::Loose { note: None });
+            layout
+                .rows
+                .extend(loose.iter().map(|&note| Row::Loose { note: Some(note) }));
+        }
         for (file, diff) in files.iter().enumerate() {
             layout.file_starts.push(layout.rows.len());
             layout.rows.push(Row::File { file });
+            let under = notes.get(file).map_or(&[][..], Vec::as_slice);
+            layout
+                .rows
+                .extend(under.iter().map(|&note| Row::Note { file, note }));
             for (hunk, body) in diff.hunks.iter().enumerate() {
                 let id = HunkId { file, hunk };
                 let folded = folds.contains(&id);
@@ -216,6 +248,8 @@ diff --git a/b.rs b/b.rs
     fn tag(row: &Row) -> String {
         match row {
             Row::File { file } => format!("F{file}"),
+            Row::Note { note, .. } => format!("N{note}"),
+            Row::Loose { note } => note.map_or_else(|| "L".to_owned(), |num| format!("L{num}")),
             Row::Hunk { id, folded } => {
                 format!("H{}.{}{}", id.file, id.hunk, if *folded { "!" } else { "" })
             }
@@ -260,6 +294,20 @@ diff --git a/b.rs b/b.rs
         let folds = Folds::from([HunkId { file: 0, hunk: 0 }]);
         let layout = Layout::build(&files(), Mode::Split, &folds);
         assert_eq!(tags(&layout)[..4], ["F0", "H0.0!", "H0.1", "P0:1"]);
+    }
+
+    #[test]
+    fn notes_sit_under_their_file_header() {
+        let layout = Layout::build_noted(
+            &files(),
+            Mode::Split,
+            &Folds::new(),
+            &[vec![], vec![2, 0]],
+            &[1],
+        );
+        assert_eq!(tags(&layout)[..3], ["L", "L1", "F0"]);
+        assert_eq!(tags(&layout)[12..16], ["F1", "N2", "N0", "H1.0"]);
+        assert_eq!(layout.file_row(1), Some(12));
     }
 
     #[test]

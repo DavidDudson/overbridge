@@ -8,6 +8,11 @@
     {
       "repo": "lib",
       "diff": ""
+    },
+    {
+      "repo": "web",
+      "diff": "",
+      "error": "fatal: not a git repository"
     }
   ]
 }
