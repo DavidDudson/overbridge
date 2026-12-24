@@ -39,6 +39,7 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 - **Flag:** `feat` PRs only, and only when the diff adds or reads a flag. Read the state from wherever the repo keeps it. A new flag is "new, off everywhere".
 - **Verified:** one line naming the tests that fail without the change, or the before and after run. Add the variations covered when the change spans two or more (role, flag, state, locale). Drop it for docs-only and chore PRs.
 - **Risk:** a `**Risk:**` line for a migration, a breaking change, a rollback that is more than a revert, or a rejected alternative the reviewer needs.
+
 ### Type blocks
 
 | PR type | Block |
@@ -81,7 +82,7 @@ A PR that changes visible UI carries screenshots and one that changes a manifest
 - **What to measure:** one row per metric the item sets a target for, plus the metrics that explain the result. **Target** is the item's number for that metric, or `None`.
 - **How to measure:** the same data, the same steps and the same kind of build on both sides, medians of at least three runs. A dev build can't be compared with a production build. Name the test data by its size, never by the customer.
 - **Missed target:** say so in the sentence under the table, and report it in chat.
-- **Not measured:** leave the block out and report each unmeasured target in chat.
+- **Not measured:** leave that row out, or the whole block when nothing was measured, and report each unmeasured target in chat.
 
 ### Acceptance criteria
 
@@ -115,7 +116,7 @@ The table lives on its own page, not in the body. Publish it as a private artifa
 </details>
 ```
 
-A PR from `update-library` embeds that skill's filled template as it stands, checklists and criteria included, and has no criteria page.
+A PR from `update-library` embeds that skill's filled template, checklists and criteria included, without unfiled follow-ups or unfinished work, and has no criteria page.
 
 Keep a blank line after `<summary>` and before `</details>`. Per dependency:
 

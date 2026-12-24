@@ -136,14 +136,14 @@ When `watch` is false, nothing follows the PR: the watch is off, the repo's owne
 
 `overbridge item close` is not for this flow, which has no merge yet. Instead:
 
-- **GitHub**: a closing keyword (`Closes #<n>`) on the last line of the PR body closes the issue on merge. With `closeFully.on` false, add it unless the PR is one slice of a larger item (then `Refs #<n>`). With it true, always add it: see "Close fully".
+- **GitHub**: a closing keyword (`Closes #<n>`) on the last line of the PR body closes the issue on merge. With `closeFully.on` false, add it unless the PR is one slice of a larger item (then `Refs #<n>`). With it true, add it: see "Close fully", which has the one exception.
 - **Jira**: the key in the PR title or the commit body links it. Moving the ticket to review is the Jira integration's or the user's job. Offer `jira issue move <key> "<status>"` only when asked, and look up the status names first rather than guessing.
 
 Before the final summary, apply the finish rule in `../workspace/tasks.md`. Resolve each criterion the PR meets as `done`, and leave none open that is not `blocked`.
 
 ## Close fully
 
-Only when `closeFully.on` is true. The PR never leaves its item open: no `Refs` or `Part of` wording, and no PR that closes only part of an item.
+Only when `closeFully.on` is true. The PR never leaves its item open: no `Refs` or `Part of` wording, and no PR that closes only part of an item. The one exception is an unattended run with unfiled drafts (step 2).
 
 1. At step 3, list what is unfinished:
      - Acceptance criteria the diff does not meet.
@@ -152,7 +152,7 @@ Only when `closeFully.on` is true. The PR never leaves its item open: no `Refs` 
      - Slices a `SPLIT` from `scope-item` left over.
 
    If there are none, nothing else changes.
-2. For each, draft one self-contained ticket. Give it a title, context that links the item and this PR, and the exact remaining acceptance criteria. Add the repo's labels, the item's parent as `--parent` when it has one, and a "follows <item>" line. Show the batch with `AskUserQuestion`. File each approved one with `overbridge item create --title <t> --body-file - [--parent <p>] [--label <l>]`, the provider's own CLI behind it (GitHub or Jira). Never file without that approval. In a run nobody attends (a watch task), file nothing: put the drafts in the summary only, never in the PR, and write `Refs <item>` in place of `Closes` so the item stays open.
+2. For each, draft one self-contained ticket. Give it a title, context that links the item and this PR, and the exact remaining acceptance criteria. Add the repo's labels, the item's parent as `--parent` when it has one, and a "follows <item>" line. Show the batch with `AskUserQuestion`. File each approved one with `overbridge item create --title <t> --body-file - [--parent <p>] [--label <l>]`, the provider's own CLI behind it (GitHub or Jira). Never file without that approval. In a run nobody attends (a watch task), file nothing and never put a draft in the PR. Record each draft as a task resolved `blocked`, with the draft in `--note`, and list it in the summary. Then skip steps 3-5 and write `Refs <item>` in place of `Closes`, so the item stays open.
 3. File before step 8, so the body can link every ticket: one `**Follow-up:**` line each (`TEMPLATE.md`).
 4. Edit the item so no box is left unticked on it. Tick what the PR covers, and turn each moved box into a link to its ticket (`- [x] <criterion> (moved to #<n>)`). Resolve a moved criterion's task `skipped`, with the ticket in `--note`.
 5. Close the item. GitHub: `Closes #<n>` at the end of the body. Jira: the key in the title as above; the done transition is the merge flow's `overbridge item close`.
