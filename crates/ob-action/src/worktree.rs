@@ -284,7 +284,8 @@ impl<G: Git> DiffHost<G> {
     /// is no object id, are left out.
     ///
     /// # Errors
-    /// The workspace name is not plain, its folder cannot be read, or git failed, as it does for a pruned tree.
+    /// The workspace name is not plain or its folder cannot be read. A repo git cannot compare, as for a pruned tree, says
+    /// why in its own `error`.
     pub fn between(&self, ws: &str, trees: &[RepoTrees]) -> Result<Vec<RepoDiff>, Failure> {
         let object = |id: &str| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit());
         let dirs = self.repos(ws)?;
@@ -296,12 +297,16 @@ impl<G: Git> DiffHost<G> {
             if !object(&pair.base) || !object(&pair.against) {
                 continue;
             }
+            let (diff, error) = match self.diff_of(dir, &[&pair.base, &pair.against]) {
+                Ok(diff) => (diff, None),
+                Err(failure) => (String::new(), Some(failure.to_string())),
+            };
             repos.push(RepoDiff {
                 repo: name.clone(),
-                diff: self.diff_of(dir, &[&pair.base, &pair.against])?,
+                diff,
                 base: None,
                 notes: None,
-                error: None,
+                error,
             });
         }
         Ok(repos)

@@ -131,10 +131,24 @@ pub(crate) fn view<G: Git>(
             return Ok(noted(Some(span), &note));
         }
     };
-    let note = repos
+    let unread = repos
         .iter()
-        .all(|repo| repo.diff.is_empty())
-        .then(|| "no changes in this turn".to_owned());
+        .map(|repo| repo.error.as_deref())
+        .collect::<Option<Vec<_>>>()
+        .and_then(|errors| errors.first().copied());
+    let note = unread.map_or_else(
+        || {
+            repos
+                .iter()
+                .all(|repo| repo.diff.is_empty() && repo.error.is_none())
+                .then(|| "no changes in this turn".to_owned())
+        },
+        |error| {
+            Some(format!(
+                "cannot compare this turn's trees (pruned from git?): {error}"
+            ))
+        },
+    );
     Ok(DiffView {
         repos,
         turn: Some(span),
@@ -246,6 +260,31 @@ mod tests {
         assert_eq!(
             [read(&start), read(&"0".repeat(40))],
             [(true, None), (false, Some(true))]
+        );
+        let other = root.path().join("w").join("s");
+        std::fs::create_dir_all(&other).expect("repo dir");
+        SystemGit::new(LIMIT)
+            .run(&other, &["init", "-q"], "")
+            .expect("init");
+        std::fs::write(
+            &path,
+            format!(
+                r#"{{"at":5,"trees":{{"r":"{start}","s":"{}"}}}}"#,
+                "0".repeat(40)
+            ),
+        )
+        .expect("record");
+        let both = view(&host, &meta, "w", None).expect("view");
+
+        assert_eq!(
+            (
+                both.repos
+                    .iter()
+                    .map(|repo| (repo.repo.as_str(), repo.error.is_some()))
+                    .collect::<Vec<_>>(),
+                both.note
+            ),
+            (vec![("r", false), ("s", true)], None)
         );
     }
 }
