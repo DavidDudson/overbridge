@@ -155,7 +155,7 @@ Read the file at the referenced line and the code around it first, then put it i
 Every bot finding ends with a recorded decision (step 3b): actioned, or not actioned with a reason from `overbridge findings taxonomy` and a one-line note. Pick the most specific reason while you categorise:
 `incorrect-claim` (the reviewer is wrong about what the code or library does), `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`,
 `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate` (with `duplicateOf`), `deferred-followup`, `needs-human` (an Ask item). `ignored` is the last resort: use it only when no other fits,
-and the note must say why. With `closeFully.on`, a `deferred-followup` is filed as a follow-up ticket (`ship-pr` "Close fully") and linked in the PR body; a gap found after the item closed becomes a new ticket that links it, and the item is not reopened. When two bots (or a bot and the panel) raised the same issue, link them with `findings link <id> <id>`.
+and the note must say why. With `closeFully.on`, a `deferred-followup` is filed as a follow-up ticket (`ship-pr` "Close fully") and linked in the PR body; a problem found after the item closed becomes a new ticket that links it, and the item is not reopened. When two bots (or a bot and the panel) raised the same issue, link them with `findings link <id> <id>`.
 Weigh the source: bots produce more false positives than people. Check any `suggestion` block against
 the surrounding code before applying it.
 

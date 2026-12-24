@@ -59,6 +59,7 @@ mod tests {
                 branch: None,
                 pr,
                 ci: None,
+                failing: Vec::new(),
             }],
             iceboxed,
             blocked: false,

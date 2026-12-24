@@ -52,7 +52,7 @@ Print exactly one of:
 
 When `SPLIT` or a closed duplicate leaves nothing to run in this workspace (the slices are filed for other workspaces), run `overbridge cleanup mark --reason "split into <ids>" --items <ids>` after filing. A `CLARIFY` stays open: do not mark it.
 
-With `closeFully.on` (`overbridge ship prepare` prints it), no PR may close only part of an item, so an item that would leave gaps is a `SPLIT` now: the parent becomes the epic, each slice a child, and the parent closes only once its children do. Never `PROCEED` expecting to follow up later.
+With `closeFully.on` (`overbridge ship prepare` prints it), no PR may close only part of an item, so an item that would leave work over is a `SPLIT` now: the parent becomes the epic, each slice a child, and the parent closes only once its children do. Never `PROCEED` expecting to follow up later.
 
 `SPLIT` and `CLARIFY` are stops: put them to the user and wait. Never carry on unsplit on their behalf.
 
