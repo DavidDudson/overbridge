@@ -9,6 +9,7 @@ paths:
 ---
 
 - Keep `ob-diff` pure and deterministic: no I/O, no async. It is the one diff crate; GUI diff views take `AnalyzedFile`/`SideRow` from it.
+- Send a GUI what `ob-diff` hides as `DiffNotes` beside the diff text it was read from (`obd::diff_notes`); a frontend never classifies noise itself.
 - Feed `difft --display json` findings in as `FocusOptions::facts`; a file with no facts is judged by the lexer alone.
 - Match JS semantics where the goldens do: ASCII `\w`/`\d`, JS `trim` (BOM included), insertion-ordered maps (`js::OrdMap`), `Math.round`. The `regex` crate has no lookaround; use class differences or hand-written checks.
 - `tests/golden.rs` must reproduce `tests/golden/cases.json` byte for byte. A new rule needs a new case there.

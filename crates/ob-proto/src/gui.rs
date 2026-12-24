@@ -94,6 +94,94 @@ pub struct Changed {
     pub seq: Option<u64>,
 }
 
+open_enum! {
+    /// Why a file or a change block of a diff is not worth reading (`ob_diff::Noise`).
+    HideReason {
+        Format => "format",
+        Imports => "imports",
+        Moved => "moved",
+        Comments => "comments",
+        Generated => "generated",
+        Renamed => "renamed",
+        Mode => "mode",
+        Tests => "tests",
+        Repeated => "repeated",
+        Docs => "docs",
+        Identifiers => "identifiers",
+        Threaded => "threaded",
+        Modifiers => "modifiers",
+        Mirrors => "mirrors",
+    }
+}
+
+/// What the noise analysis says about one repo's diff, sent with its text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DiffNotes {
+    /// The files of the diff, in the order of its text.
+    pub files: Vec<FileNote>,
+    pub counts: DiffCounts,
+}
+
+/// One file of a diff.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FileNote {
+    /// The new path.
+    pub path: String,
+    /// Nothing in it is left to read.
+    pub hidden: bool,
+    /// Set when the whole file is noise. A hidden file without one has a reason on every block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<HideReason>,
+    /// On a `repeated` file: the file that shows the same change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_as: Option<String>,
+    /// The file's hunks, in the order of the text.
+    pub hunks: Vec<HunkNote>,
+}
+
+/// One hunk of a file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HunkNote {
+    /// One per change block: each run of added and removed lines between context lines, in order.
+    pub blocks: Vec<BlockNote>,
+}
+
+/// One change block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BlockNote {
+    /// Why it is hidden; absent when it is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<HideReason>,
+    /// A short detail of the reason, such as `count→total`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// How much of a repo's diff there is, and how much is left to read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffCounts {
+    pub files: u64,
+    pub files_to_read: u64,
+    /// Added plus removed lines.
+    pub lines: u64,
+    pub lines_to_read: u64,
+    /// What hid the rest, per reason.
+    pub hidden: Vec<HiddenCount>,
+}
+
+/// What one reason hid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HiddenCount {
+    pub reason: HideReason,
+    /// Files hidden whole.
+    pub files: u64,
+    /// Change blocks hidden inside other files.
+    pub blocks: u64,
+    pub lines: u64,
+}
+
 /// The data of an `event: snapshot` frame: where the stream stands.
 ///
 /// Sent first to a client with nothing to resume from, and after a `resync`: the
