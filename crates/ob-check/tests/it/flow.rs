@@ -125,6 +125,20 @@ printf '[{"ph":"X","ts":%s000000,"args":{"status":"success"}}]' "$(date +%s)" > 
 }
 
 #[test]
+fn a_profile_the_caller_asked_for_is_left_to_them() {
+    let file = Fixture::new("").with_var("NX_PROFILE", "/theirs.json");
+    let seen = file.root().join("scripts/seen");
+    let script = counted(
+        &file,
+        "own.sh",
+        &format!("echo \"${{NX_PROFILE-unset}}\" > {}", seen.display()),
+    );
+    file.check(&["--", "sh", &script]);
+
+    assert_eq!(std::fs::read_to_string(seen).unwrap(), "unset\n");
+}
+
+#[test]
 fn a_nested_check_runs_at_once_without_a_ticket_or_history() {
     let file = Fixture::new("").with_var("OVERBRIDGE_CHECK_HELD", "1");
     let script = counted(&file, "nested.sh", "exit 0");
