@@ -15,7 +15,8 @@ const NATIVE_MODES: &[&str] = &["off", "nudge", "ban"];
 
 const ROLES: &[&str] = &["orchestrator", "implementer", "reviewer", "check-wake"];
 
-const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+/// The effort levels Claude Code takes.
+pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
 const RULE_CRITERIA: &[&str] = &["priority", "labels", "parent"];
 

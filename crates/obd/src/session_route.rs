@@ -97,6 +97,9 @@ pub struct Supervise {
     pub extra: Vec<String>,
     #[serde(default)]
     pub tail: Vec<String>,
+    /// The env names the launch settings set, dropped before a restart takes the current ones.
+    #[serde(default, rename = "launchEnv", skip_serializing_if = "Vec::is_empty")]
+    pub launch_env: Vec<String>,
 }
 
 impl Supervise {

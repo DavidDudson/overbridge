@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use hyper::body::{Body, Frame};
+use ob_launch::Supervised;
 use ob_pty::policy::{AfterExit, ExitFacts, after_agent_exit, launch_args, restart_after};
 use ob_pty::supervise::{
     Launcher, RelaunchRequest, clear_launcher, now_ms, relaunch_extra, take_relaunch_request,
@@ -50,7 +51,12 @@ pub struct SessionHandle {
     supervised: Arc<Mutex<BTreeSet<String>>>,
     /// Where the holders and the supervision records live; none when the terminals are obd's own children.
     holders: Option<PathBuf>,
+    /// Reads the workspace's launch settings again before a relaunch.
+    rebuild: Option<Rebuild>,
 }
+
+/// The parts of a supervised start that the launch settings decide, for one workspace.
+pub type Rebuild = Arc<dyn Fn(&str) -> Result<Supervised, ob_launch::Failure> + Send + Sync>;
 
 impl std::fmt::Debug for SessionHandle {
     fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -65,7 +71,16 @@ impl SessionHandle {
             host: Arc::new(host),
             supervised: Arc::default(),
             holders: None,
+            rebuild: None,
         }
+    }
+
+    /// Build a relaunched agent's argv and launch env again with `rebuild`.
+    #[must_use]
+    pub fn with_rebuild(mut self, rebuild: Rebuild) -> Self {
+        self.rebuild = Some(rebuild);
+
+        self
     }
 
     /// The host on terminals held by detached holders under `meta`, so a restart of obd leaves the agents running; run
@@ -331,7 +346,45 @@ async fn respawn(
     }
 }
 
-async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
+/// How long reading the launch settings again may take.
+const REBUILD_LIMIT: Duration = Duration::from_secs(30);
+
+/// Take the launch settings as they are now into `sup` and `body`; on a fault both stay, so the agent still comes back.
+async fn refresh(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervise) {
+    let Some(rebuild) = handle.rebuild.clone() else {
+        return;
+    };
+    let ws = sup.ws.clone();
+    let built = tokio::task::spawn_blocking(move || rebuild(&ws));
+    let why = match tokio::time::timeout(REBUILD_LIMIT, built).await {
+        Ok(Ok(Ok(now))) => {
+            sup.head = now.head;
+            sup.tail = now.tail;
+            for name in &sup.launch_env {
+                body.env.remove(name);
+                if name == ob_ws::CODE_MODE_ENV {
+                    let (name, value) = ob_ws::code_mode_default(None);
+                    body.env.insert(name, value);
+                }
+            }
+            sup.launch_env = now.env.keys().cloned().collect();
+            body.env.extend(now.env);
+            body.supervise = Some(sup.clone());
+            if let Some(dir) = &handle.holders {
+                crate::holder_run::write_body(dir, body);
+            }
+
+            return;
+        }
+        Ok(Ok(Err(why))) => why.to_string(),
+        Ok(Err(err)) => err.to_string(),
+        Err(late) => late.to_string(),
+    };
+
+    tracing::warn!(session = %body.id, error = %why, "could not read the launch settings; keeping the last ones");
+}
+
+async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervise) {
     let id = body.id.clone();
     let mut streak = 0_u32;
     let mut started = Instant::now();
@@ -364,6 +417,10 @@ async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
             tracing::info!(session = %id, delay_ms = delay.as_millis(), "starting the agent again");
         } else {
             tracing::warn!(session = %id, streak = next_streak, delay_ms = delay.as_millis(), "the agent keeps exiting at once; starting it again");
+        }
+
+        if request.is_some() {
+            refresh(&handle, &mut body, &mut sup).await;
         }
 
         let restart = Restart {
@@ -928,6 +985,45 @@ mod tests {
 
         let runs = std::fs::read_to_string(&out).unwrap();
         assert_eq!(runs.lines().collect::<Vec<_>>(), ["", "-- again"]);
+        handle.stop_all();
+    }
+
+    #[tokio::test]
+    async fn a_relaunch_starts_the_agent_on_the_rebuilt_argv_and_env() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        let script = format!("echo \"$GONE$FLAVOUR $@\" >> {}; cat", out.display());
+        let head = ["sh", "-c", &script, "sh", "--model", "new"].map(str::to_owned);
+        let handle = SessionHandle::native().with_rebuild(Arc::new(move |_ws: &str| {
+            Ok(Supervised {
+                head: head.to_vec(),
+                tail: Vec::new(),
+                env: [("FLAVOUR".to_owned(), "fresh".to_owned())].into(),
+            })
+        }));
+        let body = spawn_body("w", &script, dir.path(), Some(&meta));
+
+        let mut body: Value = serde_json::from_str(&body).unwrap();
+        body["env"] = json!({ "GONE": "old-" });
+        body["supervise"]["launchEnv"] = json!(["GONE"]);
+        let body = body.to_string();
+
+        drop(answer(&handle, &Call::Spawn, body.as_bytes()));
+        wait_for_lines(&out, 1).await;
+        let request = RelaunchRequest {
+            session: SessionMode::Fresh,
+            prompt: "go".into(),
+            requested_at_ms: now_ms(),
+        };
+        ob_pty::supervise::write_relaunch_request(&meta, "w", &request).unwrap();
+        wait_for_lines(&out, 2).await;
+
+        let runs = std::fs::read_to_string(&out).unwrap();
+        assert_eq!(
+            runs.lines().collect::<Vec<_>>(),
+            ["old- ", "fresh --model new -- go"]
+        );
         handle.stop_all();
     }
 
