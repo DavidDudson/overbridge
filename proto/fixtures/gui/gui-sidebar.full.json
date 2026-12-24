@@ -38,6 +38,13 @@
       "context": {
         "pct": 62,
         "compacted": false
+      },
+      "tasks": {
+        "left": 1,
+        "blocked": 0,
+        "acsMet": 0,
+        "acsSkipped": 0,
+        "acsOpen": 1
       }
     },
     {

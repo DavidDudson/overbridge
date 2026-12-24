@@ -42,6 +42,8 @@ pub(crate) struct CardLook {
     title_ink: Token,
     detail: String,
     detail_ink: Token,
+    /// The task counts, ahead of the headline so that a narrow card cuts the headline first.
+    tasks: Option<String>,
     /// The pending question, on a card that needs the user.
     ask: Option<String>,
     /// The lifecycle bar; empty when the server does not know it.
@@ -139,6 +141,7 @@ impl CardLook {
             title_ink,
             detail,
             detail_ink,
+            tasks: card.tasks.clone(),
             ask: face.ask.as_deref().filter(|_| needs_you).map(one_line),
             bar: face
                 .progress
@@ -234,6 +237,12 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
         .when(!look.bar.is_empty(), |row| {
             row.child(track(&look.bar, theme))
         })
+        .children(look.tasks.map(|tasks| {
+            line(Token::InkMuted)
+                .flex_none()
+                .typeset(text::CAPTION)
+                .child(tasks)
+        }))
         .child(
             line(look.detail_ink)
                 .flex_1()
@@ -306,11 +315,22 @@ mod tests {
             waiting_since: None,
             face,
             block: Some(block.to_owned()),
+            tasks: None,
         }
     }
 
     fn working(face: Face) -> CardLook {
         CardLook::of(&workspace("burning-tokens", "active", face))
+    }
+
+    #[test]
+    fn a_card_carries_its_task_counts() {
+        let card = Card {
+            tasks: Some("2 left".to_owned()),
+            ..workspace("working", "active", Face::default())
+        };
+
+        assert_eq!(CardLook::of(&card).tasks.as_deref(), Some("2 left"));
     }
 
     #[test]

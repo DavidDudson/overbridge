@@ -5374,6 +5374,7 @@ dependencies = [
  "ob-proto",
  "ob-section",
  "ob-state",
+ "ob-task",
  "ob-terminal",
  "ob-terminal-gpui",
  "ob-termtext",
@@ -5987,6 +5988,7 @@ dependencies = [
  "ob-section",
  "ob-sidebar",
  "ob-stacks",
+ "ob-task",
  "ob-units",
  "ob-view",
  "ob-watch",
@@ -6092,6 +6094,7 @@ dependencies = [
  "ob-proto",
  "pretty_assertions",
  "rstest",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
 ]

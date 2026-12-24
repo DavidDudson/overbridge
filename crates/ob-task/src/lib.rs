@@ -1,8 +1,10 @@
 //! The rules of a workspace's task list. Pure: the caller stores the list and passes the time in.
 
 use ob_proto::Extra;
-use ob_proto::gui::{TaskAcs, TaskLeft, TaskNoted, TaskStatus};
+use ob_proto::gui::{TaskAcs, TaskCounts, TaskLeft, TaskNoted, TaskStatus};
 use ob_proto::state::{Resolution, Task, TaskKind, TaskResult};
+use serde::Deserialize as _;
+use serde_json::Value;
 
 #[cfg(test)]
 mod tests;
@@ -283,4 +285,42 @@ pub fn status(ws: &str, tasks: &[Task]) -> TaskStatus {
         blocked,
         acs,
     }
+}
+
+/// The counts of a status.
+#[must_use]
+pub fn counts(status: &TaskStatus) -> TaskCounts {
+    let count = |len: usize| u64::try_from(len).unwrap_or(u64::MAX);
+
+    TaskCounts {
+        left: count(status.left.len()),
+        blocked: count(status.blocked.len()),
+        acs_met: count(status.acs.met.len()),
+        acs_skipped: count(status.acs.skipped.len()),
+        acs_open: count(status.acs.open.len()),
+    }
+}
+
+/// The counts of the task rows of a state record; none with no readable task. A row that does not read is left out.
+#[must_use]
+pub fn counts_of(rows: &[Value]) -> Option<TaskCounts> {
+    let tasks: Vec<Task> = rows
+        .iter()
+        .filter_map(|row| Task::deserialize(row).ok())
+        .collect();
+
+    (!tasks.is_empty()).then(|| counts(&status("", &tasks)))
+}
+
+/// `3 left · 1 blocked · AC 2/5`, without the zero parts; empty when nothing is left to say. A skipped AC is out of the total.
+#[must_use]
+pub fn counts_text(counts: &TaskCounts) -> String {
+    let acs = counts.acs_met.saturating_add(counts.acs_open);
+    let parts = [
+        (counts.left > 0).then(|| format!("{} left", counts.left)),
+        (counts.blocked > 0).then(|| format!("{} blocked", counts.blocked)),
+        (acs > 0).then(|| format!("AC {}/{acs}", counts.acs_met)),
+    ];
+
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }

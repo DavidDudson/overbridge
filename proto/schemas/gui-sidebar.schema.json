@@ -238,6 +238,17 @@
           ],
           "description": "The workspace's state machine card; absent from a server that predates it."
         },
+        "tasks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskCounts"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The workspace's task counts; absent with no task list."
+        },
         "title": {
           "description": "The work item's title with no id or conventional prefix; absent when none is known.",
           "type": [
@@ -436,6 +447,44 @@
         "closed",
         "text",
         "bar"
+      ],
+      "type": "object"
+    },
+    "TaskCounts": {
+      "description": "How many tasks of a workspace are in each state. Counts only, so it is safe to store and show anywhere.",
+      "properties": {
+        "acsMet": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "acsOpen": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "acsSkipped": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blocked": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "left": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "left",
+        "blocked",
+        "acsMet",
+        "acsSkipped",
+        "acsOpen"
       ],
       "type": "object"
     },

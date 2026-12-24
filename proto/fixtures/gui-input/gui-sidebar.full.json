@@ -10,7 +10,12 @@
             "pr": 7
           },
           "lib": {}
-        }
+        },
+        "tasks": [
+          { "id": 1, "title": "write it", "kind": "task", "created": "2026-01-01T00:00:00.000Z" },
+          { "id": 2, "title": "it works", "kind": "ac", "created": "2026-01-01T00:00:00.000Z" },
+          { "id": "bad" }
+        ]
       },
       "ws2": {
         "created": "2026-01-02T00:00:00.000Z",

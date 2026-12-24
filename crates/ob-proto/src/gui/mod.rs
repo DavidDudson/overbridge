@@ -303,6 +303,17 @@ pub struct ContextUse {
     pub compacted: bool,
 }
 
+/// How many tasks of a workspace are in each state. Counts only, so it is safe to store and show anywhere.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskCounts {
+    pub left: u64,
+    pub blocked: u64,
+    pub acs_met: u64,
+    pub acs_skipped: u64,
+    pub acs_open: u64,
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
@@ -337,6 +348,9 @@ pub struct SidebarRow {
     /// Absent without a fresh reading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<ContextUse>,
+    /// The workspace's task counts; absent with no task list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tasks: Option<TaskCounts>,
 }
 
 /// One usage-limit window.

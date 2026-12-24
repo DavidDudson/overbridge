@@ -164,6 +164,11 @@ fn card(row: &SidebarRow, prs: Option<&Prs>) -> Card {
         waiting_since: row.waiting_since,
         face: face(row),
         block: block_of(row.group.as_deref()),
+        tasks: row
+            .tasks
+            .as_ref()
+            .map(ob_task::counts_text)
+            .filter(|text| !text.is_empty()),
     }
 }
 
@@ -256,6 +261,8 @@ mod tests {
                 ("ws2", Activity::Waiting, 0, true, true)
             ]
         );
+        let tasks: Vec<_> = list.iter().map(|card| card.tasks.as_deref()).collect();
+        assert_eq!(tasks, [Some("1 left · AC 0/1"), None]);
         let first = list.first().and_then(|card| card.claims.first());
         assert_eq!(first.map(|claim| claim.pr), Some(Some(7)));
         assert_eq!(first.map(|claim| claim.ci), Some(None));
@@ -366,6 +373,7 @@ mod tests {
             waiting_since: since,
             face: Face::default(),
             block: block_of(Some(group)),
+            tasks: None,
         }
     }
 
