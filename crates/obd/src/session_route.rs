@@ -1,7 +1,7 @@
 //! The `/session` routes of the agent session host, with no socket in sight.
 //!
-//! Which call a request is, the bodies, and
-//! the attach frames. A client reads `GET /session/<id>/attach` as frames of `tag (1 byte) | length (u32 big endian) | payload`.
+//! Which call a request is, the bodies, and the attach frames. A client reads
+//! `GET /session/<id>/attach` as frames of `tag (1 byte) | length (u32 big endian) | payload`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -32,14 +32,14 @@ pub enum Call {
     ReapWorkspace(String),
 }
 
-/// Whether the path belongs to the session host.
 #[must_use]
 pub fn is_route(path: &str) -> bool {
     path.strip_prefix(PREFIX)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// A session id is a workspace name or a tab name: no separators, so it can never leave the path segment.
+/// A session id is a workspace name or a tab name: no separators, so it can never leave the path
+/// segment.
 #[must_use]
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
@@ -85,8 +85,8 @@ pub fn exit_json(info: &ExitInfo) -> Value {
 
 /// How a supervised session is started again after it exits.
 ///
-/// The argv of a start is `head + extra + tail`: `extra` is the
-/// part the supervisor changes (`--continue`, a relaunch prompt), as in `agentInvocation` of `src/commands.ts`.
+/// A start's argv is `head + extra + tail`; the supervisor changes `extra` (`--continue`, a
+/// relaunch prompt).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Supervise {
     pub ws: String,

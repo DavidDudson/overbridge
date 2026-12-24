@@ -1,4 +1,5 @@
-//! The shell of the reap pass: real signals, the folder moves, `reap-pending.json` and `reap.log`. The decisions are in `reap`.
+//! The shell of the reap pass: signals, folder moves, `reap-pending.json` and `reap.log`. The
+//! decisions are in `reap`.
 
 use crate::pass;
 use std::collections::HashSet;
@@ -28,11 +29,12 @@ fn is_dir(path: &Path) -> bool {
 }
 
 fn is_missing(err: &std::io::Error) -> bool {
-    // ENOTDIR has no ErrorKind that is stable on every Rust we build with, so ask the errno
+    // no ErrorKind for ENOTDIR is stable on every Rust we build with, so ask the errno
     err.kind() == ErrorKind::NotFound || err.raw_os_error() == Some(20)
 }
 
-/// Whether `path` exists; one that cannot be checked (EACCES) counts as there, unlike `Path::exists`.
+/// Whether `path` exists; one that cannot be checked (EACCES) counts as there, unlike
+/// `Path::exists`.
 fn present(path: &Path) -> bool {
     match fs::metadata(path) {
         Ok(_) => true,
@@ -40,8 +42,9 @@ fn present(path: &Path) -> bool {
     }
 }
 
-/// Whether `dir` holds a workspace: overbridge's generated folders, or a child with a `.git` (a worktree). This reads no
-/// bare repo, so a pass stays cheap. A folder it cannot read counts as holding one.
+/// Whether `dir` holds a workspace: overbridge's generated folders, or a child with a `.git` (a
+/// worktree). This reads no bare repo, so a pass stays cheap. A folder it cannot read counts as
+/// holding one.
 #[must_use]
 pub fn holds_workspace(dir: &Path) -> bool {
     if GENERATED.iter().any(|guard| is_dir(&dir.join(guard))) {
@@ -55,7 +58,8 @@ pub fn holds_workspace(dir: &Path) -> bool {
     }
 }
 
-/// Every workspace `state.json` lists; `None` when it cannot be read as a state (`tryReadState`'s fault). A missing file is an empty state.
+/// Every workspace `state.json` lists; `None` when it does not read as a state. A missing file is
+/// an empty state.
 #[must_use]
 pub fn read_known(meta: &Path) -> Option<HashSet<String>> {
     let text = match fs::read_to_string(meta.join("state.json")) {
@@ -107,7 +111,6 @@ fn now_ms() -> u64 {
         })
 }
 
-/// The real effects of a pass over `root` with its state in `meta`.
 #[derive(Debug)]
 pub struct SystemReap {
     pub root: PathBuf,
@@ -152,7 +155,7 @@ impl reap::Read for SystemReap {
 }
 
 impl reap::Effects for SystemReap {
-    /// Move a husk into `<meta>/reaped`, so a wrong call can be undone for `REAPED_KEEP_MS`.
+    /// Moved, not deleted, so a wrong call can be undone for `REAPED_KEEP_MS`.
     fn remove_folder(&mut self, ws: &str) -> Result<(), pass::Failure> {
         fs::create_dir_all(self.reaped()).map_err(|err| err.to_string())?;
         ob_fs::move_path(
@@ -162,7 +165,7 @@ impl reap::Effects for SystemReap {
         .map_err(|err| pass::Failure::from(err.to_string()))
     }
 
-    /// Delete the folders moved aside more than `REAPED_KEEP_MS` ago; one that cannot be deleted waits for the next pass.
+    /// A folder that cannot be deleted waits for the next pass.
     fn prune(&mut self) {
         let Ok(entries) = fs::read_dir(self.reaped()) else {
             return;
@@ -197,7 +200,7 @@ impl reap::Effects for SystemReap {
     }
 }
 
-/// One line per thing a pass stopped, in `reap.log`, so a process that vanished shows who ended it.
+/// One line per thing a pass stopped, so a process that vanished shows who ended it.
 fn record(meta: &Path, lines: &[String]) {
     for line in lines {
         let stamp = iso(ob_history::num::to_f64(now_ms()));
@@ -212,7 +215,7 @@ fn record(meta: &Path, lines: &[String]) {
     }
 }
 
-/// The dead writers' temp files under `dir`, deleted; the names it removed.
+/// Deletes the dead writers' temp files under `dir`; returns the names it removed.
 pub fn sweep_dead_tmp(dir: &Path, alive: &dyn Fn(u32) -> bool, now: f64) -> Vec<String> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
@@ -235,7 +238,6 @@ pub fn sweep_dead_tmp(dir: &Path, alive: &dyn Fn(u32) -> bool, now: f64) -> Vec<
     dead
 }
 
-/// Whether the root config still has `reap` on (`reap: false` turns the pass off).
 /// Whether the root config leaves the reap pass on (`reap: false` turns it off).
 ///
 /// # Errors
@@ -251,8 +253,8 @@ pub fn enabled(root: &Path) -> Result<bool, pass::Failure> {
         .unwrap_or(true))
 }
 
-/// The process list without the servers obd fronts and everything they started: they inherit the workspace name of the
-/// shell that launched obd, so a removed workspace would otherwise make them look like its orphans.
+/// Leaves out the servers obd fronts and their descendants: they inherit the workspace name of the
+/// shell that launched obd, so a removed workspace would make them look like its orphans.
 fn without_servers(procs: &[ProcInfo], meta: &Path) -> Vec<ProcInfo> {
     let mut drop: HashSet<u32> = [server_pid(meta), pid_file(meta, "server-ts")]
         .into_iter()
@@ -290,7 +292,7 @@ pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<
     Ok(())
 }
 
-/// `<meta>/reaped`: where a pass moves the folder of a gone workspace.
+/// Where a pass moves the folder of a gone workspace.
 #[must_use]
 pub fn reaped_dir(meta: &Path) -> PathBuf {
     meta.join("reaped")
@@ -337,8 +339,8 @@ pub fn format_report(report: &reap::Report, dry_run: bool, reaped: &str) -> Stri
     }
 }
 
-/// One reap over `procs` whether or not the root config leaves the pass on: kill, move aside, log and sweep. A dry run
-/// stops nothing and writes nothing.
+/// One reap over `procs` whether or not the root config leaves the pass on: kill, move aside, log
+/// and sweep. A dry run stops nothing and writes nothing.
 #[must_use]
 pub fn run_reported(
     root: &Path,

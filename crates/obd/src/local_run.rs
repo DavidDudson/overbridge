@@ -7,7 +7,6 @@ use serde_json::json;
 
 use crate::handler::Reply;
 
-/// The prefix of the route.
 const PREFIX: &str = "/view/local/";
 
 /// The workspace a `GET /view/local/<ws>` path names.
