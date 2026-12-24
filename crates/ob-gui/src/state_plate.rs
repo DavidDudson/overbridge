@@ -121,6 +121,7 @@ impl PlateState {
 #[derive(IntoElement)]
 pub(crate) struct StatePlate {
     state: PlateState,
+    icon: Lucide,
     ground: u32,
     outline: u32,
     ink: u32,
@@ -130,10 +131,17 @@ impl StatePlate {
     pub(crate) fn new(theme: &Theme, state: PlateState) -> Self {
         Self {
             state,
+            icon: state.icon(),
             ground: theme.color(Token::Deck).hex(),
             outline: theme.color(state.outline()).hex(),
             ink: theme.color(state.ink()).hex(),
         }
+    }
+
+    /// Draws `icon` in place of the state's own.
+    pub(crate) const fn icon(mut self, icon: Lucide) -> Self {
+        self.icon = icon;
+        self
     }
 }
 
@@ -150,7 +158,7 @@ impl RenderOnce for StatePlate {
             .border_color(rgb(self.outline))
             .when(self.state.dashed(), Styled::border_dashed)
             .child(
-                Icon::new(self.state.icon())
+                Icon::new(self.icon)
                     .with_size(px(f32::from(size::ICON)))
                     .text_color(rgb(self.ink)),
             )
