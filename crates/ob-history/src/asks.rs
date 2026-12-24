@@ -29,34 +29,44 @@ fn string<'a>(row: &'a Value, key: &str) -> &'a str {
 
 /// The command a prompt starts with: `/overbridge:ship-pr 1` is `ship-pr`.
 fn slash(prompt: &str) -> Option<&str> {
-    let word = prompt.trim_start().strip_prefix('/')?.split_whitespace().next()?;
+    let word = prompt
+        .trim_start()
+        .strip_prefix('/')?
+        .split_whitespace()
+        .next()?;
 
     (!word.contains('/')).then(|| word.rsplit(':').next().unwrap_or(word))
 }
 
-/// When each skill started in `ws`: `Skill` calls and typed slash commands.
-fn skills(meta: &Path, ws: &str) -> Vec<(f64, String)> {
-    let called = store::read_records(&meta.join("history"), ws, 0.0)
-        .into_iter()
-        .filter_map(|record| {
-            if let Record::Claude(call) = &record
-                && call.tool.as_deref() == Some("Skill")
-            {
-                let label = call.label.as_deref()?;
+/// The skill `record` starts, or `None` inside for a new or cleared session, which ends the one before.
+fn started(record: &Record) -> Option<(f64, Option<String>)> {
+    let Record::Claude(call) = record else {
+        return None;
+    };
 
-                return Some((
-                    record.at(),
-                    label.rsplit(':').next().unwrap_or(label).to_owned(),
-                ));
-            }
+    if call.event == "SessionStart" && matches!(call.source.as_deref(), Some("startup" | "clear")) {
+        return Some((record.at(), None));
+    }
 
-            None
-        });
+    let label = call
+        .label
+        .as_deref()
+        .filter(|_| call.tool.as_deref() == Some("Skill"))?;
+
+    Some((
+        record.at(),
+        Some(label.rsplit(':').next().unwrap_or(label).to_owned()),
+    ))
+}
+
+/// When the running skill of `ws` changed: `Skill` calls, typed slash commands and new sessions.
+fn skills(meta: &Path, ws: &str) -> Vec<(f64, Option<String>)> {
+    let recorded = store::read_records(&meta.join("history"), ws, 0.0);
     let typed = rows(&meta.join("human-input").join(format!("{ws}.jsonl")))
         .into_iter()
-        .filter_map(|row| Some((at(&row), slash(string(&row, "text"))?.to_owned())));
+        .filter_map(|row| Some((at(&row), Some(slash(string(&row, "text"))?.to_owned()))));
 
-    called.chain(typed).collect()
+    recorded.iter().filter_map(started).chain(typed).collect()
 }
 
 /// One entry per question, with the answer beside it.
@@ -92,7 +102,7 @@ fn of_workspace(meta: &Path, ws: &str, since: f64) -> Vec<Value> {
         .filter(|row| string(row, "event") != "asked")
         .map(|row| (string(row, "id"), row))
         .collect();
-    let started = skills(meta, ws);
+    let changes = skills(meta, ws);
 
     all.iter()
         .filter(|row| string(row, "event") == "asked" && at(row) >= since)
@@ -103,7 +113,7 @@ fn of_workspace(meta: &Path, ws: &str, since: f64) -> Vec<Value> {
             ask.insert("at".into(), asked.get("at").cloned().unwrap_or_default());
             ask.insert("ws".into(), ws.into());
 
-            if let Some((_, skill)) = started
+            if let Some((_, Some(skill))) = changes
                 .iter()
                 .filter(|(when, _)| *when <= at(asked))
                 .max_by(|first, second| first.0.total_cmp(&second.0))
@@ -121,7 +131,10 @@ fn of_workspace(meta: &Path, ws: &str, since: f64) -> Vec<Value> {
                 ask.insert("waitMs".into(), crate::num::num(waited));
             }
 
-            ask.insert("count".into(), asked.get("count").cloned().unwrap_or_default());
+            ask.insert(
+                "count".into(),
+                asked.get("count").cloned().unwrap_or_default(),
+            );
             ask.insert("questions".into(), questions(asked, ended).into());
 
             Value::Object(ask)
@@ -162,7 +175,12 @@ pub(crate) fn lines(asks: &[Value], now: f64) -> Vec<String> {
             string(ask, "outcome"),
         ));
 
-        for question in ask.get("questions").and_then(Value::as_array).into_iter().flatten() {
+        for question in ask
+            .get("questions")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let options: Vec<&str> = question
                 .get("options")
                 .and_then(Value::as_array)
@@ -183,4 +201,48 @@ pub(crate) fn lines(asks: &[Value], now: f64) -> Vec<String> {
     }
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_new_session_ends_the_skill_of_the_one_before() {
+        let meta = tempfile::tempdir().unwrap();
+        let put = |folder: &str, text: &str| {
+            let dir = meta.path().join(folder);
+
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("w.jsonl"), text).unwrap();
+        };
+
+        put(
+            "history",
+            concat!(
+                r#"{"kind":"claude","at":1,"event":"PreToolUse","tool":"Skill","label":"overbridge:ship-pr"}"#,
+                "\n",
+                r#"{"kind":"claude","at":3,"event":"SessionStart","source":"startup"}"#,
+                "\n",
+            ),
+        );
+        put(
+            "asks",
+            concat!(
+                r#"{"at":2,"event":"asked","id":"a","count":0}"#,
+                "\n",
+                r#"{"at":4,"event":"asked","id":"b","count":0}"#,
+                "\n",
+            ),
+        );
+
+        let skills: Vec<String> = read(meta.path(), None, 0.0)
+            .iter()
+            .map(|ask| string(ask, "skill").to_owned())
+            .collect();
+
+        assert_eq!(skills, ["ship-pr", ""]);
+    }
 }

@@ -88,7 +88,8 @@ fn answers(input: &Value) -> Vec<Value> {
         .iter()
         .map(|asked| {
             let key = str_field(asked, "question").unwrap_or("");
-            let mut row = json!({ "answer": picked(response.get("answers").and_then(|all| all.get(key))) });
+            let mut row =
+                json!({ "answer": picked(response.get("answers").and_then(|all| all.get(key))) });
             let note = picked(
                 response
                     .get("annotations")
@@ -196,6 +197,9 @@ mod tests {
         let file = meta.path().join("asks/w.jsonl");
 
         assert_eq!(fs::read_to_string(&file).unwrap(), format!("{want}\n"));
-        assert_eq!(fs::metadata(file).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
     }
 }
