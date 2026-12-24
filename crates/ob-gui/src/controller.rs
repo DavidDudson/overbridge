@@ -197,6 +197,7 @@ impl Controller {
     /// a sidebar leaves the list as it was and says why. Returns whether any card changed.
     pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<bool, String> {
         let sidebar: Sidebar = serde_json::from_str(body).map_err(|error| error.to_string())?;
+        self.workspaces.set_server(sidebar::server_facts(&sidebar));
         let cards = sidebar::cards(&sidebar, None);
         let changed = cards != self.latest;
         self.latest = cards;
@@ -794,6 +795,21 @@ mod tests {
             .collect();
         assert_eq!(names, ["ws1", "ws2"]);
         assert_eq!(controller.workspaces().tabs(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_sidebar_read_keeps_the_server_version_and_usage_limits() {
+        let mut controller = controller();
+
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
+
+        let server = controller.workspaces().server();
+        assert_eq!(server.version.as_deref(), Some("1.2.3"));
+        assert_eq!(server.five_hour.map(|window| window.pct), Some(43));
+        assert_eq!(
+            server.weekly.map(|window| window.resets_at),
+            Some(1_760_300_000_000)
+        );
     }
 
     #[test]

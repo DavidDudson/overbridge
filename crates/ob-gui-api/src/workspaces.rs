@@ -145,6 +145,23 @@ enum Stop {
     Fold(String),
 }
 
+/// One usage-limit window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LimitWindow {
+    /// 0 through 100.
+    pub pct: u64,
+    /// Epoch ms the window resets.
+    pub resets_at: u64,
+}
+
+/// What the server says of itself and of Claude's usage; each part is absent when the server does not know it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServerFacts {
+    pub version: Option<String>,
+    pub five_hour: Option<LimitWindow>,
+    pub weekly: Option<LimitWindow>,
+}
+
 /// The cards, the open blocks, the selection, and the workspaces opened as tabs with the one in focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspaces {
@@ -156,6 +173,7 @@ pub struct Workspaces {
     tabs: Vec<String>,
     focus: Option<String>,
     expanded: Option<String>,
+    server: ServerFacts,
 }
 
 impl Workspaces {
@@ -169,6 +187,7 @@ impl Workspaces {
             tabs: Vec::new(),
             focus: None,
             expanded: None,
+            server: ServerFacts::default(),
         };
         list.selected = list.stops().into_iter().next();
         list
@@ -186,6 +205,15 @@ impl Workspaces {
     #[must_use]
     pub fn cards(&self) -> &[Card] {
         &self.cards
+    }
+
+    #[must_use]
+    pub const fn server(&self) -> &ServerFacts {
+        &self.server
+    }
+
+    pub fn set_server(&mut self, server: ServerFacts) {
+        self.server = server;
     }
 
     /// The list top to bottom: a head before each block, then its cards while the block is open.

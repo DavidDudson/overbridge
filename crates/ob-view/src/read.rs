@@ -477,6 +477,12 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
         agents,
         turns,
         cards,
+        limits: fs::read_to_string(meta.join("limits.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok()),
+        now: probe.now_ms,
+        // the build reading the files: obd, or the CLI for `ob view`; all crates share the workspace version
+        version: Some(env!("CARGO_PKG_VERSION").to_owned()),
     }))
 }
 
