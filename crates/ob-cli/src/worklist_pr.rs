@@ -13,7 +13,7 @@ const BATCH: usize = 25;
 /// Most characters kept of a review comment.
 const BODY_CHARS: usize = 300;
 
-const PR_FIELDS: &str = "number url title state isDraft updatedAt mergeable headRefName isCrossRepository author{login} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}} reviewRequests(first:20){nodes{requestedReviewer{__typename ...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}} latestReviews(first:20){nodes{author{__typename login} state submittedAt}} reviewThreads(last:50){nodes{isResolved path line comments(first:1){nodes{author{login} body}}}}";
+const PR_FIELDS: &str = "number url title state isDraft updatedAt mergeable headRefName isCrossRepository author{login} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}} reviewRequests(first:20){nodes{requestedReviewer{__typename ...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}} latestReviews(first:20){nodes{author{__typename login} state submittedAt}} reviewThreads(last:20){nodes{isResolved path line comments(first:1){nodes{author{login} body}}}}";
 
 /// Sets `owner` and `pr` on the rows of GitHub issues of `slug`, whose `id` is the issue number. A pull request is
 /// linked when it closes the issue.
