@@ -1,4 +1,4 @@
-use ob_checkq::wake::{Entry, Outcome, Settled};
+use ob_checkq::wake::{Entry, Settled};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -158,6 +158,47 @@ fn finished_results_are_stored_delivered_and_marked_read() {
 }
 
 #[test]
+fn a_failed_check_opens_one_ci_task_and_a_passed_one_none() {
+    for (exit, outcome, titles) in [
+        (0, Outcome::Passed, vec![]),
+        (
+            1,
+            Outcome::Failed,
+            vec!["fix the failed check in r: vitest"],
+        ),
+    ] {
+        let dir = tempfile::tempdir().expect("tmp");
+        std::fs::write(
+            dir.path().join("state.json"),
+            r#"{"version":1,"workspaces":{"w":{}}}"#,
+        )
+        .expect("state");
+        let mut done = batch(true);
+        done.entries[0].result = Some(Settled {
+            exit,
+            outcome,
+            tail: String::new(),
+            ended_at_ms: 1,
+        });
+        assert!(wake::update(dir.path(), "w", |_| Pending {
+            batches: vec![done.clone()]
+        }));
+
+        run(dir.path(), &plain(), 1_000, &open(), &mut Acts::default());
+
+        let got =
+            ob_inbox::change_tasks(dir.path(), "w", &SystemPace, 0, |tasks| Ok(tasks.clone()))
+                .expect("tasks");
+        assert_eq!(
+            got.iter()
+                .map(|task| task.title.as_str())
+                .collect::<Vec<_>>(),
+            titles
+        );
+    }
+}
+
+#[test]
 fn a_live_claude_gets_the_results_in_its_inbox_only() {
     let dir = tempfile::tempdir().expect("tmp");
     seed(dir.path(), true);
@@ -273,7 +314,7 @@ fn an_iceboxed_workspaces_results_go_to_its_inbox_and_nothing_is_typed() {
     assert_eq!(got.delivered, vec!["w".to_owned()]);
     assert_eq!(acts.calls, vec!["report w".to_owned()]);
     assert_eq!(left(dir.path()), 0);
-    assert_eq!(ob_fs::inbox::waking(dir.path(), "w").len(), 1);
+    assert_eq!(inbox::waking(dir.path(), "w").len(), 1);
 }
 
 #[test]

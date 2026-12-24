@@ -1,6 +1,6 @@
 //! The data the focused diff passes between its steps.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fmt;
 
 /// Why a block or file is not worth reading.
@@ -131,15 +131,26 @@ pub struct FileDiff {
     pub hunks: Vec<Hunk>,
 }
 
-/// One changed token as the syntax-aware differ reports it: its text and grammar class
-/// (`normal`, `keyword`, `string`, `comment`, `type`, `delimiter`).
+/// The grammar class of a token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenKind {
+    /// A name or a number.
+    Normal,
+    Keyword,
+    String,
+    Comment,
+    /// Punctuation and operators.
+    Delimiter,
+}
+
+/// One changed token: its text and grammar class.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token {
     pub text: String,
-    pub kind: String,
+    pub kind: TokenKind,
 }
 
-/// What the difftastic tokens say changed in a block, for the cross-block kinds.
+/// What the changed tokens say changed in a block, for the cross-block kinds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenSet {
     pub removed: Vec<Token>,
@@ -158,7 +169,7 @@ pub struct Change {
     pub tokens: Option<TokenSet>,
     /// A short detail for the marker (`count→total`).
     pub note: Option<String>,
-    /// Lines the syntax-aware differ says only changed in layout, left out of `removed` and `added`; 0 when none.
+    /// Lines that only changed in layout, left out of `removed` and `added`; 0 when none.
     pub layout: usize,
 }
 
@@ -213,27 +224,10 @@ pub fn count_changed_lines<'a>(cs: impl IntoIterator<Item = &'a Change>) -> (usi
     })
 }
 
-/// What a syntax-aware differ (difftastic) says about one file.
-///
-/// It holds the 1-based lines it reports as changed on each side,
-/// and, of those, the lines where every changed token is a comment. A line it does not report only changed in layout.
-#[derive(Debug, Clone, Default)]
-pub struct FileFacts {
-    pub old_changed: HashSet<usize>,
-    pub new_changed: HashSet<usize>,
-    pub old_comment: HashSet<usize>,
-    pub new_comment: HashSet<usize>,
-    /// The changed tokens on each reported line, in order: what the cross-block kinds read.
-    pub old_tokens: Option<HashMap<usize, Vec<Token>>>,
-    pub new_tokens: Option<HashMap<usize, Vec<Token>>>,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct FocusOptions {
     /// Noise kinds to show anyway.
     pub keep: HashSet<Noise>,
-    /// Per new path, what the syntax-aware differ found; a file with no entry is judged by the lexer alone.
-    pub facts: HashMap<String, FileFacts>,
     /// Globs of generated files (repo config): their changes collapse to one line.
     pub generated: Vec<String>,
     /// Added or deleted files print this many lines, then a count (default 20).

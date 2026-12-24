@@ -20,6 +20,7 @@ ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-git = { path = "../ob-git" }
 ob-history = { path = "../ob-history" }
+ob-inbox = { path = "../ob-inbox" }
 ob-mux = { path = "../ob-mux" }
 ob-request = { path = "../ob-request" }
 ob-section = { path = "../ob-section" }

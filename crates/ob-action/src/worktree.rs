@@ -109,6 +109,9 @@ pub struct RepoDiff {
     /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<DiffNotes>,
+    /// Why this repo could not be read; `diff` is then empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// `GET /view/diff/<ws>`.
@@ -122,7 +125,46 @@ pub struct DiffView {
     /// Why there is nothing to show, when an empty diff would not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The review findings held for the workspace.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<HeldMark>,
 }
+
+/// How much a held finding matters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Tier {
+    /// The review asks for a change.
+    ChangeRequested,
+    /// A small point.
+    Nit,
+    /// Something for later.
+    Future,
+}
+
+/// One held review finding, as a frontend marks it on a diff.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct HeldMark {
+    /// The repo folder of the reviewed PR; empty when the workspace holds none that matches.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub repo: String,
+    /// The file, relative to the repo.
+    pub file: String,
+    /// The line in the new file.
+    pub line: usize,
+    /// The tier.
+    pub severity: Tier,
+    /// Whether the review sends it.
+    pub keep: bool,
+    /// Whether the checkout left the commit the finding was prepared for, so `line` may point elsewhere.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
+    /// One line saying what it is.
+    pub summary: String,
+}
+
+/// Reads the findings held for a workspace.
+type HeldReader = Box<dyn Fn(&str) -> Vec<HeldMark> + Send + Sync>;
 
 /// The turn a diff shows and the turns beside it, each named by when it began (ms).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,13 +202,21 @@ struct Watch {
     base: Option<String>,
 }
 
+/// The lines of context a repo folder's diff needs.
+type ContextLines = Box<dyn Fn(&Path) -> u32 + Send + Sync>;
+
+/// git's own default, which a diff never goes below.
+const GIT_CONTEXT: u32 = 3;
+
 /// The diffs of the workspaces under one root, and the lock of each worktree.
 pub struct DiffHost<G: Git> {
     root: PathBuf,
     git: G,
     max_patch: usize,
+    context: ContextLines,
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
     watched: Mutex<HashMap<(String, Scope), Watch>>,
+    held: HeldReader,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -185,7 +235,9 @@ fn fingerprint(view: &DiffView) -> u64 {
     for repo in &view.repos {
         repo.repo.hash(&mut hasher);
         repo.diff.hash(&mut hasher);
+        repo.error.hash(&mut hasher);
     }
+    view.held.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -205,9 +257,28 @@ impl<G: Git> DiffHost<G> {
             root,
             git,
             max_patch,
+            context: Box::new(|_dir| GIT_CONTEXT),
             locks: Mutex::new(HashMap::new()),
             watched: Mutex::new(HashMap::new()),
+            held: Box::new(|_| Vec::new()),
         }
+    }
+
+    /// Takes at least the lines of context `context` names for a repo folder, never fewer than git's own.
+    #[must_use]
+    pub fn with_context(mut self, context: impl Fn(&Path) -> u32 + Send + Sync + 'static) -> Self {
+        self.context = Box::new(context);
+        self
+    }
+
+    /// Puts the findings `held` reads for a workspace on each view of its diff, so a change to them moves it.
+    #[must_use]
+    pub fn with_held(
+        mut self,
+        held: impl Fn(&str) -> Vec<HeldMark> + Send + Sync + 'static,
+    ) -> Self {
+        self.held = Box::new(held);
+        self
     }
 
     /// The folders of workspace `ws` that are git worktrees: each has a `.git` entry. Sorted by name.
@@ -232,6 +303,14 @@ impl<G: Git> DiffHost<G> {
     }
 
     fn read(&self, ws: &str, scope: Scope, pr_base: Option<&str>) -> Result<DiffView, Failure> {
+        let view = self.compare(ws, scope, pr_base)?;
+        Ok(DiffView {
+            held: (self.held)(ws),
+            ..view
+        })
+    }
+
+    fn compare(&self, ws: &str, scope: Scope, pr_base: Option<&str>) -> Result<DiffView, Failure> {
         let mut repos = Vec::new();
         if scope == Scope::Turn {
             return Err(Failure::new("a turn is read from its trees"));
@@ -250,6 +329,7 @@ impl<G: Git> DiffHost<G> {
                         diff: String::new(),
                         base: None,
                         notes: None,
+                        error: None,
                     });
                     continue;
                 }
@@ -257,12 +337,16 @@ impl<G: Git> DiffHost<G> {
                     vec![sha.unwrap_or("HEAD")]
                 }
             };
-            let diff = self.diff_of(&dir, &revs)?;
+            let (diff, error) = match self.diff_of(&dir, &revs) {
+                Ok(diff) => (diff, None),
+                Err(failure) => (String::new(), Some(failure.to_string())),
+            };
             repos.push(RepoDiff {
                 repo: name,
                 diff,
                 base,
                 notes: None,
+                error,
             });
         }
         Ok(DiffView {
@@ -275,7 +359,8 @@ impl<G: Git> DiffHost<G> {
     /// is no object id, are left out.
     ///
     /// # Errors
-    /// The workspace name is not plain, its folder cannot be read, or git failed, as it does for a pruned tree.
+    /// The workspace name is not plain or its folder cannot be read. A repo git cannot compare, as for a pruned tree, says
+    /// why in its own `error`.
     pub fn between(&self, ws: &str, trees: &[RepoTrees]) -> Result<Vec<RepoDiff>, Failure> {
         let object = |id: &str| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit());
         let dirs = self.repos(ws)?;
@@ -287,11 +372,16 @@ impl<G: Git> DiffHost<G> {
             if !object(&pair.base) || !object(&pair.against) {
                 continue;
             }
+            let (diff, error) = match self.diff_of(dir, &[&pair.base, &pair.against]) {
+                Ok(diff) => (diff, None),
+                Err(failure) => (String::new(), Some(failure.to_string())),
+            };
             repos.push(RepoDiff {
                 repo: name.clone(),
-                diff: self.diff_of(dir, &[&pair.base, &pair.against])?,
+                diff,
                 base: None,
                 notes: None,
+                error,
             });
         }
         Ok(repos)
@@ -299,10 +389,12 @@ impl<G: Git> DiffHost<G> {
 
     /// `git diff` with every user setting that changes a path or the text overridden, so it parses.
     fn diff_of(&self, dir: &Path, revs: &[&str]) -> Result<String, Failure> {
+        let unified = format!("--unified={}", (self.context)(dir).max(GIT_CONTEXT));
         let mut args = vec![
             "-c",
             "core.quotepath=off",
             "diff",
+            &unified,
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
@@ -533,6 +625,21 @@ mod tests {
     }
 
     #[test]
+    fn notes_from_a_daemon_that_sends_no_context_take_the_default() {
+        let view: DiffView = serde_json::from_str(
+            r#"{"repos":[{"repo":"r","diff":"","notes":{"files":[],"counts":{"files":0,"filesToRead":0,"lines":0,"linesToRead":0,"hidden":[]}}}]}"#,
+        )
+        .expect("parses");
+
+        let notes = view.repos.first().and_then(|repo| repo.notes.as_ref());
+
+        assert_eq!(
+            notes.map(|notes| (notes.context, notes.relaxed_context)),
+            Some((1, 3))
+        );
+    }
+
+    #[test]
     fn a_reply_from_a_daemon_that_sends_no_notes_still_parses() {
         let view: DiffView =
             serde_json::from_str(r#"{"repos":[{"repo":"r","diff":""}]}"#).expect("parses");
@@ -572,6 +679,26 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(repo.join("a.txt")).unwrap_or_default(),
             "one\ntwo\n"
+        );
+    }
+
+    #[rstest]
+    #[case::below_git_s_own(1, "@@ -3,7 +3,7 @@")]
+    #[case::above_it(5, "@@ -1,11 +1,11 @@")]
+    fn a_diff_holds_the_context_its_repo_asks_for(#[case] context: u32, #[case] header: &str) {
+        let (_root, host, repo) = fixture();
+        let host = host.with_context(move |_dir| context);
+        commit(&repo, "n.txt", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\n");
+        std::fs::write(repo.join("a.txt"), "one\ntwo\n").expect("undo");
+        std::fs::write(repo.join("n.txt"), "a\nb\nc\nd\ne\nF\ng\nh\ni\nj\nk\n").expect("edit");
+
+        let view = host
+            .view("w", Scope::Uncommitted, Instant::now())
+            .expect("view");
+
+        assert_eq!(
+            view.repos.first().map(|part| part.diff.contains(header)),
+            Some(true)
         );
     }
 
@@ -719,6 +846,30 @@ mod tests {
     }
 
     #[test]
+    fn a_repo_git_cannot_read_reports_why_and_the_others_still_diff() {
+        let (root, host, _repo) = fixture();
+        let broken = root.path().join("w").join("broken");
+        std::fs::create_dir_all(&broken).expect("repo dir");
+        std::fs::write(broken.join(".git"), "gitdir: /nowhere\n").expect("write");
+
+        let view = host
+            .view("w", Scope::Uncommitted, Instant::now())
+            .expect("view");
+
+        assert_eq!(
+            view.repos
+                .iter()
+                .map(|part| (
+                    part.repo.as_str(),
+                    part.diff.contains("+three"),
+                    part.error.is_some()
+                ))
+                .collect::<Vec<_>>(),
+            [("broken", false, true), ("r", true, false)]
+        );
+    }
+
+    #[test]
     fn a_watched_workspace_reports_a_move_once_and_is_dropped_when_not_read() {
         let (_root, host, repo) = fixture();
         let start = Instant::now();
@@ -781,5 +932,29 @@ mod tests {
                 [(Some("origin/main".to_owned()), (true, true))]
             ]
         );
+    }
+
+    #[test]
+    fn held_findings_ride_on_the_view_and_a_toggle_is_a_move() {
+        let (_root, host, _repo) = fixture();
+        let keep = Arc::new(Mutex::new(true));
+        let read = Arc::clone(&keep);
+        let mark = |keep| HeldMark {
+            repo: String::new(),
+            file: "a.txt".to_owned(),
+            line: 1,
+            severity: Tier::Nit,
+            keep,
+            stale: false,
+            summary: "why".to_owned(),
+        };
+        let host = host.with_held(move |_| vec![mark(*locked(&read))]);
+        let (start, ttl) = (Instant::now(), Duration::from_secs(60));
+
+        let view = host.view("w", Scope::Uncommitted, start).expect("view");
+        assert_eq!(view.held, [mark(true)]);
+        assert_eq!(host.changed(start, ttl), Vec::<String>::new());
+        *locked(&keep) = false;
+        assert_eq!(host.changed(start, ttl), ["w"]);
     }
 }

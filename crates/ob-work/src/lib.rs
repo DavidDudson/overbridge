@@ -23,7 +23,6 @@ mod decorators;
 mod decorators_list;
 mod decorators_run;
 mod diff;
-mod diff_facts;
 mod diff_git;
 mod diff_open;
 mod diff_overlay;
@@ -72,7 +71,6 @@ mod widths;
 mod worklist_facts;
 
 pub use decorators_list::decorate_list;
-pub use inbox::{CheckResultEvent, Delivery, delivery_of, mark_delivery, store_check_result};
 pub use item::{ItemFacts, ItemNames, NameFault, branch_stamp};
 pub use prs_triage::{Claim as PrClaim, claims_of as pr_claims};
 pub use silence::{silenced_among, toggle_url};

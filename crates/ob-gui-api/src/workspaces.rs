@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use crate::history::History;
+
 /// What the agent in a workspace is doing, as a card shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Activity {
@@ -192,6 +194,7 @@ pub struct Workspaces {
     open: BTreeSet<String>,
     selected: Option<Stop>,
     tabs: Vec<String>,
+    history: History,
     focus: Option<String>,
     server: ServerFacts,
 }
@@ -205,6 +208,7 @@ impl Workspaces {
             open: BTreeSet::new(),
             selected: None,
             tabs: Vec::new(),
+            history: History::default(),
             focus: None,
             server: ServerFacts::default(),
         };
@@ -504,8 +508,30 @@ impl Workspaces {
         if !self.tabs.contains(&name) {
             self.tabs.push(name.clone());
         }
-        self.focus = Some(name);
+        self.visit(name);
         self.focus.as_deref()
+    }
+
+    /// Focus `name`, keeping the tab it leaves in the history.
+    fn visit(&mut self, name: String) {
+        if let Some(left) = self.focus.replace(name)
+            && self.focus.as_ref() != Some(&left)
+        {
+            self.history.visit(left);
+        }
+    }
+
+    /// Focus the tab visited before this one, or with `forward` the one gone back from, and select it. Closed tabs are
+    /// skipped; with none left nothing changes.
+    pub fn travel(&mut self, forward: bool) {
+        let Some(here) = self.focus.as_deref() else {
+            return;
+        };
+        let Some(name) = self.history.travel(forward, here, &self.tabs) else {
+            return;
+        };
+        self.selected = self.card(&name).map(|card| self.stop_for(card));
+        self.focus = Some(name);
     }
 
     /// The card a search starts after: the selected one, or on a folded head the focused card of that block, else the card
@@ -551,7 +577,9 @@ impl Workspaces {
         } else {
             at.saturating_sub(1)
         };
-        self.focus = self.tabs.get(to).cloned();
+        if let Some(name) = self.tabs.get(to).cloned() {
+            self.visit(name);
+        }
     }
 }
 
@@ -765,6 +793,48 @@ mod tests {
         list.close("a");
         list.close("b");
         assert_eq!((list.focused(), list.tabs().len()), (None, 0));
+    }
+
+    #[test]
+    fn travel_walks_the_tabs_visited_skipping_closed_ones() {
+        let mut list = list(&["a", "b", "c", "d"]);
+        for name in ["a", "b", "b", "c"] {
+            list.open(name);
+        }
+        // forward says which way; the second value is the tab in front after it
+        let walk = |list: &mut Workspaces, moves: &[(bool, &str)]| {
+            for (forward, expect) in moves {
+                list.travel(*forward);
+                assert_eq!(
+                    (list.focused(), selected(list)),
+                    (Some(*expect), Some(*expect))
+                );
+            }
+        };
+
+        walk(
+            &mut list,
+            &[
+                (false, "b"),
+                (false, "a"),
+                (false, "a"),
+                (true, "b"),
+                (true, "c"),
+                (true, "c"),
+            ],
+        );
+
+        // a tab picked from the middle drops the way forward
+        walk(&mut list, &[(false, "b")]);
+        list.open("d");
+        walk(&mut list, &[(true, "d"), (false, "b")]);
+
+        list.close("a");
+        walk(&mut list, &[(false, "b"), (true, "d")]);
+
+        list.cycle_tab(true);
+        assert_eq!(list.focused(), Some("b"));
+        walk(&mut list, &[(false, "d")]);
     }
 
     #[test]

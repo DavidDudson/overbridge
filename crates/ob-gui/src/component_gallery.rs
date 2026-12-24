@@ -1,6 +1,8 @@
 //! The component section of the gallery: each control and library widget as the theme draws it. A ticket that brings in
 //! one adds it to [`WIDGETS`].
 
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, App, AppContext as _, Div, InteractiveElement as _, IntoElement,
     ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px,
@@ -14,6 +16,7 @@ use ob_gui_api::{
     Action, Activity, Card, ContextUse, Face, Key, Modifiers, Notice, NoticeKind, Pane as _,
     Priority, Progress, Size, Theme,
 };
+use ob_gui_diff::{Findings, HeldMark, Tier};
 use ob_gui_diff_gpui::DiffPane;
 use ob_gui_fixture::{DIFF_PATCH, TERMINAL_OUTPUT};
 use ob_terminal::{Screen, ScreenConfig, Snapshot};
@@ -45,7 +48,7 @@ use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
 use crate::sidebar::Badge;
 use crate::state_plate::{PlateState, StatePlate};
-use crate::status_bar::{Limit, MainState, StatusBar, StatusFacts};
+use crate::status_bar::{Limit, MainState, Server, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
 use crate::terminals;
 use crate::thread::samples;
@@ -578,8 +581,9 @@ fn title_bars(theme: &Theme) -> Vec<AnyElement> {
 }
 
 fn status_bars(theme: &Theme) -> Vec<AnyElement> {
-    let facts = |connected, apps, percents: [u8; 2]| StatusFacts {
-        connected,
+    let facts = |server, apps, percents: [u8; 2]| StatusFacts {
+        server,
+        heard: Rc::default(),
         mains: vec![
             ("overbridge".into(), MainState::Passing),
             ("nix-home".into(), MainState::Failing),
@@ -592,18 +596,23 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
             .map(|(name, percent)| Limit {
                 name: name.into(),
                 percent,
+                resets_at: 0,
             })
             .collect(),
     };
-    [facts(true, 12, [62, 38]), facts(false, 0, [0, 100])]
-        .into_iter()
-        .map(|facts| {
-            div()
-                .w(px(WINDOW_WIDTH))
-                .child(StatusBar::new(facts, theme).on_open(|_, _, _| {}))
-                .into_any_element()
-        })
-        .collect()
+    [
+        facts(Server::Connected, Some(12), [62, 38]),
+        facts(Server::Disconnected, Some(0), [0, 100]),
+        facts(Server::Connecting, None, [0, 0]),
+    ]
+    .into_iter()
+    .map(|facts| {
+        div()
+            .w(px(WINDOW_WIDTH))
+            .child(StatusBar::new(facts, theme).on_open(|_, _, _| {}))
+            .into_any_element()
+    })
+    .collect()
 }
 
 fn workbenches(theme: &Theme) -> Vec<AnyElement> {
@@ -634,9 +643,14 @@ fn workbenches(theme: &Theme) -> Vec<AnyElement> {
             .work("Changes", size::DIFF_PANEL, pane("Changes"))
             .status(StatusBar::new(
                 StatusFacts {
-                    connected: !banner,
+                    server: if banner {
+                        Server::Disconnected
+                    } else {
+                        Server::Connected
+                    },
+                    heard: Rc::default(),
                     mains: Vec::new(),
-                    apps: 0,
+                    apps: None,
                     limits: Vec::new(),
                 },
                 theme,
@@ -976,6 +990,7 @@ impl RenderOnce for DiffSample {
         let state = window.use_keyed_state(id, cx, |_, _| {
             let files = parse_diff(DIFF_PATCH).unwrap_or_default();
             let mut pane = DiffPane::new(files, theme.clone(), diffs::pane_config());
+            pane.set_findings(sample_findings());
             pane.resized(Size {
                 width: u32::from(CODE_WIDTH),
                 height: u32::from(DIFF_HEIGHT),
@@ -997,6 +1012,23 @@ impl RenderOnce for DiffSample {
             .h(px(f32::from(DIFF_HEIGHT)))
             .child(view)
     }
+}
+
+/// One finding the review sends and one toggled off, on lines of the sample patch.
+fn sample_findings() -> Findings {
+    let held = |line, severity, keep, summary: &str| HeldMark {
+        repo: String::new(),
+        stale: false,
+        file: "src/planner/retry.rs".to_owned(),
+        line,
+        severity,
+        keep,
+        summary: summary.to_owned(),
+    };
+    Findings::new(vec![
+        held(20, Tier::ChangeRequested, true, "Retry-After is not capped"),
+        held(22, Tier::Nit, false, "Jitter could live in backoff"),
+    ])
 }
 
 /// What a terminal of the sample's size shows after the fixture bytes.
