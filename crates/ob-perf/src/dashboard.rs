@@ -293,7 +293,8 @@ pub(crate) fn subagent_tokens(agents: &Subagents) -> f64 {
 }
 
 fn token_lines(tokens: &Tokens) -> [String; 2] {
-    let hit = hit_pct(tokens).map_or_else(|| "n/a".to_owned(), |pct| format!("{}%", to_fixed(pct, 1)));
+    let hit =
+        hit_pct(tokens).map_or_else(|| "n/a".to_owned(), |pct| format!("{}%", to_fixed(pct, 1)));
     let mean = mean_context(tokens);
     let sidechain = if tokens.sidechain_calls > 0.0 {
         format!(", {} by subagents", js_str(tokens.sidechain_calls))

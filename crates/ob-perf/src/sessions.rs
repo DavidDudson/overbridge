@@ -261,7 +261,8 @@ fn waits_line(summary: &Summary) -> String {
 
 fn tokens_line(summary: &Summary) -> String {
     let tokens = &summary.tokens;
-    let hit = hit_pct(tokens).map_or_else(|| "n/a".to_owned(), |pct| format!("{}%", to_fixed(pct, 1)));
+    let hit =
+        hit_pct(tokens).map_or_else(|| "n/a".to_owned(), |pct| format!("{}%", to_fixed(pct, 1)));
     let mean = mean_context(tokens);
 
     format!(

@@ -25,9 +25,9 @@ use crate::procs::{by_cpu, note, sort_groups};
 use crate::sessions::top_groups;
 use crate::{
     CheckPressure, CommandRow, CommandSource, Compaction, Cost, CycleRow, DenialRow, ErrorRow,
-    GroupKind, HumanStats, IdleWorkspace, LimitStats, LimitsView, MachineView, PROC_DEFAULT,
-    PrRow, ProcNode, REPO_DEFAULT, ReclaimRow, RepoSummary, StageTally, Stat, Subagents, Summary,
-    Tally, Tokens, UsageGroup, UsageRow, UsageSnapshot, Views, WORKSPACE_DEFAULT, WaitsMs, Window,
+    GroupKind, HumanStats, IdleWorkspace, LimitStats, LimitsView, MachineView, PROC_DEFAULT, PrRow,
+    ProcNode, REPO_DEFAULT, ReclaimRow, RepoSummary, StageTally, Stat, Subagents, Summary, Tally,
+    Tokens, UsageGroup, UsageRow, UsageSnapshot, Views, WORKSPACE_DEFAULT, WaitsMs, Window,
     WorkspaceSummary, list_commands, list_denials, list_errors, list_repos, list_sessions,
     list_usage,
 };

@@ -283,12 +283,12 @@ fn human_footer(stats: &HumanStats) -> String {
     )
 }
 
-/// The involvement lines of a summary, or none when there was none.
 /// The mean length of a measured prompt, to the nearest character.
 pub(crate) fn mean_chars(stats: &HumanStats) -> Option<f64> {
     (stats.measured > 0).then(|| round_js(to_f64(stats.chars) / to_f64(stats.measured)))
 }
 
+/// The involvement lines of a summary, or none when there was none.
 pub(crate) fn human_lines(stats: &HumanStats) -> Vec<String> {
     if stats.prompts == 0 && stats.questions_asked == 0 && stats.permissions_asked == 0 {
         return Vec::new();
