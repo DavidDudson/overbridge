@@ -563,6 +563,7 @@ pub fn view_with(
             let drawn = card_of(&draw, &ws, agent.as_ref(), &seen);
 
             model(&sidebar::agent(AgentInput {
+                settings: None,
                 browser: browser_card(meta, &ws, probe.alive),
                 agent,
                 turn: turn_summary(meta, &ws),

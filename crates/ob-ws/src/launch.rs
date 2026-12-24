@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use ob_config::EFFORTS;
+use ob_proto::gui::{AgentSettings, Setting, SettingSource};
 use ob_proto::state::AgentLaunch;
 
 /// Claude Code's Code Mode switch: `1` gives the agent only REPL and Poll, `0` its normal tools.
@@ -369,6 +370,41 @@ pub fn role_launch(model: Option<&str>, effort: Option<&str>) -> AgentLaunch {
     launch_of(BTreeMap::new(), args)
 }
 
+/// The model and effort a workspace's agent starts on and which layer set each: the workspace's own launch, else the
+/// root's `agent-launch`, else the implementer role.
+#[must_use]
+pub fn resolve_settings(
+    ws: &AgentLaunch,
+    root: Option<&AgentLaunch>,
+    role: Option<&AgentLaunch>,
+) -> AgentSettings {
+    let layers = [
+        (Some(ws), SettingSource::Workspace),
+        (root, SettingSource::Config),
+        (role, SettingSource::Role),
+    ];
+    let setting = |arg: &str| {
+        layers
+            .iter()
+            .find_map(|(launch, source)| {
+                flag_value((*launch)?, arg).map(|value| Setting {
+                    value: Some(value),
+                    source: source.clone(),
+                })
+            })
+            .unwrap_or(Setting {
+                value: None,
+                source: SettingSource::Default,
+            })
+    };
+
+    AgentSettings {
+        model: setting(MODEL_ARG),
+        effort: setting(EFFORT_ARG),
+        pending: false,
+    }
+}
+
 /// Whether the flags (before any `--`) set `arg`, as `arg value` or `arg=value`.
 fn sets_flag(flags: &[String], arg: &str) -> bool {
     flags.iter().any(|found| {
@@ -470,6 +506,30 @@ mod tests {
 
     fn strings(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    #[rstest]
+    #[case::workspace_wins(&["--model", "w"], &["--model", "c"], &["--model", "r"], Some("w"), SettingSource::Workspace)]
+    #[case::then_config(&[], &["--model=c"], &["--model", "r"], Some("c"), SettingSource::Config)]
+    #[case::then_role(&[], &[], &["--model", "r"], Some("r"), SettingSource::Role)]
+    #[case::else_default(&[], &["--", "--model", "p"], &[], None, SettingSource::Default)]
+    fn a_setting_comes_from_the_strongest_layer_that_sets_it(
+        #[case] ws: &[&str],
+        #[case] root: &[&str],
+        #[case] role: &[&str],
+        #[case] value: Option<&str>,
+        #[case] source: SettingSource,
+    ) {
+        let launch = |args: &[&str]| launch_of(BTreeMap::new(), strings(args));
+        let got = resolve_settings(&launch(ws), Some(&launch(root)), Some(&launch(role)));
+
+        assert_eq!(
+            got.model,
+            Setting {
+                value: value.map(str::to_owned),
+                source
+            }
+        );
     }
 
     #[test]

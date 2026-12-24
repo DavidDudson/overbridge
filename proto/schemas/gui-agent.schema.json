@@ -77,6 +77,27 @@
       ],
       "type": "object"
     },
+    "AgentSettings": {
+      "description": "What the workspace's agent starts on.",
+      "properties": {
+        "effort": {
+          "$ref": "#/$defs/Setting"
+        },
+        "model": {
+          "$ref": "#/$defs/Setting"
+        },
+        "pending": {
+          "default": false,
+          "description": "A change waits for the turn in progress to end.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "model",
+        "effort"
+      ],
+      "type": "object"
+    },
     "AgentState": {
       "examples": [
         "empty",
@@ -114,6 +135,33 @@
         "startedAtMs"
       ],
       "type": "object"
+    },
+    "Setting": {
+      "description": "One launch setting; no value when the agent picks its own.",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SettingSource"
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "type": "object"
+    },
+    "SettingSource": {
+      "examples": [
+        "workspace",
+        "config",
+        "role",
+        "default"
+      ],
+      "type": "string"
     },
     "StateBarCell": {
       "description": "One drawn cell of the progress bar, or the separator between two groups of stages.",
@@ -341,6 +389,17 @@
         }
       ],
       "description": "The workspace's open browser panel; absent while none is running."
+    },
+    "settings": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AgentSettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Absent from a server that predates it, and for an agent that takes no model or effort."
     },
     "state": {
       "anyOf": [

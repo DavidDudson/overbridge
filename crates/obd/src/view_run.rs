@@ -123,6 +123,26 @@ fn facts_of(root: &Path, rows: &[WorkRow]) -> Facts {
     worklist_facts(&env, &GitCli, rows)
 }
 
+/// Add what the agent starts on to an `agent/<ws>` view; a workspace or config that cannot be read leaves it out.
+fn with_settings(root: &Path, meta: &Path, rest: &str, model: &mut Value) {
+    let Some(ws) = rest.strip_prefix("agent/") else {
+        return;
+    };
+    let env = Env {
+        root: root.to_path_buf(),
+        cwd: root.to_path_buf(),
+        name: None,
+    };
+    let Ok(Some(mut settings)) = ob_launch::agent_settings(&env, ws) else {
+        return;
+    };
+
+    settings.pending = ob_pty::supervise::waits_for_rest(meta, ws);
+    if let (Some(fields), Ok(found)) = (model.as_object_mut(), serde_json::to_value(settings)) {
+        fields.insert("settings".to_owned(), found);
+    }
+}
+
 /// The view `rest` as JSON, read on a blocking thread; none when it cannot be built.
 pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
     let meta = Arc::clone(&handle.meta);
@@ -135,14 +155,17 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
             alive: &pid_alive,
         };
 
-        view_with(
+        let mut model = view_with(
             &meta,
             &rest,
             probe,
             &ob_view::read::look(&root_config(&root)),
             &|rows| facts_of(&root, rows),
         )
-        .ok()
+        .ok()?;
+        with_settings(&root, &meta, &rest, &mut model);
+
+        Some(model)
     })
     .await
     .ok()
@@ -167,7 +190,7 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
             alive: &pid_alive,
         };
 
-        match rest.as_str() {
+        let mut built = match rest.as_str() {
             "stats" => extra(view_extra::stats(&meta, probe.now_ms)),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
             _ => view_with(
@@ -177,7 +200,12 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
                 &ob_view::read::look(&root_config(&root)),
                 &|rows| facts_of(&root, rows),
             ),
+        };
+        if let Ok(model) = &mut built {
+            with_settings(&root, &meta, &rest, model);
         }
+
+        built
     })
     .await
     .ok()?;

@@ -12,7 +12,9 @@ mod state;
 mod supervised;
 
 pub use failure::Failure;
-pub use invocation::{AgentInvocation, InvocationError, Vars, first_launch_in, invoke, mcp_json};
+pub use invocation::{
+    AgentInvocation, InvocationError, Vars, agent_settings, first_launch_in, invoke, mcp_json,
+};
 pub use locked::locked;
 pub use orchestration::{
     OrchestrationLaunch, first_launch_of, first_session_args, launch_of, process_env,

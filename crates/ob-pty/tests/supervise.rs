@@ -19,6 +19,7 @@ fn files_are_the_bytes_the_typescript_supervisor_writes() {
         session: SessionMode::Continue,
         prompt: "hi".into(),
         requested_at_ms: 1_700_000_000_000,
+        when_idle: false,
     };
     write_relaunch_request(meta.path(), "ws1", &req).expect("write");
 
@@ -84,6 +85,7 @@ fn requests_expire_after_a_minute(#[case] now: u64, #[case] taken: bool) {
         session: SessionMode::Fresh,
         prompt: "p".into(),
         requested_at_ms: 1_700_000_000_000,
+        when_idle: false,
     };
     write_relaunch_request(meta.path(), "ws1", &req).expect("write");
 
@@ -119,6 +121,7 @@ fn relaunch_argv_puts_the_prompt_after_the_separator() {
         session,
         prompt: "go".into(),
         requested_at_ms: 0,
+        when_idle: false,
     };
     assert_eq!(
         relaunch_extra(&mk(SessionMode::Continue)),

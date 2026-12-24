@@ -27,7 +27,9 @@ pub use agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,
 };
-pub use agent_state::{AgentDetail, agent_detail, agent_state, agent_state_path, at_rest};
+pub use agent_state::{
+    AgentDetail, agent_detail, agent_state, agent_state_path, at_rest, turn_over,
+};
 pub use brief::{
     Brief, GhRepo, ORCHESTRATOR_LAUNCH_PROMPT, dev_shell_section, orchestrator_prompt,
     parse_gh_repos, render_brief, repo_table, wording_from_root, zero_comments_section,
@@ -48,7 +50,7 @@ pub use launch::{
     ProbeRun, code_mode_default, effort_fault, env_name_fault, is_empty_launch, launch_effort,
     launch_fault, launch_from_flags, launch_model, launch_of, layer_launch, layer_role,
     merge_launch, model_fault, only_model_changed, only_shorthands, parse_env_pairs, probe_models,
-    role_launch, uses_claude_only, with_effort, with_model,
+    resolve_settings, role_launch, uses_claude_only, with_effort, with_model,
 };
 pub use local_work::{
     LocalClaim, LocalGit, Snapshot, SystemLocalGit, digest, local_claims, local_work, snapshots,
