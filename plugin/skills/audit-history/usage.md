@@ -17,7 +17,7 @@ Pull the rest only when a signal points there:
 - `--by failures`: failure class (exit 75 = check gave up waiting).
 - `--by skills`: tokens and cost per skill.
 - `--by hooks`: hook latency (runs on every tool call).
-- `--by cache`: Nx hit/miss/replay, daemon.
+- `--by cache`: Nx hit/miss/replay, daemon; check reuse, text output only.
 - `--by gates`: git commit/push time, `afterCheck`.
 - `--by blocked`, `--by retries`.
 - `--by calls --slower-than 1m` (also `--failed`, `--retried`, `--larger-than 50k`, `--tool bash|repl`).
