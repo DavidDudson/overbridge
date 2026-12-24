@@ -103,6 +103,8 @@ pub(crate) struct Controller {
     leader: Option<Leader>,
     /// Whether the leader chord was pressed and the next key picks a button.
     awaiting_button: bool,
+    /// Whether the workspace list has the keyboard: a key a pane leaves reaches `press` too.
+    list_keyboard: bool,
 }
 
 impl Controller {
@@ -126,6 +128,7 @@ impl Controller {
             prompt: None,
             leader: None,
             awaiting_button: false,
+            list_keyboard: true,
         }
     }
 
@@ -170,6 +173,11 @@ impl Controller {
         }
 
         None
+    }
+
+    /// Says whether the workspace list has the keyboard; the history keys do nothing while it does not.
+    pub(crate) const fn set_list_keyboard(&mut self, has: bool) {
+        self.list_keyboard = has;
     }
 
     pub(crate) const fn workspaces(&self) -> &Workspaces {
@@ -309,7 +317,9 @@ impl Controller {
             self.armed_kill = None;
         }
         if let Some((_, forward, _)) = HISTORY_KEYS.iter().find(|(key, _, _)| *key == name) {
-            self.workspaces.travel(*forward);
+            if self.list_keyboard {
+                self.workspaces.travel(*forward);
+            }
             return Outcome::Idle;
         }
         action.map_or(Outcome::Idle, |action| self.run(action))
@@ -609,6 +619,11 @@ mod tests {
         for name in ["enter", "j", "enter"] {
             press(&mut controller, name, Modifiers::NONE, None);
         }
+
+        controller.set_list_keyboard(false);
+        press(&mut controller, "h", Modifiers::NONE, None);
+        assert_eq!(controller.workspaces().focused(), Some("b"));
+        controller.set_list_keyboard(true);
 
         for (name, expect) in [("h", "a"), ("l", "b")] {
             assert_eq!(
