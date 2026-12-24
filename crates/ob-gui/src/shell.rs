@@ -860,17 +860,19 @@ impl Shell {
 
     /// Whether a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
-        let overlay = match self.overlay {
-            Overlay::Composer => true,
-            Overlay::Review => self.review.noting(),
-            Overlay::Proposals => self.proposals.writing(),
-            Overlay::None | Overlay::Requests | Overlay::Tab(_) => false,
-        };
+        let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
+        let popup = self.controller.palette().is_some() || self.controller.prompt().is_some();
+        let open: Vec<_> = [
+            (popup, Field::Popup),
+            (self.review.noting(), Field::Note),
+            (self.proposals.writing(), Field::Change),
+            (filtering, Field::Filter),
+        ]
+        .into_iter()
+        .filter_map(|(is_open, field)| is_open.then_some(field))
+        .collect();
 
-        overlay
-            || self.controller.palette().is_some()
-            || self.controller.prompt().is_some()
-            || (self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing()))
+        is_typing(self.overlay, &open)
     }
 
     /// Where the keyboard is, for the sheet to lead with.
@@ -1942,6 +1944,29 @@ impl Shell {
     }
 }
 
+/// A text field that can be open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Field {
+    /// The palette or the new-workspace prompt.
+    Popup,
+    /// A note on a review chunk.
+    Note,
+    /// A change asked of a proposal.
+    Change,
+    /// The top pane's filter, with the pane focused.
+    Filter,
+}
+
+/// Whether the keyboard is in a text field. A note left open in an overlay that is not showing does not count.
+fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
+    overlay == Overlay::Composer
+        || open.iter().any(|field| match field {
+            Field::Popup | Field::Filter => true,
+            Field::Note => overlay == Overlay::Review,
+            Field::Change => overlay == Overlay::Proposals,
+        })
+}
+
 /// The key a keystroke names, with the modifiers held.
 fn key_of(keystroke: &gpui::Keystroke) -> Key {
     let modifiers = [
@@ -2035,5 +2060,31 @@ impl Render for Shell {
         self.stats.record(begun.elapsed());
 
         element
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_question_mark_is_text_only_while_a_field_has_the_keyboard() {
+        let cases: [(Overlay, &[Field], bool); 9] = [
+            (Overlay::None, &[], false),
+            (Overlay::None, &[Field::Popup], true),
+            (Overlay::None, &[Field::Filter], true),
+            (Overlay::Composer, &[], true),
+            (Overlay::Review, &[], false),
+            (Overlay::Review, &[Field::Note], true),
+            (Overlay::Proposals, &[], false),
+            (Overlay::Proposals, &[Field::Change], true),
+            (Overlay::Requests, &[Field::Note], false),
+        ];
+
+        for (overlay, open, expect) in cases {
+            assert_eq!(is_typing(overlay, open), expect, "{open:?}");
+        }
     }
 }
