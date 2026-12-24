@@ -217,6 +217,7 @@ impl InputsDeps for OnePath {
 #[case::manual("docs/manual.md", [true, false, false, false])]
 #[case::site_page("site/content/_index.md", [false, false, false, false])]
 #[case::license("LICENSE", [false, false, false, false])]
+#[case::license_mit("LICENSE-MIT", [false, false, false, false])]
 fn a_rust_gate_reruns_for_what_it_reads(
     #[case] path: &'static str,
     #[case] wanted: [bool; 4],

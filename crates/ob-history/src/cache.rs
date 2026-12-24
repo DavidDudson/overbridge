@@ -1,4 +1,4 @@
-//! Nx cache use per check command, folded from the `nx` field of check records (`src/cache-stats.ts`).
+//! `--by cache`: Nx cache use and check reuse per check command.
 
 use serde_json::{Map, Value};
 
@@ -136,6 +136,11 @@ fn reuses<'a>(records: &[&'a Record]) -> Vec<Reuse<'a>> {
     }
     for record in records {
         let Record::Check(ch) = *record else { continue };
+        // a call that gave up or was stopped while it queued ran nothing
+        let never_ran = ch.run_ms == 0.0 && (ch.exit == 75.0 || ch.killed == Some(true));
+        if never_ran {
+            continue;
+        }
         if let Some(item) = out.iter_mut().find(|item| item.command == ch.command) {
             item.ran += 1.0;
         }
@@ -234,18 +239,22 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::{Record, lines};
+    use crate::store::read_records;
 
     #[test]
-    fn reuse_counts_each_commands_runs_passes_and_failures() -> Result<(), serde_json::Error> {
+    fn reuse_counts_each_commands_runs_passes_and_failures() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
         let check = r#"{"kind":"check","at":1,"repo":"r","command":"just test","cls":"test","queuedMs":0,"runMs":5,"exit":0}"#;
+        let gave_up = r#"{"kind":"check","at":1,"repo":"r","command":"just test","cls":"test","queuedMs":9,"runMs":0,"exit":75}"#;
         let reused = r#"{"kind":"check-reuse","at":2,"repo":"r","command":"just test","cls":"test","outcome":"reused"}"#;
         let replayed = r#"{"kind":"check-reuse","at":3,"repo":"r","command":"just test","cls":"test","outcome":"replayed"}"#;
-        let records = [check, check, reused, replayed]
-            .into_iter()
-            .map(serde_json::from_str)
-            .collect::<Result<Vec<Record>, _>>()?;
+        std::fs::write(
+            dir.path().join("w.jsonl"),
+            [check, check, gave_up, reused, replayed].join("\n"),
+        )?;
 
-        let text = lines(&records.iter().collect::<Vec<_>>(), 25);
+        let records = read_records(dir.path(), "w", 0.0);
+        let text = lines(&records.iter().collect::<Vec<&Record>>(), 25);
 
         assert_eq!(
             text.last().map(String::as_str),

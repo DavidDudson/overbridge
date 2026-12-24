@@ -13,7 +13,7 @@ overbridge history --hours 168 --by context --json    # context added per tool a
 overbridge history --hours 168 --by commands --json   # every Bash and check command: label, cls, count, ms, maxMs, failed, fulls
 ```
 
-Pull the rest only when a signal points there: `--by failures` (failure class; exit 75 = check gave up waiting), `--by skills` (tokens and cost per skill), `--by hooks` (hook latency; runs on every tool call), `--by cache` (Nx hit/miss/replay, daemon; check reuse), `--by gates` (git commit/push time, `afterCheck`), `--by blocked`, `--by retries`, `--by calls --slower-than 1m` (also `--failed`, `--retried`, `--larger-than 50k`, `--tool bash|repl`).
+Pull the rest only when a signal points there: `--by failures` (failure class; exit 75 = check gave up waiting), `--by skills` (tokens and cost per skill), `--by hooks` (hook latency; runs on every tool call), `--by cache` (Nx hit/miss/replay, daemon; check reuse, text output only), `--by gates` (git commit/push time, `afterCheck`), `--by blocked`, `--by retries`, `--by calls --slower-than 1m` (also `--failed`, `--retried`, `--larger-than 50k`, `--tool bash|repl`).
 
 Also `--by jobs` (background jobs: cpu, children, gh calls), `--by scripts`, `--by patterns`, `--by output`, `--by denials`, `--by repo`, `--by prs`. Bash history keeps a program and, for task runners, the task; check runs keep the whole line in `fulls`. The Turns pane (`t`) shows turn categories live. State the window. No history: say so and stop.
 

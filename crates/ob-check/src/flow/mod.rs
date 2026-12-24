@@ -829,7 +829,7 @@ fn finish(
     };
 
     if let Some((code, outcome)) = replay(&meta, plan, &content, since, log) {
-        record_reuse(&meta, plan, outcome);
+        record_reuse(&meta, &plan.target, &plan.command, outcome);
         return Ok(code);
     }
     let reuse = stamp.is_some() && output_is_piped(vars);
@@ -891,14 +891,13 @@ fn finish(
     Ok(code)
 }
 
-fn record_reuse(meta: &Path, plan: &Plan, outcome: ReuseOutcome) {
-    let target = &plan.target;
+fn record_reuse(meta: &Path, target: &Target, command: &str, outcome: ReuseOutcome) {
     let at = system_clock_ms();
     // best effort, as a run's record: the exit code never depends on the history
     drop(record::append_reuse(
         &meta.join("history"),
         &target.ws,
-        record::reuse(at, &target.repo, &plan.command, outcome),
+        record::reuse(at, &target.repo, command, outcome),
     ));
 }
 
