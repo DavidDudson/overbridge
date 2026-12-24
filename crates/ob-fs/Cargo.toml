@@ -10,9 +10,11 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+hmac.workspace = true
 serde.workspace = true
 # preserve_order keeps state.json keys in the order TypeScript wrote them.
 serde_json = { workspace = true, features = ["preserve_order"] }
+sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

@@ -157,6 +157,46 @@ impl ActionHandle {
     }
 }
 
+/// `inner`, with a person's ship request done here: it is signed into the inbox of a workspace that is running, and no command
+/// line can ask for it.
+#[must_use]
+pub fn with_ship_requests(meta: PathBuf, inner: Runner) -> Runner {
+    Arc::new(move |words, scene| {
+        let [name, ws] = words else {
+            return inner(words, scene);
+        };
+        if name != ob_action::Action::ShipRequest.name() {
+            return inner(words, scene);
+        }
+        let error = ship_request(&meta, ws).err().unwrap_or_default();
+
+        Ran {
+            ok: error.is_empty(),
+            output: String::new(),
+            error,
+        }
+    })
+}
+
+fn ship_request(meta: &Path, ws: &str) -> Result<(), String> {
+    let state: serde_json::Value = std::fs::read(meta.join("state.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .ok_or("state.json cannot be read")?;
+    let record = state
+        .get("workspaces")
+        .and_then(|all| all.get(ws))
+        .ok_or_else(|| format!("there is no workspace {ws}"))?;
+
+    if record.get("iceboxed").is_some() {
+        return Err(format!("{ws} is iceboxed, so no agent is running"));
+    }
+
+    ob_inbox::push_typed(meta, ws, ob_fs::inbox::SHIP_PROMPT, &ob_fs::SystemPace)
+        .then_some(())
+        .ok_or_else(|| format!("could not write {ws}'s inbox"))
+}
+
 /// Compare without stopping at the first difference, so the time taken does not tell how much of a guess was right.
 fn same_secret(left: &str, right: &str) -> bool {
     left.len() == right.len()
@@ -597,5 +637,44 @@ mod tests {
     fn garbage_is_a_400() {
         let (handle, _runs, _seen) = counting();
         assert_eq!(answer(&handle, b"nope").0.status, 400);
+    }
+
+    #[rstest::rstest]
+    #[case::running("w1", "")]
+    #[case::iceboxed("w2", "w2 is iceboxed, so no agent is running")]
+    #[case::unknown("../w3", "there is no workspace ../w3")]
+    fn a_ship_request_is_signed_only_for_a_running_workspace(
+        #[case] ws: &str,
+        #[case] error: &str,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        std::fs::write(
+            meta.path().join("state.json"),
+            r#"{"workspaces":{"w1":{},"w2":{"iceboxed":{}}}}"#,
+        )
+        .unwrap();
+        std::fs::write(meta.path().join(ob_action::HUMAN_TOKEN_FILE), "s3cret").unwrap();
+        // a ship request that fell through to a command would answer with this
+        let never: Runner = Arc::new(|_, _| Ran {
+            ok: false,
+            output: String::new(),
+            error: "ran a command".to_owned(),
+        });
+        let words = ["ship-request", ws].map(str::to_owned);
+
+        let ran = with_ship_requests(meta.path().to_owned(), never)(&words, &Scene::default());
+
+        assert_eq!(ran.error, error);
+        assert_eq!(
+            ob_fs::inbox::take_unread(meta.path(), ws, 1000, &ob_fs::SystemPace, 9)
+                .unwrap()
+                .is_some_and(|text| text.starts_with(ob_fs::inbox::VERIFIED_SHIP)),
+            error.is_empty()
+        );
+    }
+
+    #[test]
+    fn the_signing_token_is_the_human_token() {
+        assert_eq!(ob_fs::inbox::HUMAN_TOKEN_FILE, ob_action::HUMAN_TOKEN_FILE);
     }
 }

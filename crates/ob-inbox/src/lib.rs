@@ -194,9 +194,25 @@ pub fn raise(meta: &Path, ws: &str, asked: &[Raise], pace: &impl Pace) -> Result
 /// Put a notice in the inbox of `ws` and open the task it asks for. A watch task opens none here: its causes do.
 #[must_use]
 pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
-    let Some(id) = inbox::push(meta, ws, notice, body, pace) else {
-        return false;
-    };
+    inbox::push(meta, ws, notice, body, pace)
+        .is_some_and(|id| ask(meta, ws, (notice, body), id, pace))
+}
+
+/// [`push`] for the message a person typed or pressed in a frontend, signing a ship request (`ob_fs::inbox::push_typed`).
+#[must_use]
+pub fn push_typed(meta: &Path, ws: &str, body: &str, pace: &impl Pace) -> bool {
+    inbox::push_typed(meta, ws, body, pace)
+        .is_some_and(|id| ask(meta, ws, (Notice::Message, body), id, pace))
+}
+
+/// Open the task a stored notice asks for; always true.
+fn ask(
+    meta: &Path,
+    ws: &str,
+    (notice, body): (Notice, &str),
+    id: String,
+    pace: &impl Pace,
+) -> bool {
     let title = match notice {
         Notice::Message => format!("answer: {}", title_of(body)),
         Notice::Proposal => format!("change your proposal: {}", title_of(body)),

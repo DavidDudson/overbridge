@@ -13,7 +13,6 @@ use ob_bindings::{
 };
 use ob_cli::Env;
 use ob_fs::SystemPace;
-use ob_fs::inbox::Notice;
 use ob_proc::tree::{is_orchestration_tab, runs_agent};
 use ob_proto::state::State;
 use rustix::process::{Pid, Signal, kill_process_group};
@@ -299,7 +298,7 @@ fn send(
         }
     }
 
-    if ob_inbox::push(&host.env.meta(), &to, Notice::Message, &typed, &SystemPace) {
+    if ob_inbox::push_typed(&host.env.meta(), &to, &typed, &SystemPace) {
         Outcome {
             ok: true,
             message: format!("{label}: sent to {to}"),

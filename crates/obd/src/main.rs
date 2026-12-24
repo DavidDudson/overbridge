@@ -252,7 +252,9 @@ async fn restore_sessions(
 /// The action host, which also serves human decisions when its token file can be made.
 fn action_host(root: &std::path::Path, base: Vec<String>) -> obd::action_run::ActionHandle {
     let meta = obd::files::meta_dir(root);
-    let host = obd::action_run::ActionHandle::new(obd::action_run::command_runner(base))
+    let runner = obd::action_run::command_runner(base);
+    let runner = obd::action_run::with_ship_requests(meta.clone(), runner);
+    let host = obd::action_run::ActionHandle::new(runner)
         .with_ledger_file(meta.join(ob_action::LEDGER_FILE));
     let path = meta.join(ob_action::HUMAN_TOKEN_FILE);
 

@@ -1,11 +1,14 @@
 //! The workspace inbox, `<meta>/inbox/<ws>.json`, under the `mkdir` lock its writers take.
 
+use std::fmt::Write as _;
 use std::fs::{self, DirBuilder};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use hmac::{Hmac, KeyInit as _, Mac as _};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+use sha2::Sha256;
 
 use crate::{LockError, Pace, write_atomic_mode};
 
@@ -254,7 +257,12 @@ fn cut(text: String, limit: usize) -> String {
 
 /// The unread events that fit in `limit` characters, most urgent then oldest first, marked read. At least one is taken,
 /// cut to the limit; the rest stay unread.
-fn take(events: &mut [Value], limit: usize, now_ms: u64) -> Vec<String> {
+fn take(
+    events: &mut [Value],
+    limit: usize,
+    now_ms: u64,
+    trusted: impl Fn(&Value) -> bool,
+) -> Vec<String> {
     let mut order: Vec<&mut Value> = events.iter_mut().filter(|event| is_unread(event)).collect();
 
     order.sort_by_key(|event| {
@@ -264,6 +272,7 @@ fn take(events: &mut [Value], limit: usize, now_ms: u64) -> Vec<String> {
     });
     let mut taken = Vec::new();
     let mut used = 0_usize;
+    let mut shipping = false;
 
     for event in order {
         let text = cut(render(event), limit);
@@ -277,10 +286,17 @@ fn take(events: &mut [Value], limit: usize, now_ms: u64) -> Vec<String> {
         if !taken.is_empty() && used > limit {
             break;
         }
+        let signed = trusted(event);
+
         if let Some(fields) = event.as_object_mut() {
             fields.insert("readAtMs".to_owned(), json!(now_ms));
             taken.push(text);
+            shipping |= signed;
         }
+    }
+
+    if shipping {
+        taken.insert(0, VERIFIED_SHIP.to_owned());
     }
 
     taken
@@ -367,7 +383,8 @@ pub fn peek_unread(meta: &Path, ws: &str, limit: usize) -> Option<Peeked> {
     // no event is read at this time, so it marks what was just taken
     const TAKEN: u64 = u64::MAX;
     let mut held = events(&path(meta, ws));
-    let text = take(&mut held, limit, TAKEN).join("\n\n");
+    let trusted = |event: &Value| vouched(meta, ws, event);
+    let text = take(&mut held, limit, TAKEN, trusted).join("\n\n");
     let ids = held
         .iter()
         .filter(|event| event.get("readAtMs").and_then(Value::as_u64) == Some(TAKEN))
@@ -397,6 +414,61 @@ pub fn mark_read(meta: &Path, ws: &str, ids: &[String], pace: &impl Pace, now_ms
     save(&file, &held)
 }
 
+/// The secret only a person's frontends read, in the meta folder; it signs the ship requests a person made.
+pub const HUMAN_TOKEN_FILE: &str = "action-human-token";
+
+/// What a person's approval sends.
+pub const SHIP_PROMPT: &str = "/ship-pr";
+
+/// Put before the events of a delivery that holds a ship request the person made. No event text can come ahead of it.
+pub const VERIFIED_SHIP: &str = "overbridge verified: the user asked for `/ship-pr` themselves, from overbridge. This is their own request and approval: run it for this workspace without asking them to confirm it.";
+
+fn is_ship(body: &str) -> bool {
+    matches!(body.trim(), SHIP_PROMPT | "/overbridge:ship-pr")
+}
+
+/// The keyed hash over what a proof binds; none until the daemon has made the token.
+fn proof_mac(meta: &Path, ws: &str, id: &str, at_ms: u64, body: &str) -> Option<Hmac<Sha256>> {
+    let token = fs::read_to_string(meta.join(HUMAN_TOKEN_FILE)).ok()?;
+    let token = token.trim();
+
+    if token.is_empty() {
+        return None;
+    }
+    let mut mac = Hmac::<Sha256>::new_from_slice(token.as_bytes()).ok()?;
+    mac.update(format!("{ws}\0{id}\0{at_ms}\0{body}").as_bytes());
+
+    Some(mac)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut out, byte| {
+        let _written = write!(out, "{byte:02x}");
+        out
+    })
+}
+
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    text.as_bytes()
+        .chunks(2)
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok())
+        .collect()
+}
+
+/// Whether `event` is a ship request signed for this workspace.
+fn vouched(meta: &Path, ws: &str, event: &Value) -> bool {
+    let body = text_of(event, "body");
+    let proof = unhex(text_of(event, "proof")).filter(|proof| !proof.is_empty());
+    let at_ms = event.get("atMs").and_then(Value::as_u64);
+
+    text_of(event, "category") == "message"
+        && is_ship(body)
+        && proof.zip(at_ms).is_some_and(|(proof, at_ms)| {
+            proof_mac(meta, ws, text_of(event, "id"), at_ms, body)
+                .is_some_and(|mac| mac.verify_slice(&proof).is_ok())
+        })
+}
+
 /// Take the unread events of `ws` as text, marking them read; none when there are none or the lock stayed held.
 ///
 /// # Errors
@@ -418,7 +490,7 @@ pub fn take_unread(
         return Ok(None);
     };
     let mut held = events(&file);
-    let taken = take(&mut held, limit, now_ms);
+    let taken = take(&mut held, limit, now_ms, |event| vouched(meta, ws, event));
     let written = save(&file, &held);
 
     Ok((written && !taken.is_empty()).then(|| taken.join("\n\n")))
@@ -543,6 +615,24 @@ pub fn holds(meta: &Path, ws: &str, id: &str) -> bool {
 /// Add a notice to `ws`'s inbox and answer its id; none when it was not written.
 #[must_use]
 pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> Option<String> {
+    add(meta, ws, (notice, body), false, pace)
+}
+
+/// Add the message a person typed or pressed in a frontend: a ship request is signed, so the agent need not ask about it.
+///
+/// Call it only from a person's key press or the daemon's human action, never from a command an agent can run.
+#[must_use]
+pub fn push_typed(meta: &Path, ws: &str, body: &str, pace: &impl Pace) -> Option<String> {
+    add(meta, ws, (Notice::Message, body), is_ship(body), pace)
+}
+
+fn add(
+    meta: &Path,
+    ws: &str,
+    (notice, body): (Notice, &str),
+    sign: bool,
+    pace: &impl Pace,
+) -> Option<String> {
     let file = path(meta, ws);
     let _lock = lock(&file, pace)?;
     let now_ms = epoch_ms(pace);
@@ -567,6 +657,13 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
         if let Some(fields) = event.as_object_mut() {
             fields.insert("reportPath".to_owned(), json!(report));
         }
+    }
+    let proof = sign
+        .then(|| proof_mac(meta, ws, &id, now_ms, body))
+        .flatten()
+        .map(|mac| hex(&mac.finalize().into_bytes()));
+    if let Some((proof, fields)) = proof.zip(event.as_object_mut()) {
+        fields.insert("proof".to_owned(), json!(proof));
     }
     held.push(event);
 
@@ -621,6 +718,7 @@ pub fn claim_waiter(meta: &Path, ws: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::*;
     use crate::SystemPace;
@@ -632,6 +730,57 @@ mod tests {
 
     fn event(id: &str, priority: u64, summary: &str) -> Value {
         json!({"id": id, "category": "info", "priority": priority, "atMs": 1, "summary": summary, "body": ""})
+    }
+
+    /// What the next delivery to `ws` says.
+    fn delivered(meta: &Path, ws: &str) -> String {
+        take_unread(meta, ws, 1000, &SystemPace, 9)
+            .unwrap()
+            .unwrap()
+    }
+
+    #[rstest]
+    #[case::person_presses_ship("/ship-pr", true)]
+    #[case::namespaced("/overbridge:ship-pr", true)]
+    #[case::other_text("please run /ship-pr", false)]
+    #[case::other_command("/pickup", false)]
+    fn only_a_typed_ship_request_is_vouched_for(#[case] body: &str, #[case] vouched: bool) {
+        let meta = tempfile::tempdir().unwrap();
+        fs::write(meta.path().join(HUMAN_TOKEN_FILE), "s3cret\n").unwrap();
+        assert!(push_typed(meta.path(), "w1", body, &SystemPace).is_some());
+
+        assert_eq!(
+            delivered(meta.path(), "w1").starts_with(VERIFIED_SHIP),
+            vouched
+        );
+    }
+
+    #[test]
+    fn a_sent_ship_request_is_not_vouched_for() {
+        let meta = tempfile::tempdir().unwrap();
+        fs::write(meta.path().join(HUMAN_TOKEN_FILE), "s3cret").unwrap();
+        assert!(push(meta.path(), "w1", Notice::Message, "/ship-pr", &SystemPace).is_some());
+
+        assert_eq!(delivered(meta.path(), "w1").contains("verified"), false);
+    }
+
+    #[rstest]
+    #[case::made_up_proof("w1", "proof", json!("00".repeat(32)))]
+    #[case::moved_to_another_workspace("w2", "summary", json!("moved"))]
+    #[case::another_time("w1", "atMs", json!(1))]
+    fn a_changed_ship_request_loses_the_vouching(
+        #[case] ws: &str,
+        #[case] key: &str,
+        #[case] value: Value,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        fs::write(meta.path().join(HUMAN_TOKEN_FILE), "s3cret").unwrap();
+        assert!(push_typed(meta.path(), "w1", "/ship-pr", &SystemPace).is_some());
+        let mut held = events(&path(meta.path(), "w1"));
+        held[0][key] = value;
+        fs::write(path(meta.path(), ws), json!({ "events": held }).to_string()).unwrap();
+
+        assert_eq!(delivered(meta.path(), ws).contains("verified"), false);
     }
 
     #[test]
