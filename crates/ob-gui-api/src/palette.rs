@@ -58,6 +58,7 @@ const fn title_of(action: Action) -> &'static str {
         Action::Refresh => "Refresh",
         Action::Expand => "Open folded block",
         Action::Fold => "Fold or open group",
+        Action::Group => "Group by decorator",
         Action::Quit => "Quit",
         Action::Post => "Post",
         Action::Approve => "Approve",

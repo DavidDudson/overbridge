@@ -131,7 +131,11 @@ impl CardLook {
                 let headline = face.detail.as_deref().unwrap_or_default();
                 (one_line(headline), headline_ink)
             });
-        let needs_you = card.block.as_deref() == Some(first_open());
+        // the block is a decorator's group while the list is grouped, so the state group says it first
+        let needs_you = card.group.as_deref().and_then(Group::from_key).map_or_else(
+            || card.block.as_deref() == Some(first_open()),
+            |group| group.block().label() == first_open(),
+        );
 
         Self {
             plate,
@@ -420,16 +424,28 @@ mod tests {
     #[test]
     fn only_a_card_that_needs_you_shows_its_question() {
         let cases = [
-            ("needs you", Some("Keep it?"), Some("Keep it?")),
-            ("needs you", None, None),
-            ("active", Some("Keep it?"), None),
+            (
+                "waiting-for-input",
+                "needs you",
+                Some("Keep it?"),
+                Some("Keep it?"),
+            ),
+            ("waiting-for-input", "needs you", None, None),
+            ("burning-tokens", "active", Some("Keep it?"), None),
+            // under a decorator's group the block is not a state one
+            (
+                "waiting-for-input",
+                "web",
+                Some("Keep it?"),
+                Some("Keep it?"),
+            ),
         ];
-        for (block, ask, want) in cases {
+        for (group, block, ask, want) in cases {
             let face = Face {
                 ask: ask.map(str::to_owned),
                 ..Face::default()
             };
-            let look = CardLook::of(&workspace("waiting-for-input", block, face));
+            let look = CardLook::of(&workspace(group, block, face));
 
             assert_eq!(look.ask.as_deref(), want, "{block}");
         }

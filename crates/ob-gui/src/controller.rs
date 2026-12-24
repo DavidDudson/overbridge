@@ -7,10 +7,10 @@ use ob_gui_api::{
     Action, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
 use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, start_call, thaw_call};
-use ob_proto::gui::{Sidebar, Top};
+use ob_proto::gui::{RowDecor, Sidebar, Top};
 
 use crate::changes::{Change, States};
-use crate::sidebar::{self, ListSort};
+use crate::sidebar::{self, Arrangement, Decorations, ListSort};
 
 /// What the window must do after a key press.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,7 +88,10 @@ pub(crate) struct Controller {
     states: States,
     /// The card under the pointer as it was when the pointer came, so it keeps its place until the pointer leaves.
     held: Option<Card>,
-    sort: ListSort,
+    /// What the decorators said of the held card when it was held.
+    held_decor: Option<RowDecor>,
+    arrangement: Arrangement,
+    decorations: Decorations,
     compact: bool,
     commands: Vec<Command>,
     /// The focused workspace's top-panel buttons, as the server last told them.
@@ -119,7 +122,9 @@ impl Controller {
             latest: Vec::new(),
             states: States::default(),
             held: None,
-            sort: ListSort::default(),
+            held_decor: None,
+            arrangement: Arrangement::default(),
+            decorations: Decorations::default(),
             compact: false,
             commands,
             buttons: Vec::new(),
@@ -185,8 +190,8 @@ impl Controller {
         &self.workspaces
     }
 
-    pub(crate) const fn sort(&self) -> ListSort {
-        self.sort
+    pub(crate) const fn arrangement(&self) -> &Arrangement {
+        &self.arrangement
     }
 
     /// Whether the cards draw on one row each.
@@ -195,9 +200,58 @@ impl Controller {
     }
 
     fn arrange(&mut self) {
-        let cards = sidebar::arranged(self.latest.clone(), self.held.as_ref(), self.sort);
+        let cards = self.arranged();
 
         self.workspaces.replace(cards);
+    }
+
+    fn arranged(&self) -> Vec<Card> {
+        let held = self.held.as_ref();
+        let decor = held.map(|card| self.decorations.holding(&card.ws, self.held_decor.clone()));
+
+        sidebar::arranged(
+            self.latest.clone(),
+            held,
+            &self.arrangement,
+            decor.as_ref().unwrap_or(&self.decorations),
+        )
+    }
+
+    /// Returns to the default sort or the state blocks when the decorator behind the one shown gives nothing any more.
+    fn drop_unoffered(&mut self) {
+        if matches!(&self.arrangement.sort, ListSort::Decor(id) if !self.decorations.sorts().contains(id))
+        {
+            self.arrangement.sort = ListSort::default();
+        }
+        if matches!(&self.arrangement.grouping, Some(id) if !self.decorations.groups().contains(id))
+        {
+            self.group_by(None);
+        }
+    }
+
+    fn group_by(&mut self, grouping: Option<String>) {
+        let grouped = grouping.is_some();
+
+        // a held card keeps its block, which names a head of the view left
+        self.held = None;
+        self.arrangement.grouping = grouping;
+        let cards = self.arranged();
+        self.workspaces.regroup(cards, grouped);
+    }
+
+    /// The group view after the one shown: each decorator that gave a group, then the state blocks again.
+    fn cycle_grouping(&mut self) {
+        let ids = self.decorations.groups();
+        let at = self.arrangement.grouping.as_ref().map_or(0, |id| {
+            ids.iter()
+                .position(|each| each == id)
+                .map_or(ids.len(), |found| found.saturating_add(1))
+        });
+
+        // with no decorator giving groups there is no view to switch to
+        if !ids.is_empty() {
+            self.group_by(ids.get(at).cloned());
+        }
     }
 
     /// Lets the held card move to where the server last put it.
@@ -222,6 +276,7 @@ impl Controller {
                 .iter()
                 .find(|card| card.ws == ws)
                 .cloned();
+            self.held_decor = self.decorations.row(ws).cloned();
         } else {
             self.held = None;
         }
@@ -245,8 +300,11 @@ impl Controller {
         let moved = server != *self.workspaces.server();
         self.workspaces.set_server(server);
         let cards = sidebar::cards(&sidebar, None);
-        let changed = moved || cards != self.latest;
+        let decorations = Decorations::of(&sidebar);
+        let changed = moved || cards != self.latest || decorations != self.decorations;
         self.latest = cards;
+        self.decorations = decorations;
+        self.drop_unoffered();
         let latest = &self.latest;
         self.held
             .take_if(|held| !latest.iter().any(|card| card.ws == held.ws));
@@ -394,17 +452,26 @@ impl Controller {
             return self.freeze();
         } else if action == Action::Delete {
             return self.kill();
-        } else if action == Action::Sort {
-            self.sort = self.sort.next();
+        } else {
+            self.change_view(action);
+        }
+        Outcome::Idle
+    }
+
+    /// The keys that change how the list is drawn; any other action does nothing.
+    fn change_view(&mut self, action: Action) {
+        if action == Action::Sort {
+            self.arrangement.sort = self.arrangement.sort.next(&self.decorations.sorts());
             self.held = None;
             self.arrange();
         } else if action == Action::Source {
             self.release();
             self.workspaces.toggle_focus_only();
+        } else if action == Action::Group {
+            self.cycle_grouping();
         } else if action == Action::View {
             self.compact = !self.compact;
         }
-        Outcome::Idle
     }
 
     /// Freezes the selected workspace, or thaws it when it is frozen.
@@ -799,6 +866,50 @@ mod tests {
         assert!(controller.compact());
         press(&mut controller, "v");
         assert!(!controller.compact());
+        Ok(())
+    }
+
+    #[test]
+    fn the_group_key_walks_the_decorator_groups_and_returns_to_the_state_blocks()
+    -> Result<(), String> {
+        let body = |group: serde_json::Value| {
+            serde_json::json!({
+                "decorators": [{"id": "area"}],
+                "workspaces": [{"ws": "a", "agent": {"state": "idle"}, "repos": [], "iceboxed": false,
+                    "blocked": false, "group": "idle", "decor": {"group": group}}],
+            })
+            .to_string()
+        };
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        controller.apply_sidebar(&body(serde_json::json!({"area": "web"})))?;
+        let block = |controller: &Controller| {
+            controller
+                .workspaces()
+                .cards()
+                .first()
+                .and_then(|card| card.block.clone())
+        };
+        let group = Key {
+            name: "b".to_owned(),
+            modifiers: Modifiers::NONE,
+        };
+
+        controller.press(&group, None);
+        assert_eq!(block(&controller).as_deref(), Some("web"));
+        controller.press(&group, None);
+        assert_eq!(block(&controller).as_deref(), Some("quiet"));
+
+        controller.press(&group, None);
+        controller.hover("a", true);
+        controller.apply_sidebar(&body(serde_json::json!({"area": "docs"})))?;
+        assert_eq!(block(&controller).as_deref(), Some("web"));
+        controller.hover("a", false);
+        assert_eq!(block(&controller).as_deref(), Some("docs"));
+
+        controller.hover("a", true);
+        controller.apply_sidebar(&body(serde_json::json!({})))?;
+        assert_eq!(controller.arrangement().grouping, None);
+        assert_eq!(block(&controller).as_deref(), Some("quiet"));
         Ok(())
     }
 

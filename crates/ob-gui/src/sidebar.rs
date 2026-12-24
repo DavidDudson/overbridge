@@ -4,7 +4,7 @@ use ob_gui_api::{
     Activity, Card, Ci, Claim, Command, ContextUse, Face, LimitWindow, Priority, Progress,
     ServerFacts, Target,
 };
-use ob_proto::gui::{Prs, RepoClaim, Sidebar, SidebarRow, Top};
+use ob_proto::gui::{Prs, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top};
 use std::collections::BTreeMap;
 
 use ob_state::{Block, Group, Rank, natural, order};
@@ -96,7 +96,7 @@ fn rank(card: &Card) -> Option<Rank> {
 }
 
 /// How cards are ordered inside their group.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) enum ListSort {
     /// Longest wait first: the order every sidebar shares (`ob_state::order`).
     #[default]
@@ -104,52 +104,193 @@ pub(crate) enum ListSort {
     Name,
     /// Longest in the agent's present state first.
     Age,
+    /// A decorator's sort values, lowest first.
+    Decor(String),
 }
 
 impl ListSort {
-    pub(crate) const fn next(self) -> Self {
+    /// The sort after this one: the built-in ones, then each decorator in `ids`, wrapping.
+    pub(crate) fn next(&self, ids: &[String]) -> Self {
+        let after = |at: usize| ids.get(at).cloned().map_or(Self::Wait, Self::Decor);
+
         match self {
             Self::Wait => Self::Name,
             Self::Name => Self::Age,
-            Self::Age => Self::Wait,
+            Self::Age => after(0),
+            Self::Decor(id) => ids
+                .iter()
+                .position(|each| each == id)
+                .map_or(Self::Wait, |at| after(at.saturating_add(1))),
         }
     }
 
-    const fn label(self) -> Option<&'static str> {
+    fn label(&self) -> Option<String> {
         match self {
             Self::Wait => None,
-            Self::Name => Some("sorted a-z"),
-            Self::Age => Some("sorted by age"),
+            Self::Name => Some("sorted a-z".to_owned()),
+            Self::Age => Some("sorted by age".to_owned()),
+            Self::Decor(id) => Some(format!("sorted by {id}")),
         }
     }
+}
+
+/// The heading of a workspace no decorator put in a group.
+const NO_GROUP: &str = "other";
+
+/// What the decorators said, as the last read of the sidebar carried it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Decorations {
+    listed: Vec<SidebarDecorator>,
+    rows: BTreeMap<String, RowDecor>,
+}
+
+impl Decorations {
+    pub(crate) fn of(sidebar: &Sidebar) -> Self {
+        Self {
+            listed: sidebar.decorators.clone(),
+            rows: sidebar
+                .workspaces
+                .iter()
+                .filter_map(|row| Some((row.ws.clone(), row.decor.clone()?)))
+                .collect(),
+        }
+    }
+
+    /// The ids, in config order, that `gave` says some workspace has something from.
+    fn offering(&self, gave: impl Fn(&RowDecor, &str) -> bool) -> Vec<String> {
+        self.listed
+            .iter()
+            .filter(|each| self.rows.values().any(|row| gave(row, &each.id)))
+            .map(|each| each.id.clone())
+            .collect()
+    }
+
+    /// These, with the row of `ws` as it was when its card was last placed.
+    pub(crate) fn holding(&self, ws: &str, row: Option<RowDecor>) -> Self {
+        let mut held = self.clone();
+
+        match row {
+            Some(row) => held.rows.insert(ws.to_owned(), row),
+            None => held.rows.remove(ws),
+        };
+        held
+    }
+
+    pub(crate) fn row(&self, ws: &str) -> Option<&RowDecor> {
+        self.rows.get(ws)
+    }
+
+    pub(crate) fn sorts(&self) -> Vec<String> {
+        self.offering(|row, id| row.sort.contains_key(id))
+    }
+
+    pub(crate) fn groups(&self) -> Vec<String> {
+        self.offering(|row, id| row.group.contains_key(id))
+    }
+
+    fn sort_value(&self, id: &str, ws: &str) -> Option<f64> {
+        self.rows.get(ws)?.sort.get(id)?.as_f64()
+    }
+
+    fn group_of(&self, id: &str, ws: &str) -> String {
+        self.rows
+            .get(ws)
+            .and_then(|row| row.group.get(id))
+            .map_or_else(
+                || NO_GROUP.to_owned(),
+                |name| name.replace(char::is_control, " "),
+            )
+    }
+
+    /// Each workspace's place among the values of decorator `id`, so a sort can use them as a wait.
+    fn places(&self, id: &str) -> BTreeMap<&str, u64> {
+        let mut values: Vec<(f64, &str)> = self
+            .rows
+            .keys()
+            .filter_map(|ws| Some((self.sort_value(id, ws)?, ws.as_str())))
+            .collect();
+
+        values.sort_by(|one, next| one.0.total_cmp(&next.0));
+
+        let mut place = 0_u64;
+        let mut last = None;
+
+        values
+            .into_iter()
+            .map(|(value, ws)| {
+                if last.is_some_and(|last: f64| last.total_cmp(&value).is_ne()) {
+                    place = place.saturating_add(1);
+                }
+                last = Some(value);
+                (ws, place)
+            })
+            .collect()
+    }
+
+    /// Puts each card in its group of decorator `id` and orders the groups: those the config names, then the rest by name,
+    /// then the cards with none. The order inside a group stays.
+    fn group(&self, id: &str, cards: &mut [Card]) {
+        let configured = self
+            .listed
+            .iter()
+            .find(|each| each.id == id)
+            .map_or_default(|each| each.groups.as_slice());
+
+        for card in cards.iter_mut() {
+            card.block = Some(self.group_of(id, &card.ws));
+        }
+        cards.sort_by_cached_key(|card| {
+            let name = card.block.clone().unwrap_or_default();
+            let place = configured
+                .iter()
+                .position(|each| *each == name)
+                .unwrap_or(configured.len());
+
+            (name == NO_GROUP && place == configured.len(), place, name)
+        });
+    }
+}
+
+/// How the list is arranged.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Arrangement {
+    pub(crate) sort: ListSort,
+    /// The decorator whose groups head the list; the state blocks with none.
+    pub(crate) grouping: Option<String>,
 }
 
 /// What the list says above itself while it is not in its default view.
 pub(crate) fn view_caption(
-    sort: ListSort,
+    how: &Arrangement,
     cards: &[Card],
     hidden: Option<usize>,
 ) -> Option<String> {
     // an unranked card leaves the list in the server's order
     let sort = if cards.iter().all(|card| rank(card).is_some()) {
-        sort
+        how.sort.clone()
     } else {
         ListSort::Wait
     };
+    let grouped = how.grouping.as_ref().map(|id| format!("grouped by {id}"));
     let focus = hidden.map(|count| format!("needs you only, {count} hidden"));
     let parts: Vec<String> = sort
         .label()
-        .map(str::to_owned)
         .into_iter()
+        .chain(grouped)
         .chain(focus)
         .collect();
 
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-/// `list` by group, then by `sort`, then by name. A list with a card that has no rank keeps the server's order. The `held`
-/// card keeps the group and times it had, so it stays where it is.
-pub(crate) fn arranged(mut list: Vec<Card>, held: Option<&Card>, sort: ListSort) -> Vec<Card> {
+/// `list` by state group, or under a decorator's groups, then by the sort, then by name. A list with a card that has no rank
+/// keeps the server's order. The `held` card keeps the state group and times it had, so it stays where it is.
+pub(crate) fn arranged(
+    mut list: Vec<Card>,
+    held: Option<&Card>,
+    how: &Arrangement,
+    decor: &Decorations,
+) -> Vec<Card> {
     if let Some(held) = held
         && let Some(card) = list.iter_mut().find(|card| card.ws == held.ws)
     {
@@ -160,16 +301,25 @@ pub(crate) fn arranged(mut list: Vec<Card>, held: Option<&Card>, sort: ListSort)
         card.background = held.background;
     }
 
+    let places = match &how.sort {
+        ListSort::Decor(id) => decor.places(id),
+        ListSort::Wait | ListSort::Name | ListSort::Age => BTreeMap::new(),
+    };
     let ranked: Option<Vec<(&str, Rank)>> = list
         .iter()
         .map(|card| {
             let mut found = rank(card)?;
 
-            found.since = match sort {
+            found.since = match &how.sort {
                 ListSort::Wait => found.since,
                 ListSort::Name => 0,
                 ListSort::Age => card.since.unwrap_or(u64::MAX),
+                ListSort::Decor(_) => places.get(card.ws.as_str()).copied().unwrap_or(u64::MAX),
             };
+            if how.grouping.is_some() {
+                // one state group for all, so only the sort orders the cards inside a decorator's group
+                found.group = Group::Idle;
+            }
             Some((card.ws.as_str(), found))
         })
         .collect();
@@ -206,6 +356,9 @@ pub(crate) fn arranged(mut list: Vec<Card>, held: Option<&Card>, sort: ListSort)
         {
             sorted.push(found);
         }
+    }
+    if let Some(id) = &how.grouping {
+        decor.group(id, &mut sorted);
     }
 
     sorted
@@ -308,7 +461,8 @@ mod tests {
     use ob_state::Group;
 
     use super::{
-        Badge, ListSort, arranged, badges, block_name, block_of, buttons, cards, view_caption,
+        Arrangement, Badge, Decorations, ListSort, arranged, badges, block_name, block_of, buttons,
+        cards, view_caption,
     };
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
@@ -473,7 +627,8 @@ mod tests {
                 grouped("cold", "iceboxed", None),
             ],
             None,
-            ListSort::Wait,
+            &Arrangement::default(),
+            &Decorations::default(),
         );
         let blocks: Vec<String> = list
             .iter()
@@ -518,7 +673,11 @@ mod tests {
             (ListSort::Name, ["z", "a", "b", "c"]),
             (ListSort::Age, ["z", "c", "a", "b"]),
         ] {
-            let sorted = arranged(list.clone(), None, sort);
+            let how = Arrangement {
+                sort: sort.clone(),
+                grouping: None,
+            };
+            let sorted = arranged(list.clone(), None, &how, &Decorations::default());
 
             assert_eq!(names(&sorted), expect, "{sort:?}");
         }
@@ -536,11 +695,104 @@ mod tests {
                 Some("sorted by age · needs you only, 0 hidden"),
             ),
         ] {
-            assert_eq!(view_caption(sort, &[], hidden).as_deref(), expect);
+            let how = Arrangement {
+                sort,
+                grouping: None,
+            };
+
+            assert_eq!(view_caption(&how, &[], hidden).as_deref(), expect);
+        }
+    }
+
+    fn decorated() -> Result<Decorations, serde_json::Error> {
+        let row = |ws: &str, decor: serde_json::Value| {
+            json!({"ws": ws, "agent": {"state": "idle"}, "repos": [], "iceboxed": false,
+                "blocked": false, "decor": decor})
+        };
+        let sidebar: Sidebar = serde_json::from_value(json!({
+            "decorators": [{"id": "area", "groups": ["web", "core"]}, {"id": "rank"}],
+            "workspaces": [
+                row("a", json!({"group": {"area": "core"}, "sort": {"rank": 2.5}})),
+                row("b", json!({"group": {"area": "docs"}, "sort": {"rank": -1}})),
+                row("c", json!({"group": {"area": "web"}})),
+                row("d", json!(null)),
+                row("e", json!({"group": {"area": "core"}, "sort": {"rank": 1}})),
+            ],
+        }))?;
+
+        Ok(Decorations::of(&sidebar))
+    }
+
+    fn cards_of(names: &[&str]) -> Vec<ob_gui_api::Card> {
+        names.iter().map(|ws| grouped(ws, "idle", None)).collect()
+    }
+
+    #[test]
+    fn a_decorator_offers_what_it_gave_and_sorts_by_its_values() -> Result<(), serde_json::Error> {
+        let decor = decorated()?;
+        let how = Arrangement {
+            sort: ListSort::Decor("rank".to_owned()),
+            grouping: None,
+        };
+        let sorted = arranged(cards_of(&["a", "b", "c", "d", "e"]), None, &how, &decor);
+
+        assert_eq!(decor.sorts(), ["rank"]);
+        assert_eq!(decor.groups(), ["area"]);
+        assert_eq!(names(&sorted), ["b", "e", "a", "c", "d"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_group_view_lists_configured_groups_then_the_rest_then_other()
+    -> Result<(), serde_json::Error> {
+        let how = Arrangement {
+            sort: ListSort::Name,
+            grouping: Some("area".to_owned()),
+        };
+        let list = arranged(
+            cards_of(&["e", "d", "c", "b", "a"]),
+            None,
+            &how,
+            &decorated()?,
+        );
+        let heads: Vec<&str> = list
+            .iter()
+            .filter_map(|card| card.block.as_deref())
+            .collect();
+
+        assert_eq!(names(&list), ["c", "a", "e", "b", "d"]);
+        assert_eq!(heads, ["web", "core", "core", "docs", "other"]);
+
+        let mut named = decorated()?;
+        for each in &mut named.listed {
+            each.groups = vec!["other".to_owned(), "web".to_owned()];
+        }
+        let list = arranged(cards_of(&["c", "d"]), None, &how, &named);
+        assert_eq!(names(&list), ["d", "c"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_sort_key_walks_the_built_in_sorts_then_each_decorator() {
+        let ids = ["rank".to_owned()];
+        let mut sort = ListSort::Wait;
+
+        for expect in [
+            ListSort::Name,
+            ListSort::Age,
+            ListSort::Decor("rank".to_owned()),
+            ListSort::Wait,
+        ] {
+            sort = sort.next(&ids);
+            assert_eq!(sort, expect);
         }
 
         let unranked = [grouped("a", "no-such-group", None)];
-        assert_eq!(view_caption(ListSort::Name, &unranked, None), None);
+        let how = Arrangement {
+            sort: ListSort::Name,
+            grouping: None,
+        };
+        assert_eq!(view_caption(&how, &unranked, None), None);
     }
 
     #[test]
@@ -549,7 +801,11 @@ mod tests {
             grouped("gh-x-2177", "idle", None),
             grouped("gh-x-999", "idle", None),
         ];
-        let sorted = arranged(list, None, ListSort::Name);
+        let how = Arrangement {
+            sort: ListSort::Name,
+            grouping: None,
+        };
+        let sorted = arranged(list, None, &how, &Decorations::default());
 
         assert_eq!(names(&sorted), ["gh-x-999", "gh-x-2177"]);
     }
@@ -586,7 +842,8 @@ mod tests {
                 grouped("c", "burning-tokens", Some(3)),
             ],
             Some(&held),
-            ListSort::Wait,
+            &Arrangement::default(),
+            &Decorations::default(),
         );
 
         assert_eq!(names(&list), ["a", "b", "c"]);
@@ -605,7 +862,8 @@ mod tests {
         let list = arranged(
             vec![grouped("z", "burning-tokens", Some(1)), plain],
             None,
-            ListSort::Wait,
+            &Arrangement::default(),
+            &Decorations::default(),
         );
 
         assert_eq!(
@@ -624,7 +882,8 @@ mod tests {
                 grouped("c", "waiting-for-input", Some(3)),
             ],
             None,
-            ListSort::Wait,
+            &Arrangement::default(),
+            &Decorations::default(),
         );
 
         assert_eq!(names(&list), ["c", "a", "b", "new"]);

@@ -31,6 +31,8 @@ pub(crate) struct Pointer {
 /// A block's head: its name, then how many cards it has while open, or a badge per state while folded.
 pub(crate) struct Head<'a> {
     pub(crate) block: &'a str,
+    /// What the head says.
+    pub(crate) name: String,
     pub(crate) open: bool,
     pub(crate) count: usize,
     /// The keyboard is on it.
@@ -115,7 +117,7 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
                 .flex_none()
                 .typeset(text::LABEL_STRONG)
                 .text_color(ink(theme, Token::InkBright))
-                .child(block_name(head.block)),
+                .child(head.name.clone()),
         )
         .child(div().flex_1().h(px(1.0)).bg(ink(theme, Token::Line)))
         .child(tail)
@@ -159,6 +161,8 @@ pub(crate) struct View {
     /// The list has the keyboard, so its cursor is drawn.
     pub(crate) keyboard: bool,
     pub(crate) compact: bool,
+    /// The heads are decorator groups, written as the decorator wrote them.
+    pub(crate) grouped: bool,
     /// What differs from the default view, said above the cards.
     pub(crate) caption: Option<String>,
 }
@@ -193,6 +197,11 @@ pub(crate) fn list(
             } => {
                 let shown = Head {
                     block,
+                    name: if view.grouped {
+                        block.to_owned()
+                    } else {
+                        block_name(block)
+                    },
                     open,
                     count,
                     ringed: selected && keyboard,
