@@ -1,6 +1,5 @@
-//! `overbridge layout fit <pane id> <rows>`: record the rows a panel pane needs and fit every panel height to them.
-//!
-//! It is the command the daemon's `fit-heights` action runs.
+//! `overbridge layout fit <pane id> <rows>` (run by the daemon's `fit-heights` action): records a panel pane's needed rows and fits every panel
+//! height to them.
 
 use ob_action::is_pane_id;
 

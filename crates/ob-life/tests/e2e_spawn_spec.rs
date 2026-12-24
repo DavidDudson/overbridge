@@ -1,4 +1,4 @@
-//! `agent-spawn-spec` refusals; the spec it prints is pinned by `agent_invocation.rs`, whose golden was recorded from the TypeScript `agentSpawnSpec`.
+//! `agent-spawn-spec` refusals; the spec it prints is pinned by the golden cases of `agent_invocation.rs`.
 
 mod common;
 

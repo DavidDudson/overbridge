@@ -1,5 +1,7 @@
-//! `top sweep` over the fixture root: a merged clean workspace starts removing, one with unsaved work is marked and kept, a cleanup mark
-//! finishes its workspace, and a blocker that vanished is surfaced once. Caches are fresh, so no sweep reads GitHub.
+//! `top sweep` on the fixture root: merged clean workspace starts removing, unsaved one is marked and kept,
+//! cleanup mark finishes its workspace, vanished blocker surfaces once.
+//!
+//! Fresh caches, so no GitHub reads.
 
 mod common;
 mod exe;

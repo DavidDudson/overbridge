@@ -1,5 +1,4 @@
-//! Who runs the command: the workspace whose supervisor is above this process, else `$OVERBRIDGE_NAME`, and whether it is an agent
-//! (the deleted `currentCaller` of `src/relaunch.ts`).
+//! Who runs the command: the workspace whose supervisor is above this process, else `$OVERBRIDGE_NAME`, and whether it is an agent.
 
 use std::io::IsTerminal as _;
 use std::path::Path;
@@ -69,7 +68,7 @@ fn ancestry(pid: u32) -> Vec<u32> {
     chain
 }
 
-/// The caller, as `currentCaller` finds it.
+/// Who is calling.
 pub(crate) fn current_caller(ctx: &Ctx<'_>) -> Result<Caller, Failure> {
     let state = read_state_value(ctx)?;
     let names: Vec<String> = state

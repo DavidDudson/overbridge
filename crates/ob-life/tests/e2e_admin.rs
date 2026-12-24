@@ -1,5 +1,5 @@
-//! `admin start` over a real bare clone, fixture root and tmux server: the admin workspace, its mark and background tab, then what it refuses
-//! before changing anything.
+//! `admin start` over a real bare clone, fixture root and tmux: the workspace, its mark, background tab and
+//! pre-change refusals.
 
 mod common;
 mod exe;

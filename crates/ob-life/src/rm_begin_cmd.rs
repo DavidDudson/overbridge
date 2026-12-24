@@ -1,6 +1,7 @@
-//! `overbridge rm <name> --begin [--cause <cause>]`: refuse at once when git holds unsaved work, mark the workspace removing and start the
-//! detached worker. It never moves tabs: where the user lands is the calling frontend's own focus, so a daemon that runs this has no
-//! tab to leave.
+//! `overbridge rm <name> --begin [--cause <cause>]`: refuse on unsaved work, mark removing, start the detached
+//! worker.
+//!
+//! Never moves tabs: focus is the calling frontend's, so a daemon running this has no tab to leave.
 
 use crate::args::parse;
 use crate::failure::Failure;

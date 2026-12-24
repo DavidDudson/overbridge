@@ -1,5 +1,4 @@
-//! The cleanup log in `state.json`: one record per finished background removal, which every sidebar lists (`recordCleanup` and
-//! `appendCleanup` of `src/cleanup-log.ts`).
+//! The cleanup log in `state.json`: one record per finished background removal, which every sidebar lists.
 
 use std::path::Path;
 
@@ -9,7 +8,7 @@ use crate::failure::Failure;
 use crate::rm_types::{RemoveError, from_failure};
 use crate::state::update_state;
 
-/// Records kept in state; older ones drop off (`CLEANUP_LOG_LIMIT`).
+/// Records kept in state; older ones drop off.
 const CLEANUP_LOG_LIMIT: usize = 20;
 
 /// How a finished removal ended.

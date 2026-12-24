@@ -30,7 +30,7 @@ impl Parsed {
     }
 }
 
-/// Split `words` into options and positionals as Node's strict `parseArgs` does: what Node's strict `parseArgs` rejects is worded here as it words it.
+/// Split `words` into options and positionals as Node's strict `parseArgs` does, wording a rejection as it words it.
 pub(crate) fn parse(
     words: &[&str],
     with_value: &[&str],

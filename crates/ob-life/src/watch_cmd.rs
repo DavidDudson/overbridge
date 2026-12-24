@@ -1,5 +1,4 @@
-//! `watch effect <kind>`: the effects the watch tick asks for, with the workspace state they act on. JSON in on stdin, one JSON line
-//! out: `{"ok":true,"value":...}` or `{"ok":false,"error":"..."}`.
+//! `watch effect <kind>`: the watch tick's effects, with their workspace state. JSON on stdin; prints `{"ok":true,"value":...}` or `{"ok":false,"error":"..."}`.
 
 use ob_ws::LaunchRole;
 use serde_json::{Value, json};

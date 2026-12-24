@@ -1,5 +1,4 @@
-//! `start` over a real bare clone, fixture root, fake `gh` and tmux server: the new workspace and its tab, the focused existing one, the in-place
-//! re-bind, `--task`, `--stack` and the rollback of a refused claim.
+//! `start` over a real bare clone, fixture root, fake `gh` and tmux: new and existing workspaces, re-bind, `--task`, `--stack`, refused-claim rollback.
 
 mod common;
 mod exe;

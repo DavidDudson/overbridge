@@ -1,6 +1,4 @@
-//! `keys`: the shared list-key table, the leader chord and the root config's `bindings`.
-//!
-//! The key tables; `tests/fixtures/key-owners.json` pins their owners.
+//! `keys`: the list-key table, leader chord and root config `bindings`. `tests/fixtures/key-owners.json` pins the key tables' owners.
 
 use std::path::Path;
 
@@ -11,7 +9,7 @@ use crate::Ctx;
 use crate::failure::Failure;
 use crate::layout::{BAD_LEADER, repos_table};
 
-/// Every key bound to an action; the first key of an action is the one the legend shows (`KEYS`).
+/// Every key bound to an action; the first key of an action is the one the legend shows.
 const KEYS: &[(&str, &[&str])] = &[
     ("down", &["j", "down"]),
     ("up", &["k", "up"]),
@@ -43,10 +41,10 @@ const KEYS: &[(&str, &[&str])] = &[
     ("dismiss", &["X"]),
 ];
 
-/// The keys a top panel button can have, plus the panel's `r` and `o` (`PRESS_KEYS`).
+/// The keys a top panel button can have, plus the panel's `r` and `o`.
 pub(crate) const PRESS_KEYS: &str = "123456789ipuwcetDCbymro";
 
-/// The actions of the panes whose keys a binding may not take (`Keyset`).
+/// The actions of the panes whose keys a binding may not take.
 const WORKLIST: &[&str] = &[
     "down",
     "up",
@@ -102,7 +100,7 @@ const REVIEWS: &[&str] = &[
     "quit",
 ];
 
-/// The sidebar's own keys and what they do (`SIDEBAR_KEYS`).
+/// The sidebar's own keys and what they do.
 const SIDEBAR: &[(&str, &str)] = &[
     ("j", "next tab"),
     ("k", "previous tab"),
@@ -139,7 +137,7 @@ const PR_KEYS: &[(&str, &str)] = &[
 
 const PANES: [&str; 3] = ["sidebar", "tickets", "prs"];
 
-/// The one-character keys of the shared table that `keysets` use, with their action (`sharedKeys`).
+/// The one-character keys of the shared table that `keysets` use, with their action.
 fn shared_keys(keysets: &[&[&str]]) -> Vec<(&'static str, &'static str)> {
     KEYS.iter()
         .filter(|(action, _)| keysets.iter().any(|keyset| keyset.contains(action)))
@@ -151,7 +149,7 @@ fn shared_keys(keysets: &[&[&str]]) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-/// What already uses `key` in `pane`, or none when a binding may take it (`keyOwner`); a later owner of a key wins.
+/// What already uses `key` in `pane`, or none when a binding may take it; a later owner of a key wins.
 fn key_owner(pane: &str, key: &str) -> Option<String> {
     if key.len() == 1 && key.chars().all(|digit| digit.is_ascii_digit()) {
         return Some("a number key".to_owned());
@@ -180,7 +178,7 @@ fn pad_end(text: &str, width: usize) -> String {
     format!("{text}{}", " ".repeat(missing))
 }
 
-/// What a binding does, in one phrase (`actionText`).
+/// What a binding does, in one phrase.
 fn action_text(binding: &Value) -> String {
     let field = |name: &str| binding.get(name).and_then(Value::as_str);
     let what = field("run").map_or_else(
@@ -231,7 +229,7 @@ fn binding_lines(bindings: Option<&Value>) -> Vec<String> {
         .collect()
 }
 
-/// Whether the file has a top-level `bindings:` key (`hasBindingsBlock`).
+/// Whether the file has a top-level `bindings:` key.
 fn has_bindings_block(text: &str) -> bool {
     text.lines().any(|line| {
         line.strip_prefix("bindings")
@@ -239,7 +237,7 @@ fn has_bindings_block(text: &str) -> bool {
     })
 }
 
-/// A root config that would not load, as one line: the file by its base name and the error's lines joined (`bindingFault`).
+/// A root config that would not load, as one line: the file by its base name and the error's lines joined.
 fn binding_fault(message: &str, file: &Path) -> String {
     let base = file
         .file_name()
@@ -279,7 +277,7 @@ fn root_binding_lines(ctx: &Ctx<'_>) -> Vec<String> {
     }
 }
 
-/// `[keys] leader` in repos.toml: `ctrl-space` by default, none for `off` (`leaderKey`).
+/// `[keys] leader` in repos.toml: `ctrl-space` by default, none for `off`.
 fn leader_key(ctx: &Ctx<'_>) -> Result<Option<Leader>, Failure> {
     let table = repos_table(ctx)?;
     let bad = || Failure::say(BAD_LEADER);
@@ -299,7 +297,7 @@ fn leader_key(ctx: &Ctx<'_>) -> Result<Option<Leader>, Failure> {
     }
 }
 
-/// tmux's name for the leader: `C-Space`, `M-x` (`tmuxKey`).
+/// tmux's name for the leader: `C-Space`, `M-x`.
 fn tmux_key(leader: &Leader) -> String {
     let modifier = if leader.ctrl { "C" } else { "M" };
     let key = if leader.key == "space" {
@@ -368,7 +366,7 @@ const fn is_js_space(letter: char) -> bool {
     )
 }
 
-/// `flatLine`: `text` as one line, each run of control characters (newline, carriage return, escape) one space, trimmed.
+/// `text` as one line, each run of control characters (newline, carriage return, escape) one space, trimmed.
 fn flat_line(text: &str) -> String {
     let mut flat = String::new();
     let mut in_run = false;
