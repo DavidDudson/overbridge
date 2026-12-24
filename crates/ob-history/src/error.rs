@@ -7,7 +7,7 @@ use ob_fs::FsError;
 use thiserror::Error;
 
 /// The usage line for a bad argument list.
-pub const USAGE: &str = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|lsp|jobs|calls|context] [--tool bash|repl|poll|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
+pub const USAGE: &str = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|asks|cache|blocked|hooks|lsp|jobs|calls|context] [--tool bash|repl|poll|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
 
 /// Why a history view or the perf command failed.
 #[derive(Debug, Error)]

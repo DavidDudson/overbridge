@@ -13,26 +13,26 @@ scope → mechanical evidence → judgement checks → ranked report  [STOP: use
   → file items → loop-item --tech-debt (one per finding group)
 ```
 
-This audits the code as it stands. A diff is reviewed by `mob-review`; do not repeat its per-change rules here. The fixes belong to `loop-item --tech-debt`; do not make them in this run.
+This audits the code as it stands. `mob-review` reviews diffs; don't repeat its per-change rules. Don't make fixes in this run; they belong to `loop-item --tech-debt`.
 
 ## Arguments
 
-Free text: a crate name or path (`ob-gh`, `crates/obd`), `project` (every crate), or a focus (`layering`, `async`, `errors`, `build cost`). Default: `project`, all focuses. A named crate still reads its neighbours: its callers and dependencies are part of its architecture.
+Free text: a crate name or path (`ob-gh`, `crates/obd`), `project` (every crate), or a focus (`layering`, `async`, `errors`, `build cost`). Default: `project`, all focuses. For a named crate, also read its callers and dependencies: they are part of its architecture.
 
 ## Guard
 
-Read from `origin/<default>`, not the working branch: `git fetch origin`, then `git show origin/<default>:<path>`. The audit only reads. Filing items (the last step) needs a workspace (`echo $OVERBRIDGE_NAME`) and `project-management` in `overbridge.yml`; without them, report only and say so.
+Read from `origin/<default>`, not the working branch: `git fetch origin`, then `git show origin/<default>:<path>`. The audit only reads. Filing items needs a workspace (`echo $OVERBRIDGE_NAME`) and `project-management` in `overbridge.yml`; without them, report only and say so.
 
 ## Step 1: Mechanical evidence
 
-Run what the repo already enforces, so the report starts from facts and does not restate what CI blocks. Run each as its own `overbridge check <repo> -- <cmd>`, on a default-branch scratch tree (`overbridge scratch-tree <repo> origin/<default>`) so the numbers match what the Guard reads; if you measure the working branch instead, name its branch and SHA in the report. A tool that is not installed (`cargo-machete`, `cargo-deny`) is skipped and listed under "not checked".
+Run what the repo already enforces, so the report starts from facts. Run each as its own `overbridge check <repo> -- <cmd>`. Run it on a default-branch scratch tree (`overbridge scratch-tree <repo> origin/<default>`), so the numbers match the Guard. If you measure the working branch instead, name its branch and SHA in the report. Skip a tool that is not installed (`cargo-machete`, `cargo-deny`) and list it under "not checked".
 
 - **Layer map:** `cargo xtask arch --report` when `arch/arch.toml` exists (each crate's layer and workspace dependencies).
 - **Dependency graph:** `cargo metadata --format-version 1 --no-deps` for each member's workspace dependencies (fan-out) and dependents (fan-in). A crate with high fan-in and high fan-out is a hub.
 - **Duplicates and weight:** `cargo tree -d`, `cargo deny check bans`, and the budget table (`cargo xtask budget`) when configured.
 - **Unused dependencies:** `cargo machete --with-metadata`.
 - **Lint pressure:** the `[workspace.lints]` ratchet comments in `Cargo.toml`; a lint held back for a crate points at its debt.
-- **Largest files and functions:** list the crate's source files with the Glob tool and read line counts with `wc -l <files>` as its own check; top ten.
+- **Largest files and functions:** top ten; list source files with Glob, count lines with `wc -l <files>` as its own check.
 
 No Rust workspace: use the ecosystem's equivalent (`madge --circular`, `pnpm why`, module-graph tooling) and say which.
 
@@ -53,16 +53,16 @@ For each crate in scope, read its `lib.rs` (or entry file), its manifest and its
 11. **Test seams.** Are clock, filesystem, process and network injected, or global?
 12. **Build cost.** Does the crate pull proc-macros or large dependencies that only one small module uses? Does it sit on the critical path of the clean-check time?
 
-Keep a finding only when it names a concrete change (move X to crate Y, split at module Z, replace type A with B). "Could be cleaner" is not a finding.
+Keep a finding only if it names a concrete change (move X to crate Y, split at module Z, replace type A with B). "Could be cleaner" is not a finding.
 
 ## Step 3: Report
 
-One table, ranked by **impact** (how many crates or callers it affects, how likely it is to cause a bug) over **cost** (files touched, risk), highest first:
+Give one table, ranked by **impact** over **cost**, highest first. Impact is how many crates or callers it affects, and how likely it is to cause a bug. Cost is files touched and risk:
 
 | # | Finding | Crate(s) | Evidence | Impact | Cost | Suggested change |
 |---|---|---|---|---|---|---|
 
-Under it: what the mechanical gates already cover and pass (one line each), what was not checked and why, and a proposed grouping into items. Group by one fix, not one finding: ten leaks fixed by one newtype are one item. Cap the proposal at eight items; list the rest as "also seen".
+Under the table, give what the mechanical gates cover and pass (one line each). Add what was not checked and why. Add a proposed grouping into items, by fix, not by finding: ten leaks fixed by one newtype are one item. Cap the proposal at eight items; list the rest as "also seen".
 
 Link every cited file and line (`path:line`) and say whether it is on `origin/<default>`.
 
@@ -70,11 +70,11 @@ Link every cited file and line (`path:line`) and say whether it is on `origin/<d
 
 ## Step 4: File and hand off
 
-For each approved item, run `loop-item --tech-debt` with the finding group as its description and the evidence table rows as its body. Tell the user which items were filed and that each runs in its own workspace.
+For each approved item, run `loop-item --tech-debt`: description is the finding group, body is its evidence table rows. Tell the user which items were filed and that each runs in its own workspace.
 
 ## Rules
 
-- **Evidence over taste.** Every finding carries a count, a path or a caller list. Drop the ones that do not.
-- **Do not duplicate CI.** A violation `cargo xtask arch` already fails is listed once under "gates", not as a finding.
-- **Do not weaken a ceiling or add an `ignoreIssues` entry** to make a finding disappear; the fix lowers the number.
-- **Read-only.** No branch, commit or edit before the user approves the items.
+- Every finding carries a count, a path or a caller list. Drop the ones that do not.
+- List a violation that `cargo xtask arch` already fails once under "gates", not as a finding.
+- Don't weaken a ceiling or add an `ignoreIssues` entry to make a finding disappear; the fix lowers the number.
+- No branch, commit or edit before the user approves the items.

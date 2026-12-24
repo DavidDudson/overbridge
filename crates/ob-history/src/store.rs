@@ -58,12 +58,13 @@ pub struct Line<'a> {
 }
 
 /// Record kinds the folds keep; a line of any other kind is dropped on read.
-const KINDS: [&str; 19] = [
+const KINDS: [&str; 20] = [
     "usage-sample",
     "machine-sample",
     "limit-sample",
     "claude",
     "check",
+    "check-reuse",
     "usage",
     "context",
     "subagent",

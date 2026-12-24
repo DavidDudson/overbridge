@@ -11,6 +11,7 @@ use crate::num::num;
 use crate::prices::Prices;
 use crate::record::{Linked, Record};
 use crate::stages;
+use crate::summary::check_gave_up;
 use crate::time::parse_iso;
 
 /// The string at `key` of a JSON object.
@@ -99,7 +100,7 @@ fn check_reruns<'a>(records: &[&'a Record]) -> Vec<(f64, &'a str)> {
     let mut out = Vec::new();
     for rec in runs {
         // a stop from the check queue view is neither a rerun nor a pass or failure: what came before still stands
-        if rec.killed == Some(true) {
+        if rec.killed == Some(true) || check_gave_up(rec) {
             continue;
         }
         let key = (rec.repo.as_str(), rec.command.as_str());

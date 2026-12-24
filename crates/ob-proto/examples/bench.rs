@@ -1,5 +1,4 @@
 //! Parse and write back a 500-workspace `state.json`, typed: `cargo run --release -p ob-proto --example bench`.
-//! The TypeScript side is `bun crates/ob-proto/examples/bench.ts`; both build the same input from the full fixture.
 
 #![expect(
     clippy::disallowed_methods,

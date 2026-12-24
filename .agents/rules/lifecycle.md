@@ -11,7 +11,7 @@ paths:
 ---
 
 - Add or change a command's output only with its golden in `crates/ob-life/tests/golden/` (variants live in `world.sh`). Never hand-edit a golden to go green.
-- Test each command through the `ob` binary: `just rs-test` runs them. Use real git and a private tmux server, never the user's.
+- Test each command through the `ob` binary: `cargo test -p ob` runs them. Use real git and a private tmux server, never the user's.
 - Parse options with `args::parse_strict` (`parse_strict_short` when an option has a short letter), never ad hoc.
 - Change workspace state only inside one `with_state` closure. Check and write a claim in the same closure.
 - Never call `git worktree add` or `git worktree remove` directly. Use `ob_git::add_worktree` and `ob_git::remove_worktree`.

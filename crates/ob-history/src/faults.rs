@@ -8,7 +8,7 @@ use crate::repos::locale_compare;
 use crate::summary::{SkillCost, Summary};
 
 /// Minutes, hours or days since `ms` ago, as the error table prints it.
-fn ago_text(ms: f64) -> String {
+pub(crate) fn ago_text(ms: f64) -> String {
     let minutes = (ms / 60_000.0).floor().max(0.0);
     if minutes < 60.0 {
         format!("{}m", js_str(minutes))

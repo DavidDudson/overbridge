@@ -1,4 +1,4 @@
-//! `GET /pr-context?repo=&pr=[&fresh=1]` answered in obd (port of the route in `src/server.ts`).
+//! `GET /pr-context?repo=&pr=[&fresh=1]` answered in obd.
 //!
 //! The bundle store is `ob_gh::PrContextStore` over [`ob_gh::ContextReads`]: the shared item store and rate gate, the bundle files
 //! under `<meta>/pr-context`, the CI log cache and the bare clones. The reply is `ContextReply` as JSON, always 200 (a bundle that could

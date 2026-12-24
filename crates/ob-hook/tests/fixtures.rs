@@ -132,6 +132,14 @@ fn record_over(
     input: &Value,
     seed: &[(&str, &str)],
 ) -> Result<(BTreeMap<String, String>, Value), Box<dyn Error>> {
+    record_all(std::slice::from_ref(input), seed)
+}
+
+/// Record `inputs` in order in one root; the reply is the last one's.
+fn record_all(
+    inputs: &[Value],
+    seed: &[(&str, &str)],
+) -> Result<(BTreeMap<String, String>, Value), Box<dyn Error>> {
     let root = tempfile::tempdir()?;
     let root_path = fs::canonicalize(root.path())?;
     let vars = |key: &str| match key {
@@ -163,19 +171,17 @@ fn record_over(
     let notify = |ws: &str| client.notify_refresh_with(ws, &NotifyOptions::default(), |_| Ok(()));
     let spawn = |_: &str| ();
 
-    let reply = run(
-        &env,
-        input,
-        &Ports {
-            now: &now_ms,
-            post: &post,
-            notify_refresh: &notify,
-            spawn_refresh: &spawn,
-            background: &Vec::new,
-            diagnostics: &|_, _| None,
-        },
-        &mut Timer::start(),
-    );
+    let ports = Ports {
+        now: &now_ms,
+        post: &post,
+        notify_refresh: &notify,
+        spawn_refresh: &spawn,
+        background: &Vec::new,
+        diagnostics: &|_, _| None,
+    };
+    let reply = inputs.iter().fold(None, |_, input| {
+        run(&env, input, &ports, &mut Timer::start())
+    });
 
     let reply = match reply {
         Some(record) => serde_json::from_str(&record.to_json())?,
@@ -183,6 +189,100 @@ fn record_over(
     };
 
     Ok((snapshot(&env.meta())?, reply))
+}
+
+fn call(event: &str, agent: &str, id: &str, command: &str) -> Value {
+    serde_json::json!({
+        "hook_event_name": event,
+        "agent_id": agent,
+        "tool_use_id": id,
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+    })
+}
+
+fn action_after(inputs: &[Value]) -> Result<Option<String>, Box<dyn Error>> {
+    let (files, _) = record_all(inputs, &[])?;
+    let card = files.get("agent/ws1.json").ok_or("no card")?;
+
+    // the snapshot masks the times, so the card is not JSON to parse
+    Ok(card
+        .split_once(r#""action":""#)
+        .and_then(|(_, rest)| rest.split('"').next())
+        .map(str::to_owned))
+}
+
+#[test]
+fn a_check_shows_until_every_outstanding_check_returns() {
+    let mut events = vec![
+        call("PreToolUse", "", "t1", "overbridge check app -- pnpm lint"),
+        call("PreToolUse", "", "t2", "overbridge check app -- vitest run"),
+        call("PostToolUse", "", "t1", "overbridge check app -- pnpm lint"),
+    ];
+
+    assert_eq!(
+        action_after(&events).unwrap().as_deref(),
+        Some("checking:vitest-run")
+    );
+
+    events.push(call(
+        "PostToolUse",
+        "",
+        "t2",
+        "overbridge check app -- vitest run",
+    ));
+
+    assert_eq!(action_after(&events).unwrap(), None);
+}
+
+#[test]
+fn a_working_subagent_hides_a_blocked_check() {
+    let start = |event: &str| serde_json::json!({"hook_event_name": event, "agent_id": "a1"});
+    let check = call("PreToolUse", "", "t1", "overbridge check app -- pnpm lint");
+
+    assert_eq!(
+        action_after(&[check.clone(), start("SubagentStart")]).unwrap(),
+        None
+    );
+    assert_eq!(
+        action_after(&[check, start("SubagentStart"), start("SubagentStop")])
+            .unwrap()
+            .as_deref(),
+        Some("checking:lint")
+    );
+    // the other way round: the subagent is the one blocked while the main agent thinks
+    assert_eq!(
+        action_after(&[
+            start("SubagentStart"),
+            call(
+                "PreToolUse",
+                "a1",
+                "t2",
+                "overbridge check app -- pnpm lint"
+            ),
+        ])
+        .unwrap(),
+        None
+    );
+}
+
+#[test]
+fn a_subagent_still_on_a_check_keeps_it_after_the_main_turn_ends() {
+    let events = [
+        serde_json::json!({"hook_event_name": "SubagentStart", "agent_id": "a1"}),
+        call(
+            "PreToolUse",
+            "a1",
+            "t1",
+            "overbridge check app -- pnpm lint",
+        ),
+        serde_json::json!({"hook_event_name": "Stop"}),
+    ];
+
+    assert_eq!(
+        action_after(&events).unwrap().as_deref(),
+        Some("checking:lint")
+    );
 }
 
 #[test]
@@ -264,6 +364,7 @@ fn handled_events_write_what_typescript_wrote() {
             "notification-idle",
             "notification-permission",
             "post-compact",
+            "post-tool-use-ask",
             "post-tool-use-bash-cat",
             "post-tool-use-bash-rg",
             "post-tool-use-bash",

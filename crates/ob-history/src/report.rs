@@ -541,10 +541,15 @@ pub(crate) fn summary_lines(
             js_str(check.tally.count),
             duration(check.tally.ms),
             pct(check.tally.ms, check_ms),
-            if check.failed > 0.0 {
-                format!(" ({} failed)", js_str(check.failed))
-            } else {
-                String::new()
+            match (check.failed > 0.0, check.gave_up > 0.0) {
+                (true, true) => format!(
+                    " ({} failed, {} gave up)",
+                    js_str(check.failed),
+                    js_str(check.gave_up)
+                ),
+                (true, false) => format!(" ({} failed)", js_str(check.failed)),
+                (false, true) => format!(" ({} gave up)", js_str(check.gave_up)),
+                (false, false) => String::new(),
             },
             duration(check.queued_ms),
         ));
@@ -560,6 +565,15 @@ pub(crate) fn summary_lines(
             .map(|line| format!("  denied   {line}")),
     );
     lines
+}
+
+/// ` 2 failed` and ` 3 gave up`, each after `sep` and only when above zero.
+fn outcome_counts(sep: &str, failed: f64, gave_up: f64) -> String {
+    [(failed, "failed"), (gave_up, "gave up")]
+        .into_iter()
+        .filter(|(count, _)| *count > 0.0)
+        .map(|(count, word)| [sep, &js_str(count), " ", word].concat())
+        .collect()
 }
 
 /// One plain-text line for a command row.
@@ -586,11 +600,7 @@ pub(crate) fn command_line(ch: &Value) -> String {
             0.0
         }),
         duration(field(ch, "maxMs")),
-        if failed > 0.0 {
-            format!(" {} failed", js_str(failed))
-        } else {
-            String::new()
-        },
+        outcome_counts(" ", failed, field(ch, "gaveUp")),
         full.map_or_else(String::new, |file| format!("  {file}")),
     )
 }
@@ -607,11 +617,7 @@ pub(crate) fn repo_lines(rec: &Value) -> Vec<String> {
         s_of(count),
         duration(field(rec, "ms")),
         duration(field(rec, "queuedMs")),
-        if failed > 0.0 {
-            format!(", {} failed", js_str(failed))
-        } else {
-            String::new()
-        },
+        outcome_counts(", ", failed, field(rec, "gaveUp")),
     )];
     let mut groups: Vec<(&String, &Value)> = rec
         .get("groups")
@@ -636,11 +642,7 @@ pub(crate) fn repo_lines(rec: &Value) -> Vec<String> {
             js_str(field(grp, "count")),
             duration(field(grp, "ms")),
             pct(field(grp, "ms"), field(rec, "ms")),
-            if gfailed > 0.0 {
-                format!(" {} failed", js_str(gfailed))
-            } else {
-                String::new()
-            },
+            outcome_counts(" ", gfailed, field(grp, "gaveUp")),
             duration(field(grp, "queuedMs")),
         ));
     }

@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use ob_prlist::is_rabbit_check;
 use serde_json::Value;
 
 use crate::prlist_refresh::Gh;
@@ -145,6 +146,56 @@ fn checks_of(view: &Value) -> &[Value] {
         .map_or(&[], Vec::as_slice)
 }
 
+/// The header's check counts and failing names, `CodeRabbit`'s left out; none when no other check ran.
+fn check_summary(checks: &[Value]) -> Option<Json> {
+    let (mut passed, mut pending) = (0_u64, 0_u64);
+    let mut failing: Vec<&str> = Vec::new();
+
+    for check in checks {
+        let name = text(check, "name")
+            .or_else(|| text(check, "context"))
+            .unwrap_or_default();
+
+        if is_rabbit_check(name) {
+            continue;
+        }
+
+        if check_failed(check) {
+            failing.push(name);
+        } else if check_pending(check) {
+            pending = pending.saturating_add(1);
+        } else if check_passed(check) {
+            passed = passed.saturating_add(1);
+        }
+    }
+
+    (passed > 0 || pending > 0 || !failing.is_empty()).then(|| {
+        Json::Obj(vec![
+            pair("passed", int(passed)),
+            pair("pending", int(pending)),
+            pair(
+                "failing",
+                Json::Arr(
+                    failing
+                        .into_iter()
+                        .map(|name| Json::Str(name.to_owned()))
+                        .collect(),
+                ),
+            ),
+        ])
+    })
+}
+
+fn check_failed(check: &Value) -> bool {
+    FAILED.contains(&text(check, "conclusion").unwrap_or_default())
+        || FAILED.contains(&text(check, "state").unwrap_or_default())
+}
+
+fn check_passed(check: &Value) -> bool {
+    matches!(text(check, "conclusion"), Some("SUCCESS" | "NEUTRAL"))
+        || text(check, "state") == Some("SUCCESS")
+}
+
 fn classify(view: &Value) -> &'static str {
     let state = text(view, "state");
 
@@ -158,10 +209,7 @@ fn classify(view: &Value) -> &'static str {
     let checks = checks_of(view);
     let merge_state = text(view, "mergeStateStatus");
 
-    if checks.iter().any(|check| {
-        FAILED.contains(&text(check, "conclusion").unwrap_or_default())
-            || FAILED.contains(&text(check, "state").unwrap_or_default())
-    }) {
+    if checks.iter().any(check_failed) {
         return "failing";
     }
 
@@ -419,6 +467,9 @@ fn progress_facts(
         pair("checksPending", Json::Bool(pending)),
         pair("hasChecks", Json::Bool(!checks.is_empty())),
     ];
+    if let Some(summary) = check_summary(checks) {
+        facts.push(pair("checks", summary));
+    }
     let finished = checks
         .iter()
         .filter_map(|check| text(check, "completedAt").and_then(date_ms))
@@ -871,4 +922,38 @@ fn merged_head(reader: &Reader<'_>, dir: &Path, number: u64) -> Option<String> {
     let head = text(&reply, "head").filter(|oid| !oid.is_empty())?;
 
     Some(head.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn the_check_summary_names_failed_statuses_and_leaves_coderabbit_out() {
+        let checks = [
+            json!({"name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}),
+            json!({"context": "ci/deploy", "state": "ERROR"}),
+            json!({"name": "test", "status": "IN_PROGRESS"}),
+            json!({"name": "docs", "status": "COMPLETED", "conclusion": "SKIPPED"}),
+            json!({"name": "old", "status": "COMPLETED", "conclusion": "STALE"}),
+            json!({"context": "CodeRabbit", "state": "FAILURE"}),
+        ];
+        let got = check_summary(&checks);
+
+        assert_eq!(
+            got,
+            Some(Json::Obj(vec![
+                pair("passed", int(1)),
+                pair("pending", int(1)),
+                pair(
+                    "failing",
+                    Json::Arr(vec![Json::Str("ci/deploy".to_owned())])
+                ),
+            ]))
+        );
+        assert_eq!(check_summary(&checks[5..]), None);
+    }
 }

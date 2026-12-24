@@ -92,18 +92,23 @@ pub(crate) struct CheckTally {
     pub tally: Tally,
     /// Runs that ended non-zero on their own.
     pub failed: f64,
+    /// Runs the queue gave up on (exit 75).
+    pub gave_up: f64,
     /// Time waiting in the check queue.
     pub queued_ms: f64,
 }
 
 impl CheckTally {
     fn to_json(self) -> Value {
-        obj([
-            ("count", num(self.tally.count)),
-            ("ms", num(self.tally.ms)),
-            ("failed", num(self.failed)),
-            ("queuedMs", num(self.queued_ms)),
-        ])
+        with_gave_up(
+            obj([
+                ("count", num(self.tally.count)),
+                ("ms", num(self.tally.ms)),
+                ("failed", num(self.failed)),
+                ("queuedMs", num(self.queued_ms)),
+            ]),
+            self.gave_up,
+        )
     }
 }
 
@@ -114,6 +119,8 @@ pub(crate) struct GroupTally {
     pub tally: Tally,
     /// Runs that ended non-zero on their own.
     pub failed: f64,
+    /// Runs the queue gave up on (exit 75).
+    pub gave_up: f64,
     /// Time waiting in the check queue.
     pub queued_ms: f64,
     /// The class of the latest run.
@@ -127,25 +134,57 @@ pub(crate) struct GroupTally {
 impl GroupTally {
     #[must_use]
     pub(crate) fn to_json(&self) -> Value {
-        obj([
-            ("count", num(self.tally.count)),
-            ("ms", num(self.tally.ms)),
-            ("failed", num(self.failed)),
-            ("queuedMs", num(self.queued_ms)),
-            ("cls", Value::String(self.cls.clone())),
-            ("maxMs", num(self.max_ms)),
-            (
-                "fulls",
-                Value::Array(self.fulls.iter().cloned().map(Value::String).collect()),
-            ),
-        ])
+        with_gave_up(
+            obj([
+                ("count", num(self.tally.count)),
+                ("ms", num(self.tally.ms)),
+                ("failed", num(self.failed)),
+                ("queuedMs", num(self.queued_ms)),
+                ("cls", Value::String(self.cls.clone())),
+                ("maxMs", num(self.max_ms)),
+                (
+                    "fulls",
+                    Value::Array(self.fulls.iter().cloned().map(Value::String).collect()),
+                ),
+            ]),
+            self.gave_up,
+        )
     }
 }
 
-/// A run that ended non-zero on its own; a killed run is not the command's failure.
+/// The exit of a check the queue gave up on: it never ran, so it neither passed nor failed.
+const GAVE_UP: f64 = 75.0;
+
+/// Whether the queue gave up on the run (`overbridge check` exit 75).
+#[must_use]
+pub(crate) fn check_gave_up(rec: &Check) -> bool {
+    (rec.exit - GAVE_UP).abs() < f64::EPSILON && rec.killed != Some(true)
+}
+
+/// A run that ended non-zero on its own; a killed run or one that gave up is not the command's failure.
 #[must_use]
 pub(crate) fn check_failed(rec: &Check) -> bool {
-    rec.exit != 0.0 && rec.killed != Some(true)
+    rec.exit != 0.0 && rec.killed != Some(true) && !check_gave_up(rec)
+}
+
+/// Whether a Bash call failed because the queue gave up. Other commands exit 75 too, so only the queue's class counts,
+/// or any `exit 75` class of an `overbridge check` call.
+#[must_use]
+pub(crate) fn call_gave_up(label: Option<&str>, fail: Option<&str>) -> bool {
+    fail.is_some_and(|class| {
+        class == "exit 75: check queue"
+            || (label == Some("overbridge check") && class.starts_with("exit 75:"))
+    })
+}
+
+/// Writes `gaveUp` only when some run did, so output without one is unchanged.
+fn with_gave_up(mut value: Value, gave_up: f64) -> Value {
+    if gave_up > 0.0
+        && let Value::Object(meta) = &mut value
+    {
+        meta.insert("gaveUp".to_owned(), num(gave_up));
+    }
+    value
 }
 
 /// Add a check run to `groups`.
@@ -156,6 +195,7 @@ pub(crate) fn add_check(groups: &mut Keyed<GroupTally>, rec: &Check) {
     grp.tally.count += 1.0;
     grp.tally.ms += rec.run_ms;
     grp.failed += f64::from(u8::from(check_failed(rec)));
+    grp.gave_up += f64::from(u8::from(check_gave_up(rec)));
     grp.queued_ms += rec.queued_ms;
     grp.cls.clone_from(&rec.cls);
     grp.max_ms = grp.max_ms.max(rec.run_ms);
@@ -177,6 +217,8 @@ pub(crate) struct CommandTally {
     pub cls: String,
     /// Calls that failed.
     pub failed: f64,
+    /// Calls the check queue gave up on (exit 75), not counted in `failed`.
+    pub gave_up: f64,
     /// The slowest single call.
     pub max_ms: f64,
 }
@@ -184,15 +226,18 @@ pub(crate) struct CommandTally {
 impl CommandTally {
     #[must_use]
     pub(crate) fn to_json(&self) -> Value {
-        obj([
-            ("count", num(self.tally.count)),
-            ("ms", num(self.tally.ms)),
-            ("cls", Value::String(self.cls.clone())),
-            ("failed", num(self.failed)),
-            ("maxMs", num(self.max_ms)),
-            ("ctx", num(self.ctx)),
-            ("ctxN", num(self.ctx_n)),
-        ])
+        with_gave_up(
+            obj([
+                ("count", num(self.tally.count)),
+                ("ms", num(self.tally.ms)),
+                ("cls", Value::String(self.cls.clone())),
+                ("failed", num(self.failed)),
+                ("maxMs", num(self.max_ms)),
+                ("ctx", num(self.ctx)),
+                ("ctxN", num(self.ctx_n)),
+            ]),
+            self.gave_up,
+        )
     }
 }
 
@@ -656,6 +701,7 @@ pub(crate) fn merge(list: &[&Summary]) -> Summary {
                 first.tally.count += second.tally.count;
                 first.tally.ms += second.tally.ms;
                 first.failed += second.failed;
+                first.gave_up += second.gave_up;
                 first.max_ms = first.max_ms.max(second.max_ms);
                 first.ctx += second.ctx;
                 first.ctx_n += second.ctx_n;
@@ -666,6 +712,7 @@ pub(crate) fn merge(list: &[&Summary]) -> Summary {
                 first.tally.count += second.tally.count;
                 first.tally.ms += second.tally.ms;
                 first.failed += second.failed;
+                first.gave_up += second.gave_up;
                 first.queued_ms += second.queued_ms;
             });
         }
@@ -674,6 +721,7 @@ pub(crate) fn merge(list: &[&Summary]) -> Summary {
                 first.tally.count += second.tally.count;
                 first.tally.ms += second.tally.ms;
                 first.failed += second.failed;
+                first.gave_up += second.gave_up;
                 first.queued_ms += second.queued_ms;
                 first.max_ms = first.max_ms.max(second.max_ms);
                 add_fulls(&mut first.fulls, &second.fulls);
@@ -798,6 +846,49 @@ mod tests {
             json!({"count": 5, "ms": 500, "failed": 1, "queuedMs": 25, "cls": "test", "maxMs": 100, "fulls": ["d", "c", "a"]})
         );
         assert_eq!(text["checks"]["test"]["failed"], 1);
+    }
+
+    #[test]
+    fn exit_75_counts_as_gave_up_not_failed() {
+        let run = |at: u64, exit: u64| {
+            json!({"kind": "check", "at": at, "repo": "r", "command": "t", "cls": "test",
+                   "queuedMs": 0, "runMs": 0, "exit": exit})
+        };
+        let call = |at: u64, event: &str, fail: Option<&str>| {
+            claude(
+                at,
+                event,
+                &json!({"tool": "Bash", "id": "a", "cls": "test", "label": "overbridge check", "fail": fail}),
+            )
+        };
+        let text = summary(&[
+            run(1, 1),
+            run(2, 75),
+            claude(2, "UserPromptSubmit", &json!({})),
+            call(3, "PreToolUse", None),
+            call(4, "PostToolUseFailure", Some("exit 75: check queue")),
+            call(5, "PreToolUse", None),
+            call(6, "PostToolUseFailure", Some("exit 1: other")),
+            claude(
+                7,
+                "PreToolUse",
+                &json!({"tool": "Bash", "id": "b", "cls": "other", "label": "overbridge request"}),
+            ),
+            claude(
+                8,
+                "PostToolUseFailure",
+                &json!({"tool": "Bash", "id": "b", "fail": "exit 75: other"}),
+            ),
+        ]);
+        assert_eq!(text["commands"]["overbridge request"]["failed"], 1);
+        for tally in [
+            &text["checks"]["test"],
+            &text["groups"]["t"],
+            &text["commands"]["overbridge check"],
+        ] {
+            assert_eq!(tally["failed"], 1, "{tally}");
+            assert_eq!(tally["gaveUp"], 1, "{tally}");
+        }
     }
 
     #[test]

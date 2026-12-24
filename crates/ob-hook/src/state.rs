@@ -10,7 +10,6 @@ use ob_shellview::js::{self, group};
 use regress::Regex;
 use serde_json::{Map, Value};
 
-use crate::classify::action_of;
 use crate::session::continuing_end;
 use crate::util::{is_tool_name, plain_dir, str_field, test};
 
@@ -165,27 +164,79 @@ pub(crate) enum Goal {
 /// What a hook event does to the card's running call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Call {
-    /// A call started: show it.
-    Set(String),
-    /// A call ended, or the tool has no name: show none.
+    /// Show this call, running since `since`.
+    Set { label: String, since: u64 },
+    /// No call to show.
     Clear,
 }
 
-/// What an event changes about the card's call: `Some(Call)` sets or clears it, `None` keeps it.
-pub(crate) fn activity_action(event: &str, input: &Value) -> Option<Call> {
+impl Call {
+    fn of(shown: Option<(String, u64)>) -> Self {
+        shown.map_or(Self::Clear, |(label, since)| Self::Set { label, since })
+    }
+}
+
+/// What an event changes about the card's call, `shown` being what the open calls now show; `None` keeps it.
+pub(crate) fn activity_action(event: &str, shown: Option<(String, u64)>) -> Option<Call> {
     match event {
-        "PreToolUse" => {
-            let tool_input = input.get("tool_input").unwrap_or(&Value::Null);
-            let command = str_field(tool_input, "command");
-            let skill = str_field(tool_input, "skill");
-            Some(
-                action_of(str_field(input, "tool_name"), command, skill)
-                    .map_or(Call::Clear, Call::Set),
-            )
+        "PreToolUse" | "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => {
+            Some(Call::of(shown))
         }
-        "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some(Call::Clear),
+        // a subagent still waiting on a check outlives the main agent's turn
+        "Stop" => shown
+            .filter(|(label, _)| label.starts_with("checking:"))
+            .map(|shown| Call::of(Some(shown))),
         _ => None,
     }
+}
+
+/// Rewrite only the call of the card of `ws`, for an event that leaves its state alone.
+pub(crate) fn set_action(
+    meta: &Path,
+    ws: &str,
+    shown: Option<(String, u64)>,
+) -> std::io::Result<()> {
+    let file = agent_file(meta, ws);
+    let Ok(Value::Object(mut record)) = serde_json::from_slice(&fs::read(&file)?) else {
+        return Ok(());
+    };
+    let before = record.clone();
+
+    if let Some((label, since)) = shown {
+        record.insert("action".into(), label.into());
+        record.insert("actionSince".into(), since.into());
+    } else {
+        record.shift_remove("action");
+        record.shift_remove("actionSince");
+    }
+
+    if record == before {
+        return Ok(());
+    }
+
+    write_atomic(&file, Value::Object(record).to_string().as_bytes()).map_err(std::io::Error::other)
+}
+
+/// The ids of the subagents of `ws` still running, as their markers are named.
+pub(crate) fn subagent_ids(meta: &Path, ws: &str, now: u64) -> Vec<String> {
+    let dir = meta.join("agent").join(format!("{ws}.sub"));
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+
+    entries
+        .flatten()
+        .filter(|entry| {
+            entry
+                .metadata()
+                .and_then(|modified_meta| modified_meta.modified())
+                .ok()
+                .and_then(|modified_at| modified_at.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .and_then(|duration| u64::try_from(duration.as_millis()).ok())
+                .is_some_and(|modified| now.saturating_sub(modified) < SUBAGENT_MAX_MS)
+        })
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect()
 }
 
 fn number(value: &Value, key: &str) -> Option<u64> {
@@ -193,20 +244,7 @@ fn number(value: &Value, key: &str) -> Option<u64> {
 }
 
 pub(crate) fn subagents_running(meta: &Path, ws: &str, now: u64) -> bool {
-    let dir = meta.join("agent").join(format!("{ws}.sub"));
-    let Ok(entries) = fs::read_dir(dir) else {
-        return false;
-    };
-
-    entries.flatten().any(|entry| {
-        entry
-            .metadata()
-            .and_then(|modified_meta| modified_meta.modified())
-            .ok()
-            .and_then(|modified_at| modified_at.duration_since(SystemTime::UNIX_EPOCH).ok())
-            .and_then(|duration| u64::try_from(duration.as_millis()).ok())
-            .is_some_and(|modified_meta| now.saturating_sub(modified_meta) < SUBAGENT_MAX_MS)
-    })
+    !subagent_ids(meta, ws, now).is_empty()
 }
 
 /// `None` when there is no state for `ws` or it is stale or unreadable; ignores `done` and `bg`.
@@ -275,20 +313,18 @@ impl Prior {
 
     /// Whether writing `kept` and `activity` would repeat what the file holds, moments after it was written.
     fn repeats(&self, kept: &Kept, activity: &Activity<'_>, now: u64) -> bool {
-        let new_call = matches!(activity.action, Some(Call::Set(_)));
-
         self.same_state
             && !self.bg
             && activity.bg.is_empty()
-            && !new_call
             && now.saturating_sub(self.at) < REWRITE_MS
             && kept.goal == self.goal
             && kept.action == self.action
+            && kept.action_since == self.action_since
     }
 }
 
 /// The goal and call to write: a new one, none, or the old one when `keeps` (a busy or waiting state).
-fn kept_activity(activity: &Activity<'_>, keeps: bool, prior: &Prior, now: u64) -> Kept {
+fn kept_activity(activity: &Activity<'_>, keeps: bool, prior: &Prior) -> Kept {
     Kept {
         goal: match activity.goal {
             None => prior.goal.clone().filter(|_| keeps),
@@ -297,14 +333,14 @@ fn kept_activity(activity: &Activity<'_>, keeps: bool, prior: &Prior, now: u64) 
         },
         action: match activity.action {
             None => prior.action.clone().filter(|_| keeps),
-            Some(Call::Set(set)) => Some(set.clone()),
+            Some(Call::Set { label, .. }) => Some(label.clone()),
             Some(Call::Clear) => None,
         },
         action_since: match activity.action {
             None => prior
                 .action_since
                 .filter(|_| keeps && prior.action.is_some()),
-            Some(Call::Set(_)) => Some(now),
+            Some(Call::Set { since, .. }) => Some(*since),
             Some(Call::Clear) => None,
         },
     }
@@ -342,7 +378,7 @@ pub(crate) fn record_state(
     let file = agent_file(meta, ws);
     let prior = Prior::read(&file, state);
     let keeps = matches!(state, State::Busy | State::Waiting);
-    let kept = kept_activity(activity, keeps, &prior, now);
+    let kept = kept_activity(activity, keeps, &prior);
 
     if prior.repeats(&kept, activity, now) {
         return Ok(());
@@ -452,14 +488,17 @@ mod tests {
     #[test]
     fn a_call_restarts_the_call_timer_and_a_finished_call_clears_it() {
         let dir = tempfile::tempdir().unwrap();
-        let read = Call::Set("Read".to_owned());
+        let read = |since| Call::Set {
+            label: "Read".to_owned(),
+            since,
+        };
 
         assert_eq!(
-            written(dir.path(), 5_000, Some(&read)),
+            written(dir.path(), 5_000, Some(&read(5_000))),
             r#"{"state":"busy","at":5000,"since":5000,"action":"Read","actionSince":5000}"#
         );
         assert_eq!(
-            written(dir.path(), 5_100, Some(&read)),
+            written(dir.path(), 5_100, Some(&read(5_100))),
             r#"{"state":"busy","at":5100,"since":5000,"action":"Read","actionSince":5100}"#
         );
         assert_eq!(
