@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use gpui::{Keystroke, Modifiers};
 use ob_gui_api::{Command, Target};
 
-use crate::controller::OPEN_PALETTE;
+use crate::controller::{OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND};
 use crate::key_groups::{self, Binding, Place};
 use crate::overlays::command_palette::{Entry, Group};
 use crate::screens::{SCREENS, key_label};
@@ -119,12 +119,22 @@ impl Builder {
         let id = format!("key:{}", row.key);
         let choice = if row.key == "?" {
             Choice::Command(Target::Button(SHORTCUTS.to_owned()))
+        } else if row.key == TOGGLE_SIDEBAR_COMMAND {
+            Choice::Command(Target::Button(TOGGLE_SIDEBAR_COMMAND.to_owned()))
         } else {
             Choice::Key(row.key.clone())
         };
         let reason = blocked(&row.key, state).map(str::to_owned);
         self.actions
             .push(entry(&id, &row.does, Some(row.keys.clone()), reason));
+        self.choices.insert(id, choice);
+    }
+
+    fn sidebar_without_chord(&mut self) {
+        let id = format!("key:{TOGGLE_SIDEBAR_COMMAND}");
+        let choice = Choice::Command(Target::Button(TOGGLE_SIDEBAR_COMMAND.to_owned()));
+        self.actions
+            .push(entry(&id, "Collapse or expand the sidebar", None, None));
         self.choices.insert(id, choice);
     }
 
@@ -217,6 +227,10 @@ pub(crate) fn model(state: &State<'_>) -> Model {
                 builder.pane_row(group.place, group.title, row, state);
             }
         }
+    }
+    // with no leader there is no chord row to make the entry from
+    if state.leader.is_none() {
+        builder.sidebar_without_chord();
     }
     builder.commands(state.commands, None);
     builder.commands(state.buttons, (!state.focused).then_some(NO_WORKSPACE));
@@ -317,6 +331,16 @@ mod tests {
             .find(|entry| entry.id.as_ref() == id)
             .cloned()
             .expect(id)
+    }
+
+    #[test]
+    fn the_sidebar_command_stays_listed_with_no_leader() {
+        let model = model(&State {
+            leader: None,
+            ..state(Place::Window, &[])
+        });
+
+        assert_eq!(found(&model, "key:window:sidebar").key, None);
     }
 
     #[test]

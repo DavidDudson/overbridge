@@ -123,6 +123,15 @@ pub struct Check {
     pub nx: Option<Nx>,
 }
 
+/// A check answered from the pass or failure store.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CheckReuse {
+    pub at: f64,
+    pub command: String,
+    /// `reused` (a pass) or `replayed` (a failure).
+    pub outcome: String,
+}
+
 /// Nx cache results of a check run.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Nx {
@@ -469,6 +478,8 @@ pub enum Record {
     Claude(Claude),
     #[serde(rename = "check")]
     Check(Check),
+    #[serde(rename = "check-reuse")]
+    CheckReuse(CheckReuse),
     #[serde(rename = "usage")]
     Usage(UsageRec),
     #[serde(rename = "context")]
@@ -512,6 +523,7 @@ impl Record {
         match self {
             Self::Claude(row) => row.at,
             Self::Check(row) => row.at,
+            Self::CheckReuse(row) => row.at,
             Self::Usage(row) => row.at,
             Self::Context(row) => row.at,
             Self::Subagent(row) => row.at,

@@ -95,11 +95,12 @@ Enter plan mode, in every mode and however the run started (typed, `overbridge s
 - **Design**: the data shape and the one owner of each piece of state. When the change crosses a module or crate boundary, give two shapes and say why this one.
 - **Extension points**: what will vary next (languages, tools, keys, platforms). Say where a new case is added, and whether that is a data entry or a code edit. Prefer the data entry. `none: <reason>` is valid. Never add a table for a single case.
 - **Approach**: ordered steps, riskiest first. Name the files and modules touched.
+- **Receipts**: what the PR has to show, one line per entry: criterion, kind and what is captured, per the table in `../ship-pr/receipts.md`. A change to existing behaviour names its `before`. `none: <reason>` is valid.
 - **Not doing**: nearby work left alone on purpose.
 - **Test approach**: for each criterion, give the seam it is tested at, the test that proves it and its level. The levels are unit, integration and end to end. Or say why it is not worth a test. Name the tests you expect to keep: a repro that proves the change once is deleted, not committed. Use the repo's own commands from `overbridge config get commands.test` and `commands.typecheck` (unset means the repo has none). Run each through `overbridge check <repo> -- <command>`.
 - **Open questions**: anything you could not settle from the item.
 
-With `config.loop.approve` = `auto`, skip the stop. Write the same sections as a text block headed "plan and scope self-approved (loop.approve: auto)". Keep it for the PR body, and carry straight on to step 6 in the same turn. This never overrides a `SPLIT` or `CLARIFY` from step 3.
+With `config.loop.approve` = `auto`, skip the stop. Write the same sections as a text block headed "plan and scope self-approved (loop.approve: auto)". Keep its goal and approach for the PR body (never its assumptions, open questions or what it leaves undone), and carry straight on to step 6 in the same turn. This never overrides a `SPLIT` or `CLARIFY` from step 3.
 
 Otherwise do not implement before approval. When the user approves the plan and its scope, carry straight on to step 6 in the same turn. If they change the plan or reject it, revise and ask again.
 Keep the approved plan for the PR body's summary and the outgrown-scope check in step 6.
@@ -110,6 +111,7 @@ Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` f
 
 Then, however the plan was approved, add one task per step of its approach: `overbridge task add "<step>"`. Add `--after <id>` where a step needs an earlier one. A criterion the plan added or changed gets its own `--kind ac` task, and the one it replaces is resolved `obsolete`. A criterion a later stack layer delivers is resolved `blocked`, naming the layer; `task start` reopens it there.
 
+- Write the plan's receipts to `receipts.json` (`../ship-pr/receipts.md`) and capture every `before` first, while the old behaviour still runs.
 - Follow the plan's order, riskiest first.
 - `overbridge task start` each step as you begin it and resolve it as it ends. Resolve a criterion `done` only once its proof passes, with the proof in `--note`. A re-plan resolves dropped steps `obsolete` and adds the new ones.
 - Surgical diff: every changed line traces to an acceptance criterion or the plan. Do not tidy neighbouring code; mention unrelated problems in the report. Remove only what your change orphaned.
@@ -153,7 +155,7 @@ Before moving on, read `overbridge task status`: resolve what the work and the r
 In stop-before-PR mode, skip steps 8 and 9: the work stays committed on the claimed branch, unpushed, with no PR.
 Set no further phase. Go to the report and end the turn: say the branch is committed and reviewed, and name `ship-pr` as the next step. The user or a later `/loop-item <id> --pr` opens the PR with `ship-pr`.
 
-Run `ship-pr`. It opens the PR without asking on a repo you own, and asks first on anyone else's. With `closeFully.on` (`overbridge ship prepare`), put `Closes <id>` in the PR body and follow `ship-pr` "Close fully" for what is left. Otherwise put `Closes <id>` in the PR body when
+Run `ship-pr`. It opens the PR without asking on a repo you own, and asks first on anyone else's. With `closeFully.on` (`overbridge ship prepare`), follow `ship-pr` "Close fully" for what is left and for the closing line (`Closes <id>`, except in an unattended run with unfiled drafts). Otherwise put `Closes <id>` in the PR body when
 this PR finishes the item, and `Refs <id>` when it does not. Write the PR body by the `writing` skill (`../writing/SKILL.md`).
 
 ## 9. Leave CI to the watch

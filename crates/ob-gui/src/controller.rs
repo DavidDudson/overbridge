@@ -87,11 +87,34 @@ impl Leader {
     }
 }
 
+/// What the sidebar shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Column {
+    List,
+    Rail,
+}
+
+/// The palette's command that collapses or expands the sidebar.
+pub(crate) const TOGGLE_SIDEBAR_COMMAND: &str = "window:sidebar";
+
+/// The key after the leader that collapses or expands the sidebar, ahead of the top panel buttons.
+pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "s";
+
 /// Whether the last key moved the cursor, so the card under it shows its hover card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Peek {
     Off,
     OnCursor,
+}
+
+impl Peek {
+    const fn after(action: Action) -> Self {
+        if action.step().is_some() {
+            Self::OnCursor
+        } else {
+            Self::Off
+        }
+    }
 }
 
 /// How many work items the empty screen offers, each on its number key.
@@ -127,6 +150,7 @@ pub(crate) struct Controller {
     leader: Option<Leader>,
     /// Whether the leader chord was pressed and the next key picks a button.
     awaiting_button: bool,
+    column: Column,
     /// The agents the server is still attaching to; none once it has them all.
     restore: Option<Restore>,
     /// The top items of the work list that are ready to start.
@@ -160,6 +184,7 @@ impl Controller {
             prompt: None,
             leader: None,
             awaiting_button: false,
+            column: Column::List,
             restore: None,
             suggested: Vec::new(),
             list_keyboard: true,
@@ -176,6 +201,29 @@ impl Controller {
         self.leader.as_ref().map(Leader::name)
     }
 
+    pub(crate) const fn collapsed(&self) -> bool {
+        matches!(self.column, Column::Rail)
+    }
+
+    /// Whether the leader chord was pressed and its button key is still to come.
+    pub(crate) const fn awaiting_button(&self) -> bool {
+        self.awaiting_button
+    }
+
+    /// Collapses the sidebar to its rail, or expands it.
+    pub(crate) fn toggle_sidebar(&mut self) {
+        self.release();
+        // a click can toggle between the leader chord and its button key
+        self.awaiting_button = false;
+        // the rail has no place for the prompt, which would go on taking every key
+        self.prompt = None;
+        self.peek = Peek::Off;
+        self.column = match self.column {
+            Column::List => Column::Rail,
+            Column::Rail => Column::List,
+        };
+    }
+
     /// The leader chord and the button key after it, which must reach the controller before a terminal pane sees the keys.
     /// None when `key` is not part of a chord and goes on to the pane that has focus.
     pub(crate) fn leader_press(&mut self, key: &Key) -> Option<Outcome> {
@@ -187,6 +235,11 @@ impl Controller {
         if self.awaiting_button {
             self.awaiting_button = false;
             let name = key_name(key);
+            if name == TOGGLE_SIDEBAR_KEY {
+                self.toggle_sidebar();
+
+                return Some(Outcome::Idle);
+            }
             let ws = self.workspaces.focused().map(str::to_owned);
 
             return Some(match ws {
@@ -474,7 +527,9 @@ impl Controller {
             self.armed_kill = None;
         }
         if let Some((_, forward, _)) = HISTORY_KEYS.iter().find(|(key, _, _)| *key == name) {
-            if self.list_keyboard {
+            if self.collapsed() {
+                self.toggle_sidebar();
+            } else if self.list_keyboard {
                 self.workspaces.travel(*forward);
             }
             return Outcome::Idle;
@@ -515,18 +570,33 @@ impl Controller {
     pub(crate) fn choose(&mut self, target: Target) -> Outcome {
         match target {
             Target::Action(action) => self.run(action),
+            Target::Button(key) if key == TOGGLE_SIDEBAR_COMMAND => {
+                self.toggle_sidebar();
+
+                Outcome::Idle
+            }
             Target::Button(key) if key == TOGGLE_COMMAND => Outcome::Slot(self.slot.toggle()),
             Target::Button(key) => Outcome::Press(key),
             Target::Tab(name) => Outcome::Tab(name),
         }
     }
 
-    fn run(&mut self, action: Action) -> Outcome {
-        self.peek = if action.step().is_some() {
-            Peek::OnCursor
+    /// Whether `action` only brought the list back: a list key must never act on a selection the rail does not show.
+    fn expand_for(&mut self, action: Action) -> bool {
+        let hidden = self.collapsed() && !matches!(action, Action::New | Action::Quit);
+        if hidden {
+            self.toggle_sidebar();
         } else {
-            Peek::Off
-        };
+            self.column = Column::List;
+        }
+        hidden
+    }
+
+    fn run(&mut self, action: Action) -> Outcome {
+        if self.expand_for(action) {
+            return Outcome::Idle;
+        }
+        self.peek = Peek::after(action);
         if let Some(step) = action.step() {
             self.workspaces.select(step);
             return Outcome::Idle;
@@ -660,6 +730,7 @@ impl Controller {
 
 #[cfg(test)]
 mod tests {
+    use crate::controller::TOGGLE_SIDEBAR_COMMAND;
     use std::sync::LazyLock;
     use std::time::{Duration, Instant};
 
@@ -937,6 +1008,41 @@ mod tests {
                 Some(Outcome::Idle),
             ]
         );
+    }
+
+    #[test]
+    fn the_leader_then_s_toggles_the_sidebar_and_a_list_key_expands_it() {
+        let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+        let toggle = |controller: &mut Controller| {
+            controller.leader_press(&key("space", Modifiers::CTRL));
+            controller.leader_press(&key("s", Modifiers::NONE))
+        };
+
+        assert_eq!(toggle(&mut controller), Some(Outcome::Idle));
+        assert_eq!(controller.collapsed(), true);
+        toggle(&mut controller);
+        assert_eq!(controller.collapsed(), false);
+
+        toggle(&mut controller);
+        press(&mut controller, "h", Modifiers::NONE, None);
+        assert_eq!(controller.collapsed(), false);
+
+        controller.leader_press(&key("space", Modifiers::CTRL));
+        controller.toggle_sidebar();
+        assert_eq!(controller.awaiting_button(), false);
+        controller.toggle_sidebar();
+
+        toggle(&mut controller);
+        let first = press(&mut controller, "z", Modifiers::NONE, None);
+        assert_eq!(first, Outcome::Idle);
+        assert_eq!(controller.collapsed(), false);
+
+        press(&mut controller, "n", Modifiers::NONE, None);
+        toggle(&mut controller);
+        assert_eq!(controller.prompt(), None);
+
+        controller.choose(Target::Button(TOGGLE_SIDEBAR_COMMAND.to_owned()));
+        assert_eq!(controller.collapsed(), false);
     }
 
     #[test]

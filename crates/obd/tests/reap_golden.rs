@@ -1,4 +1,5 @@
-//! Golden cases in `proto/fixtures/reap/cases.json` (the source of truth, edited by hand when the rule changes).
+//! Golden cases in `proto/fixtures/reap/cases.json` (the source of truth, edited by hand when the
+//! rule changes).
 use std::collections::{HashMap, HashSet};
 
 use ob_proc::model::ProcInfo;

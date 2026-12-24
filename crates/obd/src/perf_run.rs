@@ -1,8 +1,9 @@
-//! `POST /refresh/perf[?force=1][&async=1]` answered in obd (port of `perfRoute` in `src/server.ts` and `src/server-perf-worker.ts`).
+//! `POST /refresh/perf[?force=1][&async=1]` answered in obd.
 //!
-//! One rebuild of `<meta>/perf.json` within a window (`ob_cache` key `perf`: 5 s, a stale set served for 60 s while one builds). The rebuild is
-//! `ob_history_native::refresh_perf` on a blocking thread; `perf` and `stats` are published once it has. The reply is `{served, error?}`, 202
-//! `{queued: "perf"}` under `async=1`, with `error` when the last rebuild failed.
+//! One rebuild of `<meta>/perf.json` within a window (`ob_cache` key `perf`: 5 s, a stale set
+//! served for 60 s while one builds). The rebuild is `ob_history_native::refresh_perf` on a
+//! blocking thread; `perf` and `stats` are published once it has. The reply is `{served, error?}`,
+//! or 202 `{queued: "perf"}` under `async=1`, with `error` when the last rebuild failed.
 
 use std::pin::Pin;
 use std::sync::Arc;
@@ -17,7 +18,6 @@ use crate::files::meta_dir;
 use crate::handler::Reply;
 use crate::perf_view::PerfViews;
 
-/// The path of the route.
 pub(crate) const ROUTE: &str = "/refresh/perf";
 
 const TTL_MS: i64 = 5_000;
@@ -31,7 +31,6 @@ struct Inner {
     views: PerfViews,
 }
 
-/// The perf refresher.
 #[derive(Clone)]
 pub(crate) struct PerfHandle {
     inner: Arc<Inner>,
@@ -44,7 +43,6 @@ impl std::fmt::Debug for PerfHandle {
 }
 
 impl PerfHandle {
-    /// A refresher of the perf views under `root`.
     #[must_use]
     pub(crate) fn new(root: &std::path::Path) -> Self {
         Self {
@@ -60,7 +58,7 @@ impl PerfHandle {
         }
     }
 
-    /// Why the last rebuild failed; none when it worked or none ran.
+    /// None when the last rebuild worked or none ran.
     #[must_use]
     pub(crate) fn last_error(&self) -> Option<String> {
         self.inner
@@ -78,7 +76,8 @@ impl PerfHandle {
         &self.inner.views
     }
 
-    /// Rebuild unless one ran within the window, and wait for it; a failure shows in [`Self::last_error`].
+    /// Rebuild unless one ran within the window, and wait for it; a failure shows in
+    /// [`Self::last_error`].
     pub(crate) async fn refresh(&self, events: &Events) {
         let got = self.get(GetOptions::new(TTL_MS, STALE_MS)).await;
 
@@ -162,7 +161,8 @@ pub(crate) fn is_async(query: Option<&str>) -> bool {
     flag(query, "async")
 }
 
-/// Answer one `POST /refresh/perf`; 502 `{error}` when the rebuild failed and there is nothing to serve.
+/// Answer one `POST /refresh/perf`; 502 `{error}` when the rebuild failed and there is nothing to
+/// serve.
 pub(crate) async fn answer(handle: &PerfHandle, events: &Events, query: Option<&str>) -> Reply {
     let opts = GetOptions::new(TTL_MS, STALE_MS).swr();
     let opts = if flag(query, "force") {

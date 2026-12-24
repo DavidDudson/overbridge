@@ -1,12 +1,14 @@
-//! `POST /refresh/top/<ws>[?force=1][&async=1]` answered in obd (port of `refreshWs` and `topRoute` in `src/server.ts`).
+//! `POST /refresh/top/<ws>[?force=1][&async=1]` answered in obd.
 //!
-//! One refresh per workspace within a window, through `ob_cache` under the key `top:<ws>` (60 s, stale up to 10 min after a failure, 4
-//! at a time, and a cache file older than the TTL is refreshed even when the entry is young). The refresh is the native
-//! `overbridge top refresh --ws <ws> [--force]`, run as a bounded child (120 s) that writes `<meta>/top/<ws>.json`; `top:<ws>` is published
-//! once it has. The reply is `{ws, served, error?}`, 202 `{queued: ws}` under `async=1`, 400 for a name that does not decode, 404 for no such
-//! workspace and 502 `{error}` when the refresh failed and there is nothing to serve.
-//! Differences from TS: the child reads GitHub itself (no prefetched PR batch), while the gate is paused and the refresh is not
-//! forced no child runs and the failure serves the last cache, and a rate limit the child meets does not feed the gate.
+//! One refresh per workspace within a window, through `ob_cache` under the key `top:<ws>` (60 s,
+//! stale up to 10 min after a failure, 4 at a time, and a cache file older than the TTL is
+//! refreshed even when the entry is young). The refresh is the native `overbridge top refresh --ws
+//! <ws> [--force]`, run as a bounded child (120 s) that writes `<meta>/top/<ws>.json`; `top:<ws>`
+//! is published once it has. The reply is `{ws, served, error?}`, 202 `{queued: ws}` under
+//! `async=1`, 400 for a name that does not decode, 404 for no such workspace and 502 `{error}` when
+//! the refresh failed and there is nothing to serve. The child reads GitHub itself (no prefetched
+//! PR batch). While the gate is paused and the refresh is not forced, no child runs and the failure
+//! serves the last cache. A rate limit the child meets does not feed the gate.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -131,7 +133,7 @@ fn name_of(path: &str) -> Option<Result<String, ()>> {
     Some(String::from_utf8(bytes).map_err(|_bad| ()))
 }
 
-/// `NAME_RE`: `/^[A-Za-z0-9][A-Za-z0-9._-]*$/`.
+/// `^[A-Za-z0-9][A-Za-z0-9._-]*$`.
 fn is_name(text: &str) -> bool {
     let mut chars = text.chars();
 
