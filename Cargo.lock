@@ -6195,6 +6195,7 @@ version = "3.0.0"
 dependencies = [
  "ob-apps",
  "ob-gh",
+ "ob-history",
  "ob-proto",
  "ob-request",
  "ob-state",
@@ -6203,6 +6204,7 @@ dependencies = [
  "ob-turn",
  "ob-worklist",
  "pretty_assertions",
+ "rstest",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

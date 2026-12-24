@@ -1517,7 +1517,7 @@
         "head": "abcdef123456",
         "pr": 7
       },
-      "prompt": "The PR head moved to abcdef12. Run `git fetch origin pull/7/head` then `git reset --hard abcdef123456` (nothing here is yours to keep, and a rebased or forked PR cannot fast-forward), then run /overbridge-review:mob-review in hold mode again and hold the new feedback with `overbridge review hold <SCRATCH>`. Post nothing."
+      "prompt": "The PR head moved to abcdef12. Run `git fetch origin` and `git fetch origin pull/7/head`, then `git reset --hard abcdef123456` (nothing here is yours to keep, and a rebased or forked PR cannot fast-forward), then run /overbridge-review:mob-review in hold mode again and hold the new feedback with `overbridge review hold <SCRATCH>`. Post nothing."
     },
     {
       "kind": "refresh",
@@ -1525,7 +1525,7 @@
         "head": "abc",
         "pr": 1
       },
-      "prompt": "The PR head moved to abc. Run `git fetch origin pull/1/head` then `git reset --hard abc` (nothing here is yours to keep, and a rebased or forked PR cannot fast-forward), then run /overbridge-review:mob-review in hold mode again and hold the new feedback with `overbridge review hold <SCRATCH>`. Post nothing."
+      "prompt": "The PR head moved to abc. Run `git fetch origin` and `git fetch origin pull/1/head`, then `git reset --hard abc` (nothing here is yours to keep, and a rebased or forked PR cannot fast-forward), then run /overbridge-review:mob-review in hold mode again and hold the new feedback with `overbridge review hold <SCRATCH>`. Post nothing."
     }
   ],
   "tabs": {

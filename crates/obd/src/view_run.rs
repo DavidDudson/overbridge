@@ -1,6 +1,6 @@
 //! `GET /view/<path>` answered in obd.
 //!
-//! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`) are read on a blocking thread from the meta
+//! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`, `held/<ws>`) are read on a blocking thread from the meta
 //! directory; `stats` and `review` are built by `view_extra`.
 //! An unknown view or workspace is a 404 `{error}`, a state file that does not read a 502 `{error}`.
 
@@ -25,7 +25,7 @@ use crate::view_extra;
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 /// The views this port builds.
-const BUILT: [&str; 12] = [
+const BUILT: [&str; 13] = [
     "sidebar",
     "agent",
     "turns",
@@ -36,6 +36,7 @@ const BUILT: [&str; 12] = [
     "prs",
     "stats",
     "review",
+    "held",
     "config",
     "tasks",
 ];
@@ -270,6 +271,7 @@ mod tests {
             ViewKey::Requests,
             ViewKey::Proposals,
             ViewKey::Review,
+            ViewKey::Held(ws()),
             ViewKey::Diff(ws()),
         ];
 

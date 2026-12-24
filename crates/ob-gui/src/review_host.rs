@@ -6,7 +6,6 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use ob_action::DiffView;
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Token};
 use ob_gui_diff::{Chunk, Effect, LineKind, Outbound, ReviewPane, ReviewView, chunks_of};
@@ -14,7 +13,7 @@ use ob_gui_views::{
     ActionCall, Fetch as _, FetchError, ViewKey, ViewLine, review_approve_call, send_call,
     thaw_call, thaw_prompt_call,
 };
-use ob_proto::gui::Review;
+use ob_proto::gui::{Diff, Review};
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
@@ -73,7 +72,7 @@ fn load_chunks(daemon: Option<&Daemon>, ws: &str) -> Result<Vec<Chunk>, String> 
     let body = daemon
         .get(&format!("/view/diff/{ws}?scope=committed"))
         .map_err(|error| error.to_string())?;
-    let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
+    let view: Diff = serde_json::from_str(&body).map_err(|error| error.to_string())?;
     let mut chunks = Vec::new();
     for repo in view.repos {
         let files = parse_diff(&repo.diff).map_err(|error| error.to_string())?;

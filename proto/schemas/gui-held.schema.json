@@ -1,0 +1,160 @@
+{
+  "$defs": {
+    "EnvStatus": {
+      "examples": [
+        "queued",
+        "preparing",
+        "ready",
+        "approved",
+        "posted"
+      ],
+      "type": "string"
+    },
+    "FindingSeverity": {
+      "examples": [
+        "change-requested",
+        "nit",
+        "future"
+      ],
+      "type": "string"
+    },
+    "HeldFinding": {
+      "description": "One finding held for the user to post.",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "id": {
+          "description": "Stable within one hold.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "line": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "persona": {
+          "type": "string"
+        },
+        "send": {
+          "description": "Whether posting the review sends it.",
+          "type": "boolean"
+        },
+        "severity": {
+          "$ref": "#/$defs/FindingSeverity"
+        },
+        "suggestion": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "severity",
+        "persona",
+        "file",
+        "line",
+        "summary",
+        "detail",
+        "suggestion",
+        "send"
+      ],
+      "type": "object"
+    },
+    "HeldFindings": {
+      "description": "The review prepared for one PR head.",
+      "properties": {
+        "at": {
+          "description": "ISO time they were held.",
+          "type": "string"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/HeldFinding"
+          },
+          "type": "array"
+        },
+        "head": {
+          "description": "The commit the findings were prepared for.",
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "head",
+        "at",
+        "summary",
+        "findings"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/held/<ws>`: a review workspace's PR and what is held for it.",
+  "properties": {
+    "base": {
+      "description": "The PR's base branch, when the reviews list names it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "currentHead": {
+      "description": "The newest PR head known.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "held": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HeldFindings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Absent until the panel has held its findings."
+    },
+    "newCommits": {
+      "description": "Whether the PR moved past the held head; absent when that is not known.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "pr": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "slug": {
+      "description": "The GitHub `owner/name` of the PR.",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/EnvStatus"
+    },
+    "ws": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ws",
+    "slug",
+    "pr",
+    "status"
+  ],
+  "title": "HeldReview",
+  "type": "object"
+}

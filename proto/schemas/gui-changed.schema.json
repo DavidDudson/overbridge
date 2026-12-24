@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The data of an `event: changed` frame: the view `key` to read again.\n\nKeys are `sidebar`, `worklist`,\n`prlist:prs`, `prlist:reviews`, `perf`, `requests`, `review`, `top:<ws>`, `turns:<ws>` and `agent:<ws>`.\n`seq` is the change's sequence number, also the frame's SSE `id`; absent from a daemon that predates it.",
+  "description": "The data of an `event: changed` frame: the view `key` to read again.\n\nKeys are `sidebar`, `worklist`,\n`prlist:prs`, `prlist:reviews`, `perf`, `requests`, `review`, `held:<ws>`, `top:<ws>`, `turns:<ws>` and `agent:<ws>`.\n`seq` is the change's sequence number, also the frame's SSE `id`; absent from a daemon that predates it.",
   "properties": {
     "key": {
       "type": "string"

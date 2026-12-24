@@ -11,6 +11,7 @@ use std::path::Path;
 use ob_proto::gui::{WorkRow, Worklist};
 use serde_json::Value;
 
+use crate::held::Listed;
 use crate::top::{Cache, Input as TopInput};
 use crate::{Ordered, Silence, prs, worklist};
 
@@ -83,6 +84,28 @@ pub(crate) fn worklist(meta: &Path) -> worklist::Input {
         cache,
         facts: worklist::Facts::default(),
     }
+}
+
+/// The row of `slug#pr` in `<meta>/prlist-reviews.json`, with the time the list was read.
+pub(crate) fn review_row(meta: &Path, slug: &str, pr: u64) -> Option<Listed> {
+    let raw = read_json(&meta.join("prlist-reviews.json"))?;
+    let row = raw.get("rows")?.as_array()?.iter().find(|row| {
+        row.get("number").and_then(Value::as_u64) == Some(pr)
+            && row
+                .get("repo")
+                .and_then(Value::as_str)
+                .is_some_and(|repo| repo.eq_ignore_ascii_case(slug))
+    })?;
+    let mut listed: Listed = serde_json::from_value(row.clone()).ok()?;
+    // a failed refresh keeps the old rows but moves `at`, so it says nothing about when they were read
+    let failed = raw.get("error").is_some_and(|error| !error.is_null());
+    listed.at = raw
+        .get("at")
+        .and_then(Value::as_u64)
+        .filter(|_| !failed)
+        .unwrap_or(0);
+
+    Some(listed)
 }
 
 /// `<meta>/prlist-<kind>.json`; no rows when it does not read.

@@ -31,6 +31,9 @@ pub struct ReviewRow {
     pub draft: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
+    /// The PR's base branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
     /// `direct` for a request to you, `team` for one to your team.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
@@ -205,7 +208,7 @@ pub fn review_prompt(url: &str) -> String {
 pub fn refresh_prompt(head: &str, pr: u64) -> String {
     let short: String = head.chars().take(8).collect();
     format!(
-        "The PR head moved to {short}. Run `git fetch origin pull/{pr}/head` then `git reset --hard {head}` (nothing here is yours to keep, and a rebased or forked PR cannot fast-forward), \
+        "The PR head moved to {short}. Run `git fetch origin` and `git fetch origin pull/{pr}/head`, then `git reset --hard {head}` (nothing here is yours to keep, and a rebased or forked PR cannot fast-forward), \
          then run /overbridge-review:mob-review in hold mode again and hold the new feedback with `overbridge review hold <SCRATCH>`. Post nothing."
     )
 }
@@ -389,6 +392,7 @@ mod tests {
             url: format!("https://github.com/acme/app/pull/{number}"),
             draft: false,
             head: Some(format!("h{number}")),
+            base: None,
             group: Some("direct".into()),
         }
     }
@@ -632,7 +636,7 @@ mod tests {
     fn prompts_name_the_pr_and_use_its_ref() {
         assert!(review_prompt("https://x/pull/1").starts_with("Review environment for https://x/pull/1. This is someone else's PR: run /overbridge-review:mob-review in hold mode. Edit, push and post nothing."));
         let refresh = refresh_prompt("abcdef123456", 7);
-        assert!(refresh.starts_with("The PR head moved to abcdef12. Run `git fetch origin pull/7/head` then `git reset --hard abcdef123456`"));
+        assert!(refresh.starts_with("The PR head moved to abcdef12. Run `git fetch origin` and `git fetch origin pull/7/head`, then `git reset --hard abcdef123456`"));
     }
 
     #[rstest]

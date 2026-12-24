@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{self, TurnSummary};
-use crate::state::TaskKind;
+use crate::state::{EnvStatus, TaskKind};
 
 open_enum! {
     /// A PR's classified state (`classifyPr` in `src/top.ts`).
@@ -51,6 +51,15 @@ open_enum! {
     }
 }
 
+open_enum! {
+    /// How much a held review finding matters; the panel's three tiers.
+    FindingSeverity {
+        ChangeRequested => "change-requested",
+        Nit => "nit",
+        Future => "future",
+    }
+}
+
 /// The version of every model and event in this module.
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -85,7 +94,7 @@ pub struct Hello {
 /// The data of an `event: changed` frame: the view `key` to read again.
 ///
 /// Keys are `sidebar`, `worklist`,
-/// `prlist:prs`, `prlist:reviews`, `perf`, `requests`, `review`, `top:<ws>`, `turns:<ws>` and `agent:<ws>`.
+/// `prlist:prs`, `prlist:reviews`, `perf`, `requests`, `review`, `held:<ws>`, `top:<ws>`, `turns:<ws>` and `agent:<ws>`.
 /// `seq` is the change's sequence number, also the frame's SSE `id`; absent from a daemon that predates it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Changed {
@@ -939,6 +948,78 @@ pub struct ReviewRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
     pub rows: Vec<ReviewRow>,
+}
+
+/// One finding held for the user to post.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeldFinding {
+    /// Stable within one hold.
+    pub id: u64,
+    pub severity: FindingSeverity,
+    pub persona: String,
+    pub file: String,
+    pub line: u64,
+    pub summary: String,
+    pub detail: String,
+    pub suggestion: String,
+    /// Whether posting the review sends it.
+    pub send: bool,
+}
+
+/// The review prepared for one PR head.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeldFindings {
+    /// The commit the findings were prepared for.
+    pub head: String,
+    /// ISO time they were held.
+    pub at: String,
+    pub summary: String,
+    pub findings: Vec<HeldFinding>,
+}
+
+/// `GET /view/held/<ws>`: a review workspace's PR and what is held for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldReview {
+    pub ws: String,
+    /// The GitHub `owner/name` of the PR.
+    pub slug: String,
+    pub pr: u64,
+    pub status: EnvStatus,
+    /// The PR's base branch, when the reviews list names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// The newest PR head known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_head: Option<String>,
+    /// Absent until the panel has held its findings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<HeldFindings>,
+    /// Whether the PR moved past the held head; absent when that is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_commits: Option<bool>,
+}
+
+/// One repo's part of a workspace diff.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RepoDiff {
+    /// The repo folder, relative to the workspace.
+    pub repo: String,
+    /// The text of `git diff`.
+    pub diff: String,
+    /// The ref a branch diff was taken against; absent for a working tree diff and when no base was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<DiffNotes>,
+}
+
+/// `GET /view/diff/<ws>`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Diff {
+    /// Each repo of the workspace, in name order.
+    pub repos: Vec<RepoDiff>,
 }
 
 /// A commit no remote branch holds.

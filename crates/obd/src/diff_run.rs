@@ -74,10 +74,21 @@ impl DiffHandle {
             let meta = crate::files::meta_dir(self.host.root());
             crate::diff_turn::view(&self.host, &meta, ws, at)?
         } else {
-            self.host.view(ws, scope, Instant::now())?
+            let pr_base = match scope {
+                Scope::Branch | Scope::Committed => self.pr_base(ws)?,
+                Scope::Uncommitted | Scope::Turn => None,
+            };
+            self.host
+                .view_against(ws, scope, pr_base.as_deref(), Instant::now())?
         };
         self.annotate(ws, &mut view);
         serde_json::to_value(view).map_err(|error| Failure::new(error.to_string()))
+    }
+
+    /// A review workspace's PR base; a branch scope compares with it instead of the default branch.
+    fn pr_base(&self, ws: &str) -> Result<Option<String>, Failure> {
+        ob_view::read::review_base(&crate::files::meta_dir(self.host.root()), ws)
+            .map_err(|error| Failure::new(error.to_string()))
     }
 
     /// Adds what the noise analysis says about each repo's diff. The root config is read each time, so an edit applies at once.
@@ -228,5 +239,60 @@ mod tests {
     #[case(Some("at=soon"), None)]
     fn the_query_names_the_turn(#[case] query: Option<&str>, #[case] want: Option<u64>) {
         assert_eq!(at_of(query), want);
+    }
+
+    #[test]
+    fn a_review_workspace_diffs_its_branch_against_the_listed_pr_base() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let repo = root.path().join("w").join("r");
+        let meta = crate::files::meta_dir(root.path());
+        std::fs::create_dir_all(&repo).expect("repo dir");
+        std::fs::create_dir_all(&meta).expect("meta dir");
+        let git = |args: &[&str]| {
+            let ran = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args([
+                    "-c",
+                    "user.email=t@example.com",
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .status()
+                .expect("git");
+            assert!(ran.success(), "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        for (file, base) in [("first", "main"), ("lower", "feat/a"), ("upper", "feat/b")] {
+            std::fs::write(repo.join(file), "x\n").expect("write");
+            git(&["add", file]);
+            git(&["commit", "-q", "-m", file]);
+            git(&["update-ref", &format!("refs/remotes/origin/{base}"), "HEAD"]);
+        }
+        let state = json!({"version": 1, "workspaces": {"w": {"repos": {},
+            "review": {"slug": "o/r", "pr": 3, "status": "ready", "since": "t"}}}});
+        let list = json!({"at": 1, "rows": [{"repo": "o/r", "number": 3, "base": "feat/a"}]});
+        std::fs::write(meta.join("state.json"), state.to_string()).expect("state");
+        std::fs::write(meta.join("prlist-reviews.json"), list.to_string()).expect("list");
+
+        let view = DiffHandle::new(root.path().to_path_buf())
+            .view("w", Scope::Branch, None)
+            .expect("view");
+        let diff: ob_proto::gui::Diff = serde_json::from_value(view).expect("wire");
+
+        assert_eq!(
+            diff.repos
+                .iter()
+                .map(|part| (
+                    part.base.as_deref(),
+                    part.diff.contains("b/lower"),
+                    part.diff.contains("b/upper")
+                ))
+                .collect::<Vec<_>>(),
+            [(Some("origin/feat/a"), false, true)]
+        );
     }
 }

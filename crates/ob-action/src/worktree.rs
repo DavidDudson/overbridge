@@ -103,6 +103,9 @@ pub struct RepoDiff {
     pub repo: String,
     /// The text of `git diff` for the scope asked for.
     pub diff: String,
+    /// The ref a branch diff was taken against; absent when the diff starts at `HEAD` and when no base was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
     /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<DiffNotes>,
@@ -153,6 +156,8 @@ pub struct RepoTrees {
 struct Watch {
     last_read: Instant,
     seen: Option<u64>,
+    /// The PR base the last read compared with, so the poll compares the same.
+    base: Option<String>,
 }
 
 /// The diffs of the workspaces under one root, and the lock of each worktree.
@@ -226,22 +231,24 @@ impl<G: Git> DiffHost<G> {
         Ok(repos)
     }
 
-    fn read(&self, ws: &str, scope: Scope) -> Result<DiffView, Failure> {
+    fn read(&self, ws: &str, scope: Scope, pr_base: Option<&str>) -> Result<DiffView, Failure> {
         let mut repos = Vec::new();
         if scope == Scope::Turn {
             return Err(Failure::new("a turn is read from its trees"));
         }
         for (name, dir) in self.repos(ws)? {
-            let base = match scope {
+            let found = match scope {
                 Scope::Uncommitted | Scope::Turn => None,
-                Scope::Branch | Scope::Committed => self.merge_base(&dir, &name),
+                Scope::Branch | Scope::Committed => self.merge_base(&dir, &name, pr_base),
             };
-            let revs = match (scope, base.as_deref()) {
+            let (base, sha) = found.unzip();
+            let revs = match (scope, sha.as_deref()) {
                 (Scope::Committed, Some(sha)) => vec![sha, "HEAD"],
                 (Scope::Committed, None) => {
                     repos.push(RepoDiff {
                         repo: name,
                         diff: String::new(),
+                        base: None,
                         notes: None,
                     });
                     continue;
@@ -254,6 +261,7 @@ impl<G: Git> DiffHost<G> {
             repos.push(RepoDiff {
                 repo: name,
                 diff,
+                base,
                 notes: None,
             });
         }
@@ -282,6 +290,7 @@ impl<G: Git> DiffHost<G> {
             repos.push(RepoDiff {
                 repo: name.clone(),
                 diff: self.diff_of(dir, &[&pair.base, &pair.against])?,
+                base: None,
                 notes: None,
             });
         }
@@ -325,21 +334,38 @@ impl<G: Git> DiffHost<G> {
         })
     }
 
-    /// Where `HEAD` left the default branch: the configured one, else the remote's, else `origin/main` or `origin/master`.
-    fn merge_base(&self, dir: &Path, repo: &str) -> Option<String> {
+    /// The ref `HEAD` is compared with and where it left it: `origin/<pr_base>`, else the default branch, which is the
+    /// configured one, else the remote's, else `origin/main` or `origin/master`.
+    fn merge_base(
+        &self,
+        dir: &Path,
+        repo: &str,
+        pr_base: Option<&str>,
+    ) -> Option<(String, String)> {
+        // The full ref name keeps a PR base from reading as a git flag.
+        let listed = pr_base.map(|base| {
+            (
+                format!("origin/{base}"),
+                format!("refs/remotes/origin/{base}"),
+            )
+        });
         let configured = self
             .configured_branch(repo)
             .map(|branch| format!("origin/{branch}"));
-        configured
+        let defaults = configured
             .into_iter()
             .chain(["origin/HEAD", "origin/main", "origin/master"].map(str::to_owned))
-            .find_map(|name| {
-                self.git
-                    .run(dir, &["merge-base", "HEAD", &name], "")
-                    .ok()
-                    .map(|text| text.trim().to_owned())
-                    .filter(|sha| !sha.is_empty())
-            })
+            .map(|name| (name.clone(), name));
+        listed.into_iter().chain(defaults).find_map(|(name, rev)| {
+            let sha = self
+                .git
+                .run(dir, &["merge-base", "HEAD", &rev], "")
+                .ok()?
+                .trim()
+                .to_owned();
+
+            (!sha.is_empty()).then_some((name, sha))
+        })
     }
 
     /// The diff of `ws` now. Reading a diff of the worktree puts it on the watch list until its time runs out.
@@ -347,17 +373,36 @@ impl<G: Git> DiffHost<G> {
     /// # Errors
     /// The workspace name is not plain, its folder cannot be read, or git failed.
     pub fn view(&self, ws: &str, scope: Scope, now: Instant) -> Result<DiffView, Failure> {
-        let view = self.read(ws, scope)?;
+        self.view_against(ws, scope, None, now)
+    }
+
+    /// [`Self::view`], with a branch scope compared with `origin/<pr_base>` where the repo has it.
+    ///
+    /// # Errors
+    /// As [`Self::view`].
+    pub fn view_against(
+        &self,
+        ws: &str,
+        scope: Scope,
+        pr_base: Option<&str>,
+        now: Instant,
+    ) -> Result<DiffView, Failure> {
+        let view = self.read(ws, scope, pr_base)?;
+        let base = pr_base.map(str::to_owned);
         if scope == Scope::Committed {
             return Ok(view);
         }
         let print = fingerprint(&view);
         locked(&self.watched)
             .entry((ws.to_owned(), scope))
-            .and_modify(|watch| watch.last_read = now)
+            .and_modify(|watch| {
+                watch.last_read = now;
+                watch.base.clone_from(&base);
+            })
             .or_insert(Watch {
                 last_read: now,
                 seen: Some(print),
+                base,
             });
         Ok(view)
     }
@@ -393,7 +438,10 @@ impl<G: Git> DiffHost<G> {
     pub fn changed(&self, now: Instant, ttl: Duration) -> Vec<String> {
         let mut moved = Vec::new();
         for key in self.expire(now, ttl) {
-            let Ok(view) = self.read(&key.0, key.1) else {
+            let pr_base = locked(&self.watched)
+                .get(&key)
+                .and_then(|watch| watch.base.clone());
+            let Ok(view) = self.read(&key.0, key.1, pr_base.as_deref()) else {
                 continue;
             };
             let print = fingerprint(&view);
@@ -694,5 +742,44 @@ mod tests {
         host.view("w", Scope::Uncommitted, start)
             .expect("another frontend reads the new diff");
         assert_eq!(host.changed(start, ttl), ["w"]);
+    }
+
+    #[test]
+    fn a_base_branch_limits_the_view_to_its_commits_and_a_missing_one_falls_back() {
+        let (_root, host, repo) = fixture();
+        let commit = |name: &str| {
+            std::fs::write(repo.join(name), "x\n").expect("write");
+            git(&repo, &["add", name]);
+            git(
+                &repo,
+                &["-c", "commit.gpgsign=false", "commit", "-q", "-m", name],
+            );
+        };
+        git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        commit("lower.txt");
+        git(&repo, &["update-ref", "refs/remotes/origin/feat/a", "HEAD"]);
+        commit("upper.txt");
+        let seen = |base: &str| {
+            host.view_against("w", Scope::Committed, Some(base), Instant::now())
+                .expect("view")
+                .repos
+                .into_iter()
+                .map(|part| {
+                    let files = (
+                        part.diff.contains("b/lower.txt"),
+                        part.diff.contains("b/upper.txt"),
+                    );
+                    (part.base, files)
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            [seen("feat/a"), seen("gone")],
+            [
+                [(Some("origin/feat/a".to_owned()), (false, true))],
+                [(Some("origin/main".to_owned()), (true, true))]
+            ]
+        );
     }
 }
