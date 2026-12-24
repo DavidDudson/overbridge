@@ -7,7 +7,7 @@ use crate::model::{
 };
 use crate::runner::Run;
 
-pub(crate) const REINSTALL_HINT: &str = "reinstall overbridge";
+pub(crate) const REINSTALL_HINT: &str = "Reinstall overbridge";
 
 fn first_line(run: &Run) -> String {
     run.combined().lines().next().unwrap_or_default().to_owned()

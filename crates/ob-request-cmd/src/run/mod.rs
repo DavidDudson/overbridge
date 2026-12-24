@@ -360,7 +360,7 @@ fn git_config_plan(record: &Record, ctx: &RunCtx<'_>, program: String) -> Plan {
         || Plan::Run { program },
         |bad| {
             deny(format!(
-                "this repository's own git config sets {bad}, which runs a program: the user must look at it first"
+                "this repository's git config sets {bad}, which runs a program. The user must check it first."
             ))
         },
     )

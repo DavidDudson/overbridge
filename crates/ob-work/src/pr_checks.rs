@@ -102,7 +102,7 @@ pub(crate) fn report(view: &Value, local_head: &str) -> (Vec<CheckRow>, Vec<Stri
         && remote != local_head
     {
         let name = format!(
-            "GitHub's head {} is not local HEAD {}: push it, or wait for the next read",
+            "GitHub's head {} is not local HEAD {}. Push it, or wait for the next read",
             short(remote),
             short(local_head)
         );

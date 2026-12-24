@@ -160,7 +160,7 @@ pub(super) fn logs_with(
     if seen.len() > MAX_JOBS {
         writeln!(
             out,
-            "({} more failed checks not shown; pass --run <id> for one)",
+            "({} more failed checks not shown. Pass --run <id> for one)",
             seen.len().saturating_sub(MAX_JOBS)
         )
         .unwrap_or_default();

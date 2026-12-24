@@ -271,7 +271,7 @@ fn section_problems(info: &SectionInfo, layer: &Layer) -> Vec<String> {
 
     if info.scope() == Scope::Root && !layer.source.sets_root_sections() {
         return vec![format!(
-            "{here}: only the root config.yml sets this section; ignored in {}",
+            "{here}: only the root config.yml sets this section. It is ignored in {}",
             layer.source
         )];
     }
@@ -417,7 +417,7 @@ impl Registry {
         serde_json::json!({
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "title": "overbridge config sections",
-            "description": "Generated from the section structs by `overbridge config schema`; do not edit. Each top-level key is one crate's section.",
+            "description": "Generated from the section structs by `overbridge config schema`. Do not edit. Each top-level key is one crate's section.",
             "type": "object",
             "properties": Value::Object(props),
         })

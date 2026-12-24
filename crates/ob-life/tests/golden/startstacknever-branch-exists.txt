@@ -1,5 +1,5 @@
 exit 1
-overbridge: branch 5-fix-the-thing already exists; branch.unique is never, so a stack cannot use it
+overbridge: branch 5-fix-the-thing already exists. branch.unique is never, so a stack cannot use it
 --- state
 {
   "version": 1,

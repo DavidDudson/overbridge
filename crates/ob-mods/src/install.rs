@@ -73,7 +73,7 @@ pub(crate) fn check_mod(deps: &Deps<'_>, dir: &Path, folder: &str) -> Option<Str
         .find(|other| other.folder != folder && other.plugin.as_deref() == Some(plugin.as_str()))
         .map(|clash| {
             format!(
-                "the mod in {} already has the plugin name '{plugin}'; remove one with 'overbridge mods rm {}'",
+                "the mod in {} already has the plugin name '{plugin}'. Remove one with 'overbridge mods rm {}'",
                 clash.dir.display(),
                 clash.folder
             )
@@ -114,7 +114,7 @@ fn validate_request(deps: &Deps<'_>, source: &str, folder: &str) -> Res<()> {
     }
     if !is_git_url(source) && !resolve(source).exists() {
         return Err(Fail::new(format!(
-            "{} does not exist: pass a git URL or a folder holding {MANIFEST}",
+            "{} does not exist. Pass a git URL or a folder holding {MANIFEST}",
             resolve(source).display()
         )));
     }
@@ -161,7 +161,7 @@ pub(crate) fn install(deps: &Deps<'_>, source: &str, name: Option<&str>) -> Res<
         .unwrap_or_default();
 
     deps.say(&format!(
-        "installed {folder} ({plugin}@{MODS_MARKETPLACE}) from {source}; each workspace Claude started from now on loads it"
+        "installed {folder} ({plugin}@{MODS_MARKETPLACE}) from {source}. Each workspace Claude started from now on loads it"
     ));
 
     Ok(())

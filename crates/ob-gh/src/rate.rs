@@ -155,7 +155,7 @@ impl RateGate {
 
     fn paused_text(state: &State) -> String {
         format!(
-            "GitHub rate limit reached: gh calls paused until {}, showing cached data",
+            "GitHub rate limit reached. gh calls are paused until {}. Showing cached data",
             clock_text(state.until_ms)
         )
     }
@@ -244,7 +244,7 @@ impl RateGate {
             .filter(|&(left, reset)| left < low_remaining && reset > now)
             .map(|(left, reset)| Hold {
                 reason: format!(
-                    "GitHub rate limit nearly spent ({left} points left until {}): serving the cache",
+                    "GitHub rate limit nearly spent ({left} points left until {}). Serving the cache",
                     clock_text(reset)
                 ),
                 hard: false,

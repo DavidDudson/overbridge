@@ -227,7 +227,7 @@ fn r_asks_obd_to_force_a_rebuild_and_a_failure_is_shown() {
     let dir = meta(PERF);
     let (mut host, calls) = fake(true);
 
-    host.answer = Err("server unavailable: showing the last views".to_owned());
+    host.answer = Err("server unavailable. Showing the last views".to_owned());
     let mut pane = PerfPane::new(dir.path(), &mut host);
     let flow = press(&mut pane, &["r"]);
 
@@ -238,7 +238,7 @@ fn r_asks_obd_to_force_a_rebuild_and_a_failure_is_shown() {
     assert_eq!(flow, vec![Flow::Work]);
     assert!(waiting.contains("reloading…"));
     assert_eq!(calls.borrow().refreshes, vec![true]);
-    assert!(screen(&pane).contains("server unavailable: showing the last views"));
+    assert!(screen(&pane).contains("server unavailable. Showing the last views"));
 }
 
 #[test]

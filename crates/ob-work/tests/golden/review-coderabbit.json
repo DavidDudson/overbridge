@@ -45,22 +45,22 @@
     {
       "exit": 0,
       "stdout": "{\"authenticated\":false}\n",
-      "out": "not signed in; run `coderabbit auth login`"
+      "out": "not signed in. Run `coderabbit auth login`"
     },
     {
       "exit": 0,
       "stdout": "{\"loggedIn\":false}",
-      "out": "not signed in; run `coderabbit auth login`"
+      "out": "not signed in. Run `coderabbit auth login`"
     },
     {
       "exit": 0,
       "stdout": "{\"reviewCredentialStatus\":\"reauthentication_required\"}",
-      "out": "credentials need renewing (reauthentication_required); run `coderabbit auth login`"
+      "out": "credentials need renewing (reauthentication_required). Run `coderabbit auth login`"
     },
     {
       "exit": 0,
       "stdout": "{\"reviewCredentialStatus\":\"refresh_unavailable\"}",
-      "out": "credentials need renewing (refresh_unavailable); run `coderabbit auth login`"
+      "out": "credentials need renewing (refresh_unavailable). Run `coderabbit auth login`"
     },
     {
       "exit": 0,
@@ -70,17 +70,17 @@
     {
       "exit": 1,
       "stdout": "",
-      "out": "`coderabbit auth status` exited 1; run `coderabbit auth login`"
+      "out": "`coderabbit auth status` exited 1. Run `coderabbit auth login`"
     },
     {
       "exit": 1,
       "stdout": "\n  Please log in   now\n",
-      "out": "`coderabbit auth status` exited 1: Please log in now; run `coderabbit auth login`"
+      "out": "`coderabbit auth status` exited 1: Please log in now. Run `coderabbit auth login`"
     },
     {
       "exit": 2,
       "stdout": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
-      "out": "`coderabbit auth status` exited 2: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…; run `coderabbit auth login`"
+      "out": "`coderabbit auth status` exited 2: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…. Run `coderabbit auth login`"
     }
   ],
   "severity": [
@@ -212,7 +212,7 @@
         "ms": 300000,
         "inScope": true,
         "status": "timed-out",
-        "reason": "no result after 5 min (review.coderabbit.timeout-seconds); 1 findings seen before then are kept",
+        "reason": "no result after 5 min (review.coderabbit.timeout-seconds). The 1 findings seen before then are kept",
         "findings": [
           {
             "severity": "change-requested",

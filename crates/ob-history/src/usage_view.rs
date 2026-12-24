@@ -10,7 +10,7 @@ use crate::series::left_secs;
 
 /// What the machine views say with no sample.
 pub(crate) const NO_MACHINE_SAMPLES: &str =
-    "no machine samples yet: the server records every perf.usage-interval-seconds";
+    "no machine samples yet. The server records every perf.usage-interval-seconds";
 
 const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 const FIVE_HOUR_SECS: f64 = 5.0 * 3600.0;

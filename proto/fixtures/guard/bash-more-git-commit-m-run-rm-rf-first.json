@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "-m is double-quoted with backticks, which the shell runs as commands and pastes their output into the text: write the text to a file and pass it (`--body-file`, `git commit -F`), single-quote it, or use `$(cat <<'EOF' ... EOF)`"
+    "reason": "-m is double-quoted with backticks. The shell runs them as commands and pastes their output into the text. Write the text to a file and pass it (`--body-file`, `git commit -F`), single-quote it, or use `$(cat <<'EOF' ... EOF)`"
   }
 }

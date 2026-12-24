@@ -145,7 +145,7 @@ fn a_stopped_machine_starts_no_child_and_skips_every_item() -> Res<()> {
     assert_eq!(ran.code, 1);
     assert_eq!(
         ran.out,
-        "5   skipped: machine under pressure; not started\n6   skipped: machine under pressure; not started\n0 started, 0 failed, 2 skipped"
+        "5   skipped: machine under pressure. Not started\n6   skipped: machine under pressure. Not started\n0 started, 0 failed, 2 skipped"
     );
     assert!(!world.root.join("started.log").exists());
 

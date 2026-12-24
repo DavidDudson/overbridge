@@ -1,5 +1,5 @@
 exit 1
-overbridge: w1: --drop-worktree would delete ignored files git does not track: app/node_modules/; move them out, or list them in icebox.prune and pass --prune
+overbridge: w1: --drop-worktree would delete ignored files git does not track: app/node_modules/. Move them out, or list them in icebox.prune and pass --prune
 --- state
 {
   "version": 1,
@@ -45,3 +45,4 @@ overbridge: w1: --drop-worktree would delete ignored files git does not track: a
   }
 }
 --- files
+

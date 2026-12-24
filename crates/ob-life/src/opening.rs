@@ -64,7 +64,7 @@ pub(crate) fn open_tab(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> Result<MuxRe
     if !ctx.mux.in_session() {
         log(
             ctx,
-            &format!("{ws} has no tab outside tmux; run `overbridge up` to open it"),
+            &format!("{ws} has no tab outside tmux. Run `overbridge up` to open it"),
         );
 
         return Ok(MuxResult::OK);
@@ -79,7 +79,7 @@ pub(crate) fn open_tab(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> Result<MuxRe
         let why = result.error.as_deref().unwrap_or("no reason given");
         log(
             ctx,
-            &format!("could not open a tab for {ws}: {why}; retrying"),
+            &format!("could not open a tab for {ws}: {why}. Retrying"),
         );
         SystemPace.pause(Duration::from_millis(delay));
 

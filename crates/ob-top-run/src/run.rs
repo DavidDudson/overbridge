@@ -118,7 +118,7 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
             let Some(ws) = workspace(env, ws) else {
                 say(
                     io.err,
-                    "overbridge: not inside a workspace; cd into one or pass --ws <name>",
+                    "overbridge: not inside a workspace. cd into one or pass --ws <name>",
                 );
 
                 return Some(1);
@@ -137,7 +137,7 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
             let Some(ws) = workspace(env, ws) else {
                 say(
                     io.err,
-                    "overbridge: not inside a workspace; cd into one or pass --ws <name>",
+                    "overbridge: not inside a workspace. cd into one or pass --ws <name>",
                 );
 
                 return Some(1);

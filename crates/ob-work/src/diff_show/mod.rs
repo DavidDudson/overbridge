@@ -119,7 +119,7 @@ fn flags_of(found: &Parsed) -> Result<Flags, Failure> {
                 .find(|noise| noise.as_str() == *name)
                 .ok_or_else(|| {
                     format!(
-                        "--keep: unknown noise {}; use {}",
+                        "--keep: unknown noise {}. Use {}",
                         serde_json::to_string(name).unwrap_or_default(),
                         noise_kinds()
                     )
@@ -482,7 +482,7 @@ const fn empty_message(turn: bool, start: Option<&Vec<(String, String)>>) -> &'s
     match (turn, start) {
         (false, _) => "no changes",
         (true, Some(_)) => "no changes in the last turn",
-        (true, None) => "no turn recorded yet: send a prompt first",
+        (true, None) => "no turn recorded yet. Send a prompt first",
     }
 }
 

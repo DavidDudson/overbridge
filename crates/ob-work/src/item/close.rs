@@ -261,7 +261,7 @@ fn request_of(id: &str, parsed: &Parsed, reach: &Reach<'_>) -> Result<Request, R
 
     if gap.as_deref().is_some_and(|text| text.trim().is_empty()) {
         return Err(Refusal(
-            "overbridge item close: the gap is empty; leave --gap out to file none".to_owned(),
+            "overbridge item close: the gap is empty. Leave --gap out to file none".to_owned(),
         ));
     }
 

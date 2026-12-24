@@ -183,7 +183,7 @@ pub fn age(iso: &str, now_ms: i64) -> String {
     }
 }
 
-const EMPTY: &str = "nothing frozen; press z in a workspace's sidebar to freeze it";
+const EMPTY: &str = "nothing frozen. Press z in a workspace's sidebar to freeze it";
 const LEGEND: &str = "j/k move   g/G ends   z thaw   v tickets   r refresh   q quit";
 
 /// Top border, header, footer, bottom border.

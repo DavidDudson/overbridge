@@ -144,7 +144,7 @@ fn reference_section(out: &mut String, name: &str, schema: &Value, defaults: &Va
 #[must_use]
 pub fn example_yaml(registry: &Registry) -> String {
     let mut out = String::from(
-        "# Generated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`; do not edit.\n\
+        "# Generated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`. Do not edit.\n\
          # Every key is shown at its default. An empty config is valid: leave out what you do not change.\n",
     );
 
@@ -159,7 +159,7 @@ pub fn example_yaml(registry: &Registry) -> String {
 #[must_use]
 pub fn reference_markdown(registry: &Registry) -> String {
     let mut out = String::from(
-        "# Config sections reference\n\nGenerated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`; do not edit. See [decisions/config-per-crate.md](decisions/config-per-crate.md).\n",
+        "# Config sections reference\n\nGenerated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`. Do not edit. See [decisions/config-per-crate.md](decisions/config-per-crate.md).\n",
     );
 
     for (name, schema, defaults) in registry.documented() {

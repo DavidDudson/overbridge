@@ -30,7 +30,7 @@ pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         .value("ws")
         .map(str::to_owned)
         .or_else(|| ctx.mux.current_tab())
-        .ok_or_else(|| Failure::say("not on a tab; pass --ws"))?;
+        .ok_or_else(|| Failure::say("not on a tab. Pass --ws"))?;
 
     if key.chars().count() != 1 || !PRESS_KEYS.contains(key.as_str()) {
         return Err(Failure::say(format!(

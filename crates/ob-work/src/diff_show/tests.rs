@@ -171,7 +171,7 @@ fn stats_print_the_counts_with_no_header() {
 
 #[rstest]
 #[case(false, "no changes\n")]
-#[case(true, "no turn recorded yet: send a prompt first\n")]
+#[case(true, "no turn recorded yet. Send a prompt first\n")]
 fn an_empty_diff_says_why(#[case] turn: bool, #[case] want: &str) {
     let (_d, env) = world(ONE);
     let git = Fake {
@@ -239,7 +239,7 @@ fn a_git_that_fails_in_the_focused_mode_shows_the_plain_diff() {
 }
 
 #[rstest]
-#[case(&["--keep", "nonsense"], "--keep: unknown noise \"nonsense\"; use format, imports, moved, comments, generated, renamed, mode, tests, repeated, docs, identifiers, threaded, modifiers, mirrors")]
+#[case(&["--keep", "nonsense"], "--keep: unknown noise \"nonsense\". Use format, imports, moved, comments, generated, renamed, mode, tests, repeated, docs, identifiers, threaded, modifiers, mirrors")]
 #[case(&["--keep"], "Option '--keep <value>' argument missing")]
 #[case(&["--turn=1"], "Option '--turn' does not take an argument")]
 #[case(&["--bogus"], "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"")]

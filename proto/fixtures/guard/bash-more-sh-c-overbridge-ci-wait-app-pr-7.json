@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "nothing waits on CI: push, make sure the PR is open and everything is pushed, then stop. overbridge's watch brings this workspace back when CI fails on any of its PRs (every layer of a stack), a conflict appears or a review bot comments. `overbridge pr checks` (the `pr_checks` tool) reads the checks once"
+    "reason": "do not wait on CI. Push, make sure the PR is open and everything is pushed, then stop. If CI fails on any PR of this workspace (every layer of a stack), a conflict appears or a review bot comments, overbridge's watch brings the workspace back. To read the checks once, use `overbridge pr checks` (the `pr_checks` tool)"
   }
 }

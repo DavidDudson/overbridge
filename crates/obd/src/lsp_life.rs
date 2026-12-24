@@ -78,7 +78,7 @@ pub fn refusal(ws: &str, state: Option<&State>) -> Option<&'static str> {
 }
 
 /// What a refused call says to a workspace that never opted in.
-pub const NOT_OPTED_IN: &str = "language servers are off for this workspace; run `overbridge lsp enable` to opt in (nothing was started)";
+pub const NOT_OPTED_IN: &str = "language servers are off for this workspace. Run `overbridge lsp enable` to opt in (nothing was started)";
 
 /// The marker files to write and to delete so `<meta>/lsp-optin` lists exactly the workspaces that may be served.
 #[must_use]

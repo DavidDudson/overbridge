@@ -300,7 +300,7 @@ fn run_order(target: &str, projects: &[String], steps: &dyn Steps) -> i32 {
             say(
                 steps,
                 &format!(
-                    "stopped at {project}:{target} (exit {code}); {later} later projects not run"
+                    "stopped at {project}:{target} (exit {code}). Did not run {later} later projects"
                 ),
             );
 
@@ -368,7 +368,7 @@ pub(crate) fn graph_build(build: &GraphBuild, steps: &dyn Steps) -> i32 {
         say(
             steps,
             &format!(
-                "no project has a {} target{among}; nothing to run",
+                "no project has a {} target{among}. Nothing to run",
                 build.target
             ),
         );

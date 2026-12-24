@@ -10,7 +10,7 @@ use serde_json::json;
 use crate::{Exit, Io, jsnum, scan};
 
 const USAGE: &str = "usage: overbridge reclaim [apply [--dry-run] | resume] [--json]";
-const OFF: &str = "reclaim: off (reclaim.enabled: false) or the process list could not be read; nothing was changed";
+const OFF: &str = "reclaim: off (reclaim.enabled: false) or the process list could not be read. Nothing was changed";
 
 /// Run `args` (the words after `reclaim`).
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {

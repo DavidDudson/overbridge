@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "ws2/x follows a cd to a folder the guard cannot resolve; use absolute paths or `git -C`"
+    "reason": "ws2/x follows a cd to a folder the guard cannot resolve. Use absolute paths or `git -C`"
   }
 }

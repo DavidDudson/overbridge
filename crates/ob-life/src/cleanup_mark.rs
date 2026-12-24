@@ -86,7 +86,7 @@ pub(crate) fn mark(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     })?;
     drop(writeln!(
         ctx.err,
-        "{name} marked ready for cleanup; it goes once it holds nothing unsaved (a commit, push or PR clears the mark)"
+        "{name} marked ready for cleanup. It goes once it holds nothing unsaved (a commit, push or PR clears the mark)"
     ));
 
     Ok(())

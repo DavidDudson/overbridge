@@ -60,7 +60,7 @@ failing checks: 3
     log line 53
     log line 54
 - lint (FAILURE) https://x
-    log unavailable: not a GitHub Actions check: no log to read
+    log unavailable: not a GitHub Actions check, so there is no log to read
 - quiet (FAILURE) https://y
 
 cut short by GitHub's page size: threads, reviews

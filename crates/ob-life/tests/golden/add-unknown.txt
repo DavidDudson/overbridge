@@ -1,5 +1,5 @@
 exit 1
-overbridge: unknown repo 'nope'; register it with `overbridge repo add nope <url>`
+overbridge: unknown repo 'nope'. Register it with `overbridge repo add nope <url>`
 --- state
 {
   "version": 1,

@@ -1,5 +1,5 @@
 exit 0
-w3 has no tab outside tmux; run `overbridge up` to open it
+w3 has no tab outside tmux. Run `overbridge up` to open it
 w3 thawed
 --- state
 {

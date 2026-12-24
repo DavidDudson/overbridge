@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use ob_shellview::{Invocation, cd_target, command_invocations, shell_view};
 
 /// What the denial tells the agent to do instead.
-pub(crate) const SHARED_REBASE: &str = "`git rebase` and `git pull --rebase` are not allowed in a shared checkout (a bare clone, an @explore checkout or another workspace's folder): every worktree shares its locks, so a rebase there collides with fetches and other workspaces' git (index.lock, packed-refs.lock). Fetch, then `git merge --ff-only origin/<branch>`, or do the rebase inside a workspace worktree";
+pub(crate) const SHARED_REBASE: &str = "`git rebase` and `git pull --rebase` are not allowed in a shared checkout (a bare clone, an @explore checkout or another workspace's folder). Its worktrees share locks (index.lock, packed-refs.lock), so a rebase there collides with fetches and other workspaces' git. Fetch, then `git merge --ff-only origin/<branch>`, or rebase inside a workspace worktree";
 
 /// Where one `git` call that rebases points, as written.
 #[derive(Debug, Default, PartialEq, Eq)]

@@ -52,13 +52,13 @@ fn knows_heavy_commands(#[case] command: &str, #[case] heavy: bool) {
 #[case(
     "npx vitest",
     Some(
-        "`npx` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
+        "`npx` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
     )
 )]
 #[case(
     "pnpm dlx tsc",
     Some(
-        "`pnpm dlx` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
+        "`pnpm dlx` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
     )
 )]
 #[case("vitest run", None)]

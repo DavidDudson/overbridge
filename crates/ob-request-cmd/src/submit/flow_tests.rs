@@ -122,7 +122,7 @@ fn with_no_hook_record_a_request_is_tainted_and_waits_for_the_user() {
         reply,
         Some((
             75,
-            format!("[request 0e1bb590: pending; check again with: overbridge request wait {ID}]")
+            format!("[request 0e1bb590: pending. Check again with: overbridge request wait {ID}]")
         ))
     );
     assert_eq!(
@@ -254,7 +254,7 @@ fn a_sudo_command_is_stored_for_the_user_and_never_run() {
 
     assert_eq!(
         reply,
-        Some((77, "[request 0e1bb590: a sudo command never runs from a request. The user can run it themselves from a terminal: \"sudo\" \"ls\"]".to_owned()))
+        Some((77, "[request 0e1bb590: a sudo command never runs from a request. The user can run it in a terminal: \"sudo\" \"ls\"]".to_owned()))
     );
     assert_eq!(
         (stored.status, rig.calls.borrow().len()),

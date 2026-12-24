@@ -25,7 +25,7 @@ const TICK_MS: u64 = 250;
 const CATEGORIES_ROWS: usize = 12;
 
 /// The text shown when no turn has run yet.
-const EMPTY: &str = "  no turns yet: they appear once the agent has been prompted";
+const EMPTY: &str = "  no turns yet. They appear once the agent has been prompted";
 
 /// Not worth a note: the pane keeps working without it.
 fn ignore<T>(_outcome: T) {}

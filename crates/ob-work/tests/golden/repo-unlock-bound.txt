@@ -1,2 +1,2 @@
 code: 1
-overbridge: this shell is in workspace u2 but is bound to u1; run it from u1
+overbridge: this shell is in workspace u2 but is bound to u1. Run it from u1

@@ -71,7 +71,7 @@ fn command_failure(cmd: &[&str], run: &Run) -> String {
 
     match (cmd.first(), first) {
         (Some(&"pnpm"), Some(word)) => format!(
-            "`{}` could not reach a package registry ({word}). A registry on a private network needs its VPN: connect it, then run 'overbridge upgrade' again.",
+            "`{}` could not reach a package registry ({word}). If the registry is on a private network, connect its VPN. Then run 'overbridge upgrade' again.",
             cmd.join(" ")
         ),
         _ => format!("`{}` failed:\n{text}", cmd.join(" ")),
@@ -371,7 +371,7 @@ fn clear_shadowing(deps: &Deps<'_>, setup: &Setup<'_>, pkg: &Path) -> Res<()> {
     }
     for kept in remove_shadowing(deps, &pkg.join("mods"), setup.stamp)? {
         deps.say(&format!(
-            "warning: mod {} overrides the bundled {} ({}); remove it with 'overbridge mods rm {}' to use the bundled one",
+            "warning: mod {} overrides the bundled {} ({}). Remove it with 'overbridge mods rm {}' to use the bundled one",
             kept.folder, kept.plugin, kept.detail, kept.folder
         ));
     }
@@ -429,7 +429,7 @@ fn chosen_install<'found>(
                 .collect();
 
             Fail(format!(
-                "pnpm reported success, but no {PACKAGE_NAME}@{target} is under {} (looked in {}); check 'pnpm root -g' and 'pnpm ls -g'",
+                "pnpm reported success, but no {PACKAGE_NAME}@{target} is under {} (looked in {}). Check 'pnpm root -g' and 'pnpm ls -g'",
                 global_root.display(),
                 looked.join(", ")
             ))
@@ -483,7 +483,7 @@ pub(crate) fn upgrade(deps: &Deps<'_>, setup: &Setup<'_>, requested: Option<&str
 
     for other in installs.iter().filter(|found| found.real != installed.real) {
         deps.say(&format!(
-            "warning: another {PACKAGE_NAME}@{} is installed at {}; using {}",
+            "warning: another {PACKAGE_NAME}@{} is installed at {}. Using {}",
             other.version,
             other.link.display(),
             installed.link.display()
@@ -497,13 +497,13 @@ pub(crate) fn upgrade(deps: &Deps<'_>, setup: &Setup<'_>, requested: Option<&str
 
     if let Some(running) = setup.running.filter(|dir| *dir != pkg) {
         deps.say(&format!(
-            "warning: this overbridge runs from {}, not the pnpm install at {}; put the pnpm one first on PATH, or update the other install its own way",
+            "warning: this overbridge runs from {}, not the pnpm install at {}. Put the pnpm one first on PATH, or update the other install its own way",
             running.display(),
             pkg.display()
         ));
     }
     deps.say(&format!(
-        "overbridge {} -> {target}. Restart running Claude sessions: they still load the plugins from the previous folder.",
+        "overbridge {} -> {target}. Restart running Claude sessions. They still load plugins from the previous folder.",
         previous.first().map_or("none", |found| found.version.as_str())
     ));
 

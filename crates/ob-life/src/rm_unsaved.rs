@@ -87,7 +87,7 @@ pub(crate) fn refresh(site: &Site<'_>, err: &mut dyn Write) {
         Exit::Code(_) | Exit::Fallback => {
             drop(writeln!(
                 err,
-                "could not read the pull requests of {} again; using what was cached",
+                "could not read the pull requests of {} again. Using what was cached",
                 site.ws
             ));
         }

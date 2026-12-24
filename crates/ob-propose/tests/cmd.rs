@@ -99,7 +99,7 @@ fn a_kind_that_needs_no_approval_is_refused_inside_the_workspace() {
     assert_eq!(
         reply["error"],
         json!(
-            "README.md: readmes changes need no approval in this workspace (agent.approvals), so this is not a proposal: make the edit directly."
+            "README.md: readmes changes need no approval in this workspace (agent.approvals). Make the edit directly."
         )
     );
 }
@@ -183,7 +183,7 @@ fn withdraw_removes_only_an_open_proposal_that_left_no_edit() {
             ),
             (
                 1,
-                json!({"ok": false, "error": "proposal 3 is already applied: only the user can decide it"})
+                json!({"ok": false, "error": "proposal 3 is already applied. Only the user can decide it"})
             ),
             (1, json!({"ok": false, "error": "there is no proposal 9"})),
         ]

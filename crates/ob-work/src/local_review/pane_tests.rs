@@ -226,7 +226,7 @@ fn list_keys_thaw_an_iceboxed_row_and_drop_a_mark() {
 
     assert_eq!(live.ran.borrow().len(), 0);
     assert_eq!(
-        screen(&mut pane).contains("w1 is not iceboxed: its tab is open"),
+        screen(&mut pane).contains("w1 is not iceboxed. Its tab is open"),
         true
     );
 

@@ -139,7 +139,7 @@ fn user_command(sub: &str, args: &[String], facts: &Facts<'_>) -> Result<Reply, 
         return Ok(reply(
             EXIT_REFUSED,
             &[
-                "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+                "overbridge request: only the user can approve, deny or list requests. Run this from a terminal outside Claude, not in an admin workspace.",
             ],
         ));
     }
@@ -186,7 +186,7 @@ pub(crate) fn route(args: &[String], facts: &Facts<'_>) -> Result<Reply, Command
         return Ok(reply(
             EXIT_REFUSED,
             &[
-                "overbridge request: requests are turned off (request.enabled is false in the root config.yml)",
+                "overbridge request: requests are off (request.enabled is false in the root config.yml)",
             ],
         ));
     }

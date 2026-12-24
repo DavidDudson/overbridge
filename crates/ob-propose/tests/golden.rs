@@ -191,6 +191,6 @@ fn refusals_use_typescript_words() {
         revise(&gone, 1, "x", None)
             .expect_err("decided")
             .to_string(),
-        "proposal 1 is denied: only a pending or changed proposal can be revised"
+        "proposal 1 is denied. Only a pending or changed proposal can be revised"
     );
 }

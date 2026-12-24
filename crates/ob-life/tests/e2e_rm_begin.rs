@@ -127,7 +127,7 @@ fn a_begin_without_kill_refuses_unsaved_work_and_a_bad_cause_is_a_usage_error() 
         begin(&server, &world, &own, &["rm", "w1", "--begin"])?,
         (
             1,
-            "overbridge: w1 has uncommitted changes or unpushed commits; not removing".to_owned()
+            "overbridge: w1 has uncommitted changes or unpushed commits. Not removing".to_owned()
         )
     );
     assert_eq!(mark(&world)?, Value::Null);

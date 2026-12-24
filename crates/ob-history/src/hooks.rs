@@ -295,7 +295,7 @@ pub fn ms_text(total: f64) -> String {
 pub fn lines(rows: &[Row], offenders: &[Offender], missing: MissingPre) -> Vec<String> {
     if rows.is_empty() {
         return vec![
-            "no hook runs recorded yet: they appear as the agent makes tool calls".to_owned(),
+            "no hook runs recorded yet. They appear as the agent makes tool calls".to_owned(),
         ];
     }
     let mut out = vec![format!(

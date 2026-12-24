@@ -293,7 +293,7 @@ fn upload(
             return Refusal(why);
         }
         Refusal(format!(
-            "{why}; an artifact may still have been saved on {}#{}, check the PR",
+            "{why}; an artifact may still have been saved on {}#{}. Check the PR",
             at.slug, at.pr
         ))
     });
@@ -373,7 +373,7 @@ fn deliver(
 ) -> Result<String, Refusal> {
     if !enabled(env, ws, words.repo, &at.slug)? {
         return Err(Refusal(format!(
-            "{} does not set `pr-artifacts: true`: attach the receipts by hand",
+            "{} does not set `pr-artifacts: true`. Attach the receipts by hand",
             words.repo
         )));
     }

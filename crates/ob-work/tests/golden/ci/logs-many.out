@@ -25,4 +25,4 @@ check 'c4' [fetched]
 bad 4
 
 rerun (only if the log looks like infrastructure, not your change): overbridge ci rerun --pr 7 --check "c4"
-(2 more failed checks not shown; pass --run <id> for one)
+(2 more failed checks not shown. Pass --run <id> for one)

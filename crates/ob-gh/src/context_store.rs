@@ -380,7 +380,8 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
                     Err(why) => check.log_error = Some(why),
                 }
             } else {
-                check.log_error = Some("not a GitHub Actions check: no log to read".into());
+                check.log_error =
+                    Some("not a GitHub Actions check, so there is no log to read".into());
             }
             failing.push(check);
         }

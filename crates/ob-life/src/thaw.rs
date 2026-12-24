@@ -101,7 +101,7 @@ fn restore_worktrees(
 
         if path.exists() {
             return Err(Failure::say(format!(
-                "cannot thaw {ws}: {} already exists; move it away first",
+                "cannot thaw {ws}: {} already exists. Move it away first",
                 path.display()
             )));
         }

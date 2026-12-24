@@ -32,15 +32,15 @@ const SIZE_PATTERN: &str = "^[0-9]+(?:B|KiB|MiB|GiB)$";
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum HumanError {
-    #[error("empty value; write a number with a unit, such as {example}")]
+    #[error("empty value. Write a number with a unit, such as {example}")]
     Empty { example: &'static str },
-    #[error("`{text}` has no unit; write one of {units}, such as {example}")]
+    #[error("`{text}` has no unit. Write one of {units}, such as {example}")]
     MissingUnit {
         text: String,
         units: &'static str,
         example: &'static str,
     },
-    #[error("unknown unit `{unit}` in `{text}`; use {units}")]
+    #[error("unknown unit `{unit}` in `{text}`. Use {units}")]
     UnknownUnit {
         text: String,
         unit: String,
@@ -49,7 +49,7 @@ pub enum HumanError {
     #[error("`{text}` is not a number with a unit, such as {example}")]
     Malformed { text: String, example: &'static str },
     /// Duration units run largest to smallest, each once.
-    #[error("`{text}` lists units out of order; write them largest first, such as 1h30m")]
+    #[error("`{text}` lists units out of order. Write them largest first, such as 1h30m")]
     OutOfOrder { text: String },
     #[error("`{text}` is too large")]
     TooLarge { text: String },
@@ -349,20 +349,20 @@ mod tests {
     }
 
     #[rstest]
-    #[case("", "empty value; write a number with a unit, such as 30s")]
-    #[case("30", "`30` has no unit; write one of ms, s, m, h, d, such as 30s")]
-    #[case("30x", "unknown unit `x` in `30x`; use ms, s, m, h, d")]
+    #[case("", "empty value. Write a number with a unit, such as 30s")]
+    #[case("30", "`30` has no unit. Write one of ms, s, m, h, d, such as 30s")]
+    #[case("30x", "unknown unit `x` in `30x`. Use ms, s, m, h, d")]
     #[case("s", "`s` is not a number with a unit, such as 30s")]
     #[case(
         "30s1h",
-        "`30s1h` lists units out of order; write them largest first, such as 1h30m"
+        "`30s1h` lists units out of order. Write them largest first, such as 1h30m"
     )]
     #[case(
         "1s1s",
-        "`1s1s` lists units out of order; write them largest first, such as 1h30m"
+        "`1s1s` lists units out of order. Write them largest first, such as 1h30m"
     )]
     #[case("-5s", "`-5s` is not a number with a unit, such as 30s")]
-    #[case("1.5s", "`1.5s` has no unit; write one of ms, s, m, h, d, such as 30s")]
+    #[case("1.5s", "`1.5s` has no unit. Write one of ms, s, m, h, d, such as 30s")]
     #[case("99999999999999999999s", "`99999999999999999999s` is too large")]
     fn duration_rejects(#[case] text: &str, #[case] why: &str) {
         let error = text.parse::<Duration>().unwrap_err();
@@ -390,8 +390,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case("64", "`64` has no unit; write one of B, KiB, MiB, GiB, such as 64MiB")]
-    #[case("64MB", "unknown unit `MB` in `64MB`; use B, KiB, MiB, GiB")]
+    #[case("64", "`64` has no unit. Write one of B, KiB, MiB, GiB, such as 64MiB")]
+    #[case("64MB", "unknown unit `MB` in `64MB`. Use B, KiB, MiB, GiB")]
     #[case("1MiB1KiB", "`1MiB1KiB` is not a number with a unit, such as 64MiB")]
     fn size_rejects(#[case] text: &str, #[case] why: &str) {
         let error = text.parse::<ByteSize>().unwrap_err();

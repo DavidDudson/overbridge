@@ -258,7 +258,7 @@ mod tests {
         assert_eq!(
             err.to_string(),
             format!(
-                "state is locked ({}); delete it if no ws command is running",
+                "state is locked ({}). If no ws command runs, delete it",
                 path.display()
             )
         );

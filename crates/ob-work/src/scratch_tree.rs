@@ -192,20 +192,20 @@ fn create(env: &Env, ws: &str, repo: &str, rev: &str) -> Result<(PathBuf, String
 
     if !resolved.ok || !is_sha(&resolved.stdout) {
         return Err(Failed(format!(
-            "{rev} is not a commit in {repo}; fetch it first if it is new"
+            "{rev} is not a commit in {repo}. If it is new, fetch it first"
         )));
     }
     let dir = scratch_root(env, ws);
 
     if dir.exists() && trusted_scratch_root(env, ws).is_none() {
         return Err(Failed(format!(
-            "{} is not a plain folder; remove it by hand",
+            "{} is not a plain folder. Remove it by hand",
             dir.display()
         )));
     }
     if scratch_trees(env, ws).len() >= MAX_SCRATCH_TREES {
         return Err(Failed(format!(
-            "{MAX_SCRATCH_TREES} scratch trees exist; remove one with overbridge scratch-tree rm <path>"
+            "{MAX_SCRATCH_TREES} scratch trees exist. Remove one with overbridge scratch-tree rm <path>"
         )));
     }
     let stem = format!(

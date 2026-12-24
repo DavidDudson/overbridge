@@ -562,14 +562,14 @@ pub fn stop_ticket(item: &Ticket, dir: &Path) {
 #[must_use]
 pub fn reap_message(item: &Ticket) -> String {
     format!(
-        "overbridge check: the holder from {} died; killing what it left running: {}",
+        "overbridge check: the holder from {} died. Killing what it left running: {}",
         item.ws, item.command
     )
 }
 
 /// A workspace's check would not die after `SIGKILL`.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("could not stop {alive} for {ws}; kill it, then retry")]
+#[error("could not stop {alive} for {ws}. Kill it, then retry")]
 pub struct StopError {
     /// The workspace whose checks were being stopped.
     pub ws: String,
@@ -924,7 +924,7 @@ mod tests {
         assert_eq!(
             said,
             vec![
-                "overbridge check: the holder from ghost died; killing what it left running: sleep 30"
+                "overbridge check: the holder from ghost died. Killing what it left running: sleep 30"
                     .to_owned()
             ]
         );

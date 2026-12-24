@@ -140,7 +140,7 @@ fn overlap_lines(stats: &Stats) -> Vec<String> {
 pub(crate) fn render_stats(stats: &Stats, days: f64) -> String {
     if stats.total == 0 {
         return format!(
-            "No review findings recorded in the last {} days. Panels record theirs at review aggregate; bots' with overbridge findings ingest.",
+            "No review findings recorded in the last {} days. Panels record theirs at review aggregate. Record bots' findings with overbridge findings ingest.",
             js::number_text(days)
         );
     }
@@ -151,7 +151,7 @@ pub(crate) fn render_stats(stats: &Stats, days: f64) -> String {
     let reviewer_rows: Vec<Vec<String>> = stats.reviewers.iter().map(row_cells).collect();
     let mut out = vec![
         format!(
-            "{total} findings in the last {} days; {cross} ({}) were raised by more than one source.",
+            "{total} findings in the last {} days. {cross} ({}) were raised by more than one source.",
             js::number_text(days),
             shown_percent(percent(cross, total))
         ),

@@ -268,7 +268,7 @@ fn send(
     let Some(to) = send_target_of(binding, target) else {
         return failed(
             label,
-            "no workspace holds this row; set `to` on the binding",
+            "no workspace holds this row. Set `to` on the binding",
         );
     };
 
@@ -286,7 +286,7 @@ fn send(
         if workspace.iceboxed.is_some() {
             return failed(
                 label,
-                &format!("{to} is iceboxed, so no agent is running; thaw it first"),
+                &format!("{to} is iceboxed, so no agent is running. Thaw it first"),
             );
         }
     }

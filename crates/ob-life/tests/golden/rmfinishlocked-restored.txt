@@ -1,7 +1,7 @@
 exit 1
 overbridge: w1: removing the app worktree failed: `git -C @ROOT@/.bare/app.git worktree remove @ROOT@/w1/app` failed:
 fatal: cannot remove a locked working tree;
-use 'remove -f -f' to override or unlock first; no files were removed, but its tab, agent and processes were stopped (reopen it with: overbridge tab w1)
+use 'remove -f -f' to override or unlock first. No files were removed, but its tab, agent and processes were stopped (reopen it with: overbridge tab w1)
 --- state
 {
   "version": 1,
@@ -13,7 +13,7 @@ use 'remove -f -f' to override or unlock first; no files were removed, but its t
           "branch": "feat/x"
         }
       },
-      "removeError": "w1: removing the app worktree failed: `git -C @ROOT@/.bare/app.git worktree remove @ROOT@/w1/app` failed:\nfatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first; no files were removed, but its tab, agent and processes were stopped (reopen it with: overbridge tab w1)",
+      "removeError": "w1: removing the app worktree failed: `git -C @ROOT@/.bare/app.git worktree remove @ROOT@/w1/app` failed:\nfatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first. No files were removed, but its tab, agent and processes were stopped (reopen it with: overbridge tab w1)",
       "removeErrorAt": "<at>",
       "removeFailures": 1
     },

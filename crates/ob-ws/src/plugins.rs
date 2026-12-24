@@ -88,16 +88,16 @@ impl PluginSettings {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("{file} is not valid JSON ({reason}); {fix}")]
+#[error("{file} is not valid JSON ({reason}). {fix}")]
 pub(crate) struct MarketplaceFault {
     file: Box<str>,
     reason: Box<str>,
     fix: &'static str,
 }
 
-const REBUILD_HINT: &str = "delete it and run 'overbridge mods update' to rebuild it";
+const REBUILD_HINT: &str = "Delete it and run 'overbridge mods update' to rebuild it";
 
-pub(crate) const REINSTALL_HINT: &str = "reinstall overbridge";
+pub(crate) const REINSTALL_HINT: &str = "Reinstall overbridge";
 
 /// The `(name, source)` of each plugin in `dir`'s marketplace.json; none when there is no such file.
 pub(crate) fn marketplace_entries(
@@ -378,7 +378,7 @@ mod tests {
         assert_eq!(lines.len(), 1);
         assert!(
             lines[0].starts_with("warning: could not load the Claude Code mods: ")
-                && lines[0].ends_with("; delete it and run 'overbridge mods update' to rebuild it"),
+                && lines[0].ends_with(". Delete it and run 'overbridge mods update' to rebuild it"),
             "{lines:?}"
         );
     }

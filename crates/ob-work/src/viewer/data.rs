@@ -171,7 +171,7 @@ pub(super) fn empty_message(deps: &Deps<'_>, view: &DiffView) -> String {
     if read_start(&meta, deps.ws).is_some() {
         "no changes in the last turn".to_owned()
     } else {
-        "no turn recorded yet: send a prompt first".to_owned()
+        "no turn recorded yet. Send a prompt first".to_owned()
     }
 }
 

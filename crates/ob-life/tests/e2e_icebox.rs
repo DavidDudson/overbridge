@@ -97,7 +97,7 @@ fn an_iceboxed_workspace_is_marked_with_its_handoff_and_its_tab_closes() -> Res<
     let text = std::fs::read_to_string(&handoff)?;
 
     assert_eq!(ran.code, 0);
-    assert_eq!(ran.out, format!("iceboxed w1; handoff at {handoff}"));
+    assert_eq!(ran.out, format!("iceboxed w1. The handoff is at {handoff}"));
     assert!(
         handoff.starts_with(&format!(
             "{}/w1/.overbridge/handoffs/",
@@ -112,7 +112,7 @@ fn an_iceboxed_workspace_is_marked_with_its_handoff_and_its_tab_closes() -> Res<
             .is_some_and(|since| since.ends_with('Z'))
     );
     assert!(
-        text.contains("`overbridge thaw w1` was run; check each PR and branch, then carry on")
+        text.contains("`overbridge thaw w1` was run. Check each PR and branch, then continue")
             && text.contains("feat/x"),
         "{text}"
     );
@@ -138,7 +138,7 @@ fn what_cannot_be_iceboxed_is_refused_and_left_as_it_was() -> Res<()> {
         (unsaved.code, unsaved.err.as_str()),
         (
             1,
-            "overbridge: w1 has uncommitted changes or unpushed commits in app; commit and push first"
+            "overbridge: w1 has uncommitted changes or unpushed commits in app. Commit and push first"
         )
     );
     assert_eq!(
@@ -214,7 +214,7 @@ fn a_model_switch_stores_the_launch_and_writes_a_relaunch_handoff() -> Res<()> {
     let launch = &after["workspaces"]["w1"]["launch"];
     let out = ran.out.clone();
     let handoff = out
-        .strip_prefix("relaunching w1 on opus; handoff at ")
+        .strip_prefix("relaunching w1 on opus. The handoff is at ")
         .unwrap_or_default();
 
     assert_eq!(ran.code, 0, "{}", ran.err);
@@ -252,7 +252,7 @@ fn a_change_for_the_next_turn_is_stored_and_cleared_one_setting_at_a_time() -> R
 
     assert_eq!(
         set.out.trim(),
-        "w1 set to opus --effort low; it applies at the agent's next start",
+        "w1 set to opus --effort low. It applies at the agent's next start",
         "{}",
         set.err
     );
@@ -282,7 +282,7 @@ fn a_relaunch_that_must_not_happen_is_refused_before_anything_is_written() -> Re
     assert!(
         iceboxed
             .err
-            .contains("w4 is iceboxed; `overbridge thaw w4` starts its agent"),
+            .contains("w4 is iceboxed. `overbridge thaw w4` starts its agent"),
         "{}",
         iceboxed.err
     );

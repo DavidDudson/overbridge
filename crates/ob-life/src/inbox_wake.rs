@@ -27,8 +27,8 @@ const DEAD_GRACE_MS: u64 = 60_000;
 /// The gap between two tries, so a slow start or a failing thaw is not repeated every beat.
 const RETRY_MS: u64 = 5 * 60_000;
 const REOPENED_PROMPT: &str =
-    "overbridge reopened this session for new inbox events; act on the notices above";
-const UNBLOCKED_PROMPT: &str = "overbridge thawed you for a new inbox event, which lifted your block; if you still wait on it, block again";
+    "overbridge reopened this session for new inbox events. Act on the notices above";
+const UNBLOCKED_PROMPT: &str = "overbridge thawed you for a new inbox event, which lifted your block. If you still wait on it, block again";
 
 /// Whether the last try was long enough ago; records this one.
 fn claim_try(ctx: &Ctx<'_>, ws: &str) -> Result<bool, Failure> {

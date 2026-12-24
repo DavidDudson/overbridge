@@ -90,7 +90,7 @@ fn resolve_target(
         log(
             ctx,
             &format!(
-                "PR #{} is part of stack #{number}; install gh-stack to pull every layer",
+                "PR #{} is part of stack #{number}. Install gh-stack to pull every layer",
                 info.number
             ),
         );
@@ -111,7 +111,7 @@ pub(crate) fn holder_note(ctx: &Ctx<'_>, state: &Value, owner: &str) -> String {
         .is_some_and(|record| is_removing(record, ctx.now_ms));
 
     if removing {
-        format!(" ({owner} is being removed: run the same command again once it is gone)")
+        format!(" ({owner} is being removed. Rerun once it is gone)")
     } else {
         String::new()
     }

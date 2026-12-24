@@ -1,5 +1,5 @@
 exit 1
-overbridge: 6-add-more-things already exists on origin; pull an existing stack with `overbridge checkout app '#<pr>'`
+overbridge: 6-add-more-things already exists on origin. Pull an existing stack with `overbridge checkout app '#<pr>'`
 --- state
 {
   "version": 1,

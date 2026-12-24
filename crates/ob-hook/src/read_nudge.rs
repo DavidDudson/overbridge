@@ -44,7 +44,7 @@ const ADVICE_ONLY: &str = "Advice only";
 
 const RG_WHY: &str = "rg -C returns the match with its surroundings in one call";
 
-const WRAPPER_WHY: &str = "a `bash -c` wrapper adds nothing: Bash and the REPL's `$` run pipes, `&&` and `cd` themselves, and `$`'s `.cwd(dir)` sets the folder";
+const WRAPPER_WHY: &str = "a `bash -c` wrapper adds nothing. Bash and the REPL's `$` run pipes, `&&` and `cd` themselves, and `$`'s `.cwd(dir)` sets the folder";
 
 const SLEEP_WHY: &str = "a sleep holds the call open and polls blind";
 
@@ -415,19 +415,19 @@ fn habit_advice(segment: &str) -> Option<String> {
             .is_some_and(|number| number >= MIN_SLEEP_UNITS)
     {
         return Some(format!(
-            "`sleep` in a Bash call: {SLEEP_WHY}. Wait for a result with `Monitor` (a bounded loop over `overbridge pr checks`), run the work in the background, or in a REPL use `await sleep(ms)`. {ADVICE_ONLY}"
+            "`sleep` in a Bash call: {SLEEP_WHY}. To wait for a result, use `Monitor` (a bounded loop over `overbridge pr checks`), run the work in the background, or use `await sleep(ms)` in a REPL. {ADVICE_ONLY}"
         ));
     }
 
     if test(&PYTHON_INLINE, seg) {
         return Some(format!(
-            "inline `python3`: to change a file use the Edit tool (several exact-string edits in one call) or `edit(path, [[old, new], ...])` in a REPL, which fail on zero or several matches; to read JSON use `jq`. {ADVICE_ONLY}"
+            "inline `python3`. To change a file, use the Edit tool (several exact-string edits in one call) or `edit(path, [[old, new], ...])` in a REPL. Both fail on zero or several matches. To read JSON, use `jq`. {ADVICE_ONLY}"
         ));
     }
 
     if test(&GH_API, seg) && test(&GH_API_THREADS, seg) {
         return Some(format!(
-            "reading a PR's review threads or reviews with `gh api`: `overbridge pr context [--pr n]` returns unresolved threads (id, author, bot, text, path, line), reviews, failing checks and conflict facts from the server's cache in one call (`fresh` re-reads GitHub). {ADVICE_ONLY}"
+            "to read a PR's review threads or reviews, use `overbridge pr context [--pr n]`, not `gh api`. One call returns unresolved threads (id, author, bot, text, path, line), reviews, failing checks and conflict facts from the server's cache (`fresh` re-reads GitHub). {ADVICE_ONLY}"
         ));
     }
 
@@ -442,11 +442,11 @@ fn habit_advice(segment: &str) -> Option<String> {
 
     if test(&GH_RUN_LOG, rest) {
         return Some(format!(
-            "`gh run view --log` prints every line of every job: `overbridge ci logs [--pr n | --run id] --failed --tail 80` returns the failing step's end. {ADVICE_ONLY}"
+            "`gh run view --log` prints every line of every job. `overbridge ci logs [--pr n | --run id] --failed --tail 80` returns the failing step's end. {ADVICE_ONLY}"
         ));
     }
 
-    test(&GH_RUN_JSON, rest).then(|| format!("polling `gh run view --json` per run: `overbridge pr checks` reads every check of a PR from the server's batch (no per-run `gh` call). {ADVICE_ONLY}"))
+    test(&GH_RUN_JSON, rest).then(|| format!("polling `gh run view --json` per run. `overbridge pr checks` reads every check of a PR from the server's batch (no per-run `gh` call). {ADVICE_ONLY}"))
 }
 
 /// The Read call that replaces `r`.
@@ -633,7 +633,7 @@ impl Walk<'_> {
 
             if let Some(hit) = hit {
                 self.advice.push(format!(
-                    "`sed -n` on `{hit}` right after a search of it: add context to the search instead, `rg -n -C {} <pattern> {hit}` (or -A/-B) ({RG_WHY})",
+                    "`sed -n` on `{hit}` right after a search of it. Add context to the search instead, `rg -n -C {} <pattern> {hit}` (or -A/-B) ({RG_WHY})",
                     context_around(read.lines)
                 ));
             } else {
@@ -710,7 +710,7 @@ pub(crate) fn cd_advice(view: &str, cwd: &str) -> Option<String> {
 
     (dir == here).then(|| {
         format!(
-            "`cd {target}` is this session's start folder, where Bash and the REPL's `$` already run. Drop the `cd`, and in a REPL drop `.cwd(...)` for this folder too, since `$` turns it into this `cd` prefix. For another folder, give the tool the path instead: `git -C <dir>`, `overbridge check <repo> --dir <path>`, `rg <pattern> <path>`. {ADVICE_ONLY}"
+            "`cd {target}` is this session's start folder, where Bash and the REPL's `$` already run. Drop the `cd`. In a REPL, also drop `.cwd(...)` for this folder, because `$` turns it into this `cd` prefix. For another folder, give the tool the path instead: `git -C <dir>`, `overbridge check <repo> --dir <path>`, `rg <pattern> <path>`. {ADVICE_ONLY}"
         )
     })
 }

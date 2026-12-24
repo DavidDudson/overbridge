@@ -246,7 +246,7 @@ pub fn last_done_ms(done_ms_list: &[Option<u64>]) -> Option<u64> {
         .map(|all| all.into_iter().fold(0, u64::max))
 }
 
-/// `; estimated start in ~2m, run ~3m10s`, with each part only when it is known, or empty when neither is.
+/// `. Estimate: start in ~2m, run ~3m10s`, with each part only when it is known, or empty when neither is.
 #[must_use]
 pub fn eta_summary(eta: Option<&Eta>) -> String {
     let parts: Vec<String> = eta
@@ -254,7 +254,7 @@ pub fn eta_summary(eta: Option<&Eta>) -> String {
         .flat_map(|err| {
             [
                 err.start_ms
-                    .map(|ms| format!("estimated start in ~{}", format_duration(ms))),
+                    .map(|ms| format!("start in ~{}", format_duration(ms))),
                 err.run_ms.map(|ms| format!("run ~{}", format_duration(ms))),
             ]
         })
@@ -264,7 +264,7 @@ pub fn eta_summary(eta: Option<&Eta>) -> String {
     if parts.is_empty() {
         String::new()
     } else {
-        format!("; {}", parts.join(", "))
+        format!(". Estimate: {}", parts.join(", "))
     }
 }
 
@@ -488,14 +488,14 @@ mod tests {
         };
         assert_eq!(
             eta_summary(Some(&both)),
-            "; estimated start in ~2m00s, run ~3m10s"
+            ". Estimate: start in ~2m00s, run ~3m10s"
         );
         assert_eq!(
             eta_summary(Some(&Eta {
                 run_ms: Some(5_000),
                 ..Eta::default()
             })),
-            "; run ~5s"
+            ". Estimate: run ~5s"
         );
         assert_eq!(eta_summary(Some(&Eta::default())), "");
         assert_eq!(eta_summary(None), "");

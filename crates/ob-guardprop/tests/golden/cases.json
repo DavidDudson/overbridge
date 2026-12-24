@@ -150,7 +150,7 @@
       "extra": {},
       "files": {},
       "code": 0,
-      "text": "proposal   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfrom       alpha, 30s ago\nstatus     proposed\nreason (written by the agent, not verified):\n  first line\n  second\\u001b[31m line\\u202e\nno patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "text": "proposal   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfrom       alpha, 30s ago\nstatus     proposed\nreason (written by the agent, not verified):\n  first line\n  second\\u001b[31m line\\u202e\nno patch yet. An admin workspace drafts it with `overbridge guard draft`",
       "changed": {}
     },
     {
@@ -168,7 +168,7 @@
       "extra": {},
       "files": {},
       "code": 0,
-      "text": "proposal   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfrom       alpha, 30s ago\nstatus     proposed\nreason (written by the agent, not verified):\n  first line\n  second\\u001b[31m line\\u202e\nno patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "text": "proposal   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfrom       alpha, 30s ago\nstatus     proposed\nreason (written by the agent, not verified):\n  first line\n  second\\u001b[31m line\\u202e\nno patch yet. An admin workspace drafts it with `overbridge guard draft`",
       "changed": {}
     },
     {
@@ -222,7 +222,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "aaa matches 2 proposals: give more of the id",
+      "text": "aaa matches 2 proposals. Give more of the id",
       "changed": {}
     },
     {
@@ -275,7 +275,7 @@
       "extra": {},
       "files": {},
       "code": 0,
-      "text": "proposal   ffffffffffffffffffffffffffffffff\nfrom       alpha, 100h ago\nstatus     proposed\nreason (written by the agent, not verified):\n  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nno patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "text": "proposal   ffffffffffffffffffffffffffffffff\nfrom       alpha, 100h ago\nstatus     proposed\nreason (written by the agent, not verified):\n  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nno patch yet. An admin workspace drafts it with `overbridge guard draft`",
       "changed": {}
     },
     {
@@ -390,7 +390,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the result is not a valid root config: config.yml:\n  guard.bogus-key: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts, browser-mcp). Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the result is not a valid root config: config.yml:\n  guard.bogus-key: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts, browser-mcp). Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
       "changed": {
         "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
       }
@@ -413,7 +413,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch does not apply to the current config.yml: error: patch failed: config.yml:1. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch does not apply to the current config.yml: error: patch failed: config.yml:1. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
       "changed": {
         "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
       }
@@ -436,7 +436,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch names \"a/other.yml\": it may only change config.yml. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch names \"a/other.yml\": it may only change config.yml. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
       "changed": {
         "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
       }
@@ -484,7 +484,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: ENOENT: no such file or directory, open '{dir}/nope.patch'. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: ENOENT: no such file or directory, open '{dir}/nope.patch'. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
       "changed": {
         "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
       }
@@ -819,7 +819,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "overbridge guard propose: 20 proposals are already open: the user has to apply or reject some first",
+      "text": "overbridge guard propose: 20 proposals are already open. The user has to apply or reject some first",
       "changed": {}
     },
     {
@@ -898,7 +898,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: ENOENT: no such file or directory, open '{dir}/config.yml'. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: ENOENT: no such file or directory, open '{dir}/config.yml'. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
       "changed": {
         "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
       }
@@ -921,7 +921,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch is empty. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch is empty. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
       "changed": {
         "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
       }
@@ -944,7 +944,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch has a NUL byte. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch has a NUL byte. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
       "changed": {
         "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
       }
@@ -967,7 +967,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch is not a plain content change (rename from a). Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch is not a plain content change (rename from a). Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft). Do not propose again",
       "changed": {
         "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
       }
@@ -1011,7 +1011,7 @@
       "extra": {},
       "files": {},
       "code": 77,
-      "text": "overbridge guard draft: an admin workspace, the user or the proposal's own workspace drafts a patch; propose with --diff to attach one to your own proposal",
+      "text": "overbridge guard draft: an admin workspace, the user or the proposal's own workspace drafts a patch. Propose with --diff to attach one to your own proposal",
       "changed": {}
     },
     {
@@ -1272,7 +1272,7 @@
       "extra": {},
       "files": {},
       "code": 77,
-      "text": "overbridge guard apply: applying and rejecting rule changes is the user's: run it from a terminal outside Claude, in no admin workspace",
+      "text": "overbridge guard apply: only the user applies or rejects a rule change. Run it from a terminal outside Claude, not in an admin workspace",
       "changed": {}
     },
     {
@@ -1290,7 +1290,7 @@
       "extra": {},
       "files": {},
       "code": 77,
-      "text": "overbridge guard apply: applying and rejecting rule changes is the user's: run it from a terminal outside Claude, in no admin workspace",
+      "text": "overbridge guard apply: only the user applies or rejects a rule change. Run it from a terminal outside Claude, not in an admin workspace",
       "changed": {}
     },
     {
@@ -1326,7 +1326,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "that proposal has no patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "text": "that proposal has no patch yet. An admin workspace drafts it with `overbridge guard draft`",
       "changed": {}
     },
     {
@@ -1415,7 +1415,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "aaa matches 2 proposals: give more of the id",
+      "text": "aaa matches 2 proposals. Give more of the id",
       "changed": {}
     },
     {
@@ -1489,7 +1489,7 @@
       "extra": {},
       "files": {},
       "code": 77,
-      "text": "overbridge guard reject: applying and rejecting rule changes is the user's: run it from a terminal outside Claude, in no admin workspace",
+      "text": "overbridge guard reject: only the user applies or rejects a rule change. Run it from a terminal outside Claude, not in an admin workspace",
       "changed": {}
     },
     {
