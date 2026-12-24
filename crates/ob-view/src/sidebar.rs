@@ -240,6 +240,7 @@ fn usage(raw: Option<&Value>, now: u64) -> Option<UsageLimits> {
 #[must_use]
 pub fn sidebar(input: &Input) -> Sidebar {
     Sidebar {
+        restore: None,
         limits: usage(input.limits.as_ref(), input.now),
         server_version: input.version.clone(),
         workspaces: input

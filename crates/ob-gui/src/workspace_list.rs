@@ -7,6 +7,7 @@ use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, 
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Row, Theme, Token, Workspaces};
+use ob_proto::gui::Restore;
 
 use crate::controls::ringed_field;
 use crate::fonts::Typeset as _;
@@ -137,15 +138,22 @@ pub(crate) enum Shown<'a> {
     Loading,
     Failed(&'a str),
     NoWorkspaces,
+    /// The server is still attaching to the running agents.
+    Restoring(&'a Restore),
 }
 
 /// What to say for `state`, `empty` while the list holds no card; none when the cards speak for themselves.
-pub(crate) const fn shown(state: &ListState, empty: bool) -> Option<Shown<'_>> {
-    match state {
-        ListState::Failed(error) => Some(Shown::Failed(error.as_str())),
-        ListState::Loading if empty => Some(Shown::Loading),
-        ListState::Ready if empty => Some(Shown::NoWorkspaces),
-        ListState::Loading | ListState::Ready => None,
+pub(crate) const fn shown<'a>(
+    state: &'a ListState,
+    empty: bool,
+    restore: Option<&'a Restore>,
+) -> Option<Shown<'a>> {
+    match (state, restore) {
+        (ListState::Failed(error), _) => Some(Shown::Failed(error.as_str())),
+        (ListState::Ready, Some(restore)) => Some(Shown::Restoring(restore)),
+        (ListState::Loading, _) if empty => Some(Shown::Loading),
+        (ListState::Ready, None) if empty => Some(Shown::NoWorkspaces),
+        (ListState::Loading | ListState::Ready, _) => None,
     }
 }
 
@@ -158,6 +166,7 @@ pub(crate) fn ring(head: impl IntoElement, ringed: bool, theme: &Theme) -> gpui:
 /// list has the keyboard.
 pub(crate) fn list(
     workspaces: &Workspaces,
+    restore: Option<&Restore>,
     keyboard: bool,
     theme: &Theme,
     pointer: &Pointer,
@@ -194,7 +203,11 @@ pub(crate) fn list(
                     selected: workspaces.focused() == Some(card.ws.as_str()),
                     ringed: selected && keyboard,
                 };
-                let look = CardLook::of(card);
+                let look = if restore.is_some_and(|restore| restore.pending.contains(&card.ws)) {
+                    CardLook::attaching(card)
+                } else {
+                    CardLook::of(card)
+                };
                 let hover = Rc::clone(&pointer.hover);
                 let name = card.ws.clone();
 
@@ -219,6 +232,8 @@ pub(crate) fn list(
 
 #[cfg(test)]
 mod tests {
+    use ob_proto::gui::Restore;
+
     use super::{ListState, Shown, shown};
 
     #[test]
@@ -234,7 +249,21 @@ mod tests {
         ];
 
         for (state, empty, expected) in cases {
-            assert_eq!(shown(state, empty), expected, "{state:?} empty={empty}");
+            assert_eq!(
+                shown(state, empty, None),
+                expected,
+                "{state:?} empty={empty}"
+            );
+        }
+
+        let restore = Restore::default();
+        let restoring = [
+            (&ListState::Ready, Some(Shown::Restoring(&restore))),
+            (&ListState::Loading, None),
+            (&down, Some(Shown::Failed("down"))),
+        ];
+        for (state, expected) in restoring {
+            assert_eq!(shown(state, false, Some(&restore)), expected, "{state:?}");
         }
     }
 }

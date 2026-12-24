@@ -391,32 +391,55 @@ pub fn held(dir: &Path, id: &str) -> bool {
 /// The holders still running in `dir`, each as the session it holds. A holder nobody answers for is a crashed one: its files are removed.
 #[must_use]
 pub fn adopt_all(dir: &Path) -> Vec<(String, Spawned)> {
+    listed(dir)
+        .into_iter()
+        .filter_map(|holder| adopt(dir, &holder).map(|spawned| (holder.id, spawned)))
+        .collect()
+}
+
+/// A holder's files in a holders folder, not yet asked whether it still runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// The session it holds.
+    pub id: String,
+    stem: String,
+}
+
+/// The holders `dir` names, without connecting to any.
+#[must_use]
+pub fn listed(dir: &Path) -> Vec<Listed> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
-    let mut found = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("id") {
-            continue;
-        }
-        let (Some(stem), Ok(id)) = (
-            path.file_stem().and_then(|name| name.to_str()),
-            fs::read_to_string(&path),
-        ) else {
-            continue;
-        };
-        match connect(&sock_path(dir, stem)) {
-            Ok(spawned) => found.push((id, spawned)),
-            Err(_) => {
-                for gone in [sock_path(dir, stem), path.clone(), err_path(dir, stem)] {
-                    drop(fs::remove_file(gone));
-                }
+
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("id") {
+                return None;
             }
-        }
+            let stem = path.file_stem()?.to_str()?.to_owned();
+            let id = fs::read_to_string(&path).ok()?;
+
+            Some(Listed { id, stem })
+        })
+        .collect()
+}
+
+/// Join one listed holder. One nobody answers for is a crashed one: its files are removed.
+#[must_use]
+pub fn adopt(dir: &Path, holder: &Listed) -> Option<Spawned> {
+    let stem = holder.stem.as_str();
+    if let Ok(spawned) = connect(&sock_path(dir, stem)) {
+        return Some(spawned);
+    }
+    let id_file = dir.join(format!("{stem}.id"));
+    for gone in [sock_path(dir, stem), id_file, err_path(dir, stem)] {
+        drop(fs::remove_file(gone));
     }
 
-    found
+    None
 }
 
 #[derive(Deserialize)]

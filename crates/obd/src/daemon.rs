@@ -569,6 +569,7 @@ async fn agent_ensure(core: &Arc<Core>, path: &str) -> Response<Body> {
     let (core, name) = (Arc::clone(core), path.to_owned());
     let answered = tokio::spawn(async move {
         let encoded = crate::agent_run::named(&name)?;
+        core.sessions()?.restored().await;
 
         Some(crate::agent_run::answer(core.sessions()?, core.view()?, encoded).await)
     })
@@ -595,6 +596,7 @@ async fn session(
             &serde_json::json!({ "error": "not found" }),
         ));
     };
+    handle.restored().await;
     if let Call::Attach(id) = &call {
         return match crate::session_run::attach(&handle, id) {
             Ok(stream) => Response::builder()
@@ -821,7 +823,16 @@ async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     if crate::perf_view::claims(rest) {
         return crate::perf_view::answer(core.perf()?, core.events(), rest).await;
     }
-    crate::view_run::answer(core.view()?, rest.to_owned()).await
+    let answered = crate::view_run::answer(core.view()?, rest.to_owned()).await?;
+    let restore = core
+        .sessions()
+        .filter(|_| rest == "sidebar")
+        .and_then(crate::session_run::SessionHandle::restoring);
+
+    Some(match restore {
+        Some(restore) => crate::view_run::with_restore(answered, &restore),
+        None => answered,
+    })
 }
 
 async fn top_reply(core: &Core, path: &str, query: Option<&str>) -> Option<Reply> {

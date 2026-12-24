@@ -18,6 +18,8 @@ use hyper::body::{Body, Frame};
 use ob_fs::SystemPace;
 use ob_fs::inbox::{Notice, push};
 use ob_launch::Supervised;
+use ob_proto::gui::Restore;
+use ob_pty::holder::Listed;
 use ob_pty::policy::{AfterExit, ExitFacts, after_agent_exit, launch_args, restart_after};
 use ob_pty::supervise::{
     Launcher, RelaunchRequest, clear_launcher, now_ms, relaunch_extra, take_relaunch_request,
@@ -25,7 +27,7 @@ use ob_pty::supervise::{
 };
 use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, Spawned, error};
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use crate::handler::Reply;
 use crate::session_route::{
@@ -41,6 +43,8 @@ const SPAWN_RETRY: Duration = Duration::from_secs(2);
 const RELAUNCH_KILL: Duration = Duration::from_secs(10);
 /// How often the socket wire looks at its idle state; with no exit time it only keeps the watch thread parked.
 const WIRE_IDLE_CHECK: Duration = Duration::from_secs(3600);
+/// What `ob_pty::agent_id` puts before a workspace's name.
+const AGENT_PREFIX: &str = "agent-";
 /// Frames an attach stream may hold before the client counts as gone.
 const BACKLOG: usize = 256;
 /// Quick exits in a row from which a restart is a warning.
@@ -55,6 +59,8 @@ pub struct SessionHandle {
     holders: Option<PathBuf>,
     /// Reads the workspace's launch settings again before a relaunch.
     rebuild: Option<Rebuild>,
+    /// Some while the holders of a previous obd are being taken over.
+    restore: Arc<watch::Sender<Option<Restore>>>,
 }
 
 /// The parts of a supervised start that the launch settings decide, for one workspace.
@@ -74,6 +80,7 @@ impl SessionHandle {
             supervised: Arc::default(),
             holders: None,
             rebuild: None,
+            restore: Arc::default(),
         }
     }
 
@@ -109,15 +116,59 @@ impl SessionHandle {
     /// Take over the holders a previous obd left running, and supervise again the agents that were supervised. Returns how many.
     #[must_use]
     pub fn adopt_held(&self) -> usize {
+        let held = self.begin_restore();
+
+        self.restore_held(&held, || {})
+    }
+
+    /// Lists the holders to take over and marks the host restoring. Call it before anything is served: until
+    /// [`SessionHandle::restore_held`] ends, session requests wait, so none starts a second agent beside a held one.
+    #[must_use]
+    pub fn begin_restore(&self) -> Vec<Listed> {
+        let Some(dir) = self.holders.as_deref() else {
+            return Vec::new();
+        };
+        let mut held = ob_pty::holder::listed(dir);
+        held.sort_by(|left, right| left.id.cmp(&right.id));
+        if !held.is_empty() {
+            self.restore.send_replace(Some(progress(&held, 0)));
+        }
+
+        held
+    }
+
+    /// Take over `held` one by one, calling `step` after each change of the progress. Returns how many were taken. Blocks.
+    pub fn restore_held(&self, held: &[Listed], step: impl Fn()) -> usize {
         let Some(dir) = self.holders.as_deref() else {
             return 0;
         };
+        let mut taken = 0_usize;
+        for (index, holder) in held.iter().enumerate() {
+            if ob_pty::holder::adopt(dir, holder)
+                .is_some_and(|spawned| self.take_over(dir, &holder.id, spawned))
+            {
+                taken = taken.saturating_add(1);
+            }
+            let next = index.saturating_add(1);
+            self.restore
+                .send_replace((next < held.len()).then(|| progress(held, next)));
+            step();
+        }
 
-        ob_pty::holder::adopt_all(dir)
-            .into_iter()
-            .map(|(id, spawned)| self.take_over(dir, &id, spawned))
-            .filter(|took| *took)
-            .count()
+        taken
+    }
+
+    /// How far the take-over is; none once it has ended.
+    #[must_use]
+    pub fn restoring(&self) -> Option<Restore> {
+        self.restore.borrow().clone()
+    }
+
+    /// Waits until every held session is taken over.
+    pub async fn restored(&self) {
+        let mut changes = self.restore.subscribe();
+        // the sender lives in `self`, so the wait cannot fail
+        drop(changes.wait_for(Option::is_none).await);
     }
 
     fn take_over(&self, dir: &Path, id: &str, spawned: Spawned) -> bool {
@@ -184,12 +235,33 @@ impl SessionHandle {
     /// Whether any session runs or is being supervised: the daemon must not idle-exit under it.
     #[must_use]
     pub fn busy(&self) -> bool {
-        self.host.busy() || self.supervised.lock().is_ok_and(|text| !text.is_empty())
+        self.restoring().is_some()
+            || self.host.busy()
+            || self.supervised.lock().is_ok_and(|text| !text.is_empty())
     }
 
     /// Ask every session to stop (the daemon is going away on purpose).
     pub fn stop_all(&self) {
         self.host.stop_all(Signal::Term);
+    }
+}
+
+/// The progress with the first `done` of `held` taken over. Only agent sessions count.
+fn progress(held: &[Listed], done: usize) -> Restore {
+    let agents = |from: &[Listed]| -> Vec<String> {
+        from.iter()
+            .filter_map(|holder| holder.id.strip_prefix(AGENT_PREFIX))
+            .map(str::to_owned)
+            .collect()
+    };
+    let total = agents(held).len();
+    let pending = agents(held.get(done..).unwrap_or_default());
+
+    Restore {
+        done: u64::try_from(total.saturating_sub(pending.len())).unwrap_or_default(),
+        total: u64::try_from(total).unwrap_or_default(),
+        current: pending.first().cloned(),
+        pending,
     }
 }
 
@@ -826,6 +898,43 @@ mod tests {
             .iter()
             .map(|item| item["id"].as_str().unwrap().to_owned())
             .collect()
+    }
+
+    #[tokio::test]
+    async fn a_take_over_counts_the_agents_and_holds_requests_until_it_ends() {
+        let meta = tempfile::tempdir().unwrap();
+        let held_dir = crate::holder_run::holders_dir(meta.path());
+        std::fs::create_dir_all(&held_dir).unwrap();
+        for id in ["gui-a-shell", "agent-b", "agent-a"] {
+            std::fs::write(held_dir.join(format!("{id}.id")), id).unwrap();
+        }
+        let handle = SessionHandle::holding(meta.path(), 100, "unused".into());
+        let at = |done, current: &str, pending: &[&str]| {
+            Some(Restore {
+                done,
+                total: 2,
+                current: Some(current.to_owned()),
+                pending: pending.iter().map(|ws| (*ws).to_owned()).collect(),
+            })
+        };
+
+        let held = handle.begin_restore();
+        assert_eq!(handle.restoring(), at(0, "a", &["a", "b"]));
+        assert!(handle.busy());
+        let waited = tokio::time::timeout(Duration::ZERO, handle.restored()).await;
+        assert!(waited.is_err(), "a request waits for the take-over");
+
+        let seen = std::sync::Mutex::new(Vec::new());
+        handle.restore_held(&held, || seen.lock().unwrap().push(handle.restoring()));
+
+        let done = Some(Restore {
+            done: 2,
+            total: 2,
+            current: None,
+            pending: Vec::new(),
+        });
+        assert_eq!(seen.into_inner().unwrap(), [at(1, "b", &["b"]), done, None]);
+        handle.restored().await;
     }
 
     #[tokio::test]
