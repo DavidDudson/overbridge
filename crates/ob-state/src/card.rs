@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::group::check_name;
 use crate::model::{
     Agent, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State, Watch,
 };
@@ -10,15 +11,12 @@ use crate::registry::{Class, Registry};
 /// One drawn item: a headline or a chip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Line {
-    /// The item key.
     pub key: String,
-    /// Its class.
     pub class: Class,
     /// The glyph's name in the pane icon table.
     pub glyph: String,
     /// The colour's name.
     pub color: String,
-    /// The words.
     pub text: String,
 }
 
@@ -104,6 +102,21 @@ fn agent_items(state: &State) -> Vec<Item> {
         Agent::Blocked { .. } => Vec::new(),
         Agent::Ended { unsaved: true } => vec![item("failure.unsaved")],
         Agent::Ended { unsaved: false } => vec![item("rest.ended")],
+        Agent::Working { action } if check_name(action.as_deref()).is_some() => {
+            // the check queue's own item says more, when there is one
+            let listed = matches!(
+                state.phase,
+                Phase::Check {
+                    run: CheckRun::Queued { .. } | CheckRun::Running { .. }
+                }
+            );
+            let name = check_name(action.as_deref()).map(str::to_owned);
+
+            (!listed)
+                .then(|| with_detail("run.check", name))
+                .into_iter()
+                .collect()
+        }
         Agent::Working { action } => {
             let text = [phase_word(&state.phase), action.as_deref()]
                 .into_iter()
@@ -131,28 +144,44 @@ fn pending_items(state: &State) -> Vec<Item> {
         .collect()
 }
 
-/// A failure is its own item while nobody works on it, and a running one while the agent does.
+/// Whether something is under way for the workspace: the agent, its background shells, a local check or CI.
+const fn under_way(state: &State) -> bool {
+    matches!(state.agent, Agent::Working { .. } | Agent::Background)
+        || matches!(
+            state.phase,
+            Phase::Check {
+                run: CheckRun::Queued { .. } | CheckRun::Running { .. }
+            }
+        )
+        || matches!(state.ci, Ci::Queued | Ci::Running { .. })
+}
+
+/// A failure is its own item while nobody works on it, and a running one while the agent does. A failed CI or a conflict
+/// also waits while anything else is under way.
 fn failure_items(state: &State) -> Vec<Item> {
-    let fixing = matches!(state.agent, Agent::Working { .. });
-    let pick = |own: &'static str, demoted: &'static str| if fixing { demoted } else { own };
+    let working = matches!(state.agent, Agent::Working { .. });
+    let busy = under_way(state);
+    let pick = |demote: bool, own: &'static str, demoted: &'static str| {
+        if demote { demoted } else { own }
+    };
     let mut items = Vec::new();
 
     if let Ci::Failed { failing } = &state.ci {
         items.push(with_detail(
-            pick("failure.ci", "fixing.ci"),
+            pick(busy, "failure.ci", "fixing.ci"),
             (!failing.is_empty()).then(|| failing.join(", ")),
         ));
     }
     if state.merge == Merge::Conflicted {
-        items.push(item(pick("failure.conflict", "fixing.conflict")));
+        items.push(item(pick(busy, "failure.conflict", "fixing.conflict")));
     }
     if state.review == Review::ChangesRequested {
-        items.push(item(pick("failure.changes", "fixing.changes")));
+        items.push(item(pick(working, "failure.changes", "fixing.changes")));
     }
     if let Phase::Check {
         run: CheckRun::Failed { group },
     } = &state.phase
-        && fixing
+        && working
     {
         items.push(with_detail("fixing.check", group.clone()));
     }
@@ -293,6 +322,18 @@ pub fn card(state: &State, registry: &Registry) -> Card {
         })
         .collect();
     lines.sort_by_key(|(class, rank, _)| (*class, *rank));
+
+    // nobody is fixing yet: what is being waited on leads over a demoted failure
+    if lines
+        .first()
+        .is_some_and(|(_, _, line)| line.key.starts_with("fixing."))
+        && let Some(at) = lines.iter().position(|(_, _, line)| {
+            matches!(line.key.as_str(), "run.check" | "wait.check" | "wait.ci")
+        })
+    {
+        let check = lines.remove(at);
+        lines.insert(0, check);
+    }
 
     let mut ordered = lines.into_iter().map(|(_, _, line)| line);
     let headline = ordered

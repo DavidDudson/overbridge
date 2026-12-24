@@ -3,7 +3,7 @@
 //! The cache and the notes keep the layout the TypeScript pane reads. Input this does not judge (an odd config, a reply
 //! of an unexpected shape, a `gh` token in the environment) is refused before the cache is written.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
@@ -13,10 +13,12 @@ use crate::env::Env;
 use crate::git::Git;
 use crate::refresh::Exit;
 use crate::worklist_board::{
-    Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, github_rows, is_word_char,
-    key_of, parse_project, project_rows,
+    Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_rows,
+    is_word_char, key_of, parse_project, project_rows, pull_rows,
 };
 use crate::worklist_jira::jira_rows;
+use crate::worklist_join::{carry_joined, join_rows};
+use crate::worklist_pr::{add_issue_facts, add_key_facts};
 use crate::worklist_values::Values;
 
 /// A repo's `project-management` block, as the resolved config holds it.
@@ -49,12 +51,16 @@ enum Source {
         columns: Columns,
         scope: Option<Scope>,
         project: Option<Project>,
+        /// Whether to list its PRs, as a ticket system's rows may claim them.
+        list_pulls: bool,
     },
     Jira {
         project: String,
         repos: Vec<String>,
         filter: Option<String>,
         site: Option<String>,
+        /// The GitHub repos whose PRs may name its tickets: (repo, `owner/name`).
+        slugs: Vec<(String, String)>,
     },
 }
 
@@ -162,11 +168,26 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
             columns: result.columns.clone(),
             scope: pm.scope,
             project,
+            list_pulls: false,
         });
+    }
+
+    if !groups.is_empty() {
+        for source in &mut sources {
+            if let Source::Github { list_pulls, .. } = source {
+                *list_pulls = true;
+            }
+        }
     }
 
     for ((project, filter, site), group) in groups {
         sources.push(Source::Jira {
+            slugs: group
+                .iter()
+                .filter_map(|(result, _)| {
+                    slug_from_url(&result.url).map(|slug| (result.repo.clone(), slug))
+                })
+                .collect(),
             project,
             repos: group
                 .iter()
@@ -208,6 +229,14 @@ pub struct Read {
     pub notes: Vec<String>,
     /// The repos whose read failed: their last good rows stay in the cache.
     pub failed: Vec<String>,
+    /// The open PRs read beside a ticket system's rows.
+    pub pulls: Vec<Value>,
+    /// Why a PR or hierarchy read beside the rows failed; each is in `notes` too.
+    pub partial: Vec<String>,
+    /// The repos whose PRs were not read: their tickets keep the PR links they had.
+    pub unread: Vec<String>,
+    /// The repos whose owners and pull requests were not read: their rows keep the last ones.
+    pub stale_facts: Vec<String>,
 }
 
 /// One read of a [`Plan`]: a GitHub board or a Jira project. The server caches each read by its [`Board::key`].
@@ -243,14 +272,29 @@ impl Board {
         matches!(self.0, Source::Github { .. })
     }
 
-    /// The repos whose rows this read supplies.
+    /// What [`Read::failed`] holds when this read fails.
     #[must_use]
-    pub fn repos(&self) -> Vec<String> {
-        match &self.0 {
-            Source::Github { repo, .. } => vec![repo.clone()],
-            Source::Jira { repos, .. } => repos.clone(),
-        }
+    pub fn failed(&self) -> Vec<String> {
+        failed_of(&self.0)
     }
+}
+
+fn repos_of(source: &Source) -> Vec<String> {
+    match source {
+        Source::Github { repo, .. } => vec![repo.clone()],
+        Source::Jira { repos, .. } => repos.clone(),
+    }
+}
+
+/// What a failed read holds on to: its repos, and a Jira project, which is the `repo` of its rows.
+fn failed_of(source: &Source) -> Vec<String> {
+    let mut failed = repos_of(source);
+
+    if let Source::Jira { project, .. } = source {
+        failed.push(project.clone());
+    }
+
+    failed
 }
 
 /// The reads of one refresh and the notes of the repos that could not be planned.
@@ -277,8 +321,8 @@ pub fn plan_boards(env: &Env, git: &dyn Git) -> Result<Plan, Fail> {
 
 /// `readSource` for one board of a plan.
 #[must_use]
-pub fn read_board(ctx: &Ctx<'_>, board: &Board) -> Read {
-    read_source(ctx, &board.0)
+pub fn read_board(ctx: &Ctx<'_>, board: &Board, facts: bool) -> Read {
+    read_source(ctx, &board.0, facts)
 }
 
 /// `finishWorklist`: write `<meta>/worklist.json` from the plan's notes and the reads, keeping the last good rows of a failed repo.
@@ -298,10 +342,17 @@ pub fn finish_reads(
         read.rows.extend(part.rows);
         read.notes.extend(part.notes);
         read.failed.extend(part.failed);
+        read.pulls.extend(part.pulls);
+        read.unread.extend(part.unread);
+        read.stale_facts.extend(part.stale_facts);
     }
     let meta = env.meta();
     let previous = previous_rows(&meta.join("worklist.json"));
-    let rows = keep_last_good(previous, read.rows, &read.failed);
+    let mut fresh = read.rows;
+
+    keep_facts(&previous, &mut fresh, &read.stale_facts);
+    carry_joined(&mut fresh, &previous, &read.failed, &read.unread);
+    let rows = join_rows(keep_last_good(previous, fresh, &read.failed), &read.pulls);
     let count = rows.len();
     let mut notes = plan_notes.to_vec();
 
@@ -314,7 +365,8 @@ pub fn finish_reads(
 }
 
 /// `readSource`: a source that fails adds a note and no rows.
-fn read_source(ctx: &Ctx<'_>, state: &Source) -> Read {
+fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
+    let mut unread = None;
     let rows: Rows = match state {
         Source::Github {
             repo,
@@ -322,39 +374,116 @@ fn read_source(ctx: &Ctx<'_>, state: &Source) -> Read {
             columns,
             scope,
             project,
-        } => project.as_ref().map_or_else(
-            || github_rows(ctx, slug, repo, columns, scope.unwrap_or(Scope::Assigned)),
-            |pred| project_rows(ctx, pred, slug, repo, columns),
-        ),
+            ..
+        } => project
+            .as_ref()
+            .map_or_else(
+                || github_rows(ctx, slug, repo, columns, scope.unwrap_or(Scope::Assigned)),
+                |pred| project_rows(ctx, pred, slug, repo, columns),
+            )
+            .map(|mut rows| {
+                if facts {
+                    unread = add_issue_facts(ctx, slug, &mut rows).err();
+                }
+
+                rows
+            }),
         Source::Jira {
             project,
             repos,
+            slugs,
             filter,
             site,
-        } => jira_rows(ctx, project, repos, filter.as_deref(), site.as_deref()),
+            ..
+        } => jira_rows(ctx, project, repos, filter.as_deref(), site.as_deref()).map(|mut rows| {
+            if facts {
+                let names: Vec<String> = slugs.iter().map(|(_, slug)| slug.clone()).collect();
+
+                unread = add_key_facts(ctx, &names, &mut rows).err();
+            }
+
+            rows
+        }),
     };
 
     match rows {
-        Ok(rows) => Read {
-            rows,
+        Ok(rows) => {
+            let mut read = read_beside(ctx, state, rows, facts);
+
+            if !facts || unread.is_some() {
+                read.stale_facts = repos_of(state);
+            }
+            read.notes
+                .extend(unread.map(|why| format!("{}: {why}", state.name())));
+
+            read
+        }
+        Err(fail) => Read {
+            notes: vec![format!("{}: {}", state.name(), why(&fail))],
+            failed: failed_of(state),
             ..Read::default()
         },
-        Err(fail) => Read {
-            rows: Vec::new(),
-            notes: vec![format!(
-                "{}: {}",
-                state.name(),
-                match &fail {
-                    Fail::Failed(why) => why.lines().next().unwrap_or(""),
-                    // TypeScript's note is the JavaScript engine's text for the shape; this one names the cause
-                    Fail::Unsupported => UNREADABLE_REPLY,
-                }
-            )],
-            failed: match state {
-                Source::Github { repo, .. } => vec![repo.clone()],
-                Source::Jira { repos, .. } => repos.clone(),
-            },
-        },
+    }
+}
+
+/// The rows with what is read beside them; a failure there keeps the rows and adds a note.
+fn read_beside(ctx: &Ctx<'_>, state: &Source, mut rows: Vec<Value>, facts: bool) -> Read {
+    let mut read = Read::default();
+    let mut slugs: Vec<(&str, &str)> = Vec::new();
+
+    match state {
+        Source::Github {
+            repo,
+            slug,
+            project,
+            list_pulls,
+            ..
+        } => {
+            if project.is_some()
+                && let Err(fail) = add_hierarchy(ctx, slug, repo, &mut rows)
+            {
+                read.partial.push(format!("{repo}: {}", why(&fail)));
+            }
+
+            if *list_pulls {
+                slugs.push((repo, slug));
+            }
+        }
+        Source::Jira { slugs: named, .. } if !facts => {
+            for (repo, _) in named {
+                read.partial
+                    .push(format!("{repo}: GitHub is paused, PRs not read"));
+                read.unread.push(repo.clone());
+            }
+        }
+        Source::Jira { slugs: named, .. } => slugs.extend(
+            named
+                .iter()
+                .map(|(repo, slug)| (repo.as_str(), slug.as_str())),
+        ),
+    }
+
+    for (repo, slug) in slugs {
+        match pull_rows(ctx, slug, repo) {
+            Ok(pulls) => read.pulls.extend(pulls),
+            Err(fail) => {
+                read.partial.push(format!("{repo}: {}", why(&fail)));
+                read.unread.push(repo.to_owned());
+            }
+        }
+    }
+    read.notes.clone_from(&read.partial);
+    read.rows = rows;
+
+    read
+}
+
+/// The line a note gives for a failed read.
+fn why(fail: &Fail) -> &str {
+    match fail {
+        Fail::Failed(why) => why.lines().next().unwrap_or(""),
+        // TypeScript's note is the JavaScript engine's text for the shape; this one names the cause
+        Fail::Unsupported => UNREADABLE_REPLY,
     }
 }
 
@@ -385,9 +514,20 @@ fn is_work_row(value: &Value) -> bool {
         && listed("blockedBy")
         && listed("labels")
         && optional("repos", &strings)
-        && ["parent", "epic", "epicTitle", "type"]
+        && [
+            "parent",
+            "epic",
+            "epicTitle",
+            "level",
+            "initiative",
+            "initiativeTitle",
+            "type",
+        ]
+        .iter()
+        .all(|key_k| optional(key_k, &Value::is_string))
+        && ["links", "guesses"]
             .iter()
-            .all(|key_k| optional(key_k, &Value::is_string))
+            .all(|key_k| optional(key_k, &Value::is_array))
         && optional("priority", &Value::is_number)
 }
 
@@ -433,15 +573,47 @@ fn row_key(row: &Value) -> String {
     key_of(text("repo"), text("id"))
 }
 
+/// Puts the last `owner` and `pr` back on the fresh rows of a repo whose facts were not read.
+fn keep_facts(previous: &[Value], fresh: &mut [Value], stale: &[String]) {
+    let last: HashMap<String, &Value> = previous.iter().map(|row| (row_key(row), row)).collect();
+
+    for row in fresh {
+        let repo = row.get("repo").and_then(Value::as_str).unwrap_or("");
+
+        if !stale.iter().any(|name| name == repo) {
+            continue;
+        }
+        let Some(before) = last.get(&row_key(row)) else {
+            continue;
+        };
+        let Some(fields) = row.as_object_mut() else {
+            continue;
+        };
+
+        for name in ["owner", "pr"] {
+            if let Some(value) = before.get(name) {
+                fields.entry(name).or_insert_with(|| value.clone());
+            }
+        }
+    }
+}
+
 /// the fresh rows, plus the last good rows of every repo whose read failed.
 fn keep_last_good(previous: Vec<Value>, fresh: Vec<Value>, failed: &[String]) -> Vec<Value> {
     let have: HashSet<String> = fresh.iter().map(row_key).collect();
     let mut rows = fresh;
 
+    let is_failed = |name: &str| failed.iter().any(|func| func == name);
+
     rows.extend(previous.into_iter().filter(|result| {
         let repo = result.get("repo").and_then(Value::as_str).unwrap_or("");
+        // two reads can share a Jira project, so a ticket must also be one of the failed read's
+        let ours = result
+            .get("repos")
+            .and_then(Value::as_array)
+            .is_none_or(|repos| repos.iter().filter_map(Value::as_str).any(is_failed));
 
-        failed.iter().any(|func| func == repo) && !have.contains(&row_key(result))
+        is_failed(repo) && ours && !have.contains(&row_key(result))
     }));
 
     rows
@@ -622,7 +794,7 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
     }
 
     for state in &sources {
-        reads.push(read_source(ctx, state));
+        reads.push(read_source(ctx, state, true));
     }
     let mut notes = plan_notes.clone();
 
@@ -747,6 +919,7 @@ mod tests {
             vec![Source::Jira {
                 project: "ENG".to_owned(),
                 repos: vec!["a".to_owned(), "b".to_owned()],
+                slugs: vec![],
                 filter: None,
                 site: None
             }]
@@ -774,10 +947,12 @@ mod tests {
             columns: Columns::new(),
             scope: None,
             project: None,
+            list_pulls: false,
         };
         let jira = Source::Jira {
             project: "ENG".to_owned(),
             repos: vec![],
+            slugs: vec![],
             filter: None,
             site: None,
         };
@@ -803,6 +978,47 @@ mod tests {
         );
 
         assert_eq!(rows, vec![row("a", "1", "new"), row("a", "2", "old")]);
+    }
+
+    #[test]
+    fn a_failed_jira_read_keeps_the_projects_last_rows() {
+        use crate::worklist_board::Out;
+
+        struct Down;
+
+        impl Runner for Down {
+            fn run(&self, _: &[String]) -> Out {
+                Out {
+                    ok: false,
+                    stdout: String::new(),
+                    stderr: "HTTP 502".to_owned(),
+                }
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let ctx = Ctx {
+            runner: &Down,
+            values: &values,
+            vars: &|_| None,
+            now: &|| 0,
+        };
+        let source = Source::Jira {
+            project: "ENG".to_owned(),
+            repos: vec!["app".to_owned()],
+            slugs: vec![],
+            filter: None,
+            site: None,
+        };
+        let held = json!({"repo":"ENG","repos":["app"],"id":"ENG-1"});
+        let other = json!({"repo":"ENG","repos":["web"],"id":"ENG-5"});
+
+        let read = read_source(&ctx, &source, true);
+
+        assert_eq!(
+            keep_last_good(vec![held.clone(), other], read.rows, &read.failed),
+            vec![held]
+        );
     }
 
     #[test]
@@ -836,8 +1052,9 @@ mod tests {
             columns: Columns::new(),
             scope: Some(Scope::All),
             project: None,
+            list_pulls: false,
         };
-        let read = read_source(&ctx, &source);
+        let read = read_source(&ctx, &source, true);
 
         assert_eq!(
             (read.rows, read.notes, read.failed),
@@ -846,6 +1063,74 @@ mod tests {
                 vec!["app: unexpected reply shape".to_owned()],
                 vec!["app".to_owned()]
             )
+        );
+    }
+
+    #[test]
+    fn a_failed_hierarchy_read_keeps_the_board_rows() {
+        use crate::worklist_board::Out;
+
+        struct Down;
+
+        impl Runner for Down {
+            fn run(&self, cmd: &[String]) -> Out {
+                let graphql = cmd.iter().any(|arg| arg == "graphql");
+
+                Out {
+                    ok: !graphql,
+                    stdout: r#"{"items":[{"status":"Todo","content":{"type":"Issue","number":5,"repository":"acme/app"}}]}"#
+                        .to_owned(),
+                    stderr: "502".to_owned(),
+                }
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let ctx = Ctx {
+            runner: &Down,
+            values: &values,
+            vars: &|_| None,
+            now: &|| 0,
+        };
+        let source = Source::Github {
+            repo: "app".to_owned(),
+            slug: "acme/app".to_owned(),
+            columns: Columns::new(),
+            scope: None,
+            project: parse_project("acme/3", None, None),
+            list_pulls: false,
+        };
+        let read = read_source(&ctx, &source, true);
+
+        assert_eq!(
+            (read.rows.len(), read.failed, read.partial),
+            (
+                1,
+                vec![],
+                vec!["app: github: reading acme/app failed: 502".to_owned()]
+            )
+        );
+    }
+
+    #[test]
+    fn a_repo_with_unread_facts_keeps_its_last_owner_and_pr() {
+        let previous = [
+            json!({"repo":"app","id":"1","owner":"ann","pr":{"number":3}}),
+            json!({"repo":"web","id":"1","owner":"bo"}),
+        ];
+        let mut fresh = [
+            json!({"repo":"app","id":"1"}),
+            json!({"repo":"web","id":"1"}),
+        ];
+
+        keep_facts(&previous, &mut fresh, &["app".to_owned()]);
+
+        assert_eq!(
+            fresh,
+            [
+                json!({"repo":"app","id":"1","owner":"ann","pr":{"number":3}}),
+                json!({"repo":"web","id":"1"}),
+            ]
         );
     }
 

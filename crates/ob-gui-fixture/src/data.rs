@@ -12,8 +12,15 @@ const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.fu
 const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
 const STATS: &str = include_str!("../../../proto/fixtures/gui/gui-stats.full.json");
 const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
+const REQUEST_KINDS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.kinds.json");
 const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
 const REVIEW: &str = include_str!("../../../proto/fixtures/gui/gui-review.full.json");
+const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.json");
+const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
+/// Where a frontend posts an action.
+pub(crate) const ACTION_PATH: &str = "/v1/action";
+/// The answer to a backup whose push was refused.
+const ACTION_FAILED: &str = r#"{"id":"fixture","status":"failed","output":"","error":"overbridge: backing up ws1/app failed: remote rejected; nothing was removed"}"#;
 const SIDEBAR_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.empty.json");
 const WORKLIST_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.empty.json");
 const PRS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-prs.empty.json");
@@ -41,6 +48,7 @@ struct Views {
     requests: Value,
     proposals: Value,
     review: Value,
+    local: Value,
 }
 
 fn load(text: &str) -> Value {
@@ -58,6 +66,7 @@ fn full() -> Views {
         requests: load(REQUESTS),
         proposals: load(PROPOSALS),
         review: load(REVIEW),
+        local: load(LOCAL),
     }
 }
 
@@ -69,6 +78,7 @@ fn empty() -> Views {
         requests: load(REQUESTS_EMPTY),
         proposals: load(PROPOSALS_EMPTY),
         review: load(REVIEW_EMPTY),
+        local: load(LOCAL_EMPTY),
         ..full()
     }
 }
@@ -206,7 +216,7 @@ const GROUPS: [Row; 15] = [
     ("ci-failing", "idle", "failure.ci", "CI failing · lint", None),
     ("conflict", "idle", "failure.conflict", "conflicts with main", None),
     ("changes-requested", "idle", "failure.changes", "changes requested", None),
-    ("working", "busy", "run.working", "implementing", None),
+    ("burning-tokens", "busy", "run.working", "implementing", None),
     ("waiting-on-checks", "idle", "wait.check", "waiting on checks", None),
     ("waiting-on-others", "idle", "wait.review", "waiting on review", None),
     ("idle", "idle", "rest.idle", "idle", None),
@@ -261,6 +271,20 @@ fn groups(views: &mut Views) {
     set(&mut views.sidebar, "workspaces", workspaces.collect());
 }
 
+/// The groups list with the first two agents that need the user still to be attached to.
+fn restoring(views: &mut Views) {
+    groups(views);
+    let pending: Vec<Value> = rows(&views.sidebar, "workspaces")
+        .iter()
+        .filter_map(|row| row.get("ws").cloned())
+        .take(2)
+        .collect();
+    let restore = json!({
+        "done": 13, "total": 15, "current": pending.first(), "pending": pending,
+    });
+    set(&mut views.sidebar, "restore", restore);
+}
+
 fn reply(body: &Value) -> Reply {
     Reply {
         status: 200,
@@ -272,6 +296,10 @@ fn reply(body: &Value) -> Reply {
 fn serve(views: &Views) -> Table {
     let mut table = Table::new();
     let mut put = |path: String, body: &Value| table.insert(path, reply(body));
+    put(
+        ACTION_PATH.to_owned(),
+        &json!({"id": "fixture", "status": "ok", "output": "backed up app: backup/ws1/9f2c4e1ab07d\nremoved ws1", "error": ""}),
+    );
     put("/view/sidebar".to_owned(), &views.sidebar);
     put("/view/worklist".to_owned(), &views.worklist);
     put("/view/prs/prs".to_owned(), &views.prs);
@@ -300,6 +328,9 @@ fn serve(views: &Views) -> Table {
         put(format!("/view/top/{ws}"), &top);
         put(format!("/view/turns/{ws}"), &turns);
         put(format!("/view/agent/{ws}"), &agent);
+        let mut local = views.local.clone();
+        set(&mut local, "ws", json!(ws));
+        put(format!("/view/local/{ws}"), &local);
     }
     table
 }
@@ -320,6 +351,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/top/ws1",
         "/view/turns/ws1",
         "/view/agent/ws1",
+        "/view/local/ws1",
     ] {
         table.insert(
             path.to_owned(),
@@ -347,10 +379,19 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         }),
         Scenario::Waiting => waiting(&mut views),
         Scenario::CiFailing => ci_failing(&mut views),
+        Scenario::ActionFails => {
+            let mut served = serve(&views);
+            served.insert(ACTION_PATH.to_owned(), reply(&load(ACTION_FAILED)));
+
+            return served;
+        }
         Scenario::Errors => return failing(500, "the fixture server fails every read on purpose"),
         Scenario::OldServer => return failing(404, "not found"),
         Scenario::Offline => return Table::new(),
         Scenario::Groups => groups(&mut views),
+        Scenario::Requests => views.requests = load(REQUEST_KINDS),
+        Scenario::Vacant => views.sidebar = load(SIDEBAR_EMPTY),
+        Scenario::Restoring => restoring(&mut views),
     }
     serve(&views)
 }
@@ -376,8 +417,11 @@ mod tests {
         assert_eq!(
             paths,
             vec![
+                "/v1/action",
                 "/view/agent/ws1",
                 "/view/agent/ws2",
+                "/view/local/ws1",
+                "/view/local/ws2",
                 "/view/proposals",
                 "/view/prs/prs",
                 "/view/prs/reviews",
@@ -445,8 +489,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 11]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 11]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 12]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 12]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 
@@ -471,12 +515,32 @@ mod tests {
                 "ci-failing",
                 "conflict",
                 "changes-requested",
-                "working",
+                "burning-tokens",
                 "waiting-on-checks",
                 "waiting-on-others",
                 "idle",
                 "done",
                 "iceboxed",
+            ]
+        );
+    }
+
+    #[test]
+    fn requests_lists_each_kind_the_user_can_meet() {
+        let requests = body(&table(Scenario::Requests), "/view/requests");
+        let kinds: Vec<Value> = requests["rows"].as_array().map_or_default(|rows| {
+            rows.iter()
+                .map(|row| json!([row["status"], row["kind"], row["tainted"], row["expiresAt"]]))
+                .collect()
+        });
+
+        assert_eq!(
+            kinds,
+            [
+                json!(["pending", "permission", false, 4_102_444_800_000_u64]),
+                json!(["manual", null, false, 4_102_444_800_000_u64]),
+                json!(["pending", null, true, 4_102_444_800_000_u64]),
+                json!(["pending", null, false, 1_760_000_060_000_u64]),
             ]
         );
     }

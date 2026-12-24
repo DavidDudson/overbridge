@@ -5,18 +5,20 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 use ob_proto::agent::TurnSummary;
-use ob_proto::gui::{BrowserCard, RequestRow};
+use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, SidebarDecorator};
 use ob_request::{Kind, Status, Store};
 use ob_state::{Registry, StateSection};
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    caches, facts, progress, proposals, prs, requests, state as card, tasks, top, turns, worklist,
+    caches, facts, held, progress, proposals, prs, requests, state as card, tasks, top, turns,
+    worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -193,7 +195,10 @@ fn agent_detail(meta: &Path, ws: &str, probe: Probe<'_>) -> Option<AgentIn> {
         return None;
     }
 
-    let state = if *known == "done" && (subagents > 0 || live_bg > 0) {
+    // running subagents are Claude working; a background shell alone is not
+    let state = if *known == "done" && subagents > 0 {
+        "busy"
+    } else if *known == "done" && live_bg > 0 {
         "bg"
     } else {
         known
@@ -246,6 +251,76 @@ fn fields(
     }
 
     out
+}
+
+/// The history records of `ws` from the oldest turn's start on; none without turns or a file, a line that is not JSON skipped.
+fn history_since(meta: &Path, ws: &str, since: Option<u64>) -> Vec<Value> {
+    let Some(since) = since else {
+        return Vec::new();
+    };
+    let Ok(text) = fs::read_to_string(ob_turn::timeline::history_file(meta, ws)) else {
+        return Vec::new();
+    };
+
+    text.lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|record| record["at"].as_u64().is_some_and(|at| at >= since))
+        .collect()
+}
+
+/// How much of the end of a history file is searched for recent tool calls.
+const TOOL_TAIL: u64 = 64 * 1024;
+/// How many recent tool calls a workspace shows.
+const TOOL_COUNT: usize = 3;
+
+/// The last tool calls of `ws` that the guard let through, newest first; none without a history file.
+fn recent_tools(meta: &Path, ws: &str) -> Vec<RecentTool> {
+    let Ok(tail) = tail_of(&ob_turn::timeline::history_file(meta, ws), TOOL_TAIL) else {
+        return Vec::new();
+    };
+    let mut calls = Vec::new();
+    // the guard records its refusal just before the refused call's own record
+    let mut refused = None;
+
+    for record in tail
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+    {
+        let Some(tool) = record.get("tool").and_then(Value::as_str) else {
+            continue;
+        };
+        let is = |key, value| record.get(key).and_then(Value::as_str) == Some(value);
+
+        if is("kind", "denial") && is("source", "guard") {
+            refused = Some(tool.to_owned());
+        } else if is("event", "PreToolUse")
+            && refused.take_if(|name| name.as_str() == tool).is_none()
+        {
+            calls.push(RecentTool {
+                tool: tool.to_owned(),
+                label: record
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            });
+        }
+    }
+    calls.reverse();
+    calls.truncate(TOOL_COUNT);
+
+    calls
+}
+
+/// The last `limit` bytes of `file`. A line cut at the start does not parse, so it drops out.
+fn tail_of(file: &Path, limit: u64) -> std::io::Result<String> {
+    let mut open = fs::File::open(file)?;
+    let skip = open.metadata()?.len().saturating_sub(limit);
+    let mut bytes = Vec::new();
+
+    open.seek(SeekFrom::Start(skip))?;
+    open.take(limit).read_to_end(&mut bytes)?;
+
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// `readTurn`: the last turn's receipt, the numeric keys it names.
@@ -360,7 +435,8 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
             let mut row = json!({
                 "id": record.id, "ws": record.ws, "argv": record.argv, "cwd": record.cwd, "why": record.why,
                 "tainted": record.tainted, "taint": record.taint, "createdAt": record.created_at,
-                "expiresAt": record.expires_at, "status": record.status.word(), "digest": record.digest,
+                "expiresAt": record.expires_at, "timeoutMs": record.timeout_ms, "status": record.status.word(),
+                "digest": record.digest,
             });
 
             if let (Some(Kind::Permission), Some(fields)) = (record.kind, row.as_object_mut()) {
@@ -403,6 +479,55 @@ fn proposals_view(meta: &Path) -> Result<Value, ViewError> {
     model(&proposals::proposals(proposals::Input { batches }))
 }
 
+/// The `review` record of `ws`, none when it is not a review environment.
+fn review_env(meta: &Path, ws: &str) -> Result<Option<held::Env>, ViewError> {
+    Ok(state(meta)?
+        .get("workspaces")
+        .and_then(|all| all.get(ws)?.get("review"))
+        .and_then(|review| serde_json::from_value(review.clone()).ok()))
+}
+
+fn held_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
+    let env = review_env(meta, &ws)?.ok_or_else(|| ViewError::NoWorkspace(ws.clone()))?;
+    let file = json_file(&meta.join("review-held").join(format!("{ws}.json")))
+        .and_then(|raw| serde_json::from_value(raw).ok());
+    let listed = listed_review(meta, &env);
+
+    model(&held::held(held::Input {
+        ws,
+        env,
+        held: file,
+        listed,
+    }))
+}
+
+/// The base branch of the PR a review workspace is about, as the reviews list cache names it; none for any other workspace.
+///
+/// # Errors
+/// `State` for a `state.json` that does not parse.
+pub fn review_base(meta: &Path, ws: &str) -> Result<Option<String>, ViewError> {
+    let Some(env) = review_env(meta, ws)? else {
+        return Ok(None);
+    };
+
+    Ok(listed_review(meta, &env).and_then(|listed| listed.base))
+}
+
+/// The reviews list row, with the environment's own base when the PR has left the list.
+fn listed_review(meta: &Path, env: &held::Env) -> Option<held::Listed> {
+    let listed = caches::review_row(meta, &env.slug, env.pr);
+    if listed.as_ref().is_some_and(|row| row.base.is_some()) {
+        return listed;
+    }
+    let Some(base) = env.base.clone() else {
+        return listed;
+    };
+    let mut listed = listed.unwrap_or_default();
+    listed.base = Some(base);
+
+    Some(listed)
+}
+
 /// A task row that does not read is left out rather than failing the view.
 fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     let state = state(meta)?;
@@ -418,7 +543,12 @@ fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     model(&tasks::tasks(&tasks::Input { ws, tasks }))
 }
 
-fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value, ViewError> {
+fn sidebar_view(
+    meta: &Path,
+    probe: Probe<'_>,
+    draw: &Draw<'_>,
+    decorators: &[SidebarDecorator],
+) -> Result<Value, ViewError> {
     let read: StateIn =
         serde_json::from_value(state(meta)?).map_err(|err| ViewError::State(err.to_string()))?;
     let names: Vec<String> = read
@@ -435,12 +565,31 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
         .filter_map(|ws| turn_summary(meta, ws).map(|turn| (ws.clone(), turn)))
         .collect();
 
+    let inbox = names
+        .iter()
+        .map(|ws| (ws.clone(), ob_fs::inbox::unread_count(meta, ws)))
+        .filter(|(_, unread)| *unread > 0)
+        .collect();
+    let tools = names
+        .iter()
+        .map(|ws| (ws.clone(), recent_tools(meta, ws)))
+        .collect();
+
     let waiting = waiting_requests(meta, probe.now_ms);
     let cards = names
         .iter()
         .map(|ws| {
             let asked = waiting.get(ws).copied().unwrap_or(0);
-            let seen = facts::gather(meta, ws, agents.get(ws), &read, asked);
+            let seen = facts::gather(
+                meta,
+                ws,
+                agents.get(ws),
+                &read,
+                facts::Live {
+                    requests: asked,
+                    alive: probe.alive,
+                },
+            );
 
             (ws.clone(), card_of(draw, ws, agents.get(ws), &seen))
         })
@@ -461,7 +610,26 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
         state: read,
         agents,
         turns,
+        checks: caches::sidebar_checks(meta),
+        inbox,
+        tools,
         cards,
+        limits: fs::read_to_string(meta.join("limits.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok()),
+        now: probe.now_ms,
+        // the build reading the files: obd, or the CLI for `ob view`; all crates share the workspace version
+        version: Some(env!("CARGO_PKG_VERSION").to_owned()),
+        records: decorators
+            .iter()
+            .filter_map(|SidebarDecorator { id, .. }| {
+                let file = meta.join("decorators").join(format!("{id}.json"));
+                let record = serde_json::from_str(&fs::read_to_string(file).ok()?).ok()?;
+
+                Some((id.clone(), record))
+            })
+            .collect(),
+        decorators: decorators.to_vec(),
     }))
 }
 
@@ -472,18 +640,75 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
 /// `NoView` for an unknown view, a bad name or an argument a view does not take; `NoWorkspace` for a workspace not in
 /// `state.json`; `State` for a `state.json` that does not parse or a record that does not read.
 pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewError> {
-    view_with(meta, path, probe, &Registry::default())
+    view_with(meta, path, probe, &Settings::default(), &|_| {
+        worklist::Facts::default()
+    })
 }
 
-/// The card rows the root config (the parsed `config.yml`, or null without one) describes.
+/// What the views take from the root config: the card rows and the list's decorators.
+#[derive(Debug, Default)]
+pub struct Settings {
+    pub look: Registry,
+    pub decorators: Vec<SidebarDecorator>,
+}
+
+impl Settings {
+    /// Read from the parsed `config.yml`, or null without one.
+    #[must_use]
+    pub fn of(root: &Value) -> Self {
+        Self {
+            look: look(root),
+            decorators: decorators(root),
+        }
+    }
+}
+
+/// The card rows the root config describes.
 ///
 /// A `state:` section that does not fit draws the compiled-in rows: `config show` and the section check report it, and a card must still draw.
-#[must_use]
-pub fn look(root: &Value) -> Registry {
+fn look(root: &Value) -> Registry {
     StateSection::registry(root).unwrap_or_default()
 }
 
-/// [`view`] with the card rows drawn from `look`, the compiled-in registry plus the `state:` config overrides.
+/// The decorators of the workspaces list the root config (the parsed `config.yml`) names. An id that is not a plain file name
+/// is left out, since it names a record file.
+fn decorators(root: &Value) -> Vec<SidebarDecorator> {
+    let plain = |id: &str| {
+        id.starts_with(|first: char| first.is_ascii_alphanumeric())
+            && id
+                .chars()
+                .all(|next| next.is_ascii_alphanumeric() || matches!(next, '.' | '-' | '_'))
+    };
+    let names = |value: &Value| -> Vec<String> {
+        value
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|name| name.as_str().map(str::to_owned))
+            .collect()
+    };
+
+    root["decorators"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .get("lists")
+                .is_none_or(|lists| names(lists).iter().any(|list| list == "workspaces"))
+        })
+        .filter_map(|entry| {
+            let id = entry["id"].as_str().filter(|id| plain(id))?;
+
+            Some(SidebarDecorator {
+                id: id.to_owned(),
+                groups: names(&entry["groups"]),
+            })
+        })
+        .collect()
+}
+
+/// [`view`] with the card rows and decorators of `settings`.
 ///
 /// # Errors
 /// As [`view`].
@@ -491,13 +716,14 @@ pub fn view_with(
     meta: &Path,
     path: &str,
     probe: Probe<'_>,
-    look: &Registry,
+    settings: &Settings,
+    facts: worklist::FactsOf<'_>,
 ) -> Result<Value, ViewError> {
     let mut parts = path.split('/');
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
     let draw = Draw {
-        look,
+        look: &settings.look,
         meta,
         now: probe.now_ms,
     };
@@ -520,7 +746,7 @@ pub fn view_with(
     };
 
     match (name, arg) {
-        ("sidebar", None) => sidebar_view(meta, probe, &draw),
+        ("sidebar", None) => sidebar_view(meta, probe, &draw, &settings.decorators),
         ("agent", _) => {
             let ws = for_ws()?;
 
@@ -530,11 +756,21 @@ pub fn view_with(
                 .get(&ws)
                 .copied()
                 .unwrap_or(0);
-            let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
+            let seen = facts::gather(
+                meta,
+                &ws,
+                agent.as_ref(),
+                &read,
+                facts::Live {
+                    requests: asked,
+                    alive: probe.alive,
+                },
+            );
 
             let drawn = card_of(&draw, &ws, agent.as_ref(), &seen);
 
             model(&sidebar::agent(AgentInput {
+                settings: None,
                 browser: browser_card(meta, &ws, probe.alive),
                 agent,
                 turn: turn_summary(meta, &ws),
@@ -544,12 +780,20 @@ pub fn view_with(
         }
         ("turns", _) => {
             let ws = for_ws()?;
-            let ring = serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
-                .map_err(|err| ViewError::State(err.to_string()))?;
+            let ring: Vec<turns::RingTurnIn> =
+                serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
+                    .map_err(|err| ViewError::State(err.to_string()))?;
+            let history = history_since(meta, &ws, ring.first().map(|turn| turn.at));
 
-            model(&turns::turns(turns::Input { ws, ring }))
+            model(&turns::turns(turns::Input {
+                ws,
+                ring,
+                history,
+                now: probe.now_ms,
+            }))
         }
         ("tasks", _) => tasks_view(meta, for_ws()?),
+        ("held", _) => held_view(meta, for_ws()?),
         ("requests", None) => requests_view(meta, probe.now_ms),
         ("proposals", None) => proposals_view(meta),
         ("top", _) => {
@@ -561,13 +805,27 @@ pub fn view_with(
                 .get(&ws)
                 .copied()
                 .unwrap_or(0);
-            let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
+            let seen = facts::gather(
+                meta,
+                &ws,
+                agent.as_ref(),
+                &read,
+                facts::Live {
+                    requests: asked,
+                    alive: probe.alive,
+                },
+            );
             let mut input = caches::top(meta, &ws);
 
             input.state = Some(card_of(&draw, &ws, agent.as_ref(), &seen));
             model(&top::top(input))
         }
-        ("worklist", None) => model(&worklist::worklist(caches::worklist(meta))),
+        ("worklist", None) => {
+            let mut input = caches::worklist(meta);
+
+            input.facts = facts(&input.cache.rows);
+            model(&worklist::worklist(input))
+        }
         ("prs", Some(kind @ ("prs" | "reviews"))) => model(&prs::prs(caches::prs(meta, kind))),
         _ => Err(no_view()),
     }

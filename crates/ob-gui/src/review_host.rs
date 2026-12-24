@@ -6,7 +6,6 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use ob_action::DiffView;
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Token};
 use ob_gui_diff::{Chunk, Effect, LineKind, Outbound, ReviewPane, ReviewView, chunks_of};
@@ -14,7 +13,7 @@ use ob_gui_views::{
     ActionCall, Fetch as _, FetchError, ViewKey, ViewLine, review_approve_call, send_call,
     thaw_call, thaw_prompt_call,
 };
-use ob_proto::gui::Review;
+use ob_proto::gui::{Diff, Review};
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
@@ -71,11 +70,14 @@ fn load_chunks(daemon: Option<&Daemon>, ws: &str) -> Result<Vec<Chunk>, String> 
     }
     let daemon = daemon.ok_or_else(no_obd)?;
     let body = daemon
-        .get(&format!("/view/diff/{ws}?scope=branch"))
+        .get(&format!("/view/diff/{ws}?scope=committed"))
         .map_err(|error| error.to_string())?;
-    let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
+    let view: Diff = serde_json::from_str(&body).map_err(|error| error.to_string())?;
     let mut chunks = Vec::new();
     for repo in view.repos {
+        if let Some(error) = repo.error {
+            return Err(format!("{}: {error}", repo.repo));
+        }
         let files = parse_diff(&repo.diff).map_err(|error| error.to_string())?;
         chunks.extend(chunks_of(&repo.repo, &files));
     }
@@ -169,6 +171,14 @@ impl ReviewHost {
             .into_iter()
             .map(|effect| self.job(effect))
             .collect()
+    }
+
+    pub(crate) const fn reading(&self) -> bool {
+        self.pane.reading()
+    }
+
+    pub(crate) fn noting(&self) -> bool {
+        self.pane.noting()
     }
 
     /// A read of the list with no other effect, for when the pane opens.
@@ -402,6 +412,19 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_repo_that_could_not_be_read_fails_the_whole_diff() {
+        const DIFF: &str =
+            r#"{"repos":[{"repo":"app","diff":""},{"repo":"web","diff":"","error":"boom"}]}"#;
+        let dir = PathBuf::from("/tmp").join(format!("obg-rev-err-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let (daemon, _posted) = fake_obd(&dir, OK, DIFF);
+        let chunks = load_chunks(Some(&daemon), "ws1");
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!(chunks.err(), Some("web: boom".to_owned()));
     }
 
     #[test]

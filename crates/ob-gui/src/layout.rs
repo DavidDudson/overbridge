@@ -42,9 +42,17 @@ pub(crate) struct Layout {
 }
 
 /// The sizes for a window, with the configured list width and top pane height as upper limits.
-pub(crate) fn layout(width: f32, height: f32, list_width: u16, top_height: u16) -> Layout {
+pub(crate) fn layout(
+    width: f32,
+    height: f32,
+    list_width: u16,
+    top_height: u16,
+    collapsed: bool,
+) -> Layout {
     let narrow = width <= f32::from(size::NARROW);
-    let sidebar = if narrow {
+    let sidebar = if collapsed {
+        f32::from(size::RAIL)
+    } else if narrow {
         f32::from(list_width.min(size::SIDEBAR_NARROW))
     } else {
         f32::from(list_width)
@@ -99,10 +107,22 @@ mod tests {
                 turns,
             };
             assert_eq!(
-                layout(width, height, list, top),
+                layout(width, height, list, top, false),
                 expected,
                 "{width}x{height}"
             );
+        }
+    }
+
+    #[test]
+    fn the_rail_keeps_its_own_width_and_leaves_the_turns_the_rest() {
+        let cases = [
+            (1280.0, 52.0, Turns::Beside(420.0)),
+            (800.0, 52.0, Turns::InPlaceOfTop),
+        ];
+        for (width, sidebar, turns) in cases {
+            let sizes = layout(width, 800.0, 360, 300, true);
+            assert_eq!((sizes.sidebar, sizes.turns), (sidebar, turns), "{width}");
         }
     }
 

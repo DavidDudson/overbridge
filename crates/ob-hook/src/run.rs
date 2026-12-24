@@ -6,6 +6,8 @@ use std::path::Path;
 use ob_fs::SystemPace;
 use serde_json::Value;
 
+use crate::approvals::approvals_advice;
+use crate::calls;
 use crate::classify::is_check_command;
 use crate::denial::failure_denial;
 use crate::env::{Env, Nudge};
@@ -27,7 +29,8 @@ use crate::session::{
     clear_subagent, clear_subagents, continuing_end, mark_compact, mark_subagent, subagent_record,
 };
 use crate::state::{
-    Activity, Goal, State, activity_action, next_state, read_state, record_state, waiting_tool,
+    Activity, Goal, State, activity_action, next_state, open_question, read_state, record_state,
+    set_action, subagent_ids, waiting_tool,
 };
 use crate::stop::{
     ASK_TOOL_REASON, COMPACT_RESTART_REASON, asked_in_text, take_compact_restart,
@@ -35,7 +38,6 @@ use crate::stop::{
 };
 use crate::timing::{self, Timer};
 use crate::util::str_field;
-use crate::zero_comments::zero_comments_advice;
 use crate::{edits, hold, inbox, origin, tooling, turn};
 use ob_shellview::{output_size, shell_view};
 
@@ -357,7 +359,7 @@ fn advice(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Option<R
 
     if event == "PostToolUse"
         && named
-        && let Some(text) = zero_comments_advice(&env.root, meta, ws, input)
+        && let Some(text) = approvals_advice(&env.root, meta, ws, input)
     {
         reply = Some(Reply::append(reply, &text));
     }
@@ -476,7 +478,7 @@ fn track_subagents(meta: &Path, ws: &str, event: &str, input: &Value) {
     }
 }
 
-/// What a prompt starts: the turn's start trees, the zero-comments memory, the watch marker and the typed text.
+/// What a prompt starts: the turn's start trees, the approval-nudge memory, the watch marker and the typed text.
 fn prompt_bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
     let Hook {
         env,
@@ -532,20 +534,45 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
         ..
     } = *call;
 
+    // held until the card is written, so a parallel call's hook cannot write an older action over a newer one
+    let _lock = calls::lock(meta, ws);
+
+    calls::record(meta, ws, event, input, now);
+
+    let shown = calls::shown(meta, ws, &subagent_ids(meta, ws, now), now);
     let current = if matches!(event, "Notification" | "PreToolUse") {
         read_state(meta, ws, now)
     } else {
         None
     };
     let Some(next) = next_state(event, input, current) else {
+        if matches!(event, "SubagentStart" | "SubagentStop") {
+            drop(set_action(meta, ws, shown));
+        }
+
         return;
     };
-    let tool = if next == State::Waiting {
-        waiting_tool(input)
+    let asked = if matches!(event, "Notification" | "PostToolUse" | "PostToolUseFailure") {
+        open_question(meta, ws, now)
     } else {
         None
     };
-    let action = activity_action(event, input);
+
+    // another call ending (the script that asked, a subagent's) does not answer the question
+    if event != "Notification"
+        && asked
+            .as_deref()
+            .is_some_and(|tool| input.get("tool_name").and_then(Value::as_str) != Some(tool))
+    {
+        return;
+    }
+
+    let tool = if next == State::Waiting {
+        waiting_tool(input).or(asked)
+    } else {
+        None
+    };
+    let action = activity_action(event, shown);
     let goal = (event == "UserPromptSubmit").then(|| {
         goal_of(str_field(input, "prompt")).map_or(Goal::Clear, |goal| Goal::Set(goal.to_owned()))
     });
@@ -573,6 +600,22 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
             },
         ));
     });
+}
+
+/// Takes back the open call of a `PreToolUse` the guard refused: no event ends it.
+pub(crate) fn drop_refused(env: &Env, input: &Value, now: u64) {
+    let Some(ws) = env.ws() else {
+        return;
+    };
+    let meta = env.meta();
+    let _lock = calls::lock(&meta, ws);
+
+    calls::forget(&meta, ws, input);
+    drop(set_action(
+        &meta,
+        ws,
+        calls::shown(&meta, ws, &subagent_ids(&meta, ws, now), now),
+    ));
 }
 
 fn stop_hook_active(input: &Value) -> bool {

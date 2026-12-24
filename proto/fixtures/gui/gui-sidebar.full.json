@@ -19,7 +19,11 @@
         {
           "repo": "app",
           "branch": "feat/1-x",
-          "pr": 7
+          "pr": 7,
+          "ci": "failure",
+          "failing": [
+            "lint"
+          ]
         },
         {
           "repo": "lib"
@@ -27,10 +31,11 @@
       ],
       "iceboxed": false,
       "blocked": false,
-      "group": "working",
+      "group": "burning-tokens",
       "waitingSince": 1759999995000,
       "title": "add x",
       "item": "#1",
+      "itemUrl": "https://github.com/acme/app/issues/1",
       "priority": {
         "name": "normal",
         "icon": "P"
@@ -38,6 +43,31 @@
       "context": {
         "pct": 62,
         "compacted": false
+      },
+      "tasks": {
+        "left": 1,
+        "blocked": 0,
+        "acsMet": 0,
+        "acsSkipped": 0,
+        "acsOpen": 1
+      },
+      "inboxUnread": 2,
+      "recentTools": [
+        {
+          "tool": "Bash",
+          "label": "cargo clippy"
+        },
+        {
+          "tool": "Edit"
+        }
+      ],
+      "decor": {
+        "sort": {
+          "rank": 2.5
+        },
+        "group": {
+          "area": "core"
+        }
       }
     },
     {
@@ -52,6 +82,29 @@
       "blocked": true,
       "group": "iceboxed",
       "waitingSince": 1759999991000
+    }
+  ],
+  "limits": {
+    "fiveHour": {
+      "pct": 43,
+      "resetsAt": 4000007200000
+    },
+    "weekly": {
+      "pct": 61,
+      "resetsAt": 4000300000000
+    }
+  },
+  "serverVersion": "1.2.3",
+  "decorators": [
+    {
+      "id": "area",
+      "groups": [
+        "web",
+        "core"
+      ]
+    },
+    {
+      "id": "rank"
     }
   ]
 }

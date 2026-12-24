@@ -39,8 +39,7 @@ overbridge: 99: not found in github
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

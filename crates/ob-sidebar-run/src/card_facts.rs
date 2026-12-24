@@ -257,6 +257,11 @@ impl<'a> CardFactsReader<'a> {
             cache,
             admin: record.get("admin").is_some_and(|admin| !admin.is_null()),
             review_line: self.review_line(ws, record),
+            tasks: record
+                .get("tasks")
+                .and_then(Value::as_array)
+                .and_then(|rows| ob_task::counts_of(rows))
+                .map(|counts| ob_task::counts_text(&counts)),
             now_ms: now,
             local_note: review_note(review, now),
             remove_error: text("removeError"),

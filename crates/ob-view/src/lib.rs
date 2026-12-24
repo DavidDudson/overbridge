@@ -8,8 +8,10 @@
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+pub mod apps;
 mod caches;
 mod facts;
+pub mod held;
 mod ordered;
 mod progress;
 pub mod proposals;
@@ -18,6 +20,7 @@ pub mod read;
 pub mod requests;
 pub mod review;
 pub mod sidebar;
+mod silence;
 mod state;
 pub mod tasks;
 pub mod top;
@@ -25,3 +28,4 @@ pub mod turns;
 pub mod worklist;
 
 pub use ordered::Ordered;
+pub use silence::Silence;

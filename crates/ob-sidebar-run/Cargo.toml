@@ -20,6 +20,7 @@ ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-git = { path = "../ob-git" }
 ob-history = { path = "../ob-history" }
+ob-inbox = { path = "../ob-inbox" }
 ob-mux = { path = "../ob-mux" }
 ob-request = { path = "../ob-request" }
 ob-section = { path = "../ob-section" }
@@ -28,6 +29,7 @@ ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-sidebar = { path = "../ob-sidebar" }
 ob-stacks = { path = "../ob-stacks" }
+ob-task = { path = "../ob-task" }
 ob-units = { path = "../ob-units" }
 ob-watch = { path = "../ob-watch" }
 ob-view = { path = "../ob-view" }

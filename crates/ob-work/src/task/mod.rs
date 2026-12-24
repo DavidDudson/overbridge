@@ -3,8 +3,9 @@
 use std::path::Path;
 
 use ob_cli::Env;
-use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
+use ob_fs::SystemPace;
 use ob_gh::iso_text;
+use ob_inbox::{change_tasks, tasks_of};
 use ob_proto::gui::TaskStatus;
 use ob_proto::state::{Task, TaskKind, TaskResult};
 use ob_task::New;
@@ -141,15 +142,6 @@ fn parse(args: &[&str]) -> Result<Ask, String> {
     Ok(Ask::Change(change))
 }
 
-fn tasks_of(record: &Value) -> Result<Vec<Task>, String> {
-    record.get("tasks").map_or_else(
-        || Ok(Vec::new()),
-        |tasks| {
-            serde_json::from_value(tasks.clone()).map_err(|err| format!("state.json tasks: {err}"))
-        },
-    )
-}
-
 /// Apply `change` and answer what to print: the new id for `add`.
 fn apply(
     tasks: &mut Vec<Task>,
@@ -176,36 +168,14 @@ fn apply(
     Ok(None)
 }
 
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-struct Why(String);
-
 /// One locked read, change and write of the record of `ws`; a refusal writes nothing.
-fn update(meta: &Path, ws: &str, change: &Change, now: &str) -> Result<Option<u64>, String> {
-    let done = update_json(
-        &meta.join("state.json"),
-        (&meta.join("state.lock"), LockPolicy::default()),
-        &SystemPace,
-        || json!({"version": 1, "workspaces": {}}),
-        |state| {
-            let record = state
-                .get_mut("workspaces")
-                .and_then(|all| all.get_mut(ws))
-                .and_then(Value::as_object_mut)
-                .ok_or_else(|| Why(format!("no workspace '{ws}'")))?;
-            let mut tasks = tasks_of(&Value::Object(record.clone())).map_err(Why)?;
-            let out = apply(&mut tasks, change, now).map_err(|why| Why(why.to_string()))?;
-            let tasks = serde_json::to_value(tasks).map_err(|err| Why(err.to_string()))?;
-            record.insert("tasks".to_owned(), tasks);
+fn update(meta: &Path, ws: &str, change: &Change, at: u64) -> Result<Option<u64>, String> {
+    let now = iso_text(at);
 
-            Ok::<_, Why>(out)
-        },
-    );
-
-    done.map_err(|err| match err {
-        UpdateError::Aborted(Why(why)) => why,
-        UpdateError::Fs(fault) => format!("state.json: {fault}"),
+    change_tasks(meta, ws, &SystemPace, at, |tasks| {
+        apply(tasks, change, &now).map_err(|why| why.to_string())
     })
+    .map_err(|why| why.to_string())
 }
 
 fn read(meta: &Path, ws: &str) -> Result<Vec<Task>, String> {
@@ -217,7 +187,7 @@ fn read(meta: &Path, ws: &str) -> Result<Vec<Task>, String> {
         .and_then(|all| all.get(ws))
         .ok_or_else(|| format!("no workspace '{ws}'"))?;
 
-    tasks_of(record)
+    tasks_of(record).map_err(|why| why.to_string())
 }
 
 fn pretty(value: &impl serde::Serialize) -> Result<String, String> {
@@ -253,12 +223,12 @@ fn status_text(status: &TaskStatus) -> String {
     )
 }
 
-fn answer(env: &Env, ws: &str, ask: &Ask, now: &str) -> Result<String, String> {
+fn answer(env: &Env, ws: &str, ask: &Ask, at: u64) -> Result<String, String> {
     let meta = env.meta();
 
     match ask {
         Ask::Change(change) => {
-            Ok(update(&meta, ws, change, now)?.map_or_else(String::new, |id| format!("{id}\n")))
+            Ok(update(&meta, ws, change, at)?.map_or_else(String::new, |id| format!("{id}\n")))
         }
         Ask::List { json } => {
             let tasks = read(&meta, ws)?;
@@ -289,9 +259,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ws) = env.name.as_deref() else {
         return refuse(io, "not inside a workspace; cd into one");
     };
-    let now = iso_text(io.now_ms);
-
-    match answer(env, ws, &ask, &now) {
+    match answer(env, ws, &ask, io.now_ms) {
         Ok(text) => {
             drop(io.out.write_all(text.as_bytes()));
 

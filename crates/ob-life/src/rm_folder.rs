@@ -19,8 +19,8 @@ fn kept_files(ws: &str) -> Vec<String> {
         format!("agent/{ws}.launcher.json"),
         format!("agent/{ws}.relaunch.json"),
         format!("agent/{ws}.shell"),
-        format!("agent/{ws}.zero-comments"),
-        format!("agent/{ws}.zero-comments.seen.json"),
+        format!("agent/{ws}.approvals"),
+        format!("agent/{ws}.approvals.seen.json"),
         format!("agent/{ws}.turn.json"),
         format!("agent/{ws}.holds"),
         format!("context/{ws}.json"),
@@ -129,6 +129,7 @@ pub(crate) fn remove_folder(folder: &Folder<'_>, err: &mut dyn Write) -> Result<
     remove_any(&dir)?;
     drop_scratch(folder, err);
     remove_any(&meta.join("agent").join(format!("{}.sub", folder.ws)))?;
+    remove_any(&meta.join("agent").join(format!("{}.calls", folder.ws)))?;
 
     for file in kept_files(folder.ws) {
         remove_any(&meta.join(file))?;

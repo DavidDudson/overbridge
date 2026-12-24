@@ -1,0 +1,31 @@
+{
+  "files": [
+    {
+      "path": "Cargo.lock",
+      "hidden": true,
+      "reason": "generated",
+      "hunks": [{ "blocks": [{}] }]
+    },
+    {
+      "path": "src/a.ts",
+      "hidden": false,
+      "hunks": [{ "blocks": [{ "reason": "imports" }, {}] }]
+    },
+    {
+      "path": "src/b.ts",
+      "hidden": true,
+      "reason": "repeated",
+      "sameAs": "src/a.ts",
+      "hunks": [{ "blocks": [{ "reason": "identifiers", "note": "count→total" }] }]
+    }
+  ],
+  "counts": {
+    "files": 3,
+    "filesToRead": 1,
+    "lines": 8,
+    "linesToRead": 2,
+    "hidden": [{ "reason": "generated", "files": 1, "blocks": 0, "lines": 2 }]
+  },
+  "context": 1,
+  "relaxedContext": 3
+}

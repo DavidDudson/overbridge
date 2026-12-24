@@ -43,8 +43,7 @@ w9
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     },
     "w9": {
       "created": "<at>",

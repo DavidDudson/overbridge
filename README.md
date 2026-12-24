@@ -8,8 +8,9 @@
 
 - **Parallel without collisions.** Repos are cloned once, bare. Each workspace is a worktree of that clone, and each claims the branch or PR it is on, so two agents never work the same branch or issue.
 - **A guard around every agent.** A PreToolUse hook blocks file access in other workspaces, writes outside the workspace, raw branch switching and admin commands. It fails closed.
+- **Approvals you pick.** `agent.approvals` in the root `config.yml` says which changes wait for your approval: `agent-files`, `readmes`, `docs` and `comments` (on by default, the rest off).
 - **A loop you approve.** The agent plans, you approve, it implements, reviews its own diff and opens the PR. The watch wakes it when CI fails, a conflict appears or a review bot comments.
-- **Built for a terminal.** One tmux tab per workspace with a sidebar, top panel, turns, diff and agent. An optional native GUI, a background daemon (`obd`) and MCP tools for the agents.
+- **Built for a terminal.** One tmux tab per workspace with a sidebar, top panel, turns, diff and agent. An optional native GUI, plus a background daemon (`obd`) and MCP tools for agents.
 - **Observable.** History and stats never store prompt text or secrets. An observe-mode sandbox logs what agents would have been refused.
 
 ## Quick start
@@ -43,10 +44,10 @@ Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](http
 
 ## Contributing
 
-Run `just check` for what CI runs, and see the [contributing guide](https://daviddudson.github.io/overbridge/docs/project/contributing/). The docs site is built with `just docs`.
+`just check` runs what CI runs; `just docs` builds the docs site. See the [contributing guide](https://daviddudson.github.io/overbridge/docs/project/contributing/).
 
 ## Licence
 
-overbridge is licensed under the [GNU General Public License v3.0 or later](LICENSE) (`GPL-3.0-or-later`).
+Licensed under the [GNU General Public License v3.0 or later](LICENSE) (`GPL-3.0-or-later`).
 
 Code contributed before the relicense was released under the MIT licence, kept in [LICENSE-MIT](LICENSE-MIT); the combined work is distributed under the GPL.

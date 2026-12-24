@@ -10,7 +10,12 @@
             "pr": 7
           },
           "lib": {}
-        }
+        },
+        "tasks": [
+          { "id": 1, "title": "write it", "kind": "task", "created": "2026-01-01T00:00:00.000Z" },
+          { "id": 2, "title": "it works", "kind": "ac", "created": "2026-01-01T00:00:00.000Z" },
+          { "id": "bad" }
+        ]
       },
       "ws2": {
         "created": "2026-01-02T00:00:00.000Z",
@@ -56,13 +61,54 @@
       "headline": "1 feat(app): add x",
       "title": "feat(app): add x",
       "priority": "normal",
-      "priorityIcon": "P"
+      "priorityIcon": "P",
+      "links": [
+        {
+          "label": "1",
+          "url": "https://github.com/acme/app/issues/1",
+          "item": { "id": "1", "title": "add x", "status": "open" }
+        }
+      ]
     }
   },
+  "inbox": {
+    "ws1": 2
+  },
+  "tools": {
+    "ws1": [
+      { "tool": "Bash", "label": "cargo clippy" },
+      { "tool": "Edit" }
+    ]
+  },
+  "checks": [
+    { "repo": "app", "number": 7, "ci": "failure", "failing": ["lint"] }
+  ],
   "contexts": {
     "ws1": {
       "pct": 62,
       "compacted": false
     }
+  },
+  "limits": {
+    "at": 1759999000000,
+    "fiveHour": {
+      "pct": 42.5,
+      "resetsAt": 4000007200
+    },
+    "weekly": {
+      "pct": 61,
+      "resetsAt": 4000300000
+    }
+  },
+  "now": 1760000000000,
+  "version": "1.2.3",
+  "decorators": [
+    { "id": "area", "groups": ["web", "core"] },
+    { "id": "rank" }
+  ],
+  "records": {
+    "area": { "rows": { "ws1": { "badges": [], "group": "core" }, "ws2": { "group": 7 } } },
+    "rank": { "rows": { "ws1": { "sort": 2.5 } } },
+    "gone": { "rows": { "ws2": { "sort": 1 } } }
   }
 }

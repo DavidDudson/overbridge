@@ -1,0 +1,481 @@
+//! The one table of the window's keys, grouped by where they apply. The shortcuts sheet reads it.
+//!
+//! Screens, chords and list keys come from the tables that bind them. A pane's keys are rows here; a test presses every key
+//! on each pane and fails on a row it does not take or a key that has no row. The chunk view and the composer take any
+//! key as their own or as text, so their rows are checked by hand.
+
+use ob_gui_api::{WORKSPACE_LIST, action_commands};
+
+use crate::chords::CHORDS;
+use crate::controller::{HISTORY_KEYS, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY};
+use crate::screens::{SCREENS, key_label};
+
+/// Where keys apply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Place {
+    Window,
+    Chords,
+    List,
+    Work,
+    Reviews,
+    Requests,
+    Perf,
+    Top,
+    Turns,
+    Diff,
+    LocalReview,
+    Chunks,
+    Proposals,
+    Composer,
+}
+
+/// Keys that do one thing, as the panes name them.
+struct Row {
+    keys: &'static [&'static str],
+    does: &'static str,
+}
+
+const fn row(keys: &'static [&'static str], does: &'static str) -> Row {
+    Row { keys, does }
+}
+
+const DOWN: Row = row(&["j", "down"], "Move down");
+const UP: Row = row(&["k", "up"], "Move up");
+const CLOSE: Row = row(&["q"], "Close");
+
+const WORK: &[Row] = &[DOWN, UP, row(&["s"], "Sort"), CLOSE];
+const REVIEWS: &[Row] = &[DOWN, UP, row(&["tab"], "Yours or asked of you"), CLOSE];
+const PERF: &[Row] = &[row(&["tab"], "Next table"), row(&["s"], "Sort"), CLOSE];
+const REQUESTS: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["enter"], "Review the request"),
+    row(&["a"], "Approve once"),
+    row(&["w"], "Approve for the workspace"),
+    row(&["d"], "Deny"),
+    row(&["y"], "Confirm"),
+    row(&["escape"], "Cancel"),
+    CLOSE,
+];
+const PROPOSALS: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["enter"], "Review the proposal"),
+    row(&["a"], "Approve"),
+    row(&["d"], "Deny"),
+    row(&["c"], "Ask for a change"),
+    row(&["y"], "Confirm"),
+    row(&["escape"], "Back"),
+    CLOSE,
+];
+const TOP: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["g"], "First row"),
+    row(&["G"], "Last row"),
+    row(&["enter"], "Open the selection"),
+    row(&["/"], "Filter"),
+    row(&["s"], "Sort"),
+    row(&["r"], "Refresh"),
+    row(&["escape", "h", "left"], "Clear the filter"),
+    row(
+        &["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+        "Press a button",
+    ),
+];
+const TURNS: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["l", "right"], "Unfold"),
+    row(&["h", "left"], "Fold"),
+    row(&["enter"], "Show its diff"),
+];
+const DIFF: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["ctrl-d", "pagedown"], "Page down"),
+    row(&["ctrl-u", "pageup"], "Page up"),
+    row(&["g", "home"], "First line"),
+    row(&["G", "end"], "Last line"),
+    row(&["n"], "Next hunk"),
+    row(&["N"], "Previous hunk"),
+    row(&["]"], "Next file"),
+    row(&["["], "Previous file"),
+    row(&["l"], "File list; enter jumps, esc closes"),
+    row(&["z"], "Fold"),
+    row(&["Z"], "Fold all"),
+    row(&["e"], "Expand all"),
+    row(&["m"], "Unified or split"),
+    row(&["a"], "Focused or everything"),
+    row(&["c"], "Relaxed context"),
+    row(&["v"], "Select lines"),
+    row(&["y"], "Copy"),
+    row(&["o"], "Edit the file"),
+    row(&["f"], "Follow the agent"),
+    row(&["t"], "Change what is compared"),
+    row(&["{"], "Older turn"),
+    row(&["}"], "Newer turn"),
+    row(&["s"], "Stage"),
+    row(&["u"], "Unstage"),
+    row(&["R"], "Revert"),
+];
+const LOCAL_REVIEW: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["g"], "First row"),
+    row(&["G"], "Last row"),
+    row(&["enter"], "Review chunk by chunk"),
+    row(&["z"], "Thaw"),
+    row(&["d"], "Drop from the list"),
+    row(&["r"], "Refresh"),
+    CLOSE,
+];
+const CHUNKS: &[Row] = &[
+    row(&["]"], "Next chunk"),
+    row(&["["], "Previous chunk"),
+    row(&["}"], "Next risky chunk"),
+    row(&["{"], "Previous risky chunk"),
+    row(&["g", "home"], "First chunk"),
+    row(&["G", "end"], "Last chunk"),
+    DOWN,
+    UP,
+    row(&[" "], "Page down"),
+    row(&["c"], "Add a note"),
+    row(&["s"], "Send the notes"),
+    row(&["y"], "Approve"),
+    row(&["r"], "Reload"),
+    row(&["q", "escape"], "Back to the list"),
+];
+const COMPOSER: &[Row] = &[
+    row(&["enter"], "Send"),
+    row(&["shift-enter", "alt-enter"], "New line"),
+    row(&["tab"], "Complete"),
+    row(&["up", "down"], "Move, then history"),
+    row(&["ctrl-a", "home"], "Start of the line"),
+    row(&["ctrl-e", "end"], "End of the line"),
+    row(&["ctrl-w"], "Delete the word"),
+    row(&["ctrl-u"], "Delete the line"),
+    row(&["escape"], "Clear"),
+];
+
+/// The panes' groups, after the window's own.
+const PANES: [(Place, &str, &[Row]); 11] = [
+    (Place::Work, "Work", WORK),
+    (Place::Reviews, "Reviews", REVIEWS),
+    (Place::Requests, "Requests", REQUESTS),
+    (Place::Perf, "Perf", PERF),
+    (Place::Top, "Top pane", TOP),
+    (Place::Turns, "Turns panel", TURNS),
+    (Place::Diff, "Diff", DIFF),
+    (Place::LocalReview, "Local review", LOCAL_REVIEW),
+    (Place::Chunks, "Local review · chunks", CHUNKS),
+    (Place::Proposals, "Proposals", PROPOSALS),
+    (Place::Composer, "Chat composer", COMPOSER),
+];
+
+/// One row of the sheet.
+pub(crate) struct Binding {
+    /// The first key, as the keymap writes it: what pressing the row means.
+    pub(crate) key: String,
+    /// Every key, as shown.
+    pub(crate) keys: String,
+    pub(crate) does: String,
+}
+
+/// One heading of the sheet and its keys, with what each does.
+pub(crate) struct Group {
+    pub(crate) place: Place,
+    pub(crate) title: &'static str,
+    pub(crate) rows: Vec<Binding>,
+}
+
+fn binding(key: &str, keys: String, does: &str) -> Binding {
+    Binding {
+        key: key.to_owned(),
+        keys,
+        does: does.to_owned(),
+    }
+}
+
+/// A key as the sheet writes it.
+fn shown(key: &str) -> String {
+    match key {
+        " " => "space".to_owned(),
+        "escape" => "esc".to_owned(),
+        chord if chord.len() > 1 && chord.contains('-') => key_label(chord),
+        other => other.to_owned(),
+    }
+}
+
+fn pane_row(row: &Row) -> Binding {
+    let keys = match row.keys {
+        [first, .., last] if row.keys.len() > 4 => format!("{first}-{last}"),
+        keys => keys
+            .iter()
+            .map(|key| shown(key))
+            .collect::<Vec<_>>()
+            .join(" "),
+    };
+
+    binding(
+        row.keys.first().copied().unwrap_or_default(),
+        keys,
+        row.does,
+    )
+}
+
+fn window(leader: Option<&str>) -> Group {
+    let screens = SCREENS
+        .iter()
+        .map(|row| binding(row.key, key_label(row.key), row.label));
+    let mut rows: Vec<_> = screens.collect();
+    rows.push(binding(
+        OPEN_PALETTE,
+        key_label(OPEN_PALETTE),
+        "Command palette",
+    ));
+    rows.push(binding("?", "?".to_owned(), "Keyboard shortcuts"));
+    if let Some(leader) = leader {
+        rows.push(binding(
+            leader,
+            key_label(leader),
+            "Then a top button's key",
+        ));
+        rows.push(binding(
+            TOGGLE_SIDEBAR_COMMAND,
+            format!("{} {TOGGLE_SIDEBAR_KEY}", key_label(leader)),
+            "Collapse or expand the sidebar",
+        ));
+    }
+
+    Group {
+        place: Place::Window,
+        title: "Screens",
+        rows,
+    }
+}
+
+fn chords() -> Group {
+    Group {
+        place: Place::Chords,
+        title: "Panes and tabs",
+        rows: CHORDS
+            .iter()
+            .map(|chord| binding(chord.key, key_label(chord.key), chord.does))
+            .collect(),
+    }
+}
+
+fn list() -> Group {
+    let mut rows: Vec<_> = WORKSPACE_LIST
+        .into_iter()
+        .zip(action_commands(&WORKSPACE_LIST))
+        .map(|(action, command)| {
+            let suffix = format!(" ({})", action.key());
+            let does = command
+                .title
+                .strip_suffix(&suffix)
+                .unwrap_or(&command.title);
+            binding(action.key(), shown(action.key()), does)
+        })
+        .chain(
+            HISTORY_KEYS
+                .iter()
+                .map(|(key, _, does)| binding(key, shown(key), does)),
+        )
+        .collect();
+    rows.push(binding(
+        "1",
+        "1-3".to_owned(),
+        "Start a suggested item, with no workspaces",
+    ));
+
+    Group {
+        place: Place::List,
+        title: "Workspace list",
+        rows,
+    }
+}
+
+/// Every group, the one for `here` first and the rest in their fixed order. `leader` is the button chord, when one is set.
+pub(crate) fn groups(here: Place, leader: Option<&str>) -> Vec<Group> {
+    let panes = PANES.iter().map(|(place, title, rows)| Group {
+        place: *place,
+        title,
+        rows: rows.iter().map(pane_row).collect(),
+    });
+    let mut all: Vec<Group> = [window(leader), chords(), list()]
+        .into_iter()
+        .chain(panes)
+        .collect();
+    all.sort_by_key(|group| group.place != here);
+
+    all
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane, key_name};
+    use ob_gui_diff::ReviewPane;
+    use ob_gui_diff_gpui::command;
+    use ob_gui_views::{
+        ProposalsPane, PrsPane, RequestsPane, StatsPane, TopPane, TurnsPane, WorklistPane,
+    };
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    /// Every key a pane could be given: printable and named ones, plain, with Ctrl, and letters and Tab with Shift.
+    fn presses() -> Vec<Key> {
+        let named = [
+            "space",
+            "enter",
+            "escape",
+            "tab",
+            "backspace",
+            "delete",
+            "up",
+            "down",
+            "left",
+            "right",
+            "home",
+            "end",
+            "pageup",
+            "pagedown",
+        ];
+        let all = ('!'..='~')
+            .filter(|letter| !letter.is_ascii_uppercase())
+            .map(String::from)
+            .chain(named.map(str::to_owned));
+
+        all.flat_map(|name| {
+            let shifted = name == "tab" || name.chars().all(|letter| letter.is_ascii_lowercase());
+            [Modifiers::NONE, Modifiers::CTRL]
+                .into_iter()
+                .chain(shifted.then_some(Modifiers::SHIFT))
+                .map(move |modifiers| Key {
+                    name: name.clone(),
+                    modifiers,
+                })
+        })
+        .collect()
+    }
+
+    /// The names of the keys `takes` answers to, and `q` when the shell closes the pane on it.
+    fn taken(closes: bool, takes: impl Fn(&Key) -> bool) -> BTreeSet<String> {
+        presses()
+            .iter()
+            .filter(|key| takes(key))
+            .map(key_name)
+            .chain(closes.then(|| "q".to_owned()))
+            .collect()
+    }
+
+    fn consumes<V>(pane: fn() -> Box<dyn Pane<V>>) -> impl Fn(&Key) -> bool {
+        move |key| pane().key(key) == KeyOutcome::Consumed
+    }
+
+    #[test]
+    fn a_pane_has_a_row_for_each_key_it_takes_and_no_other() {
+        let cases = [
+            (
+                Place::Work,
+                taken(true, consumes(|| Box::new(WorklistPane::new()))),
+            ),
+            (
+                Place::Reviews,
+                taken(true, consumes(|| Box::new(PrsPane::default()))),
+            ),
+            (
+                Place::Requests,
+                taken(true, consumes(|| Box::new(RequestsPane::new(false)))),
+            ),
+            (
+                Place::Perf,
+                taken(true, consumes(|| Box::new(StatsPane::default()))),
+            ),
+            (
+                Place::Top,
+                taken(false, consumes(|| Box::new(TopPane::new("ws")))),
+            ),
+            (
+                Place::Turns,
+                taken(false, consumes(|| Box::new(TurnsPane::new("ws")))),
+            ),
+            (Place::Diff, taken(false, |key| command(key).is_some())),
+            (
+                Place::LocalReview,
+                taken(true, consumes(|| Box::new(ReviewPane::new()))),
+            ),
+            (
+                Place::Proposals,
+                taken(true, consumes(|| Box::new(ProposalsPane::new(false)))),
+            ),
+        ];
+
+        for (place, taken) in cases {
+            let listed: BTreeSet<String> = PANES
+                .iter()
+                .filter(|(at, _, _)| *at == place)
+                .flat_map(|(_, _, rows)| rows.iter())
+                .flat_map(|row| row.keys.iter().map(|key| (*key).to_owned()))
+                .collect();
+
+            assert_eq!(listed, taken, "{place:?}");
+        }
+    }
+
+    #[test]
+    fn the_place_with_the_keyboard_leads_and_the_rest_keep_their_order() {
+        let titles = |here| {
+            groups(here, None)
+                .into_iter()
+                .map(|group| group.title)
+                .collect::<Vec<_>>()
+        };
+        let from_window = titles(Place::Window);
+        let from_diff = titles(Place::Diff);
+
+        assert_eq!(from_window.len(), 14);
+        assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
+        assert_eq!(from_diff.len(), 14);
+    }
+
+    #[test]
+    fn rows_read_as_the_keymap_names_them() {
+        let rows = |place, leader| {
+            groups(place, leader)
+                .into_iter()
+                .next()
+                .map_or_default(|group| group.rows)
+        };
+        let has = |rows: &[Binding], keys: &str, does: &str| {
+            rows.iter().any(|row| row.keys == keys && row.does == does)
+        };
+
+        assert!(has(&rows(Place::List, None), "j", "Move down"));
+        assert!(has(
+            &rows(Place::List, None),
+            "h",
+            "Back through the tabs visited"
+        ));
+        assert!(has(
+            &rows(Place::List, None),
+            "l",
+            "Forward through the tabs visited"
+        ));
+        assert!(has(&rows(Place::Top, None), "1-9", "Press a button"));
+        assert!(has(
+            &rows(Place::Diff, None),
+            "Ctrl-D pagedown",
+            "Page down"
+        ));
+        assert!(has(
+            &rows(Place::Window, Some("ctrl-space")),
+            "Ctrl-Space",
+            "Then a top button's key"
+        ));
+    }
+}

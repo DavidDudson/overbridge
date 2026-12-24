@@ -10,7 +10,8 @@ mod usage_fold;
 use super::{
     AWAY_AFTER_MS, BLOCKING_NOTICES, CheckTally, CommandTally, CompactionRow, Folded,
     QUESTION_TOOLS, SkillCost, SubagentRow, SubagentTally, Summary, Tally, ToolSpan, TurnRow,
-    WaitKind, WaitSpan, add_check, add_tokens, check_failed, context_of,
+    WaitKind, WaitSpan, add_check, add_tokens, call_gave_up, check_failed, check_gave_up,
+    context_of,
 };
 
 /// `PreToolUse` call waiting for its result.
@@ -90,6 +91,7 @@ impl<'a> Folder<'a> {
         let item = self.totals.checks.entry(&rec.cls, CheckTally::default);
         item.tally.bump(rec.run_ms);
         item.failed += f64::from(u8::from(check_failed(rec)));
+        item.gave_up += f64::from(u8::from(check_gave_up(rec)));
         item.queued_ms += rec.queued_ms;
         add_check(&mut self.totals.groups, rec);
     }
@@ -351,7 +353,9 @@ impl<'a> Folder<'a> {
             ch.tally.bump(ms);
             ch.cls.clear();
             ch.cls.push_str(cls);
-            ch.failed += f64::from(u8::from(failed));
+            let gave_up = failed && call_gave_up(started.label, rec.fail.as_deref());
+            ch.failed += f64::from(u8::from(failed && !gave_up));
+            ch.gave_up += f64::from(u8::from(gave_up));
             ch.max_ms = ch.max_ms.max(ms);
             ch.ctx += grew.unwrap_or(0.0);
             ch.ctx_n += f64::from(u8::from(grew.is_some()));
@@ -526,9 +530,11 @@ pub(crate) fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded 
             Record::Usage(user) => file.usage(user.at, &user.usage, prices),
             Record::Claude(ch) => file.claude(ch),
             Record::Context(_)
+            | Record::CheckReuse(_)
             | Record::Review(_)
             | Record::ReviewOutcome(_)
             | Record::Stage(_)
+            | Record::Tasks(_)
             | Record::Reclaim(_)
             | Record::Denial(_)
             | Record::Audit(_)

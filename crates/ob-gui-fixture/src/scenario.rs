@@ -17,6 +17,8 @@ pub enum Scenario {
     Waiting,
     /// Failing, conflicting and merged PRs.
     CiFailing,
+    /// Every view reads; an action fails, as a refused backup push does.
+    ActionFails,
     /// Every view answers 500.
     Errors,
     /// Every view answers the bare router 404 of an older obd.
@@ -25,11 +27,17 @@ pub enum Scenario {
     Offline,
     /// One workspace in each sidebar group, with everything a card shows.
     Groups,
+    /// A permission prompt, a command to run by hand, a tainted request and an expired one.
+    Requests,
+    /// No workspace, and a work list to start one from.
+    Vacant,
+    /// The server still attaching to the running agents.
+    Restoring,
 }
 
 impl Scenario {
     /// Every scenario, in the order the palette lists them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 15] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -37,10 +45,14 @@ impl Scenario {
         Self::Unicode,
         Self::Waiting,
         Self::CiFailing,
+        Self::ActionFails,
         Self::Errors,
         Self::OldServer,
         Self::Offline,
         Self::Groups,
+        Self::Requests,
+        Self::Vacant,
+        Self::Restoring,
     ];
 
     /// The name `OB_GUI_STUB` and the palette use.
@@ -54,10 +66,14 @@ impl Scenario {
             Self::Unicode => "unicode",
             Self::Waiting => "waiting",
             Self::CiFailing => "ci-failing",
+            Self::ActionFails => "action-fails",
             Self::Errors => "errors",
             Self::OldServer => "old-server",
             Self::Offline => "offline",
             Self::Groups => "groups",
+            Self::Requests => "requests",
+            Self::Vacant => "vacant",
+            Self::Restoring => "restoring",
         }
     }
 
@@ -90,7 +106,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, errors, old-server, offline, groups"
+            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring"
         );
     }
 }

@@ -1,14 +1,18 @@
 //! `sidebarModel` and `agentModel` of `src/gui-model.ts`.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use ob_proto::agent::{self, AgentState, TurnSummary};
 use ob_proto::extra::Extra;
 use ob_proto::gui::{
-    Agent, BrowserCard, ContextUse, Priority, RepoClaim, Sidebar, SidebarRow, StateCard,
+    Agent, AgentSettings, BrowserCard, ContextUse, LimitWindow, Priority, RecentTool, RepoClaim,
+    RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard, UsageLimits,
 };
-use ob_state::{Gauge, GroupFacts, Headline, card_id, rank_of, sidebar_label};
-use serde::Deserialize;
+use ob_state::{
+    Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
+};
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::Ordered;
@@ -20,6 +24,17 @@ pub struct ClaimIn {
     pub branch: Option<String>,
     #[serde(default)]
     pub pr: Option<u64>,
+}
+
+/// What the sidebar reads of a row of your PR list.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CheckIn {
+    pub repo: String,
+    pub number: u64,
+    #[serde(default)]
+    pub ci: Option<String>,
+    #[serde(default)]
+    pub failing: Option<Vec<String>>,
 }
 
 /// What the sidebar reads of an iceboxed workspace.
@@ -37,6 +52,8 @@ pub struct WorkspaceIn {
     pub repos: Ordered<ClaimIn>,
     #[serde(default)]
     pub iceboxed: Option<IceboxIn>,
+    #[serde(default)]
+    pub tasks: Value,
 }
 
 /// What the state card reads of a watched PR.
@@ -98,6 +115,49 @@ pub struct TopIn {
     pub priority: Option<String>,
     #[serde(default)]
     pub priority_icon: Option<String>,
+    /// The cache's link rows: the item and its parents, then the pull requests.
+    #[serde(default)]
+    pub links: Vec<LinkIn>,
+}
+
+/// A link row of a top cache; only an item row names an item.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LinkIn {
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub item: Option<LinkItemIn>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LinkItemIn {
+    pub id: String,
+}
+
+/// What a decorator said of one workspace.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DecorRowIn {
+    #[serde(default)]
+    pub sort: Option<serde_json::Number>,
+    #[serde(default)]
+    pub group: Option<String>,
+}
+
+/// What the sidebar reads of a decorator's record.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DecorRecordIn {
+    #[serde(default, deserialize_with = "readable_rows")]
+    pub rows: BTreeMap<String, DecorRowIn>,
+}
+
+/// The rows that read; a bad one is dropped rather than losing the record.
+fn readable_rows<'de, D: Deserializer<'de>>(
+    from: D,
+) -> Result<BTreeMap<String, DecorRowIn>, D::Error> {
+    Ok(BTreeMap::<String, Value>::deserialize(from)?
+        .into_iter()
+        .filter_map(|(ws, row)| Some((ws, serde_json::from_value(row).ok()?)))
+        .collect())
 }
 
 /// The inputs of `GET /view/sidebar`: the state and, per workspace, its agent file, last turn receipt, top cache and
@@ -114,9 +174,32 @@ pub struct Input {
     pub cards: BTreeMap<String, StateCard>,
     #[serde(default)]
     pub tops: BTreeMap<String, TopIn>,
+    /// The rows of your PR list, for the checks of claimed PRs.
+    #[serde(default)]
+    pub checks: Vec<CheckIn>,
+    /// Unread inbox events, by workspace.
+    #[serde(default)]
+    pub inbox: BTreeMap<String, u64>,
+    /// The last few tool calls, newest first, by workspace.
+    #[serde(default)]
+    pub tools: BTreeMap<String, Vec<RecentTool>>,
     /// The readings still fresh, by workspace.
     #[serde(default)]
     pub contexts: BTreeMap<String, Gauge>,
+    /// `limits.json` as parsed, stale or not.
+    #[serde(default)]
+    pub limits: Option<Value>,
+    /// Epoch ms the limits are judged at.
+    #[serde(default)]
+    pub now: u64,
+    #[serde(default)]
+    pub version: Option<String>,
+    /// The decorators of the workspaces list, in config order.
+    #[serde(default)]
+    pub decorators: Vec<SidebarDecorator>,
+    /// Each decorator's last record, by id.
+    #[serde(default)]
+    pub records: BTreeMap<String, DecorRecordIn>,
 }
 
 /// The inputs of `GET /view/agent/<ws>`.
@@ -131,6 +214,9 @@ pub struct AgentInput {
     pub state: Option<StateCard>,
     #[serde(default)]
     pub browser: Option<BrowserCard>,
+    /// Filled by the daemon, which reads the config this crate does not.
+    #[serde(default)]
+    pub settings: Option<AgentSettings>,
 }
 
 /// The agent file as the GUI sees it; none reads as `empty`.
@@ -168,7 +254,7 @@ fn grouping(
     // A server with no card for the workspace: read the agent file alone.
     let headline = match (card, &agent.state) {
         (Some(card), _) => card.headline.key.as_str(),
-        (None, AgentState::Busy) => "run.working",
+        (None, AgentState::Busy) => busy_headline(agent.action.as_deref()),
         (None, AgentState::Waiting) => {
             pending.push(("question", agent.since.unwrap_or(u64::MAX)));
             ""
@@ -196,6 +282,16 @@ fn named(ws: &str, head: &Headline) -> (Option<String>, Option<String>) {
     ((label != ws).then_some(label), card_id(head))
 }
 
+/// The link of the item the card names, not of one of its parents.
+fn item_url(top: &TopIn, item: &str) -> Option<String> {
+    let id = item.trim_start_matches('#');
+
+    top.links
+        .iter()
+        .find(|link| link.item.as_ref().is_some_and(|found| found.id == id))
+        .and_then(|link| link.url.clone())
+}
+
 fn priority(top: &TopIn) -> Option<Priority> {
     Some(Priority {
         name: top.priority.clone()?,
@@ -203,10 +299,68 @@ fn priority(top: &TopIn) -> Option<Priority> {
     })
 }
 
+/// The windows of `raw` that hold at `now`; none when neither does.
+fn usage(raw: Option<&Value>, now: u64) -> Option<UsageLimits> {
+    let now = Duration::from_millis(now).as_secs_f64() * 1000.0;
+    let current = Limits::from_value(raw?)?.current(now);
+    let window = |limit: Limit| LimitWindow {
+        pct: limit.percent(),
+        resets_at: limit.resets_at_ms(),
+    };
+    let limits = UsageLimits {
+        five_hour: current.five_hour.map(window),
+        weekly: current.weekly.map(window),
+    };
+
+    (limits.five_hour.is_some() || limits.weekly.is_some()).then_some(limits)
+}
+
+/// A claim with what the PR list says of its checks.
+fn claimed(repo: &str, claim: &ClaimIn, checks: &[CheckIn]) -> RepoClaim {
+    let found = claim.pr.and_then(|pr| {
+        checks
+            .iter()
+            .find(|check| check.repo == repo && check.number == pr)
+    });
+
+    RepoClaim {
+        repo: repo.to_owned(),
+        branch: claim.branch.clone(),
+        pr: claim.pr,
+        ci: found.and_then(|check| check.ci.clone()),
+        failing: found
+            .and_then(|check| check.failing.clone())
+            .unwrap_or_default(),
+    }
+}
+
+fn decor_of(input: &Input, ws: &str) -> Option<RowDecor> {
+    let mut decor = RowDecor::default();
+
+    for SidebarDecorator { id, .. } in &input.decorators {
+        let Some(row) = input.records.get(id).and_then(|record| record.rows.get(ws)) else {
+            continue;
+        };
+
+        if let Some(sort) = &row.sort {
+            decor.sort.insert(id.clone(), sort.clone());
+        }
+        if let Some(group) = &row.group {
+            decor.group.insert(id.clone(), group.clone());
+        }
+    }
+
+    (decor != RowDecor::default()).then_some(decor)
+}
+
 /// One card per workspace, in the order `state.json` lists them.
 #[must_use]
 pub fn sidebar(input: &Input) -> Sidebar {
     Sidebar {
+        restore: None,
+        limits: usage(input.limits.as_ref(), input.now),
+        server_version: input.version.clone(),
+        decorators: input.decorators.clone(),
         workspaces: input
             .state
             .workspaces
@@ -221,6 +375,9 @@ pub fn sidebar(input: &Input) -> Sidebar {
 
                 SidebarRow {
                     title,
+                    item_url: top
+                        .zip(item.as_deref())
+                        .and_then(|(top, item)| item_url(top, item)),
                     item,
                     priority: top.and_then(priority),
                     context: input.contexts.get(ws).map(|read| ContextUse {
@@ -230,14 +387,12 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     ws: ws.to_owned(),
                     agent,
                     turn: input.turns.get(ws).cloned(),
+                    inbox_unread: input.inbox.get(ws).copied(),
+                    recent_tools: input.tools.get(ws).cloned().unwrap_or_default(),
                     repos: work
                         .repos
                         .iter()
-                        .map(|(repo, claim)| RepoClaim {
-                            repo: repo.to_owned(),
-                            branch: claim.branch.clone(),
-                            pr: claim.pr,
-                        })
+                        .map(|(repo, claim)| claimed(repo, claim, &input.checks))
                         .collect(),
                     iceboxed: work.iceboxed.is_some(),
                     blocked: work
@@ -247,6 +402,8 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     state: card.cloned(),
                     group: Some(group),
                     waiting_since,
+                    tasks: ob_task::counts_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
+                    decor: decor_of(input, ws),
                 }
             })
             .collect(),
@@ -262,5 +419,6 @@ pub fn agent(input: AgentInput) -> Agent {
         turn: input.turn,
         state: input.state,
         browser: input.browser,
+        settings: input.settings,
     }
 }

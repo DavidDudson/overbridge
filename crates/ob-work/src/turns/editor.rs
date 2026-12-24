@@ -170,6 +170,8 @@ mod tests {
             labels: Vec::new(),
             tokens: None,
             output: None,
+            context_added: None,
+            context_after: None,
             files: files
                 .iter()
                 .map(|(repo, path, added)| TurnFile {

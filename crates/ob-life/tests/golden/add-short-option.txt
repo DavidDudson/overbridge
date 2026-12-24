@@ -39,8 +39,7 @@ overbridge: Unknown option '-w'. To specify a positional argument starting with 
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

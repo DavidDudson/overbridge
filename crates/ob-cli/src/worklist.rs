@@ -50,7 +50,7 @@ impl Row {
 }
 
 /// `^[A-Z][A-Z0-9_]*-\d+$`
-fn is_jira_key(id: &str) -> bool {
+pub(crate) fn is_jira_key(id: &str) -> bool {
     let Some((head, tail)) = id.rsplit_once('-') else {
         return false;
     };
@@ -91,7 +91,15 @@ fn row_of(value: &Value) -> Option<Row> {
 
     let priority = optional(opts.get("priority"), Value::as_f64).ok()?;
 
-    for key_k in ["parent", "epic", "epicTitle", "type"] {
+    for key_k in [
+        "parent",
+        "epic",
+        "epicTitle",
+        "level",
+        "initiative",
+        "initiativeTitle",
+        "type",
+    ] {
         optional(opts.get(key_k), |state| state.as_str().map(str::to_owned)).ok()?;
     }
 

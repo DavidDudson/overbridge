@@ -1,6 +1,8 @@
 //! The component section of the gallery: each control and library widget as the theme draws it. A ticket that brings in
 //! one adds it to [`WIDGETS`].
 
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, App, AppContext as _, Div, InteractiveElement as _, IntoElement,
     ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px,
@@ -10,7 +12,11 @@ use gpui_component::tag::Tag;
 use gpui_component::{Icon, Sizable as _};
 use ob_diff::parse_diff;
 use ob_gui_api::metrics::size;
-use ob_gui_api::{Action, Key, Modifiers, Notice, NoticeKind, Pane as _, Size, Theme};
+use ob_gui_api::{
+    Action, Activity, Card, ContextUse, Face, Key, Modifiers, Notice, NoticeKind, Pane as _,
+    Priority, Progress, Size, Theme,
+};
+use ob_gui_diff::{Findings, HeldMark, Tier};
 use ob_gui_diff_gpui::DiffPane;
 use ob_gui_fixture::{DIFF_PATCH, TERMINAL_OUTPUT};
 use ob_terminal::{Screen, ScreenConfig, Snapshot};
@@ -30,22 +36,25 @@ use crate::diffs;
 use crate::fleet::{Project, Thread};
 use crate::fleet_tree::FleetTree;
 use crate::hatch::Hatch;
+use crate::key_groups::Place;
 use crate::lucide::Lucide;
 use crate::overlays::command_palette::{CommandPalette, Entry as PaletteEntry, Group};
 use crate::overlays::context_menu::{ContextMenu, Entry, Item, OpenMenu};
 use crate::overlays::dialog::Dialog;
 use crate::overlays::key_hint::KeyHint;
 use crate::overlays::notification::{NoticeStack, card};
+use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
-use crate::sidebar::Badge;
+use crate::sidebar::{Badge, block_name};
 use crate::state_plate::{PlateState, StatePlate};
-use crate::status_bar::{Limit, MainState, StatusBar, StatusFacts};
+use crate::status_bar::{Limit, MainState, Server, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
 use crate::terminals;
 use crate::thread::samples;
 use crate::title_bar::TitleBar;
 use crate::workbench::{Side, Workbench};
+use crate::workspace_card::{self, CardLook, Marks};
 use crate::workspace_list::{self, Head};
 use ob_state::Group as SidebarGroup;
 
@@ -70,7 +79,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 34] = [
+const WIDGETS: [Widget; 36] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -86,8 +95,10 @@ const WIDGETS: [Widget; 34] = [
     ("ContextGauge", gauges),
     ("StatePlate", plates),
     ("BlockHead", block_heads),
+    ("WorkspaceCard", workspace_cards),
     ("TabStrip", tab_strips),
     ("TitleBar", title_bars),
+    ("Shortcuts", shortcut_sheets),
     ("StatusBar", status_bars),
     ("Workbench", workbenches),
     ("KeyHint", key_hints),
@@ -367,24 +378,29 @@ fn gauges(theme: &Theme) -> Vec<AnyElement> {
 }
 
 fn block_heads(theme: &Theme) -> Vec<AnyElement> {
-    let shown = |block, open, selected, badges| {
+    let shown = |block, open, ringed, badges| {
         let head = Head {
             block,
+            name: block_name(block),
             open,
             count: 2,
-            selected,
+            ringed,
             badges,
         };
 
         div()
             .w(px(f32::from(size::SIDEBAR)))
-            .child(workspace_list::head(&head, theme))
+            .child(workspace_list::ring(
+                workspace_list::head(&head, theme),
+                ringed,
+                theme,
+            ))
             .into_any_element()
     };
     let badges = || {
         vec![
             Badge {
-                group: SidebarGroup::Working,
+                group: SidebarGroup::BurningTokens,
                 names: vec!["ws1".to_owned(), "ws2".to_owned()],
             },
             Badge {
@@ -405,6 +421,79 @@ fn plates(theme: &Theme) -> Vec<AnyElement> {
     PlateState::ALL
         .into_iter()
         .map(|state| StatePlate::new(theme, state).into_any_element())
+        .collect()
+}
+
+/// One card per sidebar state, then one working card in each of the other conditions.
+fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
+    let cell = |stage: usize| match stage {
+        0..=2 => "done",
+        4 => "running",
+        _ => "pending",
+    };
+    let sample = |group: SidebarGroup, errors, pct| Card {
+        ws: format!("sample-{}", group.key()),
+        activity: Activity::Busy,
+        claims: Vec::new(),
+        iceboxed: false,
+        blocked: false,
+        group: Some(group.key().to_owned()),
+        waiting_since: None,
+        face: Face {
+            title: Some("Retry webhook deliveries with exponential backoff".to_owned()),
+            item: Some("#4127".to_owned()),
+            priority: Some(Priority {
+                name: "high".to_owned(),
+                icon: String::new(),
+            }),
+            context: Some(ContextUse {
+                pct,
+                compacted: false,
+            }),
+            detail: Some(group.label().to_owned()),
+            ask: Some("Allow the lint, or merge the two branches?".to_owned()),
+            progress: Some(Progress {
+                cells: (0..16).map(|stage| cell(stage).to_owned()).collect(),
+                current: "mob-review".to_owned(),
+                mergeable: false,
+                closed: false,
+            }),
+            errors,
+            ..Face::default()
+        },
+        block: Some(group.block().label().to_owned()),
+        tasks: None,
+        since: None,
+        background: false,
+    };
+    let shown = |name: String, card: Card, marks: Marks| {
+        let id = format!("{name}-{}", card.ws);
+
+        div()
+            .w(px(f32::from(size::SIDEBAR)))
+            .child(workspace_card::card(&id, CardLook::of(&card), marks, theme))
+            .into_any_element()
+    };
+    let at_rest = Marks::default();
+    let selected = Marks {
+        selected: true,
+        ..Marks::default()
+    };
+    let ringed = Marks {
+        ringed: true,
+        ..Marks::default()
+    };
+    let working = SidebarGroup::BurningTokens;
+
+    SidebarGroup::ALL
+        .into_iter()
+        .map(|group| shown("state".to_owned(), sample(group, 0, 40), at_rest))
+        .chain([
+            shown("selected".to_owned(), sample(working, 0, 40), selected),
+            shown("keyboard".to_owned(), sample(working, 0, 40), ringed),
+            shown("context".to_owned(), sample(working, 0, 74), at_rest),
+            shown("errors".to_owned(), sample(working, 1, 40), at_rest),
+        ])
         .collect()
 }
 
@@ -452,6 +541,10 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
     ]
 }
 
+fn shortcut_sheets(theme: &Theme) -> Vec<AnyElement> {
+    vec![Shortcuts::card(theme, Place::List, None).into_any_element()]
+}
+
 fn title_bars(theme: &Theme) -> Vec<AnyElement> {
     let screens = |reviews: Option<u32>| {
         let review = TabItem::new("Reviews").hint("F3");
@@ -491,8 +584,9 @@ fn title_bars(theme: &Theme) -> Vec<AnyElement> {
 }
 
 fn status_bars(theme: &Theme) -> Vec<AnyElement> {
-    let facts = |connected, apps, percents: [u8; 2]| StatusFacts {
-        connected,
+    let facts = |server, apps, percents: [u8; 2]| StatusFacts {
+        server,
+        heard: Rc::default(),
         mains: vec![
             ("overbridge".into(), MainState::Passing),
             ("nix-home".into(), MainState::Failing),
@@ -505,18 +599,23 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
             .map(|(name, percent)| Limit {
                 name: name.into(),
                 percent,
+                resets_at: 0,
             })
             .collect(),
     };
-    [facts(true, 12, [62, 38]), facts(false, 0, [0, 100])]
-        .into_iter()
-        .map(|facts| {
-            div()
-                .w(px(WINDOW_WIDTH))
-                .child(StatusBar::new(facts, theme).on_open(|_, _, _| {}))
-                .into_any_element()
-        })
-        .collect()
+    [
+        facts(Server::Connected, Some(12), [62, 38]),
+        facts(Server::Disconnected, Some(0), [0, 100]),
+        facts(Server::Connecting, None, [0, 0]),
+    ]
+    .into_iter()
+    .map(|facts| {
+        div()
+            .w(px(WINDOW_WIDTH))
+            .child(StatusBar::new(facts, theme).on_open(|_, _, _| {}))
+            .into_any_element()
+    })
+    .collect()
 }
 
 fn workbenches(theme: &Theme) -> Vec<AnyElement> {
@@ -547,9 +646,14 @@ fn workbenches(theme: &Theme) -> Vec<AnyElement> {
             .work("Changes", size::DIFF_PANEL, pane("Changes"))
             .status(StatusBar::new(
                 StatusFacts {
-                    connected: !banner,
+                    server: if banner {
+                        Server::Disconnected
+                    } else {
+                        Server::Connected
+                    },
+                    heard: Rc::default(),
                     mains: Vec::new(),
-                    apps: 0,
+                    apps: None,
                     limits: Vec::new(),
                 },
                 theme,
@@ -714,6 +818,7 @@ fn sample_notices() -> [Notice; 3] {
         title: title.to_owned(),
         detail: detail.to_owned(),
         action: action.map(str::to_owned),
+        target: None,
     };
     [
         notice(
@@ -888,6 +993,7 @@ impl RenderOnce for DiffSample {
         let state = window.use_keyed_state(id, cx, |_, _| {
             let files = parse_diff(DIFF_PATCH).unwrap_or_default();
             let mut pane = DiffPane::new(files, theme.clone(), diffs::pane_config());
+            pane.set_findings(sample_findings());
             pane.resized(Size {
                 width: u32::from(CODE_WIDTH),
                 height: u32::from(DIFF_HEIGHT),
@@ -909,6 +1015,23 @@ impl RenderOnce for DiffSample {
             .h(px(f32::from(DIFF_HEIGHT)))
             .child(view)
     }
+}
+
+/// One finding the review sends and one toggled off, on lines of the sample patch.
+fn sample_findings() -> Findings {
+    let held = |line, severity, keep, summary: &str| HeldMark {
+        repo: String::new(),
+        stale: false,
+        file: "src/planner/retry.rs".to_owned(),
+        line,
+        severity,
+        keep,
+        summary: summary.to_owned(),
+    };
+    Findings::new(vec![
+        held(20, Tier::ChangeRequested, true, "Retry-After is not capped"),
+        held(22, Tier::Nit, false, "Jitter could live in backoff"),
+    ])
 }
 
 /// What a terminal of the sample's size shows after the fixture bytes.

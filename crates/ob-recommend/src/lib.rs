@@ -1,4 +1,4 @@
-//! Zero-comments mode's end-of-work step, `comment-recommend table|apply`, as library code for the `comment_recommend_*` tools: it
+//! The end-of-work comment step, `comment-recommend table|apply`, as library code for the `comment_recommend_*` tools: it
 //! reads proposed comments from a JSON file, caps them per file, prints the numbered table and inserts the chosen ones. There is
 //! no CLI subcommand; the MCP server calls `run`. Replies are the JSON lines the TypeScript command printed.
 
@@ -156,19 +156,19 @@ fn parse(args: &[String]) -> Option<Command<'_>> {
 
 /// Runs `comment-recommend <table|apply> <proposals.json> [--all | --pick 1,3]` in `cwd`.
 ///
-/// `zero_comments` is whether the workspace is in zero-comments mode; with it off the step refuses (exit 1) and touches nothing.
+/// `comments_gated` is whether code comments need the user's approval here; when they do not, the step refuses (exit 1) and touches nothing.
 #[must_use]
-pub fn run(args: &[String], zero_comments: bool, cwd: &Path) -> Reply {
+pub fn run(args: &[String], comments_gated: bool, cwd: &Path) -> Reply {
     let Some(command) = parse(args) else {
         return Reply::failed(&Failure(USAGE.to_owned()));
     };
 
-    if !zero_comments {
+    if !comments_gated {
         return Reply::json(
             1,
             &Refused {
                 ok: false,
-                error: "zero-comments mode is off for this workspace, so this step does not run",
+                error: "comments need no approval in this workspace (agent.approvals), so this step does not run",
                 problems: None,
             },
         );

@@ -1,0 +1,709 @@
+{
+  "window": "24h",
+  "at": 1000,
+  "dashboard": {
+    "summary": {
+      "sessions": 2,
+      "turns": 4,
+      "turnMs": 100,
+      "activeMs": 100,
+      "modelMs": 10,
+      "toolMs": 20,
+      "permissionMs": 3,
+      "permissions": 1,
+      "questionMs": 2,
+      "questions": 1,
+      "blockedMs": 30,
+      "idleMs": 40,
+      "awayMs": 7,
+      "toolCalls": 6,
+      "maxCallsPerTurn": 3,
+      "checkRuns": 3,
+      "checkMs": 100,
+      "tokens": {
+        "input": 100,
+        "output": 50,
+        "cacheCreate": 100,
+        "cacheRead": 800,
+        "thinking": 10,
+        "calls": 5,
+        "turns": 4,
+        "peakContext": 900,
+        "meanContext": 500,
+        "sidechainCalls": 1,
+        "hitPct": 80
+      },
+      "cost": {
+        "usd": 3,
+        "priced": 2,
+        "unpriced": 1,
+        "usdPerTurn": 1.5
+      },
+      "tools": [
+        {
+          "name": "Bash",
+          "count": 2,
+          "ms": 50,
+          "meanMs": 25
+        },
+        {
+          "name": "Read",
+          "count": 4,
+          "ms": 20,
+          "meanMs": 5
+        }
+      ],
+      "bash": [
+        {
+          "name": "test",
+          "count": 2,
+          "ms": 8,
+          "meanMs": 4
+        },
+        {
+          "name": "git",
+          "count": 1,
+          "ms": 5,
+          "meanMs": 5
+        }
+      ],
+      "checks": [
+        {
+          "name": "suite",
+          "count": 1,
+          "ms": 70,
+          "meanMs": 70,
+          "failed": 1,
+          "queuedMs": 6
+        },
+        {
+          "name": "clippy",
+          "count": 2,
+          "ms": 30,
+          "meanMs": 15,
+          "failed": 0,
+          "queuedMs": 4
+        }
+      ],
+      "skills": [
+        {
+          "name": "often",
+          "count": 5,
+          "ms": 10,
+          "meanMs": 2
+        },
+        {
+          "name": "rare",
+          "count": 1,
+          "ms": 90,
+          "meanMs": 90
+        }
+      ],
+      "skillTokens": [
+        {
+          "name": "b",
+          "turns": 2,
+          "tokens": 500,
+          "usd": 0.25
+        },
+        {
+          "name": "a",
+          "turns": 1,
+          "tokens": 10
+        }
+      ],
+      "compaction": {
+        "count": 2,
+        "auto": 1,
+        "manual": 1,
+        "meanBefore": 300,
+        "meanAfter": 50,
+        "turnsBetween": 4.5
+      },
+      "subagents": {
+        "count": 1,
+        "ms": 10,
+        "measured": 1,
+        "tokens": 65,
+        "cost": {
+          "usd": 0,
+          "priced": 0,
+          "unpriced": 1
+        }
+      },
+      "human": {
+        "prompts": 3,
+        "auto": 1,
+        "measured": 3,
+        "chars": 100,
+        "meanChars": 33,
+        "maxChars": 60,
+        "buckets": [
+          1,
+          2,
+          0,
+          0,
+          0
+        ],
+        "questionsAsked": 1,
+        "questionsAnswered": 1,
+        "questionsDeclined": 0,
+        "permissionsAsked": 1,
+        "permissionsAnswered": 0,
+        "permissionsDeclined": 1
+      }
+    },
+    "stages": [
+      {
+        "stage": "implement",
+        "entries": 1,
+        "reentries": 0,
+        "wallMs": 9,
+        "turns": 0,
+        "turnMs": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "subagentTokens": 0,
+        "costUsd": 0,
+        "subagentCostUsd": 0,
+        "checks": 0,
+        "checkFailures": 0,
+        "externalWaitMs": 0
+      },
+      {
+        "stage": "plan",
+        "entries": 1,
+        "reentries": 0,
+        "wallMs": 5,
+        "turns": 0,
+        "turnMs": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "subagentTokens": 0,
+        "costUsd": 0,
+        "subagentCostUsd": 0,
+        "checks": 0,
+        "checkFailures": 0,
+        "externalWaitMs": 0
+      }
+    ],
+    "reclaims": [
+      {
+        "ws": "beta",
+        "count": 2,
+        "cpu": 0,
+        "memory": 2,
+        "slept": 2,
+        "reniced": 0,
+        "sleptMs": 60,
+        "lastAt": 200,
+        "last": "tsc"
+      },
+      {
+        "ws": "alpha",
+        "count": 1,
+        "cpu": 1,
+        "memory": 0,
+        "slept": 0,
+        "reniced": 0,
+        "sleptMs": 10,
+        "lastAt": 100,
+        "last": "vitest"
+      }
+    ],
+    "prs": [
+      {
+        "ws": "beta",
+        "repo": "o/r",
+        "number": 2,
+        "state": "MERGED",
+        "turns": 3,
+        "costUsd": 1.5,
+        "unpricedTurns": 0,
+        "checkReruns": 1,
+        "commitsAfterOpen": 2,
+        "openToGreenMs": 10,
+        "greenToMergeMs": 20,
+        "openToMergeMs": 30,
+        "reviewWaitMs": 5,
+        "reviewResolveMs": 6
+      },
+      {
+        "ws": "alpha",
+        "repo": "o/r",
+        "number": 1,
+        "state": "OPEN",
+        "turns": 2,
+        "unpricedTurns": 2,
+        "checkReruns": 0
+      }
+    ],
+    "cycles": [
+      {
+        "ws": "beta",
+        "items": [],
+        "toFirstCommitMs": 1,
+        "toPrMs": 2,
+        "toMergeMs": 3,
+        "totalMs": 80
+      },
+      {
+        "ws": "alpha",
+        "items": [
+          "#1"
+        ],
+        "totalMs": 10
+      }
+    ],
+    "pressure": {
+      "maxParallel": 3,
+      "runs": 4,
+      "waited": 2,
+      "queuedMs": 100,
+      "maxDepth": 5,
+      "capMs": 40,
+      "gateMs": 60,
+      "waitsMs": {
+        "queue": 70,
+        "headOfLine": 30,
+        "parallel": 0,
+        "heavy": 0,
+        "load": 0,
+        "cpu": 0,
+        "overhead": 0,
+        "detached": 0
+      },
+      "unattributedMs": 8,
+      "untrackedMs": 9,
+      "hours": [
+        {
+          "hour": 13,
+          "runs": 1,
+          "waited": 1,
+          "queuedMs": 20,
+          "depthSum": 2,
+          "maxDepth": 2,
+          "capMs": 0,
+          "gateMs": 0,
+          "waitsMs": {
+            "queue": 0,
+            "headOfLine": 0,
+            "parallel": 0,
+            "heavy": 0,
+            "load": 0,
+            "cpu": 20,
+            "overhead": 0,
+            "detached": 0
+          }
+        }
+      ]
+    },
+    "idle": [
+      {
+        "ws": "older",
+        "idleDays": 9,
+        "lastTurnAt": 50
+      },
+      {
+        "ws": "old",
+        "idleDays": 4
+      }
+    ],
+    "idleDays": 3,
+    "slowest": [
+      {
+        "source": "check",
+        "label": "slow run",
+        "kind": "test",
+        "count": 2,
+        "ms": 50,
+        "meanMs": 25,
+        "maxMs": 40,
+        "failed": 1,
+        "queuedMs": 5,
+        "fulls": [
+          "slow run --quiet"
+        ],
+        "meanContext": 300
+      },
+      {
+        "source": "check",
+        "label": "long total",
+        "kind": "test",
+        "count": 2,
+        "ms": 100,
+        "meanMs": 50,
+        "maxMs": 10,
+        "failed": 1,
+        "queuedMs": 5,
+        "fulls": [
+          "long total --quiet"
+        ]
+      }
+    ]
+  },
+  "workspaces": [
+    {
+      "ws": "busy",
+      "summary": {
+        "sessions": 0,
+        "turns": 0,
+        "turnMs": 50,
+        "activeMs": 0,
+        "modelMs": 0,
+        "toolMs": 0,
+        "permissionMs": 0,
+        "permissions": 0,
+        "questionMs": 0,
+        "questions": 0,
+        "blockedMs": 0,
+        "idleMs": 0,
+        "awayMs": 0,
+        "toolCalls": 0,
+        "maxCallsPerTurn": 0,
+        "checkRuns": 0,
+        "checkMs": 0,
+        "tokens": {
+          "input": 0,
+          "output": 0,
+          "cacheCreate": 0,
+          "cacheRead": 0,
+          "thinking": 0,
+          "calls": 0,
+          "turns": 0,
+          "peakContext": 0,
+          "meanContext": 0,
+          "sidechainCalls": 0
+        },
+        "cost": {
+          "usd": 0,
+          "priced": 0,
+          "unpriced": 0
+        },
+        "tools": [],
+        "bash": [],
+        "checks": [],
+        "skills": [],
+        "skillTokens": []
+      },
+      "stages": [
+        {
+          "stage": "implement",
+          "entries": 1,
+          "reentries": 0,
+          "wallMs": 9,
+          "turns": 0,
+          "turnMs": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "subagentTokens": 0,
+          "costUsd": 0,
+          "subagentCostUsd": 0,
+          "checks": 0,
+          "checkFailures": 0,
+          "externalWaitMs": 0
+        },
+        {
+          "stage": "plan",
+          "entries": 1,
+          "reentries": 0,
+          "wallMs": 5,
+          "turns": 0,
+          "turnMs": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "subagentTokens": 0,
+          "costUsd": 0,
+          "subagentCostUsd": 0,
+          "checks": 0,
+          "checkFailures": 0,
+          "externalWaitMs": 0
+        }
+      ]
+    },
+    {
+      "ws": "quiet",
+      "summary": {
+        "sessions": 0,
+        "turns": 0,
+        "turnMs": 5,
+        "activeMs": 0,
+        "modelMs": 0,
+        "toolMs": 0,
+        "permissionMs": 0,
+        "permissions": 0,
+        "questionMs": 0,
+        "questions": 0,
+        "blockedMs": 0,
+        "idleMs": 0,
+        "awayMs": 0,
+        "toolCalls": 0,
+        "maxCallsPerTurn": 0,
+        "checkRuns": 0,
+        "checkMs": 0,
+        "tokens": {
+          "input": 0,
+          "output": 0,
+          "cacheCreate": 0,
+          "cacheRead": 0,
+          "thinking": 0,
+          "calls": 0,
+          "turns": 0,
+          "peakContext": 0,
+          "meanContext": 0,
+          "sidechainCalls": 0
+        },
+        "cost": {
+          "usd": 0,
+          "priced": 0,
+          "unpriced": 0
+        },
+        "tools": [],
+        "bash": [],
+        "checks": [],
+        "skills": [],
+        "skillTokens": []
+      },
+      "stages": []
+    }
+  ],
+  "repos": [
+    {
+      "repo": "big",
+      "count": 3,
+      "ms": 90,
+      "queuedMs": 4,
+      "failed": 1,
+      "groups": [
+        {
+          "name": "z",
+          "count": 1,
+          "ms": 50,
+          "failed": 1,
+          "queuedMs": 4,
+          "fulls": [
+            "z"
+          ]
+        },
+        {
+          "name": "a",
+          "count": 1,
+          "ms": 20,
+          "failed": 0,
+          "queuedMs": 0,
+          "fulls": [
+            "a"
+          ]
+        },
+        {
+          "name": "b",
+          "count": 1,
+          "ms": 20,
+          "failed": 0,
+          "queuedMs": 0,
+          "fulls": [
+            "b"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "small",
+      "count": 1,
+      "ms": 10,
+      "queuedMs": 0,
+      "failed": 0,
+      "groups": []
+    }
+  ],
+  "commands": [
+    {
+      "source": "check",
+      "label": "slow run",
+      "kind": "test",
+      "count": 2,
+      "ms": 50,
+      "meanMs": 25,
+      "maxMs": 40,
+      "failed": 1,
+      "queuedMs": 5,
+      "fulls": [
+        "slow run --quiet"
+      ],
+      "meanContext": 300
+    },
+    {
+      "source": "check",
+      "label": "long total",
+      "kind": "test",
+      "count": 2,
+      "ms": 100,
+      "meanMs": 50,
+      "maxMs": 10,
+      "failed": 1,
+      "queuedMs": 5,
+      "fulls": [
+        "long total --quiet"
+      ]
+    }
+  ],
+  "denials": [
+    {
+      "source": "guard",
+      "rule": "often",
+      "reason": "refused",
+      "count": 7,
+      "workspaces": [
+        "alpha"
+      ],
+      "tools": [
+        "Bash"
+      ],
+      "commandClasses": [
+        "git"
+      ],
+      "firstAt": 100,
+      "lastAt": 200
+    },
+    {
+      "source": "guard",
+      "rule": "once",
+      "reason": "refused",
+      "count": 1,
+      "workspaces": [
+        "alpha"
+      ],
+      "tools": [
+        "Bash"
+      ],
+      "commandClasses": [
+        "git"
+      ],
+      "firstAt": 100,
+      "lastAt": 200
+    }
+  ],
+  "usage": [
+    {
+      "ws": "heavy",
+      "samples": 2,
+      "coveredMs": 1000,
+      "memKb": {
+        "avg": 10,
+        "p95": 20,
+        "max": 30
+      },
+      "cpu": {
+        "avg": 1,
+        "p95": 2,
+        "max": 3
+      },
+      "procsMax": 4,
+      "lastAt": 500,
+      "lastMemKb": 900,
+      "lastCpu": 1.5,
+      "lastProcs": 2
+    },
+    {
+      "ws": "light",
+      "samples": 2,
+      "coveredMs": 1000,
+      "memKb": {
+        "avg": 10,
+        "p95": 20,
+        "max": 30
+      },
+      "cpu": {
+        "avg": 1,
+        "p95": 2,
+        "max": 3
+      },
+      "procsMax": 4,
+      "lastAt": 500,
+      "lastMemKb": 100,
+      "lastCpu": 1.5,
+      "lastProcs": 2
+    }
+  ],
+  "limits": {
+    "fiveHour": {
+      "pct": {
+        "avg": 50,
+        "p95": 90,
+        "max": 100
+      },
+      "lastPct": 48,
+      "burnPerHour": 16
+    }
+  },
+  "machine": {
+    "samples": 2,
+    "coveredMs": 1000,
+    "pressureMs": 10,
+    "cpuStat": {
+      "avg": 1,
+      "p95": 2,
+      "max": 3
+    },
+    "memUsedPct": {
+      "avg": 40,
+      "p95": 50,
+      "max": 60
+    },
+    "swapUsedPct": {
+      "avg": 0,
+      "p95": 0,
+      "max": 0
+    },
+    "memAvailMinKb": 100,
+    "memTotalKb": 16000,
+    "lastAt": 900,
+    "cpu": [
+      1.5,
+      null
+    ],
+    "mem": [
+      2,
+      3
+    ],
+    "load": [
+      null,
+      null
+    ],
+    "stall": [
+      0,
+      null
+    ]
+  },
+  "errors": [
+    {
+      "component": "server",
+      "message": "boom",
+      "count": 8,
+      "firstAt": 100,
+      "lastAt": 200,
+      "workspaces": [
+        "alpha"
+      ],
+      "stack": "at x",
+      "frame": "x",
+      "build": "abc",
+      "fatal": true,
+      "op": {
+        "cmd": "gh",
+        "exit": 1
+      }
+    },
+    {
+      "component": "server",
+      "message": "rare",
+      "count": 1,
+      "firstAt": 100,
+      "lastAt": 200,
+      "workspaces": [
+        "alpha"
+      ],
+      "fatal": false
+    }
+  ]
+}

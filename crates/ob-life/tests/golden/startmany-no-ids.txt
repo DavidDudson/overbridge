@@ -1,6 +1,5 @@
 exit 1
-overbridge: usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude] [--zero-comments]
-  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)
+overbridge: usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude]
 --- state
 {
   "version": 1,
@@ -40,8 +39,7 @@ overbridge: usage: overbridge start <repo> <id> [--prompt text] [--here] [--uniq
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

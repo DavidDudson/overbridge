@@ -12,7 +12,16 @@ sent to w1's inbox
         "app": {
           "branch": "feat/x"
         }
-      }
+      },
+      "tasks": [
+        {
+          "id": 1,
+          "title": "answer: hi",
+          "kind": "ack",
+          "created": "<at>",
+          "source": "message-<at>"
+        }
+      ]
     },
     "w2": {
       "created": "<at>",

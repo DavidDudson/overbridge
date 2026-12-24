@@ -2,9 +2,8 @@
 //! re-bind, `--task`, `--stack` and the rollback of a refused claim.
 
 mod common;
+mod exe;
 mod tmux;
-
-use std::os::unix::fs::PermissionsExt as _;
 
 use common::{Ran, Res, World, drive, world};
 use pretty_assertions::assert_eq;
@@ -14,8 +13,7 @@ use tmux::{Server, args};
 /// A program for the panes to run in place of overbridge, so none exits and takes its tab with it.
 fn fake_self(world: &World) -> Res<String> {
     let path = world.root.join("fake-ob");
-    std::fs::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+    exe::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
 
     Ok(path.to_string_lossy().into_owned())
 }
@@ -162,13 +160,13 @@ fn here_rebinds_a_task_branch_in_place_carrying_its_work() -> Res<()> {
 fn a_refused_claim_leaves_no_workspace_behind() -> Res<()> {
     let server = Server::start("start-rollback");
     session(&server)?;
-    let world = world("startconflict")?;
+    let world = world("startremoving")?;
 
     let ran = start(&world, &server, None, &["app", "5"])?;
 
     assert_eq!(ran.code, 1);
     assert!(
-        ran.err.ends_with(
+        ran.err.contains(
             "overbridge: app 5-fix-the-thing (or its stack or issue) is claimed by workspace w9"
         ),
         "{}",
@@ -176,6 +174,9 @@ fn a_refused_claim_leaves_no_workspace_behind() -> Res<()> {
     );
     assert!(state(&world)?["workspaces"]["gh-app-5"].is_null());
     assert!(!world.root.join("gh-app-5").exists());
+    // a creation that was undone does not use the name up
+    let used = std::fs::read_to_string(world.root.join(".overbridge/ws-names"))?;
+    assert!(!used.lines().any(|name| name == "gh-app-5"), "{used}");
     assert_eq!(windows(&server), ["@root"]);
 
     Ok(())
@@ -222,11 +223,77 @@ fn a_task_gets_a_workspace_on_its_own_branch_and_a_background_tab() -> Res<()> {
     Ok(())
 }
 
+/// Run `git branch` with `words` on the fixture's bare clone.
+fn branch(world: &World, words: &[&str]) -> Res<()> {
+    let ran = std::process::Command::new("git")
+        .arg("-C")
+        .arg(world.root.join(".bare/app.git"))
+        .arg("branch")
+        .args(words)
+        .status()?;
+    assert!(ran.success(), "git branch {words:?}");
+
+    Ok(())
+}
+
+fn remove(world: &World, server: &Server, name: &str) -> Res<()> {
+    let ran = drive(
+        world,
+        None,
+        &args(&["rm", name, "--force"]),
+        &server.client("ob"),
+        &[],
+    )?;
+    assert_eq!(ran.code, 0, "{}", ran.err);
+
+    Ok(())
+}
+
+const SPIKE: [&str; 5] = ["app", "--task", "spike", "--prompt", "x"];
+
+#[test]
+fn a_leftover_branch_gives_the_task_a_suffixed_name_it_keeps() -> Res<()> {
+    let server = Server::start("start-task-leftover");
+    session(&server)?;
+    // `task/spike` is a branch here, and no workspace claims it any more
+    let world = world("startconflict")?;
+    branch(&world, &["task/spike", "main"])?;
+
+    let first = start(&world, &server, None, &SPIKE)?;
+    let held = first.out.clone();
+    assert!(held.starts_with("spike-"), "{held}: {}", first.err);
+    assert_eq!(
+        state(&world)?["workspaces"][held.as_str()]["repos"],
+        json!({"app": {"branch": format!("task/{held}")}})
+    );
+    // the leftover goes away while the workspace lives: the task is still in it
+    branch(&world, &["-D", "task/spike"])?;
+    let again = start(&world, &server, None, &SPIKE)?;
+    assert_eq!(again.out, held, "{}", again.err);
+
+    Ok(())
+}
+
+#[test]
+fn a_removed_workspace_gives_the_task_a_new_name() -> Res<()> {
+    let server = Server::start("start-task-removed");
+    session(&server)?;
+    let world = world("start")?;
+
+    let first = start(&world, &server, None, &SPIKE)?;
+    assert_eq!(first.out, "spike", "{}", first.err);
+    remove(&world, &server, "spike")?;
+    let second = start(&world, &server, None, &SPIKE)?;
+    assert!(second.out.starts_with("spike-"), "{}", second.err);
+
+    Ok(())
+}
+
 #[test]
 fn a_task_branch_held_elsewhere_leaves_no_workspace_behind() -> Res<()> {
     let server = Server::start("start-task-rollback");
     session(&server)?;
-    let world = world("startrebind")?;
+    let world = world("startclaimed")?;
 
     let ran = start(
         &world,

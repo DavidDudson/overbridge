@@ -29,8 +29,11 @@ fn redact(text: &str, root: &str, package: &str) -> Res<String> {
     let dated =
         regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?.replace_all(&shorts, "<at>");
 
+    let events =
+        regex::Regex::new("\"message-[0-9]+-[0-9]+\"")?.replace_all(&dated, "\"message-<at>\"");
+
     Ok(regex::Regex::new("\"atMs\": [0-9]+")?
-        .replace_all(&dated, "\"atMs\": <at>")
+        .replace_all(&events, "\"atMs\": <at>")
         .into_owned())
 }
 
@@ -127,7 +130,7 @@ fn scaffold_names(root: &Path) -> Res<Vec<String>> {
         }
     }
     found.extend(named(root, ".overbridge/workspaces", ".settings.json")?);
-    found.extend(named(root, ".overbridge/agent", ".zero-comments")?);
+    found.extend(named(root, ".overbridge/agent", ".approvals")?);
     found.sort();
 
     Ok(found)

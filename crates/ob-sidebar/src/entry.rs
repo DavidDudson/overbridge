@@ -154,6 +154,9 @@ pub struct Entry {
     /// An admin workspace: decorators never see it, and it ends only when the user removes it.
     #[serde(default)]
     pub admin: bool,
+    /// The workspace's task counts, ready to draw.
+    #[serde(default)]
+    pub tasks: Option<String>,
     /// A note from the workspace's local review, for the task line.
     #[serde(default)]
     pub local_note: Option<String>,

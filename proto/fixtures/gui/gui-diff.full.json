@@ -1,0 +1,18 @@
+{
+  "repos": [
+    {
+      "repo": "app",
+      "diff": "diff --git a/a.ts b/a.ts\n",
+      "base": "origin/feat/a"
+    },
+    {
+      "repo": "lib",
+      "diff": ""
+    },
+    {
+      "repo": "web",
+      "diff": "",
+      "error": "fatal: not a git repository"
+    }
+  ]
+}

@@ -65,7 +65,7 @@ fn mean_cell(row: &CommandRow) -> i64 {
 }
 
 /// Mean context a run added; none when no run was measured.
-fn mean_ctx(row: &CommandRow) -> Option<i64> {
+pub(crate) fn mean_ctx(row: &CommandRow) -> Option<i64> {
     // `Math.round`: a half rounds up, for a negative total too
     (row.ctx_n > 0).then(|| {
         row.ctx

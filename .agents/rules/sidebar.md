@@ -8,7 +8,7 @@ paths:
   - "crates/ob-view/src/progress.rs"
   - "crates/ob-work/src/decorators*.rs"
   - "test/fixtures/config-corpus.json"
-  - "crates/ob-work/src/inbox.rs"
+  - "crates/ob-work/src/inbox/**"
 ---
 
 - Replay each Rust rule from its golden in `crates/ob-sidebar/tests/golden/`. Re-record a golden only when the rule itself changes.
@@ -17,7 +17,8 @@ paths:
 - Group workspaces only through `ob_state::group_of`/`rank_of`/`order` (`crates/ob-state/src/group.rs`). Add a state as a row in `Group::ALL`, its `key`, `label`, `look` and `block`, with a case in the table tests; never add a second derivation in `ob-sidebar`, `ob-gui` or `ob life next`.
 - Fold a tmux group only through `fold_entries`: the first card and the selected one stay, and a group that gained a card opens again. Keep the tmux folds in `<meta>/sidebar-groups.json`, beside the layout choice.
 - Fold a GUI block only through `Workspaces::toggle_block` and `toggle_fold`: a folded block shows no card and stays folded when one arrives.
-- Colour a card title only from its group (`group_tone`): red a failure, yellow other needs-you, blue working, dim the rest. Agent state colours only a card with no group.
+- Colour a card title only from its group (`group_tone`): red a failure, yellow other needs-you, blue Burning Tokens, dim the rest. Agent state colours only a card with no group.
+- Put a workspace in Burning Tokens only while Claude or a subagent of it is working. A queued or running check, pending CI and a busy agent blocked on a `checking:` call are Waiting on checks; a background shell alone is not Burning Tokens.
 - Keep open comment proposals ahead of a working agent: `pending` outranks the headline in `group_of`.
 - Keep list rules pure. The sidebar does not read tmux or the clock directly. The `CardView` carries the clock.
 
@@ -45,7 +46,7 @@ paths:
 - Name a list's run `<id>@<list>` so each list keeps its own record, input, stamp and lock.
 - Add a corpus case for each new decorator config rule.
 
-- Keep `appendEvent` idempotent by `id`. Take the `mkdir` lock around it.
+- Read, parse and write the inbox only through `ob_fs::inbox`; a new category is a row of its `CATEGORIES`. Keep every append idempotent by `id`.
 - Record a finished check batch as a `check-result` event before delivering it. Keep refusal backoff (`attempts`, `retryAtMs`) on the event, since every watch tick is its own process.
 - Stop delivering after `GIVE_UP_ATTEMPTS` or `GIVE_UP_AFTER_MS`; leave the event unread.
 - Order unread events by priority (lower acts first), then age.

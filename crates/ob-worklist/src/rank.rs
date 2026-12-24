@@ -1,9 +1,9 @@
 //! `rank` of `src/pm/worklist.ts`: which ticket to pick up next, and why.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use ob_proto::gui::{WorkRow, WorkStatus};
+use ob_proto::gui::{Frees, WorkRow, WorkStatus};
 
 /// A row's place in the repo's `priority-classes` (0 first) and its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +63,19 @@ pub fn key_of(row: &WorkRow) -> String {
     } else {
         format!("{}#{}", row.repo, row.id)
     }
+}
+
+/// What a row's class depends on: rows sharing a key still differ in repos, labels or type.
+pub type ClassKey = (String, Vec<String>, Vec<String>, Option<String>);
+
+#[must_use]
+pub fn class_key(row: &WorkRow) -> ClassKey {
+    (
+        key_of(row),
+        row_repos(row).into_iter().map(str::to_owned).collect(),
+        row.labels.clone(),
+        row.kind.clone(),
+    )
 }
 
 /// JavaScript's string order: by UTF-16 code unit.
@@ -223,6 +236,53 @@ fn order(first: &Scored, second: &Scored) -> Ordering {
         .then(second.parent_busy.cmp(&first.parent_busy))
         .then_with(|| utf16_cmp(&first.row.updated_at, &second.row.updated_at))
         .then_with(|| utf16_cmp(&first.key, &second.key))
+}
+
+/// What waits on each open row that blocks another, by its key.
+///
+/// A row is counted whether it waits directly or through others. A done row neither waits nor passes waiting on, and a
+/// blocker cycle counts each row once, never the row itself.
+#[must_use]
+pub fn frees(rows: &[WorkRow]) -> HashMap<String, Frees> {
+    let mut waiting: HashMap<&str, Vec<String>> = HashMap::new();
+
+    for row in rows
+        .iter()
+        .filter(|row| !matches!(row.status, WorkStatus::Done))
+    {
+        for blocker in &row.blocked_by {
+            waiting
+                .entry(blocker.as_str())
+                .or_default()
+                .push(key_of(row));
+        }
+    }
+
+    rows.iter()
+        .filter(|row| !matches!(row.status, WorkStatus::Done))
+        .filter_map(|row| {
+            let key = key_of(row);
+            let below = |of: &str| waiting.get(of).into_iter().flatten().map(String::as_str);
+            let mut direct: HashSet<&str> = below(&key).collect();
+
+            direct.remove(key.as_str());
+            let mut seen = direct.clone();
+            let mut queue: Vec<&str> = direct.iter().copied().collect();
+
+            while let Some(next) = queue.pop() {
+                queue.extend(below(next).filter(|found| *found != key && seen.insert(found)));
+            }
+
+            (!seen.is_empty()).then(|| {
+                let counts = Frees {
+                    direct: direct.len(),
+                    total: seen.len(),
+                };
+
+                (key, counts)
+            })
+        })
+        .collect()
 }
 
 /// The open rows in pick-up order.

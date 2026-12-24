@@ -22,4 +22,4 @@ paths:
 - Share pure PR-list logic (hints, gates, notification verdict) in `ob-prlist`. Do not copy it into `ob-cli`, `ob-gh` or `obd`.
 - Keep the worklist class logic in step with `ob-check`'s `record.rs` until they share a crate.
 - A new app, decorator, diff or pane command in `ob-work` that touches the machine goes through its `Host`/`Terminal` trait. Pane code uses `crates/ob-work/src/tty/`.
-- Run the `ob` binary tests after changing a routed command: `just rs-test`.
+- Run the `ob` binary tests after changing a routed command: `cargo test -p ob`.

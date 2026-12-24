@@ -1,0 +1,67 @@
+{
+  "at": 700,
+  "groups": [
+    {
+      "name": "lost",
+      "kind": "stray",
+      "urgent": true,
+      "note": "stray session: the live one does not reach it",
+      "procs": 3,
+      "cpuPct": 1,
+      "rssKb": 200,
+      "roots": [],
+      "subagents": []
+    },
+    {
+      "name": "busy",
+      "kind": "workspace",
+      "urgent": false,
+      "procs": 3,
+      "cpuPct": 90,
+      "rssKb": 200,
+      "roots": [
+        {
+          "pid": 1,
+          "comm": "node",
+          "label": "node 1",
+          "cpuPct": 2,
+          "rssKb": 100,
+          "children": [
+            {
+              "pid": 3,
+              "comm": "node",
+              "label": "node 3",
+              "cpuPct": 50.5,
+              "rssKb": 100,
+              "children": []
+            },
+            {
+              "pid": 2,
+              "comm": "node",
+              "label": "node 2",
+              "cpuPct": 1,
+              "rssKb": 100,
+              "children": []
+            }
+          ]
+        }
+      ],
+      "subagents": [
+        {
+          "id": "a1",
+          "kind": "Explore"
+        }
+      ]
+    },
+    {
+      "name": "calm",
+      "kind": "workspace",
+      "urgent": false,
+      "procs": 3,
+      "cpuPct": 5,
+      "rssKb": 200,
+      "roots": [],
+      "subagents": []
+    }
+  ]
+}

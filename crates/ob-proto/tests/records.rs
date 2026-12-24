@@ -104,6 +104,7 @@ fn every_history_kind_has_a_typed_line_and_the_rest_stay_unknown() -> Outcome {
         [
             "audit",
             "check",
+            "check-reuse",
             "claude",
             "context",
             "denial",
@@ -118,6 +119,7 @@ fn every_history_kind_has_a_typed_line_and_the_rest_stay_unknown() -> Outcome {
             "review-outcome",
             "stage",
             "subagent",
+            "tasks",
             "usage",
             "usage-sample",
         ]
@@ -126,7 +128,7 @@ fn every_history_kind_has_a_typed_line_and_the_rest_stay_unknown() -> Outcome {
     Ok(())
 }
 
-/// Checks every line of a history file; how many there were.
+/// Checks every line of a history file and returns the count.
 fn same_history_lines(text: &str, what: &str) -> Result<usize, Box<dyn Error>> {
     let mut seen = 0;
 

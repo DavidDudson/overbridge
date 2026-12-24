@@ -3,6 +3,7 @@
 mod project_management;
 
 use self::project_management::project_management;
+use crate::approvals::APPROVAL_KINDS;
 use crate::error::ConfigError;
 use crate::js::{Json, Obj, def, is_extension_key, js_keys, put, put_in, stringify};
 use crate::problems::Problems;
@@ -46,6 +47,7 @@ const TOP_KEYS: &[&str] = &[
     "pre-commit",
     "pr-artifacts",
     "loop",
+    "sync",
     "branch",
     "diff",
     "hooks",
@@ -78,9 +80,9 @@ const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects"];
 const CHECK_SCOPE_MODES: &[&str] = &["enforce", "warn", "off"];
 const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
 const GATE_MODES: &[&str] = &["fail", "warn", "off"];
-const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args"];
+const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args", "cargo"];
 const DIFF_KEYS: &[&str] = &["generated", "context", "relaxed-context"];
-const AGENT_SETTING_KEYS: &[&str] = &["zero-comments", "close-fully"];
+const AGENT_SETTING_KEYS: &[&str] = &["approvals", "close-fully"];
 const REVIEW_KEYS: &[&str] = &[
     "personas",
     "exclude",
@@ -163,7 +165,7 @@ fn default_config() -> Value {
             "threads": 2, "heavyMaxParallel": 1, "heavyThreads": 1, "heavyMemoryMb": 4096, "priorityRules": [], "classes": default_classes(),
         },
         "checkInputs": {},
-        "agent": { "zeroComments": false },
+        "agent": { "approvals": { "agentFiles": false, "readmes": false, "docs": false, "comments": true } },
         "checkChanged": { "split": true, "testArgs": ["--changed", "{base}"] },
         "checkScope": { "mode": "enforce", "maxProjects": 5 },
         "checkAssertions": { "mode": "warn", "helpers": [] },
@@ -343,13 +345,14 @@ pub fn validate_config(
     check_changed(&mut pred, raw, &mut config);
     check_assertions(&mut pred, raw, &mut config, root);
     diff(&mut pred, raw, &mut config, root);
-    agent(&mut pred, raw, &mut config);
+    agent(&mut pred, raw, &mut config, root);
     check_inputs(&mut pred, raw, &mut config);
     mcp_servers_and_buttons(&mut pred, raw, &mut config, root);
     commands(&mut pred, raw, &mut config);
     review(&mut pred, raw, &mut config);
     ci(&mut pred, raw, &mut config, root);
     loop_config(&mut pred, raw, &mut config);
+    sync_config(&mut pred, raw, &mut config);
     branch(&mut pred, raw, &mut config);
     icebox(&mut pred, raw, &mut config);
     browser(&mut pred, raw, &mut config);
@@ -549,6 +552,37 @@ fn check_changed(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     if let Some(args) = test_args {
         put_in(config, &["checkChanged", "testArgs"], json!(args));
     }
+    cargo_commands(pred, changed, config);
+}
+
+/// `check-changed.cargo`: by target name, a command holding `{packages}`, or `false` for no Cargo scoping.
+fn cargo_commands(pred: &mut Problems, changed: &Obj, config: &mut Value) {
+    let Some(val) = def(changed, "cargo") else {
+        return;
+    };
+    let Value::Object(commands) = val else {
+        pred.add(
+            "check-changed.cargo",
+            "expected a mapping of target to command",
+        );
+
+        return;
+    };
+
+    for (target, command) in commands {
+        let off = command.as_bool() == Some(false);
+        let scoped = command
+            .as_str()
+            .is_some_and(|text| text.contains("{packages}"));
+
+        if !off && !scoped {
+            pred.add(
+                &format!("check-changed.cargo.{target}"),
+                "expected false or a command with {packages} in it",
+            );
+        }
+    }
+    put_in(config, &["checkChanged", "cargo"], val.clone());
 }
 
 fn check_assertions(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
@@ -635,7 +669,42 @@ fn diff(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     }
 }
 
-fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+fn approvals(pred: &mut Problems, settings: &Obj, config: &mut Value, root: bool) {
+    let Some(val) = def(settings, "approvals") else {
+        return;
+    };
+
+    if !root {
+        pred.add("agent.approvals", "only allowed in the root config.yml, so a checked-out branch can't lift its own approvals");
+
+        return;
+    }
+
+    let Value::Object(block) = val else {
+        pred.add(
+            "agent.approvals",
+            &format!("expected a mapping with {}", APPROVAL_KINDS.join(", ")),
+        );
+
+        return;
+    };
+
+    pred.unknown_keys(block, APPROVAL_KINDS, "agent.approvals");
+
+    for (name, stored) in APPROVAL_KINDS
+        .iter()
+        .zip(["agentFiles", "readmes", "docs", "comments"])
+    {
+        if let Some(set) = def(block, name) {
+            match set.as_bool() {
+                Some(on) => put_in(config, &["agent", "approvals", stored], on.into()),
+                None => pred.add(&format!("agent.approvals.{name}"), "expected true or false"),
+            }
+        }
+    }
+}
+
+fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     let Some(val) = def(raw, "agent") else { return };
     let Value::Object(settings) = val else {
         pred.add(
@@ -648,12 +717,7 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value) {
 
     pred.unknown_keys(settings, AGENT_SETTING_KEYS, "agent");
 
-    if let Some(zero) = def(settings, "zero-comments") {
-        match zero.as_bool() {
-            Some(right) => put_in(config, &["agent", "zeroComments"], right.into()),
-            None => pred.add("agent.zero-comments", "expected true or false"),
-        }
-    }
+    approvals(pred, settings, config, root);
 
     if let Some(close) = def(settings, "close-fully") {
         match close.as_bool() {
@@ -935,6 +999,25 @@ fn loop_config(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         &["loop", "pr"],
         bool_or_true(pred, lp, "pr", "loop").into(),
     );
+}
+
+fn sync_config(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "sync") else { return };
+    let Value::Object(map) = val else {
+        pred.add("sync", "expected a mapping with strategy");
+
+        return;
+    };
+
+    pred.unknown_keys(map, &["strategy"], "sync");
+
+    match def(map, "strategy") {
+        None => {}
+        Some(Value::String(sval)) if sval == "merge" || sval == "rebase" => {
+            put(config, "sync", json!({ "strategy": sval }));
+        }
+        Some(_) => pred.add("sync.strategy", "expected merge or rebase"),
+    }
 }
 
 fn branch(pred: &mut Problems, raw: &Obj, config: &mut Value) {

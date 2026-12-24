@@ -95,7 +95,7 @@ fn agent_and_check_scenarios() -> Vec<Scenario> {
                 Event::Phase(PhaseEvent::Set(PhaseSet::Implementing)),
                 comment,
             ],
-            want("1 comment to approve", &["working · implement:Edit"]),
+            want("1 comment to approve", &["burning tokens · implement:Edit"]),
         ),
         (
             "check queued",
@@ -105,7 +105,7 @@ fn agent_and_check_scenarios() -> Vec<Scenario> {
         (
             "check running",
             vec![start(), queued.clone(), started.clone()],
-            want("checking · lint", &["agent idle"]),
+            want("waiting on checks · lint", &["agent idle"]),
         ),
         (
             "check failed with the agent gone",
@@ -113,9 +113,20 @@ fn agent_and_check_scenarios() -> Vec<Scenario> {
             want("stuck · check failed · lint", &["agent idle"]),
         ),
         (
+            "queued check call with changes requested",
+            vec![
+                start(),
+                working(Some("checking:lint")),
+                opened(),
+                gh(GhEvent::ChangesRequested),
+                queued.clone(),
+            ],
+            want("check queued · 2nd", &["changes requested"]),
+        ),
+        (
             "check failed with the agent fixing",
             vec![start(), working(None), queued, started, failed],
-            want("working · check:fix", &["check failing · lint"]),
+            want("burning tokens · check:fix", &["check failing · lint"]),
         ),
     ]
 }
@@ -160,7 +171,7 @@ fn pr_scenarios() -> Vec<Scenario> {
                 opened(),
                 gh(GhEvent::ChangesRequested),
             ],
-            want("working", &["changes requested"]),
+            want("burning tokens", &["changes requested"]),
         ),
         (
             "changes requested, agent idle",
@@ -206,11 +217,69 @@ fn pr_scenarios() -> Vec<Scenario> {
     ]
 }
 
+/// A CI failure or a conflict while a check, CI or a background shell is under way.
+fn under_way_scenarios() -> Vec<Scenario> {
+    vec![
+        (
+            "conflict while CI runs",
+            vec![
+                start(),
+                opened(),
+                gh(GhEvent::Conflicted),
+                ci(CiEvent::Running { done: 1, total: 2 }),
+            ],
+            want("CI running · 1/2", &["conflict", "agent idle"]),
+        ),
+        (
+            "conflict while CI is queued",
+            vec![
+                start(),
+                opened(),
+                gh(GhEvent::Conflicted),
+                ci(CiEvent::Queued),
+            ],
+            want("CI queued", &["conflict", "agent idle"]),
+        ),
+        (
+            "CI failed while a local check is queued",
+            vec![
+                start(),
+                opened(),
+                ci(CiEvent::Failed { failing: vec![] }),
+                Event::Check(CheckEvent::Queued { ahead: 0 }),
+            ],
+            want("check queued", &["CI failing", "agent idle"]),
+        ),
+        (
+            "CI failed while a local check runs",
+            vec![
+                start(),
+                opened(),
+                ci(CiEvent::Failed { failing: vec![] }),
+                Event::Check(CheckEvent::Queued { ahead: 0 }),
+                Event::Check(CheckEvent::Started { group: None }),
+            ],
+            want("waiting on checks", &["CI failing", "agent idle"]),
+        ),
+        (
+            "conflict with background tasks",
+            vec![
+                start(),
+                opened(),
+                gh(GhEvent::Conflicted),
+                Event::Hook(Hook::Background),
+            ],
+            want("background tasks", &["conflict"]),
+        ),
+    ]
+}
+
 #[test]
 fn scenarios_read_as_designed() -> Result<(), Illegal> {
     let table = agent_and_check_scenarios()
         .into_iter()
-        .chain(pr_scenarios());
+        .chain(pr_scenarios())
+        .chain(under_way_scenarios());
 
     for (name, events, expected) in table {
         assert_eq!(texts(&card_of(&events)?), expected, "{name}");

@@ -1,11 +1,11 @@
-//! Progress bar tests: ports of test/progress.test.ts, literal expectations.
+//! Progress bar tests with literal expectations.
 
 #![cfg(test)]
 
 use ob_state::{
     Cell, CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus, Progress,
-    ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState, Stage,
-    StageGroup, bar, bar_text, least_advanced, progress_of, raw_cells,
+    ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState, Segment, Stage,
+    StageGroup, bar, bar_text, least_advanced, progress_of, raw_cells, segments,
 };
 use pretty_assertions::assert_eq;
 
@@ -801,6 +801,66 @@ fn bar_has_sixteen_cells_in_four_groups() {
     assert_eq!(
         bar_text(&bar(&progress_of(&facts()))),
         "□□□□□□│□□□│□□□□│□□□"
+    );
+}
+
+#[test]
+fn the_graphical_bar_folds_each_fix_into_its_gate() {
+    // sixteen cells by first letter, then the eleven segments
+    let cases = [
+        ("................", "..........."),
+        ("ddrp............", "ddr........"),
+        ("dddfdf..........", "ddff......."),
+        ("ddcfdc.dr.......", "ddfd.r....."),
+        ("sn..............", "..........."),
+        ("ddcccc?ddddddd..", "dddd.dddd.."),
+        ("dddddddddddddddd", "mmmmmmmmmmm"),
+        ("...............d", "mmmmmmmmmmm"),
+    ];
+    for (cells, want) in cases {
+        let names: Vec<String> = cells.chars().map(cell_name).collect();
+        let drawn: String = segments(&names)
+            .into_iter()
+            .map(|(_, segment)| match segment {
+                Segment::NotReached => '.',
+                Segment::Done => 'd',
+                Segment::Running => 'r',
+                Segment::Failed => 'f',
+                Segment::Merged => 'm',
+            })
+            .collect();
+
+        assert_eq!(drawn, want, "{cells}");
+    }
+}
+
+fn cell_name(letter: char) -> String {
+    match letter {
+        'd' => "done",
+        'c' => "clean",
+        'r' => "running",
+        'f' => "failed",
+        'p' => "pending",
+        's' => "skipped",
+        'n' => "n/a",
+        _ => "from-a-newer-server",
+    }
+    .to_owned()
+}
+
+#[test]
+fn the_graphical_bar_groups_its_segments() {
+    let groups: Vec<StageGroup> = segments(&[]).into_iter().map(|(group, _)| group).collect();
+
+    assert_eq!(
+        groups,
+        [
+            [StageGroup::Local; 4].as_slice(),
+            [StageGroup::Remote; 2].as_slice(),
+            [StageGroup::People; 2].as_slice(),
+            [StageGroup::Land; 3].as_slice(),
+        ]
+        .concat()
     );
 }
 

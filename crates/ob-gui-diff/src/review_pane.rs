@@ -200,6 +200,18 @@ impl ReviewPane {
         }
     }
 
+    /// Whether a branch diff is open, chunk by chunk, in place of the list.
+    #[must_use]
+    pub const fn reading(&self) -> bool {
+        self.open.is_some()
+    }
+
+    /// Whether the pane is taking a note, so every key is typed text.
+    #[must_use]
+    pub fn noting(&self) -> bool {
+        self.open.as_ref().is_some_and(|open| open.input.is_some())
+    }
+
     /// The result of the last [`Effect::Run`] of an approval or a change request. An approval is two runs: the prompt to the
     /// workspace, then `Outbound::Approve` to obd, which hides the row for every frontend; the list drops it on the next read.
     pub fn delivered(&mut self, result: Result<(), String>) {
@@ -324,10 +336,14 @@ impl ReviewPane {
             | Action::Silence
             | Action::Expand
             | Action::Fold
+            | Action::Group
             | Action::Quit
             | Action::Post
             | Action::Approve
-            | Action::Dismiss => return KeyOutcome::Ignored,
+            | Action::Dismiss
+            | Action::Edit
+            | Action::Restart
+            | Action::Item => return KeyOutcome::Ignored,
         }
         KeyOutcome::Consumed
     }

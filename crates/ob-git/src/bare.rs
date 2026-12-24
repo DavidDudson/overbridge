@@ -46,6 +46,16 @@ fn drain<Pipe: std::io::Read + Send + 'static>(pipe: Option<Pipe>) -> thread::Jo
     })
 }
 
+/// Push the commit `sha` of `wt` to the new branch `branch` of origin, never forced.
+///
+/// # Errors
+/// What git said when the push was refused, failed or ran past `limit`.
+pub fn push_commit(wt: &Path, sha: &str, branch: &str, limit: Duration) -> Result<(), GitFailure> {
+    let refspec = format!("{sha}:refs/heads/{branch}");
+
+    must(Some(wt), &["push", "--quiet", "origin", &refspec], limit).map(drop)
+}
+
 /// Run `git` with `args` (in `cwd` when given), killed past `limit`: its trimmed stdout, or why it failed.
 pub(crate) fn must(
     cwd: Option<&Path>,
@@ -106,6 +116,30 @@ pub fn bare_git(
     all.extend_from_slice(args);
 
     must(None, &all, limit)
+}
+
+/// Whether `repo`'s checkout at `dir` is on a branch other than the repo's default; a detached or missing checkout is not.
+#[must_use]
+pub fn on_feature_branch(root: &Path, repo: &str, dir: &Path, limit: Duration) -> bool {
+    if !dir.exists() {
+        return false;
+    }
+    let mut command = Command::new("git");
+
+    command
+        .arg("-C")
+        .arg(dir)
+        .args(["branch", "--show-current"]);
+    let current = ob_spawn::capture(&mut command, limit)
+        .ok()
+        .filter(|got| got.success)
+        .map(|got| got.stdout.trim().to_owned())
+        .filter(|name| !name.is_empty());
+    let Some(current) = current else { return false };
+    let default = bare_git(root, repo, &["symbolic-ref", "--short", "HEAD"], limit)
+        .map(|out| out.trim().to_owned());
+
+    default.is_ok_and(|name| name != current)
 }
 
 /// The branch worktrees are cut from: the registered one, else the bare repo's HEAD.

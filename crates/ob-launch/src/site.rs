@@ -34,34 +34,9 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// The overbridge package: `OVERBRIDGE_PACKAGE`, else the folder above the `overbridge` command that holds a plugin marketplace.
+/// The overbridge package for this process: [`ob_cli::package_dir`] over the running executable.
 pub fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    if let Some(dir) = var("OVERBRIDGE_PACKAGE").filter(|text| !text.is_empty()) {
-        return Some(PathBuf::from(dir));
-    }
-    let program = on_path("overbridge", var)?;
-    let real = std::fs::canonicalize(program).ok()?;
-
-    package_above(&real)
-}
-
-/// The package folder at or above `binary`: a folder holding `.claude-plugin/marketplace.json`, or its `share/overbridge` (the
-/// release archive and the Nix build both lay it out there).
-fn package_above(binary: &Path) -> Option<PathBuf> {
-    let holds = |dir: &Path| {
-        dir.join(".claude-plugin")
-            .join("marketplace.json")
-            .is_file()
-    };
-
-    binary.ancestors().find_map(|dir| {
-        if holds(dir) {
-            return Some(dir.to_path_buf());
-        }
-        let shared = dir.join("share").join("overbridge");
-
-        holds(&shared).then_some(shared)
-    })
+    ob_cli::package_dir(var, std::env::current_exe().ok().as_deref())
 }
 
 /// `name` as a path, or the first executable of that name on `PATH`.
@@ -243,7 +218,6 @@ pub fn scaffold(site: &mut Site<'_>, ws: &str) -> Result<(), Failure> {
         name: ws,
         repos: &repos,
         admin: record.get("admin").is_some_and(|mark| !mark.is_null()),
-        zero_comments: record.get("zeroComments").and_then(Value::as_bool),
     };
     let scaffolded = ob_ws::scaffold(&at, &facts, &warn);
 
@@ -293,53 +267,5 @@ pub fn current_launch(record: &Record) -> Result<AgentLaunch, Failure> {
 
             serde_json::from_value(stored.clone()).map_err(|odd| Failure::say(odd.to_string()))
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::fs;
-    use std::path::Path;
-
-    use pretty_assertions::assert_eq;
-
-    use super::package_above;
-
-    fn marketplace(dir: &Path) {
-        fs::create_dir_all(dir.join(".claude-plugin")).unwrap();
-        fs::write(dir.join(".claude-plugin/marketplace.json"), "{}").unwrap();
-    }
-
-    #[test]
-    fn a_release_archive_finds_its_share_folder_beside_the_binaries() {
-        let archive = tempfile::tempdir().unwrap();
-        marketplace(&archive.path().join("share/overbridge"));
-
-        assert_eq!(
-            package_above(&archive.path().join("ob")),
-            Some(archive.path().join("share/overbridge"))
-        );
-    }
-
-    #[test]
-    fn a_folder_holding_the_marketplace_is_the_package() {
-        let package = tempfile::tempdir().unwrap();
-        marketplace(package.path());
-
-        assert_eq!(
-            package_above(&package.path().join("bin/ob")),
-            Some(package.path().to_path_buf())
-        );
-    }
-
-    #[test]
-    fn binaries_with_no_package_beside_them_find_none() {
-        let bare = tempfile::tempdir().unwrap();
-        let inner = bare.path().join("bin");
-
-        assert_eq!(
-            package_above(&inner.join("ob")).filter(|found| found.starts_with(bare.path())),
-            None
-        );
     }
 }

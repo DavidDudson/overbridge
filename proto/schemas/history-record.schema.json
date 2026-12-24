@@ -5,7 +5,7 @@
         "repo-unlock",
         "pr-reply",
         "pr-resolve",
-        "pr-screenshots",
+        "pr-receipts",
         "scratch-tree",
         "scratch-remove"
       ],
@@ -253,6 +253,50 @@
         "queuedMs",
         "runMs",
         "exit"
+      ],
+      "type": "object"
+    },
+    "CheckReuseRecord": {
+      "additionalProperties": true,
+      "description": "One `overbridge check` answered from the pass or failure store; a run is a `check` record.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cls": {
+          "$ref": "#/$defs/CommandClass"
+        },
+        "command": {
+          "type": "string"
+        },
+        "full": {
+          "description": "The whole command line, secrets blanked.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outcome": {
+          "$ref": "#/$defs/ReuseOutcome"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "repo",
+        "command",
+        "cls",
+        "outcome"
       ],
       "type": "object"
     },
@@ -1277,6 +1321,21 @@
       ],
       "type": "object"
     },
+    "ReuseOutcome": {
+      "description": "How an `overbridge check` was answered without running its command.",
+      "oneOf": [
+        {
+          "const": "reused",
+          "description": "A pass on the same content.",
+          "type": "string"
+        },
+        {
+          "const": "replayed",
+          "description": "A failure on the same content, printed again.",
+          "type": "string"
+        }
+      ]
+    },
     "ReviewOutcomeItem": {
       "additionalProperties": true,
       "description": "A finding's later outcome.",
@@ -1746,6 +1805,63 @@
       ],
       "type": "object"
     },
+    "TaskCounts": {
+      "description": "How many tasks of a workspace are in each state. Counts only, so it is safe to store and show anywhere.",
+      "properties": {
+        "acsMet": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "acsOpen": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "acsSkipped": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blocked": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "left": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "left",
+        "blocked",
+        "acsMet",
+        "acsSkipped",
+        "acsOpen"
+      ],
+      "type": "object"
+    },
+    "TasksRecord": {
+      "additionalProperties": true,
+      "description": "A workspace's task counts changed. Counts only: a title or note never enters history.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "counts": {
+          "$ref": "#/$defs/TaskCounts"
+        }
+      },
+      "required": [
+        "at",
+        "counts"
+      ],
+      "type": "object"
+    },
     "TokenTotals": {
       "additionalProperties": true,
       "description": "Token counts, summed over some API calls.",
@@ -2125,6 +2241,23 @@
     {
       "allOf": [
         {
+          "$ref": "#/$defs/CheckReuseRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "check-reuse"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
           "$ref": "#/$defs/UsageRecord"
         },
         {
@@ -2216,6 +2349,23 @@
           "properties": {
             "kind": {
               "const": "stage"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/TasksRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "tasks"
             }
           },
           "required": [

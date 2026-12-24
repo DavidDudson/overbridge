@@ -1,0 +1,84 @@
+{
+  "rows": [
+    {
+      "owner": "w1",
+      "workspace": "w1",
+      "repo": "web",
+      "id": "site",
+      "label": "Site",
+      "status": "running",
+      "available": true,
+      "port": 3000,
+      "url": "http://localhost:3000/",
+      "dir": "/ws/w1/web",
+      "log": "/ws/w1/.overbridge/apps/web/site.log"
+    },
+    {
+      "owner": "w1",
+      "workspace": "w1",
+      "repo": "web",
+      "id": "docs",
+      "label": "Docs",
+      "status": "starting",
+      "available": true,
+      "port": 3001,
+      "url": "http://localhost:3001",
+      "dir": "/ws/w1/web",
+      "log": "/ws/w1/.overbridge/apps/web/docs.log"
+    },
+    {
+      "owner": "w1",
+      "workspace": "w1",
+      "repo": "web",
+      "id": "worker",
+      "label": "worker",
+      "status": "exited",
+      "available": true,
+      "dir": "/ws/w1/web",
+      "log": "/ws/w1/.overbridge/apps/web/worker.log"
+    },
+    {
+      "owner": "w1",
+      "workspace": "w1",
+      "repo": "web",
+      "id": "preview",
+      "label": "Preview",
+      "status": "stopped",
+      "available": false,
+      "dir": "/ws/w1/web",
+      "log": "/ws/w1/.overbridge/apps/web/preview.log"
+    },
+    {
+      "owner": "review-7",
+      "workspace": "review-7",
+      "repo": "web",
+      "id": "docs",
+      "label": "Docs",
+      "status": "running",
+      "available": true,
+      "port": 3002,
+      "url": "http://localhost:3002",
+      "dir": "/ws/review-7/web",
+      "log": "/ws/review-7/.overbridge/apps/web/docs.log"
+    },
+    {
+      "owner": "main",
+      "workspace": "@explore",
+      "repo": "web",
+      "id": "site",
+      "label": "Site",
+      "status": "stopped",
+      "available": true,
+      "dir": "/ws/@explore/web",
+      "log": "/ws/@explore/.overbridge/apps/web/site.log"
+    }
+  ],
+  "problems": [
+    {
+      "owner": "w1",
+      "workspace": "w1",
+      "repo": "api",
+      "reason": "/ws/w1/api/overbridge.yml: apps: expected a list"
+    }
+  ]
+}

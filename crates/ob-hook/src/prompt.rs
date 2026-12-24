@@ -1,5 +1,5 @@
 //! What a `UserPromptSubmit` leaves besides the turn snapshot: the watch-turn marker (`src/watch-turn.ts`), the goal a prompt states
-//! (the status goal), the cleared zero-comments memory and the prompt text kept for the Stats tab (`src/human-input.ts`).
+//! (the status goal), the cleared approval-nudge memory and the prompt text kept for the Stats tab (`src/human-input.ts`).
 
 use std::fs;
 use std::io::Write as _;
@@ -71,11 +71,10 @@ pub(crate) fn record_watch_turn(
     Ok(())
 }
 
-/// A new prompt ends the files-nudged-this-turn memory of the zero-comments mode.
+/// A new prompt ends the files-nudged-this-turn memory of the approval nudge.
 pub(crate) fn clear_seen(meta: &Path, ws: &str) {
     drop(fs::remove_file(
-        meta.join("agent")
-            .join(format!("{ws}.zero-comments.seen.json")),
+        meta.join("agent").join(format!("{ws}.approvals.seen.json")),
     ));
 }
 

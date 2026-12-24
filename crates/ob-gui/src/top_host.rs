@@ -58,6 +58,10 @@ impl TopHost {
         self.note = self.send(Command::Press(button.to_owned()));
     }
 
+    pub(crate) const fn editing(&self) -> bool {
+        self.pane.editing()
+    }
+
     pub(crate) fn focus_changed(&mut self, focused: bool) {
         ob_gui_api::Pane::focus_changed(&mut self.pane, focused);
     }
@@ -102,6 +106,8 @@ impl TopHost {
 
                 moved
             }
+            // The list's worker alone tells these, and the shell takes them.
+            Event::Stream(_) => false,
         }
     }
 

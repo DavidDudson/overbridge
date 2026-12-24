@@ -182,7 +182,7 @@
           "type": "object",
           "properties": {
             "gh-timeout": {
-              "description": "How long a `gh` read may run before it is killed and read as failed.",
+              "description": "Kill a `gh` read after this long and count it as failed.",
               "type": "string",
               "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
               "examples": [
@@ -251,11 +251,11 @@
           }
         },
         "remove": {
-          "description": "`overbridge rm`: how long it lets git run, how long a process it stops gets to exit and how long its worker waits for the tab to close.",
+          "description": "`overbridge rm`: time limits for git, stopped processes and the tab close.",
           "type": "object",
           "properties": {
             "git-timeout": {
-              "description": "How long one git call (a worktree list, remove or prune) may run before it is killed.",
+              "description": "Kill one git call (a worktree list, remove or prune) after this long.",
               "type": "string",
               "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
               "examples": [
@@ -264,7 +264,7 @@
               "default": "15m"
             },
             "term-grace": {
-              "description": "How long a process of the workspace gets to exit on SIGTERM before it is killed.",
+              "description": "Time a workspace process gets to exit on SIGTERM before it is killed.",
               "type": "string",
               "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
               "examples": [
@@ -273,7 +273,7 @@
               "default": "3s"
             },
             "tab-gone-timeout": {
-              "description": "How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree.",
+              "description": "How long the background worker waits for the removed workspace's tab to close, so nothing in it writes\nto the worktree.",
               "type": "string",
               "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
               "examples": [
@@ -336,7 +336,7 @@
               "default": 6
             },
             "child-timeout": {
-              "description": "How long one `overbridge start` child may run before it is killed and counted as failed.",
+              "description": "Kill one `overbridge start` child after this long and count it as failed.",
               "type": "string",
               "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
               "examples": [
@@ -354,7 +354,7 @@
               "default": "1s"
             },
             "remove-timeout": {
-              "description": "How long `overbridge rm` may run when it removes a workspace a failed start left half made.",
+              "description": "Time limit for `overbridge rm` on a workspace a failed start left half made.",
               "type": "string",
               "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
               "examples": [
@@ -472,7 +472,7 @@
           "default": false
         },
         "max-servers": {
-          "description": "The most servers alive at once, across every workspace on the machine. A server only ever starts for a workspace that\nopted in (`overbridge lsp enable`); this caps how many of those run together.",
+          "description": "The most servers alive at once across the machine. Servers start only for workspaces that opted in\n(`overbridge lsp enable`).",
           "type": "integer",
           "format": "uint32",
           "minimum": 1,
@@ -495,7 +495,7 @@
           "default": "refuse"
         },
         "idle-timeout": {
-          "description": "How long a server may go without a query before obd stops it and frees its memory.",
+          "description": "obd stops a server with no query for this long, freeing its memory.",
           "type": "string",
           "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
           "examples": [
@@ -522,7 +522,7 @@
           "default": "4GiB"
         },
         "start-wait": {
-          "description": "How long a call that has to start a server waits for it to be ready before it answers \"not ready\".",
+          "description": "How long a call that starts a server waits for readiness before it answers \"not ready\".",
           "type": "string",
           "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
           "examples": [
@@ -549,7 +549,7 @@
           "default": "2s"
         },
         "watch-max-files": {
-          "description": "A project with more watched files than this is not watched: past it a look would cost more than it saves.",
+          "description": "A project with more watched files than this is not watched: the look would cost more than it saves.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0,
@@ -825,7 +825,7 @@
       "type": "object",
       "properties": {
         "request-timeout": {
-          "description": "How long one read or refresh request to the server may take before it is given up as failed.",
+          "description": "Time limit for one read or refresh request to the server.",
           "type": "string",
           "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
           "examples": [
@@ -834,7 +834,7 @@
           "default": "5s"
         },
         "reconnect-delay": {
-          "description": "How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`.",
+          "description": "Wait before the shell reopens a closed change stream; doubles on each failure up to `reconnect-max`.",
           "type": "string",
           "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
           "examples": [
@@ -892,7 +892,7 @@
       "type": "object",
       "properties": {
         "enabled": {
-          "description": "Whether the shell offers the structured chat pane at all; off keeps the terminal Claude pane only.",
+          "description": "Whether the shell offers the structured chat pane; off keeps only the terminal Claude pane.",
           "type": "boolean",
           "default": false
         },
@@ -931,7 +931,7 @@
           "description": "How a stack is built.",
           "oneOf": [
             {
-              "description": "A real `gh stack`: the extension tracks the layers, rebases them and links the PRs.",
+              "description": "A real `gh stack`: the extension tracks and rebases the layers and links the PRs.",
               "type": "string",
               "const": "gh-stack"
             },
@@ -1002,7 +1002,7 @@
           "type": "object",
           "properties": {
             "single-pr-lines": {
-              "description": "A change of at most this many changed lines (added plus removed) stays one PR with several commits instead of a stack.",
+              "description": "A change of at most this many lines (added plus removed) is one PR with several commits, not a stack.",
               "type": [
                 "integer",
                 "null"
@@ -1020,7 +1020,7 @@
               "minimum": 0
             },
             "min-lines": {
-              "description": "A layer with fewer changed lines than this is merged into a neighbour: too small to be worth a PR of its own.",
+              "description": "A layer with fewer changed lines than this is merged into a neighbour: too small for its own PR.",
               "type": [
                 "integer",
                 "null"
@@ -1047,7 +1047,7 @@
               "minimum": 0
             },
             "siblings": {
-              "description": "Independent changes become sibling PRs on the default branch instead of layers of one stack.",
+              "description": "Independent changes become sibling PRs on the default branch, not stack layers.",
               "type": [
                 "boolean",
                 "null"
@@ -1283,7 +1283,7 @@
       "type": "object",
       "properties": {
         "hidden-poll": {
-          "description": "How often a pane on a hidden tab still gathers and draws, so it is close to current when its tab is shown. The focused tab always polls.",
+          "description": "How often a pane on a hidden tab gathers and draws, to be near current when shown. The focused tab\nalways polls.",
           "type": "string",
           "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
           "examples": [
@@ -1302,7 +1302,7 @@
       "type": "object",
       "properties": {
         "presence": {
-          "description": "The ping a pane sends the server so it stays up (and starts, when it is down) while a sidebar is open.",
+          "description": "A pane's ping that keeps the server up, or starts it, while a sidebar is open.",
           "type": "object",
           "properties": {
             "every": {
@@ -1315,7 +1315,7 @@
               "default": "10s"
             },
             "timeout": {
-              "description": "How long one ping waits for the server before it counts as unanswered and a start is tried.",
+              "description": "A ping unanswered for this long triggers a server start.",
               "type": "string",
               "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
               "examples": [

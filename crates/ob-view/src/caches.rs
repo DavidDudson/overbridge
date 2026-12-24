@@ -8,11 +8,13 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use ob_proto::gui::{PrRow, WorkRow, Worklist};
+use ob_proto::gui::{WorkRow, Worklist};
 use serde_json::Value;
 
+use crate::held::Listed;
+use crate::sidebar::CheckIn;
 use crate::top::{Cache, Input as TopInput};
-use crate::{Ordered, prs, worklist};
+use crate::{Ordered, Silence, prs, worklist};
 
 fn read_json(file: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(file).ok()?).ok()
@@ -79,7 +81,52 @@ pub(crate) fn worklist(meta: &Path) -> worklist::Input {
             },
         );
 
-    worklist::Input { cache }
+    worklist::Input {
+        cache,
+        facts: worklist::Facts::default(),
+    }
+}
+
+/// The row of `slug#pr` in `<meta>/prlist-reviews.json`, with the time the list was read.
+pub(crate) fn review_row(meta: &Path, slug: &str, pr: u64) -> Option<Listed> {
+    let raw = read_json(&meta.join("prlist-reviews.json"))?;
+    let row = raw.get("rows")?.as_array()?.iter().find(|row| {
+        row.get("number").and_then(Value::as_u64) == Some(pr)
+            && row
+                .get("repo")
+                .and_then(Value::as_str)
+                .is_some_and(|repo| repo.eq_ignore_ascii_case(slug))
+    })?;
+    let mut listed: Listed = serde_json::from_value(row.clone()).ok()?;
+    // a failed refresh keeps the old rows but moves `at`, so it says nothing about when they were read
+    let failed = raw.get("error").is_some_and(|error| !error.is_null());
+    listed.at = raw
+        .get("at")
+        .and_then(Value::as_u64)
+        .filter(|_| !failed)
+        .unwrap_or(0);
+
+    Some(listed)
+}
+
+/// The checks of your PR list, each under the name its repo is registered by; none when the list does not read.
+pub(crate) fn sidebar_checks(meta: &Path) -> Vec<CheckIn> {
+    let mut checks = read_json(&meta.join("prlist-prs.json"))
+        .as_ref()
+        .map_or_else(Vec::new, rows_of::<CheckIn>);
+    // the list names a repo as `owner/name`, a claim by its registered name
+    let registry = meta.parent().map_or_default(ob_config::registry);
+
+    for check in &mut checks {
+        if let Some((name, _)) = registry
+            .iter()
+            .find(|(_, slug)| slug.eq_ignore_ascii_case(&check.repo))
+        {
+            check.repo.clone_from(name);
+        }
+    }
+
+    checks
 }
 
 /// `<meta>/prlist-<kind>.json`; no rows when it does not read.
@@ -92,6 +139,45 @@ pub(crate) fn prs(meta: &Path, kind: &str) -> prs::Input {
             .as_ref()
             .and_then(|value| value.get("at")?.as_u64())
             .unwrap_or(0),
-        rows: raw.as_ref().map_or_else(Vec::new, rows_of::<PrRow>),
+        rows: raw.as_ref().map_or_else(Vec::new, rows_of::<prs::Row>),
+        silence: silence(meta),
+        envs: if kind == "reviews" {
+            review_envs(meta)
+        } else {
+            Vec::new()
+        },
     }
+}
+
+/// `silenced.json` and `mentions.json`; a file that does not read silences nothing.
+fn silence(meta: &Path) -> Silence {
+    let read = |name: &str| read_json(&meta.join(name)).unwrap_or_default();
+
+    Silence::new(read("silenced.json"), read("mentions.json"))
+}
+
+/// The review environments of `state.json`, each with what it holds; a record that does not read is dropped.
+fn review_envs(meta: &Path) -> Vec<prs::Env> {
+    let Some(state) = read_json(&meta.join("state.json")) else {
+        return Vec::new();
+    };
+    let Some(workspaces) = state.get("workspaces").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+
+    workspaces
+        .iter()
+        .filter_map(|(ws, workspace)| {
+            let mut record = workspace.get("review")?.as_object()?.clone();
+
+            record.insert("ws".to_owned(), Value::String(ws.clone()));
+            record.remove("held");
+
+            let mut env: prs::Env = serde_json::from_value(Value::Object(record)).ok()?;
+
+            env.held = read_json(&meta.join("review-held").join(format!("{ws}.json")))
+                .and_then(|raw| serde_json::from_value(raw).ok());
+            Some(env)
+        })
+        .collect()
 }

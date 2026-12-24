@@ -22,11 +22,11 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__task_resolve` | `overbridge task resolve` | `id`, `resolution`, `?note` | workspace |
 | `mcp__overbridge__task_ls` | `overbridge task ls` | none | workspace |
 | `mcp__overbridge__task_status` | `overbridge task status` | none | workspace |
-| `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?unique`, `?agent`, `?zero-comments`, `?no-zero-comments` | any |
+| `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?unique`, `?agent` | any |
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
 | `mcp__overbridge__block` | `overbridge block` | `workspace`, `?on`, `?on-pr` | any |
 | `mcp__overbridge__tab` | `overbridge tab` | `workspace`, `?prompt` | orchestrator |
-| `mcp__overbridge__rm` | `overbridge rm` | `workspace`, `?force` | orchestrator |
+| `mcp__overbridge__rm` | `overbridge rm` | `workspace`, `?force`, `?backup`, `?local` | orchestrator |
 | `mcp__overbridge__cleanup` | `overbridge cleanup` | `?no-fetch`, `?explain` | orchestrator |
 | `mcp__overbridge__branches_prune` | `overbridge branches prune` | `?repo`, `?dry-run`, `?remote`, `?keep`, `?grace-days` | orchestrator |
 | `mcp__overbridge__prs_triage` | `overbridge prs triage` | none | orchestrator |
@@ -48,7 +48,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__pr_status` | `overbridge pr status` | `?repo`, `?pr`, `?fresh` | any |
 | `mcp__overbridge__pr_reply` | `overbridge pr reply` | `thread`, `?body` | workspace |
 | `mcp__overbridge__pr_resolve` | `overbridge pr resolve` | `thread` | workspace |
-| `mcp__overbridge__pr_screenshots` | `overbridge pr screenshots` | `repo`, `shots`, `?pr` | workspace |
+| `mcp__overbridge__pr_receipts` | `overbridge pr receipts` | `repo`, `manifest`, `?pr`, `?check` | workspace |
 | `mcp__overbridge__item_view` | `overbridge item view` | `id` | any |
 | `mcp__overbridge__item_brief` | `overbridge item brief` | `id`, `?fresh` | any |
 | `mcp__overbridge__item_from_branch` | `overbridge item from-branch` | `?branch` | any |
@@ -84,7 +84,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__propose_withdraw` | `overbridge propose withdraw` | `id` | any |
 | `mcp__overbridge__comment_recommend_table` | `overbridge comment-recommend table` | `file` | workspace |
 | `mcp__overbridge__comment_recommend_apply` | `overbridge comment-recommend apply` | `file`, `?all`, `?pick` | workspace |
-| `mcp__overbridge__sync_main` | `overbridge sync-main` | `?rebase` | workspace |
+| `mcp__overbridge__sync_main` | `overbridge sync-main` | `?merge`, `?rebase` | workspace |
 | `mcp__overbridge__stack_verify` | `overbridge stack verify` | `?fix`, `?below` | workspace |
 | `mcp__overbridge__stack_policy` | `overbridge stack policy` | `?layers`, `?trunk` | any |
 | `mcp__overbridge__ci_rerun` | `overbridge ci rerun` | `?repo`, `?check` | workspace |
@@ -92,6 +92,8 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__logs_ls` | `overbridge logs ls` | none | any |
 | `mcp__overbridge__inbox_read` | `overbridge inbox read` | `?peek` | workspace |
 | `mcp__overbridge__inbox_push` | `overbridge inbox push` | `?category`, `?summary`, `?body`, `?id` | workspace |
+| `mcp__overbridge__inbox_ls` | `overbridge inbox ls` | `?unread` | workspace |
+| `mcp__overbridge__inbox_wait` | `overbridge inbox wait` | `?timeout` | workspace |
 | `mcp__overbridge__logs_tail` | `overbridge logs tail` | `?component`, `?lines`, `?level` | any |
 | `mcp__overbridge__logs_path` | `overbridge logs path` | `?component` | any |
 | `mcp__overbridge__repo_ls` | `overbridge repo ls` | none | any |

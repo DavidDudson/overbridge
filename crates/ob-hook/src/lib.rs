@@ -2,9 +2,11 @@
 //!
 //! Handled here: `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `PermissionRequest` and
 //! `SessionStart`. Every other event is handed to the TypeScript hook by `dispatch`. The advice a call earns (the read, `cd`,
-//! REPL-chain and zero-comments nudges, and the hint for a missing file) is returned by `run` as a `Reply`.
+//! REPL-chain and approval nudges, and the hint for a missing file) is returned by `run` as a `Reply`.
 
 pub mod agent_gate;
+mod approvals;
+mod calls;
 mod classify;
 #[cfg(test)]
 mod corpus_tests;
@@ -41,7 +43,6 @@ mod timing;
 mod tooling;
 mod turn;
 mod util;
-mod zero_comments;
 
 pub use cpu::{system_cores, system_sample};
 pub use env::{BgScope, Env, Nudge};

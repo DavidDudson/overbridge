@@ -1,19 +1,23 @@
 //! `watch effect deliver`: hand a watch task to the workspace of a watched PR: put it in a running agent's inbox, reopen a closed
 //! agent pane or tab on the last conversation, or recreate a removed workspace on the PR's branch.
 
+use ob_fs::SystemPace;
 use ob_fs::inbox::Notice;
+use ob_inbox::{Raise, raise};
 use ob_mux::TabFocus;
+use ob_proto::state::TaskKind;
 use ob_proto::state::WatchEntry;
+use ob_watch::{Cause, CauseKind};
 use ob_ws::LaunchRole;
 use ob_ws::{Conversation, Reopen, ensure_agent_pane};
 use serde_json::Value;
 
 use crate::Ctx;
-use crate::add::scaffold;
+use crate::add::{add_repo, scaffold};
 use crate::checkout::{Options, checkout};
 use crate::failure::Failure;
 use crate::layout::{agent_dir, own_command};
-use crate::new::create_workspace;
+use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
 use crate::rm::remove_workspace;
 use crate::send::tell;
@@ -73,12 +77,19 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
         ws,
         &[],
         entry.agent.as_ref().map(ob_proto::state::AgentKind::as_str),
-        None,
+        Origin::Revive,
     )?;
 
     let reference = format!("#{}", entry.pr);
+    // the add fetches, so the checkout does not
+    let options = Options {
+        fetch: false,
+        ..Options::plain()
+    };
+    let held = add_repo(ctx, &entry.repo, Some(ws))
+        .and_then(|()| checkout(ctx, (ws, &entry.repo), &reference, &options));
 
-    if let Err(fault) = checkout(ctx, (ws, &entry.repo), &reference, &Options::plain()) {
+    if let Err(fault) = held {
         let mut io = RemoveIo {
             err: &mut *ctx.err,
             mux: ctx.mux,
@@ -86,7 +97,7 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
             obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
         };
 
-        // the checkout's own failure is the one to report
+        // the add's or checkout's own failure is the one to report
         match remove_workspace(ctx.env, ws, true, &mut io) {
             Ok(()) | Err(RemoveError::Failed(_)) => {}
         }
@@ -151,12 +162,54 @@ pub(crate) fn reopen(
     }
 }
 
+/// The inbox notice of a watch message: that of its most urgent cause.
+pub(crate) fn notice_of(causes: &[Cause]) -> Notice {
+    match causes.iter().map(|cause| cause.kind).min() {
+        Some(CauseKind::Conflict) => Notice::Conflict,
+        Some(CauseKind::Ci) => Notice::Ci,
+        Some(CauseKind::Review) | None => Notice::Task,
+    }
+}
+
+fn asked_of(cause: &Cause) -> Raise {
+    let at = format!("{}#{}", cause.repo, cause.pr);
+    let (source, kind, title) = match cause.kind {
+        CauseKind::Conflict => (
+            "conflict",
+            TaskKind::Conflict,
+            format!("resolve the merge conflict on {at}"),
+        ),
+        CauseKind::Ci => ("ci", TaskKind::Ci, format!("fix CI on {at}")),
+        CauseKind::Review => (
+            "review",
+            TaskKind::Ack,
+            format!("answer the review comments on {at}"),
+        ),
+    };
+
+    Raise {
+        source: format!("{source}:{at}"),
+        kind,
+        title,
+    }
+}
+
+/// Open or reopen the task of each cause. Delivery goes on when they are not written; the return says why, or is empty.
+pub(crate) fn raise_causes(ctx: &Ctx<'_>, ws: &str, causes: &[Cause]) -> String {
+    let asked: Vec<Raise> = causes.iter().map(asked_of).collect();
+
+    raise(&ctx.env.meta(), ws, &asked, &SystemPace)
+        .err()
+        .map_or_else(String::new, |why| format!("; tasks not written: {why}"))
+}
+
 /// Tell the live agent of `ws` `prompt`, or bring its tab or agent pane back; what was done.
 pub(crate) fn deliver_to(
     ctx: &mut Ctx<'_>,
     ws: &str,
     role: LaunchRole,
     prompt: &str,
+    causes: &[Cause],
 ) -> Result<String, Failure> {
     if !ctx.mux.in_session() {
         return Err(Failure::say(format!("no tmux session to open {ws} in")));
@@ -166,17 +219,24 @@ pub(crate) fn deliver_to(
 
     // the waker thaws it, when its reason lets a task through
     if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
-        tell(ctx, ws, Notice::Task, prompt)?;
+        let missed = raise_causes(ctx, ws, causes);
+        tell(ctx, ws, notice_of(causes), prompt)?;
 
-        return Ok(format!("left the task in {ws}'s inbox"));
+        return Ok(format!("left the task in {ws}'s inbox{missed}"));
     }
     if ctx.mux.tabs().iter().any(|tab| tab == ws) && has_agent_pane(ctx, ws) {
-        tell(ctx, ws, Notice::Task, prompt)?;
+        let missed = raise_causes(ctx, ws, causes);
+        tell(ctx, ws, notice_of(causes), prompt)?;
 
-        return Ok(format!("sent the task to {} in {ws}", agent_of(&record)?));
+        return Ok(format!(
+            "sent the task to {} in {ws}{missed}",
+            agent_of(&record)?
+        ));
     }
 
-    reopen(ctx, ws, &record, (role, Some(prompt)))
+    let done = reopen(ctx, ws, &record, (role, Some(prompt)))?;
+
+    Ok(done + &raise_causes(ctx, ws, causes))
 }
 
 /// Hand `prompt` to `entry`'s workspace; what was done.
@@ -184,6 +244,7 @@ pub(crate) fn deliver(
     ctx: &mut Ctx<'_>,
     entry: &WatchEntry,
     prompt: &str,
+    causes: &[Cause],
 ) -> Result<String, Failure> {
     // outside a session a tab opens nothing and still says ok, so the task would be lost
     if !ctx.mux.in_session() {
@@ -196,9 +257,13 @@ pub(crate) fn deliver(
     if record_of(ctx, &entry.ws)?.is_none() {
         respawn(ctx, entry)?;
         open_or_fail(ctx, &entry.ws, LaunchRole::Implementer, Some(prompt))?;
+        let missed = raise_causes(ctx, &entry.ws, causes);
 
-        return Ok(format!("recreated {} on {}", entry.ws, entry.branch));
+        return Ok(format!(
+            "recreated {} on {}{missed}",
+            entry.ws, entry.branch
+        ));
     }
 
-    deliver_to(ctx, &entry.ws, LaunchRole::Implementer, prompt)
+    deliver_to(ctx, &entry.ws, LaunchRole::Implementer, prompt, causes)
 }

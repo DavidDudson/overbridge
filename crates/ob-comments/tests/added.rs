@@ -1,6 +1,6 @@
 //! What a unified diff adds as comments, by comment family, and which paths count as docs.
 
-use ob_comments::{added_comments, is_docs_path};
+use ob_comments::{added_comments, is_docs_path, prose_kind};
 
 fn patch(lines: &[&str]) -> String {
     let body: Vec<String> = lines.iter().map(|line| format!("+{line}")).collect();
@@ -189,4 +189,21 @@ fn readme_and_docs_edits_are_flagged_as_docs_not_as_comments() {
     assert!(is_docs_path("docs/a/b.txt"));
     assert!(!is_docs_path("src/readme-parser.ts"));
     assert!(!is_docs_path("plugin/skills/x/SKILL.md"));
+}
+
+#[test]
+fn code_in_a_docs_or_agent_folder_is_code_not_prose() {
+    let table = [
+        ("docs/guide.md", Some("docs")),
+        (".claude/rules/a.md", Some("agent-files")),
+        ("README.md", Some("readmes")),
+        ("src/doc/render.rs", None),
+        (".claude/hooks/x.sh", None),
+        ("docs/site/page.tsx", None),
+    ];
+
+    for (path, want) in table {
+        assert_eq!(prose_kind(path), want, "{path}");
+    }
+    assert_eq!(count("src/doc/render.rs", &patch(&["// x"])), 1);
 }

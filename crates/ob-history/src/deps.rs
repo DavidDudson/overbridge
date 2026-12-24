@@ -1,5 +1,6 @@
 //! What the views read besides history, handed over by the TypeScript side as one JSON file (config and links stay in TypeScript).
 
+use ob_proto::gui::TaskCounts;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -35,4 +36,7 @@ pub struct Deps {
     pub idle_days: f64,
     #[serde(default)]
     pub claims: Vec<Claim>,
+    /// Every workspace in the state, with its current task counts; none for one with no task list.
+    #[serde(default)]
+    pub tasks: Ordered<Option<TaskCounts>>,
 }

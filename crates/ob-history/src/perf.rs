@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use serde_json::{Map, Value};
+use ob_proto::gui::TaskCounts;
+use serde_json::{Map, Value, json};
 
 use crate::deps::Deps;
 use crate::error::HistoryError;
@@ -26,6 +27,47 @@ const ENGINE_KEY: &str = "@engine";
 
 fn put(map: &mut Map<String, Value>, key: &str, value: Value) {
     map.insert(key.to_owned(), value);
+}
+
+/// Task counts per workspace: every live one as the state has it now, then each removed one whose last record falls in the
+/// window.
+fn tasks(all: &[(String, Vec<Record>)], deps: &Deps, since: f64) -> Vec<Value> {
+    let live = deps
+        .tasks
+        .iter()
+        .filter_map(|(ws, counts)| Some(task_row(ws, (*counts)?, false)));
+    let removed = all.iter().filter_map(|(name, records)| {
+        if deps
+            .tasks
+            .iter()
+            .any(|(ws, _)| store::safe_name(ws) == *name)
+        {
+            return None;
+        }
+        let last = records.iter().rev().find_map(|rec| {
+            if let Record::Tasks(row) = rec {
+                Some(row)
+            } else {
+                None
+            }
+        })?;
+
+        (last.at >= since).then(|| task_row(name, last.counts, true))
+    });
+
+    live.chain(removed).collect()
+}
+
+fn task_row(ws: &str, counts: TaskCounts, removed: bool) -> Value {
+    json!({
+        "ws": ws,
+        "left": counts.left,
+        "blocked": counts.blocked,
+        "acsMet": counts.acs_met,
+        "acsSkipped": counts.acs_skipped,
+        "acsOpen": counts.acs_open,
+        "removed": removed,
+    })
 }
 
 /// Claimed workspaces with no turn in `idle_days` days (`idleWorkspaces`), the idlest first.
@@ -202,6 +244,10 @@ fn window(
             deps.utc_offset_minutes,
         ),
     );
+    let task_rows = tasks(all, deps, since);
+    if !task_rows.is_empty() {
+        put(&mut view, "tasks", Value::Array(task_rows));
+    }
     Value::Object(view)
 }
 

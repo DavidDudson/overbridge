@@ -11,16 +11,23 @@ publish.workspace = true
 
 [dependencies]
 ob-apps = { path = "../ob-apps" }
+ob-config = { path = "../ob-config" }
+ob-fs = { path = "../ob-fs" }
+ob-gh = { path = "../ob-gh" }
+ob-history = { path = "../ob-history" }
 ob-proto = { path = "../ob-proto" }
 ob-request = { path = "../ob-request" }
 ob-state = { path = "../ob-state" }
 ob-task = { path = "../ob-task" }
 ob-turn = { path = "../ob-turn" }
+ob-worklist = { path = "../ob-worklist" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+rstest.workspace = true
+ob-perf = { path = "../ob-perf" }
 ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true
 

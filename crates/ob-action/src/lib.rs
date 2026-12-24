@@ -15,7 +15,9 @@ pub use request::{
     Action, CARRIED_ENV, Refusal, Request, Response, Status, argv, from_words, is_pane_id, refuse,
 };
 pub use runner::{Git, SystemGit};
-pub use worktree::{DiffHost, DiffView, PatchArgs, PatchKind, RepoDiff};
+pub use worktree::{
+    DiffHost, DiffView, HeldMark, PatchArgs, PatchKind, RepoDiff, RepoTrees, Scope, Tier, TurnSpan,
+};
 
 /// The schema version of the action API; a request of another version is refused.
 pub const SCHEMA_VERSION: u32 = 1;

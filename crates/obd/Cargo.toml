@@ -25,15 +25,18 @@ hmac.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+ob-inbox = { path = "../ob-inbox" }
 regex.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ob-action = { path = "../ob-action" }
+ob-apps = { path = "../ob-apps" }
 ob-cache = { path = "../ob-cache" }
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
+ob-diff = { path = "../ob-diff" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
 getrandom.workspace = true
@@ -42,13 +45,17 @@ ob-gh = { path = "../ob-gh" }
 ob-prlist = { path = "../ob-prlist" }
 ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }
+ob-task = { path = "../ob-task" }
 ob-job = { path = "../ob-job" }
 ob-launch = { path = "../ob-launch" }
 ob-lsp = { path = "../ob-lsp" }
 ob-meter = { path = "../ob-meter" }
 ob-mux = { path = "../ob-mux" }
 ob-pty = { path = "../ob-pty" }
+ob-perf = { path = "../ob-perf" }
 ob-proto = { path = "../ob-proto" }
+ob-turn = { path = "../ob-turn" }
+jiff.workspace = true
 ob-proc = { path = "../ob-proc" }
 ob-view = { path = "../ob-view" }
 ob-shellview = { path = "../ob-shellview" }
@@ -56,6 +63,7 @@ ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }
 ob-watch = { path = "../ob-watch" }
+ob-work = { path = "../ob-work" }
 ob-ws = { path = "../ob-ws" }
 sha1.workspace = true
 sha2.workspace = true

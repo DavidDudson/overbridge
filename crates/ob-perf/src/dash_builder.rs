@@ -4,7 +4,9 @@ use ob_table::{Column, SortState, sort_rows, sort_title};
 use ob_termtext::bold;
 
 use crate::commands::CommandRow;
-use crate::dash_rows::{CheckPressure, CycleRow, IdleWorkspace, PrRow, ReclaimRow, StageTally};
+use crate::dash_rows::{
+    CheckPressure, CycleRow, IdleWorkspace, PrRow, ReclaimRow, StageTally, TaskRow,
+};
 use crate::denials::DenialRow;
 
 /// A sortable table on the dashboard and the line its section starts at, so the pane can scroll to it.
@@ -12,6 +14,11 @@ use crate::denials::DenialRow;
 pub struct DashTable {
     pub id: &'static str,
     pub line: usize,
+}
+
+/// `rows` as the dashboard table `id` first shows them, before its row limit.
+pub(crate) fn default_order<T: Clone>(id: &str, columns: &[Column<T>], rows: &[T]) -> Vec<T> {
+    sort_rows(rows, columns, default_sort(id))
 }
 
 /// What the dashboard shows beyond the summary: the sort of each table by id, and the table the sort keys act on.
@@ -26,6 +33,7 @@ pub struct DashboardExtra<'a> {
     /// Days without a turn after which a claim counts as idle; 7 when none.
     pub idle_days: Option<f64>,
     pub stages: &'a [StageTally],
+    pub tasks: &'a [TaskRow],
     pub reclaims: &'a [ReclaimRow],
     pub denials: &'a [DenialRow],
     pub commands: &'a [CommandRow],
@@ -34,12 +42,13 @@ pub struct DashboardExtra<'a> {
 }
 
 /// The sort a dashboard table starts in: time sinks by time, the rest by their problem column.
-fn default_sort(id: &str) -> Option<SortState> {
+pub(crate) fn default_sort(id: &str) -> Option<SortState> {
     let column = match id {
         "tools" | "bash" | "checks" => "time",
         "skills" => "runs",
         "skill tokens" => "tokens",
         "stages" => "wall",
+        "tasks" => "left",
         "reclaims" => "asleep",
         "denials" => "count",
         "prs" => "open→merge",

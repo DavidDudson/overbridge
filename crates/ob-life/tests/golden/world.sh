@@ -176,7 +176,7 @@ YAML
   keysbadconfig) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
 esac
 
-# add variants: two more registered repos (lib is not cloned yet, docs is), the empty workspaces w5, w6 and w7 (admin, zero-comments)
+# add variants: two more registered repos (lib is not cloned yet, docs is), the empty workspaces w5, w6 and w7 (admin)
 # (the new variants share them)
 case "${2:-}" in
   add*|new*|start*)
@@ -190,7 +190,7 @@ case "${2:-}" in
     git -C "$root/.bare/docs.git" fetch -q origin --prune
     jq '.workspaces.w5 = {created: "2026-01-04T00:00:00.000Z", repos: {}}
       | .workspaces.w6 = {created: "2026-01-05T00:00:00.000Z", repos: {}}
-      | .workspaces.w7 = {created: "2026-01-06T00:00:00.000Z", repos: {}, admin: {at: "2026-01-06T00:00:00.000Z"}, zeroComments: true}' \
+      | .workspaces.w7 = {created: "2026-01-06T00:00:00.000Z", repos: {}, admin: {at: "2026-01-06T00:00:00.000Z"}}' \
       "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
     mkdir -p "$root/home" "$root/claude-config"
@@ -201,7 +201,7 @@ case "${2:-}" in
   addleak) mkdir -p "$root/.overbridge/agent"; printf 'app\n' > "$root/.overbridge/agent/w1.shell" ;;
   addhook) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo "hooked $OVERBRIDGE_NAME $OVERBRIDGE_REPO" >&2'"'"'\n' > "$root/config.yml" ;;
   addhookfail) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo nope >&2; exit 3'"'"'\n' > "$root/config.yml" ;;
-  addcfg) printf 'version: 1\ndefaults:\n  ide: zed\n  agent:\n    zero-comments: true\n' > "$root/config.yml" ;;
+  addcfg) printf 'version: 1\ndefaults:\n  ide: zed\n  agent:\n    approvals: { docs: true }\n' > "$root/config.yml" ;;
   addbadcfg) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
   addshell) printf 'shell: nix develop\n' > "$root/w1/app/overbridge.yml" ;;
   newexists) mkdir -p "$root/w9" ;;
@@ -421,8 +421,16 @@ case "${2:-}" in
     git -C "$root/w9/app" commit -q --allow-empty -m ahead
     jq '.workspaces.w9.repos.app = {}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
-  startnamed)
-    jq '.workspaces["gh-app-5"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+  startclaimed)
+    jq '.workspaces.w9 = {created: "2026-01-07T00:00:00.000Z", repos: {app: {branch: "task/spike"}}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startremoving)
+    jq '.workspaces.w9 = {created: "2026-01-07T00:00:00.000Z", removing: {since: "2100-01-01T00:00:00.000Z"}, repos: {app: {branch: "5-fix-the-thing"}}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startnamed | startnamedtask)
+    topic=item:app:5
+    [ "${2:-}" = startnamedtask ] && topic=task:app:gh-app-5
+    jq --arg topic "$topic" '.workspaces["gh-app-5"] = {created: "2026-01-07T00:00:00.000Z", repos: {}, topic: $topic}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
   startrules) printf 'version: 1\nagent-rules:\n  - agent: claude\n    labels: [bug]\n' > "$root/config.yml" ;;
   startnoskill | startstacknoskill) rm -r "$root/claude-config/skills" ;;
@@ -430,7 +438,16 @@ case "${2:-}" in
   startstackfail) : > "$root/bin/init-fails" ;;
   startstackrules) printf 'version: 1\nagent-rules:\n  - agent: claude\n    labels: [bug]\n' > "$root/config.yml" ;;
   startstackexists)
-    jq '.workspaces["gh-app-5-stack"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    jq '.workspaces["gh-app-5-stack"] = {created: "2026-01-07T00:00:00.000Z", repos: {}, topic: "stack:app:5,6"}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startstacknever)
+    printf 'project-management:\n  name: github\n  project: o/r\nbranch:\n  unique: never\n' > "$root.src/overbridge.yml"
+    git -C "$root.src" commit -qam never
+    git -C "$root/.bare/app.git" fetch -q origin --prune
+    git -C "$root/.bare/app.git" branch 5-fix-the-thing origin/main ;;
+  startstackmoved)
+    holds 6-add-more-things
+    jq '.workspaces["gh-app-5-stack-2"] = (.workspaces.w9 + {topic: "stack:app:5,6"}) | del(.workspaces.w9)' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
   startstackremote)
     git -C "$root.src" branch 6-add-more-things
@@ -458,7 +475,7 @@ case "${2:-}" in
     meta="$root/.overbridge"
     mkdir -p "$root/home" "$root/claude-config" "$root/w6" "$meta"/{agent/w1.sub,top,context,phase,progress,sidebars,workspaces,pr-view/w1,tmp/w1/scratch,artifacts/w1,propose}
     printf '{"numStartups":3,"projects":{"/x":{"allowedTools":["a"]},"%s/w1":{"hasTrustDialogAccepted":true},"%s/w1/app":{"hasTrustDialogAccepted":true,"allowedTools":["b"]},"%s/w9":{"hasTrustDialogAccepted":true}}}\n' "$real" "$real" "$real" > "$root/claude-config/.claude.json"
-    for file in agent/w1.json agent/w1.launcher.json agent/w1.relaunch.json agent/w1.shell agent/w1.zero-comments agent/w1.zero-comments.seen.json agent/w1.turn.json agent/w1.sub/one context/w1.json phase/w1.json progress/w1.json progress/w1.stage.json sidebars/w1 workspaces/w1.settings.json pr-view/w1/a.json tmp/w1/scratch/note artifacts/w1/a.html propose/w1.json agent/w2.json agent/w9.json; do
+    for file in agent/w1.json agent/w1.launcher.json agent/w1.relaunch.json agent/w1.shell agent/w1.approvals agent/w1.approvals.seen.json agent/w1.turn.json agent/w1.sub/one context/w1.json phase/w1.json progress/w1.json progress/w1.stage.json sidebars/w1 workspaces/w1.settings.json pr-view/w1/a.json tmp/w1/scratch/note artifacts/w1/a.html propose/w1.json agent/w2.json agent/w9.json; do
       # above Linux's pid_max (4194304) and macOS's (99999), so no process has them and nothing can be signalled
       printf '{"pid":2000000000,"child":2000000001}\n' > "$meta/$file"
     done
@@ -595,7 +612,10 @@ case "${2:-}" in
     printf 'apps:\n  - id: web\n    start: sleep 60\n    ports: [4100]\n    stop: echo "stop {port}" >> %s/stop.log\n  - id: job\n    start: sleep 61\n    when: feature-branch\n    stop: echo "stop job" >> %s/stop.log\n  - id: idle\n    start: sleep 62\n    stop: echo "stop idle" >> %s/stop.log\n' "$root" "$root" "$root" > "$root/w1/app/overbridge.yml"
     frzcommit overbridge.yml
     for id in web job @browser; do
-      setsid sleep 60 > /dev/null 2>&1 &
+      # job control puts the job in its own group before `&` returns; a stop that runs before the group exists misses it
+      set -m
+      sleep 60 > /dev/null 2>&1 &
+      set +m
       printf '{"pid": %s, "port": 4100, "startedAtMs": 1}\n' "$!" > "$root/w1/.overbridge/apps/app/$id.json"
     done
     ;;

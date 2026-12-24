@@ -3,10 +3,11 @@
 use gpui::prelude::FluentBuilder as _;
 use gpui::{App, IntoElement, ParentElement as _, RenderOnce, Styled, Window, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::metrics::size;
+use ob_gui_api::metrics::{size, text};
 use ob_gui_api::{Theme, Token};
 use ob_state::Group;
 
+use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,7 +21,7 @@ pub(crate) enum PlateState {
     CiFailing,
     Conflict,
     Ready,
-    Working,
+    BurningTokens,
     Waiting,
     Idle,
     Done,
@@ -38,7 +39,7 @@ impl PlateState {
         Self::CiFailing,
         Self::Conflict,
         Self::Ready,
-        Self::Working,
+        Self::BurningTokens,
         Self::Waiting,
         Self::Idle,
         Self::Done,
@@ -57,7 +58,7 @@ impl PlateState {
             Group::CiFailing => Self::CiFailing,
             Group::Conflict => Self::Conflict,
             Group::ChangesRequested => Self::Changes,
-            Group::Working => Self::Working,
+            Group::BurningTokens => Self::BurningTokens,
             Group::WaitingOnChecks | Group::WaitingOnOthers => Self::Waiting,
             Group::Idle => Self::Idle,
             Group::Done => Self::Done,
@@ -76,7 +77,7 @@ impl PlateState {
             Self::CiFailing => Lucide::CircleX,
             Self::Conflict => Lucide::TriangleAlert,
             Self::Ready | Self::Done => Lucide::Check,
-            Self::Working => Lucide::Loader,
+            Self::BurningTokens => Lucide::Loader,
             Self::Waiting => Lucide::Clock,
             Self::Idle => Lucide::Minus,
             Self::Iceboxed => Lucide::Asterisk,
@@ -90,7 +91,7 @@ impl PlateState {
             }
             Self::Stuck | Self::CiFailing | Self::Conflict => Token::StatusFailed,
             Self::Ready => Token::StageMergeable,
-            Self::Working => Token::StatusRunning,
+            Self::BurningTokens => Token::StatusRunning,
             Self::Waiting | Self::Idle | Self::Done | Self::Iceboxed => Token::Edge,
         }
     }
@@ -109,7 +110,7 @@ impl PlateState {
             | Self::CiFailing
             | Self::Conflict
             | Self::Ready
-            | Self::Working => self.outline(),
+            | Self::BurningTokens => self.outline(),
         }
     }
 
@@ -121,19 +122,38 @@ impl PlateState {
 #[derive(IntoElement)]
 pub(crate) struct StatePlate {
     state: PlateState,
+    icon: Lucide,
     ground: u32,
     outline: u32,
     ink: u32,
+    number: Option<(usize, u32)>,
 }
 
 impl StatePlate {
     pub(crate) fn new(theme: &Theme, state: PlateState) -> Self {
         Self {
             state,
+            icon: state.icon(),
             ground: theme.color(Token::Deck).hex(),
             outline: theme.color(state.outline()).hex(),
             ink: theme.color(state.ink()).hex(),
+            number: None,
         }
+    }
+
+    /// Writes `number` beside the icon, on the `Selected` ground when the workspace is the focused one.
+    pub(crate) fn numbered(mut self, theme: &Theme, number: Option<usize>, selected: bool) -> Self {
+        self.number = number.map(|number| (number, theme.color(Token::InkBright).hex()));
+        if selected {
+            self.ground = theme.color(Token::Selected).hex();
+        }
+        self
+    }
+
+    /// Draws `icon` in place of the state's own.
+    pub(crate) const fn icon(mut self, icon: Lucide) -> Self {
+        self.icon = icon;
+        self
     }
 }
 
@@ -148,12 +168,19 @@ impl RenderOnce for StatePlate {
             .bg(rgb(self.ground))
             .border_1()
             .border_color(rgb(self.outline))
+            .gap(px(1.0))
             .when(self.state.dashed(), Styled::border_dashed)
             .child(
-                Icon::new(self.state.icon())
+                Icon::new(self.icon)
                     .with_size(px(f32::from(size::ICON)))
                     .text_color(rgb(self.ink)),
             )
+            .children(self.number.map(|(number, ink)| {
+                div()
+                    .typeset(text::CAPTION)
+                    .text_color(rgb(ink))
+                    .child(number.to_string())
+            }))
     }
 }
 
@@ -179,7 +206,7 @@ mod tests {
                 State::CiFailing,
                 State::Conflict,
                 State::Changes,
-                State::Working,
+                State::BurningTokens,
                 State::Waiting,
                 State::Waiting,
                 State::Idle,
@@ -210,7 +237,7 @@ mod tests {
             (State::CiFailing, Draw::CircleX, BROKEN, false),
             (State::Conflict, Draw::TriangleAlert, BROKEN, false),
             (State::Ready, Draw::Check, READY, false),
-            (State::Working, Draw::Loader, RUNNING, false),
+            (State::BurningTokens, Draw::Loader, RUNNING, false),
             (State::Waiting, Draw::Clock, WAITING, false),
             (State::Idle, Draw::Minus, QUIET, false),
             (State::Done, Draw::Check, QUIET, false),

@@ -4,8 +4,10 @@
 //! included, is left to the wrapped executor so the text stays the CLI's own.
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 
 use ob_cli::{Env, GitCli, Outcome};
+use ob_config::Approvals;
 
 use crate::js;
 use crate::server::{Exec, Ran};
@@ -75,8 +77,8 @@ impl InProcess {
         }
     }
 
-    /// `comment-recommend`, library code with no CLI form: always answered here, never by the child. Zero-comments mode is the
-    /// marker the scaffold writes for the workspace, as the agent hook reads it.
+    /// `comment-recommend`, library code with no CLI form: always answered here, never by the child. Whether comments need approval comes
+    /// from the marker the scaffold writes for the workspace, as the agent hook reads it.
     fn recommend(&self, argv: &[String]) -> Ran {
         let Some(env) = self.env.as_ref() else {
             return Ran {
@@ -85,13 +87,12 @@ impl InProcess {
                 stderr: "overbridge: cannot find the overbridge root\n".to_owned(),
             };
         };
-        let zero_comments = env.name.as_ref().is_some_and(|name| {
-            env.meta()
-                .join("agent")
-                .join(format!("{name}.zero-comments"))
-                .exists()
+        let gated = env.name.as_ref().is_some_and(|name| {
+            Approvals::read_marker(&env.meta(), name)
+                .unwrap_or_default()
+                .needs("comments")
         });
-        let reply = ob_recommend::run(argv.get(1..).unwrap_or_default(), zero_comments, &env.cwd);
+        let reply = ob_recommend::run(argv.get(1..).unwrap_or_default(), gated, &env.cwd);
 
         Ran {
             code: reply.code,
@@ -251,11 +252,10 @@ impl InProcess {
             stderr: served.err,
         }
     }
-}
 
-impl Exec for InProcess {
-    fn run(&self, argv: &[String]) -> Ran {
-        let served = match argv.first().map(String::as_str) {
+    /// The reply to a command this process serves; none hands it to the fallback.
+    fn here(&self, argv: &[String]) -> Option<Ran> {
+        match argv.first().map(String::as_str) {
             Some("history") if self.on("history") => {
                 Some(self.served(argv, ob_history_native::serve_cli))
             }
@@ -267,9 +267,18 @@ impl Exec for InProcess {
             Some("findings") => self.findings(argv),
             Some("guard") => self.guard(argv),
             _ => None,
-        };
+        }
+    }
+}
 
-        served.unwrap_or_else(|| self.fallback.run(argv))
+impl Exec for InProcess {
+    fn run(&self, argv: &[String]) -> Ran {
+        self.here(argv).unwrap_or_else(|| self.fallback.run(argv))
+    }
+
+    fn run_until(&self, argv: &[String], stop: &AtomicBool) -> Ran {
+        self.here(argv)
+            .unwrap_or_else(|| self.fallback.run_until(argv, stop))
     }
 }
 
@@ -481,12 +490,14 @@ mod tests {
         let exec = native("").with_env(env);
         let argv = words("comment-recommend table p.json");
 
+        std::fs::write(agent.join("w.approvals"), "").unwrap();
+
         assert_eq!(
             exec.run(&argv).stdout,
-            "{\"ok\":false,\"error\":\"zero-comments mode is off for this workspace, so this step does not run\"}\n"
+            "{\"ok\":false,\"error\":\"comments need no approval in this workspace (agent.approvals), so this step does not run\"}\n"
         );
 
-        std::fs::write(agent.join("w.zero-comments"), "").unwrap();
+        std::fs::write(agent.join("w.approvals"), "comments\n").unwrap();
 
         assert_eq!(
             exec.run(&argv),

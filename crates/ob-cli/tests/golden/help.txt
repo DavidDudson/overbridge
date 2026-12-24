@@ -88,7 +88,6 @@ Workspaces
                                         items in dependency order, bottom first: one workspace (<slug>, else
                                         the first item's name plus -stack) holding a gh stack with one layer
                                         (branch + claim) per item, on layer 1, in a new tab running /loop-item
-  overbridge start ... --zero-comments          the new workspace's agent adds no comments and edits no README/docs (--no-zero-comments over the repo's agent.zero-comments)
   overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n]
                                         one start per item, in parallel (default half the CPUs, at most 4; --jobs caps it).
                                         The cap follows the machine-pressure state: one at a time while the
@@ -166,7 +165,7 @@ Workspaces
                                         flags replace its launch settings and stick for up and thaw; none
                                         resets them to config.yml's agent-launch. Refuses a mid-turn agent
                                         unless --force; an agent can relaunch only its own workspace
-  overbridge model <name> [<model>|default] [--fresh] [--force]
+  overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]
                                         print the model the workspace's agent starts on, or relaunch it on
                                         <model> (default: drop it), keeping its other launch settings; the
                                         model sticks for up and thaw. Agents may run it; same refusals as relaunch
@@ -209,7 +208,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
                                         ready for cleanup (same as cleanup mark)
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr reply <thread-id> (--body t | --body-file f|-)   reply to a bot's review thread on a PR this workspace claims; audited
-  overbridge pr screenshots <repo> <label>=[<before>:]<after>... [--pr <n>]   publish before/after images as the PR's artifact and put them in its body; audited
+  overbridge pr receipts <repo> <manifest.json> [--pr <n>] [--check]   check a PR's evidence, publish it as its artifact and body; audited
   overbridge pr resolve <thread-id>             resolve such a thread
   overbridge pr context [repo] [--pr n] [--fresh] [--full] [--json]   the PR's context bundle (unresolved threads with text and hunk, reviews,
                                         failing checks with a log tail, conflict facts) from the server's cache, with its age;

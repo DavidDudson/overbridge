@@ -92,9 +92,18 @@ fn ticket(index: usize) -> WorkRow {
         parent: None,
         epic: Some(format!("EPIC-{}", index % 20)),
         epic_title: Some(format!("epic {}", index % 20)),
+        level: None,
+        initiative: None,
+        initiative_title: None,
+        links: Vec::new(),
+        guesses: Vec::new(),
         priority: u8::try_from(index % 4).ok(),
         kind: None,
         updated_at: String::new(),
+        owner: None,
+        pr: None,
+        frees: None,
+        ranking: None,
     }
 }
 

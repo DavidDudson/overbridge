@@ -14,7 +14,8 @@ mod meta;
 mod stamp;
 
 pub use atomic::{
-    UpdateError, move_path, read_json, update_json, write_atomic, write_atomic_mode, write_json,
+    UpdateError, move_path, read_json, update_json, update_json_then, write_atomic,
+    write_atomic_mode, write_json,
 };
 pub use cast::{
     f64_from_i64, f64_from_u64, f64_from_usize, i64_from_f64, u32_from_f64, u64_from_f64,

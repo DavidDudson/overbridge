@@ -1,9 +1,8 @@
 //! `watch wake` refusals and the `watch effect` kinds, each checked before anything is sent.
 
 mod common;
+mod exe;
 mod tmux;
-
-use std::os::unix::fs::PermissionsExt as _;
 
 use common::{Opts, Res, drive, drive_with, world};
 use ob_mux::exec::System;
@@ -138,15 +137,12 @@ fn an_approved_local_review_is_not_iceboxed() -> Res<()> {
 
 /// A `gh` that answers every call with `reply`, put first on `PATH`.
 fn fake_gh(dir: &std::path::Path, reply: &str) -> Res<String> {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let bin = dir.join("bin");
 
     std::fs::create_dir_all(&bin)?;
     let script = bin.join("gh");
 
-    std::fs::write(&script, format!("#!/bin/sh\ncat <<'EOF'\n{reply}\nEOF\n"))?;
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))?;
+    exe::write(&script, format!("#!/bin/sh\ncat <<'EOF'\n{reply}\nEOF\n"))?;
 
     Ok(format!("{}:{}", bin.display(), std::env::var("PATH")?))
 }
@@ -506,6 +502,59 @@ fn pane_commands(server: &Server, tab: &str) -> Vec<String> {
 }
 
 #[test]
+fn a_task_for_a_removed_workspace_recreates_it_on_the_prs_branch() -> Res<()> {
+    let server = Server::start("recreate");
+    let made = server.tmux(&["new-session", "-d", "-s", "ob", "-n", "@root", "cat"]);
+    assert!(made.ok, "{}", made.stderr);
+    let world = world("checkout")?;
+    let own = world.root.join("fake-ob");
+    exe::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
+    let own = own.to_string_lossy().into_owned();
+    let home = world.root.join("home").to_string_lossy().into_owned();
+    std::fs::create_dir_all(world.root.join("claude-config"))?;
+    // the fake gh of this world first, as the checkout tests run it
+    let path = format!(
+        "{}:{}",
+        world.root.join("bin").display(),
+        std::env::var("PATH")?
+    );
+
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "deliver"]),
+        &server.client("ob"),
+        Opts {
+            extra: &[
+                ("PATH", path.as_str()),
+                ("OVERBRIDGE_SELF", own.as_str()),
+                ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
+                ("HOME", home.as_str()),
+                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+            ],
+            stdin: r#"{"entry":{"repo":"app","slug":"o/app","branch":"feat/five","pr":5,"ws":"gone","since":"2026-01-01T00:00:00.000Z","noticedAt":"2026-01-01T00:00:00.000Z"},"prompt":"merge conflict"}"#,
+            ..Opts::default()
+        },
+    )?;
+
+    assert!(
+        ran.out.contains("recreated gone on feat/five"),
+        "{} {}",
+        ran.out,
+        ran.err
+    );
+    let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/state.json"),
+    )?)?;
+    assert_eq!(
+        state["workspaces"]["gone"]["repos"]["app"],
+        serde_json::json!({"branch": "feat/five", "pr": 5})
+    );
+
+    Ok(())
+}
+
+#[test]
 fn a_finished_check_reopens_the_agent_on_the_check_wake_role_and_leaves_a_live_one_alone() -> Res<()>
 {
     let server = Server::start("wake-role");
@@ -525,8 +574,7 @@ fn a_finished_check_reopens_the_agent_on_the_check_wake_role_and_leaves_a_live_o
     assert!(made.ok, "{}", made.stderr);
     let world = world("go")?;
     let own = world.root.join("fake-ob");
-    std::fs::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
-    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755))?;
+    exe::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
     let own = own.to_string_lossy().into_owned();
     let home = world.root.join("home").to_string_lossy().into_owned();
     let deliver = || {

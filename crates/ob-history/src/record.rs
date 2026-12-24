@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use ob_proto::gui::TaskCounts;
 use serde::Deserialize;
 
 use crate::ordered::Ordered;
@@ -120,6 +121,15 @@ pub struct Check {
     #[serde(rename = "limitS")]
     pub limit_s: Option<f64>,
     pub nx: Option<Nx>,
+}
+
+/// A check answered from the pass or failure store.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CheckReuse {
+    pub at: f64,
+    pub command: String,
+    /// `reused` (a pass) or `replayed` (a failure).
+    pub outcome: String,
 }
 
 /// Nx cache results of a check run.
@@ -324,6 +334,13 @@ pub struct Stage {
     pub from: Option<String>,
 }
 
+/// The workspace's task counts changed.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Tasks {
+    pub at: f64,
+    pub counts: TaskCounts,
+}
+
 /// `ReclaimRecord`: the reclaimer (or the machine loop) acted on this workspace's processes.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Reclaim {
@@ -461,6 +478,8 @@ pub enum Record {
     Claude(Claude),
     #[serde(rename = "check")]
     Check(Check),
+    #[serde(rename = "check-reuse")]
+    CheckReuse(CheckReuse),
     #[serde(rename = "usage")]
     Usage(UsageRec),
     #[serde(rename = "context")]
@@ -473,6 +492,8 @@ pub enum Record {
     ReviewOutcome(ReviewOutcome),
     #[serde(rename = "stage")]
     Stage(Stage),
+    #[serde(rename = "tasks")]
+    Tasks(Tasks),
     #[serde(rename = "reclaim")]
     Reclaim(Reclaim),
     #[serde(rename = "denial")]
@@ -502,12 +523,14 @@ impl Record {
         match self {
             Self::Claude(row) => row.at,
             Self::Check(row) => row.at,
+            Self::CheckReuse(row) => row.at,
             Self::Usage(row) => row.at,
             Self::Context(row) => row.at,
             Self::Subagent(row) => row.at,
             Self::Review(row) => row.fields.at,
             Self::ReviewOutcome(row) => row.at,
             Self::Stage(row) => row.at,
+            Self::Tasks(row) => row.at,
             Self::Reclaim(row) => row.at,
             Self::Denial(row) => row.at,
             Self::Audit(row) | Self::Hook(row) => row.at,

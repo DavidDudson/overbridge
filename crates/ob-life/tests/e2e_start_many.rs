@@ -2,9 +2,8 @@
 //! scheduling, the config section, the timeout and the cleanup of a half-made workspace run for real.
 
 mod common;
+mod exe;
 mod tmux;
-
-use std::os::unix::fs::PermissionsExt as _;
 
 use common::{Ran, Res, World, drive, world};
 use pretty_assertions::assert_eq;
@@ -25,7 +24,7 @@ case "$1" in
     id="$3"
     echo "$id" >> "$root/started.log"
     if [ -e "$root/hang" ]; then
-      jq '.workspaces["gh-app-5"] = {{created: "2026-01-07T00:00:00.000Z", repos: {{}}}}' "$state" > "$state.tmp" && mv "$state.tmp" "$state"
+      jq --arg name "$(cat "$root/hang")" '.workspaces[$name] = {{created: "2026-01-07T00:00:00.000Z", topic: "item:app:5", repos: {{}}}}' "$state" > "$state.tmp" && mv "$state.tmp" "$state"
       exec sleep 30
     fi
     mkdir -p "$root/running"
@@ -41,8 +40,7 @@ esac
 "#
     );
 
-    std::fs::write(&path, script)?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+    exe::write(&path, script)?;
 
     Ok(path.to_string_lossy().into_owned())
 }
@@ -152,12 +150,17 @@ fn a_stopped_machine_starts_no_child_and_skips_every_item() -> Res<()> {
     Ok(())
 }
 
-#[test]
-fn a_child_past_the_timeout_is_killed_and_its_half_made_workspace_removed() -> Res<()> {
-    let server = Server::start("many-timeout");
+#[rstest::rstest]
+#[case::plain_name("many-timeout", "gh-app-5")]
+#[case::suffixed_name("many-suffix", "gh-app-5-2")]
+fn a_child_past_the_timeout_is_killed_and_its_half_made_workspace_removed(
+    #[case] socket: &str,
+    #[case] made: &str,
+) -> Res<()> {
+    let server = Server::start(socket);
     let world = world("start")?;
 
-    std::fs::write(world.root.join("hang"), "")?;
+    std::fs::write(world.root.join("hang"), made)?;
     let ran = many(
         &world,
         &server,
@@ -168,10 +171,12 @@ fn a_child_past_the_timeout_is_killed_and_its_half_made_workspace_removed() -> R
     assert_eq!(ran.code, 1);
     assert_eq!(
         ran.out,
-        "5   failed: start did not finish in 1s (removed half-made gh-app-5)\n0 started, 1 failed, 0 skipped"
+        format!(
+            "5   failed: start did not finish in 1s (removed half-made {made})\n0 started, 1 failed, 0 skipped"
+        )
     );
-    assert!(ran.err.contains("removed gh-app-5"), "{}", ran.err);
-    assert!(!workspaces(&world)?.contains(&"gh-app-5".to_owned()));
+    assert!(ran.err.contains(&format!("removed {made}")), "{}", ran.err);
+    assert!(!workspaces(&world)?.contains(&made.to_owned()));
 
     Ok(())
 }

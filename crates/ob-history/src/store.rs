@@ -58,18 +58,20 @@ pub struct Line<'a> {
 }
 
 /// Record kinds the TypeScript store keeps; a line of any other kind is dropped on read.
-const KINDS: [&str; 18] = [
+const KINDS: [&str; 20] = [
     "usage-sample",
     "machine-sample",
     "limit-sample",
     "claude",
     "check",
+    "check-reuse",
     "usage",
     "context",
     "subagent",
     "review",
     "review-outcome",
     "stage",
+    "tasks",
     "reclaim",
     "audit",
     "denial",

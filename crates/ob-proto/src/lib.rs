@@ -1,5 +1,4 @@
-//! Wire types for the hook protocol and the files overbridge keeps, shared by the TypeScript and Rust
-//! implementations.
+//! Wire types for the hook protocol and the files overbridge keeps.
 //!
 //! Pure data: serde types and their JSON Schemas. No I/O, no clock, no environment.
 

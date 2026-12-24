@@ -1,10 +1,12 @@
 //! The progress bar of a workspace: where it is in its lifecycle, as a row of sixteen cells.
 //!
-//! A port of the pure half of `src/progress.ts`. Each gate (a check, a review, CI) is followed by the fixes it asked for. The facts come from
-//! the caller; [`progress_of`] turns them into cells, the current stage and the one line of text, and [`bar`] draws the cells.
+//! Each gate (a check, a review, CI) is followed by the fixes it asked for. The caller supplies the
+//! facts; [`progress_of`] turns them into cells, the current stage and a line of text; [`bar`]
+//! draws the cells.
 
 use std::collections::BTreeMap;
 
+use serde::de::value::{Error, StrDeserializer};
 use serde::{Deserialize, Serialize};
 
 const STAGE_COUNT: usize = 16;
@@ -145,6 +147,28 @@ impl Stage {
             Self::Merged => ("land", "merged"),
         }
     }
+
+    /// The stage whose segment this one is drawn in.
+    const fn segment(self) -> Self {
+        match self {
+            Self::CheckFix => Self::Check,
+            Self::ReviewFix => Self::Review,
+            Self::CiFix => Self::Ci,
+            Self::AiFix => Self::AiReview,
+            Self::HumanFix => Self::HumanReview,
+            Self::Plan
+            | Self::Implement
+            | Self::Check
+            | Self::Review
+            | Self::Pr
+            | Self::Ci
+            | Self::AiReview
+            | Self::HumanReview
+            | Self::SyncMain
+            | Self::Mergeable
+            | Self::Merged => self,
+        }
+    }
 }
 
 /// One cell's state. `Clean` is a fix cell whose gate found nothing; `Skipped` is a cell passed over on the way to a later one.
@@ -175,6 +199,52 @@ impl Cell {
             Self::Done | Self::Clean | Self::Running | Self::Failed
         )
     }
+}
+
+/// One segment of the graphical bar, which draws each gate and the fixes it asked for as one. Later variants win the fold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Segment {
+    NotReached,
+    Done,
+    Running,
+    Failed,
+    Merged,
+}
+
+const fn segment_of(cell: Cell) -> Segment {
+    match cell {
+        Cell::Done | Cell::Clean => Segment::Done,
+        Cell::Running => Segment::Running,
+        Cell::Failed => Segment::Failed,
+        Cell::Pending | Cell::Skipped | Cell::NotApplicable => Segment::NotReached,
+    }
+}
+
+/// The graphical bar's eleven segments from a card's cell names, one per [`Stage::ALL`] entry. A name this build does
+/// not know reads as pending, and a merged PR fills every segment.
+#[must_use]
+pub fn segments(names: &[String]) -> Vec<(StageGroup, Segment)> {
+    let cell = |stage: Stage| {
+        names
+            .get(stage.index())
+            .and_then(|name| Cell::deserialize(StrDeserializer::<Error>::new(name)).ok())
+            .unwrap_or(Cell::Pending)
+    };
+    let merged = cell(Stage::Merged) == Cell::Done;
+
+    Stage::ALL
+        .into_iter()
+        .filter(|stage| stage.segment() == *stage)
+        .map(|gate| {
+            let folded = Stage::ALL
+                .into_iter()
+                .filter(|stage| stage.segment() == gate)
+                .map(|stage| segment_of(cell(stage)))
+                .fold(Segment::NotReached, Ord::max);
+            let segment = if merged { Segment::Merged } else { folded };
+            (gate.group(), segment)
+        })
+        .collect()
 }
 
 /// The local phase the agent reported.

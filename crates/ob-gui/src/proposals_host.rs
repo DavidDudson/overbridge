@@ -88,6 +88,10 @@ impl ProposalsHost {
         (outcome, job)
     }
 
+    pub(crate) const fn writing(&self) -> bool {
+        self.pane.writing()
+    }
+
     /// Takes in a read of the proposals. Returns whether to redraw.
     pub(crate) fn apply(&mut self, body: Result<String, FetchError>) -> bool {
         let fetch = Prefetched {

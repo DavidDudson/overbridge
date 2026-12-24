@@ -39,8 +39,7 @@ overbridge: 5 is listed twice in --many
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

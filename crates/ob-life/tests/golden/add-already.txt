@@ -39,8 +39,7 @@ overbridge: app is already in w1
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

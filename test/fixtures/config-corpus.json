@@ -69,7 +69,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -187,7 +192,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -337,7 +347,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -452,7 +467,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -566,7 +586,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -697,7 +722,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -820,7 +850,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -980,7 +1015,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -1143,7 +1183,12 @@
           ]
         },
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -1253,7 +1298,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -1363,7 +1413,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -1497,7 +1552,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -1650,7 +1710,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -1871,7 +1936,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -2032,7 +2102,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -2176,7 +2251,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -2304,7 +2384,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -2414,7 +2499,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -2528,7 +2618,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -2694,7 +2789,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -2804,7 +2904,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -2917,7 +3022,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -3025,7 +3135,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -3209,7 +3324,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -3415,7 +3535,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": false,
@@ -3455,11 +3580,137 @@
     }
   },
   {
+    "name": "check-changed cargo",
+    "kind": "repo",
+    "yaml": "check-changed:\n  cargo:\n    test: cargo test {packages}\n",
+    "expect": {
+      "ok": {
+        "version": 1,
+        "boardColumns": {},
+        "apps": [],
+        "commands": {},
+        "review": {
+          "exclude": [],
+          "localDir": ".overbridge/personas",
+          "shipPr": true,
+          "maxParallel": 0,
+          "record": true,
+          "coderabbit": {
+            "enabled": "auto",
+            "flags": [],
+            "timeoutSeconds": 300,
+            "pendingSeconds": 300
+          }
+        },
+        "ci": {
+          "gates": []
+        },
+        "diff": {
+          "generated": [],
+          "context": 1,
+          "relaxedContext": 3
+        },
+        "checkQueue": {
+          "maxLoadPercent": 300,
+          "maxCpuPercent": 75,
+          "timeoutSeconds": 120,
+          "heavyTimeoutSeconds": 360,
+          "timeoutRules": [],
+          "timeoutHeadroom": 2,
+          "maxTimeoutSeconds": 480,
+          "stallSeconds": 60,
+          "waitSeconds": 900,
+          "skipQueueSeconds": 10,
+          "reuseRefChecks": true,
+          "binDirs": [
+            "node_modules/.bin"
+          ],
+          "threads": 2,
+          "heavyMaxParallel": 1,
+          "heavyThreads": 1,
+          "heavyMemoryMb": 4096,
+          "priorityRules": [],
+          "classes": [
+            {
+              "name": "high",
+              "icon": "󰜷"
+            },
+            {
+              "name": "normal",
+              "icon": "󰜋",
+              "default": true
+            },
+            {
+              "name": "low",
+              "icon": "󰜮",
+              "background": true
+            }
+          ]
+        },
+        "checkInputs": {},
+        "agent": {
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
+        },
+        "checkChanged": {
+          "split": true,
+          "testArgs": [
+            "--changed",
+            "{base}"
+          ],
+          "cargo": {
+            "test": "cargo test {packages}"
+          }
+        },
+        "checkScope": {
+          "mode": "enforce",
+          "maxProjects": 5
+        },
+        "checkAssertions": {
+          "mode": "warn",
+          "helpers": []
+        },
+        "icebox": {
+          "prune": []
+        },
+        "browser": {
+          "mode": "manual",
+          "idleCloseMinutes": 10,
+          "profile": "workspace"
+        },
+        "preCommit": {
+          "skip": true
+        },
+        "loop": {
+          "pr": true,
+          "approve": "ask"
+        },
+        "branch": {
+          "unique": "collision"
+        },
+        "buttons": [],
+        "mcpServers": []
+      }
+    }
+  },
+  {
+    "name": "check-changed cargo bad",
+    "kind": "repo",
+    "yaml": "check-changed:\n  cargo:\n    test: cargo test\n",
+    "expect": {
+      "err": "f.yml:\n  check-changed.cargo.test: expected false or a command with {packages} in it"
+    }
+  },
+  {
     "name": "check-changed bad",
     "kind": "repo",
     "yaml": "check-changed:\n  split: 1\n  test-args: x\n  wat: 1\n",
     "expect": {
-      "err": "f.yml:\n  check-changed.wat: unknown key (allowed: split, test-args)\n  check-changed.split: expected true or false (got 1)\n  check-changed.test-args: expected a list of strings"
+      "err": "f.yml:\n  check-changed.wat: unknown key (allowed: split, test-args, cargo)\n  check-changed.split: expected true or false (got 1)\n  check-changed.test-args: expected a list of strings"
     }
   },
   {
@@ -3467,7 +3718,7 @@
     "kind": "repo",
     "yaml": "check-changed: x\n",
     "expect": {
-      "err": "f.yml:\n  check-changed: expected a mapping with split, test-args"
+      "err": "f.yml:\n  check-changed: expected a mapping with split, test-args, cargo"
     }
   },
   {
@@ -3540,7 +3791,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -3671,7 +3927,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -3790,7 +4051,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -3909,7 +4175,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -3959,113 +4230,11 @@
     }
   },
   {
-    "name": "agent zero comments",
+    "name": "agent approvals in a repo file",
     "kind": "repo",
-    "yaml": "agent:\n  zero-comments: true\n",
+    "yaml": "agent:\n  approvals: { docs: true }\n",
     "expect": {
-      "ok": {
-        "version": 1,
-        "boardColumns": {},
-        "apps": [],
-        "commands": {},
-        "review": {
-          "exclude": [],
-          "localDir": ".overbridge/personas",
-          "shipPr": true,
-          "maxParallel": 0,
-          "record": true,
-          "coderabbit": {
-            "enabled": "auto",
-            "flags": [],
-            "timeoutSeconds": 300,
-            "pendingSeconds": 300
-          }
-        },
-        "ci": {
-          "gates": []
-        },
-        "diff": {
-          "generated": [],
-          "context": 1,
-          "relaxedContext": 3
-        },
-        "checkQueue": {
-          "maxLoadPercent": 300,
-          "maxCpuPercent": 75,
-          "timeoutSeconds": 120,
-          "heavyTimeoutSeconds": 360,
-          "timeoutRules": [],
-          "timeoutHeadroom": 2,
-          "maxTimeoutSeconds": 480,
-          "stallSeconds": 60,
-          "waitSeconds": 900,
-          "skipQueueSeconds": 10,
-          "reuseRefChecks": true,
-          "binDirs": [
-            "node_modules/.bin"
-          ],
-          "threads": 2,
-          "heavyMaxParallel": 1,
-          "heavyThreads": 1,
-          "heavyMemoryMb": 4096,
-          "priorityRules": [],
-          "classes": [
-            {
-              "name": "high",
-              "icon": "󰜷"
-            },
-            {
-              "name": "normal",
-              "icon": "󰜋",
-              "default": true
-            },
-            {
-              "name": "low",
-              "icon": "󰜮",
-              "background": true
-            }
-          ]
-        },
-        "checkInputs": {},
-        "agent": {
-          "zeroComments": true
-        },
-        "checkChanged": {
-          "split": true,
-          "testArgs": [
-            "--changed",
-            "{base}"
-          ]
-        },
-        "checkScope": {
-          "mode": "enforce",
-          "maxProjects": 5
-        },
-        "checkAssertions": {
-          "mode": "warn",
-          "helpers": []
-        },
-        "icebox": {
-          "prune": []
-        },
-        "browser": {
-          "mode": "manual",
-          "idleCloseMinutes": 10,
-          "profile": "workspace"
-        },
-        "preCommit": {
-          "skip": true
-        },
-        "loop": {
-          "pr": true,
-          "approve": "ask"
-        },
-        "branch": {
-          "unique": "collision"
-        },
-        "buttons": [],
-        "mcpServers": []
-      }
+      "err": "f.yml:\n  agent.approvals: only allowed in the root config.yml, so a checked-out branch can't lift its own approvals"
     }
   },
   {
@@ -4077,11 +4246,11 @@
     }
   },
   {
-    "name": "agent bad",
-    "kind": "repo",
-    "yaml": "agent:\n  zero-comments: 1\n",
+    "name": "agent approvals bad",
+    "kind": "root",
+    "yaml": "defaults:\n  agent:\n    approvals: { comments: 1, wat: true }\n",
     "expect": {
-      "err": "f.yml:\n  agent.zero-comments: expected true or false"
+      "err": "config.yml (defaults):\n  agent.approvals.wat: unknown key (allowed: agent-files, readmes, docs, comments)\n  agent.approvals.comments: expected true or false"
     }
   },
   {
@@ -4089,7 +4258,7 @@
     "kind": "repo",
     "yaml": "agent: x\n",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with zero-comments, close-fully"
+      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully"
     }
   },
   {
@@ -4165,7 +4334,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -4307,7 +4481,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -4350,7 +4529,7 @@
   {
     "name": "overbridge.example.yml",
     "kind": "repo",
-    "yaml": "# Every overbridge.yml key, with its default. Copy to the root of a repo and trim.\n# Check it with: overbridge config check overbridge.example.yml\nversion: 1\n\n# Where work items live. Omit the block to turn item features off.\nproject-management:\n  name: github                 # github | jira\n  project: owner/repo          # GitHub: owner/repo or a Projects v2 number. Jira: the project key, e.g. ENG\n  # url: https://example.atlassian.net   # Jira only: base URL, used for ticket links\n  # tech-debt: label:tech-debt           # an item id (parent), or label:<name>; default: no parent\n  # branch: \"{type}/{id}-{slug}\"         # {id} {number} {slug} {type}; default: github {number}-{slug}, jira feat/{id}-{slug}\n  # workspace: \"{id}\"                    # {id} {number} {repo}; default: github gh-{repo}-{number}, jira {id}\n  # branch-types: { Bug: fix, default: feat }   # item type or label -> {type}; default: feat\n  # issue-type: Task                     # Jira only: issue type for new items; default: Task\n  # worklist-scope: assigned             # GitHub only: assigned (yours) | unassigned (nobody's, on a project board) | all; default: assigned\n  # worklist-jql: \"sprint in openSprints()\"   # Jira only: narrows the @work list; default: open sprint or in progress; \"\" lists all\n  # worklist-project: DavidDudson/2      # GitHub only: list this Projects v2 board (owner/number) in @work, not just issues assigned to you\n  # worklist-statuses: [Backlog, Ready]  # with worklist-project: Status values to list; default: all but Done\n\n# GitHub Projects v2 only: how the board's Status column maps to the @work list. Needs `gh auth refresh -s read:project`.\n# board:\n#   columns:                     # column name (any case) -> todo | in-progress | blocked | done\n#     Ready: todo\n#     In review: in-progress\n#     Waiting on vendor: blocked\n\n# Apps `overbridge app` and the top panel can start and stop. Default: none.\napps:\n  - id: web                    # unique within the repo\n    # label: web                       # shown in the panel; default: id\n    # dir: .                           # working directory relative to the repo root; default: .\n    # prepare: npm run build:libs      # runs to completion before start\n    start: npm run dev -- --port {port}\n    # stop: npm run dev:stop           # default: signal the whole process group\n    ports: [3000, 3001]        # pool: at most this many workspaces run it at once\n    ready: { http: \"http://localhost:{port}\" }   # or { tcp: \"{port}\" } / { tcp: 5432 }\n    open: true                 # open the browser once ready; default: false\n    # when: always                     # always | feature-branch; default: always\n\n# Shell commands the skills run to check a change. Each is optional. Scope them to what the branch changed; CI runs\n# the full suite. An Nx monorepo, for example:\n#   typecheck: pnpm nx affected -t typecheck --base=origin/main --output-style=static\n#   lint: pnpm nx affected -t lint --base=origin/main --output-style=static\n#   test: pnpm nx affected -t test:unit --base=origin/main --output-style=static\ncommands:\n  lint: npm run lint\n  typecheck: npm run typecheck\n  test: npm test -- --changed origin/main   # overbridge check refuses a test run with no --changed, --related or spec path\n  build: npm run build\n  format: npm run format\n\nreview:\n  # personas: [security, structure]     # default: auto-select by diff signals\n  # exclude: [performance]              # skipped after selection; default: none\n  local-dir: .overbridge/personas       # repo-local personas; this is the default\n  # ship-pr: false                      # skip the mob-review step in ship-pr; default true\n  # max-parallel: 6                     # most reviewers started at once; default follows the root agent-gate\n  # record: false                       # keep panels out of the history (review stats, Stats tab); default true\n  # coderabbit:                         # the CodeRabbit CLI as a panel reviewer (coderabbit-cli)\n  #   enabled: auto                     # auto: run when installed and signed in, else a skip with the reason; true: fail instead; false: off\n  #   flags: [--deep]                   # extra `coderabbit review` flags; scope, --agent and --api-key are not allowed\n  #   timeout-seconds: 300              # then it is killed and reported as timed out; default 300\n  #   pending-seconds: 300              # a running CodeRabbit check on a PR counts as absent after this long; default 300\n\n# The repo's dev shell: agents, skills and terminals run commands in it (`overbridge shell <repo> -- <cmd>`).\n# A plain string is a command prefix; the command to run is appended.\nshell: direnv exec .\n# With `env` the resolved env is cached and commands run directly with it, not through `enter`:\n# shell:\n#   enter: direnv exec .\n#   env: direnv exec . env -0      # prints NUL-separated KEY=VALUE pairs\n#   key: [.envrc, flake.lock]      # files whose contents invalidate the cache; needs env\n\n# A check that reads only a few paths (an install, a content import) need not rerun on every unrelated edit: list the\n# globs it reads and a pass is reused while those files are unchanged. Key is the command as given to `overbridge check`.\n# Repos with Nx should prefer Nx caching; this is for commands outside it.\n# check-changed:             # how `overbridge check --changed` runs an Nx repo\n#   split: true               # one check per changed project and target (false: one nx run-many)\n#   test-args: [--changed, \"{base}\"]   # added to a test target so it runs only what the branch changed\n# check-inputs:\n#   \"bun install\": [package.json, bun.lock]\n#   \"just content-import\": [\"content/**\", justfile]\n\n# `overbridge check [repo] -- <cmd>` runs heavy commands (the skills send lint, typecheck, test, and build through\n# it) in queue order across all workspaces, several at once while the load allows, in the dev shell above. These\n# are the defaults; `max-parallel` has none.\ncheck-queue:\n  max-load-percent: 300      # beside a running check, start another only while the 1-minute load average is under this share of the cores\n  max-cpu-percent: 75        # ...and only while the CPU, measured over the last second, is less busy than this\n  # max-parallel: 4          # at most this many runs at once (a light check counts light runs only); unset leaves the load as the only limit\n  # timeout-seconds: 120     # kill the run after this long; root config.yml only, `--timeout-seconds n` can only lower it\n  # heavy-timeout-seconds: 360   # limit for a compile / whole-suite check when longer than timeout-seconds; root config.yml only\n  # timeout-headroom: 2     # a command that has passed before may run this many times its usual run time (0 = off); root config.yml only\n  # max-timeout-seconds: 480  # cap for heavy-timeout-seconds and timeout-headroom; root config.yml only\n  # timeout-rules: [{ match: \"nx run portal:build\", seconds: 420 }]   # per-command limit, first match wins, not capped; root config.yml only\n  stall-seconds: 60          # kill the run once its processes have used no CPU for this long\n  wait-seconds: 900          # give up (exit 75) when there is still no turn after this long (cut to fit an agent's 600 s Bash call)\n  skip-queue-seconds: 10     # a check whose last passing runs took under this long starts at once, skipping the queue; 0 queues every check\n  reuse-ref-checks: true     # a check naming a ref (--changed origin/main) is reused while the tree and the ref's commit are unchanged; false reruns it every time\n  # threads: 2              # workers each check may use (NX_PARALLEL, GOMAXPROCS, NG_BUILD_MAX_WORKERS ...), 0 = off; root config.yml only\n  # heavy-max-parallel: 1   # at most this many compile / whole-suite checks (nx, ng, ngc, tsc, test runners) at once; 0 = only max-parallel; root config.yml only\n  # heavy-threads: 1        # workers a heavy check may use in place of threads; 0 = threads; root config.yml only\n  # heavy-memory-mb: 4096   # --max-old-space-size for a heavy check (NODE_OPTIONS); 0 = none; root config.yml only\n  bin-dirs: [node_modules/.bin]  # a bare program in a check runs from the nearest of these first; [] leaves it to PATH\n  # Checks start by the workspace's class (the root config.yml's priority-classes; default high, normal, low),\n  # and the @work list ranks items of the same priority by class.\n  # priority: normal         # this repo's class when no rule matches\n  # priority-rules:          # first match wins; set any of branch, item (the work item id), type, label, as regexes\n  #                          # (type and label need every overbridge install that reads this config on a version that has them)\n  #   - { priority: high, item: \"^HOTFIX-\" }\n  #   - { priority: high, type: \"^Story$\" }\n  #   - { priority: low, label: \"^tech-debt$\" }\n  #   - { priority: low, branch: \"^chore/\" }\n\n# `loop-item` stops for plan approval unless approve: auto, which treats its own plan and scope as approved (for overnight\n# runs); a scope SPLIT or CLARIFY still stops it. After self-review it opens the PR (default) or, with pr: false,\n# stops with a committed, reviewed branch. `/loop-item <id> --no-pr` and `--pr` override pr for one run.\n# loop:\n#   pr: false\n#   approve: auto\n\n# How a started item's branch is named. A stale branch of the plain name (already on origin, squash-merged under another\n# PR) would be checked out and swept, so by default (collision) the name gets a time stamp, `<id>-<slug>-1f9x2k`, when it\n# is taken and not live: no open PR, no claim, nothing ahead of the default branch that a merged PR did not take.\n# always stamps every proposal, never keeps the plain name. `overbridge start <repo> <id> --unique` stamps once.\n# branch:\n#   unique: collision\n\n# What `overbridge icebox <ws> --prune` deletes: repo-relative paths git ignores and does not track.\n# Default: none, so --prune reclaims nothing.\n# `idle-days` makes the sidebar suggest `overbridge icebox` for a workspace whose PRs are all drafts and idle that\n# long (last commit, PR update and agent activity); it never iceboxes by itself. Default: off.\nicebox:\n  prune: [node_modules, target]\n  # idle-days: 14\n\n# Agent commits skip the repo's pre-commit hook when something replaces it, and that replacement runs over the\n# branch's changes before each agent push (`overbridge check <repo> --pre-commit`). A hook that only runs lint-staged\n# 12.5.0 or later, or one the pre-commit framework wrote, is replaced without config; `run` names the command for any\n# other ({base}: the ref the branch is compared with). skip: false always runs the hook. Default: skip true, run detected.\n# pre-commit:\n#   skip: true\n#   run: pnpm lint-staged --diff={base}...HEAD\n\n# Zero-comments mode: agents add no code comments and make no README or docs edits while they work.\n# `overbridge start --zero-comments` (or `--no-zero-comments`) sets it per workspace and wins over this. Default: false.\n# agent:\n#   zero-comments: true\n\n# Decorators add badges, a sort (`s`) and groups (`b`) to the sidebar's workspace cards, and with `lists` badges and\n# columns to the Tickets and Pull Requests lists: a command reads a list's rows as JSON on stdin and prints\n# { \"<row key>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\", \"fields\": { \"<column>\": \"text\" } } }.\n# Root config.yml only; a repo's overbridge.yml cannot set it. See the README's Decorators section.\n# decorators:\n#   - id: notes\n#     run: my-notes decorate      # your own command, run with sh -c in the root\n#     timeout-seconds: 10\n#     refresh-seconds: 60\n#     groups: [MINE, REVIEWING, SIDE]\n#     lists: [workspaces, tickets, prs]   # default [workspaces]: the sidebar's cards only\n\n# Your own tmux lines, sourced last by the server config `overbridge up` writes (bindings, options; base-index stays 0).\n# Absolute, ~/ or relative to the root. Root config.yml only; a repo's overbridge.yml cannot set it. See the README's tmux note.\n# tmux-conf: ~/.config/overbridge/tmux.conf\n\n# Key bindings: a key a pane does not bind itself (sidebar, tickets, prs) runs a command or types a text into an agent.\n# Root config.yml only. `prompt` asks for a line first ($OVERBRIDGE_INPUT for run, appended to send); `to` sends to an\n# orchestration tab instead of the row's own workspace. `overbridge config check` refuses a key the pane already uses.\n# bindings:\n#   sidebar:\n#     N: { label: note, prompt: Note, run: 'my-notes set \"$OVERBRIDGE_NAME\" \"$OVERBRIDGE_INPUT\"' }\n#   tickets:\n#     T: { label: ticket sync, send: /ticket-sync, to: \"@root\" }\n#   prs:\n#     C: { label: copy link, run: 'printf %s \"$OVERBRIDGE_PR_URL\" | pbcopy' }\n\nide: vscode                  # vscode | zed | webstorm | none; default: $OVERBRIDGE_IDE, then $EDITOR (personal; usually leave unset)\n# or a mapping, for the links agents write for file references (see the README):\n# ide: { name: zed, link: \"zed://file{path}:{line}\", github: true }\n",
+    "yaml": "# Every overbridge.yml key, with its default. Copy to the root of a repo and trim.\n# Check it with: overbridge config check overbridge.example.yml\nversion: 1\n\n# Where work items live. Omit the block to turn item features off.\nproject-management:\n  name: github                 # github | jira\n  project: owner/repo          # GitHub: owner/repo or a Projects v2 number. Jira: the project key, e.g. ENG\n  # url: https://example.atlassian.net   # Jira only: base URL, used for ticket links\n  # tech-debt: label:tech-debt           # an item id (parent), or label:<name>; default: no parent\n  # branch: \"{type}/{id}-{slug}\"         # {id} {number} {slug} {type}; default: github {number}-{slug}, jira feat/{id}-{slug}\n  # workspace: \"{id}\"                    # {id} {number} {repo}; default: github gh-{repo}-{number}, jira {id}\n  # branch-types: { Bug: fix, default: feat }   # item type or label -> {type}; default: feat\n  # issue-type: Task                     # Jira only: issue type for new items; default: Task\n  # worklist-scope: assigned             # GitHub only: assigned (yours) | unassigned (nobody's, on a project board) | all; default: assigned\n  # worklist-jql: \"sprint in openSprints()\"   # Jira only: narrows the @work list; default: open sprint or in progress; \"\" lists all\n  # worklist-project: DavidDudson/2      # GitHub only: list this Projects v2 board (owner/number) in @work, not just issues assigned to you\n  # worklist-statuses: [Backlog, Ready]  # with worklist-project: Status values to list; default: all but Done\n\n# GitHub Projects v2 only: how the board's Status column maps to the @work list. Needs `gh auth refresh -s read:project`.\n# board:\n#   columns:                     # column name (any case) -> todo | in-progress | blocked | done\n#     Ready: todo\n#     In review: in-progress\n#     Waiting on vendor: blocked\n\n# Apps `overbridge app` and the top panel can start and stop. Default: none.\napps:\n  - id: web                    # unique within the repo\n    # label: web                       # shown in the panel; default: id\n    # dir: .                           # working directory relative to the repo root; default: .\n    # prepare: npm run build:libs      # runs to completion before start\n    start: npm run dev -- --port {port}\n    # stop: npm run dev:stop           # default: signal the whole process group\n    ports: [3000, 3001]        # pool: at most this many workspaces run it at once\n    ready: { http: \"http://localhost:{port}\" }   # or { tcp: \"{port}\" } / { tcp: 5432 }\n    open: true                 # open the browser once ready; default: false\n    # when: always                     # always | feature-branch; default: always\n\n# Shell commands the skills run to check a change. Each is optional. Scope them to what the branch changed; CI runs\n# the full suite. An Nx monorepo, for example:\n#   typecheck: pnpm nx affected -t typecheck --base=origin/main --output-style=static\n#   lint: pnpm nx affected -t lint --base=origin/main --output-style=static\n#   test: pnpm nx affected -t test:unit --base=origin/main --output-style=static\ncommands:\n  lint: npm run lint\n  typecheck: npm run typecheck\n  test: npm test -- --changed origin/main   # overbridge check refuses a test run with no --changed, --related or spec path\n  build: npm run build\n  format: npm run format\n\nreview:\n  # personas: [security, structure]     # default: auto-select by diff signals\n  # exclude: [performance]              # skipped after selection; default: none\n  local-dir: .overbridge/personas       # repo-local personas; this is the default\n  # ship-pr: false                      # skip the mob-review step in ship-pr; default true\n  # max-parallel: 6                     # most reviewers started at once; default follows the root agent-gate\n  # record: false                       # keep panels out of the history (review stats, Stats tab); default true\n  # coderabbit:                         # the CodeRabbit CLI as a panel reviewer (coderabbit-cli)\n  #   enabled: auto                     # auto: run when installed and signed in, else a skip with the reason; true: fail instead; false: off\n  #   flags: [--deep]                   # extra `coderabbit review` flags; scope, --agent and --api-key are not allowed\n  #   timeout-seconds: 300              # then it is killed and reported as timed out; default 300\n  #   pending-seconds: 300              # a running CodeRabbit check on a PR counts as absent after this long; default 300\n\n# The repo's dev shell: agents, skills and terminals run commands in it (`overbridge shell <repo> -- <cmd>`).\n# A plain string is a command prefix; the command to run is appended.\nshell: direnv exec .\n# With `env` the resolved env is cached and commands run directly with it, not through `enter`:\n# shell:\n#   enter: direnv exec .\n#   env: direnv exec . env -0      # prints NUL-separated KEY=VALUE pairs\n#   key: [.envrc, flake.lock]      # files whose contents invalidate the cache; needs env\n\n# A check that reads only a few paths (an install, a content import) need not rerun on every unrelated edit: list the\n# globs it reads and a pass is reused while those files are unchanged. Key is the command as given to `overbridge check`.\n# Repos with Nx should prefer Nx caching; this is for commands outside it.\n# check-changed:             # how `overbridge check --changed` runs an Nx repo\n#   split: true               # one check per changed project and target (false: one nx run-many)\n#   test-args: [--changed, \"{base}\"]   # added to a test target so it runs only what the branch changed\n# check-inputs:\n#   \"bun install\": [package.json, bun.lock]\n#   \"just content-import\": [\"content/**\", justfile]\n\n# `overbridge check [repo] -- <cmd>` runs heavy commands (the skills send lint, typecheck, test, and build through\n# it) in queue order across all workspaces, several at once while the load allows, in the dev shell above. These\n# are the defaults; `max-parallel` has none.\ncheck-queue:\n  max-load-percent: 300      # beside a running check, start another only while the 1-minute load average is under this share of the cores\n  max-cpu-percent: 75        # ...and only while the CPU, measured over the last second, is less busy than this\n  # max-parallel: 4          # at most this many runs at once (a light check counts light runs only); unset leaves the load as the only limit\n  # timeout-seconds: 120     # kill the run after this long; root config.yml only, `--timeout-seconds n` can only lower it\n  # heavy-timeout-seconds: 360   # limit for a compile / whole-suite check when longer than timeout-seconds; root config.yml only\n  # timeout-headroom: 2     # a command that has passed before may run this many times its usual run time (0 = off); root config.yml only\n  # max-timeout-seconds: 480  # cap for heavy-timeout-seconds and timeout-headroom; root config.yml only\n  # timeout-rules: [{ match: \"nx run portal:build\", seconds: 420 }]   # per-command limit, first match wins, not capped; root config.yml only\n  stall-seconds: 60          # kill the run once its processes have used no CPU for this long\n  wait-seconds: 900          # give up (exit 75) when there is still no turn after this long (cut to fit an agent's 600 s Bash call; a detached run waits up to 6 h)\n  skip-queue-seconds: 10     # a check whose last passing runs took under this long starts at once, skipping the queue; 0 queues every check\n  reuse-ref-checks: true     # a check naming a ref (--changed origin/main) is reused while the tree and the ref's commit are unchanged; false reruns it every time\n  # threads: 2              # workers each check may use (NX_PARALLEL, GOMAXPROCS, NG_BUILD_MAX_WORKERS ...), 0 = off; root config.yml only\n  # heavy-max-parallel: 1   # at most this many compile / whole-suite checks (nx, ng, ngc, tsc, test runners) at once; 0 = only max-parallel; root config.yml only\n  # heavy-threads: 1        # workers a heavy check may use in place of threads; 0 = threads; root config.yml only\n  # heavy-memory-mb: 4096   # --max-old-space-size for a heavy check (NODE_OPTIONS); 0 = none; root config.yml only\n  bin-dirs: [node_modules/.bin]  # a bare program in a check runs from the nearest of these first; [] leaves it to PATH\n  # Checks start by the workspace's class (the root config.yml's priority-classes; default high, normal, low),\n  # and the @work list ranks items of the same priority by class.\n  # priority: normal         # this repo's class when no rule matches\n  # priority-rules:          # first match wins; set any of branch, item (the work item id), type, label, as regexes\n  #                          # (type and label need every overbridge install that reads this config on a version that has them)\n  #   - { priority: high, item: \"^HOTFIX-\" }\n  #   - { priority: high, type: \"^Story$\" }\n  #   - { priority: low, label: \"^tech-debt$\" }\n  #   - { priority: low, branch: \"^chore/\" }\n\n# `loop-item` stops for plan approval unless approve: auto, which treats its own plan and scope as approved (for overnight\n# runs); a scope SPLIT or CLARIFY still stops it. After self-review it opens the PR (default) or, with pr: false,\n# stops with a committed, reviewed branch. `/loop-item <id> --no-pr` and `--pr` override pr for one run.\n# loop:\n#   pr: false\n#   approve: auto\n\n# How a started item's branch is named. A stale branch of the plain name (already on origin, squash-merged under another\n# PR) would be checked out and swept, so by default (collision) the name gets a time stamp, `<id>-<slug>-1f9x2k`, when it\n# is taken and not live: no open PR, no claim, nothing ahead of the default branch that a merged PR did not take.\n# always stamps every proposal, never keeps the plain name. `overbridge start <repo> <id> --unique` stamps once.\n# branch:\n#   unique: collision\n\n# What `overbridge icebox <ws> --prune` deletes: repo-relative paths git ignores and does not track.\n# Default: none, so --prune reclaims nothing.\n# `idle-days` makes the sidebar suggest `overbridge icebox` for a workspace whose PRs are all drafts and idle that\n# long (last commit, PR update and agent activity); it never iceboxes by itself. Default: off.\nicebox:\n  prune: [node_modules, target]\n  # idle-days: 14\n\n# The browser panel that takes the diff slot when an app launches. mode: auto opens it when an app is ready, manual\n# (the default) only on `overbridge browser open`, off never. A hidden browser closes after idle-close-minutes\n# (default 10, 0 keeps it). profile: workspace (default) keeps one profile per workspace, repo one per repo.\n# browser:\n#   mode: manual\n#   idle-close-minutes: 10\n#   profile: workspace\n\n# Agent commits skip the repo's pre-commit hook when something replaces it, and that replacement runs over the\n# branch's changes before each agent push (`overbridge check <repo> --pre-commit`). A hook that only runs lint-staged\n# 12.5.0 or later, or one the pre-commit framework wrote, is replaced without config; `run` names the command for any\n# other ({base}: the ref the branch is compared with). skip: false always runs the hook. Default: skip true, run detected.\n# pre-commit:\n#   skip: true\n#   run: pnpm lint-staged --diff={base}...HEAD\n\n# `overbridge pr receipts` publishes a PR's evidence as a pull request artifact and shows the media in the PR body.\n# Needs the github/gh-pr-artifact gh extension and the Pull Request Artifacts preview on your account. Default false.\n# pr-artifacts: true\n\n# Which changes need the user's approval (on: the agent proposes them; off: it edits directly). Root config.yml only,\n# under `defaults.agent`, `owners.<owner>.agent` or `repos.<name>.agent`; a repo's overbridge.yml cannot set it. Defaults:\n# agent:\n#   approvals: { agent-files: false, readmes: false, docs: false, comments: true }\n#\n# Close-fully rule: a PR always closes its item, and each gap it leaves becomes a new follow-up ticket.\n# Unset: on when you are the repo's ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.\n# agent:\n#   close-fully: true\n\n# Decorators add badges, a sort (`s`) and groups (`b`) to the sidebar's workspace cards, and with `lists` badges and\n# columns to the Tickets and Pull Requests lists: a command reads a list's rows as JSON on stdin and prints\n# { \"<row key>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\", \"fields\": { \"<column>\": \"text\" } } }.\n# Root config.yml only; a repo's overbridge.yml cannot set it. See the README's Decorators section.\n# decorators:\n#   - id: notes\n#     run: my-notes decorate      # your own command, run with sh -c in the root\n#     timeout-seconds: 10\n#     refresh-seconds: 60\n#     groups: [MINE, REVIEWING, SIDE]\n#     lists: [workspaces, tickets, prs]   # default [workspaces]: the sidebar's cards only\n\n# Your own tmux lines, sourced last by the server config `overbridge up` writes (bindings, options; base-index stays 0).\n# Absolute, ~/ or relative to the root. Root config.yml only; a repo's overbridge.yml cannot set it. See the README's tmux note.\n# tmux-conf: ~/.config/overbridge/tmux.conf\n\n# Key bindings: a key a pane does not bind itself (sidebar, tickets, prs) runs a command or sends a text to an agent.\n# Root config.yml only. `prompt` asks for a line first ($OVERBRIDGE_INPUT for run, appended to send); `to` sends to an\n# orchestration tab instead of the row's own workspace. `overbridge config check` refuses a key the pane already uses.\n# bindings:\n#   sidebar:\n#     N: { label: note, prompt: Note, run: 'my-notes set \"$OVERBRIDGE_NAME\" \"$OVERBRIDGE_INPUT\"' }\n#   tickets:\n#     T: { label: ticket sync, send: /ticket-sync, to: \"@root\" }\n#   prs:\n#     C: { label: copy link, run: 'printf %s \"$OVERBRIDGE_PR_URL\" | pbcopy' }\n\nide: vscode                  # vscode | zed | webstorm | none; default: $OVERBRIDGE_IDE, then $EDITOR (personal; usually leave unset)\n# or a mapping, for the links agents write for file references (see the README):\n# ide: { name: zed, link: \"zed://file{path}:{line}\", github: true }\n",
     "expect": {
       "ok": {
         "version": 1,
@@ -4440,7 +4619,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -4577,7 +4761,12 @@
           ]
         },
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -4762,7 +4951,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -4874,7 +5068,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -4985,7 +5184,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -5097,7 +5301,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -5208,7 +5417,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -5320,7 +5534,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -5469,7 +5688,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -5583,7 +5807,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -5696,7 +5925,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -5808,7 +6042,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -5940,7 +6179,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -6054,7 +6298,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -6206,7 +6455,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -6321,7 +6575,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -6470,7 +6729,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -6585,7 +6849,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -6718,7 +6987,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -6849,7 +7123,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -7022,7 +7301,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -7139,7 +7423,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -7288,7 +7577,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -7400,7 +7694,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -7521,7 +7820,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -7642,7 +7946,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -7763,7 +8072,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -7880,7 +8194,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -7991,7 +8310,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -8102,7 +8426,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -17959,7 +18288,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -18073,7 +18407,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -18191,7 +18530,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -18313,7 +18657,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -18435,7 +18784,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -18557,7 +18911,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -18699,7 +19058,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -18821,7 +19185,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -18940,7 +19309,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -19060,7 +19434,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -19181,7 +19560,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -19302,7 +19686,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -19423,7 +19812,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -19536,7 +19930,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -19648,7 +20047,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -19759,7 +20163,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -19807,7 +20216,7 @@
     "root": "defaults:\n  wat: 1\n",
     "repoName": "app",
     "expect": {
-      "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, browser, pre-commit, pr-artifacts, loop, branch, diff, hooks, buttons, mcp-servers, agent)"
+      "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, mcp-servers, agent)"
     }
   },
   {
@@ -19839,6 +20248,33 @@
       "ok": {
         "value": "auto"
       }
+    }
+  },
+  {
+    "name": "get: sync.strategy",
+    "kind": "get",
+    "yaml": "sync:\n  strategy: rebase\n",
+    "key": "sync.strategy",
+    "expect": {
+      "ok": {
+        "value": "rebase"
+      }
+    }
+  },
+  {
+    "name": "sync strategy squash",
+    "kind": "repo",
+    "yaml": "sync:\n  strategy: squash\n",
+    "expect": {
+      "err": "f.yml:\n  sync.strategy: expected merge or rebase"
+    }
+  },
+  {
+    "name": "sync not mapping",
+    "kind": "repo",
+    "yaml": "sync: rebase\n",
+    "expect": {
+      "err": "f.yml:\n  sync: expected a mapping with strategy"
     }
   },
   {
@@ -20035,7 +20471,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -20145,7 +20586,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -20255,7 +20701,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -20365,7 +20816,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -20483,7 +20939,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -20593,7 +21054,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -20743,7 +21209,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -20861,7 +21332,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -20971,7 +21447,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -21083,7 +21564,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -21201,7 +21687,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -21313,7 +21804,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -21431,7 +21927,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -21545,7 +22046,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -21590,7 +22096,7 @@
     "kind": "repo",
     "yaml": "base: &b\n  test: a\ncommands:\n  <<: *b\n",
     "expect": {
-      "err": "f.yml:\n  base: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, browser, pre-commit, pr-artifacts, loop, branch, diff, hooks, buttons, mcp-servers, agent)"
+      "err": "f.yml:\n  base: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, mcp-servers, agent)"
     }
   },
   {
@@ -21665,7 +22171,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -21775,7 +22286,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -21885,7 +22401,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -21997,7 +22518,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -22616,7 +23142,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -22942,7 +23473,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -23052,7 +23588,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -23162,7 +23703,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -23288,7 +23834,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -23398,118 +23949,13 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
-        },
-        "checkChanged": {
-          "split": true,
-          "testArgs": [
-            "--changed",
-            "{base}"
-          ]
-        },
-        "checkScope": {
-          "mode": "enforce",
-          "maxProjects": 5
-        },
-        "checkAssertions": {
-          "mode": "warn",
-          "helpers": []
-        },
-        "icebox": {
-          "prune": []
-        },
-        "browser": {
-          "mode": "manual",
-          "idleCloseMinutes": 10,
-          "profile": "workspace"
-        },
-        "preCommit": {
-          "skip": true
-        },
-        "loop": {
-          "pr": true,
-          "approve": "ask"
-        },
-        "branch": {
-          "unique": "collision"
-        },
-        "buttons": [],
-        "mcpServers": []
-      }
-    }
-  },
-  {
-    "name": "ts-test 003: repo",
-    "kind": "repo",
-    "yaml": "{\"agent\":{\"zero-comments\":true}}",
-    "expect": {
-      "ok": {
-        "version": 1,
-        "boardColumns": {},
-        "apps": [],
-        "commands": {},
-        "review": {
-          "exclude": [],
-          "localDir": ".overbridge/personas",
-          "shipPr": true,
-          "maxParallel": 0,
-          "record": true,
-          "coderabbit": {
-            "enabled": "auto",
-            "flags": [],
-            "timeoutSeconds": 300,
-            "pendingSeconds": 300
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
           }
         },
-        "ci": {
-          "gates": []
-        },
-        "diff": {
-          "generated": [],
-          "context": 1,
-          "relaxedContext": 3
-        },
-        "checkQueue": {
-          "maxLoadPercent": 300,
-          "maxCpuPercent": 75,
-          "timeoutSeconds": 120,
-          "heavyTimeoutSeconds": 360,
-          "timeoutRules": [],
-          "timeoutHeadroom": 2,
-          "maxTimeoutSeconds": 480,
-          "stallSeconds": 60,
-          "waitSeconds": 900,
-          "skipQueueSeconds": 10,
-          "reuseRefChecks": true,
-          "binDirs": [
-            "node_modules/.bin"
-          ],
-          "threads": 2,
-          "heavyMaxParallel": 1,
-          "heavyThreads": 1,
-          "heavyMemoryMb": 4096,
-          "priorityRules": [],
-          "classes": [
-            {
-              "name": "high",
-              "icon": "󰜷"
-            },
-            {
-              "name": "normal",
-              "icon": "󰜋",
-              "default": true
-            },
-            {
-              "name": "low",
-              "icon": "󰜮",
-              "background": true
-            }
-          ]
-        },
-        "checkInputs": {},
-        "agent": {
-          "zeroComments": true
-        },
         "checkChanged": {
           "split": true,
           "testArgs": [
@@ -23546,124 +23992,6 @@
         "buttons": [],
         "mcpServers": []
       }
-    }
-  },
-  {
-    "name": "ts-test 004: repo",
-    "kind": "repo",
-    "yaml": "{\"agent\":{\"zero-comments\":false}}",
-    "expect": {
-      "ok": {
-        "version": 1,
-        "boardColumns": {},
-        "apps": [],
-        "commands": {},
-        "review": {
-          "exclude": [],
-          "localDir": ".overbridge/personas",
-          "shipPr": true,
-          "maxParallel": 0,
-          "record": true,
-          "coderabbit": {
-            "enabled": "auto",
-            "flags": [],
-            "timeoutSeconds": 300,
-            "pendingSeconds": 300
-          }
-        },
-        "ci": {
-          "gates": []
-        },
-        "diff": {
-          "generated": [],
-          "context": 1,
-          "relaxedContext": 3
-        },
-        "checkQueue": {
-          "maxLoadPercent": 300,
-          "maxCpuPercent": 75,
-          "timeoutSeconds": 120,
-          "heavyTimeoutSeconds": 360,
-          "timeoutRules": [],
-          "timeoutHeadroom": 2,
-          "maxTimeoutSeconds": 480,
-          "stallSeconds": 60,
-          "waitSeconds": 900,
-          "skipQueueSeconds": 10,
-          "reuseRefChecks": true,
-          "binDirs": [
-            "node_modules/.bin"
-          ],
-          "threads": 2,
-          "heavyMaxParallel": 1,
-          "heavyThreads": 1,
-          "heavyMemoryMb": 4096,
-          "priorityRules": [],
-          "classes": [
-            {
-              "name": "high",
-              "icon": "󰜷"
-            },
-            {
-              "name": "normal",
-              "icon": "󰜋",
-              "default": true
-            },
-            {
-              "name": "low",
-              "icon": "󰜮",
-              "background": true
-            }
-          ]
-        },
-        "checkInputs": {},
-        "agent": {
-          "zeroComments": false
-        },
-        "checkChanged": {
-          "split": true,
-          "testArgs": [
-            "--changed",
-            "{base}"
-          ]
-        },
-        "checkScope": {
-          "mode": "enforce",
-          "maxProjects": 5
-        },
-        "checkAssertions": {
-          "mode": "warn",
-          "helpers": []
-        },
-        "icebox": {
-          "prune": []
-        },
-        "browser": {
-          "mode": "manual",
-          "idleCloseMinutes": 10,
-          "profile": "workspace"
-        },
-        "preCommit": {
-          "skip": true
-        },
-        "loop": {
-          "pr": true,
-          "approve": "ask"
-        },
-        "branch": {
-          "unique": "collision"
-        },
-        "buttons": [],
-        "mcpServers": []
-      }
-    }
-  },
-  {
-    "name": "ts-test 005: repo",
-    "kind": "repo",
-    "yaml": "{\"agent\":{\"zero-comments\":\"yes please\"}}",
-    "expect": {
-      "err": "f.yml:\n  agent.zero-comments: expected true or false"
     }
   },
   {
@@ -23671,348 +23999,7 @@
     "kind": "repo",
     "yaml": "{\"agent\":\"on\"}",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with zero-comments, close-fully"
-    }
-  },
-  {
-    "name": "ts-test 007: repo",
-    "kind": "repo",
-    "yaml": "{\"agent\":{\"zero-comment\":true}}",
-    "expect": {
-      "err": "f.yml:\n  agent.zero-comment: unknown key, did you mean 'zero-comments'?"
-    }
-  },
-  {
-    "name": "ts-test 008: repo",
-    "kind": "repo",
-    "yaml": "{\"agent\":{\"zero-comments\":true}}",
-    "root": true,
-    "expect": {
-      "ok": {
-        "version": 1,
-        "boardColumns": {},
-        "apps": [],
-        "commands": {},
-        "review": {
-          "exclude": [],
-          "localDir": ".overbridge/personas",
-          "shipPr": true,
-          "maxParallel": 0,
-          "record": true,
-          "coderabbit": {
-            "enabled": "auto",
-            "flags": [],
-            "timeoutSeconds": 300,
-            "pendingSeconds": 300
-          }
-        },
-        "ci": {
-          "gates": []
-        },
-        "diff": {
-          "generated": [],
-          "context": 1,
-          "relaxedContext": 3
-        },
-        "checkQueue": {
-          "maxLoadPercent": 300,
-          "maxCpuPercent": 75,
-          "timeoutSeconds": 120,
-          "heavyTimeoutSeconds": 360,
-          "timeoutRules": [],
-          "timeoutHeadroom": 2,
-          "maxTimeoutSeconds": 480,
-          "stallSeconds": 60,
-          "waitSeconds": 900,
-          "skipQueueSeconds": 10,
-          "reuseRefChecks": true,
-          "binDirs": [
-            "node_modules/.bin"
-          ],
-          "threads": 2,
-          "heavyMaxParallel": 1,
-          "heavyThreads": 1,
-          "heavyMemoryMb": 4096,
-          "priorityRules": [],
-          "classes": [
-            {
-              "name": "high",
-              "icon": "󰜷"
-            },
-            {
-              "name": "normal",
-              "icon": "󰜋",
-              "default": true
-            },
-            {
-              "name": "low",
-              "icon": "󰜮",
-              "background": true
-            }
-          ]
-        },
-        "checkInputs": {},
-        "agent": {
-          "zeroComments": true
-        },
-        "checkChanged": {
-          "split": true,
-          "testArgs": [
-            "--changed",
-            "{base}"
-          ]
-        },
-        "checkScope": {
-          "mode": "enforce",
-          "maxProjects": 5
-        },
-        "checkAssertions": {
-          "mode": "warn",
-          "helpers": []
-        },
-        "icebox": {
-          "prune": []
-        },
-        "browser": {
-          "mode": "manual",
-          "idleCloseMinutes": 10,
-          "profile": "workspace"
-        },
-        "preCommit": {
-          "skip": true
-        },
-        "loop": {
-          "pr": true,
-          "approve": "ask"
-        },
-        "branch": {
-          "unique": "collision"
-        },
-        "buttons": [],
-        "mcpServers": []
-      }
-    }
-  },
-  {
-    "name": "ts-test 009: repo",
-    "kind": "repo",
-    "yaml": "{\"agent\":{\"zero-comments\":false}}",
-    "partial": true,
-    "expect": {
-      "ok": {
-        "version": 1,
-        "boardColumns": {},
-        "apps": [],
-        "commands": {},
-        "review": {
-          "exclude": [],
-          "localDir": ".overbridge/personas",
-          "shipPr": true,
-          "maxParallel": 0,
-          "record": true,
-          "coderabbit": {
-            "enabled": "auto",
-            "flags": [],
-            "timeoutSeconds": 300,
-            "pendingSeconds": 300
-          }
-        },
-        "ci": {
-          "gates": []
-        },
-        "diff": {
-          "generated": [],
-          "context": 1,
-          "relaxedContext": 3
-        },
-        "checkQueue": {
-          "maxLoadPercent": 300,
-          "maxCpuPercent": 75,
-          "timeoutSeconds": 120,
-          "heavyTimeoutSeconds": 360,
-          "timeoutRules": [],
-          "timeoutHeadroom": 2,
-          "maxTimeoutSeconds": 480,
-          "stallSeconds": 60,
-          "waitSeconds": 900,
-          "skipQueueSeconds": 10,
-          "reuseRefChecks": true,
-          "binDirs": [
-            "node_modules/.bin"
-          ],
-          "threads": 2,
-          "heavyMaxParallel": 1,
-          "heavyThreads": 1,
-          "heavyMemoryMb": 4096,
-          "priorityRules": [],
-          "classes": [
-            {
-              "name": "high",
-              "icon": "󰜷"
-            },
-            {
-              "name": "normal",
-              "icon": "󰜋",
-              "default": true
-            },
-            {
-              "name": "low",
-              "icon": "󰜮",
-              "background": true
-            }
-          ]
-        },
-        "checkInputs": {},
-        "agent": {
-          "zeroComments": false
-        },
-        "checkChanged": {
-          "split": true,
-          "testArgs": [
-            "--changed",
-            "{base}"
-          ]
-        },
-        "checkScope": {
-          "mode": "enforce",
-          "maxProjects": 5
-        },
-        "checkAssertions": {
-          "mode": "warn",
-          "helpers": []
-        },
-        "icebox": {
-          "prune": []
-        },
-        "browser": {
-          "mode": "manual",
-          "idleCloseMinutes": 10,
-          "profile": "workspace"
-        },
-        "preCommit": {
-          "skip": true
-        },
-        "loop": {
-          "pr": true,
-          "approve": "ask"
-        },
-        "branch": {
-          "unique": "collision"
-        },
-        "buttons": [],
-        "mcpServers": []
-      }
-    }
-  },
-  {
-    "name": "ts-test 010: repo",
-    "kind": "repo",
-    "yaml": "{\"agent\":{\"zero-comments\":false}}",
-    "root": true,
-    "expect": {
-      "ok": {
-        "version": 1,
-        "boardColumns": {},
-        "apps": [],
-        "commands": {},
-        "review": {
-          "exclude": [],
-          "localDir": ".overbridge/personas",
-          "shipPr": true,
-          "maxParallel": 0,
-          "record": true,
-          "coderabbit": {
-            "enabled": "auto",
-            "flags": [],
-            "timeoutSeconds": 300,
-            "pendingSeconds": 300
-          }
-        },
-        "ci": {
-          "gates": []
-        },
-        "diff": {
-          "generated": [],
-          "context": 1,
-          "relaxedContext": 3
-        },
-        "checkQueue": {
-          "maxLoadPercent": 300,
-          "maxCpuPercent": 75,
-          "timeoutSeconds": 120,
-          "heavyTimeoutSeconds": 360,
-          "timeoutRules": [],
-          "timeoutHeadroom": 2,
-          "maxTimeoutSeconds": 480,
-          "stallSeconds": 60,
-          "waitSeconds": 900,
-          "skipQueueSeconds": 10,
-          "reuseRefChecks": true,
-          "binDirs": [
-            "node_modules/.bin"
-          ],
-          "threads": 2,
-          "heavyMaxParallel": 1,
-          "heavyThreads": 1,
-          "heavyMemoryMb": 4096,
-          "priorityRules": [],
-          "classes": [
-            {
-              "name": "high",
-              "icon": "󰜷"
-            },
-            {
-              "name": "normal",
-              "icon": "󰜋",
-              "default": true
-            },
-            {
-              "name": "low",
-              "icon": "󰜮",
-              "background": true
-            }
-          ]
-        },
-        "checkInputs": {},
-        "agent": {
-          "zeroComments": false
-        },
-        "checkChanged": {
-          "split": true,
-          "testArgs": [
-            "--changed",
-            "{base}"
-          ]
-        },
-        "checkScope": {
-          "mode": "enforce",
-          "maxProjects": 5
-        },
-        "checkAssertions": {
-          "mode": "warn",
-          "helpers": []
-        },
-        "icebox": {
-          "prune": []
-        },
-        "browser": {
-          "mode": "manual",
-          "idleCloseMinutes": 10,
-          "profile": "workspace"
-        },
-        "preCommit": {
-          "skip": true
-        },
-        "loop": {
-          "pr": true,
-          "approve": "ask"
-        },
-        "branch": {
-          "unique": "collision"
-        },
-        "buttons": [],
-        "mcpServers": []
-      }
+      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully"
     }
   },
   {
@@ -25058,7 +25045,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -25169,7 +25161,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -25296,7 +25293,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -25411,7 +25413,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -25526,7 +25533,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -25640,7 +25652,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -25755,7 +25772,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -25870,7 +25892,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -25982,7 +26009,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -26317,7 +26349,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -26428,7 +26465,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -26545,7 +26587,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -26662,7 +26709,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -27000,7 +27052,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -27116,7 +27173,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -27233,7 +27295,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -27349,7 +27416,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -27466,7 +27538,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -27582,7 +27659,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -27699,7 +27781,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -27814,7 +27901,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -27929,7 +28021,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -28043,7 +28140,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -28158,7 +28260,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -28279,7 +28386,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -28394,7 +28506,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -28509,7 +28626,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -28681,7 +28803,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -28808,7 +28935,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -28928,7 +29060,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -29043,7 +29180,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -29158,7 +29300,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -29272,7 +29419,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -29427,7 +29579,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -29537,7 +29694,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -29647,7 +29809,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -29765,7 +29932,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -29875,7 +30047,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -30002,7 +30179,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -30115,7 +30297,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -30242,7 +30429,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -30352,7 +30544,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -30598,7 +30795,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -30711,7 +30913,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -30821,7 +31028,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -30979,7 +31191,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -31122,7 +31339,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -31233,7 +31455,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -31351,7 +31578,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -31477,7 +31709,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -31603,7 +31840,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -32266,7 +32508,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -32383,7 +32630,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -32499,7 +32751,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -32611,7 +32868,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -32728,7 +32990,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -32840,7 +33107,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -32951,7 +33223,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -33072,7 +33349,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -33193,7 +33475,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -33312,7 +33599,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -33426,7 +33718,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -33541,7 +33838,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -33658,7 +33960,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -33778,7 +34085,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -33899,7 +34211,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -34011,7 +34328,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -34128,7 +34450,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -34249,7 +34576,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -34366,7 +34698,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -34485,7 +34822,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -34604,7 +34946,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -34721,7 +35068,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -34836,7 +35188,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -34952,7 +35309,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -35063,7 +35425,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -35183,7 +35550,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -35300,7 +35672,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -35412,7 +35789,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -35525,7 +35907,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -35638,7 +36025,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -35751,7 +36143,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -35863,7 +36260,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -35974,7 +36376,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -36098,7 +36505,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -36218,7 +36630,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -36336,7 +36753,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -36452,7 +36874,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -36578,7 +37005,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -36696,7 +37128,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -36823,7 +37260,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -36936,7 +37378,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -37050,7 +37497,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -37162,7 +37614,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -37274,7 +37731,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -37385,7 +37847,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -37496,7 +37963,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -37607,7 +38079,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -37719,7 +38196,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -37831,7 +38313,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -37945,7 +38432,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -38057,7 +38549,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -38168,7 +38665,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -38281,7 +38783,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -41387,7 +41894,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -41507,7 +42019,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -41630,7 +42147,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -41750,7 +42272,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -41870,7 +42397,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -41990,7 +42522,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -42111,7 +42648,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -42232,7 +42774,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -42354,7 +42901,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -42477,7 +43029,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -42600,7 +43157,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -42722,7 +43284,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -42845,7 +43412,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -42967,7 +43539,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -43091,7 +43668,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -43216,7 +43798,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -43329,7 +43916,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -43456,7 +44048,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -44024,7 +44621,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -44134,7 +44736,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -44244,7 +44851,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -44463,7 +45075,12 @@
           ]
         },
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -44573,7 +45190,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -44707,7 +45329,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -44835,7 +45462,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -45167,7 +45799,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -45278,7 +45915,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -45389,7 +46031,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -45500,7 +46147,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -45612,7 +46264,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -45724,7 +46381,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -46056,7 +46718,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -46167,7 +46834,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -46278,7 +46950,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -46389,7 +47066,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -46501,7 +47183,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -46749,7 +47436,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -46869,7 +47561,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -46989,7 +47686,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -47109,7 +47811,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -47229,7 +47936,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -47347,7 +48059,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -47461,7 +48178,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -47642,7 +48364,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -47779,7 +48506,12 @@
           ]
         },
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -47906,7 +48638,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -48018,7 +48755,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -48350,7 +49092,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -48461,7 +49208,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -48573,7 +49325,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -48684,7 +49441,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -48796,7 +49558,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -48908,7 +49675,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -49243,7 +50015,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -49355,7 +50132,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -49468,7 +50250,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -49796,7 +50583,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -49907,7 +50699,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -50019,7 +50816,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -50135,7 +50937,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -50255,7 +51062,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -50365,7 +51177,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -50484,7 +51301,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -50594,7 +51416,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -50705,7 +51532,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -50816,7 +51648,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -50926,7 +51763,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -51037,7 +51879,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -51157,7 +52004,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -51300,7 +52152,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -51434,7 +52291,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -51545,7 +52407,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -51663,7 +52530,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -51773,7 +52645,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -51881,7 +52758,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -51992,7 +52874,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -52152,7 +53039,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -52281,7 +53173,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -52401,7 +53298,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -52526,7 +53428,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,
@@ -52650,7 +53557,12 @@
         },
         "checkInputs": {},
         "agent": {
-          "zeroComments": false
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
         },
         "checkChanged": {
           "split": true,

@@ -16,7 +16,7 @@ const BAKED_BUILD_TIME: Option<&str> = option_env!("OVERBRIDGE_BUILD_TIME");
 /// The identity to send: the environment's pair when it names a version, else the pair baked in at build time, else `dev` with the
 /// environment's build time.
 ///
-/// A version and a build time always come from the same source, so two builds never mix. The TS server also reads `package.json`; a daemon has none.
+/// A version and a build time always come from the same source, so two builds never mix.
 #[must_use]
 pub fn resolve_id(env_version: Option<&str>, env_time: Option<&str>) -> BuildId {
     pick_id(env_version, env_time, BAKED_VERSION, BAKED_BUILD_TIME)

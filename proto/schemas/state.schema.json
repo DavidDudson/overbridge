@@ -694,6 +694,13 @@
             }
           ]
         },
+        "source": {
+          "description": "What raised it, such as `ci:owner/repo#12`; none for a task the agent added.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "startedAt": {
           "type": [
             "string",
@@ -1081,12 +1088,6 @@
             "$ref": "#/$defs/Task"
           },
           "type": "array"
-        },
-        "zeroComments": {
-          "type": [
-            "boolean",
-            "null"
-          ]
         }
       },
       "required": [

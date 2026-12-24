@@ -32,9 +32,12 @@ pub struct Launcher {
 #[serde(rename_all = "camelCase")]
 pub struct RelaunchRequest {
     pub session: SessionMode,
-    /// The new agent's first message.
+    /// The new agent's first message; empty sends none.
     pub prompt: String,
     pub requested_at_ms: u64,
+    /// The host's supervisor waits for the agent to come to rest before it restarts it; such a request does not expire.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub when_idle: bool,
 }
 
 /// A request older than this is left over from a relaunch that never happened, and is ignored.
@@ -84,14 +87,10 @@ pub fn write_launcher(meta: &Path, ws: &str, launcher: Launcher) -> io::Result<(
     write_atomic(&launcher_path(meta, ws), &launcher)
 }
 
-/// Both fields must be numbers, as the TypeScript reader requires.
+/// The recorded supervisor; `None` unless the file holds both pids.
 #[must_use]
 pub fn read_launcher(meta: &Path, ws: &str) -> Option<Launcher> {
-    let raw = read_value(&launcher_path(meta, ws))?;
-    let pid = u32::try_from(raw.get("pid")?.as_u64()?).ok()?;
-    let child = u32::try_from(raw.get("child")?.as_u64()?).ok()?;
-
-    Some(Launcher { pid, child })
+    ob_fs::read_json(&launcher_path(meta, ws)).ok().flatten()
 }
 
 /// Remove the launcher file when it still names `pid`, so a newer supervisor's file is never removed.
@@ -116,7 +115,15 @@ pub fn parse_relaunch_request(raw: &Value, now_ms: u64) -> Option<RelaunchReques
     let request: RelaunchRequest = serde_json::from_value(raw.clone()).ok()?;
     let age = now_ms.saturating_sub(request.requested_at_ms);
 
-    (u128::from(age) <= REQUEST_MAX_AGE.as_millis()).then_some(request)
+    (request.when_idle || u128::from(age) <= REQUEST_MAX_AGE.as_millis()).then_some(request)
+}
+
+/// Whether a restart of `ws`'s agent waits for it to come to rest.
+#[must_use]
+pub fn waits_for_rest(meta: &Path, ws: &str) -> bool {
+    read_value(&relaunch_request_path(meta, ws))
+        .and_then(|raw| serde_json::from_value::<RelaunchRequest>(raw).ok())
+        .is_some_and(|request| request.when_idle)
 }
 
 /// Read and delete the request, so it applies to one restart only.
@@ -134,9 +141,11 @@ pub fn take_relaunch_request(meta: &Path, ws: &str, now_ms: u64) -> Option<Relau
 pub fn relaunch_extra(request: &RelaunchRequest) -> Vec<String> {
     let resume = (request.session == SessionMode::Continue).then(|| "--continue".to_owned());
 
+    let prompt = (!request.prompt.is_empty()).then(|| ["--".to_owned(), request.prompt.clone()]);
+
     resume
         .into_iter()
-        .chain(["--".to_owned(), request.prompt.clone()])
+        .chain(prompt.into_iter().flatten())
         .collect()
 }
 

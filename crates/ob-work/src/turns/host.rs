@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ob_cli::Env;
 use ob_mux::Mux as _;
 use ob_mux::tmux::{Direction, NewPane, TabLayout as _};
+use ob_mux::view::View;
 use serde_json::Value;
 
 use crate::tty::raw::Screen;
@@ -15,7 +16,7 @@ use crate::{Exit, Io};
 
 use super::app::{App, Host, Switch};
 use super::editor::{Editor, Kind, folder_for, landing_for, launches_for};
-use super::model::{Record, RecordKind, RingTurn, TurnEntry, TurnFile};
+use super::model::{Record, RingTurn, TurnEntry, TurnFile};
 
 /// How long an editor command may take to hand off to its running instance before the next one starts.
 const EDITOR_HANDOFF: Duration = Duration::from_secs(5);
@@ -46,54 +47,6 @@ fn mtime_ms(path: &Path) -> u128 {
         .map_or(0, |span| span.as_millis())
 }
 
-/// `safeName` of `src/history.ts`: the characters a file name keeps.
-fn safe_name(ws: &str) -> String {
-    ws.chars()
-        .map(|letter| {
-            if letter.is_ascii_alphanumeric() || matches!(letter, '_' | '@' | '.' | '-') {
-                letter
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
-/// A history line as the panel reads it; None for one that is not a record.
-fn record_of(line: &str) -> Option<Record> {
-    let Value::Object(map) = serde_json::from_str(line).ok()? else {
-        return None;
-    };
-    let at = whole(map.get("at")?.as_f64()?);
-    let text = |key: &str| {
-        map.get(key)
-            .and_then(Value::as_str)
-            .filter(|found| !found.is_empty())
-    };
-    let count = |key: &str| map.get(key).and_then(Value::as_f64).map_or(0, whole);
-    let kind = match text("kind")? {
-        "claude" if text("event") == Some("PreToolUse") && text("tool").is_some() => {
-            RecordKind::Tool {
-                tool: text("tool")?.to_owned(),
-                label: text("label").map(str::to_owned),
-            }
-        }
-        "check" => RecordKind::Check {
-            failed: map.get("exit").and_then(Value::as_f64) != Some(0.0)
-                && map.get("killed") != Some(&Value::Bool(true)),
-        },
-        "usage" => RecordKind::Usage {
-            context: count("input")
-                .saturating_add(count("cacheCreate"))
-                .saturating_add(count("cacheRead")),
-            output: count("output"),
-        },
-        _ => RecordKind::Other,
-    };
-
-    Some(Record { at, kind })
-}
-
 /// What a real terminal and workspace give the pane.
 #[derive(Debug)]
 pub struct System<'env> {
@@ -111,9 +64,7 @@ impl System<'_> {
     }
 
     fn history_file(&self) -> PathBuf {
-        self.meta()
-            .join("history")
-            .join(format!("{}.jsonl", safe_name(self.ws)))
+        ob_turn::timeline::history_file(&self.meta(), self.ws)
     }
 
     /// Where a terminal opens: the first claimed repo's worktree, else the workspace folder.
@@ -301,15 +252,7 @@ impl Host for System<'_> {
     }
 
     fn records(&self, since: u64) -> Vec<Record> {
-        std::fs::read_to_string(self.history_file()).map_or_else(
-            |_| Vec::new(),
-            |text| {
-                text.lines()
-                    .filter_map(record_of)
-                    .filter(|record| record.at >= since)
-                    .collect()
-            },
-        )
+        ob_turn::timeline::read_records(&self.meta(), self.ws, since)
     }
 
     fn now_ms(&self) -> u64 {
@@ -345,21 +288,10 @@ impl Host for System<'_> {
         let file = dir.join("mux-view.json");
         let lock = dir.join("mux-view.lock");
         let now = self.now_ms();
-        let read = || -> Option<(u64, Option<String>)> {
-            let Value::Object(view) =
-                serde_json::from_str(&std::fs::read_to_string(&file).ok()?).ok()?
-            else {
-                return None;
-            };
-
-            Some((
-                whole(view.get("atMs")?.as_f64()?),
-                view.get("focused")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-            ))
-        };
-        let cached = read();
+        let cached = ob_fs::read_json::<View>(&file)
+            .ok()
+            .flatten()
+            .map(|view| (u64::try_from(view.at_ms).unwrap_or(0), view.focused));
 
         if let Some((at, focused)) = &cached
             && now.saturating_sub(*at) < VIEW_MAX_AGE_MS
@@ -565,4 +497,38 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     App::new(&host).run(&mut screen);
 
     Exit::Code(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fresh_shared_view_says_whether_the_tab_is_focused() {
+        let root = tempfile::tempdir().unwrap();
+        let meta = root.path().join(".overbridge");
+        std::fs::create_dir_all(&meta).unwrap();
+        let env = Env::from_vars(
+            |key| (key == "OVERBRIDGE_ROOT").then(|| root.path().display().to_string()),
+            root.path().to_path_buf(),
+        )
+        .unwrap();
+        let host = System {
+            env: &env,
+            ws: "ws1",
+        };
+
+        for (view, focused) in [
+            (r#"{"order":[],"atMs":9999999999999,"focused":"ws1"}"#, true),
+            (
+                r#"{"order":[],"atMs":9999999999999,"focused":"ws2"}"#,
+                false,
+            ),
+            (r#"{"order":[],"atMs":9999999999999}"#, true),
+        ] {
+            std::fs::write(meta.join("mux-view.json"), view).unwrap();
+
+            assert_eq!(host.focused(), focused, "{view}");
+        }
+    }
 }

@@ -48,14 +48,17 @@ paths:
 - Send `gh` mentions, PR list and item reads through the shared client and rate gate. A rate-limit failure feeds the gate; a paused gate serves cache and runs no unforced read.
 - Refresh `top:<ws>` with `force=1` (`landed.rs`) when a fresh @prs read no longer holds a workspace's PR open or a gh write names the workspace (at most once per 5 s); `watch.landed-refresh: false` turns it off. Never add a poll for it.
 - Publish `prlist:<kind>`, `prs:<kind>`, `top:<ws>`, `worklist`, `perf` and `stats` only on a fresh read, never on a hit or stale value.
+- Publish `apps` from `apps_watch.rs`: an app's exit and readiness write no file, so it scans records, processes and ready checks every 2 s, only while an `/events` stream is open. Keep it free of git calls, and never ask a ready app again.
 - Watch the GUI files with inotify through `rustix` and add no crate for it; batch each key once 50 ms after the first change of a burst.
 
 - Answer `/session/*` in `session_route.rs` (pure) and `session_run.rs` (I/O); never proxy it.
 - Obd's idle exit waits for `SessionHandle::busy`.
 - A supervised session writes `<meta>/agent/<ws>.launcher.json` with the agent's pid in both fields, so `stop` and `relaunch` signal the agent, never obd.
-- Only read agent state files. A relaunch request file wins over the restart policy.
+- Only read agent state files. A relaunch request file wins over the restart policy. On one, rebuild the argv and launch env from state and config (`ob_launch::supervised`), never from the request file; if that fails, start the last argv.
+- Hold a `whenIdle` relaunch request until `ob_ws::turn_over`, whatever its age, send no prompt for it, and never let it bring back an agent someone else ended.
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
-- Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child, and adopt the holders found in `<meta>/holders` on start (`SessionHandle::adopt_held`). A restart of obd must leave the agents running.
+- Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child, and adopt the holders found in `<meta>/holders` on start (`SessionHandle::begin_restore`, then `restore_held`). A restart of obd must leave the agents running.
+- Call `begin_restore` before anything is served, and make every session route, `agent_ensure` and the wire socket wait for `SessionHandle::restored`. Put the progress on the sidebar view as `restore` while the take-over runs, and publish `sidebar` after each step.
 - Never start a second agent while a holder runs one: the pane revives obd and waits.
 - Keep a supervised session's spawn body in `<meta>/holders/<id>.body` while it is supervised, so an adopted agent is supervised again; remove it when the supervisor finishes.
 - Use `POST /session/agent-<ws>/input` only to forward the user's own keyboard. Put every message overbridge has for an agent in the workspace's inbox.

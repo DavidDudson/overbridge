@@ -4,7 +4,7 @@
 use ob_sidebar::{BadgeIcon, QueueView, TabBadge};
 use serde_json::Value;
 
-use crate::silence::Silence;
+use ob_view::Silence;
 
 const OK: &str = "\u{f05e0}";
 const ALERT: &str = "\u{f0028}";

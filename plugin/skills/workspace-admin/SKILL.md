@@ -32,6 +32,7 @@ overbridge start <repo> <id>                      # workspace named for the item
                                           # one's tab, or opens it when it has none
 overbridge start <repo> --task <slug> --prompt <text>  # no item yet (a ticket to file, a spike): workspace <slug>
                                           # on branch task/<slug>, its Claude starting with <text>.
+                                          # (`<slug>-3f9a` or the like when the name was used: take the name `start` prints)
                                           # `overbridge start <repo> <id>` inside that workspace later
                                           # re-binds it to the item (claim moves, task branch deleted)
 overbridge start <repo> <id> --here               # re-bind the current workspace from any claim, when nothing
@@ -44,6 +45,8 @@ overbridge send <name> <text>                     # put a message in a workspace
 overbridge new <name> -r <repo> [-r <repo>...]    # by hand; name it for its work item; opens its tab
 overbridge tab <name> [--prompt text]             # reopen a workspace's closed tab (focuses it when open)
 overbridge add <repo> --ws <name>                 # add another repo to an existing workspace
+overbridge rm <name> --local                      # lists work only on this machine, with its digest
+overbridge rm <name> --backup <digest>            # pushes that work to backup branches, then removes
 overbridge rm <name> [--force]                    # refuses with uncommitted changes unless --force; also removes
                                           # an orphan (a workspace folder that status does not list)
 overbridge cleanup [--json] [--no-fetch]          # report which workspaces and orphans can go (remove, review,
@@ -58,8 +61,9 @@ overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--
                                                   # write a handoff and restart the agent in its tab on /read-handoff, resuming its conversation (--fresh starts a new one)
                                                   # the flags replace the workspace's launch settings, which up, tab and thaw keep; no flags go back to config.yml's agent-launch
                                                   # refuses a mid-turn agent unless --force; an agent can relaunch its own workspace, never another; an agent may not pass --env or agent args after --
-overbridge model <name> [<model>|default] [--fresh] [--force]
+overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]
                                                   # relaunch the agent on <model>, keeping its other launch settings; sticks for up, tab and thaw; default drops it
+                                                  # --when-idle: no handoff or message; obd restarts the agent after its turn, any other supervisor refuses mid-turn
                                                   # no model: print the one it starts on. Agents may run it (the orchestrator for any workspace, an agent for its own)
 overbridge model <name> --check                   # run the model its claude starts on through the installed claude (one real request); exit 1 on unrecognized_model
 overbridge perf                                   # the Stats tab's (@perf) pane; v reaches the tool denials view, the hook latency view (p50/p95/max per hook), the check queue (K/J move a waiting check, T/B to top/bottom, d kills), the check runs, and the recent bash, repl and tool calls
@@ -86,18 +90,23 @@ overbridge mods rm <name>                         # remove a mod; a linked mod's
 
 ## Config
 
-Per-repo rules go in the repo's `overbridge.yml` (see the README for every key and
-`overbridge.example.yml` for a commented copy); validate with `overbridge config check`. Settings
-that should not be committed to a repo go in `<root>/config.yml`: `defaults` sits under every repo's
-file and `repos.<name>` over one repo's file. `overbridge config show` prints the merged result. Change one
-value with `overbridge config set <key> <value> [--repo name]`, such as `overbridge config set defaults.ide zed`.
-It keeps comments, refuses unknown keys, and validates the file before it writes. Global
-settings live in `repos.toml`: `[sidebar] width = 28` sets the tab sidebar width (12 to 80).
+Put per-repo rules in the repo's `overbridge.yml`. The README lists every key, and
+`overbridge.example.yml` is a commented copy. Validate with `overbridge config check`.
+
+Put settings that should not be committed to a repo in `<root>/config.yml`. There, `defaults` sits
+under every repo's file and `repos.<name>` sits over one repo's file. `overbridge config show` prints
+the merged result.
+
+Change one value with `overbridge config set <key> <value> [--repo name]`, such as
+`overbridge config set defaults.ide zed`. It keeps comments, refuses unknown keys, and validates the
+file before it writes.
+
+Global settings live in `repos.toml`: `[sidebar] width = 28` sets the tab sidebar width (12 to 80).
 
 ## Notes
 
-- `overbridge up` attaches if the session exists; new workspaces only show after `overbridge up --fresh`
-  (that kills the session, so confirm with the user first).
+- `overbridge up` attaches if the session exists. New workspaces only show after `overbridge up --fresh`.
+  That kills the session, so confirm with the user first.
 - `overbridge rm --force` discards uncommitted work. Confirm with the user before using it.
 - Repo names: letters, digits, `-`, `_`. URL is anything `git clone` accepts.
 - One branch/PR per repo can be claimed by exactly one workspace. To move work,

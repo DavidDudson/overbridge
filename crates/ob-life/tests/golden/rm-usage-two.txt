@@ -1,5 +1,5 @@
 exit 1
-overbridge: usage: overbridge rm <name> [--force]
+overbridge: usage: overbridge rm <name> [--force | --backup <digest> | --local]
 --- state
 {
   "version": 1,
@@ -36,6 +36,8 @@ overbridge: usage: overbridge rm <name> [--force]
 .
 ./.overbridge
 ./.overbridge/agent
+./.overbridge/agent/w1.approvals
+./.overbridge/agent/w1.approvals.seen.json
 ./.overbridge/agent/w1.json
 ./.overbridge/agent/w1.launcher.json
 ./.overbridge/agent/w1.relaunch.json
@@ -43,8 +45,6 @@ overbridge: usage: overbridge rm <name> [--force]
 ./.overbridge/agent/w1.sub
 ./.overbridge/agent/w1.sub/one
 ./.overbridge/agent/w1.turn.json
-./.overbridge/agent/w1.zero-comments
-./.overbridge/agent/w1.zero-comments.seen.json
 ./.overbridge/agent/w2.json
 ./.overbridge/agent/w9.json
 ./.overbridge/artifacts

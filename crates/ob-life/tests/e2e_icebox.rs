@@ -1,6 +1,7 @@
 //! `icebox`, `relaunch` and `model` against a real tmux server and a fixture root: the workspace is marked, its handoff written and its tab closed.
 
 mod common;
+mod exe;
 mod tmux;
 
 use common::{Ran, Res, World, drive, world};
@@ -57,8 +58,7 @@ fn windows(server: &Server) -> Vec<String> {
 fn stub_own_command(world: &World) -> Res<String> {
     let script = world.root.join("ob");
 
-    std::fs::write(&script, "#!/bin/sh\nexec cat\n")?;
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    exe::write(&script, "#!/bin/sh\nexec cat\n")?;
 
     Ok(script.to_string_lossy().into_owned())
 }
@@ -227,6 +227,41 @@ fn a_model_switch_stores_the_launch_and_writes_a_relaunch_handoff() -> Res<()> {
         text.contains("`overbridge model w1 opus` restarted the agent on opus"),
         "{text}"
     );
+
+    Ok(())
+}
+
+#[test]
+fn a_change_for_the_next_turn_is_stored_and_cleared_one_setting_at_a_time() -> Res<()> {
+    let server = Server::start("when-idle");
+    session(&server)?;
+    let world = world("go")?;
+
+    let set = run(
+        &server,
+        &world,
+        &["model", "w1", "opus", "--effort", "low", "--when-idle"],
+    )?;
+    let after_set = state(&world)?["workspaces"]["w1"]["launch"]["args"].clone();
+    let cleared = run(
+        &server,
+        &world,
+        &["model", "w1", "--effort", "default", "--when-idle"],
+    )?;
+    let after_clear = state(&world)?["workspaces"]["w1"]["launch"]["args"].clone();
+
+    assert_eq!(
+        set.out.trim(),
+        "w1 set to opus --effort low; it applies at the agent's next start",
+        "{}",
+        set.err
+    );
+    assert_eq!(
+        after_set,
+        serde_json::json!(["--model", "opus", "--effort", "low"])
+    );
+    assert_eq!(cleared.code, 0, "{}", cleared.err);
+    assert_eq!(after_clear, serde_json::json!(["--model", "opus"]));
 
     Ok(())
 }

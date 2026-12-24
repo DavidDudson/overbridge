@@ -1,7 +1,7 @@
 //! `<meta>/state.json`: the workspaces, claims and watched PRs every overbridge process shares.
 //!
-//! The Rust twin of `src/state.ts`. Every record keeps the fields it does not name in `extra`, so a
-//! process that is older than the writer rewrites a record without dropping what it cannot read.
+//! Every record keeps the fields it does not name in `extra`, so a process older than the writer rewrites
+//! a record without dropping what it cannot read.
 
 use std::collections::BTreeMap;
 
@@ -223,7 +223,7 @@ pub struct Iceboxed {
 }
 
 impl Iceboxed {
-    /// The reason it is iceboxed; an older record is blocked when it names a blocker, else frozen.
+    /// The icebox reason; a record without one is blocked if it names a blocker, else frozen.
     #[must_use]
     pub fn reason(&self) -> IceboxReason {
         self.reason.clone().unwrap_or_else(|| {
@@ -319,6 +319,9 @@ pub struct Task {
     pub started_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolution: Option<Resolution>,
+    /// What raised it, such as `ci:owner/repo#12`; none for a task the agent added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -350,8 +353,8 @@ pub struct LocalReviewMark {
 
 /// Whether the user approved the local review of `ws` listed as dated `since`.
 ///
-/// The approval names that time, or the `at` of the mark the workspace still holds (an iceboxed row is dated by its icebox). A newer
-/// mark is not approved.
+/// The approval names that time, or the `at` of the mark the workspace still holds (an iceboxed row is
+/// dated by its icebox). A newer mark is not approved.
 #[must_use]
 pub fn review_approved(state: &serde_json::Value, ws: &str, since: Option<&str>) -> bool {
     let approved = state
@@ -415,8 +418,6 @@ pub struct Workspace {
     pub agent: Option<AgentKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<AgentLaunch>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub zero_comments: Option<bool>,
     /// The workspace opted in to language servers (`overbridge lsp enable`). Servers never start for a workspace without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lsp: Option<LspOptIn>,

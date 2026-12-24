@@ -14,7 +14,7 @@ use ob_turn::snapshot::read_start;
 
 use crate::diff_git::DiffGit;
 use crate::diff_render::{Place, Render, ignores_comments, pick_tool, render_repo};
-use crate::diff_show::{Settings, branch_base, facts_of, read_raw, repos_of, settings_for};
+use crate::diff_show::{Settings, branch_base, read_raw, repos_of, settings_for};
 
 use super::marks::{self, Mark};
 use super::rows::{inline_rows, pair_rows};
@@ -65,7 +65,7 @@ pub(super) struct LoadedFile {
     pub(super) entry: ViewerFile,
     /// The review feedback held for this workspace's PR.
     pub(super) marks: Vec<Mark>,
-    /// The full mode leaves comment-only changes out (zero-comments mode, no comment up for review).
+    /// The full mode leaves comment-only changes out (comments need approval, none up for review).
     pub(super) ignore_comments: bool,
     /// What this file's diff compares, so the full mode shows the same comparison.
     pub(super) target: Target,
@@ -216,7 +216,6 @@ pub(super) fn load_targets(deps: &Deps<'_>, targets: &[Target], turn: bool) -> L
             continue;
         };
         let options = FocusOptions {
-            facts: facts_of(deps.git, &target.dir, base, at),
             generated: settings.generated.clone(),
             ..FocusOptions::default()
         };

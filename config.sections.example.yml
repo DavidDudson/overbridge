@@ -36,7 +36,7 @@ checkq:
 life:
   # `overbridge cleanup`: the report of what each workspace and orphan folder is fit for.
   cleanup:
-    # How long a `gh` read may run before it is killed and read as failed.
+    # Kill a `gh` read after this long and count it as failed.
     gh-timeout: "30s"
     # How long any other read, a fetch included, may run.
     git-timeout: "15m"
@@ -50,13 +50,13 @@ life:
     max-rounds: 6
     # PRs searched per work item.
     pr-search-limit: 30
-  # `overbridge rm`: how long it lets git run, how long a process it stops gets to exit and how long its worker waits for the tab to close.
+  # `overbridge rm`: time limits for git, stopped processes and the tab close.
   remove:
-    # How long one git call (a worktree list, remove or prune) may run before it is killed.
+    # Kill one git call (a worktree list, remove or prune) after this long.
     git-timeout: "15m"
-    # How long a process of the workspace gets to exit on SIGTERM before it is killed.
+    # Time a workspace process gets to exit on SIGTERM before it is killed.
     term-grace: "3s"
-    # How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree.
+    # How long the background worker waits for the removed workspace's tab to close, so nothing in it writes to the worktree.
     tab-gone-timeout: "5s"
     # How often the worker looks at the tab list while it waits for the tab to close.
     tab-gone-poll: "100ms"
@@ -70,11 +70,11 @@ life:
     stagger: "10s"
     # Checks that may wait in the check queue before a launch is held (for at most `wait`); 0 never holds.
     max-queue-waiting: 6
-    # How long one `overbridge start` child may run before it is killed and counted as failed.
+    # Kill one `overbridge start` child after this long and count it as failed.
     child-timeout: "10m"
     # How long the scheduler sleeps between looks at the machine, the stagger gap and the queue.
     poll: "1s"
-    # How long `overbridge rm` may run when it removes a workspace a failed start left half made.
+    # Time limit for `overbridge rm` on a workspace a failed start left half made.
     remove-timeout: "15m"
   # `overbridge branches prune`: the regular cull of local branches no workspace holds, which the server's sweep runs.
   branches:
@@ -99,23 +99,23 @@ life:
 lsp:
   # Whether obd hosts language servers at all. Off by default.
   enabled: false
-  # The most servers alive at once, across every workspace on the machine. A server only ever starts for a workspace that opted in (`overbridge lsp enable`); this caps how many of those run together.
+  # The most servers alive at once across the machine. Servers start only for workspaces that opted in (`overbridge lsp enable`).
   max-servers: 2
   # What a call that needs a new server does when `max-servers` are already running.
   on-full: "refuse"
-  # How long a server may go without a query before obd stops it and frees its memory.
+  # obd stops a server with no query for this long, freeing its memory.
   idle-timeout: "3m"
   # All servers' build folders together may take this much disk; the quietest workspace's folder goes first.
   max-target-size: "12GiB"
   # A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without bound. A server entry's own `max-rss` replaces it for that language.
   max-rss: "4GiB"
-  # How long a call that has to start a server waits for it to be ready before it answers "not ready".
+  # How long a call that starts a server waits for readiness before it answers "not ready".
   start-wait: "5s"
   # How long one query to a ready server may take.
   query-timeout: "30s"
   # How often obd looks for files changed behind a server's back (a formatter, a generator, a shell edit, a branch switch) and tells the server. Zero turns the look off.
   watch-interval: "2s"
-  # A project with more watched files than this is not watched: past it a look would cost more than it saves.
+  # A project with more watched files than this is not watched: the look would cost more than it saves.
   watch-max-files: 20000
   # Folder names the look never enters.
   watch-skip: [".git","target","node_modules","dist","build",".next",".nx"]
@@ -141,9 +141,9 @@ state:
 
 # How the GUI shell reads and refreshes the data views.
 gui-views:
-  # How long one read or refresh request to the server may take before it is given up as failed.
+  # Time limit for one read or refresh request to the server.
   request-timeout: "5s"
-  # How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`.
+  # Wait before the shell reopens a closed change stream; doubles on each failure up to `reconnect-max`.
   reconnect-delay: "1s"
   # The longest wait between two attempts to open the change stream while the server is away.
   reconnect-max: "30s"
@@ -158,7 +158,7 @@ gui-views:
 
 # How the GUI shell offers the chat pane.
 gui-chat:
-  # Whether the shell offers the structured chat pane at all; off keeps the terminal Claude pane only.
+  # Whether the shell offers the structured chat pane; off keeps only the terminal Claude pane.
   enabled: false
   # How many lines of a tool call's output show before the rest folds into a count.
   tool-output-lines: 8
@@ -179,17 +179,17 @@ stack:
   intensity: "medium"
   # Overrides of single numbers of the intensity preset.
   thresholds:
-    # A change of at most this many changed lines (added plus removed) stays one PR with several commits instead of a stack.
+    # A change of at most this many lines (added plus removed) is one PR with several commits, not a stack.
     single-pr-lines: null
     # The size a layer aims for, in changed lines.
     target-lines: null
-    # A layer with fewer changed lines than this is merged into a neighbour: too small to be worth a PR of its own.
+    # A layer with fewer changed lines than this is merged into a neighbour: too small for its own PR.
     min-lines: null
     # A layer with more changed lines than this must be split.
     max-lines: null
     # A layer touching more files than this must be split.
     max-files: null
-    # Independent changes become sibling PRs on the default branch instead of layers of one stack.
+    # Independent changes become sibling PRs on the default branch, not stack layers.
     siblings: null
 
 # The sandbox policy.
@@ -209,14 +209,14 @@ sandbox:
 
 # What a pane does while its tab is not the focused one.
 mux:
-  # How often a pane on a hidden tab still gathers and draws, so it is close to current when its tab is shown. The focused tab always polls.
+  # How often a pane on a hidden tab gathers and draws, to be near current when shown. The focused tab always polls.
   hidden-poll: "30s"
 
 # The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.
 sidebar-run:
-  # The ping a pane sends the server so it stays up (and starts, when it is down) while a sidebar is open.
+  # A pane's ping that keeps the server up, or starts it, while a sidebar is open.
   presence:
     # Least time between two pings. A pane pings on its first poll, then at most this often.
     every: "10s"
-    # How long one ping waits for the server before it counts as unanswered and a start is tried.
+    # A ping unanswered for this long triggers a server start.
     timeout: "5s"

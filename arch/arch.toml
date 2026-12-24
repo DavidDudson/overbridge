@@ -13,7 +13,7 @@
 
 [layers]
 ob = 6
-ob-action = 0
+ob-action = 1
 ob-apps = 1
 ob-browser = 1
 ob-cache = 1
@@ -47,6 +47,7 @@ ob-git = 1
 ob-guard = 2
 ob-guardprop = 2
 ob-hook = 6
+ob-inbox = 2
 ob-request = 1
 ob-sandbox = 1
 ob-history = 1
@@ -60,7 +61,7 @@ ob-pane = 1
 ob-explore = 3
 ob-decor = 1
 ob-bindings = 2
-ob-worklist = 2
+ob-worklist = 1
 ob-worklist-cmd = 3
 ob-prs-cmd = 3        # the Pull Requests tab's rows, stacks, stages and table
 ob-top-cmd = 3        # the task panel's buttons, layout, paint and presses

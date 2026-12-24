@@ -103,6 +103,11 @@ pub(crate) struct Tabs {
 }
 
 impl Tabs {
+    /// The web address of the user's own pull request, once the list has been read.
+    pub(crate) fn url_of(&self, repo: &str, number: u64) -> Option<&str> {
+        self.prs.url_of(repo, number)
+    }
+
     /// Takes in a read of `key`. Returns whether to redraw.
     pub(crate) fn apply(&mut self, key: &ViewKey, body: Result<String, FetchError>) -> bool {
         let fetch = Prefetched {
@@ -120,6 +125,7 @@ impl Tabs {
             | ViewKey::Turns(_)
             | ViewKey::Requests
             | ViewKey::Review
+            | ViewKey::Held(_)
             | ViewKey::Proposals
             | ViewKey::Diff(_) => false,
         }

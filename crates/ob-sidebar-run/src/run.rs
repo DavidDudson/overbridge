@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Notice, push};
+use ob_fs::inbox::Notice;
 use ob_git::{CliGit, GitRead as _, RepoSpec};
 use ob_mux::Mux;
 use ob_mux::config::MuxSection;
@@ -45,7 +45,6 @@ use crate::queue::QueueRead;
 use crate::reap_marks::read_reap_marks;
 use crate::root_cards::RootCards;
 use crate::settings::pace_of;
-use crate::silence::Silence;
 use crate::source::{Reach as SourceReach, StateSource};
 use crate::stage_notes::StageNotes;
 use crate::tab_badges::{BadgeSources, TabBadges, Waiting};
@@ -55,6 +54,7 @@ use crate::tool_calls::ToolCallCache;
 use crate::views::{Reach as ViewReach, Views};
 use crate::wake;
 use crate::world::{Parts, Sidebar};
+use ob_view::Silence;
 
 /// The commands this module answers.
 pub const ROUTES: &[&[&str]] = &[&["sidebar"]];
@@ -721,7 +721,7 @@ fn binding_facts<'a>(
                 return Err(format!("there is no workspace {ws}"));
             }
 
-            if push(&inboxes, ws, Notice::Message, text, &SystemPace) {
+            if ob_inbox::push(&inboxes, ws, Notice::Message, text, &SystemPace) {
                 Ok(())
             } else {
                 Err(format!("could not write {ws}'s inbox"))

@@ -25,6 +25,7 @@ struct Fake {
     clean: bool,
     delivered: Vec<(String, String)>,
     nudged: Vec<(String, String)>,
+    causes: Vec<ob_watch::Cause>,
     removed: Vec<String>,
     fail_delivery: Option<String>,
     red: BTreeMap<String, MainBreak>,
@@ -113,14 +114,26 @@ impl WatchActs for Fake {
         self.removed.push(ws.to_owned());
         None
     }
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, pass::Failure> {
+    fn deliver(
+        &mut self,
+        entry: &WatchEntry,
+        prompt: &str,
+        causes: &[ob_watch::Cause],
+    ) -> Result<String, pass::Failure> {
         if let Some(err) = &self.fail_delivery {
             return Err(err.clone().into());
         }
         self.delivered.push((entry.ws.clone(), prompt.to_owned()));
+        self.causes.extend_from_slice(causes);
         Ok("sent".into())
     }
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), pass::Failure> {
+    fn nudge(
+        &mut self,
+        ws: &str,
+        prompt: &str,
+        causes: &[ob_watch::Cause],
+    ) -> Result<(), pass::Failure> {
+        self.causes.extend_from_slice(causes);
         self.nudged.push((ws.to_owned(), prompt.to_owned()));
         Ok(())
     }
@@ -183,6 +196,7 @@ fn fake(state: State, rows: Vec<PrFacts>) -> Fake {
         clean: true,
         delivered: Vec::new(),
         nudged: Vec::new(),
+        causes: Vec::new(),
         removed: Vec::new(),
         fail_delivery: None,
         red: BTreeMap::new(),
@@ -367,7 +381,15 @@ fn a_failed_delivery_is_recorded_and_held_back_until_the_retry_time() -> Res<()>
 
     file.fail_delivery = None;
     file.now += 60_000;
-    tick(&mut file);
+    let held = tick(&mut file);
+    assert_eq!(
+        held.not_watched,
+        vec![(
+            "acme/app#7".to_owned(),
+            "its task was not delivered: no tab".to_owned()
+        )],
+        "a failed delivery is reported until a later one arrives"
+    );
     assert_eq!(
         file.delivered.len(),
         0,
@@ -380,6 +402,25 @@ fn a_failed_delivery_is_recorded_and_held_back_until_the_retry_time() -> Res<()>
         file.delivered.len(),
         1,
         "a failed delivery is recorded and held back until the retry time, check 4"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_failed_delivery_is_forgotten_once_nothing_is_left_to_send() -> Res<()> {
+    let mut file = fake(
+        state(watching(json!({
+            "failure": "no tab", "failedAt": "2026-12-01T00:00:00.000Z",
+        })))?,
+        vec![row(json!({ "mergeable": "MERGEABLE" }))?],
+    );
+
+    let report = tick(&mut file);
+
+    assert_eq!(report.not_watched, Vec::<(String, String)>::new());
+    assert_eq!(
+        file.state.watching.as_ref().unwrap()["acme/app#7"].failure,
+        None
     );
     Ok(())
 }
@@ -496,6 +537,15 @@ fn an_idle_workspace_with_a_failing_pr_is_nudged_once_per_cooldown() -> Res<()> 
         file.nudged.len(),
         1,
         "an idle workspace with a failing pr is nudged once per cooldown, check 1"
+    );
+    assert_eq!(
+        file.causes,
+        [ob_watch::Cause {
+            kind: ob_watch::CauseKind::Ci,
+            repo: "acme/app".into(),
+            pr: 7
+        }],
+        "the nudge says what it is about"
     );
     assert_eq!(
         file.nudged[0].0, "ws1",

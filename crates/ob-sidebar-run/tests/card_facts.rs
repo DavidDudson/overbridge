@@ -155,4 +155,22 @@ mod cases {
             )
         );
     }
+
+    #[test]
+    fn a_task_list_shows_its_counts_and_a_workspace_without_one_shows_nothing() {
+        let rig = Rig::new();
+        let row = json!({ "id": 1, "title": "t", "kind": "task", "created": "t0" });
+
+        assert_eq!(
+            rig.reader()
+                .facts("ws", &json!({ "repos": {}, "tasks": [row] }))
+                .tasks
+                .as_deref(),
+            Some("1 left")
+        );
+        assert_eq!(
+            rig.reader().facts("ws", &json!({ "repos": {} })).tasks,
+            None
+        );
+    }
 }

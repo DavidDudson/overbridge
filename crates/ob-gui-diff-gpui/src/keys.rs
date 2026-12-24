@@ -1,5 +1,6 @@
 //! Keys of the diff pane and what each does to the state. Pure: the pane maps a GPUI key to `ob_gui_api::Key`.
 
+use ob_action::Scope;
 use ob_diffview::Mode;
 use ob_gui_api::{Key, Modifiers};
 use ob_gui_diff::{DiffState, Move, PatchAction};
@@ -35,6 +36,10 @@ pub enum Command {
     ExpandAll,
     /// Switch between split and inline.
     ToggleMode,
+    /// Switch between the focused view and everything.
+    ToggleEverything,
+    /// Switch the focused view between context and relaxed context.
+    ToggleRelaxed,
     /// Start or end a selection.
     Select,
     /// Copy the selection.
@@ -45,6 +50,14 @@ pub enum Command {
     Edit,
     /// Turn follow mode on or off.
     Follow,
+    /// Compare the next scope.
+    SwitchScope,
+    /// Show the turn before the one shown.
+    OlderTurn,
+    /// Show the turn after the one shown.
+    NewerTurn,
+    /// Open the file list.
+    Files,
 }
 
 /// What the shell has to do after a command: the pane runs nothing itself.
@@ -61,6 +74,10 @@ pub enum Effect {
         /// The one-hunk patch.
         patch: String,
     },
+    /// Read the diff of this scope and show it.
+    Scope(Scope),
+    /// Read the diff of the turn that began at this time and show it.
+    Turn(u64),
     /// Follow mode was turned on or off: the shell starts or stops reloading the diff.
     Follow,
     /// Open the diff's file number `file` in the editor at `line`, the cursor's.
@@ -70,6 +87,30 @@ pub enum Effect {
         /// The line to open at; none on a file header.
         line: Option<usize>,
     },
+}
+
+/// The scopes the pane switches between, in the order it shows them.
+pub const SCOPES: [Scope; 3] = [Scope::Branch, Scope::Uncommitted, Scope::Turn];
+
+/// What the switch calls `scope`.
+#[must_use]
+pub const fn scope_label(scope: Scope) -> &'static str {
+    match scope {
+        Scope::Branch => "Branch",
+        Scope::Uncommitted => "Uncommitted",
+        Scope::Committed => "Committed",
+        Scope::Turn => "Last turn",
+    }
+}
+
+/// The scope after `scope`, round [`SCOPES`].
+#[must_use]
+pub const fn next_scope(scope: Scope) -> Scope {
+    match scope {
+        Scope::Branch => Scope::Uncommitted,
+        Scope::Uncommitted => Scope::Turn,
+        Scope::Committed | Scope::Turn => Scope::Branch,
+    }
 }
 
 /// The command of a key, if it is one of the pane's. Revert needs shift, since it loses work.
@@ -95,10 +136,17 @@ pub fn command(key: &Key) -> Option<Command> {
         ("z", false, true) => Command::FoldAll,
         ("e", false, false) => Command::ExpandAll,
         ("m", false, false) => Command::ToggleMode,
+        ("a", false, false) => Command::ToggleEverything,
+        ("c", false, false) => Command::ToggleRelaxed,
         ("v", false, false) => Command::Select,
         ("y", false, false) => Command::Copy,
         ("o", false, false) => Command::Edit,
         ("f", false, false) => Command::Follow,
+        ("t", false, false) => Command::SwitchScope,
+        ("l", false, false) => Command::Files,
+        // a shifted bracket arrives as itself with shift, or as the brace it types
+        ("[", false, true) | ("{", false, _) => Command::OlderTurn,
+        ("]", false, true) | ("}", false, _) => Command::NewerTurn,
         ("s", false, false) => Command::Patch(PatchAction::Stage),
         ("u", false, false) => Command::Patch(PatchAction::Unstage),
         ("r", false, true) => Command::Patch(PatchAction::Revert),
@@ -137,8 +185,19 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
             };
             state.set_mode(other, height);
         }
+        Command::ToggleEverything => state.toggle_everything(height),
+        Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
-        Command::Copy => return Effect::Copy(state.selected_text()),
+        // the pane holds the scope, the turn and the file list, so it answers these itself
+        Command::SwitchScope | Command::OlderTurn | Command::NewerTurn | Command::Files => {}
+        Command::Copy => {
+            let text = state.selected_text();
+            return if text.is_empty() {
+                Effect::None
+            } else {
+                Effect::Copy(text)
+            };
+        }
         Command::Follow => return Effect::Follow,
         Command::Edit => {
             return state
@@ -268,5 +327,24 @@ mod tests {
         };
         assert_eq!(action, PatchAction::Stage);
         assert!(patch.contains("@@ -1,4 +1,4 @@") && patch.contains("+let three = 2;"));
+    }
+
+    #[test]
+    fn every_scope_has_a_next_one_listed_or_not() {
+        assert_eq!(
+            [
+                Scope::Branch,
+                Scope::Uncommitted,
+                Scope::Turn,
+                Scope::Committed
+            ]
+            .map(next_scope),
+            [
+                Scope::Uncommitted,
+                Scope::Turn,
+                Scope::Branch,
+                Scope::Branch
+            ]
+        );
     }
 }
