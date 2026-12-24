@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Style {
-    /// A real `gh stack`: the extension tracks the layers, rebases them and links the PRs.
+    /// A real `gh stack`: the extension tracks, rebases and links the layers' PRs.
     GhStack,
     /// Plain branches, each based on the previous one, each PR targeting the previous branch. No `gh stack`.
     Branch,
@@ -47,13 +47,13 @@ pub enum Intensity {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct Thresholds {
-    /// A change of at most this many changed lines (added plus removed) stays one PR with several commits instead of a stack.
+    /// A change of at most this many lines (added plus removed) is one PR with several commits, not a stack.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub single_pr_lines: Option<u32>,
     /// The size a layer aims for, in changed lines.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_lines: Option<u32>,
-    /// A layer with fewer changed lines than this is merged into a neighbour: too small to be worth a PR of its own.
+    /// A layer with fewer changed lines than this is merged into a neighbour: too small for its own PR.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_lines: Option<u32>,
     /// A layer with more changed lines than this must be split.
@@ -62,7 +62,7 @@ pub struct Thresholds {
     /// A layer touching more files than this must be split.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_files: Option<u32>,
-    /// Independent changes become sibling PRs on the default branch instead of layers of one stack.
+    /// Independent changes become sibling PRs on the default branch, not stack layers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub siblings: Option<bool>,
 }
