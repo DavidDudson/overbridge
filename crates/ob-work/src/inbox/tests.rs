@@ -168,7 +168,7 @@ fn a_pushed_event_opens_one_task_and_info_opens_none() {
         assert_eq!(exit, Exit::Code(0));
     }
 
-    let got = ob_inbox::change_tasks(dir.path(), "w1", &SystemPace, |tasks| Ok(tasks.clone()))
+    let got = ob_inbox::change_tasks(dir.path(), "w1", &SystemPace, 0, |tasks| Ok(tasks.clone()))
         .expect("tasks");
     assert_eq!(
         got.iter()
