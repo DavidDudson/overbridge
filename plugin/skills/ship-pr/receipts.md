@@ -2,7 +2,7 @@
 
 `ext: screenshots` (how to run the UI, the benchmarks and the CLI, and capture them).
 
-A PR proves what it claims. Decide what it owes from the goal and the diff, record it in a manifest, capture the files, and let `overbridge pr receipts --check` decide whether it is enough. A gap it reports is a behavioural gap: it blocks the push until the evidence exists or the user waives it.
+A PR proves what it claims. Decide what it owes from the goal and the diff, record it in a manifest, capture the files, and let `overbridge pr receipts --check` decide whether it is enough. A gap it reports is unmet: it blocks the push until the evidence exists or the user waives it.
 
 ## What a change owes
 
@@ -50,7 +50,7 @@ The command computes medians, changes, charts and the report: write raw runs, ne
 overbridge pr receipts <repo> <scratch>/receipts.json --check
 ```
 
-Fix each gap by capturing what is missing or fixing the change. When it cannot be captured, list it in the gap report and ask with `AskUserQuestion`. Only the user waives a receipt: then set `"waived": "<their reason>"` on that entry. Never weaken `kind`, `changed` or a `target` to pass.
+Fix each gap by capturing what is missing or fixing the change. When it cannot be captured, list it in the pre-push report and ask with `AskUserQuestion`. Only the user waives a receipt: then set `"waived": "<their reason>"` on that entry. Never weaken `kind`, `changed` or a `target` to pass.
 
 ## Publish
 

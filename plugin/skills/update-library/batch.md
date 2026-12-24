@@ -2,7 +2,7 @@
 
 A batch is allowed only when **every** bump in it is non-breaking for us:
 
-- the from→to gap stays inside one major (patch or minor; for `0.x`, inside one minor), **and**
+- the from→to range stays inside one major (patch or minor; for `0.x`, inside one minor), **and**
 - Phase 2 finds no breaking change marked "Affects us: Yes", and no deprecation you would apply now.
 
 Run Phases 1 and 2 per library. Any library that fails the test above leaves the batch and gets its own run of this skill (its own item and PR); say which and why. If one library is left, it is a normal single run.
