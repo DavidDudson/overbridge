@@ -97,7 +97,8 @@ fn runner_refusal(command: &str) -> Option<String> {
     })
 }
 
-/// The variables of a check run: each tool capped at `threads` workers and one nx cache per repo.
+/// The variables of a check run: each tool capped at `threads` workers (cargo at its share of the cores) and one nx
+/// cache per repo.
 fn check_env(
     caps: &Caps,
     who: &Who<'_>,
@@ -127,6 +128,16 @@ fn check_env(
     let mut out: Vec<(String, String)> = Vec::new();
 
     if width > 0 {
+        let jobs = caps.cargo_jobs.to_string();
+        for key in [
+            "CARGO_BUILD_JOBS",
+            "NEXTEST_TEST_THREADS",
+            "RUST_TEST_THREADS",
+        ] {
+            if !set(vars, key) {
+                out.push((key.to_owned(), jobs.clone()));
+            }
+        }
         let threads = width.to_string();
         out.push(("NX_DAEMON".to_owned(), "false".to_owned()));
         for key in [
@@ -160,6 +171,15 @@ struct Caps {
     threads: u64,
     heavy_threads: u64,
     heavy_memory_mb: u64,
+    cargo_jobs: u64,
+}
+
+/// The cores one heavy check may build and test on: all of them when only one runs at a time.
+fn cargo_jobs(cores: u64, heavy_max_parallel: u64) -> u64 {
+    cores
+        .checked_div(heavy_max_parallel)
+        .unwrap_or(cores)
+        .max(1)
 }
 
 /// Who a run is for.
@@ -457,6 +477,13 @@ fn plan(
             threads: cq_u64(config, "threads", 2),
             heavy_threads: cq_u64(config, "heavyThreads", 1),
             heavy_memory_mb: cq_u64(config, "heavyMemoryMb", 4096),
+            cargo_jobs: cargo_jobs(
+                thread::available_parallelism()
+                    .ok()
+                    .and_then(|cores| u64::try_from(cores.get()).ok())
+                    .unwrap_or(1),
+                cq_u64(config, "heavyMaxParallel", 1),
+            ),
         },
         command,
         inv,

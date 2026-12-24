@@ -344,7 +344,7 @@
           "minimum": 0
         },
         "heavy-max-parallel": {
-          "description": "At most this many heavy checks (Angular and other compiles, nx runs, tsc, bundlers, test runners, build and test package scripts) run at once, beside max-parallel. Read only from the root config. 0 leaves only max-parallel. Default 1.",
+          "description": "At most this many heavy checks (Angular and other compiles, nx runs, tsc, bundlers, test runners, compiling cargo commands, just recipes other than formatting ones, build and test package scripts) run at once, beside max-parallel. Read only from the root config. 0 leaves only max-parallel. Default 1.",
           "type": "integer",
           "minimum": 0
         },

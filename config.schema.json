@@ -255,7 +255,7 @@
       "type": "boolean"
     },
     "reclaim": {
-      "description": "The server force-stops the build and test processes (nx, ng, ngc, tsc, bundlers, test runners) of a workspace that alone holds more than cpu-percent of the machine's CPU or memory-percent of its memory for samples passes in a row (one pass every 20 seconds), then tells its agent to use CI or ask the user. It never touches the agent, overbridge, the multiplexer, an orchestration tab or the server. false turns it off. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "The server force-stops the build and test processes (cargo, just, nx, ng, ngc, tsc, bundlers, test runners) of a workspace that alone holds more than cpu-percent of the machine's CPU or memory-percent of its memory for samples passes in a row (one pass every 20 seconds), then tells its agent to use CI or ask the user. It never touches the agent, overbridge, the multiplexer, an orchestration tab or the server. false turns it off. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "oneOf": [
         { "type": "boolean", "const": false },
         {

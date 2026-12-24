@@ -57,6 +57,81 @@ const LIGHT_NX: &[&str] = &[
     "--help",
     "-h",
 ];
+/// `cargo` subcommands that neither compile nor run tests.
+const LIGHT_CARGO: &[&str] = &[
+    "add",
+    "clean",
+    "deny",
+    "fetch",
+    "fmt",
+    "generate-lockfile",
+    "help",
+    "locate-project",
+    "machete",
+    "metadata",
+    "remove",
+    "search",
+    "sort",
+    "tree",
+    "update",
+    "version",
+];
+/// `cargo` flags before the subcommand whose value is the next word.
+const CARGO_VALUE_FLAGS: &[&str] = &["--color", "--config", "-C", "-Z"];
+/// `just` flags that only list, print or format recipes.
+const LIGHT_JUST_FLAGS: &[&str] = &[
+    "--dump",
+    "--evaluate",
+    "--fmt",
+    "--groups",
+    "--help",
+    "--list",
+    "--show",
+    "--summary",
+    "--variables",
+    "--version",
+    "-V",
+    "-h",
+    "-l",
+    "-s",
+];
+/// `just` flags that take the next word as their value.
+const JUST_VALUE_FLAGS: &[&str] = &["--justfile", "--working-directory", "-d", "-f"];
+
+/// The words that are not flags, `+toolchain` picks, `VAR=value` overrides or flag values.
+fn positionals<'a>(args: &'a [String], value_flags: &[&str]) -> Vec<&'a str> {
+    let mut words = args.iter().map(String::as_str);
+    let mut out = Vec::new();
+
+    while let Some(word) = words.next() {
+        if value_flags.contains(&word) {
+            words.next();
+        } else if !word.starts_with(['-', '+']) && !word.contains('=') {
+            out.push(word);
+        }
+    }
+
+    out
+}
+
+/// Whether `cargo` only formats, reads or edits manifests.
+fn is_light_cargo(args: &[String]) -> bool {
+    positionals(args, CARGO_VALUE_FLAGS)
+        .first()
+        .is_none_or(|sub| LIGHT_CARGO.contains(sub))
+}
+
+/// Whether `just` only lists recipes or runs formatting ones. What any other recipe runs is unknown.
+fn is_light_just(args: &[String]) -> bool {
+    let recipes = positionals(args, JUST_VALUE_FLAGS);
+
+    args.iter()
+        .any(|arg| LIGHT_JUST_FLAGS.contains(&arg.as_str()))
+        || (!recipes.is_empty()
+            && recipes
+                .iter()
+                .all(|name| name.contains("fmt") || name.contains("format")))
+}
 
 /// Whether the nx target or script is light.
 fn is_light(program: &str, args: &[String]) -> bool {
@@ -80,6 +155,10 @@ pub(crate) fn is_heavy(argv: &[String]) -> bool {
             return HEAVY_SCRIPTS.contains(&script) && inv.program != "check";
         }
 
-        HEAVY_PROGRAMS.contains(&inv.program.as_str()) && !is_light(&inv.program, &inv.args)
+        match inv.program.as_str() {
+            "cargo" => !is_light_cargo(&inv.args),
+            "just" => !is_light_just(&inv.args),
+            program => HEAVY_PROGRAMS.contains(&program) && !is_light(program, &inv.args),
+        }
     })
 }
