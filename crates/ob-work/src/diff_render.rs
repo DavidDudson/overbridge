@@ -113,7 +113,8 @@ pub(crate) fn render_repo(git: &dyn DiffGit, at: &Place<'_>, render: &Render<'_>
     let mut args = focused_diff_args(render.context.unwrap_or(CONTEXT), at.base, at.target);
 
     args.insert(3, "--ignore-space-at-eol".to_owned());
-    args.extend(render.paths.iter().cloned());
+    // a path is a path: `app/[id]` must not match `app/i` too
+    args.extend(render.paths.iter().map(|path| format!(":(literal){path}")));
     let raw = git.raw(at.dir, &args, RENDER_LIMIT).unwrap_or_default();
     // a diff that cannot be read is shown as git wrote it, never as no changes
     let Some(files) = read(&raw, render.ignore_comments) else {
@@ -159,6 +160,8 @@ pub(crate) fn ignores_comments(meta: &Path, ws: &str) -> bool {
 mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+
+    use ob_diff::SideRow;
 
     use super::*;
     use crate::viewer::rows::UNCUT;
@@ -216,5 +219,23 @@ mod tests {
         };
 
         assert_eq!(plain(&render_repo(&Fake, &at, &render)), want);
+    }
+
+    #[test]
+    fn a_binary_file_still_says_its_mode_changed() {
+        let diff = "diff --git a/x b/x\nold mode 100644\nnew mode 100755\nindex 111..222\nBinary files a/x and b/x differ\n";
+        let rows: Vec<_> = read(diff, false)
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|file| full_rows(file).unwrap_or_default())
+            .collect();
+
+        assert_eq!(
+            rows,
+            [
+                SideRow::Note("mode changed".to_owned()),
+                SideRow::Note("binary file differs".to_owned())
+            ]
+        );
     }
 }

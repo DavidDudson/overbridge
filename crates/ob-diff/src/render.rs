@@ -538,13 +538,14 @@ pub fn side_rows(
 pub fn full_rows(file: &AnalyzedFile) -> Result<Vec<SideRow>, DiffError> {
     let pred = patterns()?;
 
-    if file.binary {
-        return Ok(vec![SideRow::Note("binary file differs".to_owned())]);
-    }
     let mut rows = Vec::new();
 
     if file.mode_change {
         rows.push(SideRow::Note("mode changed".to_owned()));
+    }
+
+    if file.binary {
+        rows.push(SideRow::Note("binary file differs".to_owned()));
     }
 
     for handle in &file.hunks {
