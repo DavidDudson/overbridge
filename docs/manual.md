@@ -1494,11 +1494,11 @@ shows the tool and its input, marked `PERM`.
 - Orchestration tabs are not routed.
 
 **Removal without a prompt.** The orchestrator's guard allows `overbridge rm <workspace>` (the Bash command or the `rm` tool, never with
-`--force`) outright, so Claude's auto-mode classifier never asks, only when the workspace has all of:
+`--force`) outright, so Claude's auto-mode classifier never asks, only when all of these hold:
 
-- a live `overbridge cleanup mark` (no commit, push or PR since);
-- nothing uncommitted or unpushed;
-- and it is not an admin workspace, a review environment or already being removed (`crates/ob-guard/src/rm_allow.rs`).
+- the workspace has a live `overbridge cleanup mark` (no commit, push or PR since);
+- it has nothing uncommitted or unpushed;
+- it is not an admin workspace, a review environment or already being removed (`crates/ob-guard/src/rm_allow.rs`).
 
 Every other `rm` is judged as before.
 
@@ -1638,7 +1638,7 @@ then cut to the newest half). Two things write it:
   `SessionEnd`) record the event, the tool name, the session id and, for Bash, a class (`test`, `lint`, `build`, `typecheck`,
   `format`, `git`, `other`). Prompts and command text are never stored.
   - When a turn stops, the hook reads the new lines of Claude's transcript and records one `usage` record for the turn: input, output, cache-write and cache-read tokens, thinking tokens, API calls by model, and the context size (the last call's and the largest). Only token counts are kept, never transcript text.
-  - A streamed message counts once. Subagent calls count for tokens but not for the context. Turns recorded without it have no usage.
+  - A streamed message counts once. Subagent calls count for tokens but not for the context. Turns without a `usage` record have no usage.
 - `overbridge check` records each run: the full command line, its leading words, its group (the task it ran: `nix develop --command just check` is `check`), its class, queue time, run time and exit code (including 124, 137, 75). The tab and reports show the group; the full command is kept.
   - Blanking is best effort: every `NAME=value`, URL credentials and secret-looking query parameters, `Authorization`/`Bearer` values, the value of a secret-looking flag such as `--token`, and the arguments of `-H`/`--header`/`-u user:pass` are blanked. A secret passed as a bare positional argument is kept.
 
@@ -1804,7 +1804,7 @@ The format is versioned and documented in [docs/stats-export.md](stats-export.md
 
 `overbridge sidebar` is the pane down the left of every tab. It lists each workspace with:
 
-- an agent state emoji: 󰎔 empty (just started or cleared), 󰒲 idle, 󰓦 busy, 󰄬 done, 󰔟 done with background shells or subagents still running, 󰋗 blocked on you (a permission prompt or question), 󰅙 ended, `·` unknown;
+- an agent state emoji: 󰎔 empty (just started or cleared), 󰒲 idle, 󰓦 busy, 󰄬 done, 󰔟 done with background shells still running, 󰋗 blocked on you (a permission prompt or question), 󰅙 ended, `·` unknown;
 - its item id and title when cached (`ENG-1234: add dark mode`, GitHub ids as `#12: ...`, no conventional-commit prefix), else the workspace name;
 - its number in tab order (`⌥1` to `⌥9`, then `10` and up). Only workspaces have numbers, so `⌥1` is the first workspace.
 
@@ -1851,7 +1851,7 @@ Each workspace's Claude session is named after it (`claude --name <ws>`), so the
 
 The guard also allows `git worktree list` and `git checkout --ours|--theirs <file>`, which change no branch.
 
-Three audited commands give an agent the few privileged actions it needs. Each is narrower than the `gh` or `git` call it replaces and acts only for the workspace it is bound to (an `OVERBRIDGE_NAME` that disagrees with the folder it runs in is refused). Each run, refused ones included, is logged to the workspace's history as an `audit` record.
+Four audited commands give an agent the few privileged actions it needs. Each is narrower than the `gh` or `git` call it replaces and acts only for the workspace it is bound to (an `OVERBRIDGE_NAME` that disagrees with the folder it runs in is refused). Each run, refused ones included, is logged to the workspace's history as an `audit` record.
 
 - `overbridge repo unlock [repo]` clears a stale `index.lock` that a dead git left in the shared bare repo.
   - It takes no path. It can remove only `index.lock` in the git dir of this workspace's own worktree of that repo (found from the worktree's `.git` file, checked from both ends, without running git).
@@ -1900,7 +1900,9 @@ and `server not sampling` means there is no sample from the last 30 s, so the se
 
 Space opens a row's process tree, with the subagents its Claude is running under it, and `t` opens every tree. `s` sorts by CPU, memory or name. While the view is focused it samples every 2 s. Otherwise it reads `usage.json`, which the server writes every 10 s. CPU is the share of one core used since the last sample. `overbridge usage` prints the same groups (`--json` for the groups with their trees).
 
-**Removing and freezing.** `z` iceboxes the sidebar's own workspace (see Icebox); the Tickets tab's frozen view thaws it. `d` pressed twice within 5 s kills the sidebar's own workspace: it is removed like Cleanup but whatever its state, so uncommitted changes and unpushed commits are lost. An orchestration tab refuses it. The new tab's sidebar takes focus so stepping continues. The list scrolls to keep the current tab visible. Long titles wrap under their text (up to three rows).
+**Removing and freezing.** `z` iceboxes the sidebar's own workspace (see Icebox); the Tickets tab's frozen view thaws it. `d` pressed twice within 5 s kills the sidebar's own workspace: it is removed like Cleanup but whatever its state, so uncommitted changes and unpushed commits are lost. An orchestration tab refuses it.
+
+The new tab's sidebar takes focus so stepping continues. The list scrolls to keep the current tab visible. Long titles wrap under their text (up to three rows).
 
 The sidebar has two frames. The **Orchestration** frame is on top, lists the orchestration tabs and does not scroll. Its cards have no number and no agent glyph: Orchestrator (`@root`), Tickets (`@work`), Pull Requests (`@prs`), Requests (`@requests`), Stats (`@perf`) and Explore (`@explore`). Each list tab shows its count and a badge line. The Orchestrator card is one line: its state and its last turn, such as `Orchestrator  finished 4m · last turn 2m14s · 3 edits`. The next sidebar poll closes an `@checks`, `@frozen` or `@reviews` tab that a session still has from an older build.
 
@@ -2098,9 +2100,9 @@ frame-ms = 1000           # how long each busy clock frame shows
 layout = "auto"           # auto, compact or wide
 ```
 
-With `motion = "while-active"` (the default), only these move:
+With `motion = "while-active"` (the default), cards move as follows:
 
-- a card's 󰓦 becomes a clock hand turning a quarter each second while its agent is burning tokens;
+- a card's 󰓦 becomes a clock hand turning a quarter each second, only while its agent is burning tokens;
 - a waiting card pulses to a bell, background work to a full hourglass, ended work with unsaved changes to a flash;
 - a PR chip with a merge conflict pulses.
 
@@ -2168,13 +2170,13 @@ Each workspace's `.claude/settings.json` registers `overbridge hook` for `Sessio
 | state | meaning |
 | --- | --- |
 | `empty` | a session just started or cleared. Claude's later idle notification does not turn it into `waiting`, and the workspace becomes a Cleanup candidate if nothing is uncommitted or unpushed |
-| `idle` | idle |
+| `idle` | a session that resumed or compacted |
 | `busy` | working |
 | `waiting` | a permission request or a `permission_prompt`/`elicitation_dialog` notification only: the idle reminder Claude sends a minute after a turn is ignored |
 | `done` | the turn finished |
 | `end` | the session ended, with Claude's SessionEnd `reason`; `/clear` and `/resume` record nothing |
 
-- On `Stop` it also records the pids of shells still running under the session (background tasks). `done` reads as `bg` while any is alive, or while a subagent is running. `SubagentStart`/`SubagentStop` keep a marker per subagent in `<meta>/agent/<ws>.sub/`, and a running subagent keeps a quiet `busy` from going stale.
+- On `Stop` it also records the pids of shells still running under the session (background tasks). `done` reads as `busy` while a subagent is running, else as `bg` while any shell is alive. `SubagentStart`/`SubagentStop` keep a marker per subagent in `<meta>/agent/<ws>.sub/`, and a running subagent keeps a quiet `busy` from going stale.
 - Plan-mode plans are written to `.overbridge-plans/` in the folder the agent starts in (`plansDirectory` in the generated settings), not `~/.claude/plans`. Claude ignores a `plansDirectory` outside that folder, so in a repo worktree the plans sit inside it, and the repo's shared `info/exclude` keeps them out of `git status`.
 - The root tab's Claude records its state the same way, under its tab name (`<meta>/agent/@root.json`).
 - The hook never blocks or fails the agent and loads none of the rest of the CLI.
@@ -2228,7 +2230,7 @@ Between the PR and its actions sit Copilot and CodeRabbit chips:
 | 󰜺 | out of quota (CodeRabbit says when it is back, e.g. `󰜺 CodeRabbit 56m`) |
 | 󰝦 | skipped or no review |
 
-Copilot has no check of its own, so 󰝦 also covers a Copilot out of premium requests, a request never made and a repo without Copilot review: GitHub accepts the request and does nothing, so they look the same, a button for the item.
+Copilot has no check of its own, so 󰝦 also covers a Copilot out of premium requests, a request never made and a repo without Copilot review: GitHub accepts the request and does nothing, so they look the same.
 
 With PR rows showing, the launchers get their own section under an `── actions ──` divider, left-aligned: a toggle per app with its state (󰝥 stopped, 󰦖 starting, 󰗠 running, 󰀨 exited) and port, an editor button (`ide`), and the 󰆍 terminal / 󰢪 diff buttons.
 
@@ -2283,9 +2285,10 @@ The focused view treats these as noise:
 - documentation files (markdown, rst). Never `CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `*.instructions.md` or files under `skills/`, `commands/`, `.claude/`, `.agents/` or `prompts/`, which instruct an agent;
 - pure renames and mode changes;
 - `export`/`readonly`/`declare`/`override` added or removed;
-- `identifiers`, proved from the changed tokens: a name changed one way at three or more places with the old name in no added line;
-- `threaded`: the same tokens added to or removed from three or more lines (the first is shown);
-- `mirrors`: a `*.schema.*`, `*.example.*` or `*.sample.*` file restating a setting another changed file names;
+- three kinds proved from the changed tokens:
+  - `identifiers`: a name changed one way at three or more places with the old name in no added line;
+  - `threaded`: the same tokens added to or removed from three or more lines (the first is shown);
+  - `mirrors`: a `*.schema.*`, `*.example.*` or `*.sample.*` file restating a setting another changed file names;
 - new test and story files (listed with their size; a changed test file is shown);
 - files that carry the same edit, line for line, as another file (three or more: shown once, the rest listed).
 
@@ -2507,9 +2510,9 @@ writer, not a dependency for drawing.
 
   A workspace whose processes alone hold more than `reclaim.cpu-percent` of the machine's CPU (all cores = 100) or `reclaim.memory-percent` of its memory for `reclaim.samples` passes in a row (default 3, a minute) has the topmost build or test process of each tree (`HEAVY_PROGRAMS` in `crates/obd/src/reclaim.rs`: nx, ng, ngc, tsc, bundlers, test runners) sent TERM, then KILL after `reclaim.grace-seconds`. The agent, `overbridge`, the multiplexer, the server and shells are never touched, and a workspace with no heavy tree running keeps its streak but loses nothing.
 
-  The workspace's agent is then told, through its inbox, not to rerun it locally: use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`. 
+  The workspace's agent is then told, through its inbox, not to rerun it locally: use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`.
 
-  Each reclaim is a `reclaim` record in the workspace's history (reason, shares, processes, what was stopped, whether the agent was told) and shows under **Reclaimed** on the @perf dashboard. 
+  Each reclaim is a `reclaim` record in the workspace's history (reason, shares, processes, what was stopped, whether the agent was told) and shows under **Reclaimed** on the @perf dashboard.
 
   `overbridge reclaim` shows the streaks, `overbridge reclaim apply --dry-run` plans a pass without counting or stopping anything, and `reclaim: false` in the root `config.yml` turns it off.
 - **Machine pressure.** The same 20-second pass also watches the whole machine (`reclaim.machine`), since many workspaces that are each under their limit can still overload it. It reads CPU busy share over all cores (`/proc/stat`), memory in use (`MemAvailable`), swap use and swap traffic (`/proc/vmstat`), and on Linux the kernel's pressure-stall numbers (`/proc/pressure/memory` and `cpu`, the best signal; `psi-memory` is the "some" average over 10 s). The machine is *hot* when CPU is over `cpu-limit` (90), memory in use is over `memory-percent` (92), swap traffic is over `swap-rate` pages/s while memory is over 80%, or a PSI limit is met. After `samples` hot passes in a row it climbs a ladder, one step per `cooldown-seconds`, cheapest first:
@@ -2524,11 +2527,11 @@ writer, not a dependency for drawing.
   1. priority class, lowest first;
   2. a check, lint, test or benchmark, then another build tool, then any other tree;
   3. the biggest by the scarce resource;
-  4. the shortest running (least work lost). 
+  4. the shortest running (least work lost).
 
-  A tree under `min-share` percent of the machine's CPU or memory is never a victim. The agent, overbridge, the multiplexer, the server, orchestration tabs, a workspace in the highest priority class (when there is more than one class) and anything named in `protect` (a workspace or a program) are never touched. 
+  A tree under `min-share` percent of the machine's CPU or memory is never a victim. The agent, overbridge, the multiplexer, the server, orchestration tabs, a workspace in the highest priority class (when there is more than one class) and anything named in `protect` (a workspace or a program) are never touched.
 
-  Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/pressure.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep. 
+  Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/pressure.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep.
 
   Each kill or sleep is put in the owning agent's inbox with the machine's numbers, the command and what to do next: for a check, lint, test or benchmark, do not rerun it locally: push and use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`, with the exact `overbridge check` line to queue once the machine is calm; for another process, tell the user with its command, size and options. Every step is a `reclaim` record in the workspace's history (`action` is `deprioritise`, `sleep`, `resume` or `kill`), shown under **Reclaimed** on the @perf dashboard with the time spent asleep, and a sleeping workspace's sidebar card reads `asleep · machine busy`. `machine.dry-run: true` (or `overbridge reclaim apply --dry-run`) only logs what it would do, to `<meta>/pressure.log`. `overbridge reclaim` shows the sleepers and the last sample.
 - **Reap.** Every minute the server runs `overbridge reap`. It kills the processes of workspaces that have no state
