@@ -289,7 +289,11 @@ impl Shell {
                 || ListState::Failed("no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned()),
                 |_| ListState::Loading,
             ),
-            server: Server::default(),
+            server: if launch.settings.sock.is_some() {
+                Server::Connecting
+            } else {
+                Server::Disconnected
+            },
             heard: Rc::default(),
             _list: list,
             started: launch.started,
@@ -1276,7 +1280,10 @@ impl Shell {
 
     /// The window's bottom line. `main` in each repo and running apps are left out until something reads them.
     fn status_bar(&self) -> StatusBar {
-        let limits = status_bar::limits(self.controller.workspaces().server());
+        let limits = status_bar::limits(
+            self.controller.workspaces().server(),
+            status_bar::epoch_ms(),
+        );
 
         StatusBar::new(
             StatusFacts {
@@ -1380,7 +1387,7 @@ impl Shell {
         div()
             .absolute()
             .right(px(NOTICES_RIGHT))
-            .bottom(px(NOTICES_BOTTOM))
+            .bottom(px(NOTICES_BOTTOM + f32::from(size::STATUS_BAR)))
             .child(self.notices.clone())
     }
 

@@ -74,16 +74,18 @@ pub(crate) struct StatusFacts {
     pub(crate) limits: Vec<Limit>,
 }
 
-/// One meter for each usage window the server knows.
-pub(crate) fn limits(facts: &ServerFacts) -> Vec<Limit> {
+/// One meter for each usage window the server knows that has not reset by `now` (epoch ms).
+pub(crate) fn limits(facts: &ServerFacts, now: u64) -> Vec<Limit> {
     [("5h", facts.five_hour), ("Week", facts.weekly)]
         .into_iter()
         .filter_map(|(name, window)| {
-            window.map(|window| Limit {
-                name: name.into(),
-                percent: u8::try_from(window.pct).unwrap_or(100),
-                resets_at: window.resets_at,
-            })
+            window
+                .filter(|window| window.resets_at > now)
+                .map(|window| Limit {
+                    name: name.into(),
+                    percent: u8::try_from(window.pct).unwrap_or(100),
+                    resets_at: window.resets_at,
+                })
         })
         .collect()
 }
@@ -119,7 +121,7 @@ fn limit_tip(name: &str, percent: u8, resets_at: u64, now: u64) -> String {
     format!("{name} limit: {percent}% used, {reset}")
 }
 
-fn epoch_ms() -> u64 {
+pub(crate) fn epoch_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -349,15 +351,19 @@ mod tests {
     }
 
     #[test]
-    fn only_the_windows_the_server_knows_get_a_meter() {
+    fn only_open_windows_the_server_knows_get_a_meter() {
         let facts = ServerFacts {
+            five_hour: Some(LimitWindow {
+                pct: 9,
+                resets_at: 5,
+            }),
             weekly: Some(LimitWindow {
                 pct: 43,
                 resets_at: 7,
             }),
             ..ServerFacts::default()
         };
-        let got: Vec<_> = limits(&facts)
+        let got: Vec<_> = limits(&facts, 5)
             .into_iter()
             .map(|limit| (limit.name.to_string(), limit.percent, limit.resets_at))
             .collect();
