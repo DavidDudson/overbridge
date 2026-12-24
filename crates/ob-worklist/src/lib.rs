@@ -19,4 +19,4 @@ pub use look::{Glyph, status_glyph, work_animated};
 pub use ob_table::{
     Cell, Column, Kind, SortState, keep_selected, mark_cell, sort_rows, sort_title,
 };
-pub use rank::{Class, ClassKey, Ranked, class_key, key_of, rank, row_repos};
+pub use rank::{Class, ClassKey, Ranked, class_key, frees, key_of, rank, row_repos};

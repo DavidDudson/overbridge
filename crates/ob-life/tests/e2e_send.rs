@@ -89,8 +89,29 @@ fn a_message_lands_in_the_inbox_as_written_with_no_session_running() -> Res<()> 
         inbox(&world.root)?,
         [("message".to_owned(), "/pickup #3\nthen ship".to_owned())]
     );
+    assert_eq!(
+        tasks(&world.root)?,
+        [("ack".to_owned(), "answer: /pickup #3".to_owned())]
+    );
 
     Ok(())
+}
+
+/// The tasks of `w3` as (kind, title).
+fn tasks(root: &Path) -> Res<Vec<(String, String)>> {
+    let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(
+        root.join(".overbridge/state.json"),
+    )?)?;
+
+    Ok(state
+        .pointer("/workspaces/w3/tasks")
+        .and_then(serde_json::Value::as_array)
+        .map_or_default(|tasks| {
+            tasks
+                .iter()
+                .map(|task| (text_of(task, "kind"), text_of(task, "title")))
+                .collect()
+        }))
 }
 
 fn effect(world: &common::World, server: &Server, kind: &str, input: &str) -> Res<Ran> {
@@ -126,6 +147,26 @@ fn the_nudge_effect_puts_the_prompt_in_the_inbox_and_answers_true() -> Res<()> {
     assert_eq!(
         inbox(&world.root)?,
         [("info".to_owned(), "CI is green".to_owned())]
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_nudge_opens_the_task_of_its_cause() -> Res<()> {
+    let server = Server::start("nudge-causes");
+    let world = world("send")?;
+
+    effect(
+        &world,
+        &server,
+        "nudge",
+        r#"{"ws":"w3","prompt":"fix it","causes":[{"kind":"ci","repo":"o/r","pr":7}]}"#,
+    )?;
+
+    assert_eq!(
+        tasks(&world.root)?,
+        [("ci".to_owned(), "fix CI on o/r#7".to_owned())]
     );
 
     Ok(())

@@ -481,7 +481,7 @@ async fn apply_request(
 ) {
     if !refresh(handle, body, sup).await
         && request.when_idle
-        && !push(&sup.meta, &sup.ws, Notice::Info, NOT_APPLIED, &SystemPace)
+        && push(&sup.meta, &sup.ws, Notice::Info, NOT_APPLIED, &SystemPace).is_none()
     {
         tracing::warn!(session = %body.id, "could not tell the workspace its change was not applied");
     }

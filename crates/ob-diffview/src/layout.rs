@@ -14,6 +14,18 @@ pub struct HunkId {
 /// The hunks shown as their header row only.
 pub type Folds = HashSet<HunkId>;
 
+/// What a focused layout draws of one file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Shown {
+    /// Every line.
+    #[default]
+    All,
+    /// Nothing, not even the header.
+    Hidden,
+    /// Per hunk, per line. A hunk with no line shown is left out; one the list does not name is drawn whole.
+    Lines(Vec<Vec<bool>>),
+}
+
 /// How changed lines are laid out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
@@ -29,6 +41,15 @@ pub enum Mode {
 pub enum Row {
     File {
         file: usize,
+    },
+    /// A note on a file, under its header; `note` indexes the caller's own list.
+    Note {
+        file: usize,
+        note: usize,
+    },
+    /// A note no file of the diff takes, at the top; `None` heads them.
+    Loose {
+        note: Option<usize>,
     },
     Hunk {
         id: HunkId,
@@ -48,6 +69,11 @@ pub enum Row {
         id: HunkId,
         line: usize,
     },
+    /// Lines a focused layout left out between two it shows.
+    Gap {
+        id: HunkId,
+        lines: usize,
+    },
     /// Split mode: either side may be empty when a block has more removed than added lines or the reverse.
     Pair {
         id: HunkId,
@@ -56,11 +82,22 @@ pub enum Row {
     },
 }
 
+/// What a layout adds to a diff and leaves out of it.
+///
+/// `shown` and `notes` are by file index; a file `shown` does not reach is drawn whole. Each entry of `notes` puts a [`Row::Note`] under its file's header, and those of `loose` a
+/// [`Row::Loose`] section above the first file.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Extras<'a> {
+    pub shown: &'a [Shown],
+    pub notes: &'a [Vec<usize>],
+    pub loose: &'a [usize],
+}
+
 /// The rows of a diff for one mode and fold set.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Layout {
     rows: Vec<Row>,
-    file_starts: Vec<usize>,
+    file_starts: Vec<Option<usize>>,
 }
 
 /// The line a row's index points at.
@@ -72,15 +109,49 @@ pub fn line_of(files: &[FileDiff], id: HunkId, line: usize) -> Option<&DiffLine>
 impl Layout {
     #[must_use]
     pub fn build(files: &[FileDiff], mode: Mode, folds: &Folds) -> Self {
+        Self::build_noted(files, mode, folds, Extras::default())
+    }
+
+    /// [`Self::build`] with what `extras` adds or leaves out.
+    #[must_use]
+    pub fn build_noted(files: &[FileDiff], mode: Mode, folds: &Folds, extras: Extras<'_>) -> Self {
+        let Extras {
+            shown,
+            notes,
+            loose,
+        } = extras;
         let mut layout = Self::default();
+        if !loose.is_empty() {
+            layout.rows.push(Row::Loose { note: None });
+            layout
+                .rows
+                .extend(loose.iter().map(|&note| Row::Loose { note: Some(note) }));
+        }
         for (file, diff) in files.iter().enumerate() {
-            layout.file_starts.push(layout.rows.len());
+            let lines = match shown.get(file) {
+                Some(Shown::Hidden) => {
+                    layout.file_starts.push(None);
+                    continue;
+                }
+                Some(Shown::Lines(hunks)) => hunks.as_slice(),
+                Some(Shown::All) | None => &[],
+            };
+            layout.file_starts.push(Some(layout.rows.len()));
             layout.rows.push(Row::File { file });
-            for (hunk, body) in diff.hunks.iter().enumerate() {
+            let under = notes.get(file).map_or(&[][..], Vec::as_slice);
+            layout
+                .rows
+                .extend(under.iter().map(|&note| Row::Note { file, note }));
+            let drawn = diff
+                .hunks
+                .iter()
+                .enumerate()
+                .map(|(hunk, body)| (hunk, body, lines.get(hunk).map(Vec::as_slice)))
+                .filter(|(_, _, mask)| mask.is_none_or(|mask| mask.contains(&true)));
+            for (hunk, body, mask) in drawn {
                 let id = HunkId { file, hunk };
                 let folded = folds.contains(&id);
-                layout.rows.push(Row::Hunk { id, folded });
-                push_hunk(&mut layout.rows, id, body, mode, folded);
+                push_hunk(&mut layout.rows, id, body, (mode, folded), mask);
             }
         }
         layout
@@ -109,16 +180,23 @@ impl Layout {
         self.rows.get(from..to).unwrap_or_default()
     }
 
-    /// Index of a file's header row, for a jump from the file tree.
+    /// Index of a file's header row, for a jump from the file tree; none for a file not drawn.
     #[must_use]
     pub fn file_row(&self, file: usize) -> Option<usize> {
-        self.file_starts.get(file).copied()
+        self.file_starts.get(file).copied().flatten()
     }
 }
 
 /// Emits the rows of one hunk. A change block (removed and added lines between context lines) is flushed at each
 /// context line and at the end.
-fn push_hunk(rows: &mut Vec<Row>, id: HunkId, hunk: &Hunk, mode: Mode, folded: bool) {
+fn push_hunk(
+    rows: &mut Vec<Row>,
+    id: HunkId,
+    hunk: &Hunk,
+    (mode, folded): (Mode, bool),
+    shown: Option<&[bool]>,
+) {
+    rows.push(Row::Hunk { id, folded });
     if folded {
         return;
     }
@@ -126,7 +204,20 @@ fn push_hunk(rows: &mut Vec<Row>, id: HunkId, hunk: &Hunk, mode: Mode, folded: b
     let (mut removed, mut added): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
     // The next line of the old file: it advances on context and removed lines.
     let mut old = old_start(header);
+    let (mut skipped, mut drawn) = (0_usize, false);
     for (line, text) in lines.iter().enumerate() {
+        if shown.is_some_and(|shown| shown.get(line) == Some(&false)) {
+            flush(rows, id, mode, &mut removed, &mut added);
+            skipped = skipped.saturating_add(1);
+            if text.kind != LineKind::Added {
+                old = old.saturating_add(1);
+            }
+            continue;
+        }
+        if skipped > 0 && drawn {
+            rows.push(Row::Gap { id, lines: skipped });
+        }
+        (skipped, drawn) = (0, true);
         match text.kind {
             LineKind::Removed => {
                 removed.push(line);
@@ -216,10 +307,13 @@ diff --git a/b.rs b/b.rs
     fn tag(row: &Row) -> String {
         match row {
             Row::File { file } => format!("F{file}"),
+            Row::Note { note, .. } => format!("N{note}"),
+            Row::Loose { note } => note.map_or_else(|| "L".to_owned(), |num| format!("L{num}")),
             Row::Hunk { id, folded } => {
                 format!("H{}.{}{}", id.file, id.hunk, if *folded { "!" } else { "" })
             }
             Row::Context { line, old, .. } => format!("C{line}/{old}"),
+            Row::Gap { lines, .. } => format!("G{lines}"),
             Row::Removed { line, .. } => format!("-{line}"),
             Row::Added { line, .. } => format!("+{line}"),
             Row::Pair { removed, added, .. } => {
@@ -260,6 +354,23 @@ diff --git a/b.rs b/b.rs
         let folds = Folds::from([HunkId { file: 0, hunk: 0 }]);
         let layout = Layout::build(&files(), Mode::Split, &folds);
         assert_eq!(tags(&layout)[..4], ["F0", "H0.0!", "H0.1", "P0:1"]);
+    }
+
+    #[test]
+    fn notes_sit_under_their_file_header() {
+        let layout = Layout::build_noted(
+            &files(),
+            Mode::Split,
+            &Folds::new(),
+            Extras {
+                notes: &[vec![], vec![2, 0]],
+                loose: &[1],
+                ..Extras::default()
+            },
+        );
+        assert_eq!(tags(&layout)[..3], ["L", "L1", "F0"]);
+        assert_eq!(tags(&layout)[12..16], ["F1", "N2", "N0", "H1.0"]);
+        assert_eq!(layout.file_row(1), Some(12));
     }
 
     #[test]

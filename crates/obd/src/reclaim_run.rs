@@ -102,7 +102,7 @@ pub struct SystemEffects<'a> {
 
 impl Effects for SystemEffects<'_> {
     fn tell(&self, ws: &str, text: &str) -> bool {
-        push(self.meta, ws, Notice::Info, text, &SystemPace)
+        push(self.meta, ws, Notice::Info, text, &SystemPace).is_some()
     }
 
     fn record(&self, ws: &str, record: &ReclaimRecord) {

@@ -75,6 +75,9 @@ fn load_chunks(daemon: Option<&Daemon>, ws: &str) -> Result<Vec<Chunk>, String> 
     let view: Diff = serde_json::from_str(&body).map_err(|error| error.to_string())?;
     let mut chunks = Vec::new();
     for repo in view.repos {
+        if let Some(error) = repo.error {
+            return Err(format!("{}: {error}", repo.repo));
+        }
         let files = parse_diff(&repo.diff).map_err(|error| error.to_string())?;
         chunks.extend(chunks_of(&repo.repo, &files));
     }
@@ -409,6 +412,19 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_repo_that_could_not_be_read_fails_the_whole_diff() {
+        const DIFF: &str =
+            r#"{"repos":[{"repo":"app","diff":""},{"repo":"web","diff":"","error":"boom"}]}"#;
+        let dir = PathBuf::from("/tmp").join(format!("obg-rev-err-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let (daemon, _posted) = fake_obd(&dir, OK, DIFF);
+        let chunks = load_chunks(Some(&daemon), "ws1");
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!(chunks.err(), Some("web: boom".to_owned()));
     }
 
     #[test]

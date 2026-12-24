@@ -180,6 +180,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "What the noise analysis says about one repo's diff, sent with its text.",
   "properties": {
+    "context": {
+      "default": 1,
+      "description": "The repo's `diff.context`: lines kept around a change in the focused view.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
     "counts": {
       "$ref": "#/$defs/DiffCounts"
     },
@@ -189,6 +196,13 @@
         "$ref": "#/$defs/FileNote"
       },
       "type": "array"
+    },
+    "relaxedContext": {
+      "default": 3,
+      "description": "The repo's `diff.relaxed-context`: the same once the context is relaxed.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "required": [

@@ -114,6 +114,8 @@ impl Inner {
         }
         let env = self.env.clone();
         let github = board.is_github();
+        // a Jira board reads pull requests from GitHub too, so a pause stops that part
+        let facts = force || self.gate.message().is_none();
         let read = tokio::task::spawn_blocking(move || {
             let values = Values::new(&env.meta());
             let ctx = Ctx {
@@ -123,12 +125,13 @@ impl Inner {
                 now: &now_ms,
             };
 
-            read_board(&ctx, &board)
+            read_board(&ctx, &board, facts)
         })
         .await
         .map_err(|err| err.to_string())?;
 
         if read.failed.is_empty() {
+            self.observe_unread(&read);
             return Ok(read);
         }
         let why = read
@@ -141,6 +144,15 @@ impl Inner {
         }
 
         Err(why)
+    }
+
+    /// Feeds the gate the notes of a read whose pull requests failed, so a rate limit there pauses too.
+    fn observe_unread(&self, read: &Read) {
+        let unread = read.notes.iter().filter(|_| !read.stale_facts.is_empty());
+
+        for note in unread {
+            let _seen = self.gate.observe(note, RateBudget::Core);
+        }
     }
 
     /// One board through its cache entry; a failure with nothing to serve is a note and no rows.
@@ -179,6 +191,7 @@ impl Inner {
                     rows: Vec::new(),
                     notes: vec![note],
                     failed: repos,
+                    stale_facts: Vec::new(),
                 }
             }
         }

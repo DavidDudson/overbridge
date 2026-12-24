@@ -25,5 +25,7 @@
     "lines": 8,
     "linesToRead": 2,
     "hidden": [{ "reason": "generated", "files": 1, "blocks": 0, "lines": 2 }]
-  }
+  },
+  "context": 1,
+  "relaxedContext": 3
 }
