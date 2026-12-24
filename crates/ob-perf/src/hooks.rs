@@ -1,5 +1,3 @@
-//! The hooks view: how long each overbridge hook process takes, per hook and event (`src/perf-hooks.ts`).
-
 use ob_history::hooks::{MissingPre, ms_text};
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, box_bottom, box_row, box_top, dim, fit, plural};
@@ -10,7 +8,6 @@ use crate::text::{pad_end, pad_start};
 
 const LEGEND: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window";
 
-/// One hook and event of the window, folded from the hook timing records.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct HookRow {
     pub hook: String,
@@ -29,7 +26,6 @@ pub struct HookRow {
     pub worst_stage: String,
 }
 
-/// One of the slowest runs.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct HookOffender {
     pub ws: String,
@@ -44,7 +40,6 @@ pub struct HookOffender {
     pub stage_ms: f64,
 }
 
-/// What the hooks view shows besides its rows.
 #[derive(Debug, Clone, Copy)]
 pub struct HookExtras<'a> {
     pub offenders: &'a [HookOffender],
@@ -59,7 +54,6 @@ const fn ms(value: f64) -> Cell {
     Cell::Float(value)
 }
 
-/// The hooks view's columns: what the header cells are and how each sorts.
 pub const HOOK_COLUMNS: [Column<HookRow>; 10] = [
     Column {
         id: "hook",
@@ -133,16 +127,14 @@ pub const HOOK_COLUMNS: [Column<HookRow>; 10] = [
     },
 ];
 
-/// The columns `s` steps through, in order.
 pub const HOOK_PRESETS: [&str; 4] = ["p95", "max", "runs", "boot"];
 
-/// The sort the view starts in: the slowest p95 first.
 pub const HOOK_DEFAULT: SortState = SortState {
     column: "p95",
     desc: true,
 };
 
-/// The rows ordered by `sort` (the default when there is none); equal rows keep the slowest-first order they come in.
+/// Equal rows keep the incoming slowest-first order.
 #[must_use]
 pub fn list_hooks(rows: &[HookRow], sort: Option<SortState>) -> Vec<HookRow> {
     sort_rows(rows, &HOOK_COLUMNS, sort.or(Some(HOOK_DEFAULT)))
@@ -186,7 +178,6 @@ fn header_line(sort: Option<SortState>) -> String {
     )
 }
 
-/// The selected row's dominant stage, the slowest run, and the calls with no recorded start.
 fn detail(extras: &HookExtras<'_>, row: Option<&HookRow>) -> [String; 3] {
     let stage = row.map_or_else(String::new, |row| {
         format!(
@@ -226,7 +217,6 @@ fn detail(extras: &HookExtras<'_>, row: Option<&HookRow>) -> [String; 3] {
     [stage, slowest, missing]
 }
 
-/// The hooks view as screen rows; the selected row's dominant stage, the slowest runs and the calls with no recorded start show below.
 #[must_use]
 pub fn render_hooks(
     extras: &HookExtras<'_>,

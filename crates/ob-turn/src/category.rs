@@ -1,7 +1,3 @@
-//! What a turn was accomplishing (`src/turn-category.ts`): one category per turn from its prompt, the labels of what it ran and what it
-//! did, and the per-category totals the "Turn categories" panel shows.
-
-/// A turn's category; `name` is the text the panel draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
     Plan,
@@ -38,19 +34,16 @@ impl Category {
     }
 }
 
-/// The facts of a turn the classifier reads.
 #[derive(Debug, Clone, Copy)]
 pub struct Facts<'facts> {
     pub prompt: &'facts str,
-    /// Tool name and count.
     pub tools: &'facts [(String, u64)],
-    /// Skill names and Bash labels the turn ran.
     pub labels: &'facts [String],
     pub checks: u64,
     pub files: usize,
 }
 
-/// The marker the watch puts in the prompts it sends (`src/watch-turn.ts`).
+/// In the prompts the watch sends.
 const WATCH_MARKER: &str = "overbridge watch:";
 
 const EDIT_TOOLS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
@@ -85,7 +78,7 @@ const VALIDATE_WORDS: [&str; 9] = [
 const CI_WORDS: [&str; 5] = ["ci", "pr-checks", "pr checks", "workflow", "run"];
 const REVIEW_WORDS: [&str; 2] = ["review", "panel"];
 
-/// A slash command's goal: the command words the watch's tasks are (`COMMAND_GOAL`).
+/// The command words are those of the watch's tasks.
 fn command_category(command: &str) -> Option<Category> {
     match command {
         "pickup" => Some(Category::Feedback),
@@ -104,7 +97,7 @@ const fn is_command_char(letter: char) -> bool {
     is_word(letter) || letter == '-'
 }
 
-/// `(?:[\w-]+:)?([\w-]+)` at the start of `text`: the command word, without a `plugin:` prefix.
+/// Regex `(?:[\w-]+:)?([\w-]+)`: the command word without a `plugin:` prefix.
 fn command_word(text: &str) -> Option<&str> {
     let first_len = text
         .chars()
@@ -130,7 +123,7 @@ fn command_word(text: &str) -> Option<&str> {
     Some(first)
 }
 
-/// The slash command a prompt starts with, or the one a `<command-name>` tag names.
+/// Also from a `<command-name>` tag.
 fn command_of(prompt: &str) -> Option<&str> {
     if let Some(found) = prompt.trim_start().strip_prefix('/').and_then(command_word) {
         return Some(found);
@@ -145,14 +138,14 @@ fn command_of(prompt: &str) -> Option<&str> {
         })
 }
 
-/// The goal a prompt states as a category: a slash command first, else a watch task that is none of those (failed CI).
+/// A slash command wins over a watch task (failed CI).
 fn goal_category(prompt: &str) -> Option<Category> {
     command_of(prompt)
         .and_then(command_category)
         .or_else(|| prompt.contains(WATCH_MARKER).then_some(Category::Ci))
 }
 
-/// Whether any of `words` occurs in `text` as a whole word (`\b` on both sides).
+/// Whole words only (`\b` on both sides).
 fn has_word(text: &str, words: &[&str]) -> bool {
     words.iter().any(|word| {
         text.match_indices(word).any(|(at, hit)| {
@@ -166,7 +159,7 @@ fn has_word(text: &str, words: &[&str]) -> bool {
     })
 }
 
-/// What a finished background task's notification says it was, from its `task: <summary>` title.
+/// From its `task: <summary>` title.
 fn notification_category(prompt: &str) -> Option<Category> {
     if !prompt.starts_with("task: ") {
         return None;
@@ -194,7 +187,7 @@ fn count(facts: &Facts<'_>, names: &[&str]) -> u64 {
         .sum()
 }
 
-/// The category of a turn. A stated goal wins, then a finished task's name, then the work the turn did, strongest signal first.
+/// A stated goal wins, then a finished task's name, then the work done, strongest signal first.
 #[must_use]
 pub fn classify(facts: &Facts<'_>) -> Category {
     if let Some(goal) = goal_category(facts.prompt) {
@@ -238,18 +231,16 @@ pub fn classify(facts: &Facts<'_>) -> Category {
     }
 }
 
-/// One category's share of the panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Share {
     pub category: Category,
     pub turns: u64,
     pub ms: u64,
-    /// Context plus output tokens of the turns that have a usage record.
+    /// Context plus output, only for turns with a usage record.
     pub tokens: u64,
     pub output: u64,
 }
 
-/// What `category_totals` reads of a turn.
 #[derive(Debug, Clone, Copy)]
 pub struct Counted {
     pub category: Category,
@@ -258,7 +249,7 @@ pub struct Counted {
     pub output: Option<u64>,
 }
 
-/// The rows per category, longest time first (ties by tokens, then name), with a total. Categories with no turn are left out.
+/// Longest time first (ties by tokens, then name); categories with no turn are left out.
 #[must_use]
 pub fn totals(turns: &[Counted]) -> (Vec<Share>, Share) {
     let mut rows: Vec<Share> = Vec::new();

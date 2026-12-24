@@ -1,4 +1,4 @@
-//! What the poll adds around the list (`Extras` of `gather`; `readLimits`, `decorateReader`, `configuredWorkingHours` and the error hint of `src/sidebar.ts`).
+//! What the poll adds around the list.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -9,20 +9,16 @@ use ob_sidebar::{
 };
 use serde_json::Value;
 
-/// The decorators the root config names for the workspace cards, in order; none when none is configured.
+/// Card decorators from the root config, in order.
 type Configured<'a> = dyn Fn() -> Vec<String> + 'a;
-/// Starts the decorators that are due and reads every decorator's last record, by id.
+/// Starts due decorators; returns each one's last record by id.
 type Tick<'a> = dyn FnMut(&[String], &[InputRow]) -> BTreeMap<String, DecorRecord> + 'a;
-/// A read that gives a value, none, or why it failed.
 type Reading<'a, T> = dyn FnMut() -> Result<Option<T>, HostError> + 'a;
 
-/// What the extras read beyond the limits file.
 pub struct Around<'a> {
     pub decorators: Box<Configured<'a>>,
     pub tick: Box<Tick<'a>>,
-    /// The root config's working hours.
     pub working_hours: Box<Reading<'a, Value>>,
-    /// The hint that new internal errors appeared.
     pub errors: Box<Reading<'a, String>>,
 }
 
@@ -32,7 +28,6 @@ impl std::fmt::Debug for Around<'_> {
     }
 }
 
-/// The poll's extras of one root.
 #[derive(Debug)]
 pub struct RootExtras<'a> {
     limits: PathBuf,
@@ -40,14 +35,14 @@ pub struct RootExtras<'a> {
 }
 
 impl<'a> RootExtras<'a> {
-    /// Extras whose limits come from `limits` (`<meta>/limits.json`).
+    /// `limits` is `<meta>/limits.json`.
     #[must_use]
     pub const fn new(limits: PathBuf, around: Around<'a>) -> Self {
         Self { limits, around }
     }
 }
 
-/// Each workspace's claimed repos in the state, as a decorator is given them.
+/// Claimed repos by workspace, as given to decorators.
 fn claims_of(state: &Value) -> BTreeMap<String, Vec<Claim>> {
     let Some(all) = state.get("workspaces").and_then(Value::as_object) else {
         return BTreeMap::new();

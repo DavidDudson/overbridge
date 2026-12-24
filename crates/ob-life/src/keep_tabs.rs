@@ -1,7 +1,7 @@
-//! Reopening an orchestration tab that is missing from the running session (`ensureOrchestrationTabs` of `src/orchestration-keep.ts`).
+//! Reopening an orchestration tab missing from the running session.
 //!
-//! Every keeper calls this, so a per-tab lock picks one owner. The owner checks again under the lock and holds it until the multiplexer
-//! lists the new tab, so a second keeper never opens a copy.
+//! Every keeper calls this, so a per-tab lock picks one owner, which checks again under it and holds it until
+//! the multiplexer lists the new tab, so no second copy opens.
 
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
@@ -92,8 +92,8 @@ fn wait_for_tab(mux: &dyn Session, tab: &str, pace: &dyn ob_fs::Pace) {
     }
 }
 
-/// Reopen any orchestration tab missing from `tabs`, the list the caller already queried; the tabs it reopened. An empty list (outside a
-/// session, or the query failed) does nothing.
+/// Reopen orchestration tabs missing from the caller's `tabs`; returns those reopened. An empty list (outside
+/// a session, or a failed query) does nothing.
 pub(crate) fn ensure_orchestration_tabs(
     ctx: &Ctx<'_>,
     mux: &dyn Session,

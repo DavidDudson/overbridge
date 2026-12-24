@@ -59,7 +59,6 @@ fn changed_files(
     Some(files)
 }
 
-/// `overbridge check --assertions`. Returns the exit code.
 pub(crate) fn run_assertions(settings: &Settings, deps: &dyn Deps) -> i32 {
     if settings.mode == GateMode::Off {
         return 0;

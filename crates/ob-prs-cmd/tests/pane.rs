@@ -1,4 +1,4 @@
-//! The Pull Requests pane over a fake host: keys in, calls out. The host is the process boundary, so nothing else is faked.
+//! The host is the process boundary, so nothing else is faked.
 
 use std::collections::VecDeque;
 

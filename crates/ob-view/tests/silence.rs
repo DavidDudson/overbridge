@@ -1,5 +1,3 @@
-//! When a listed row counts as silenced.
-
 #[cfg(test)]
 mod cases {
     use ob_view::Silence;

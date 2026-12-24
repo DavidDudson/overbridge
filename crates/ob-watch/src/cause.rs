@@ -1,4 +1,4 @@
-//! Why the watch messages a workspace, so each reason gets its own task.
+//! One cause per reason, so each gets its own task.
 
 use serde::{Deserialize, Serialize};
 
@@ -6,7 +6,7 @@ use crate::need::NeedKind;
 use crate::nudge::NudgeLayer;
 use crate::trigger::{Trigger, TriggerKind};
 
-/// The kind of a reason. The order is the order of urgency.
+/// Ordered by urgency.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CauseKind {
@@ -15,7 +15,6 @@ pub enum CauseKind {
     Review,
 }
 
-/// One thing about one PR that a workspace has to act on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cause {
     pub kind: CauseKind,
@@ -24,7 +23,6 @@ pub struct Cause {
     pub pr: u64,
 }
 
-/// The reasons the triggers armed on `repo#pr` give.
 #[must_use]
 pub fn causes_of_triggers(triggers: &[Trigger], repo: &str, pr: u64) -> Vec<Cause> {
     triggers
@@ -41,7 +39,7 @@ pub fn causes_of_triggers(triggers: &[Trigger], repo: &str, pr: u64) -> Vec<Caus
         .collect()
 }
 
-/// The reasons a nudge gives; being behind or waiting on people asks for no task.
+/// Being behind or waiting on people asks for no task.
 #[must_use]
 pub fn causes_of_layers(layers: &[NudgeLayer], repo: &str) -> Vec<Cause> {
     layers

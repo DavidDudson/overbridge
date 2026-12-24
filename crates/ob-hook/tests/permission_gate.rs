@@ -114,7 +114,7 @@ fn stored(root: &Path) -> Option<std::path::PathBuf> {
         })
 }
 
-/// Wait for the hook to store its request, then rewrite its status: the user's decision, as `overbridge request approve` writes it.
+/// Wait for the hook's request, then set the user's decision as `overbridge request approve` does.
 fn decide(root: &Path, status: &str) {
     for _ in 0..200 {
         if let Some(path) = stored(root)

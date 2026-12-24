@@ -1,7 +1,4 @@
-//! Law checks for parsing types, run from each crate's own tests with literal tables.
-//!
-//! Every helper returns `Result<(), LawViolation>` so a test is `fn t() -> Result<(), LawViolation>`
-//! and calls the law with `?`: no `unwrap`, and the failure names the type and the input.
+//! Law checks for parsing types, run with literal tables. Helpers return `Result` so tests use `?` without `unwrap`.
 
 use std::any::type_name;
 use std::fmt::{Debug, Display};
@@ -9,52 +6,30 @@ use std::str::FromStr;
 
 use thiserror::Error;
 
-/// A law that did not hold, with the type and input that broke it.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum LawViolation {
-    /// `FromStr` rejected an input the table says is canonical.
     #[error("{ty}: '{input}' should parse but failed: {error}")]
     Rejected {
-        /// The type under test.
         ty: &'static str,
-        /// The input text.
         input: Box<str>,
-        /// The error `FromStr` or `TryFrom` returned.
         error: Box<str>,
     },
-    /// An input the table says is invalid was accepted.
     #[error("{ty}: {input} should be rejected but was accepted")]
-    Accepted {
-        /// The type under test.
-        ty: &'static str,
-        /// The input, as `Debug` text.
-        input: Box<str>,
-    },
-    /// `Display` of the parsed value is not the input text.
+    Accepted { ty: &'static str, input: Box<str> },
     #[error("{ty}: '{input}' displays as '{shown}'")]
     DisplayMismatch {
-        /// The type under test.
         ty: &'static str,
-        /// The input text.
         input: Box<str>,
-        /// What `Display` printed.
         shown: Box<str>,
     },
-    /// Parsing what `Display` printed gave a different value.
     #[error("{ty}: '{input}' does not survive parse, display, parse")]
-    NotStable {
-        /// The type under test.
-        ty: &'static str,
-        /// The input text.
-        input: Box<str>,
-    },
+    NotStable { ty: &'static str, input: Box<str> },
 }
 
-/// Every canonical input parses, displays as itself and parses back to an equal value.
+/// Every canonical input parses, displays as itself and parses back equal.
 ///
 /// # Errors
-///
-/// Returns the first [`LawViolation`]: an input that is rejected, displays differently, or parses back to an unequal value.
+/// An input is rejected, displays differently, or parses back unequal.
 pub fn fromstr_display_roundtrip<T>(canonical: &[&str]) -> Result<(), LawViolation>
 where
     T: FromStr + Display + PartialEq,
@@ -85,11 +60,10 @@ where
     Ok(())
 }
 
-/// Each `(text, accepted)` row parses (or fails to) as the table says.
+/// Each `(text, accepted)` row parses or fails as it says.
 ///
 /// # Errors
-///
-/// Returns the first [`LawViolation`] for a row whose outcome differs from its `accepted` flag.
+/// A row's outcome differs from its `accepted` flag.
 pub fn fromstr_table<T>(rows: &[(&str, bool)]) -> Result<(), LawViolation>
 where
     T: FromStr,
@@ -117,11 +91,10 @@ where
     Ok(())
 }
 
-/// Each `(raw, accepted)` row converts (or fails to) as the table says.
+/// Each `(raw, accepted)` row converts or fails as it says.
 ///
 /// # Errors
-///
-/// Returns the first [`LawViolation`] for a row whose outcome differs from its `accepted` flag.
+/// A row's outcome differs from its `accepted` flag.
 pub fn tryfrom_table<T, R>(rows: &[(R, bool)]) -> Result<(), LawViolation>
 where
     T: TryFrom<R>,

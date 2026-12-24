@@ -1,4 +1,4 @@
-//! The filters of `history --by calls|commands` (`src/call-filter.ts`): what `--slower-than`, `--larger-than`, `--failed` and `--retried` keep.
+//! The filters of `history --by calls|commands`: what `--slower-than`, `--larger-than`, `--failed` and `--retried` keep.
 
 use serde_json::Value;
 
@@ -19,7 +19,6 @@ pub(crate) struct Criteria {
 }
 
 impl Criteria {
-    /// `isEmptyCriteria`.
     #[must_use]
     pub(crate) const fn is_empty(&self) -> bool {
         self.slower_than_ms.is_none()
@@ -74,7 +73,7 @@ pub(crate) fn parse_size(text: &str) -> Option<f64> {
     (chars > 0.0).then_some(chars)
 }
 
-/// `filterCommands`: slow is the worst run, failed is any failed run. Retried and large need single calls, so they keep nothing.
+/// Slow is the worst run, failed is any failed run. Retried and large need single calls, so they keep nothing.
 #[must_use]
 pub(crate) fn commands(rows: &[Value], ch: &Criteria) -> Vec<Value> {
     if ch.retried || ch.larger_than_chars.is_some() {

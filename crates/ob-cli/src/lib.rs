@@ -1,8 +1,6 @@
 //! The native front of the overbridge CLI: the read-only commands `ob` serves in-process.
 //!
-//! `run` answers a command or says it cannot, in which case the caller runs the TypeScript CLI. Whatever
-//! TypeScript derives more from than this reads (an odd file shape, a record it labels, a name whose sort order is
-//! not known here) is "cannot": the output of a native answer is the output TypeScript prints, byte for byte.
+//! `run` answers a command or says it cannot: an odd file shape, a record it cannot label, a name whose sort order is not known here.
 
 pub mod bun_hash;
 mod config_cmd;
@@ -70,7 +68,7 @@ pub enum Outcome {
     Done(String),
     /// The text to print to stdout and to stderr; the command succeeded.
     Logged { stdout: String, stderr: String },
-    /// Not answered natively: run the TypeScript CLI with the same arguments.
+    /// Not answered here.
     Fallback,
     /// The command failed: print `overbridge: <message>` to stderr and exit 1.
     Failed(String),

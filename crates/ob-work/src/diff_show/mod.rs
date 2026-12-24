@@ -1,11 +1,12 @@
-//! `overbridge diff [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats] [--ws name]`: each claimed
-//! repo's diff, printed once, as `diff` of `src/panes.ts` does. The branch scope compares the worktree with the merge base of HEAD and
-//! the default branch; the turn scope compares the tree recorded when the last prompt began with the tree now. The focused mode (the
-//! default) collapses noise; the full mode draws the whole diff with `diff_render` from `ob-diff`'s rows.
+//! `overbridge diff [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats]
+//! [--ws name]`: each claimed repo's diff, printed once.
 //!
-//! `--toggle scope|mode|context` flips one switch of the saved view instead, and `--overlay` opens the viewer overlay.
-//! The command is total: nothing here is left to TypeScript. A config that does not load gives the default settings, so a bad
-//! config never hides a diff, and a git that fails in the focused mode shows the plain render instead.
+//! Branch scope compares the worktree with the merge base of HEAD and the default branch; turn scope compares
+//! the tree recorded at the last prompt with the tree now. Focused mode (default) collapses noise; full mode
+//! draws every change from `ob-diff`'s rows (`diff_render`).
+//!
+//! `--toggle scope|mode|context` flips a switch of the saved view instead; `--overlay` opens the viewer overlay. A config that does not load gives
+//! the defaults, so it never hides a diff; a git failure in focused mode shows the plain render.
 
 use std::collections::HashSet;
 use std::fmt::Write as _;
@@ -103,7 +104,7 @@ fn noise_kinds() -> String {
     Noise::ALL.map(Noise::as_str).join(", ")
 }
 
-/// The flags the words hold; the error is what TypeScript says after `overbridge: `.
+/// The flags the words hold; the error is the line printed after `overbridge: `.
 fn flags_of(found: &Parsed) -> Result<Flags, Failure> {
     let names: Vec<&str> = found
         .value("keep")
@@ -317,8 +318,8 @@ fn is_blank(text: &str) -> bool {
         .is_empty()
 }
 
-/// The unified diff of two sides at the context: from the cache the hook filled when a turn stopped (two trees never change),
-/// else from git, which fills it; None when git fails.
+/// The unified diff at the context: from the cache the hook fills when a turn stops (two trees never change), else git, which fills it;
+/// None when git fails.
 pub(crate) fn read_raw(
     git: &dyn DiffGit,
     meta: &Path,

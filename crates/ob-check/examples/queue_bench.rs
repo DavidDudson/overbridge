@@ -1,5 +1,5 @@
-//! Queue wait overhead for a start on an empty queue: write the ticket, pass the gate, start. 200 runs, p50 and p95 in
-//! milliseconds; the acceptance is under 5 ms. `cargo run --release -p ob-check --example queue_bench`.
+//! Queue wait overhead for a start on an empty queue: write the ticket, pass the gate, start. 200 runs, p50 and p95 in ms; the target is under 5 ms.
+//! `cargo run --release -p ob-check --example queue_bench`.
 
 use std::error::Error;
 use std::io::Write as _;
@@ -14,7 +14,7 @@ use ob_checkq::ticket::{Ticket, file_name};
 const RUNS: usize = 200;
 const ACCEPTANCE_MS: f64 = 5.0;
 
-/// The sample at fraction `num`/`den` of the sorted run, as a nearest-rank pick.
+/// Nearest-rank sample at fraction `num`/`den` of the sorted runs.
 fn quantile(sorted: &[f64], num: usize, den: usize) -> f64 {
     let last = sorted.len().saturating_sub(1);
     let at = last
@@ -31,7 +31,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let queue = dir.path().join("check-queue");
     std::fs::create_dir_all(&queue)?;
 
-    // limits no machine reaches, so the gate measures its own cost and not this host's load
+    // unreachable limits: measure the gate's own cost, not this host's load
     let settings = gate::Settings {
         max_load_percent: 1.0e9,
         max_cpu_percent: 100.0,

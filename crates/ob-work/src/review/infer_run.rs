@@ -1,5 +1,5 @@
-//! The settling step of `review aggregate` (`inferPreviousOutcomes` in `src/review-run.ts`): when the panel just aggregated follows an earlier one on the
-//! same branch, the earlier panel's undecided change requests whose lines changed in between are recorded as fixed, the rest as skipped.
+//! `review aggregate`'s settling step: the earlier same-branch panel's undecided change requests are recorded as fixed if their lines changed in
+//! between, else skipped.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -61,8 +61,8 @@ pub(super) struct Scene<'a> {
     pub(super) now: u64,
 }
 
-/// Record the earlier panel's outcomes that this panel settles.
-/// Nothing is written without a pending change request and a diff between the two trees; a store that cannot be written is reported, never fatal.
+/// Records the earlier panel's outcomes. Writes nothing without a pending change request and a diff between the two trees; an unwritable store is
+/// reported, never fatal.
 pub(super) fn settle(scene: &Scene<'_>, io: &mut Io<'_>) {
     let Scene {
         meta,

@@ -1,5 +1,3 @@
-//! The progress bar of the state card, read from the cache, phase and local-fact files of a workspace.
-
 use std::fs;
 use std::path::Path;
 
@@ -35,7 +33,7 @@ fn top_cache(links: &[Value], merged: &Value) -> Value {
     json!({"at": 1, "links": links, "buttons": {}, "merged": merged})
 }
 
-/// The card's progress for workspace `ws1` in the sidebar and, as it must agree, in the agent and top views.
+/// The agent and top views must agree with the sidebar.
 fn progress_of(meta: &Path, agent_state: Option<&str>) -> Result<Value, String> {
     put(
         meta,
@@ -89,11 +87,10 @@ struct Case {
     agent: Option<&'static str>,
     current: &'static str,
     text: &'static str,
-    /// The index of a cell and the word it must read.
+    /// Cell index and the word it must read.
     cell: (usize, &'static str),
 }
 
-/// The workspaces the card is read for, each with the cell it must show.
 fn cases() -> Vec<Case> {
     let failing_ci = top_cache(
         &[link(

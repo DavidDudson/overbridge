@@ -1,5 +1,4 @@
 //! `cargo xtask <task>`: repo dev tasks that are plain Rust instead of shell.
-//! `arch` prints every architecture violation as `path:line rule-id message`; `budget` is the compile-time gate.
 
 mod budget;
 mod release;
@@ -53,7 +52,7 @@ fn arch(out: &mut impl Write, err: &mut impl Write) -> io::Result<ExitCode> {
     }
 }
 
-/// Print the next version for the commit log on stdin, or nothing when no commit releases.
+/// Prints nothing when no commit releases.
 fn release_next(
     rest: &[String],
     out: &mut impl Write,

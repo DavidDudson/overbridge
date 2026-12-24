@@ -1,6 +1,3 @@
-//! `fallible-new` and `conversion-fn`: conversions are trait impls, and a type that must be parsed
-//! has no infallible-looking constructor.
-
 use std::collections::BTreeSet;
 
 use syn::visit::Visit;
@@ -9,12 +6,12 @@ use syn::{ImplItem, ItemFn, ItemImpl};
 use crate::Violation;
 use crate::source::{self, is_pub, line_of, type_name};
 
-/// Rule id: a type with `TryFrom` or `FromStr` also has `pub fn new`.
+/// A type with `TryFrom` or `FromStr` also has `pub fn new`.
 pub const FALLIBLE_NEW: &str = "fallible-new";
-/// Rule id: a free `parse_*`, `to_*` or `from_*` function.
+/// A free `parse_*`, `to_*` or `from_*` function.
 pub const CONVERSION_FN: &str = "conversion-fn";
 
-/// Runs both rules over every file of one crate (the fallible set is crate-wide).
+/// Runs both rules over one crate's files; the fallible set is crate-wide.
 #[must_use]
 pub fn check(files: &[source::File]) -> Vec<Violation> {
     let mut fallible = Collect(BTreeSet::new());

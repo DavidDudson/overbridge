@@ -1,7 +1,7 @@
-//! `overbridge prs act <action> <owner/repo#n> [--head <sha>]`: one PR action from the @prs pane, the twin of
-//! `src/pr-panel-actions.ts` and `src/pr-actions.ts`. The action's message goes to stderr: a success exits 0, a failure
-//! exits 1 as an error. A reply TypeScript would crash on (a workflow run id that is not a whole number, `gh` that cannot
-//! start) is a plain failure message here.
+//! `overbridge prs act <action> <owner/repo#n> [--head <sha>]`: one PR action from the @prs pane.
+//!
+//! Its message goes to stderr; success exits 0, failure 1. A non-integer run id or a `gh` that cannot start is
+//! a plain failure message.
 
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::{Exit, Io};
 
-/// `RUN_TIMEOUT_MS`: how long one `gh` call may run.
+/// How long one `gh` call may run.
 const LIMIT: Duration = Duration::from_mins(15);
 const SETTINGS_TTL_MS: i64 = 60 * 60_000;
 const ACTIONS: [&str; 7] = [
@@ -98,7 +98,7 @@ const fn ok(reply: &Reply) -> bool {
     reply.code == 0
 }
 
-/// `failure`: the first error line, else the first output line, else the exit code.
+/// The first error line, else the first output line, else the exit code.
 fn failure(reply: &Reply) -> String {
     let first = |text: &str| text.split('\n').next().unwrap_or_default().to_owned();
     let line = first(&reply.stderr);
@@ -129,7 +129,7 @@ const fn is_js_space(ch: char) -> bool {
     )
 }
 
-/// `parseRef`: `owner/name#n` as its parts. A number past 15 digits is not read (JavaScript would round it).
+/// `owner/name#n` as its parts. A number past 15 digits is not read (JavaScript would round it).
 fn parse_ref(text: &str) -> Option<(&str, u64)> {
     let (repo, digits) = text.split_once('#')?;
     let (owner, name) = repo.split_once('/')?;
@@ -148,7 +148,7 @@ fn parse_ref(text: &str) -> Option<(&str, u64)> {
     digits.parse().ok().map(|number| (repo, number))
 }
 
-/// `METHOD_REFUSED`: the text says a merge method is not allowed or disabled.
+/// The text says a merge method is not allowed or disabled.
 fn method_refused(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
 
@@ -178,7 +178,7 @@ fn truthy(value: Option<&Value>) -> bool {
     }
 }
 
-/// `flagFrom` over `mergeFlag`: the first method the repo allows.
+/// The first method the repo allows.
 fn merge_flag(settings: Option<String>) -> Option<&'static str> {
     let parsed: Value = serde_json::from_str(&settings?).ok()?;
     let Value::Object(allowed) = parsed else {
@@ -195,9 +195,10 @@ fn merge_flag(settings: Option<String>) -> Option<&'static str> {
     .map(|(_, flag)| flag)
 }
 
-/// The open PRs of one stack in `gh pr list`'s reply, bottom first, as number and head commit. A layer's parent is the one
-/// PR whose head branch is its base; a layer's child is the one PR based on its head. A PR from a fork never links, since its
-/// branch name belongs to another repo. Fewer than two when `number` sits in no stack.
+/// Open PRs of one stack in `gh pr list`'s reply, bottom first, as (number, head commit).
+///
+/// A parent is the one PR whose head branch is the base; a child the one PR based on the head. Fork PRs never
+/// link (their branch is another repo's). Fewer than two when `number` is in no stack.
 fn layers_in(text: &str, number: u64) -> Vec<(u64, String)> {
     struct Found<'text> {
         number: u64,
@@ -286,7 +287,7 @@ impl Act<'_> {
         self.gh.run(&words)
     }
 
-    /// `mergeCall`: `gh pr merge` with the method the repo allows; the first error line, none on success.
+    /// `gh pr merge` with the method the repo allows; the first error line, none on success.
     fn merge_call(&self, target: &Target<'_>, extra: &[&str]) -> Option<String> {
         let key = format!("gh:repo:{}:merge-settings", target.repo);
         let read = || {
@@ -352,8 +353,8 @@ impl Act<'_> {
         }
     }
 
-    /// `ready`, `merge`, `auto` and `no-auto` on a PR in a stack act on every layer, bottom first, and stop at the first that
-    /// fails. A merge arms auto-merge on each layer so GitHub orders them; none when the PR is in no stack.
+    /// `ready`, `merge`, `auto` and `no-auto` on a stacked PR act on every layer, bottom first, stopping at the first
+    /// failure. A merge arms auto-merge per layer so GitHub orders them. None when in no stack.
     fn stack(&self, action: &str, target: &Target<'_>) -> Option<String> {
         let list = self.pr(
             target,
@@ -540,7 +541,7 @@ fn digits_then(text: &str) -> Option<&str> {
     (end > 0).then(|| text.get(end..)).flatten()
 }
 
-/// `actionSucceeded`: whether a message reports success.
+/// Whether a message reports success.
 fn succeeded(message: &str) -> bool {
     if message.starts_with("merged") {
         return true;
@@ -652,7 +653,7 @@ mod tests {
 
     use super::*;
 
-    /// Replays the scripted replies in order and keeps the calls, like the fake `gh` the TypeScript run used.
+    /// Replays the scripted replies in order and keeps the calls, as a fake `gh`.
     struct Script {
         replies: Vec<Reply>,
         calls: RefCell<Vec<Vec<String>>>,
@@ -712,7 +713,7 @@ mod tests {
         value.get(key).and_then(Value::as_str).unwrap().to_owned()
     }
 
-    /// Every case in `tests/prs-act/cases.json`, whose expected part is what the TypeScript command did.
+    /// Every case in `tests/prs-act/cases.json`.
     #[test]
     fn says_and_calls_what_typescript_does() {
         let file =

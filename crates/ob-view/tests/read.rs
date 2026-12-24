@@ -1,5 +1,4 @@
-//! `read::view` over files on disk: the inputs of `proto/fixtures/gui-input` written where the panes read them must give the
-//! models of `proto/fixtures/gui`, and the readers drop what the TypeScript readers drop.
+//! Fixtures written where the panes read them must give the golden models; readers drop bad data.
 
 use std::fs;
 use std::path::Path;
@@ -37,7 +36,7 @@ fn get(meta: &Path, path: &str) -> Result<Value, ViewError> {
     )
 }
 
-/// The view without its `state` cards, which the golden models of the older fields do not have.
+/// Golden models of older fields have no `state` cards.
 fn plain(mut view: Value) -> Value {
     if let Some(rows) = view.get_mut("workspaces").and_then(Value::as_array_mut) {
         for row in rows {
@@ -629,7 +628,6 @@ fn proposals_list_the_open_ones_of_every_batch_and_skip_what_does_not_read() -> 
     Ok(())
 }
 
-/// The input fixture of a view, written as the cache file the reader reads, must give the model fixture.
 #[test]
 fn the_cache_views_are_built_from_the_files_the_panes_read() -> Res {
     let model = |name: &str| read_json(&fixture("gui").join(name));

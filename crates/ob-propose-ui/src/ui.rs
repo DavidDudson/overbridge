@@ -1,32 +1,25 @@
-//! The review pane, pure: the keys and the screen.
-
 use ob_propose::{Batch, ChangeProposal, Status, result_of};
 
 use crate::input::Input;
 use crate::text::{CYAN, ESC, GREEN, RED, RESET, bold, clip_ansi, colorize, dim, safe};
 use crate::word::{paint_segs, word_segments};
 
-/// Which of the two modes the pane is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
     Review,
     Note,
 }
 
-/// What the pane remembers between keys.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UiState {
-    /// The proposal on screen: the id, none when nothing is pending.
     pub current: Option<u64>,
     pub top: usize,
     pub mode: Mode,
-    /// The text typed so far in note mode.
     pub input: String,
-    /// Why the last decision did not happen; the next key clears it.
+    /// Cleared by the next key.
     pub notice: Option<String>,
 }
 
-/// What a key asks the loop to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     None,
@@ -37,14 +30,12 @@ pub enum Action {
     Quit,
 }
 
-/// The state after a key and what to do about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Step {
     pub state: UiState,
     pub action: Action,
 }
 
-/// The line count of the body and the rows it has.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Room {
     pub body: usize,
@@ -66,7 +57,6 @@ impl UiState {
     }
 }
 
-/// The proposal the state points at, if it is still pending.
 #[must_use]
 pub(crate) fn current_of<'batch>(
     state: &UiState,
@@ -78,7 +68,7 @@ pub(crate) fn current_of<'batch>(
         .find(|proposal| Some(proposal.id) == state.current && proposal.status == Status::Pending)
 }
 
-/// Moves to the next pending proposal when the current one is gone (decided, or revised away), resetting the scroll.
+/// Moves to the next pending proposal when the current one is gone (decided or revised away), resetting the scroll.
 #[must_use]
 pub(crate) fn settle(state: UiState, batch: &Batch) -> UiState {
     if current_of(&state, batch).is_some() {
@@ -107,7 +97,6 @@ fn printable(key: &str) -> bool {
     }
 }
 
-/// One key typed while the change note is open: the new text, and whether it was sent or cancelled.
 fn step_note(state: &UiState, key: &str) -> Step {
     let keep = |input: String| UiState {
         input,
@@ -193,7 +182,6 @@ fn scroll_target(key: &str, top: i64, room: Room) -> Option<i64> {
     })
 }
 
-/// One input applied to the state: the new state and what to do about it.
 #[must_use]
 pub(crate) fn step(state: &UiState, input: &Input, room: Room) -> Step {
     let none = |state: &UiState| Step {
@@ -245,7 +233,7 @@ pub(crate) fn step(state: &UiState, input: &Input, room: Room) -> Step {
     }
 }
 
-/// A `--- ` line is a file header only when a `+++ ` line follows it; a removed line whose own text starts with `--` is not.
+/// A `--- ` line is a file header only when a `+++ ` line follows; a removed line may itself start with `--`.
 fn is_removed(lines: &[String], index: usize) -> bool {
     lines.get(index).is_some_and(|line| {
         line.starts_with('-')
@@ -290,7 +278,7 @@ fn color_diff_line(line: &str) -> String {
     }
 }
 
-/// Replaces the two coloured lines with their word-marked forms when the pair reads as an edit.
+/// Swaps in word-marked lines only when the pair reads as an edit.
 fn mark_pair(out: &mut [String], lines: &[String], old_at: usize, new_at: usize) {
     let old_line = lines.get(old_at).and_then(|line| line.get(1..));
     let new_line = lines.get(new_at).and_then(|line| line.get(1..));
@@ -314,7 +302,7 @@ fn mark_pair(out: &mut [String], lines: &[String], old_at: usize, new_at: usize)
     }
 }
 
-/// Diff lines coloured line by line, except that a removed line and the added line that replaces it show only their changed words bold.
+/// A removed line and its replacement bold only their changed words.
 #[must_use]
 pub(crate) fn color_diff_lines(lines: &[String]) -> Vec<String> {
     let mut out: Vec<String> = lines.iter().map(|line| color_diff_line(line)).collect();
@@ -472,13 +460,11 @@ fn rest_lines(batch: &Batch) -> Vec<String> {
     rows
 }
 
-/// The body: the diff of the current proposal, or the resting screen.
 #[must_use]
 pub(crate) fn body_of(batch: &Batch, proposal: Option<&ChangeProposal>) -> Vec<String> {
     proposal.map_or_else(|| rest_lines(batch), diff_lines)
 }
 
-/// Rows the diff has room for under the header on a screen of `rows` lines.
 #[must_use]
 pub(crate) fn body_height(rows: usize, proposal: Option<&ChangeProposal>, batch: &Batch) -> usize {
     rows.saturating_sub(
@@ -489,7 +475,6 @@ pub(crate) fn body_height(rows: usize, proposal: Option<&ChangeProposal>, batch:
     .max(1)
 }
 
-/// The whole screen as `rows` lines of at most `cols` columns.
 #[must_use]
 pub(crate) fn screen(state: &UiState, batch: &Batch, rows: usize, cols: usize) -> Vec<String> {
     let shown = current_of(state, batch);

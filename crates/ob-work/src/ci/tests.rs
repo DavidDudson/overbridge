@@ -1,5 +1,5 @@
-//! `ci rerun|logs` against the output the TypeScript printed: `tests/golden/ci/<case>.{world.json,out}` hold what `ciRerunMain` and `ciLogs` printed over the replies in the
-//! world file, which this replays through a fake of the process boundary (the checks read, `gh run rerun`, the log reads).
+//! `ci rerun|logs` against recorded TypeScript output (`tests/golden/ci/<case>.{world.json,out}`) over a fake process boundary (checks
+//! read, `gh run rerun`, log reads).
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};

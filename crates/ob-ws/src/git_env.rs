@@ -1,9 +1,8 @@
-//! The env that sends an agent's git hooks through its workspace's hooks folder (`agentGitEnv` in `src/git-hook.ts`, with
-//! `hooksPathEnv`, `withoutHooksPath` and `hookScript` of `src/pre-commit.ts`), and the scratch folder env (`scratchEnv` in `src/paths.ts`).
+//! An agent's git runs every hook through `<scratch>/git-hooks` (`core.hooksPath`, only in the agent env), which
+//! forwards to the repo's own.
 //!
-//! An agent's git runs every hook through `<scratch>/git-hooks` (`core.hooksPath`, set only in the agent's env), whose scripts
-//! forward to the repo's own hook. `overbridge git-hook` (`src/git-hook.ts`) skips a pre-commit hook that `pre-commit` in
-//! `overbridge.yml` replaces.
+//! Also the scratch folder env. `overbridge git-hook` skips a pre-commit hook that `pre-commit` in `overbridge.yml`
+//! replaces.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -12,23 +11,21 @@ use std::path::{Path, PathBuf};
 
 use crate::precommit::pre_commit_replacement;
 
-/// A process environment.
 pub type Env = BTreeMap<String, String>;
 
-/// One `git -C <dir> <args>` run with the env it is given: its trimmed stdout, or none when git fails.
+/// Runs `git -C <dir> <args>` with the given env: trimmed stdout, none when git fails.
 pub type GitIn<'run> = &'run dyn Fn(&Env, &Path, &[&str]) -> Option<String>;
 
-/// Whose hooks folder and which overbridge command the agent's git hooks use.
 #[derive(Debug, Clone, Copy)]
 pub struct GitSite<'site> {
     pub root: &'site Path,
     pub ws: &'site str,
-    /// The command that runs overbridge, which the forwarding scripts call.
+    /// The forwarding scripts call it.
     pub own: &'site [String],
 }
 
-/// The hooks the agent's hooks folder forwards to the repo's own: the client-side hooks husky installs. Server-side hooks never
-/// run in a worktree, and `reference-transaction` and `post-index-change` fire on every ref and index update, so they are left out.
+/// The client-side hooks husky installs. Server-side hooks never run in a worktree; `reference-transaction` and
+/// `post-index-change` fire on every ref and index update. Both kinds are left out.
 const GIT_HOOKS: [&str; 14] = [
     "applypatch-msg",
     "pre-applypatch",
@@ -46,10 +43,9 @@ const GIT_HOOKS: [&str; 14] = [
     "post-rewrite",
 ];
 
-/// A key git ignores, written over each of our entries, so the indexes after it still line up.
+/// Written over each of our entries, so later indexes still line up.
 const INERT_KEY: &str = "overbridge.unused";
 
-/// What `pre-commit` in a repo's `overbridge.yml` says about the worktree at `dir`.
 #[derive(Debug, Clone, Copy)]
 pub struct PreCommit<'config> {
     pub dir: &'config Path,
@@ -57,17 +53,17 @@ pub struct PreCommit<'config> {
     pub run: Option<&'config str>,
 }
 
-/// Workspace `ws`'s scratch folder in the meta dir: the agent's `TMPDIR`, which the guard lets it read and write.
+/// The agent's `TMPDIR`, which the guard lets it read and write.
 fn ws_tmp_path(root: &Path, ws: &str) -> PathBuf {
     root.join(".overbridge").join("tmp").join(ws)
 }
 
-/// The agent's hooks folder: inside its scratch folder, so removing the workspace removes it.
+/// Inside the scratch folder, so removing the workspace removes it.
 fn git_hooks_dir(scratch: &Path) -> PathBuf {
     scratch.join("git-hooks")
 }
 
-/// `dir` and any missing parents, created private (0700).
+/// Created 0700.
 fn ensure_private(dir: &Path) -> std::io::Result<()> {
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -75,7 +71,7 @@ fn ensure_private(dir: &Path) -> std::io::Result<()> {
         .create(dir)
 }
 
-/// The env entries that point the workspace's temp files at its scratch folder, which is created when missing.
+/// Points temp files at the workspace's scratch folder, created when missing.
 ///
 /// # Errors
 /// The folder cannot be created.
@@ -90,7 +86,6 @@ pub fn scratch_env(root: &Path, ws: &str) -> std::io::Result<Env> {
     ]))
 }
 
-/// Whether `arg` needs no quoting for a POSIX shell.
 fn plain(arg: &str) -> bool {
     !arg.is_empty()
         && arg.chars().all(|ch| {
@@ -102,7 +97,6 @@ fn plain(arg: &str) -> bool {
         })
 }
 
-/// `arg` as one POSIX shell word.
 fn shell_quote(arg: &str) -> String {
     if plain(arg) {
         arg.to_owned()
@@ -111,7 +105,7 @@ fn shell_quote(arg: &str) -> String {
     }
 }
 
-/// How many `GIT_CONFIG_*` entries `env` holds: its `GIT_CONFIG_COUNT`, or 0 when that is not a whole number (git itself reads no other).
+/// 0 when `GIT_CONFIG_COUNT` is not a whole number, as git reads it.
 fn count_of(env: &Env) -> usize {
     let Some(text) = env.get("GIT_CONFIG_COUNT") else {
         return 0;
@@ -120,7 +114,6 @@ fn count_of(env: &Env) -> usize {
     text.trim().parse::<usize>().unwrap_or(0)
 }
 
-/// The `GIT_CONFIG_*` indexes in `env` that set `core.hooksPath` to `dir`.
 fn entries_for(env: &Env, dir: &str) -> Vec<usize> {
     (0..count_of(env))
         .filter(|index| {
@@ -135,7 +128,7 @@ fn entries_for(env: &Env, dir: &str) -> Vec<usize> {
         .collect()
 }
 
-/// The env entries that set `core.hooksPath` to `dir`, after any `GIT_CONFIG_*` entries already in `env`; none when `env` already sets it.
+/// Appended after existing `GIT_CONFIG_*` entries; none when already set.
 fn hooks_path_env(env: &Env, dir: &str) -> Env {
     let at = count_of(env);
 
@@ -153,7 +146,8 @@ fn hooks_path_env(env: &Env, dir: &str) -> Env {
     ])
 }
 
-/// `env` with every `core.hooksPath` entry that points at `dir` made inert, so the repo's own hook, and the git it runs, see the repo's config.
+/// Makes each `core.hooksPath` entry pointing at `dir` inert, so the repo's own hook, and the git it runs, see the
+/// repo's config.
 pub(crate) fn without_hooks_path(env: &Env, dir: &str) -> Env {
     let mut clean = env.clone();
 
@@ -164,8 +158,7 @@ pub(crate) fn without_hooks_path(env: &Env, dir: &str) -> Env {
     clean
 }
 
-/// The script git runs for `hook` in the agent's hooks folder `dir`. When the overbridge that wrote it is gone (an upgrade or a
-/// removed dev checkout), it runs the repo's own hook instead, so a commit never fails on a missing binary.
+/// Falls back to the repo's own hook when the writing overbridge is gone, so a commit never fails on a missing binary.
 fn hook_script(own: &[String], dir: &str, hook: &str) -> String {
     let present: Vec<String> = own
         .iter()
@@ -205,7 +198,7 @@ fn hook_script(own: &[String], dir: &str, hook: &str) -> String {
     .join("\n")
 }
 
-/// Write the forwarding scripts into `dir`, rewriting only those whose text changed.
+/// Rewrites only scripts whose text changed.
 fn ensure_git_hooks(dir: &Path, own: &[String]) -> std::io::Result<()> {
     ensure_private(dir)?;
     let name = dir.display().to_string();
@@ -225,10 +218,9 @@ fn ensure_git_hooks(dir: &Path, own: &[String]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The env entries that send the agent's git hooks through its hooks folder, or none when no repo in `repos` has a pre-commit
-/// hook to replace, so `pre-commit.skip: false` leaves git alone.
+/// Sends the agent's git hooks through its hooks folder.
 ///
-/// `git` runs one git call with the env it is given.
+/// None when no repo has a pre-commit hook to replace, so `pre-commit.skip: false` leaves git alone.
 ///
 /// # Errors
 /// The hooks folder or its scripts cannot be written.
@@ -523,7 +515,7 @@ mod tests {
         );
     }
 
-    /// `git -C <dir> <args>` with `env` as its whole environment.
+    /// `env` is the whole environment.
     fn git(env: &Env, dir: &Path, args: &[&str]) -> Option<String> {
         let said = std::process::Command::new("git")
             .arg("-C")

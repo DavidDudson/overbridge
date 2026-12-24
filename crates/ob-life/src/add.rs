@@ -1,4 +1,4 @@
-//! `overbridge add <repo>... [--ws name]`: add a worktree of each repo to a workspace (`addRepo` in `src/commands.ts`).
+//! `overbridge add <repo>... [--ws name]`: add a worktree of each repo to a workspace.
 
 use std::cell::RefCell;
 use std::io::Write;
@@ -17,7 +17,7 @@ use crate::state::{read_workspace, require_ws, with_state, workspace};
 
 const USAGE: &str = "usage: overbridge add <repo>... [--ws name]";
 
-/// How long a git write may run: `RUN_TIMEOUT_MS` of `src/util.ts`, which `addWorktree` runs under.
+/// How long a git write may run.
 pub(crate) const GIT_LIMIT: Duration = Duration::from_mins(15);
 
 /// Every registered repo, in the order `repos.toml` lists them.

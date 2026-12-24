@@ -1,8 +1,7 @@
 //! `overbridge silence [ls|refresh|toggle <url>]`: silenced list items.
 //!
-//! `silenced.json` holds what the user chose; only `toggle` writes it. `mentions.json` holds the newest comment that
-//! mentions the user on each watched item; only `refresh` writes it. A mention newer than a silence lifts it.
-//! The panes read both files and start `silence refresh` in the background.
+//! `silenced.json` holds the user's choices; only `toggle` writes it. `mentions.json` holds the newest comment mentioning the user on each watched
+//! item; only `refresh` writes it. A mention newer than a silence lifts it. The panes read both and start `silence refresh` in the background.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -77,7 +76,7 @@ pub(crate) fn row_of(value: &Value) -> Option<Row> {
     })
 }
 
-/// A work row the TypeScript reader accepts: every field it checks has its type.
+/// A work row whose every checked field has its type.
 fn is_work_row(value: &Value) -> bool {
     let strings = |key_k: &str| {
         value
@@ -232,8 +231,7 @@ impl From<std::io::Error> for SilenceError {
     }
 }
 
-/// The store for a toggle to write back: a missing file is empty; one it cannot read is an error, so a write never
-/// replaces silences it could not read.
+/// A missing file is empty; an unreadable one is an error, so a toggle never replaces silences it could not read.
 fn read_store_for_write(path: &Path) -> Result<Store, SilenceError> {
     let body = match std::fs::read_to_string(path) {
         Ok(body) => body,
@@ -480,11 +478,11 @@ pub fn silenced_among(meta: &Path, urls: &[String]) -> std::collections::HashSet
         .collect()
 }
 
-/// Silence or unsilence one item, as `silence toggle` does: the new state's word.
+/// `silence toggle` for one item: returns the new state's word.
 ///
 /// # Errors
 ///
-/// The reason the file could not be read or written.
+/// The file could not be read or written.
 pub fn toggle_url(meta: &Path, url: &str, now_ms: u64) -> std::io::Result<&'static str> {
     let row = listed_rows(meta)
         .into_iter()
@@ -602,8 +600,10 @@ fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, SilenceError>
         })?
 }
 
-/// `silence refresh`: scan every watched URL for a mention and write `mentions.json`. Skipped, keeping the last scan,
-/// while no watched item changed and that scan is young and good. A failed scan keeps the last mentions and records why.
+/// `silence refresh`: scans every watched URL for a mention into `mentions.json`.
+///
+/// Skipped while no watched item changed and the last scan is young and good. A failed scan keeps the last
+/// mentions and records why.
 fn refresh(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
     let meta = env.meta();
     let now = io.now_ms;

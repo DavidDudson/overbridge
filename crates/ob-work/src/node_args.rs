@@ -22,7 +22,7 @@ impl Parsed {
     }
 }
 
-/// What Node's parser says is wrong, worded as TypeScript prints it after `overbridge: `.
+/// What Node's parser says is wrong, as the message after `overbridge: `.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ArgError(pub(crate) String);
 
@@ -32,7 +32,7 @@ fn unknown(shown: &str) -> ArgError {
     ))
 }
 
-/// The word that follows a value option; Bun refuses one that looks like an option, as `--keep=-x` is how one is given.
+/// The word that follows a value option; one that looks like an option is refused (`--keep=-x` passes it).
 fn next_value<'a>(name: &str, next: Option<&'a str>) -> Result<&'a str, ArgError> {
     let word =
         next.ok_or_else(|| ArgError(format!("Option '--{name} <value>' argument missing")))?;
@@ -46,7 +46,7 @@ fn next_value<'a>(name: &str, next: Option<&'a str>) -> Result<&'a str, ArgError
     Ok(word)
 }
 
-/// The words after the command parsed against `spec`; the error text is what TypeScript prints after `overbridge: `.
+/// The words after the command parsed against `spec`; the error text follows `overbridge: `.
 pub(crate) fn parse(args: &[&str], flags: &[&str], values: &[&str]) -> Result<Parsed, ArgError> {
     let mut found = Parsed::default();
     let mut words = args.iter().copied();

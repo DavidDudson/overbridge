@@ -1,4 +1,4 @@
-//! overbridge worklist: the Tickets pane over the model of `ob-worklist`.
+//! `overbridge worklist`: the Tickets pane over the model of `ob-worklist`.
 
 mod keys;
 mod pane;

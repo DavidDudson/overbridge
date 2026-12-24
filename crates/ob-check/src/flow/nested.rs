@@ -5,7 +5,6 @@ use std::process::Command;
 
 use super::{Outcome, Plan, exit_code_of};
 
-/// A nested check inside a held run: the command runs at once, with no ticket and no history.
 pub(super) fn run_nested(plan: &Plan, stdout_file: Option<&Path>) -> Result<Outcome, NestedError> {
     let inv = &plan.inv;
     let (program, rest) = inv.cmd.split_first().ok_or(NestedError::Empty)?;

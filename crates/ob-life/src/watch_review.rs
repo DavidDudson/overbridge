@@ -1,5 +1,5 @@
-//! `watch effect reviews`: refresh the reviews list through obd, then open, re-prepare and finish review environments
-//! (`runReviewTick` and `defaultReviewDeps` of the deleted `src/review-env.ts`). The rule is `ob_sweep::review_tick`; this is its port.
+//! `watch effect reviews`: refresh the reviews list through obd, then open, re-prepare and finish review
+//! environments per `ob_sweep::review_tick`.
 
 use ob_ws::LaunchRole;
 use std::cell::RefCell;

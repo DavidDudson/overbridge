@@ -1,5 +1,5 @@
-//! `rm <ws> --begin` through the command line against a real tmux server and real git worktrees: it marks the workspace and starts the
-//! worker, refuses unsaved work unless it is a kill, and leaves every tab where it is for the calling frontend to move.
+//! CLI `rm <ws> --begin` on real tmux and worktrees: marks the workspace, starts the worker, refuses unsaved work unless a kill and leaves
+//! tabs for the calling frontend to move.
 
 mod common;
 mod exe;

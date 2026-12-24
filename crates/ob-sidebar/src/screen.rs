@@ -1,5 +1,4 @@
-//! One draw of the pane (`paintFrame` of `src/sidebar.ts`): the footer to show, the help panel's rows, the scroll that keeps the
-//! current card in view and the rows of the whole frame.
+//! One draw of the pane: the footer to show, the help panel rows, the scroll that keeps the current card in view and the rows of the whole frame.
 
 use crate::card::{CardView, entry_heights};
 use crate::entry::{Entry, Section};
@@ -45,8 +44,8 @@ pub struct Paint<'a> {
     pub help: &'a [HelpGroup],
 }
 
-/// The user's prompt or message first, else the last key press's fault, else this poll's, else the selected orchestration card's own
-/// fault (its row shows only a short form), else none.
+/// The user's prompt or message first, else the last key press's fault, else this poll's, else the
+/// selected orchestration card's own fault (its row shows only a short form), else none.
 #[must_use]
 pub fn footer_to_draw(footer: &Footer, faults: Faults<'_>, selected: Option<&str>) -> Footer {
     let fault = faults.input.or(faults.poll).or(selected);

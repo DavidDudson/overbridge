@@ -1,11 +1,11 @@
-//! The check queue pressure as text (`pressureLines` of `src/history-report.ts`), over the JSON of `pressure::compute`.
+//! The check queue pressure as text, over the JSON of `pressure::compute`.
 
 use serde_json::Value;
 
 use crate::num::{js_str, to_fixed};
 use crate::report::{duration, field, pad_start};
 
-/// `WAIT_CAUSES` with the label each is printed under.
+/// The wait causes with the label each is printed under.
 const CAUSES: [(&str, &str); 8] = [
     ("queue", "queue order"),
     ("headOfLine", "behind a waiting heavy check"),

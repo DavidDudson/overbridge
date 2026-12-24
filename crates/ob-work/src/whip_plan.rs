@@ -1,6 +1,7 @@
-//! `overbridge whip plan [--json] [--draft-hold-hours N]`: the verdict and the findings for every workspace, which is what
-//! the orchestrator's `whip` skill used to build by hand (its steps 1 to 3): the state file's claims, git, and one cached
-//! `pr-state` read per repo. Matching a workspace to its Claude session and sending the message stay with the skill.
+//! `overbridge whip plan [--json] [--draft-hold-hours N]`: each workspace's verdict and findings from state
+//! claims, git and one cached `pr-state` read per repo.
+//!
+//! The `whip` skill matches Claude sessions and sends messages.
 
 use std::collections::BTreeSet;
 use std::path::Path;

@@ -1,6 +1,6 @@
 //! `ob-history`: `overbridge history` over the history files, for the views folded natively.
 //!
-//! Exit 3 means "not ported": the caller runs the TypeScript command instead.
+//! Exit 3 means "not ported": this binary does not fold the view.
 
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]

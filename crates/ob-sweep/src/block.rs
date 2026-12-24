@@ -1,40 +1,35 @@
-//! What the merged-PR sweep does with a workspace blocked on another workspace (`blockVerdict` of `src/block.ts`).
-
 use ob_gh::parse_utc;
 use ob_proto::state::{CleanupCause, CleanupOutcome, CleanupRecord, WorkspaceBlocker};
 
-/// What the sweep does with one blocked workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlockerVerdict {
-    /// The blocker is still open: keep waiting.
+    /// The blocker is still open.
     Wait,
-    /// The blocker's PRs merged: thaw the workspace.
+    /// The blocker's PRs merged: thaw.
     Merged,
     /// The blocker is gone and nothing says it merged: surface it, thaw nothing.
     Gone,
 }
 
-/// What the sweep knows of the blocker.
 #[derive(Debug, Clone, Copy)]
 pub struct BlockerFacts<'facts> {
-    /// The blocker workspace is still in state.
+    /// Still in state.
     pub present: bool,
     /// Its claimed PRs have all merged (its top cache).
     pub merged: bool,
     /// Finished removals, newest last.
     pub cleanups: &'facts [CleanupRecord],
-    /// When the block was set (ISO): removals before it belong to an older workspace of that name.
+    /// ISO; removals before it belong to an older workspace of that name.
     pub since: &'facts str,
 }
 
-/// One decision: the verdict and the reason to log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockerDecision {
     pub verdict: BlockerVerdict,
     pub why: String,
 }
 
-/// Decide one blocked workspace. A blocker removed by the merged-PR sweep merged; any other removal is not a merge.
+/// Only a removal by the merged-PR sweep counts as a merge.
 #[must_use]
 pub fn blocker_verdict(name: &str, facts: &BlockerFacts<'_>) -> BlockerDecision {
     let decision = |verdict, why: String| BlockerDecision { verdict, why };
@@ -47,7 +42,8 @@ pub fn blocker_verdict(name: &str, facts: &BlockerFacts<'_>) -> BlockerDecision 
         };
     }
     let since = parse_utc(facts.since);
-    // a record from before the block belongs to an older workspace of that name (an unreadable `since` keeps every record)
+    // A record from before the block belongs to an older workspace of that name; an unreadable `since` keeps every
+    // record.
     let removal = facts.cleanups.iter().rev().find(|record| {
         record.ws == name
             && record.outcome == CleanupOutcome::Removed
@@ -73,7 +69,7 @@ pub fn blocker_verdict(name: &str, facts: &BlockerFacts<'_>) -> BlockerDecision 
     }
 }
 
-/// What `blocker` is called in a message: the workspace, then its branch, repo and PR when the block recorded them.
+/// The workspace, then its branch, repo and PR when the block recorded them.
 fn describe(blocker: &WorkspaceBlocker) -> String {
     let Some(branch) = blocker.branch.as_deref().filter(|name| !name.is_empty()) else {
         return blocker.ws.clone();
@@ -91,7 +87,6 @@ fn describe(blocker: &WorkspaceBlocker) -> String {
     format!("{} ({repo}{branch}{pr})", blocker.ws)
 }
 
-/// What the thawed workspace's agent is told when its blocker merged.
 #[must_use]
 pub fn merged_prompt(blocker: &WorkspaceBlocker) -> String {
     format!(

@@ -1,4 +1,4 @@
-//! The lines that draw the turns panel and the "Turn categories" panel (`renderTurns`, `renderCategories` in `src/turns.ts`).
+//! The lines that draw the turns panel and the "Turn categories" panel.
 
 use crate::tty::style::{bold, cell, dim, inverse, text_width};
 use crate::viewer::term::fit;

@@ -1,5 +1,4 @@
-//! `item create|edit`: each write is the exact `gh` or `jira` command line the TypeScript provider ran, recorded here as the
-//! contract. The programs are the process boundary, so a recorder answers in their place.
+//! `item create|edit`: pins each write's exact `gh` or `jira` command line; a recorder stands in for the programs (process boundary).
 
 use std::cell::RefCell;
 

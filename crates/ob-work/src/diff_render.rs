@@ -1,5 +1,5 @@
-//! The full mode of a diff: every change of one repo's `git diff`, drawn from `ob-diff`'s rows.
-//! The viewer and `overbridge diff --full` both draw through it.
+//! Full diff mode: every change of a repo's `git diff`, drawn from `ob-diff`'s rows, for the viewer and
+//! `overbridge diff --full`.
 
 use std::collections::HashSet;
 use std::path::Path;

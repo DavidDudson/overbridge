@@ -1,5 +1,5 @@
-//! `review mark` against what the TypeScript code did over a real repository: `tests/golden/review-mark.json`, seven runs. The tree hashes
-//! are git's, so the recording and this test agree only when git computes the same tree from the same files.
+//! `review mark` on a real repo against `tests/golden/review-mark.json`, seven runs; they agree only when git
+//! computes the same tree hashes from the same files.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -43,7 +43,7 @@ fn git(dir: &Path, args: &[&str]) {
     );
 }
 
-/// The repository the recording used: two committed files.
+/// The repository the golden file assumes: two committed files.
 fn repository(dir: &Path) {
     std::fs::create_dir_all(dir.join("sub")).expect("folders");
     std::fs::write(dir.join("a.txt"), "one\n").expect("a");
@@ -60,7 +60,7 @@ fn stored(path: &Path, repo: &Path) -> Option<String> {
     })
 }
 
-/// Lay out one recorded case's folders and files, and the environment it ran in.
+/// Lay out one golden case's folders and files, and the environment it ran in.
 fn setup(case: &Value, base: &Path) -> Env {
     let repo = base.join("repo");
     let root = base.join("root");

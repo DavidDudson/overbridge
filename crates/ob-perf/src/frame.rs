@@ -1,13 +1,10 @@
-//! What the list views share: where a view is drawn, the cursor, and the rows around a table (`src/perf-views.ts`).
-
 use ob_history::num::to_f64;
 use ob_table::SortState;
 use ob_termtext::{bold, box_row, dim, fit, inverse};
 
-/// Rows of a list view's frame besides its table: top border, header, three detail rows, footer and bottom border.
+// top border, header, three detail rows, footer, bottom border
 pub const VIEW_CHROME: usize = 7;
 
-/// Where a view is drawn: its size, what its title says of the time window, and the sort and message it shows.
 #[derive(Debug, Clone)]
 pub struct ViewFrame<'a> {
     pub height: usize,
@@ -17,14 +14,12 @@ pub struct ViewFrame<'a> {
     pub message: &'a str,
 }
 
-/// The selected row of a list view, and the first row shown.
 #[derive(Debug, Clone, Copy)]
 pub struct ListCursor {
     pub selected: usize,
     pub offset: usize,
 }
 
-/// The status row: `message` when there is one, else the key legend.
 pub(crate) fn footer_row(message: &str, legend: &str, inner: usize) -> String {
     box_row(&if message.is_empty() {
         dim(&fit(legend, inner))
@@ -33,7 +28,6 @@ pub(crate) fn footer_row(message: &str, legend: &str, inner: usize) -> String {
     })
 }
 
-/// `lines` as rows, the selected one inverted.
 pub(crate) fn selectable_rows(lines: &[String], cursor: ListCursor, inner: usize) -> Vec<String> {
     lines
         .iter()
@@ -50,7 +44,7 @@ pub(crate) fn selectable_rows(lines: &[String], cursor: ListCursor, inner: usize
         .collect()
 }
 
-/// Blank rows after `shown` up to `body`; the first carries `empty_note` when the list has no rows at all.
+/// Blank rows after `shown` up to `body`. The first filler row carries `empty_note` when the list has no rows.
 pub(crate) fn filler_rows(
     shown: usize,
     body: usize,

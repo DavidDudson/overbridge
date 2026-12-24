@@ -1,5 +1,4 @@
-//! Pure parsers for `/proc` files and `ps` lines. They return `None` where the TypeScript returns
-//! `undefined` or NaN, and never allocate a regex: each pattern in `src/proc.ts` is spelled out by hand.
+//! Pure parsers for `/proc` files and `ps` lines. Each returns `None` for text it cannot read.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +10,6 @@ fn all_digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// The next whitespace-delimited word and what follows it.
 fn token(text: &str) -> Option<(&str, &str)> {
     let text = text.trim_start();
     if text.is_empty() {
@@ -28,7 +26,7 @@ pub fn basename(path: &str) -> &str {
     trimmed.rsplit('/').next().unwrap_or("")
 }
 
-/// The fields after `comm)` in `/proc/<pid>/stat`, split on spaces: state first, then ppid, pgrp, ...
+/// The space-split fields after `comm)` in `/proc/<pid>/stat`: state, ppid, pgrp, ...
 pub(crate) fn stat_fields(stat: &str) -> Option<(&str, Vec<&str>)> {
     let open = stat.find('(')?;
     let close = stat.rfind(')')?;
@@ -40,7 +38,7 @@ pub(crate) fn stat_fields(stat: &str) -> Option<(&str, Vec<&str>)> {
     Some((comm, rest.split(' ').collect()))
 }
 
-/// `/proc/<pid>/stat`: `<pid> (<comm>) <state> <ppid> ...`; comm may hold spaces and parens, so cut at the last `)`.
+/// `/proc/<pid>/stat`: comm may hold spaces and parens, so cut at the last `)`.
 #[must_use]
 pub fn proc_stat(pid: u32, stat: &str) -> Option<Proc> {
     let (comm, rest) = stat_fields(stat)?;
@@ -54,7 +52,7 @@ pub fn proc_stat(pid: u32, stat: &str) -> Option<Proc> {
     })
 }
 
-/// One line of `ps -o pid=,ppid=,stat=,comm=`. macOS prints comm as a path that may hold spaces, so it is the rest.
+/// `ps -o pid=,ppid=,stat=,comm=`; macOS comm is a path that may hold spaces, so it is the rest.
 #[must_use]
 pub fn ps_line(line: &str) -> Option<Proc> {
     let (id_text, rest) = token(line)?;
@@ -80,7 +78,7 @@ fn seconds_field(text: &str) -> Option<f64> {
     if valid { text.parse().ok() } else { None }
 }
 
-/// CPU time as `ps -o time=` prints it: `[[dd-]hh:]mm:ss` on Linux, `mm:ss.cc` on macOS. `None` when it is not a time.
+/// CPU time as `ps -o time=` prints it: `[[dd-]hh:]mm:ss` on Linux, `mm:ss.cc` on macOS.
 #[must_use]
 pub fn cpu_time(text: &str) -> Option<f64> {
     let text = text.trim();
@@ -153,7 +151,7 @@ fn starts_assignment(text: &str, upper_only: bool) -> bool {
     false
 }
 
-/// The last `name=value` in `text`. A value runs to the next `NAME=` word, so a path with spaces stays whole.
+/// The last `name=value`; a value runs to the next `NAME=` word, so a path with spaces stays whole.
 #[must_use]
 pub fn env_value<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     let needle = format!("{name}=");
@@ -181,7 +179,7 @@ pub fn env_value<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     tail.get(..end)
 }
 
-/// `text` cut at the environment macOS appends: the first upper-case `NAME=` word starts it.
+/// `text` cut before the environment macOS appends, which starts at the first upper-case `NAME=` word.
 #[must_use]
 pub fn without_env(text: &str) -> String {
     let at = text
@@ -207,7 +205,7 @@ fn env_map(full: &str, names: &[&str]) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// One line of `ps -AE -o pid=,ppid=,pcpu=,rss=,time=,etime=,command=`.
+/// `ps -AE -o pid=,ppid=,pcpu=,rss=,time=,etime=,command=`
 #[must_use]
 pub fn info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
     let (id_text, rest) = token(line)?;
@@ -250,7 +248,7 @@ pub fn info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
     })
 }
 
-/// One line of `ps -AE -o pid=,ppid=,nice=,stat=,command=`: macOS appends the environment to the command line.
+/// `ps -AE -o pid=,ppid=,nice=,stat=,command=`; macOS appends the environment to the command.
 #[must_use]
 pub fn env_ps_line(line: &str, name: &str) -> Option<EnvProc> {
     let (id_text, rest) = token(line)?;
@@ -272,7 +270,7 @@ pub fn env_ps_line(line: &str, name: &str) -> Option<EnvProc> {
     })
 }
 
-/// `/proc/<pid>/stat` plus its nice value: field 19 of `proc(5)`, index 16 after `comm)`.
+/// Nice is field 19 of `proc(5)`, index 16 after `comm)`.
 #[must_use]
 pub fn env_proc_stat(pid: u32, stat: &str, env: Option<String>) -> Option<EnvProc> {
     let proc = proc_stat(pid, stat)?;
@@ -288,7 +286,7 @@ pub fn env_proc_stat(pid: u32, stat: &str, env: Option<String>) -> Option<EnvPro
     })
 }
 
-/// The value of `name` in a NUL-separated `environ`: the first entry that starts with `name=`.
+/// The value of `name` in a NUL-separated `environ`, from the first entry starting `name=`.
 #[must_use]
 pub fn environ_value(environ: &[u8], name: &str) -> Option<String> {
     let prefix = format!("{name}=");
@@ -298,18 +296,17 @@ pub fn environ_value(environ: &[u8], name: &str) -> Option<String> {
         .find_map(|entry| entry.strip_prefix(prefix.as_str()).map(str::to_owned))
 }
 
-/// Everything `/proc` says about one process, already read: what `proc_info` turns into a `ProcInfo`.
 #[derive(Debug, Clone, Copy)]
 pub struct ProcFiles<'a> {
     pub stat: &'a str,
     pub cmdline: &'a [u8],
     pub environ: Option<&'a [u8]>,
     pub uptime_seconds: f64,
-    /// The kernel's memory page size in KiB: 4 on x86-64, 4, 16 or 64 on aarch64.
+    /// Memory page size in KiB: 4 on x86-64; 4, 16 or 64 on aarch64.
     pub page_kb: u64,
 }
 
-/// A `ProcInfo` from a Linux process's `stat`, `cmdline` and `environ`. The tick rate is 100 Hz (`USER_HZ`) on every Linux target.
+/// The tick rate is 100 Hz (`USER_HZ`) on every Linux target.
 #[must_use]
 pub fn proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Option<ProcInfo> {
     let proc = proc_stat(pid, files.stat)?;
@@ -358,7 +355,7 @@ pub fn proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Option<Proc
     })
 }
 
-/// A `GroupProc` from a Linux process's `stat`: pgrp is index 2, utime and stime indexes 11 and 12.
+/// From `stat`: pgrp is index 2, utime and stime indexes 11 and 12.
 #[must_use]
 pub fn group_stat(stat: &str) -> Option<GroupProc> {
     let (_, fields) = stat_fields(stat)?;

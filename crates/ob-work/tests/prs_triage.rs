@@ -1,5 +1,4 @@
-//! `prs triage` against the TypeScript CLI's output: the files in `tests/golden/prs-triage` are what `overbridge` printed, and
-//! wrote to `pr-triage.json`, over the fixture roots there (recorded by `record.sh`; frozen).
+//! `prs triage` against frozen TypeScript output in `tests/golden/prs-triage` (stdout and `pr-triage.json` over its fixture roots; `record.sh`).
 
 use std::error::Error;
 use std::path::{Path, PathBuf};

@@ -1,10 +1,7 @@
-//! The work item id a branch names, read from the repo's `project-management` block with no network (`itemIdOf`).
-
 use ob_config::Json;
 
 const GITHUB_ID_DIGITS: usize = 7;
 
-/// A GitHub `project` of the form `owner/repo`, each part of word characters, `.` and `-`.
 #[must_use]
 pub fn is_owner_repo(text: &str) -> bool {
     let word = |part: &str| {
@@ -18,7 +15,7 @@ pub fn is_owner_repo(text: &str) -> bool {
         .is_some_and(|(owner, repo)| word(owner) && word(repo))
 }
 
-/// Whether a GitHub branch template puts `{id}` or `{number}` first or after `/` or `#`, before `-` or the end.
+/// `{id}` or `{number}` must come first or after `/` or `#`, before `-` or the end.
 #[must_use]
 pub fn template_fits(template: &str) -> bool {
     ["{id}", "{number}"].iter().any(|holder| {
@@ -34,7 +31,7 @@ pub fn template_fits(template: &str) -> bool {
     })
 }
 
-/// `123-title`, `feat/123-title`, `fix/#123`, `#123`: the number at the start or after `/` or `#`, then `-` or the end.
+/// The number is at the start or after `/` or `#`, then `-` or the end.
 fn github_id(branch: &str) -> Option<String> {
     let bytes = branch.as_bytes();
 
@@ -63,7 +60,7 @@ fn github_id(branch: &str) -> Option<String> {
         })
 }
 
-/// `<KEY>-<n>` for this project's key only, case-insensitively, after the start or a non-alphanumeric.
+/// This project's key only, case-insensitive, after the start or a non-alphanumeric.
 fn jira_id(key: &str, branch: &str) -> Option<String> {
     let bytes = branch.as_bytes();
     let prefix = key.len().saturating_add(1);
@@ -92,7 +89,6 @@ fn jira_id(key: &str, branch: &str) -> Option<String> {
         })
 }
 
-/// Whether `key` is a Jira project key: an uppercase letter, then uppercase letters, digits and `_`.
 #[must_use]
 pub fn is_jira_key(key: &str) -> bool {
     let mut chars = key.chars();
@@ -101,8 +97,9 @@ pub fn is_jira_key(key: &str) -> bool {
         && chars.all(|found| found.is_ascii_uppercase() || found.is_ascii_digit() || found == '_')
 }
 
-/// The work item id in `branch`, or empty when the repo has no provider, the provider's settings are unusable or the branch
-/// names no item. `pm` is the resolved config's `projectManagement` block.
+/// The work item id in `branch`; empty without a provider, with unusable settings or no item.
+///
+/// `pm` is the `projectManagement` block.
 #[must_use]
 pub fn item_id_of(pm: Option<&Json>, branch: Option<&str>) -> String {
     let (Some(pm), Some(branch)) = (pm, branch.filter(|name| !name.is_empty())) else {

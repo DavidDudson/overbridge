@@ -1,6 +1,6 @@
-//! `Date.parse` for the ISO times the views read.
+//! Parses the ISO times the views read.
 
-/// Epoch ms of an ISO 8601 UTC time such as `2025-10-09T08:53:20.000Z` (the form `Date.prototype.toISOString` writes); none for anything else.
+/// Epoch ms of an ISO 8601 UTC time such as `2025-10-09T08:53:20.000Z`; none for anything else.
 #[must_use]
 pub fn parse_iso(text: &str) -> Option<f64> {
     let right = text.as_bytes();

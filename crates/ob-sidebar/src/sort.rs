@@ -1,4 +1,4 @@
-//! The order of the list (`sortEntries` of `src/sidebar.ts`, `sortBy` of `src/sort-mode.ts`).
+//! The order of the list.
 
 use std::cmp::Ordering;
 
@@ -45,9 +45,9 @@ impl SidebarSort {
     }
 }
 
-/// How names compare. One rule holds for the whole list, so the order stays total: numbers go by value (`naturalSort`) when every
-/// workspace name is one `natural::compare` can judge (ASCII letters, digits, `-`, `_` and `.`), else every name orders by its
-/// bytes, where TypeScript used the locale's collation.
+/// How names compare. One rule holds for the whole list, so the order stays total: numbers go by
+/// value (`naturalSort`) when every workspace name is one `natural::compare` can judge (ASCII
+/// letters, digits, `-`, `_` and `.`), else every name orders by its bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Names {
     Natural,
@@ -204,8 +204,7 @@ fn grouped(list: &[Entry], mode: &SidebarSort, names: Names, grouping: &Grouping
     sorted
 }
 
-/// The orchestration tabs as they are, then the workspaces ordered by `mode`: in their lanes, or, with `grouping`, under that
-/// decorator's groups.
+/// The orchestration tabs as they are, then the workspaces ordered by `mode`: in their lanes, or, with `grouping`, under that decorator's groups.
 #[must_use]
 pub fn sort_entries(list: &[Entry], mode: &SidebarSort, grouping: Option<&Grouping>) -> Vec<Entry> {
     let names = Names::of(list);

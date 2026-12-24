@@ -1,5 +1,3 @@
-//! `mods update`: fast-forward each git mod and check it again.
-
 use std::fs;
 
 use crate::deps::Deps;
@@ -7,7 +5,7 @@ use crate::fail::{Fail, Res};
 use crate::install::check_mod;
 use crate::model::{Mod, Source, list_mods, write_marketplace};
 
-/// The outcome of updating one mod. `Kept` failed but stays on the version that passed; `Failed` no longer loads.
+/// `Kept` failed but stays on the version that passed; `Failed` no longer loads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Outcome {
     Updated,
@@ -39,7 +37,6 @@ fn verdict(outcome: Outcome, detail: impl Into<String>) -> Result {
     }
 }
 
-/// Check a mod that has no git history to pull, so the marketplace can list it.
 fn recheck(deps: &Deps<'_>, found: &Mod) -> Result {
     let why = if found.source == Source::Link {
         let target = fs::read_link(&found.dir).unwrap_or_default();
@@ -55,7 +52,6 @@ fn recheck(deps: &Deps<'_>, found: &Mod) -> Result {
     }
 }
 
-/// Put a pulled mod that fails its checks back on the commit that passed.
 fn roll_back(deps: &Deps<'_>, found: &Mod, before: &str, problem: &str) -> Result {
     let head = before.trim();
     let after = deps.run(&["git", "rev-parse", "HEAD"], Some(&found.dir));
@@ -63,7 +59,7 @@ fn roll_back(deps: &Deps<'_>, found: &Mod, before: &str, problem: &str) -> Resul
     if head.is_empty() || head == after.stdout.trim() {
         return verdict(Outcome::Failed, format!("{problem}; it no longer loads"));
     }
-    // --keep moves HEAD back but keeps local edits to the clone, and refuses when they would conflict
+    // `--keep` keeps local edits to the clone and refuses when they would conflict.
     let reset = deps.run(&["git", "reset", "--keep", head], Some(&found.dir));
 
     if reset.ok {
@@ -79,7 +75,6 @@ fn roll_back(deps: &Deps<'_>, found: &Mod, before: &str, problem: &str) -> Resul
     }
 }
 
-/// Pull a git mod and check it again.
 fn update_one(deps: &Deps<'_>, found: &Mod) -> Result {
     if found.source != Source::Git {
         return recheck(deps, found);
@@ -107,7 +102,7 @@ fn update_one(deps: &Deps<'_>, found: &Mod) -> Result {
     }
 }
 
-/// `mods update [name]`: the number of mods that failed or were kept back.
+/// Returns the number of mods that failed or were kept back.
 pub(crate) fn update(deps: &Deps<'_>, name: Option<&str>) -> Res<usize> {
     let mods: Vec<Mod> = list_mods(deps.dir)
         .into_iter()

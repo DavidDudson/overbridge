@@ -1,6 +1,4 @@
-//! `overbridge diff open <file> --editor|--web`: open a file in the editor (`zed://file<abs>`) or at HEAD on GitHub, as `openFile` of `src/open-file.ts` does.
-//!
-//! A usage error and a flag it does not know are worded as TypeScript words them, on stderr with exit status 1.
+//! `overbridge diff open <file> --editor|--web`: open in the editor (`zed://file<abs>`) or at HEAD on GitHub. Usage errors: stderr, exit 1.
 
 use std::path::Path;
 use std::process::{Command, Stdio};

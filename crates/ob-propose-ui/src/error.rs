@@ -1,5 +1,3 @@
-//! Why the daemon did not decide a proposal; the pane shows it.
-
 use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -8,7 +6,7 @@ pub enum DecideError {
     NoToken,
     #[error("the daemon is not reachable")]
     Unreachable,
-    /// No answer that can be trusted: the daemon may have applied the decision.
+    /// No trustworthy answer: the daemon may have applied the decision.
     #[error("{0}")]
     Indeterminate(String),
     #[error("{0}")]

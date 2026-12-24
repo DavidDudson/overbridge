@@ -1,5 +1,4 @@
-//! The diff viewer's layout and key handling, pure: the list column, the chosen file, scrolling, and the
-//! summary view.
+//! The diff viewer's layout and key handling, pure: list column, chosen file, scrolling, summary view.
 
 use ob_diff::FileStatus;
 
@@ -119,8 +118,7 @@ pub(super) fn clamp_top(top: usize, total: usize, height: usize) -> usize {
     top.min(total.saturating_sub(height))
 }
 
-/// The summary view: the totals under the header, one row per file with its counts and why the focused mode hides it, then the
-/// focused counts.
+/// Totals under the header, a row per file with counts and why focused mode hides it, then the focused counts.
 pub(super) fn summary_lines(
     files: &[ViewerFile],
     view: &DiffView,

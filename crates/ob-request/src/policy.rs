@@ -1,25 +1,22 @@
-//! What an argv may look like before a request holds it (`argvProblem` in `src/request-policy.ts`).
-
 const ARGV_MAX_ITEMS: usize = 64;
 const ARGV_TOTAL_MAX: usize = 32_768;
 
-/// The longest argument, in UTF-16 code units as JavaScript counts them.
+/// UTF-16 code units, as JavaScript counts.
 pub const ARGV_ITEM_MAX: usize = 4096;
 
-/// The longest reason an agent may give.
 pub const WHY_MAX: usize = 1000;
 
-/// A string's length in UTF-16 code units, the unit `String.length` counts.
+/// UTF-16 code units, as `String.length`.
 pub(crate) fn units(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// `String.prototype.trim`: white space, line terminators and the byte order mark.
+/// As `String.prototype.trim`: includes the byte order mark.
 pub(crate) fn js_trim(text: &str) -> &str {
     text.trim_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
 }
 
-/// Why `argv` is not an argv at all, or `None`: a non-empty list of bounded strings with no NUL, whose program is a plain word.
+/// None when valid: a non-empty list of bounded strings with no NUL, whose program is a plain word.
 #[must_use]
 pub fn argv_problem(argv: &[String]) -> Option<String> {
     let Some(first) = argv.first() else {

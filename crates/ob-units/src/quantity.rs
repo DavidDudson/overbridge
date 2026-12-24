@@ -1,10 +1,7 @@
-//! Whole-number quantities, one `quantity!` line each.
-
 use std::num::ParseIntError;
 
 use thiserror::Error;
 
-/// A text that is not a whole number for the named quantity.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("not a valid {kind}: {source}")]
 pub struct ParseQuantityError {
@@ -14,15 +11,13 @@ pub struct ParseQuantityError {
 }
 
 impl ParseQuantityError {
-    /// Wraps the integer parse failure of the named quantity.
     #[must_use]
     pub(crate) const fn new(kind: &'static str, source: ParseIntError) -> Self {
         Self { kind, source }
     }
 }
 
-/// Declares a `u64` quantity: private field, saturating `+` and `-`, checked variants, `Sum`,
-/// `From<u64>`, `From<Self> for u64`, `Display` and `FromStr`. No `Deref`.
+/// Saturating `+` and `-`; no `Deref`.
 macro_rules! quantity {
     ($(#[$meta:meta])* $vis:vis $name:ident) => {
         $(#[$meta])*
@@ -30,20 +25,17 @@ macro_rules! quantity {
         $vis struct $name(u64);
 
         impl $name {
-            /// The zero quantity.
             $vis const ZERO: Self = Self(0);
 
-            /// `self + rhs`, or `None` on overflow.
             #[must_use]
             $vis const fn checked_add(self, rhs: Self) -> Option<Self> {
                 match self.0.checked_add(rhs.0) { Some(value) => Some(Self(value)), None => None }
             }
 
-            /// The quantity as a double, rounded once; the low bits of a very large count are lost.
+            /// Very large counts lose low bits.
             #[must_use]
             $vis fn to_float(self) -> f64 { $crate::ratio::float_of(self.0) }
 
-            /// `self - rhs`, or `None` when `rhs` is larger.
             #[must_use]
             $vis const fn checked_sub(self, rhs: Self) -> Option<Self> {
                 match self.0.checked_sub(rhs.0) { Some(value) => Some(Self(value)), None => None }
@@ -82,19 +74,15 @@ macro_rules! quantity {
 }
 
 quantity! {
-    /// A size in bytes.
     pub Bytes
 }
 quantity! {
-    /// A model token count.
     pub Tokens
 }
 quantity! {
-    /// A number of items.
     pub Count
 }
 quantity! {
-    /// A duration in milliseconds.
     pub Millis
 }
 
@@ -105,7 +93,7 @@ mod tests {
     use super::*;
 
     quantity! {
-        /// Declared here to test the expansion on a fresh type.
+        /// Tests the expansion on a fresh type.
         pub(crate) Widgets
     }
 

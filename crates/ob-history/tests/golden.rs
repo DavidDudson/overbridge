@@ -1,5 +1,4 @@
-//! `ob-history` against what the TypeScript `overbridge history` printed over the same fixture set
-//! (frozen; edit the files by hand).
+//! Pins `ob-history` output over a frozen fixture set; edit the golden files by hand.
 
 use std::fs;
 use std::path::PathBuf;

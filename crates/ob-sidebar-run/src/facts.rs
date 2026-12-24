@@ -1,4 +1,4 @@
-//! What decides whether a stopped workspace finished (`factsOf` and `claimsAhead` of `src/finish.ts`, `noUnsavedWork` of `src/top.ts`).
+//! What decides whether a stopped workspace finished.
 
 use std::path::{Path, PathBuf};
 
@@ -37,19 +37,17 @@ impl<G: GitRead> Probe for G {
     }
 }
 
-/// One repo a workspace claims.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Claim {
     pub repo: String,
     pub branch: Option<String>,
 }
 
-/// The claims of a workspace; none when the state has no such workspace.
+/// None when the state has no such workspace.
 type Claims<'a> = dyn Fn(&str) -> Option<Vec<Claim>> + 'a;
 /// A repo's default branch.
 type Base<'a> = dyn Fn(&str) -> Option<String> + 'a;
 
-/// Reads the facts of one workspace from its worktrees, its top cache and its proposals.
 pub struct GitFacts<'a, P: Probe> {
     probe: P,
     meta: PathBuf,
@@ -64,7 +62,7 @@ impl<P: Probe> std::fmt::Debug for GitFacts<'_, P> {
     }
 }
 
-/// The parts of the top cache a finish check reads, once the claims are known to still match it.
+/// Top cache parts a finish check reads, after its claims are matched.
 struct Landing {
     open: bool,
     merged: Option<Map<String, Value>>,
@@ -88,7 +86,7 @@ impl<'a, P: Probe> GitFacts<'a, P> {
         }
     }
 
-    /// The facts of `ws`; none when its claims cannot be read.
+    /// None when its claims cannot be read.
     #[must_use]
     pub fn facts(&self, ws: &str) -> Option<FinishFacts> {
         let claims = (self.claims)(ws)?;
@@ -112,7 +110,7 @@ impl<'a, P: Probe> GitFacts<'a, P> {
         self.root.join(ws).join(repo)
     }
 
-    /// `claimedCache`: a merged or open PR counts only while every claim is still on the branch the cache was built for.
+    /// A merged or open PR counts only while every claim is on the branch the cache was built for.
     fn landing(&self, ws: &str, claims: &[Claim]) -> Landing {
         let none = Landing {
             open: false,
@@ -153,7 +151,7 @@ impl<'a, P: Probe> GitFacts<'a, P> {
         }
     }
 
-    /// `gitClean`: nothing uncommitted, unpushed or stashed.
+    /// Nothing uncommitted, unpushed or stashed.
     fn pushed(&self, ws: &str, claims: &[Claim]) -> bool {
         claims.iter().all(|claim| {
             let tree = self.tree(ws, &claim.repo);
@@ -164,7 +162,7 @@ impl<'a, P: Probe> GitFacts<'a, P> {
         })
     }
 
-    /// `mergedClean`: nothing uncommitted or stashed, and each merged repo's HEAD is in its PR's head commit.
+    /// Nothing uncommitted or stashed, and each merged repo's HEAD is in its PR's head commit.
     fn merged_clean(&self, ws: &str, claims: &[Claim], heads: &Map<String, Value>) -> bool {
         claims.iter().all(|claim| {
             let tree = self.tree(ws, &claim.repo);
@@ -184,7 +182,7 @@ impl<'a, P: Probe> GitFacts<'a, P> {
         })
     }
 
-    /// `claimsAhead`: a claimed branch holds commits past its default branch; one git cannot read counts as ahead.
+    /// A claimed branch has commits past its default branch; one git cannot read counts as ahead.
     fn ahead(&self, ws: &str, claims: &[Claim]) -> bool {
         claims.iter().any(|claim| {
             let tree = self.tree(ws, &claim.repo);
@@ -203,7 +201,7 @@ impl<'a, P: Probe> GitFacts<'a, P> {
         })
     }
 
-    /// The stored proposals still `pending` or `changed`.
+    /// Stored proposals still `pending` or `changed`.
     fn open_proposals(&self, ws: &str) -> u32 {
         let Some(raw) =
             std::fs::read_to_string(self.meta.join("propose").join(format!("{ws}.json")))

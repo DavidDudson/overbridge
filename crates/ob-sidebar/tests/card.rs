@@ -1,4 +1,4 @@
-//! The card rows against what the TypeScript printed (`tests/golden/card.json`).
+//! The card rows, against `tests/golden/card.json`.
 
 #[cfg(test)]
 mod cases {
@@ -135,7 +135,6 @@ mod cases {
             headed("b", "run.working"),
             headed("c", "rest.idle"),
         ];
-        // drop the colour codes: ESC [ ... m
         let plain = |text: String| {
             let mut out = String::new();
             let mut rest = text.as_str();

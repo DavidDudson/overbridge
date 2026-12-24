@@ -1,5 +1,7 @@
-//! `review post|approve` against what the TypeScript code did with a scripted `gh`: `tests/golden/review-post.json`, twenty runs over one
-//! state file and one held file each. Each run's `gh` calls (arguments and stdin), what it printed and the state file after it are compared.
+//! `review post|approve` with a scripted `gh` against `tests/golden/review-post.json`.
+//!
+//! Twenty runs over one state file and one held file each, comparing `gh` calls (args and stdin), output and
+//! the state file after.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -47,7 +49,7 @@ struct Played {
     state: String,
 }
 
-/// Run one recorded case with a `gh` that answers as the recording's did.
+/// Run one golden case with a `gh` that answers as the case says.
 fn play(case: &Value) -> Played {
     let dir = tempfile::tempdir().expect("temp dir");
     let root: PathBuf = dir.path().canonicalize().expect("canonical");

@@ -1,5 +1,4 @@
-//! What the pane reads each poll, as pure rules over what was read (`recentlyFinished`, `finishOf` and
-//! `createFinisher`).
+//! What the pane reads each poll, as pure rules over what was read.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::BuildHasher;
@@ -67,8 +66,8 @@ pub struct Finisher {
 }
 
 impl Finisher {
-    /// The verdicts of `stopped` at `now`. `facts` reads one workspace, or none when git cannot read it; such a workspace
-    /// gets no verdict until the next recheck.
+    /// The verdicts of `stopped` at `now`. `facts` reads one workspace, or none when git cannot
+    /// read it; such a workspace gets no verdict until the next recheck.
     pub fn judge(
         &mut self,
         stopped: &[String],

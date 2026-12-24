@@ -1,5 +1,4 @@
-//! Every case in `golden/cases.json` was recorded from the removed TypeScript command over a fixture folder: the arguments, the
-//! files before, and what it printed, how it exited and which files it left behind.
+//! Every case in `golden/cases.json` gives the arguments, the files before, what is printed, the exit and the files left behind.
 
 use std::collections::BTreeMap;
 use std::error::Error;

@@ -1,5 +1,4 @@
-//! `top refresh` against the TypeScript CLI's cache files: the `top-refresh*.json` files in `tests/golden` are what
-//! `overbridge top refresh` writes over the `top-root` fixture (`test/top-refresh-parity.test.ts` fails when they go stale).
+//! `top refresh` against the frozen `top-refresh*.json` files in `tests/golden`, over the `top-root` fixture.
 
 #![cfg(test)]
 
@@ -14,7 +13,7 @@ use rstest::rstest;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// A `gh` that answers from the files `top-pr-gh/gh` reads: the same ones the TypeScript parity test serves.
+/// A `gh` that answers from the files `top-pr-gh/gh` reads.
 struct FileGh {
     dir: PathBuf,
 }
@@ -92,7 +91,7 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-/// `masked` in `test/top-refresh-prs-parity.test.ts`.
+/// Masks the root and workspace names.
 fn masked(text: &str, root: &str, ws: &str) -> String {
     text.lines()
         .map(|line| {
@@ -113,7 +112,7 @@ fn masked(text: &str, root: &str, ws: &str) -> String {
         + "\n"
 }
 
-/// Every `"at": <ms>` of a store as `0`, as `storesOf` in the TypeScript test does.
+/// Every `"at": <ms>` of a store as `0`.
 fn mask_clock(text: &str) -> String {
     if text.is_empty() {
         return String::new();

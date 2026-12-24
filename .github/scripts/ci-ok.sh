@@ -2,8 +2,7 @@
 # The required-check gate. Reads `toJSON(needs)` on stdin; the gates come from the environment:
 # CHANGES_RESULT plus RUST, NIX, SITE (the `changes` job's outputs).
 #
-# Fails on a failed or cancelled job. A skipped job passes only when its gate is off, so a job that
-# was skipped because `changes` itself broke, or by a stray `if`, fails the gate.
+# Fails on a failed or cancelled job, and on a skipped job whose gate is on (`changes` broke, or a stray `if`).
 set -euo pipefail
 
 needs=$(cat)

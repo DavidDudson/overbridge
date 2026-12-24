@@ -1,6 +1,6 @@
 # overbridge
 
-Rust CLI. `just check` = docs allowlist lint + skills lint + the Rust gates (CI runs each as its own job from `.github/workflows/ci.yml`, one `just` recipe each; required check is `ci-ok`).
+Rust CLI. `just check` = docs allowlist lint + skills lint + the Rust gates. CI runs each as its own job from `.github/workflows/ci.yml`, one `just` recipe each. The required check is `ci-ok`.
 
 Area rules live in `.agents/rules/*.md` (`.claude/rules` links to it), each scoped by `paths:` globs so it loads only when you touch those paths. When you change an area's contract, update its rule file in the same PR; a rule states what to do, never how things are or were. Don't add area rules here: this file loads on every call of every session and subagent.
 - Don't write decision records, ADRs, spike docs, architecture notes or migration notes. Put a spike's outcome and a decision in the GitHub issue or epic; put a binding rule in `.agents/rules`. `docs/` holds only the files listed in `.github/scripts/docs-allowlist.sh`, which `just lint` enforces.
@@ -13,7 +13,7 @@ Rules that apply everywhere:
 - Keep logic pure over injected dependencies and unit-test it. Put I/O in a thin `*-run` or `*-cmd` crate. Tests never call a real `gh`, `jira`, tmux, or server (`start: false`).
 - The guard fails closed. Any new path that removes or lists workspaces skips orchestration tabs and admin, iceboxed, and review workspaces.
 - History and stats never store prompt text, Bash text, or secrets.
-- A CLI command that agents call needs a row in `proto/native-tools.json` and `proto/mcp-tools.json` (hand-edited, `crates/ob-mcp/tests/replay.rs` and the golden for `native-tools md` catch drift); then regenerate `plugin/skills/workspace/tools.md` (`overbridge native-tools md`). Keep the plugin skills in step with CLI commands and flags.
+- A CLI command that agents call needs a row in `proto/native-tools.json` and `proto/mcp-tools.json` (hand-edited; `crates/ob-mcp/tests/replay.rs` and the golden for `native-tools md` catch drift). Then regenerate `plugin/skills/workspace/tools.md` (`overbridge native-tools md`). Keep the plugin skills in step with CLI commands and flags.
 - Run Rust tests scoped: `overbridge check overbridge -- cargo test -p <crate> [filter]`. CI runs the full `just rs-test`. `just test` is the config contract. `crates/ob/tests/repo_guards.rs` pins the skills' load-bearing lines and the `.github/scripts` decisions.
 - Neither `plugin.json` has a `version`, on purpose: Claude Code then versions each plugin by its git commit. A new review persona needs a row in the panel table in `plugin-review/skills/mob-review/panel.md`.
 - After a PR merges to `main`, bump the `ws` input in nix-home (`nix flake update ws`, its own commit and PR).

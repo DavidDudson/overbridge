@@ -1,5 +1,5 @@
-//! `ob-history` against what the TypeScript `overbridge history` printed over the perf fixture set
-//! (frozen; edit the files by hand): byte-equal text and JSON, one case per view.
+//! Pins text and JSON byte for byte, one case per view, over the frozen perf fixtures; edit the
+//! golden files by hand.
 
 use std::fs;
 use std::path::PathBuf;
@@ -18,7 +18,7 @@ fn golden_dir() -> PathBuf {
 
 fn run(set: &str, args: &[&str]) -> anyhow::Result<std::process::Output> {
     let golden = golden_dir();
-    // a set with its own deps file (the queue has no max-parallel there, as in the TypeScript run) uses it
+    // a set with its own deps file (its queue has no max-parallel) uses it
     let own = golden.join(set).join("deps.json");
     let deps = if own.exists() {
         own

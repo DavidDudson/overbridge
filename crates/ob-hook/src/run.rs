@@ -1,4 +1,4 @@
-//! Record one hook payload: the order of `recordHook` in `src/agent-hook.ts`, for the events `dispatch` routes here.
+//! Record one hook payload that `dispatch` routes here.
 
 use std::fs;
 use std::path::Path;
@@ -91,7 +91,7 @@ pub struct Reply {
 }
 
 impl Reply {
-    /// The reply as `JSON.stringify` prints it.
+    /// The reply as compact JSON.
     #[must_use]
     pub fn to_json(&self) -> String {
         if self.block {
@@ -108,7 +108,7 @@ impl Reply {
         )
     }
 
-    /// Add `text` after what is there, on a new line; the event is then `PostToolUse`, as in TypeScript.
+    /// Add `text` on a new line; the event becomes `PostToolUse`.
     fn append(reply: Option<Self>, text: &str) -> Self {
         Self {
             event: "PostToolUse",
@@ -302,7 +302,7 @@ fn lsp_replies(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Opt
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
-/// Every piece of advice a call earns, in the order TypeScript gives it.
+/// Every piece of advice a call earns, in output order.
 fn advice(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Option<Reply> {
     let Hook {
         env,
@@ -646,7 +646,7 @@ fn stop_hook_active(input: &Value) -> bool {
 }
 
 /// A `Stop` the hook sends back: right after an automatic compaction, after a turn that ended on a plain-text question, or while
-/// tasks are open. Each way the agent is busy again, and nothing else is recorded (`recordHook` returns here).
+/// tasks are open. The agent is busy again, so nothing else is recorded.
 fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
     let Hook {
         env,

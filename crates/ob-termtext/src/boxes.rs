@@ -1,5 +1,3 @@
-//! The rounded, dim frame around a pane (`boxTop`, `boxDivider`, `boxBottom`, `boxRow` of `src/term.ts`).
-
 use crate::color::{Color, bold, colorize};
 use crate::width::{fit, text_width};
 
@@ -16,7 +14,7 @@ fn rule(count: usize) -> String {
     "─".repeat(count)
 }
 
-/// ` text ` fitted to a frame `width` columns wide, or none for an empty text.
+/// None for empty text.
 fn padded(text: &str, width: usize) -> String {
     if text.is_empty() {
         return String::new();
@@ -28,7 +26,7 @@ fn padded(text: &str, width: usize) -> String {
     )
 }
 
-/// The top border with `title` set into it in bold.
+/// The title is bold.
 #[must_use]
 pub fn box_top(title: &str, width: usize) -> String {
     let label = padded(title, width);
@@ -46,13 +44,12 @@ pub fn box_top(title: &str, width: usize) -> String {
     )
 }
 
-/// A rule across the frame.
 #[must_use]
 pub fn box_divider(width: usize) -> String {
     edge(&format!("├{}┤", rule(width.saturating_sub(2))))
 }
 
-/// The bottom border, with an optional `label` set into it in `color` (the caller's default for a message is yellow).
+/// Callers use yellow for a message by default.
 #[must_use]
 pub fn box_bottom(width: usize, label: &str, color: Color) -> String {
     if label.is_empty() {
@@ -74,7 +71,7 @@ pub fn box_bottom(width: usize, label: &str, color: Color) -> String {
     )
 }
 
-/// A row of content (already styled, fitted to `width - 4`) between the side borders with one column of padding.
+/// `content` must already be styled and fitted to `width - 4`.
 #[must_use]
 pub fn box_row(content: &str) -> String {
     format!("{} {content} {}", edge("│"), edge("│"))
@@ -85,7 +82,6 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
 
-    // Expected strings are what src/term.ts printed for the same inputs.
     #[test]
     fn borders_match_the_typescript() {
         let grey = "\u{1b}[38;5;245m";

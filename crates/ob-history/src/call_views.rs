@@ -1,4 +1,4 @@
-//! `--by patterns|output|retries|repl|chains|failures|scripts|gates`: what each tool call was, cost and led to (`src/call-stats.ts`).
+//! `--by patterns|output|retries|repl|chains|failures|scripts|gates`: what each tool call was, cost and led to.
 //!
 //! `call_rows` pairs a call's start and end per workspace; the tallies fold the rows into the views.
 
@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use crate::num::{js_str, num, round_js, to_f64, to_fixed, to_usize};
 use crate::record::{Claude, Record, Script};
 
-/// The `--by` names of the call views, in the order the TypeScript command lists them.
+/// The `--by` names of the call views, in the order they are listed.
 pub(crate) const CALL_VIEWS: [&str; 8] = [
     "patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates",
 ];
@@ -167,7 +167,7 @@ fn label_of(rec: &CallRow) -> String {
     }
 }
 
-/// Values kept in the order their key first appeared in, as a JavaScript Map does.
+/// Values kept in the order their key first appeared in.
 struct Slots<Kind> {
     index: HashMap<String, usize>,
     items: Vec<Kind>,

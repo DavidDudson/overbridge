@@ -1,4 +1,4 @@
-//! The post checklist against what `src/review-checklist.ts` did for the same keys, and drew at the same sizes.
+//! Recorded traces of keys, states, effects and drawn rows.
 
 use ob_prs_cmd::{
     Checklist, ChecklistStage, Effect, Held, HeldFinding, Severity, open_checklist,
@@ -72,7 +72,6 @@ fn number(value: &Value) -> usize {
     usize::try_from(value.as_u64().unwrap_or(0)).unwrap_or(0)
 }
 
-/// Press the keys of one recorded trace, checking the state and effect after each.
 fn press_all(at: usize, case: &Value, mut list: Checklist) -> Checklist {
     for step in case["trace"].as_array().into_iter().flatten() {
         let key = step["key"].as_str().unwrap_or_default();

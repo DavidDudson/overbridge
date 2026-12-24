@@ -1,9 +1,9 @@
-//! Which remote branches of a repo are leftovers of a merged PR, and deleting them (`overbridge branches prune --remote`).
+//! `overbridge branches prune --remote`: finds and deletes remote branches left over by merged PRs.
 //!
-//! A squash merge leaves the branch ahead of the default, so only the PR says it is done. A branch goes only when a merged PR's head commit
-//! is the branch tip, no PR of it is open, no workspace holds it, it is not the default or protected, no keep pattern names it and the merge is
-//! older than the grace period. A branch with no PR, only a closed one or commits after the merge is reported and kept. The tip is
-//! read again right before each batch, so a PR reopened or a branch pushed to in between stops the deletion.
+//! A squash merge leaves the branch ahead of the default, so only the PR says it is done. A branch goes only when a merged PR's head commit is
+//! the tip, no PR of it is open, no workspace holds it, it is not the default or protected, no keep pattern names it and the merge is older than
+//! the grace period. A branch with no PR, only a closed one or commits after the merge is reported and kept. The tip is read again right before
+//! each batch, so a PR reopened or a push in between stops the deletion.
 
 use std::collections::{HashMap, HashSet};
 
@@ -127,9 +127,9 @@ pub(crate) trait RemoteGit {
     /// Every branch with the PRs naming it as head, and the repo's branch-protection patterns.
     ///
     /// # Errors
-    /// Why the forge could not be read: nothing is deleted then.
+    /// The forge could not be read: nothing is deleted then.
     fn branches(&self) -> Result<(Vec<RemoteBranch>, Vec<String>), ReadError>;
-    /// The branches a workspace holds, a stack layer, or the default.
+    /// The default branch and those a workspace holds, stack layers included.
     ///
     /// # Errors
     /// Why it cannot be told: nothing is deleted then.
@@ -157,7 +157,7 @@ pub(crate) struct RemoteReport {
     pub(crate) failed: Vec<(String, ReadError)>,
 }
 
-/// Judge every remote branch and delete the ones that qualify unless `dry_run`.
+/// Deletes the remote branches that qualify, unless `dry_run`.
 ///
 /// # Errors
 /// The branches, the protection rules or the held branches could not be read.

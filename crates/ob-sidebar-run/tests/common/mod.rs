@@ -8,7 +8,6 @@ pub(crate) struct Fake {
     pub(crate) panes: Vec<MuxPane>,
     pub(crate) own: Option<String>,
     pub(crate) order: Vec<String>,
-    /// The tab the multiplexer has focused.
     pub(crate) front: Option<String>,
     pub(crate) opens: bool,
     pub(crate) goes: bool,

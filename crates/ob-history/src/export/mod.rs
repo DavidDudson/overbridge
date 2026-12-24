@@ -27,7 +27,7 @@ mod tests;
 
 use crate::{prs, store};
 
-/// `EXPORT_VERSION`.
+/// Format version in the manifest.
 pub const EXPORT_VERSION: f64 = 1.0;
 /// Name of the instrumentation scope on every span.
 pub const SCOPE_NAME: &str = "overbridge.stats";
@@ -43,7 +43,7 @@ pub struct Workspace<'a> {
     pub idle: Option<(f64, bool)>,
 }
 
-/// What `buildExport` reads.
+/// What `build` reads.
 #[derive(Debug, Clone)]
 pub struct Input<'a> {
     pub workspaces: Vec<Workspace<'a>>,
@@ -60,7 +60,7 @@ pub struct Input<'a> {
     pub errors: Option<&'a [Record]>,
 }
 
-/// `new Date(ms).toISOString()`.
+/// `ms` as an ISO 8601 UTC time with milliseconds.
 #[must_use]
 pub fn iso(ms: f64) -> String {
     let item = to_i64(ms);
@@ -88,7 +88,7 @@ fn hex(text: &str, len: usize) -> String {
     out
 }
 
-/// `Math.round`.
+/// Rounds halves up, as JavaScript `Math.round` does.
 fn js_round(elem: f64) -> f64 {
     let row = (elem + 0.5).floor();
     if row == 0.0 { 0.0 } else { row }
@@ -124,7 +124,7 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-/// `nano(ms)`: ms as nanoseconds in a string.
+/// `ms` as nanoseconds in a string.
 fn nano(ms: f64) -> String {
     let total = i128::from(to_i64(js_round(ms)));
     total.saturating_mul(1_000_000).to_string()
@@ -437,7 +437,7 @@ fn ctrf_report(
     })
 }
 
-/// `GROUP_OF`: the group of a known stage.
+/// The group of a known stage.
 fn group_of(stage: &str) -> Option<&'static str> {
     match stage {
         "plan" | "implement" | "check" | "check-fix" | "mob-review" | "review-fix" => Some("local"),
@@ -660,7 +660,7 @@ fn reviewer_lines(ws: &[(&str, Vec<&Record>)], prices: Option<&Prices>) -> Vec<V
         .collect()
 }
 
-/// `Math.round(n * 100) / 100`.
+/// Two decimals, halves rounded up.
 fn round2(total: f64) -> f64 {
     js_round(total * 100.0) / 100.0
 }
@@ -674,7 +674,7 @@ fn stat(string: Option<&Value>) -> Value {
     json!({"avg": get("avg"), "p95": get("p95"), "max": get("max")})
 }
 
-/// `usageExportLines`: a `usage` line per workspace with samples, the `machine` line, a `limit` line per window.
+/// A `usage` line per workspace with samples, the `machine` line, a `limit` line per window.
 fn usage_lines(series: &Series, now: f64, since: Option<f64>, gap_ms: f64) -> Vec<Value> {
     let from = since.unwrap_or(0.0);
     let mut out = Vec::new();
@@ -801,7 +801,7 @@ fn review_line(ws: &str, rec: Value) -> Value {
     json!({"review": Value::Object(table)})
 }
 
-/// Whether two recorded times are equal, as the TypeScript's `===` finds a run by them.
+/// Whether two recorded times are exactly equal, to find a run by them.
 fn same_time(left: f64, right: f64) -> bool {
     left.partial_cmp(&right) == Some(std::cmp::Ordering::Equal)
 }
@@ -890,7 +890,7 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
     lines
 }
 
-/// `lastTurnAt`: when the newest prompt or stop was recorded.
+/// When the newest prompt or stop was recorded.
 fn last_turn_at(all: &[Record]) -> Option<f64> {
     all.iter()
         .filter_map(|row| {
@@ -927,7 +927,7 @@ pub fn idle_of(
     Some((days, days >= idle_days && claimed))
 }
 
-/// Every workspace in `meta/history`, each with its whole history: what the command reads before `build`.
+/// Every workspace in `meta/history`, each with its whole history.
 #[must_use]
 pub fn read_history(meta: &std::path::Path) -> Vec<(String, Vec<Record>)> {
     let dir = meta.join("history");

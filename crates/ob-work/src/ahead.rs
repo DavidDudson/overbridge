@@ -1,7 +1,6 @@
-//! `overbridge ahead [--json]`: the workspaces whose branch is ahead of the default branch.
+//! `overbridge ahead [--json]`: workspaces whose branch is ahead of the default branch.
 //!
-//! A worktree whose repo is unregistered, or whose default branch cannot be read, is reported on stderr and skipped, so one bad
-//! workspace never hides the rest.
+//! An unregistered repo or unreadable default branch is reported on stderr and skipped, so one bad workspace never hides the rest.
 
 use std::path::Path;
 

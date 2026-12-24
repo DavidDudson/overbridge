@@ -1,5 +1,3 @@
-//! What a key does to the batch and the tree, with git, the editor and the agent pane faked.
-
 use std::cell::RefCell;
 use std::path::Path;
 

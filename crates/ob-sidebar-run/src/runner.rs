@@ -1,16 +1,16 @@
-//! The commands the sidebar's keys run as children, so a slow `git fetch` never freezes the pane (`runStart`, `runFreeze`, `goNext`, `review` of `src/sidebar.ts`).
+//! Commands the keys run as children, so a slow `git fetch` never freezes the pane.
 
 use std::io::Read as _;
 use std::process::{Child, Command, Stdio};
 
 use ob_sidebar::Footer;
 
-/// How a finished command ends the footer.
+/// What success does to the footer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ends {
-    /// A success clears the footer: a start or a freeze that the footer showed as busy.
+    /// Clears the busy footer of a start or freeze.
     Footer,
-    /// A success says nothing: a key that only asked for something.
+    /// Says nothing: the key only asked for something.
     Quietly,
 }
 
@@ -21,7 +21,7 @@ struct Running {
     ends: Ends,
 }
 
-/// The last non-empty stderr line without the CLI's `overbridge: ` prefix, else a line naming `what` and the exit code.
+/// The last non-empty stderr line without the `overbridge: ` prefix, else `what` and the exit code.
 #[must_use]
 pub fn child_error(what: &str, stderr: &str, code: Option<i32>) -> String {
     stderr
@@ -39,7 +39,6 @@ pub fn child_error(what: &str, stderr: &str, code: Option<i32>) -> String {
         )
 }
 
-/// The children one sidebar started and has not seen end.
 #[derive(Debug)]
 pub struct ChildRunner {
     program: Vec<String>,
@@ -47,7 +46,7 @@ pub struct ChildRunner {
 }
 
 impl ChildRunner {
-    /// A runner of `program` (the command that runs `overbridge`) with the arguments each start gives.
+    /// `program` is the command that runs `overbridge`.
     #[must_use]
     pub const fn new(program: Vec<String>) -> Self {
         Self {
@@ -56,7 +55,7 @@ impl ChildRunner {
         }
     }
 
-    /// Starts `overbridge <args>`; `what` names it when it fails without a message. A command that cannot start is an error footer at once.
+    /// `what` names the run when it fails silently. A command that cannot start is an error footer at once.
     pub fn start(&mut self, what: &str, ends: Ends, args: &[&str]) -> Option<Footer> {
         let Some((first, rest)) = self.program.split_first() else {
             return Some(Footer::Error {
@@ -88,7 +87,7 @@ impl ChildRunner {
         }
     }
 
-    /// The footer a command that has ended leaves, if one has: idle after a success that clears the footer, else its error.
+    /// Idle after a `Footer` success, else the error.
     pub fn finished(&mut self) -> Option<Footer> {
         let mut left = Vec::new();
         let mut footer = None;

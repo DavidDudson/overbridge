@@ -1,5 +1,3 @@
-//! The diff viewer of a review environment as an overlay over the pane, as `openDiffOverlay` of `src/panes.ts` opens it.
-
 use ob_cli::Env;
 use ob_mux::Mux;
 use ob_mux::tmux::{Direction, NewPane};
@@ -26,7 +24,7 @@ fn terminal_dir(env: &Env, ws: &str) -> String {
         .into_owned()
 }
 
-/// Open the viewer over this pane, else over the tab's agent pane: what it said when it could not.
+/// Opens over this pane, else over the tab's agent pane. Returns the error message.
 pub(crate) fn open(env: &Env, own: &[String], mux: &dyn Mux, ws: &str) -> String {
     let agent = format!("{ws} \u{b7} claude");
     let anchor = mux.own_pane_id().map(str::to_owned).or_else(|| {

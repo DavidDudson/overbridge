@@ -1,10 +1,9 @@
-//! Opening the diff column of the pane's own tab once the tab is in view (`createReaders`' `seedDiff` of `src/sidebar.ts`).
-//! A layout seed, not a scheduler: obd keeps the agent pane and the tabs.
+//! Opens the diff column of the pane's own tab once the tab is in view. It seeds layout only: obd keeps the agent pane and the tabs.
 
 use ob_mux::tmux::{Direction, Mux, MuxPane, NewPane};
 use ob_ws::{find_pane, pane_title};
 
-/// What seeding found: `Retry` while the tab's panes are not listed yet, else done or the Claude pane to open beside.
+/// `Retry` while the tab's panes are not listed yet.
 #[derive(Debug, PartialEq, Eq)]
 enum DiffSeed {
     Done,
@@ -12,8 +11,7 @@ enum DiffSeed {
     Beside(String),
 }
 
-/// A failed multiplexer query lists no panes, so only a listed sidebar proves the tab is there. A tab with a diff pane is
-/// done; one whose Claude exited is done too, so the pane stops asking.
+/// A failed multiplexer query lists no panes, so only a listed sidebar proves the tab exists. A tab with a diff pane, or whose Claude exited, is done.
 fn plan(panes: &[MuxPane], ws: &str) -> DiffSeed {
     if !panes
         .iter()
@@ -41,7 +39,7 @@ fn plan(panes: &[MuxPane], ws: &str) -> DiffSeed {
     }
 }
 
-/// Seeds the diff column of one workspace tab; an orchestration tab has none, so it never acts.
+/// Orchestration tabs have no diff column.
 pub struct DiffSeeder<'a> {
     mux: &'a dyn Mux,
     own: String,
@@ -60,7 +58,7 @@ impl std::fmt::Debug for DiffSeeder<'_> {
 }
 
 impl<'a> DiffSeeder<'a> {
-    /// A seeder for tab `own`; `program` runs `overbridge` and `cwd` is the tab's folder.
+    /// `program` runs `overbridge`; `cwd` is the tab's folder.
     #[must_use]
     pub fn new(mux: &'a dyn Mux, own: &str, program: &[String], cwd: &str) -> Self {
         Self {
@@ -72,8 +70,7 @@ impl<'a> DiffSeeder<'a> {
         }
     }
 
-    /// Open the diff column beside Claude, then give Claude focus back, when `focused` is this tab and it has none.
-    /// A refused open is done too, so the pane stops asking.
+    /// When `focused` is this tab and it has no diff, opens one beside Claude and refocuses Claude. A refused open counts as done.
     pub fn seed(&mut self, focused: Option<&str>) {
         if self.done || focused != Some(self.own.as_str()) {
             return;

@@ -1,5 +1,4 @@
-//! Row helpers shared by both lists: the CI state, the failing and pending check names, the CI gates and the first-seen time
-//! (ports of `ciFromRollup` in `src/pr-look.ts`, `failingChecks` in `src/nudge.ts`, `src/ci-gate.ts` and `carrySeenAt` in `src/silence.ts`).
+//! Row helpers shared by both lists: the CI state, the failing and pending check names, the CI gates and the first-seen time.
 
 use std::collections::{BTreeSet, HashMap};
 

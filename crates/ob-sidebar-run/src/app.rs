@@ -8,18 +8,16 @@ use ob_sidebar::{
     Scene, Screen, SidebarSort, animate,
 };
 
-/// How the list is sorted, grouped and labelled on this draw.
 #[derive(Debug, Clone, Default)]
 pub struct Looks {
     pub sort: Option<SidebarSort>,
     pub grouping: Option<String>,
     pub hidden: Option<usize>,
     pub version: String,
-    /// The local zone's offset from UTC in minutes, for the limit rows.
+    /// Local offset from UTC in minutes.
     pub offset_min: f64,
-    /// How the cards move.
     pub pace: Pace,
-    /// Why a setting was not taken, shown in an idle footer after the poll's own faults.
+    /// Why a setting was not taken; an idle footer shows it after the poll's faults.
     pub setting_fault: Option<String>,
 }
 
@@ -27,21 +25,17 @@ pub struct Looks {
 pub trait Poll {
     type State: Clone + std::fmt::Debug;
 
-    /// The model before the first poll.
     fn initial(&self) -> Model<Self::State>;
-    /// One poll.
     fn poll(&mut self, last: &Model<Self::State>) -> Model<Self::State>;
-    /// The repos this workspace holds.
     fn holds(&self, state: &Self::State) -> Vec<String>;
-    /// The list again in the order and trim a key just changed, with no new read.
+    /// Reorders and trims after a key, with no new read.
     fn rearrange(&mut self, model: &mut Model<Self::State>);
 }
 
-/// How a draw looks.
 pub trait Look {
     /// Epoch milliseconds.
     fn now_ms(&self) -> f64;
-    /// How the cards are drawn, with this pane's own card in full when `expanded`.
+    /// `expanded` draws this pane's own card in full.
     fn view(&self, expanded: bool) -> CardView;
     /// The sort, group view and version of a draw `width` columns wide.
     fn looks(&self, width: usize) -> Looks;
@@ -50,9 +44,9 @@ pub trait Look {
 
 /// What the multiplexer and the commands the keys started report back.
 pub trait Settled {
-    /// The tab the multiplexer has focused, so a held digit is dropped when the user left some other way.
+    /// A held digit is dropped when the focused tab changed some other way.
     fn focused(&self) -> Option<String>;
-    /// The footer a finished start, freeze or binding leaves, once.
+    /// Each footer is reported once.
     fn finished(&mut self) -> Option<Footer>;
 }
 
@@ -83,7 +77,6 @@ fn convert(input: &TermInput) -> Input {
 }
 
 impl<W: World> App<W> {
-    /// The pane of tab `own`.
     #[must_use]
     pub fn new(world: W, own: &str) -> Self {
         let model = world.initial();
@@ -98,7 +91,6 @@ impl<W: World> App<W> {
         }
     }
 
-    /// One poll and the footer a finished command left.
     fn refresh(&mut self) {
         self.model = self.world.poll(&self.model);
 
@@ -213,7 +205,7 @@ impl<W: World> TermPane for App<W> {
     }
 
     fn woken(&mut self) {
-        // a hidden tab waits for its timer: a change is read when it is shown, and a poll costs the same hidden or not
+        // a hidden tab waits for its timer: a change is read when shown, and a hidden poll costs the same
         let hidden = self
             .world
             .focused()

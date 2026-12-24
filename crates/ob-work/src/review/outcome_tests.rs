@@ -1,6 +1,4 @@
-//! `review outcome` against what the TypeScript CLI wrote over one fixture folder: `tests/golden/review-outcome.json`.
-//!
-//! A case recorded with no `code` is one TypeScript fails: this port answers nothing for it (`Exit::Code(1)`) and writes nothing.
+//! `review outcome` against `tests/golden/review-outcome.json`. A case recorded with no `code` is a failure: `Exit::Code(1)`, nothing written.
 
 use std::path::Path;
 

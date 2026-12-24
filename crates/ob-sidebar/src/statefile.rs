@@ -1,4 +1,4 @@
-//! The state file as a pane reads it (`tryReadState` of `src/state.ts`).
+//! The state file as a pane reads it.
 
 use serde_json::{Value, json};
 
@@ -14,15 +14,14 @@ pub struct StateDoc {
     pub fault: Option<String>,
 }
 
-/// The state of a root with no workspaces.
 fn empty_state() -> Value {
     json!({ "version": 1, "workspaces": {} })
 }
 
 /// The state file as a pane that must keep running reads it.
 ///
-/// A missing file gives the empty state, an unreadable or misshapen one the empty state plus why. Writers read strictly, so a file a pane
-/// cannot parse is never overwritten.
+/// A missing file gives the empty state, an unreadable or misshapen one the empty state plus why.
+/// Writers read strictly, so a file a pane cannot parse is never overwritten.
 #[must_use]
 pub fn try_read_state(file: &FileText) -> StateDoc {
     let fell_back = |fault: String| StateDoc {

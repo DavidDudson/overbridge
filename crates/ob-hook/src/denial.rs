@@ -1,4 +1,4 @@
-//! Tool refusals seen as a `PostToolUseFailure`: `failureSource`, `failureDenial` and `normalizeReason`-free fixed wording (`src/denial.ts`).
+//! Tool refusals seen as a `PostToolUseFailure`, recorded with fixed wording.
 
 use std::sync::LazyLock;
 
