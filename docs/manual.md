@@ -234,7 +234,7 @@ Every iceboxed workspace has a reason (`Iceboxed.reason`): `frozen` (`icebox`), 
 Machine pressure). `status` and the frozen view
 show it; a record from before reasons reads as `frozen`, or `blocked` when it names a blocker.
 
-**Inbox and tasks.** An event that asks for work opens a task, or reopens the resolved one of the same source: a merge conflict, red CI, review comments, a failed check, a merged or broken blocker, a message or a proposal change. Passed checks and notices open none. `overbridge inbox ls [--unread] [--json]` lists events, most urgent first, without marking them. `overbridge inbox wait [--timeout <seconds>] [--json]` returns the unread events, else the first to arrive, and marks them read; the default limit is 300 seconds and the largest 540.
+**Inbox and tasks.** An event that asks for work opens a task, or reopens the done one of the same source (blocked and skipped ones stay as they are): a merge conflict, red CI, review comments, a failed check, a merged or broken blocker, a message or a proposal change. Passed checks and notices open none. `overbridge inbox ls [--unread] [--json]` lists events, most urgent first, without marking them. `overbridge inbox wait [--timeout <seconds>] [--json]` returns the unread events, else the first to arrive, and marks them read; the default limit is 300 seconds and the largest 540.
 
 **Waking.** An unread inbox event brings its workspace back: a dead session reopens, for one less than a day old, on its
 conversation, and an iceboxed one is thawed when its reason lets the event through. `info` events never wake. An iceboxed
