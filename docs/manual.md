@@ -2139,7 +2139,7 @@ theme = "daylight"        # optional: darcula (default), daylight, contrast, or 
 leader = "ctrl-space"     # the window takes the same leader chord as tmux: then a top panel button key presses that button of the open tab; "off" binds none
 ```
 
-In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The list width and the top pane height are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`.
+In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272 and drops the turns column: Alt-N shows the turns where the top pane is. The window does not go under 800x500.
 
 Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer. Set these in the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
 

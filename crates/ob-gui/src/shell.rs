@@ -47,6 +47,7 @@ use crate::empty_state;
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::key_groups::Place;
+use crate::layout::{Layout, TopRow, layout};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::options::Options;
@@ -75,8 +76,6 @@ use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
 
-/// How wide the turns panel is beside the top pane.
-const TURNS_WIDTH: f32 = 420.0;
 /// The space around the shell's own messages.
 const PAD: f32 = 8.0;
 /// How many palette choices show under "Recent".
@@ -534,6 +533,7 @@ impl Shell {
 
     /// Alt-D: show or hide the diff of the focused tab.
     fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.focus_turns(false);
         let editing = self
             .controller
             .workspaces()
@@ -1024,6 +1024,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.focus_turns(false);
         match overlay {
             Overlay::Composer => self.toggle_composer(window, cx),
             Overlay::Review => self.toggle_review(window, cx),
@@ -1968,6 +1969,7 @@ impl Shell {
             self.show_screen(screen, window, cx);
         } else if is_leave(event) {
             self.focus_top(false);
+            self.focus_turns(false);
             window.focus(&self.focus, cx);
         } else if is_toggle_top(event) {
             self.toggle_top(window, cx);
@@ -2222,6 +2224,11 @@ impl Shell {
             let options = self.options;
             window.on_next_frame(move |_, cx| on_first_frame(options, started, cx));
             window.focus(&self.focus, cx);
+            cx.on_blur(&self.focus, window, |shell, _, cx| {
+                shell.focus_turns(false);
+                cx.notify();
+            })
+            .detach();
             if let Some(seconds) = options.idle_seconds {
                 self.bench = Some(Self::bench_timeline(Duration::from_secs(seconds), cx));
             }
@@ -2469,9 +2476,9 @@ impl Shell {
     }
 
     /// The expanded sidebar: the workspace list and the lines under it.
-    fn list_column(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
+    fn list_column(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> Div {
         div()
-            .w(px(f32::from(self.section.list_width)))
+            .w(px(width))
             .h_full()
             .flex()
             .flex_col()
@@ -2503,6 +2510,14 @@ impl Shell {
     /// Everything under the title bar: the workspace list, then the top pane over the tab.
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
         let pane = self.pane_area(cx);
+        let viewport = window.viewport_size();
+        let sizes = layout(
+            f32::from(viewport.width),
+            f32::from(viewport.height),
+            self.section.list_width,
+            self.section.top_height,
+            self.controller.collapsed(),
+        );
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| {
             let rows = top.turns.lines();
@@ -2511,18 +2526,12 @@ impl Shell {
             }
             (rows, top.turns_scroll.clone())
         });
-        let turns_edge = if self.turns_focused() {
-            Token::Focus
-        } else {
-            Token::Line
-        };
         let top = prepared.as_ref().map(|(view, note, scroll)| {
             top_view::top(view, note.as_deref(), scroll, &self.theme).into_any_element()
         });
-        let edge = if self.top_focused {
-            Token::Focus
-        } else {
-            Token::Line
+        let focus = TopFocus {
+            top: self.top_focused,
+            turns: self.turns_focused(),
         };
         div()
             .flex_1()
@@ -2532,7 +2541,7 @@ impl Shell {
             .child(if self.controller.collapsed() {
                 self.rail_column(cx)
             } else {
-                self.list_column(window, cx)
+                self.list_column(sizes.sidebar, window, cx)
             })
             .child(
                 div()
@@ -2541,17 +2550,7 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .children(top.map(|element| {
-                        div()
-                            .h(px(f32::from(self.section.top_height)))
-                            .flex_none()
-                            .flex()
-                            .overflow_hidden()
-                            .border_b_1()
-                            .border_color(rgb(self.theme.color(edge).hex()))
-                            .child(div().flex_1().h_full().overflow_hidden().child(element))
-                            .children(turns.map(|(rows, scroll)| {
-                                turns_column(&self.theme, &rows, &scroll, turns_edge)
-                            }))
+                        top_row(&self.theme, sizes, element, turns, focus)
                     }))
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
@@ -2654,7 +2653,56 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
     }
 }
 
-/// The turns panel beside the top pane, its border on `edge`.
+/// Which half of the top row has the keyboard.
+#[derive(Clone, Copy)]
+struct TopFocus {
+    top: bool,
+    turns: bool,
+}
+
+const fn edge_of(focused: bool) -> Token {
+    if focused { Token::Focus } else { Token::Line }
+}
+
+/// The top pane with the turns beside it, or whichever of the two a narrow window shows.
+fn top_row(
+    theme: &Theme,
+    sizes: Layout,
+    top: AnyElement,
+    turns: Option<(Vec<ViewLine>, ScrollHandle)>,
+    focus: TopFocus,
+) -> Div {
+    let turns_edge = edge_of(focus.turns);
+    let mut edge = edge_of(focus.top);
+    let (main, column) = match (sizes.turns.row(focus.turns), turns) {
+        (TopRow::Both { turns_width }, turns) => (
+            top,
+            turns.map(|(rows, scroll)| {
+                turns_column(theme, &rows, &scroll, turns_edge)
+                    .w(px(turns_width))
+                    .flex_none()
+                    .border_l_1()
+            }),
+        ),
+        (TopRow::TurnsOnly, Some((rows, scroll))) => {
+            edge = turns_edge;
+            let turns = turns_column(theme, &rows, &scroll, turns_edge).w_full();
+            (turns.into_any_element(), None)
+        }
+        (TopRow::TopOnly | TopRow::TurnsOnly, _) => (top, None),
+    };
+
+    div()
+        .h(px(sizes.top))
+        .flex_none()
+        .flex()
+        .overflow_hidden()
+        .border_b_1()
+        .border_color(rgb(theme.color(edge).hex()))
+        .child(div().flex_1().h_full().overflow_hidden().child(main))
+        .children(column)
+}
+
 /// The list's clicks and hovers, sent on to the controller.
 fn list_pointer(
     cx: &Context<'_, Shell>,
@@ -2690,18 +2738,11 @@ fn list_pointer(
     }
 }
 
-fn turns_column(
-    theme: &Theme,
-    rows: &[ViewLine],
-    scroll: &ScrollHandle,
-    edge: Token,
-) -> impl IntoElement + use<> {
+/// The turns panel; `edge` colours whatever border the caller adds.
+fn turns_column(theme: &Theme, rows: &[ViewLine], scroll: &ScrollHandle, edge: Token) -> Div {
     div()
-        .w(px(TURNS_WIDTH))
         .h_full()
-        .flex_none()
         .overflow_hidden()
-        .border_l_1()
         .border_color(rgb(theme.color(edge).hex()))
         .child(lines_view::scrolled(rows, theme, scroll))
 }
