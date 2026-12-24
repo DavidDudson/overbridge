@@ -16,7 +16,7 @@ use crate::review_report;
 use crate::reviews;
 use crate::series::{self, Series};
 use crate::stages;
-use crate::summary::{CompactionRow, SubagentRow, TurnRow, check_failed, fold_rows};
+use crate::summary::{CompactionRow, SubagentRow, TurnRow, check_failed, check_gave_up, fold_rows};
 mod links;
 mod spans;
 
@@ -344,9 +344,9 @@ struct Run<'a> {
     span: Span<'a>,
 }
 
-/// CTRF's status for a check run: a killed run is neither a pass nor a failure of the command.
+/// CTRF's status for a check run: a killed run, or one the queue gave up on, is neither a pass nor a failure of the command.
 fn ctrf_status(row: &Check) -> &'static str {
-    if row.killed == Some(true) {
+    if row.killed == Some(true) || check_gave_up(row) {
         "other"
     } else if check_failed(row) {
         "failed"

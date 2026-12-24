@@ -12,6 +12,6 @@ weight = 9
 | `OVERBRIDGE_PACKAGE` | found from `PATH` | the installed package folder, the one holding `.claude-plugin/marketplace.json` (`share/overbridge` in the Nix build) |
 | `OVERBRIDGE_GUI_BIN` | `ob-gui` on `PATH` | the program `overbridge gui` opens |
 
-Set `OVERBRIDGE_PACKAGE` when `overbridge` on `PATH` is a wrapper that does not sit under the package folder, such as the Nix `overbridge` package in a home-manager profile. Without it a workspace loads no plugins.
+Set `OVERBRIDGE_PACKAGE` when `overbridge` on `PATH` is a wrapper outside the package folder, such as the Nix `overbridge` package in a home-manager profile. Without it a workspace loads no plugins.
 
 The root `config.yml` holds `guard`, `sandbox`, `watch`, `agent` and the other root-only blocks. Its sections are in [Configuration sections](@/docs/reference/configuration.md).

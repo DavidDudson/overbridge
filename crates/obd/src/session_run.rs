@@ -1,8 +1,8 @@
 //! The agent session host inside obd.
 //!
-//! `/session/*` is answered from an [`ob_pty::Host`] whose sessions outlive every client, and the
-//! supervisor that starts a supervised agent again (port of the loop in `src/commands.ts`). Agent state is never written here:
-//! it stays hook-driven, so the tmux sidebar reads the same files whoever hosts the terminal.
+//! `/session/*` is answered from an [`ob_pty::Host`] whose sessions outlive every client, with the
+//! supervisor that restarts a supervised agent. Agent state is never written here: it stays
+//! hook-driven, so the tmux sidebar reads the same files whoever hosts the terminal.
 //!
 //! A supervised session records `<meta>/agent/<ws>.launcher.json` with the agent's pid as both fields. `overbridge stop`
 //! then signals the agent itself, which the policy reads as "stay stopped", and `overbridge relaunch` leaves a request file and
@@ -37,9 +37,10 @@ use crate::session_route::{
 
 /// How often a supervisor looks at its agent.
 const POLL: Duration = Duration::from_millis(100);
-/// How long a start that threw (no process) waits before the next try, as `SPAWN_RETRY_MS` in `src/commands.ts`.
+/// How long a start that threw (no process) waits before the next try (`SPAWN_RETRY_MS`).
 const SPAWN_RETRY: Duration = Duration::from_secs(2);
-/// How long a relaunch waits for the agent to exit on SIGTERM before it sends SIGKILL (`RELAUNCH_KILL_MS` in `src/commands.ts`).
+/// How long a relaunch waits for the agent to exit on SIGTERM before it sends SIGKILL
+/// (`RELAUNCH_KILL_MS`).
 const RELAUNCH_KILL: Duration = Duration::from_secs(10);
 /// How often the socket wire looks at its idle state; with no exit time it only keeps the watch thread parked.
 const WIRE_IDLE_CHECK: Duration = Duration::from_secs(3600);

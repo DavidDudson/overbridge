@@ -1,7 +1,7 @@
 //! The `PreToolUse` guard in Rust: it decides the path and tool rules for a call, for Claude.
 //!
-//! Layout: [`paths`] (symlink-resolving containment, as `src/paths.ts`), [`config`] (the `guard-config.json` cache and
-//! `ob-config` behind it), [`tools`] (the rules), [`deny`] (the config's `deny` patterns) and [`scope`] (the workspace the
+//! Layout: [`paths`] (symlink-resolving containment, as `src/paths.ts`), [`config`] (the root config's guard view,
+//! parsed by `ob-config`), [`tools`] (the rules), [`deny`] (the config's `deny` patterns) and [`scope`] (the workspace the
 //! call runs in).
 
 mod bash;

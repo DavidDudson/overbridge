@@ -36,9 +36,7 @@ impl Class {
 /// How one kind of card item looks. A row's position in the registry is its rank inside its class.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Row {
-    /// The item key, such as `pending.plan`.
     pub key: String,
-    /// Its class.
     pub class: Class,
     /// The glyph's name in the pane icon table (a Nerd Font glyph, never an emoji).
     pub glyph: String,

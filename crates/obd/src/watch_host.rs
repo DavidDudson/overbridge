@@ -1,9 +1,8 @@
 //! What the watch tick reads from the host for one workspace.
 //!
-//! That is whether every
-//! claimed worktree holds nothing unsaved (`gitClean` in `src/top.ts`, with `isDirty`, `hasUnpushed`, `hasStash` of `src/git.ts`), and the multiplexer facts
-//! of `watchFacts` (`inSession`, `focused`, `hasAgentPane`). The git commands run through `ob_mux::Exec`, so tests see the command lines
-//! without a repo.
+//! That is whether every claimed worktree holds nothing unsaved (`git_clean`), and the multiplexer
+//! facts (`MuxFacts`: `in_session`, `focused`, `has_agent_pane`). Git runs through `ob_mux::Exec`,
+//! so tests see the command lines without a repo.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -55,7 +54,7 @@ pub(crate) const fn system_git() -> exec::System {
     }
 }
 
-/// `run` of `src/util.ts`: stdout trimmed, and whether git succeeded.
+/// Run git: stdout trimmed, and whether git succeeded.
 fn git(exec: &dyn Exec, wt: &Path, args: &[&str]) -> (bool, String) {
     let cmd: Vec<String> = ["git", "-C"]
         .into_iter()
@@ -119,10 +118,10 @@ fn has_stash(exec: &dyn Exec, wt: &Path, branch: Option<&str>) -> bool {
     })
 }
 
-/// `gitClean` of `src/top.ts`: no claimed repo holds uncommitted changes, unpushed commits or a stash.
+/// No claimed repo holds uncommitted changes, unpushed commits or a stash.
 ///
-/// A claim whose
-/// worktree is missing has nothing to lose. Checks run in the TS order and stop at the first unsaved repo.
+/// A claim whose worktree is missing has nothing to lose. Checks run in the TS order and stop at
+/// the first unsaved repo.
 #[must_use]
 pub(crate) fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {
     claims.iter().all(|ch| {
@@ -143,8 +142,8 @@ pub(crate) struct MuxFacts {
 }
 
 impl MuxFacts {
-    /// `hasAgentPane` of `src/panes.ts`: true outside a session, where panes cannot be read; else `ws` has a tab with a live
-    /// `<ws> · claude` pane (`findPane`).
+    /// True outside a session, where panes cannot be read; else `ws` has a tab with a live
+    /// `<ws> · claude` pane.
     #[must_use]
     pub(crate) fn has_agent_pane(&self, ws: &str) -> bool {
         let title = format!("{ws} · claude");

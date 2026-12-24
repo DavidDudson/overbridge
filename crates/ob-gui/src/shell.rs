@@ -13,11 +13,13 @@ use gpui::{
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
+use gpui_component::WindowExt as _;
+use gpui_component::{Icon, Sizable as _};
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{
-    Activity, Key, KeyOutcome, Modifiers, Pane as _, Size, Target, Theme, Token, key_name,
+    Activity, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme, Token, key_name,
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
@@ -35,8 +37,9 @@ use crate::chords::{
     under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
-use crate::controller::{Controller, OPEN_PALETTE, Outcome};
+use crate::controller::{Controller, OPEN_PALETTE, Outcome, TOGGLE_SIDEBAR_KEY};
 use crate::controls::button::{Button, Variant};
+use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
@@ -45,12 +48,15 @@ use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::key_groups::Place;
 use crate::lines_view;
+use crate::lucide::Lucide;
 use crate::options::Options;
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
+use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice};
 use crate::proposals_host::{self, ProposalsHost};
+use crate::rail;
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::screens::{self, SCREENS};
@@ -173,6 +179,13 @@ struct PaletteState {
     _picked: Subscription,
 }
 
+/// Whether a dialog, such as the palette, lies over the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Dialog {
+    Closed,
+    Open,
+}
+
 /// What is drawn over the whole window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cover {
@@ -193,6 +206,8 @@ pub(crate) struct Shell {
     cover: Cover,
     /// Where the gallery is scrolled to.
     gallery_scroll: ScrollHandle,
+    list_scroll: ScrollHandle,
+    dialog: Dialog,
     /// Where the shortcuts sheet is scrolled to.
     shortcuts_scroll: ScrollHandle,
     /// The sheet was opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
@@ -329,6 +344,8 @@ impl Shell {
             stub: launch.stub,
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
+            list_scroll: ScrollHandle::new(),
+            dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
             shortcuts_by_key: false,
             _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
@@ -2008,13 +2025,18 @@ impl Shell {
         } else {
             return false;
         }
+        self.show_focused_tab(window, cx);
+        true
+    }
+
+    /// Brings the panes and the keyboard to the workspace now in focus.
+    fn show_focused_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.sync_top(cx);
         if self.diff_workspace().is_some() {
             window.focus(&self.focus, cx);
         } else {
             self.focus_tab(window, cx);
         }
-        true
     }
 
     /// Does what a key press asked of the window.
@@ -2033,6 +2055,7 @@ impl Shell {
             Outcome::Press(button) => self.press_button(&button, cx),
             Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
             Outcome::Notice(message) => self.notice = Some(message),
+            Outcome::Link(url) => cx.open_url(&url),
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
         }
@@ -2150,6 +2173,7 @@ impl Shell {
         } else {
             self.carry_out(outcome, window, cx);
         }
+        self.follow_cursor();
         self.sync_top(cx);
         if self.controller.workspaces().focused().is_some()
             && !self.top_focused
@@ -2184,6 +2208,14 @@ impl Shell {
 
     /// What a frame needs before it is drawn: the first-frame report, the window title and the diff pane's size.
     fn prepare_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.dialog = if window.has_active_dialog(cx) {
+            Dialog::Open
+        } else {
+            Dialog::Closed
+        };
+        if self.reported && !self.list_has_keyboard(window) {
+            self.controller.stop_peeking();
+        }
         if !self.reported {
             self.reported = true;
             let started = self.started;
@@ -2245,19 +2277,45 @@ impl Shell {
             && self.cover == Cover::None
     }
 
+    fn list_caption(&self) -> Option<String> {
+        view_caption(
+            self.controller.arrangement(),
+            self.controller.workspaces().cards(),
+            self.controller.workspaces().hidden(),
+        )
+    }
+
+    /// Scrolls the list to the card the cursor was just moved to, so its hover card has a card beside it.
+    fn follow_cursor(&self) {
+        if self.controller.peek(true).is_none() {
+            return;
+        }
+        let cursor = self
+            .controller
+            .workspaces()
+            .rows()
+            .iter()
+            .position(|row| matches!(row, Row::Card { selected: true, .. }));
+
+        if let Some(index) = cursor {
+            // the caption is the list's first child when there is one
+            self.list_scroll
+                .scroll_to_item(index.saturating_add(usize::from(self.list_caption().is_some())));
+        }
+    }
+
     /// The workspace list; it shows its cursor only while it has the keyboard.
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let keyboard = self.list_has_keyboard(window);
+        let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
 
         let view = workspace_list::View {
             keyboard,
             compact: self.controller.compact(),
-            caption: view_caption(
-                self.controller.arrangement(),
-                self.controller.workspaces().cards(),
-                self.controller.workspaces().hidden(),
-            ),
+            caption: self.list_caption(),
             grouped: self.controller.arrangement().grouping.is_some(),
+            peek: self.controller.peek(keyboard).filter(|_| !covered),
+            scroll: &self.list_scroll,
         };
 
         workspace_list::list(
@@ -2334,6 +2392,114 @@ impl Shell {
         }
     }
 
+    fn click_sidebar_toggle(&mut self, cx: &mut Context<'_, Self>) {
+        // the chord's prompt is over once the click drops the chord
+        if self.controller.awaiting_button() {
+            self.notice = None;
+        }
+        self.controller.toggle_sidebar();
+        cx.notify();
+    }
+
+    /// The button that collapses or expands the sidebar, named with the chord that does the same.
+    fn sidebar_toggle(&self, cx: &Context<'_, Self>) -> IconButton {
+        let (icon, action) = if self.controller.collapsed() {
+            (Lucide::PanelLeftOpen, "Expand sidebar")
+        } else {
+            (Lucide::PanelLeftClose, "Collapse sidebar")
+        };
+        let name = self.controller.leader_name().map_or_else(
+            || action.to_owned(),
+            |leader| format!("{action} · {leader} {TOGGLE_SIDEBAR_KEY}"),
+        );
+        let shell = cx.entity().downgrade();
+
+        IconButton::new("sidebar-toggle", icon, name, &self.theme).on_click(move |_, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.click_sidebar_toggle(cx);
+            });
+        })
+    }
+
+    /// The collapsed sidebar. A glyph stands for the error or note the full sidebar would spell out.
+    fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
+        let shell = cx.entity().downgrade();
+        let pick: rail::Pick = Rc::new(move |ws, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.go_to(ws, window, cx);
+            });
+        });
+        let error = match &self.list_state {
+            ListState::Failed(error) => Some(error),
+            ListState::Loading | ListState::Ready => None,
+        };
+        // the leader chord's prompt is not a failure
+        let note = self
+            .notice
+            .as_ref()
+            .filter(|_| !self.controller.awaiting_button());
+        let problem = error.or(note).map(|message| {
+            let glyph = div().child(
+                Icon::new(Lucide::CircleX)
+                    .with_size(px(f32::from(size::ICON)))
+                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex())),
+            );
+
+            Tooltip::new("rail-problem", message.clone(), glyph, &self.theme)
+        });
+
+        div()
+            .w(px(f32::from(size::RAIL)))
+            .h_full()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .items_center()
+            .border_r_1()
+            .border_color(rgb(self.theme.color(Token::Line).hex()))
+            .children(problem)
+            .child(div().flex_1().min_h_0().w_full().child(rail::plates(
+                self.controller.workspaces(),
+                &self.theme,
+                &pick,
+                &list_pointer(cx, self.listed_pull_requests()),
+                self.controller.restore(),
+            )))
+            .child(self.sidebar_toggle(cx))
+    }
+
+    /// The expanded sidebar: the workspace list and the lines under it.
+    fn list_column(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
+        div()
+            .w(px(f32::from(self.section.list_width)))
+            .h_full()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .children(self.list_status())
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(self.workspace_list(window, cx)),
+            )
+            .children(self.controller.prompt().map(|line| {
+                div()
+                    .px(px(PAD))
+                    .text_color(rgb(self.theme.color(Token::InkBright).hex()))
+                    .child(format!("new workspace <repo> <id>: {line}_"))
+            }))
+            .children(self.list_note())
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .justify_end()
+                    .child(self.sidebar_toggle(cx)),
+            )
+    }
+
     /// Everything under the title bar: the workspace list, then the top pane over the tab.
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
         let pane = self.pane_area(cx);
@@ -2363,29 +2529,11 @@ impl Shell {
             .min_h_0()
             .w_full()
             .flex()
-            .child(
-                div()
-                    .w(px(f32::from(self.section.list_width)))
-                    .h_full()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .children(self.list_status())
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .overflow_hidden()
-                            .child(self.workspace_list(window, cx)),
-                    )
-                    .children(self.controller.prompt().map(|line| {
-                        div()
-                            .px(px(PAD))
-                            .text_color(rgb(self.theme.color(Token::InkBright).hex()))
-                            .child(format!("new workspace <repo> <id>: {line}_"))
-                    }))
-                    .children(self.list_note()),
-            )
+            .child(if self.controller.collapsed() {
+                self.rail_column(cx)
+            } else {
+                self.list_column(window, cx)
+            })
             .child(
                 div()
                     .flex_1()

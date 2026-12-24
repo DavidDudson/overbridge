@@ -1,4 +1,5 @@
-//! Golden cases in `proto/fixtures/reclaim/cases.json` (the source of truth, edited by hand when the rule changes).
+//! Golden cases in `proto/fixtures/reclaim/cases.json` (the source of truth, edited by hand when
+//! the rule changes).
 use ob_proc::usage;
 use obd::pressure::{
     self, Candidates, MachineConfig, Why, assess, deprioritise_targets, describe_action,
@@ -34,7 +35,7 @@ fn cases() -> Res<Value> {
     Ok(value)
 }
 
-/// JSON as JS would print it: whole numbers are one kind, and an absent field is a missing one.
+/// As JS prints it: whole numbers are one kind, and an absent field is a missing one.
 fn norm(value: Value) -> Res<Value> {
     Ok(match value {
         Value::Number(count) => json!(count.as_f64().ok_or("a finite number")?),

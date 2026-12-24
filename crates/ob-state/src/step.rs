@@ -14,28 +14,19 @@ use crate::model::{
 /// The region an illegal event was aimed at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Region {
-    /// The agent.
     Agent,
-    /// The local phase.
     Phase,
-    /// CI.
     Ci,
-    /// Review.
     Review,
-    /// Merge.
     Merge,
-    /// The watch.
     Watch,
-    /// The pending set.
     Pending,
 }
 
 /// An event the state does not allow. The state is left as it was; the caller logs this.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Illegal {
-    /// The region that refused.
     pub region: Region,
-    /// Why.
     pub reason: &'static str,
 }
 

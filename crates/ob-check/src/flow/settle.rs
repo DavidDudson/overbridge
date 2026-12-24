@@ -1,9 +1,11 @@
 //! What a check does with the records of its stamp: replaying a pass or a failure, recording a run's, and printing the result.
 
+use ob_proto::history::ReuseOutcome;
+
 use super::{
     Entry, Failure, GAVE_UP, Outcome, Parsed, Pass, Path, Plan, ReplayScope, agent, failed_on,
     failure_kind, failure_marker, has_view, outcome_lines, passed_on, read_failures, read_passes,
-    record_failure, record_success, replay_line, replayable_failure, should_record,
+    record_failure, record_reuse, record_success, replay_line, replayable_failure, should_record,
     system_clock_ms,
 };
 
@@ -23,14 +25,14 @@ pub(super) struct Stored<'a> {
     pub(super) pass_dir: &'a str,
 }
 
-/// `replay` of `checkOnce`: the exit code of a check that already passed, or failed, on exactly this content.
+/// `replay` of `checkOnce`: the exit code of a check that already passed, or failed, on exactly this content, and which.
 pub(super) fn replay(
     meta: &Path,
     plan: &Plan,
     content: &Content<'_>,
     failures_since_ms: i64,
     log: &mut dyn FnMut(&str),
-) -> Option<i32> {
+) -> Option<(i32, ReuseOutcome)> {
     let (repo, command) = (&plan.target.repo, &plan.command);
     let Content {
         stamp,
@@ -45,7 +47,7 @@ pub(super) fn replay(
             scope.text()
         ));
 
-        return Some(0);
+        return Some((0, ReuseOutcome::Reused));
     }
     let now = system_clock_ms();
     let failures = read_failures(meta);
@@ -81,7 +83,10 @@ pub(super) fn replay(
     }
     log(&failure_marker(failure_kind(cached.exit, command), true));
 
-    Some(i32::try_from(cached.exit).unwrap_or(1))
+    Some((
+        i32::try_from(cached.exit).unwrap_or(1),
+        ReuseOutcome::Replayed,
+    ))
 }
 
 /// Record what a finished run says about its stamp: a pass, a failure to replay, or that an older failure no longer stands.
@@ -158,6 +163,10 @@ pub(super) fn joined(
         agent::Joined::Queue => None,
         agent::Joined::Done(code) => Some(code),
         agent::Joined::Replay { since_ms } => replay(site.meta, site.plan, content, since_ms, log)
+            .map(|(code, outcome)| {
+                record_reuse(site.meta, &site.plan.target, &site.plan.command, outcome);
+                code
+            })
             .or_else(|| agent::joined_without_result(wake, site.plan, log)),
     }
 }

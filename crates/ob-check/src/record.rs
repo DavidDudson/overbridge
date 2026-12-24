@@ -9,7 +9,9 @@ use std::sync::LazyLock;
 
 use ob_checkq::ticket::Ticket;
 use ob_fs::FsError;
-use ob_proto::history::{CheckRecord, CommandClass, HistoryRecord, NxStats};
+use ob_proto::history::{
+    CheckRecord, CheckReuseRecord, CommandClass, HistoryRecord, NxStats, ReuseOutcome,
+};
 use ob_shellview::js::{self, is_match, trim, words};
 use ob_shellview::redact_command;
 use regress::Regex;
@@ -440,6 +442,33 @@ pub fn append(history_dir: &Path, run: &Run<'_>) -> Result<(), FsError> {
     let line = line(&record).unwrap_or(Value::Null);
 
     append_line(history_dir, &run.ticket.ws, &line, MAX_FILE_BYTES)
+}
+
+/// The `check-reuse` record of a call answered at `at` without running `command`.
+#[must_use]
+pub fn reuse(at: i64, repo: &str, command: &str, outcome: ReuseOutcome) -> CheckReuseRecord {
+    CheckReuseRecord {
+        at: u64::try_from(at).unwrap_or(0),
+        repo: repo.to_owned(),
+        command: command_label(command),
+        full: Some(redact_command(command)),
+        group: Some(command_group(command)),
+        cls: classify_command(command),
+        outcome,
+        extra: Map::new(),
+    }
+}
+
+/// Append a reuse to `ws`'s history, best effort like [`append`].
+///
+/// # Errors
+///
+/// Returns an [`FsError`] when the history file cannot be written.
+pub fn append_reuse(history_dir: &Path, ws: &str, record: CheckReuseRecord) -> Result<(), FsError> {
+    let line =
+        serde_json::to_value(HistoryRecord::CheckReuse(Box::new(record))).unwrap_or(Value::Null);
+
+    append_line(history_dir, ws, &line, MAX_FILE_BYTES)
 }
 
 /// A queue class as tickets and the sidebar carry it: `rank` 0 starts first.
