@@ -81,6 +81,11 @@
           pname = "ob";
           cargoExtraArgs = "-p ob";
           doCheck = false;
+          # beside the binary, so it finds its own package ahead of an OVERBRIDGE_PACKAGE left over from an older install
+          postInstall = ''
+            mkdir -p $out/share
+            ln -s ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
+          '';
           meta.mainProgram = "ob";
         });
         # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly. No wrapper: it runs `ob` (or OVERBRIDGE_SELF) for its own commands.
@@ -97,6 +102,11 @@
           pname = "obd";
           cargoExtraArgs = "-p obd";
           doCheck = false;
+          # beside the binary, so it finds its own package ahead of an OVERBRIDGE_PACKAGE left over from an older install
+          postInstall = ''
+            mkdir -p $out/share
+            ln -s ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
+          '';
           meta.mainProgram = "obd";
         });
         # The plugins, schemas and mods the binaries load from share/overbridge.
