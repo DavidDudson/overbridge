@@ -34,6 +34,8 @@ pub struct Link {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Ticket {
     pub ws: String,
+    #[serde(default)]
+    pub heavy: bool,
 }
 
 /// The checks that run and wait.
@@ -120,11 +122,20 @@ pub fn prs_of(links: &[Link]) -> Vec<PrRef> {
 /// How many of `ws`'s checks run and wait; none for none.
 #[must_use]
 pub fn checks_of(queue: Option<&QueueView>, ws: &str) -> Option<Checks> {
-    let count = |tickets: &[Ticket]| {
-        u64::try_from(tickets.iter().filter(|ticket| ticket.ws == ws).count()).unwrap_or(u64::MAX)
-    };
     let queue = queue?;
-    let (running, waiting) = (count(&queue.running), count(&queue.waiting));
+    let count = |tickets: &[Ticket], only_heavy: bool| {
+        let mine = tickets
+            .iter()
+            .filter(|ticket| ticket.ws == ws && (ticket.heavy || !only_heavy));
 
-    (running > 0 || waiting > 0).then_some(Checks { running, waiting })
+        u64::try_from(mine.count()).unwrap_or(u64::MAX)
+    };
+    let (running, waiting) = (count(&queue.running, false), count(&queue.waiting, false));
+
+    (running > 0 || waiting > 0).then(|| Checks {
+        running,
+        waiting,
+        heavy_running: count(&queue.running, true),
+        heavy_waiting: count(&queue.waiting, true),
+    })
 }

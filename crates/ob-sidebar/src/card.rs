@@ -10,7 +10,7 @@ use ob_state::Group;
 use crate::lane::{Lane, lane_of};
 use crate::look::{
     Tone, badge_of_statuses, badge_text, ci_rank, gauge_text, group_tone, receipt_text,
-    status_icon, title_tone,
+    status_icon,
 };
 use crate::num::whole;
 use crate::text::{
@@ -33,6 +33,8 @@ const GROUP_GLYPH: &str = "▸";
 /// The glyphs of the `@perf` panel's check badge.
 const RUNNING_CHECK: &str = "\u{f04e6}";
 const WAITING_CHECK: &str = "\u{f051f}";
+/// A heavy check's icon takes this colour, running or waiting; the glyph says which.
+const HEAVY_CHECK_COLOR: &str = "purple";
 
 /// One tool call of the expanded card.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -271,15 +273,25 @@ fn badged_painted(row: &BadgedRow, status: Option<&StatusLine>) -> String {
     )
 }
 
-/// The `@perf` panel's icons for the card's checks: one per running check, then one per waiting check.
+/// The `@perf` panel's icons for the card's checks: the running ones, then the waiting ones, heavy after light in each.
 fn check_badges(entry: &Entry) -> Vec<Badge> {
     let Some(checks) = entry.checks else {
         return Vec::new();
     };
 
     [
-        (checks.running, RUNNING_CHECK, "yellow"),
-        (checks.waiting, WAITING_CHECK, "grey"),
+        (
+            checks.running.saturating_sub(checks.heavy_running),
+            RUNNING_CHECK,
+            "yellow",
+        ),
+        (checks.heavy_running, RUNNING_CHECK, HEAVY_CHECK_COLOR),
+        (
+            checks.waiting.saturating_sub(checks.heavy_waiting),
+            WAITING_CHECK,
+            "grey",
+        ),
+        (checks.heavy_waiting, WAITING_CHECK, HEAVY_CHECK_COLOR),
     ]
     .into_iter()
     .filter(|(count, ..)| *count > 0)
@@ -390,34 +402,6 @@ fn paint_status(line: &str, status: &StatusLine) -> String {
     out
 }
 
-/// One title row painted by the card's group (`group_tone`); a card with no group takes its agent's tone, red with a problem.
-fn tone_row(row: &str, entry: &Entry) -> String {
-    let tone = match lane_of(entry) {
-        Some(Lane::Group(group)) => Some(group_tone(group)),
-        Some(Lane::Reviews) | None => {
-            let own = title_tone(
-                entry.state.as_ref(),
-                non_empty(entry.task.as_ref()).is_some(),
-            );
-
-            if !has_problem(entry) {
-                own
-            } else if entry.state == Some(AgentState::Waiting) {
-                Some(Tone::Bold(Color::Red))
-            } else {
-                Some(Tone::Color(Color::Red))
-            }
-        }
-    };
-
-    match tone {
-        None => row.to_owned(),
-        Some(Tone::Dim) => dim(row),
-        Some(Tone::Color(color)) => colorize(row, color),
-        Some(Tone::Bold(color)) => bold(&colorize(row, color)),
-    }
-}
-
 /// The one row of a compact card, `inner` columns wide: digit, glyph, the item id (the label when it has none) in the card's title tone, then the progress bar in its cell colours when it fits.
 fn compact_row(entry: &Entry, index: i64, selected: bool, inner: usize) -> String {
     let head = format!(
@@ -439,7 +423,7 @@ fn compact_row(entry: &Entry, index: i64, selected: bool, inner: usize) -> Strin
         return if selected {
             inverse(&fit(&head, inner))
         } else {
-            faded(tone_row(&fit(&head, inner), entry))
+            faded(fit(&head, inner))
         };
     }
 
@@ -453,8 +437,7 @@ fn compact_row(entry: &Entry, index: i64, selected: bool, inner: usize) -> Strin
         .collect();
 
     faded(format!(
-        "{} {bar}{}",
-        tone_row(&head, entry),
+        "{head} {bar}{}",
         spaces(inner.saturating_sub(used))
     ))
 }
@@ -839,7 +822,7 @@ pub fn entry_lines(
 
     let lines: Vec<String> = titles
         .iter()
-        .map(|title| tone_row(title, entry))
+        .cloned()
         .chain(std::iter::once(row.painted))
         .chain(stacks.iter().map(|line| dim(line)))
         .chain(receipt.iter().map(|line| dim(line)))
@@ -907,16 +890,39 @@ const fn lane_glyph(lane: Lane) -> &'static str {
     }
 }
 
-/// A header row: a dim rule with the glyph and the capitalised name.
-pub(crate) fn group_header(glyph: &str, name: &str, inner: usize) -> String {
+/// A header row: a dim rule with the glyph and the capitalised name in `tone`.
+pub(crate) fn group_header(glyph: &str, name: &str, tone: Tone, inner: usize) -> String {
     let mut letters = name.chars();
     let shown: String = letters
         .next()
         .map_or_default(|first| first.to_uppercase().chain(letters).collect());
-    let head = format!("── {glyph} {shown} ");
-    let rule = "─".repeat(inner.saturating_sub(text_width(&head)));
+    let title = format!("{glyph} {shown}");
+    let rule = "─".repeat(inner.saturating_sub(text_width(&title).saturating_add(4)));
+    let line = fit(&format!("── {title} {rule}"), inner);
 
-    dim(&fit(&format!("{head}{rule}"), inner))
+    // only the name takes the tone; the rule either side of it stays dim
+    match line.split_once(&title) {
+        Some((before, after)) if tone != Tone::Dim => {
+            format!("{}{}{}", dim(before), paint(&title, tone), dim(after))
+        }
+        Some(_) | None => dim(&line),
+    }
+}
+
+fn paint(text: &str, tone: Tone) -> String {
+    match tone {
+        Tone::Dim => dim(text),
+        Tone::Color(color) => colorize(text, color),
+        Tone::Bold(color) => bold(&colorize(text, color)),
+    }
+}
+
+/// The tone of a lane's header: its group's; the reviews lane has none.
+const fn lane_tone(lane: Lane) -> Tone {
+    match lane {
+        Lane::Group(group) => group_tone(group),
+        Lane::Reviews => Tone::Dim,
+    }
 }
 
 /// The header row above the first card of `entry`'s heading: its decorator group, else its lane.
@@ -925,9 +931,11 @@ pub fn header_for(entry: &Entry, inner: usize) -> String {
     entry.group.as_ref().map_or_else(
         || {
             lane_of(entry)
-                .map_or_default(|lane| group_header(lane_glyph(lane), lane.label(), inner))
+                .map_or_default(|lane| {
+                    group_header(lane_glyph(lane), lane.label(), lane_tone(lane), inner)
+                })
         },
-        |group| group_header(GROUP_GLYPH, group, inner),
+        |group| group_header(GROUP_GLYPH, group, Tone::Dim, inner),
     )
 }
 
@@ -943,15 +951,15 @@ pub fn header_at(list: &[Entry], index: usize, inner: usize) -> String {
         .filter(|other| heading_of(other) == heading)
         .count()
         .saturating_add(entry.folded);
-    let (glyph, name) = match &heading {
-        Some(Heading::Group(group)) => (GROUP_GLYPH, group.as_str()),
-        Some(Heading::Lane(lane)) => (lane_glyph(*lane), lane.label()),
+    let (glyph, name, tone) = match &heading {
+        Some(Heading::Group(group)) => (GROUP_GLYPH, group.as_str(), Tone::Dim),
+        Some(Heading::Lane(lane)) => (lane_glyph(*lane), lane.label(), lane_tone(*lane)),
         None => return String::new(),
     };
 
     let fold = if entry.folded > 0 { " ▸" } else { "" };
 
-    group_header(glyph, &format!("{name} ({count}){fold}"), inner)
+    group_header(glyph, &format!("{name} ({count}){fold}"), tone, inner)
 }
 
 /// Row heights for the whole list in a pane `width` columns wide; the first entry of each lane carries its header.

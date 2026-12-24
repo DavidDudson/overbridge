@@ -90,9 +90,9 @@ mod cases {
     }
 
     #[test]
-    fn a_title_takes_the_colour_of_its_group() {
+    fn the_header_takes_the_colour_of_its_group_and_the_title_none() {
         let view = view_of(&serde_json::json!({ "now": 0 }));
-        // (headline, the SGR codes that open the title): bold red, bold yellow, blue, dim
+        // (headline, the SGR codes that open the header's name): bold red, bold yellow, blue, dim
         let table = [
             ("failure.ci", "\x1b[1m\x1b[31m"),
             ("failure.conflict", "\x1b[1m\x1b[31m"),
@@ -104,10 +104,32 @@ mod cases {
         ];
 
         for (headline, opening) in table {
-            let lines = entry_lines(&headed("a", headline), 1, false, 30, &view);
+            let entry = headed("a", headline);
+            let header = header_for(&entry, 30);
+            let lines = entry_lines(&entry, 1, false, 30, &view);
 
-            assert!(lines[0].starts_with(opening), "{headline}: {:?}", lines[0]);
+            assert!(header.contains(opening), "{headline}: {header:?}");
+            assert!(!lines[0].contains('\x1b'), "{headline}: {:?}", lines[0]);
         }
+    }
+
+    #[test]
+    fn a_heavy_check_icon_is_purple() {
+        let view = view_of(&serde_json::json!({ "now": 0 }));
+        let mut entry = headed("a", "wait.check");
+        entry.checks = Some(Checks {
+            running: 2,
+            waiting: 0,
+            heavy_running: 1,
+            heavy_waiting: 0,
+        });
+
+        let status = &entry_lines(&entry, 1, false, 40, &view)[1];
+
+        assert!(
+            status.contains("\x1b[33m\u{f04e6}\x1b[0m \x1b[35m\u{f04e6}"),
+            "{status:?}"
+        );
     }
 
     #[test]
@@ -117,6 +139,8 @@ mod cases {
         entry.checks = Some(Checks {
             running: 1,
             waiting: 2,
+            heavy_running: 0,
+            heavy_waiting: 0,
         });
 
         let lines = entry_lines(&entry, 1, true, 40, &view);

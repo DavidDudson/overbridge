@@ -1,7 +1,6 @@
 //! How a card's facts look: PR health icons, the tab badge, the context gauge, the last-turn receipt and the title tone
 //! (`card-look.ts`, `pr-look.ts`, `tab-badge.ts`, `gauge.ts` and the duration of `history-report.ts`).
 
-use ob_proto::agent::AgentState;
 use ob_state::Gauge;
 use ob_state::Group;
 use ob_termtext::{Color, text_width};
@@ -261,7 +260,7 @@ pub fn receipt_text(receipt: &Receipt) -> String {
     parts.join(" · ")
 }
 
-/// How a title is painted: a colour, a bold colour, or dimmed.
+/// How a header is painted: a colour, a bold colour, or dimmed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tone {
     Color(Color),
@@ -269,7 +268,7 @@ pub(crate) enum Tone {
     Dim,
 }
 
-/// The title tone of a card in `group`, so one colour means one thing: bold red a failure and bold yellow anything else
+/// The header tone of `group`, so one colour means one thing: bold red a failure and bold yellow anything else
 /// that waits on you, blue an agent burning tokens, dim the rest.
 pub(crate) const fn group_tone(group: Group) -> Tone {
     match group {
@@ -286,18 +285,6 @@ pub(crate) const fn group_tone(group: Group) -> Tone {
         | Group::Idle
         | Group::Done
         | Group::Iceboxed => Tone::Dim,
-    }
-}
-
-/// The title tone of a card with no group (a review environment), from its agent: none leaves a working card plain (`titleTone`). Red for a card with a problem is the caller's.
-pub(crate) const fn title_tone(state: Option<&AgentState>, has_task: bool) -> Option<Tone> {
-    match state {
-        Some(AgentState::Waiting) => Some(Tone::Bold(Color::Yellow)),
-        Some(AgentState::Done) => Some(Tone::Color(Color::Green)),
-        Some(AgentState::Bg) => Some(Tone::Color(Color::Cyan)),
-        Some(AgentState::Empty | AgentState::Idle) => Some(Tone::Dim),
-        None if has_task => Some(Tone::Dim),
-        None | Some(AgentState::Busy | AgentState::End | AgentState::Unrecognized(_)) => None,
     }
 }
 

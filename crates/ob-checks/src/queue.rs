@@ -285,6 +285,25 @@ fn row_text(row: &CheckRow, now: i64) -> String {
     )
 }
 
+/// A running row is blue; a heavy check's class icon is purple, running or not.
+fn paint_row(text: &str, row: &CheckRow) -> String {
+    let base = |part: &str| {
+        if row.running {
+            colorize(part, Color::Blue)
+        } else {
+            part.to_owned()
+        }
+    };
+    if !row.ticket.is_heavy() {
+        return base(text);
+    }
+
+    // the icon is the row's first word
+    let (icon, rest) = text.split_at(text.find(' ').unwrap_or(text.len()));
+
+    format!("{}{}", colorize(icon, Color::Purple), base(rest))
+}
+
 /// The bottom border's estimate: when the queue as a whole should be empty.
 fn queue_done_text(estimates: &QueueEstimates) -> String {
     estimates
@@ -339,10 +358,8 @@ pub fn render_checks(
 
             box_row(&if view.offset.saturating_add(at) == view.selected {
                 inverse(&text)
-            } else if row.running {
-                colorize(&text, Color::Blue)
             } else {
-                text
+                paint_row(&text, row)
             })
         })
         .collect();
@@ -382,4 +399,47 @@ pub fn render_checks(
     ));
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_checkq::ticket::Ticket;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::{CheckRow, paint_row};
+
+    #[rstest]
+    #[case::light_waiting(false, false, "i ws")]
+    #[case::light_running(false, true, "\x1b[34mi ws\x1b[0m")]
+    #[case::heavy_waiting(true, false, "\x1b[35mi\x1b[0m ws")]
+    #[case::heavy_running(true, true, "\x1b[35mi\x1b[0m\x1b[34m ws\x1b[0m")]
+    fn only_a_heavy_icon_is_purple(
+        #[case] heavy: bool,
+        #[case] running: bool,
+        #[case] expected: &str,
+    ) {
+        let row = CheckRow {
+            ticket: Ticket {
+                pid: 1,
+                ws: "ws".to_owned(),
+                repo: String::new(),
+                command: String::new(),
+                queued_at_ms: 0,
+                priority: None,
+                rank: None,
+                icon: None,
+                heavy: Some(heavy),
+                run_pid: None,
+                running_since_ms: None,
+                hold: None,
+            },
+            key: 0,
+            running,
+            order: 0,
+            eta: None,
+        };
+
+        assert_eq!(paint_row("i ws", &row), expected);
+    }
 }

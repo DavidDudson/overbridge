@@ -11,6 +11,7 @@ use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Action, Card, Row, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
+use ob_state::Block;
 
 use crate::card_menu::{choices, pull_request};
 use crate::controls::ringed_field;
@@ -109,6 +110,19 @@ fn badge(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
     Tooltip::new(id, label, face, theme)
 }
 
+/// The colour of a block's name; a decorator's group has none of its own.
+fn head_ink(block: &str) -> Token {
+    [
+        (Block::NeedsYou, Token::StatusAttention),
+        (Block::Active, Token::StatusRunning),
+        (Block::Quiet, Token::InkMuted),
+        (Block::Frozen, Token::InkMuted),
+    ]
+    .into_iter()
+    .find(|(known, _)| known.label() == block)
+    .map_or(Token::InkBright, |(_, token)| token)
+}
+
 /// The head of one block, without its click.
 pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> {
     let chevron = if head.open {
@@ -152,7 +166,7 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
             div()
                 .flex_none()
                 .typeset(text::LABEL_STRONG)
-                .text_color(ink(theme, Token::InkBright))
+                .text_color(ink(theme, head_ink(head.block)))
                 .child(head.name.clone()),
         )
         .child(div().flex_1().h(px(1.0)).bg(ink(theme, Token::Line)))

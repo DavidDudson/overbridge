@@ -53,6 +53,8 @@ mod cases {
             checks: Some(Checks {
                 running: 0,
                 waiting: 1,
+                heavy_running: 0,
+                heavy_waiting: 0,
             }),
             ..stopped("workspaces")
         };
