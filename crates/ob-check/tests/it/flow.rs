@@ -97,7 +97,31 @@ fn a_run_is_recorded_in_history_and_estimates() {
     assert_eq!(res.exit, Exit::Code(0));
     assert_eq!(last["kind"], "check");
     assert_eq!(last["exit"], 0);
+    assert_eq!(last.get("nx"), None);
     assert!(file.meta().join("check-estimates.json").exists());
+}
+
+#[test]
+fn a_run_that_runs_nx_records_its_stats_and_drops_the_profile() {
+    let file = Fixture::new("");
+    let script = counted(
+        &file,
+        "nx.sh",
+        r#"mkdir -p "${NX_PROFILE%/*}"
+printf '[{"ph":"X","ts":%s000000,"args":{"status":"success"}}]' "$(date +%s)" > "$NX_PROFILE""#,
+    );
+    let res = file.check(&["--", "sh", &script]);
+    let history = file.history();
+    let nx = &history.last().unwrap()["nx"];
+
+    assert_eq!(res.exit, Exit::Code(0));
+    assert_eq!((&nx["miss"], &nx["daemon"]), (&1.into(), &false.into()));
+    assert_eq!(
+        std::fs::read_dir(file.meta().join("nx-profile"))
+            .unwrap()
+            .count(),
+        0
+    );
 }
 
 #[test]

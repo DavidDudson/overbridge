@@ -7,7 +7,12 @@ use super::{
     queue, read_estimates, record, record_run_time, record_waits, recorded_for, redact_command,
     refused, skips_queue, supervise, system_clock_ms, wait_for_start,
 };
+use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
+use ob_proto::history::NxStats;
+
+/// The variable that turns the Nx daemon on or off.
+const DAEMON_ENV: &str = "NX_DAEMON";
 
 /// The ticket of a check, queued now.
 fn ticket_for(plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket {
@@ -231,6 +236,12 @@ impl Session<'_, '_> {
         let mut env = check_env(&plan.caps, &who, meta, self.ctx.vars);
         env.extend(plan.inv.env.iter().cloned());
         env.push((HELD_ENV.to_owned(), "1".to_owned()));
+        // a profile the caller asked for is theirs: leave it alone
+        if (self.ctx.vars)(PROFILE_ENV).is_none() && !env.iter().any(|(key, _)| key == PROFILE_ENV)
+        {
+            let profile = self.profile_file().to_string_lossy().into_owned();
+            env.push((PROFILE_ENV.to_owned(), profile));
+        }
         let view = has_view(self.ctx.parsed);
         let spec = Launch {
             cmd: plan.inv.cmd.clone(),
@@ -251,6 +262,26 @@ impl Session<'_, '_> {
         };
 
         (spec, limits)
+    }
+
+    fn profile_file(&self) -> PathBuf {
+        self.ctx.meta.join("nx-profile").join(file_name(&self.me))
+    }
+
+    /// What Nx did in this run, when it wrote a profile; the file is removed.
+    fn take_nx_stats(&self, env: &[(String, String)], started: i64) -> Option<Box<NxStats>> {
+        let file = self.profile_file();
+        let text = std::fs::read_to_string(&file).ok()?;
+        drop(std::fs::remove_file(&file));
+        let daemon = env
+            .iter()
+            .rev()
+            .find(|(key, _)| key == DAEMON_ENV)
+            .map(|(_, value)| value.clone())
+            .or_else(|| (self.ctx.vars)(DAEMON_ENV));
+        let daemon = daemon.and_then(|value| value.parse().ok());
+
+        nx_profile::stats(&text, started, daemon).map(Box::new)
     }
 
     /// Run the command under the ticket, then record the run.
@@ -282,6 +313,7 @@ impl Session<'_, '_> {
             &system_clock_ms,
         );
         let ended = system_clock_ms();
+        let nx = self.take_nx_stats(&spec.env, started);
         let run_pid = shared.run_pid.swap(0, Ordering::SeqCst);
 
         if self.watcher.signo() != 0 {
@@ -313,7 +345,7 @@ impl Session<'_, '_> {
         if let Some(message) = stop_message {
             log(&format!("overbridge check: {message}: {}", plan.command));
         }
-        self.record(started, ended, code);
+        self.record(started, ended, code, nx);
 
         Ok(Outcome {
             code,
@@ -323,7 +355,7 @@ impl Session<'_, '_> {
     }
 
     /// The history record of a finished run, its length in the estimates when it passed, and the ticket gone.
-    fn record(&self, started: i64, ended: i64, code: i32) {
+    fn record(&self, started: i64, ended: i64, code: i32, nx: Option<Box<NxStats>>) {
         let (plan, meta) = (self.ctx.plan, self.ctx.meta);
         let waits_ms = record_waits(&self.waits.borrow());
         append_history(
@@ -335,7 +367,7 @@ impl Session<'_, '_> {
                 exit: i64::from(code),
                 waits_ms: &waits_ms,
                 ended: Ended::Exited {
-                    nx: None,
+                    nx,
                     limit_seconds: Some(plan.timeout_seconds),
                 },
             },
