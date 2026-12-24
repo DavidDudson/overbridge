@@ -4,7 +4,7 @@
 use ob_cli::Env;
 use ob_cli::git::Cli;
 use ob_proto::gui::WorkRow;
-use ob_view::read::{Probe, look, pid_alive, view_with};
+use ob_view::read::{Probe, Settings, pid_alive, view_with};
 
 use crate::{Exit, Io, worklist_facts};
 
@@ -29,7 +29,13 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
 
     let facts = |rows: &[WorkRow]| worklist_facts(env, &Cli, rows);
 
-    match view_with(&env.meta(), &args.join("/"), probe, &look(&config), &facts) {
+    match view_with(
+        &env.meta(),
+        &args.join("/"),
+        probe,
+        &Settings::of(&config),
+        &facts,
+    ) {
         Ok(model) => match writeln!(io.out, "{model}") {
             Ok(()) => Exit::Code(0),
             Err(_) => Exit::Code(1),

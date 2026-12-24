@@ -6,13 +6,13 @@ use std::time::Duration;
 use ob_proto::agent::{self, AgentState, TurnSummary};
 use ob_proto::extra::Extra;
 use ob_proto::gui::{
-    Agent, AgentSettings, BrowserCard, ContextUse, LimitWindow, Priority, RepoClaim, Sidebar,
-    SidebarRow, StateCard, UsageLimits,
+    Agent, AgentSettings, BrowserCard, ContextUse, LimitWindow, Priority, RepoClaim, RowDecor,
+    Sidebar, SidebarDecorator, SidebarRow, StateCard, UsageLimits,
 };
 use ob_state::{
     Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::Ordered;
@@ -106,6 +106,32 @@ pub struct TopIn {
     pub priority_icon: Option<String>,
 }
 
+/// What a decorator said of one workspace.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DecorRowIn {
+    #[serde(default)]
+    pub sort: Option<serde_json::Number>,
+    #[serde(default)]
+    pub group: Option<String>,
+}
+
+/// What the sidebar reads of a decorator's record.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DecorRecordIn {
+    #[serde(default, deserialize_with = "readable_rows")]
+    pub rows: BTreeMap<String, DecorRowIn>,
+}
+
+/// The rows that read; a bad one is dropped rather than losing the record.
+fn readable_rows<'de, D: Deserializer<'de>>(
+    from: D,
+) -> Result<BTreeMap<String, DecorRowIn>, D::Error> {
+    Ok(BTreeMap::<String, Value>::deserialize(from)?
+        .into_iter()
+        .filter_map(|(ws, row)| Some((ws, serde_json::from_value(row).ok()?)))
+        .collect())
+}
+
 /// The inputs of `GET /view/sidebar`: the state and, per workspace, its agent file, last turn receipt, top cache and
 /// context reading.
 #[derive(Debug, Clone, Deserialize)]
@@ -131,6 +157,12 @@ pub struct Input {
     pub now: u64,
     #[serde(default)]
     pub version: Option<String>,
+    /// The decorators of the workspaces list, in config order.
+    #[serde(default)]
+    pub decorators: Vec<SidebarDecorator>,
+    /// Each decorator's last record, by id.
+    #[serde(default)]
+    pub records: BTreeMap<String, DecorRecordIn>,
 }
 
 /// The inputs of `GET /view/agent/<ws>`.
@@ -236,6 +268,25 @@ fn usage(raw: Option<&Value>, now: u64) -> Option<UsageLimits> {
     (limits.five_hour.is_some() || limits.weekly.is_some()).then_some(limits)
 }
 
+fn decor_of(input: &Input, ws: &str) -> Option<RowDecor> {
+    let mut decor = RowDecor::default();
+
+    for SidebarDecorator { id, .. } in &input.decorators {
+        let Some(row) = input.records.get(id).and_then(|record| record.rows.get(ws)) else {
+            continue;
+        };
+
+        if let Some(sort) = &row.sort {
+            decor.sort.insert(id.clone(), sort.clone());
+        }
+        if let Some(group) = &row.group {
+            decor.group.insert(id.clone(), group.clone());
+        }
+    }
+
+    (decor != RowDecor::default()).then_some(decor)
+}
+
 /// One card per workspace, in the order `state.json` lists them.
 #[must_use]
 pub fn sidebar(input: &Input) -> Sidebar {
@@ -243,6 +294,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
         restore: None,
         limits: usage(input.limits.as_ref(), input.now),
         server_version: input.version.clone(),
+        decorators: input.decorators.clone(),
         workspaces: input
             .state
             .workspaces
@@ -284,6 +336,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     group: Some(group),
                     waiting_since,
                     tasks: ob_task::counts_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
+                    decor: decor_of(input, ws),
                 }
             })
             .collect(),

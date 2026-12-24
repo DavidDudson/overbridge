@@ -69,6 +69,60 @@
       ],
       "type": "object"
     },
+    "WorkGuess": {
+      "description": "A \"blocked by\" link read from a description and confirmed by nobody.",
+      "properties": {
+        "id": {
+          "description": "The key of the row guessed to block.",
+          "type": "string"
+        },
+        "quote": {
+          "description": "The words of the description the guess rests on.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "quote"
+      ],
+      "type": "object"
+    },
+    "WorkLevel": {
+      "examples": [
+        "initiative",
+        "epic",
+        "task",
+        "subtask"
+      ],
+      "type": "string"
+    },
+    "WorkLink": {
+      "description": "A GitHub issue or PR that is the same ticket as a row.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/WorkLinkKind"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "url"
+      ],
+      "type": "object"
+    },
+    "WorkLinkKind": {
+      "examples": [
+        "issue",
+        "pr"
+      ],
+      "type": "string"
+    },
     "WorkPr": {
       "description": "The pull request of a work item.",
       "properties": {
@@ -185,12 +239,48 @@
           ],
           "description": "The unfinished items waiting on this one; only served, and absent when none are."
         },
+        "guesses": {
+          "description": "Guessed blockers; they never change the ranking.",
+          "items": {
+            "$ref": "#/$defs/WorkGuess"
+          },
+          "type": "array"
+        },
         "id": {
           "type": "string"
+        },
+        "initiative": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "initiativeTitle": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "labels": {
           "items": {
             "type": "string"
+          },
+          "type": "array"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkLevel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "links": {
+          "description": "The GitHub issues and PRs joined into this row.",
+          "items": {
+            "$ref": "#/$defs/WorkLink"
           },
           "type": "array"
         },

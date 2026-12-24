@@ -5,6 +5,12 @@ case "$1 $2" in
   echo tester
   ;;
 "api graphql")
+  case "$*" in
+    *":issue(number:"*"){projectItems"*)
+      echo '{"data":{"repository":{}}}'
+      exit 0
+      ;;
+  esac
   name=
   after=
   for a in "$@"; do
@@ -14,7 +20,7 @@ case "$1 $2" in
     esac
   done
   case "$*" in
-  *closedByPullRequestsReferences* | *pullRequests\(states*)
+  *"fragment I on Issue"* | *pullRequests\(states*)
     f="$replies/facts-$name.json"
     if [ -f "$f" ]; then cat "$f"; else echo '{"data":{"repository":{}}}'; fi
     exit 0
@@ -26,6 +32,9 @@ case "$1 $2" in
     exit 1
   fi
   cat "$f"
+  ;;
+"pr list")
+  echo '[]'
   ;;
 "project item-list")
   f="$replies/project-$5-$3.json"

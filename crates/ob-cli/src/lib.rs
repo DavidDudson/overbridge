@@ -16,7 +16,7 @@ mod js_text;
 mod locale;
 mod logs;
 pub mod native_tools;
-pub mod natural;
+pub use ob_state::natural;
 pub mod prlist_refresh;
 pub mod prlist_rows;
 #[cfg(test)]
@@ -36,6 +36,7 @@ pub mod top_refresh;
 pub mod worklist;
 pub mod worklist_board;
 pub mod worklist_jira;
+mod worklist_join;
 mod worklist_pr;
 pub mod worklist_refresh;
 pub mod worklist_values;

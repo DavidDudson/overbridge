@@ -45,6 +45,14 @@
         "acsMet": 0,
         "acsSkipped": 0,
         "acsOpen": 1
+      },
+      "decor": {
+        "sort": {
+          "rank": 2.5
+        },
+        "group": {
+          "area": "core"
+        }
       }
     },
     {
@@ -71,5 +79,17 @@
       "resetsAt": 4000300000000
     }
   },
-  "serverVersion": "1.2.3"
+  "serverVersion": "1.2.3",
+  "decorators": [
+    {
+      "id": "area",
+      "groups": [
+        "web",
+        "core"
+      ]
+    },
+    {
+      "id": "rank"
+    }
+  ]
 }

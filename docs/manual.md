@@ -2108,13 +2108,14 @@ around them dim, so two lines that differ by one word read as one edit; lines th
 formatting only, import statements, code that only moved within its file, comments, lockfiles (any `*.lock`, `go.sum`, `package-lock.json`,
 `pnpm-lock.yaml` and other managers') and generated files, documentation files (markdown, rst; never `CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `*.instructions.md` or
 files under `skills/`, `commands/`, `.claude/`, `.agents/` or `prompts/`, which instruct an agent), pure renames and mode changes, `export`/`readonly`/`declare`/`override`
-added or removed, and, where `difft` is installed, three more proved from its changed tokens: a name changed one way at three or more places
+added or removed, three more proved from the changed tokens: a name changed one way at three or more places
 with the old name in no added line (`identifiers`), the same tokens added to or removed from three or more lines (`threaded`: the first is
 shown), and a `*.schema.*`, `*.example.*` or `*.sample.*` file restating a setting another changed file names (`mirrors`), new test and story files (listed with their size; a changed test file is shown), and files that carry the same
 edit, line for line, as another file (three or more: shown once, the rest listed). A new file prints as an outline: its top two
-nesting levels, without imports, comments or closers. Where `difft` is installed it parses the files (tree-sitter, about fifty
-languages) and says which lines really changed, so re-indented and reflowed code and comment edits are judged by syntax; a file it
-cannot parse, or no `difft`, falls back to a language-agnostic lexer (no grammar, so no parse failures). Either way it is
+nesting levels, without imports, comments or closers. In the languages it knows (JavaScript and TypeScript, Rust, Python, Go,
+the JVM family, C, shell, Ruby, Nix, TOML, YAML, JSON and CSS) it splits each hunk into tokens and says which lines really changed,
+so re-indented code and comment edits are judged by their tokens. Any other file, or a hunk it cannot read to a clean end, is
+judged line by line. Either way it is
 deterministic and shows anything it cannot prove is noise. `--keep comments,imports` shows those kinds anyway; `--hide-imports` (which wins over `--keep imports`) drops every import change with no marker, count or collapsed line, also the import lines inside a block that changes code; `--stats` prints
 the files and changed lines before and after, and which noise hid how many. `diff.generated` in the root `config.yml` (a list of
 globs, never read from a repo's own file) marks more files as generated; lockfiles, minified files and a file whose own unchanged

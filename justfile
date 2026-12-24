@@ -112,18 +112,18 @@ gui-shot scenario="full" size="1280x720":
 # A PNG of each scenario at the default size, for a look at all of them at once.
 gui-shots:
     cargo build -p ob-gui
-    for scenario in full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests vacant restoring; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png"; done
+    for scenario in full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests vacant restoring; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
 
 # The goldens: four scenarios rendered headless and compared byte for byte with test/gui-golden/. Lavapipe is deterministic on one
 # machine; a Mesa upgrade can move pixels, so this runs locally and not in CI. `just gui-golden-bless` rewrites them.
 gui-golden:
     cargo build -p ob-gui
-    for scenario in full empty many waiting; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/golden-$scenario.png" && cmp "target/gui-shots/golden-$scenario.png" "test/gui-golden/$scenario.png" || { echo "gui-golden: $scenario differs from test/gui-golden/$scenario.png (just gui-golden-bless accepts it)"; exit 1; }; done
+    for scenario in full empty many waiting; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/golden-$scenario.png" || exit 1; cmp "target/gui-shots/golden-$scenario.png" "test/gui-golden/$scenario.png" || { echo "gui-golden: $scenario differs from test/gui-golden/$scenario.png (just gui-golden-bless accepts it)"; exit 1; }; done
 
 gui-golden-bless:
     cargo build -p ob-gui
     mkdir -p test/gui-golden
-    for scenario in full empty many waiting; do .github/scripts/gui-shot.sh "$scenario" "test/gui-golden/$scenario.png"; done
+    for scenario in full empty many waiting; do .github/scripts/gui-shot.sh "$scenario" "test/gui-golden/$scenario.png" || exit 1; done
 
 gui-test:
     cargo test -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --locked --profile ci
