@@ -64,10 +64,12 @@ pub enum Scope {
     Uncommitted,
     /// The merge base against `HEAD`: the commits alone. Empty when there is no merge base.
     Committed,
+    /// What one turn of the agent changed. Its trees come from the turn record, so it is read with [`DiffHost::between`].
+    Turn,
 }
 
 impl Scope {
-    const ALL: [Self; 3] = [Self::Branch, Self::Uncommitted, Self::Committed];
+    const ALL: [Self; 4] = [Self::Branch, Self::Uncommitted, Self::Committed, Self::Turn];
 
     /// The value of `?scope=`.
     #[must_use]
@@ -76,6 +78,7 @@ impl Scope {
             Self::Branch => "branch",
             Self::Uncommitted => "uncommitted",
             Self::Committed => "committed",
+            Self::Turn => "turn",
         }
     }
 
@@ -110,6 +113,40 @@ pub struct RepoDiff {
 pub struct DiffView {
     /// Each repo of the workspace, in name order.
     pub repos: Vec<RepoDiff>,
+    /// The turn shown, in the turn scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<TurnSpan>,
+    /// Why there is nothing to show, when an empty diff would not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// The turn a diff shows and the turns beside it, each named by when it began (ms).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TurnSpan {
+    /// When the turn began.
+    pub at: u64,
+    /// The newest turn: a read that names no turn shows it.
+    pub latest: bool,
+    /// `at` as a local time of day, `HH:MM`.
+    pub clock: String,
+    /// The turn before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub older: Option<u64>,
+    /// The turn after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newer: Option<u64>,
+}
+
+/// The two trees of one repo to compare.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoTrees {
+    /// The repo folder.
+    pub repo: String,
+    /// The tree before.
+    pub base: String,
+    /// The tree after.
+    pub against: String,
 }
 
 #[derive(Debug)]
@@ -191,9 +228,12 @@ impl<G: Git> DiffHost<G> {
 
     fn read(&self, ws: &str, scope: Scope) -> Result<DiffView, Failure> {
         let mut repos = Vec::new();
+        if scope == Scope::Turn {
+            return Err(Failure::new("a turn is read from its trees"));
+        }
         for (name, dir) in self.repos(ws)? {
             let base = match scope {
-                Scope::Uncommitted => None,
+                Scope::Uncommitted | Scope::Turn => None,
                 Scope::Branch | Scope::Committed => self.merge_base(&dir, &name),
             };
             let revs = match (scope, base.as_deref()) {
@@ -206,7 +246,9 @@ impl<G: Git> DiffHost<G> {
                     });
                     continue;
                 }
-                (Scope::Branch | Scope::Uncommitted, sha) => vec![sha.unwrap_or("HEAD")],
+                (Scope::Branch | Scope::Uncommitted | Scope::Turn, sha) => {
+                    vec![sha.unwrap_or("HEAD")]
+                }
             };
             let diff = self.diff_of(&dir, &revs)?;
             repos.push(RepoDiff {
@@ -215,7 +257,35 @@ impl<G: Git> DiffHost<G> {
                 notes: None,
             });
         }
-        Ok(DiffView { repos })
+        Ok(DiffView {
+            repos,
+            ..DiffView::default()
+        })
+    }
+
+    /// The diff between two trees of each repo named, in the order given. A repo the workspace does not hold, and a tree that
+    /// is no object id, are left out.
+    ///
+    /// # Errors
+    /// The workspace name is not plain, its folder cannot be read, or git failed, as it does for a pruned tree.
+    pub fn between(&self, ws: &str, trees: &[RepoTrees]) -> Result<Vec<RepoDiff>, Failure> {
+        let object = |id: &str| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit());
+        let dirs = self.repos(ws)?;
+        let mut repos = Vec::new();
+        for pair in trees {
+            let Some((name, dir)) = dirs.iter().find(|(name, _)| *name == pair.repo) else {
+                continue;
+            };
+            if !object(&pair.base) || !object(&pair.against) {
+                continue;
+            }
+            repos.push(RepoDiff {
+                repo: name.clone(),
+                diff: self.diff_of(dir, &[&pair.base, &pair.against])?,
+                notes: None,
+            });
+        }
+        Ok(repos)
     }
 
     /// `git diff` with every user setting that changes a path or the text overridden, so it parses.

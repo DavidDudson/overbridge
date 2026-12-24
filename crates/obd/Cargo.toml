@@ -50,6 +50,8 @@ ob-meter = { path = "../ob-meter" }
 ob-mux = { path = "../ob-mux" }
 ob-pty = { path = "../ob-pty" }
 ob-proto = { path = "../ob-proto" }
+ob-turn = { path = "../ob-turn" }
+jiff.workspace = true
 ob-proc = { path = "../ob-proc" }
 ob-view = { path = "../ob-view" }
 ob-shellview = { path = "../ob-shellview" }

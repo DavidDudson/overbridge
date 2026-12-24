@@ -18,7 +18,7 @@ use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{Effect, SCOPES, scope_label};
-use ob_gui_views::{FetchError, GuiViewsSection, ViewLine, std_duration};
+use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
@@ -415,6 +415,7 @@ impl Shell {
     /// Show the diff of `workspace` again, reloaded so it holds what the editor saved.
     fn reopen_diff(&mut self, workspace: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.diff_error = None;
+        self.switch_error = None;
         match self.diffs.open(workspace) {
             Ok(_) => {
                 self.diff_open.insert(workspace.to_owned());
@@ -506,9 +507,17 @@ impl Shell {
                 Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                 Effect::Edit { file, line } => self.edit_request = Some((file, line)),
                 Effect::Patch { action, patch } => {
+                    self.switch_error = None;
                     self.diff_error = self.diffs.apply(workspace, action, &patch).err();
                 }
                 Effect::Scope(scope) => self.switch_scope(workspace, scope),
+                Effect::Turn(at) => {
+                    self.switch_error = self
+                        .diffs
+                        .switch(workspace, Scope::Turn, Some(at))
+                        .err()
+                        .map(|message| (workspace.to_owned(), message));
+                }
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::None => {}
             }
@@ -520,7 +529,7 @@ impl Shell {
     fn switch_scope(&mut self, workspace: &str, scope: Scope) {
         self.switch_error = self
             .diffs
-            .switch(workspace, scope)
+            .switch(workspace, scope, None)
             .err()
             .map(|message| (workspace.to_owned(), message));
     }
@@ -538,7 +547,11 @@ impl Shell {
         let changed = match loaded {
             Ok(loaded) => {
                 self.diff_error = None;
-                self.diffs.install(workspace, loaded)
+                let cleared = self
+                    .switch_error
+                    .take_if(|(failed, _)| failed == workspace)
+                    .is_some();
+                self.diffs.install(workspace, loaded) || cleared
             }
             Err(message) => {
                 self.diff_error = Some(message);
@@ -682,15 +695,28 @@ impl Shell {
             return false;
         };
         let (outcome, target) = top.turns.key(key);
-        if target.is_some() {
+        if let Some(target) = target {
             top.turns_focused = false;
-            if self.diff_workspace().is_none() {
-                self.flip_diff();
-            }
+            self.show_turn_diff(&target);
             window.focus(&self.focus, cx);
         }
 
         outcome == KeyOutcome::Consumed
+    }
+
+    /// The diff of the turn the turns panel picked, on its file, when the focused tab is that workspace's.
+    fn show_turn_diff(&mut self, target: &DiffTarget) {
+        if self.diff_workspace().is_none() {
+            self.flip_diff();
+        }
+        if self.diff_workspace().as_deref() == Some(target.ws.as_str()) {
+            let file = (target.repo.as_str(), target.path.as_str());
+            self.switch_error = self
+                .diffs
+                .show_turn(&target.ws, target.turn_at, file)
+                .err()
+                .map(|message| (target.ws.clone(), message));
+        }
     }
 
     /// An orchestration tab over the pane, or back to the pane. Opening reads its view.
@@ -1236,26 +1262,32 @@ impl Shell {
             .unwrap_or(0);
         let hint = pane
             .refused()
-            .then_some("switch to uncommitted to stage or revert");
+            .then_some("switch to uncommitted to stage or revert")
+            .or_else(|| pane.note());
         let hint = self
             .switch_error
             .as_ref()
             .filter(|(failed, _)| failed == workspace)
             .map(|(_, message)| message.clone())
             .or_else(|| hint.map(str::to_owned));
+        let mut labels = SCOPES.map(|scope| scope_label(scope).to_owned());
+        let pinned = pane.turn().filter(|turn| !turn.latest);
+        if let (Some(turn), Some(last)) = (pinned, labels.last_mut()) {
+            *last = format!("Turn {}", turn.clock);
+        }
         let body = pane.view();
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
-        let switch =
-            SegmentedControl::new("diff-scope", SCOPES.map(scope_label), selected, &self.theme)
-                .on_select(move |index, window, cx| {
-                    let Some(scope) = SCOPES.get(index) else {
-                        return;
-                    };
-                    shell
-                        .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
-                        .unwrap_or_default();
-                });
+        let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme).on_select(
+            move |index, window, cx| {
+                let Some(scope) = SCOPES.get(index) else {
+                    return;
+                };
+                shell
+                    .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
+                    .unwrap_or_default();
+            },
+        );
         let header = div()
             .flex()
             .flex_row()

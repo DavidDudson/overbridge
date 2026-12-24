@@ -48,6 +48,10 @@ pub enum Command {
     Follow,
     /// Compare the next scope.
     SwitchScope,
+    /// Show the turn before the one shown.
+    OlderTurn,
+    /// Show the turn after the one shown.
+    NewerTurn,
 }
 
 /// What the shell has to do after a command: the pane runs nothing itself.
@@ -66,6 +70,8 @@ pub enum Effect {
     },
     /// Read the diff of this scope and show it.
     Scope(Scope),
+    /// Read the diff of the turn that began at this time and show it.
+    Turn(u64),
     /// Follow mode was turned on or off: the shell starts or stops reloading the diff.
     Follow,
     /// Open the diff's file number `file` in the editor at `line`, the cursor's.
@@ -78,7 +84,7 @@ pub enum Effect {
 }
 
 /// The scopes the pane switches between, in the order it shows them.
-pub const SCOPES: [Scope; 2] = [Scope::Branch, Scope::Uncommitted];
+pub const SCOPES: [Scope; 3] = [Scope::Branch, Scope::Uncommitted, Scope::Turn];
 
 /// What the switch calls `scope`.
 #[must_use]
@@ -87,6 +93,7 @@ pub const fn scope_label(scope: Scope) -> &'static str {
         Scope::Branch => "Branch",
         Scope::Uncommitted => "Uncommitted",
         Scope::Committed => "Committed",
+        Scope::Turn => "Last turn",
     }
 }
 
@@ -95,7 +102,8 @@ pub const fn scope_label(scope: Scope) -> &'static str {
 pub const fn next_scope(scope: Scope) -> Scope {
     match scope {
         Scope::Branch => Scope::Uncommitted,
-        Scope::Uncommitted | Scope::Committed => Scope::Branch,
+        Scope::Uncommitted => Scope::Turn,
+        Scope::Committed | Scope::Turn => Scope::Branch,
     }
 }
 
@@ -127,6 +135,9 @@ pub fn command(key: &Key) -> Option<Command> {
         ("o", false, false) => Command::Edit,
         ("f", false, false) => Command::Follow,
         ("t", false, false) => Command::SwitchScope,
+        // a shifted bracket arrives as itself with shift, or as the brace it types
+        ("[", false, true) | ("{", false, _) => Command::OlderTurn,
+        ("]", false, true) | ("}", false, _) => Command::NewerTurn,
         ("s", false, false) => Command::Patch(PatchAction::Stage),
         ("u", false, false) => Command::Patch(PatchAction::Unstage),
         ("r", false, true) => Command::Patch(PatchAction::Revert),
@@ -166,8 +177,8 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
             state.set_mode(other, height);
         }
         Command::Select => state.toggle_selection(),
-        // the pane holds the scope, so it answers this one itself
-        Command::SwitchScope => {}
+        // the pane holds the scope and the turn, so it answers these itself
+        Command::SwitchScope | Command::OlderTurn | Command::NewerTurn => {}
         Command::Copy => return Effect::Copy(state.selected_text()),
         Command::Follow => return Effect::Follow,
         Command::Edit => {
@@ -303,8 +314,19 @@ mod tests {
     #[test]
     fn every_scope_has_a_next_one_listed_or_not() {
         assert_eq!(
-            [Scope::Branch, Scope::Uncommitted, Scope::Committed].map(next_scope),
-            [Scope::Uncommitted, Scope::Branch, Scope::Branch]
+            [
+                Scope::Branch,
+                Scope::Uncommitted,
+                Scope::Turn,
+                Scope::Committed
+            ]
+            .map(next_scope),
+            [
+                Scope::Uncommitted,
+                Scope::Turn,
+                Scope::Branch,
+                Scope::Branch
+            ]
         );
     }
 }

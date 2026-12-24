@@ -15,6 +15,7 @@ pub mod daemon;
 mod daemon_beats;
 mod diff_notes;
 pub mod diff_run;
+mod diff_turn;
 pub mod events;
 mod export;
 mod export_run;
