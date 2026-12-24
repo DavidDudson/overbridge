@@ -8,5 +8,5 @@
 mod layout;
 mod words;
 
-pub use layout::{Folds, HunkId, Layout, Mode, Row, line_of};
+pub use layout::{Folds, HunkId, Layout, Mode, Row, Shown, line_of};
 pub use words::{MAX_LINE_BYTES, Span, SpanCache, word_spans};

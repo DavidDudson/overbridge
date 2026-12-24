@@ -4,6 +4,7 @@
 //! daemon runs; this module reads and watches. A workspace a frontend has read is looked at every `POLL`, and one `diff:<ws>` event
 //! tells the frontends when it moved, whoever moved it.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -43,7 +44,7 @@ pub fn diff_key(ws: &str) -> String {
 /// The diff host over the workspaces root.
 #[derive(Clone)]
 pub struct DiffHandle {
-    root: std::path::PathBuf,
+    root: PathBuf,
     host: Arc<DiffHost<SystemGit>>,
 }
 
@@ -56,16 +57,19 @@ impl std::fmt::Debug for DiffHandle {
 impl DiffHandle {
     /// A host over the workspaces in `root`.
     #[must_use]
-    pub fn new(root: std::path::PathBuf) -> Self {
+    pub fn new(root: PathBuf) -> Self {
         Self {
-            host: Arc::new(DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)),
+            host: Arc::new(
+                DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)
+                    .with_context(context_of(root.clone())),
+            ),
             root,
         }
     }
 
     /// The workspaces root the handle reads under.
     #[must_use]
-    pub fn root(&self) -> &std::path::Path {
+    pub fn root(&self) -> &Path {
         &self.root
     }
 
@@ -94,21 +98,38 @@ impl DiffHandle {
     /// Adds what the noise analysis says about each repo's diff. The root config is read each time, so an edit applies at once.
     fn annotate(&self, ws: &str, view: &mut DiffView) {
         let root = self.host.root();
-        let env = Env {
-            root: root.to_path_buf(),
-            cwd: root.to_path_buf(),
-            name: None,
-        };
+        let env = env_of(root);
         let layers = ob_config::load_root_layers(&root.join("config.yml")).ok();
         for repo in &mut view.repos {
             let dir = root.join(ws).join(&repo.repo);
             let settings = settings_for(&env, layers.as_ref(), &dir, &repo.repo);
-            repo.notes = notes_of(&repo.diff, settings.generated);
+            repo.notes = notes_of(&repo.diff, settings);
         }
     }
 
     fn changed(&self) -> Vec<String> {
         self.host.changed(Instant::now(), WATCH_TTL)
+    }
+}
+
+fn env_of(root: &Path) -> Env {
+    Env {
+        root: root.to_path_buf(),
+        cwd: root.to_path_buf(),
+        name: None,
+    }
+}
+
+/// The most context either focused view of the repo at a folder keeps.
+fn context_of(root: PathBuf) -> impl Fn(&Path) -> u32 + Send + Sync + 'static {
+    move |dir| {
+        let repo = dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        let layers = ob_config::load_root_layers(&root.join("config.yml")).ok();
+        let settings = settings_for(&env_of(&root), layers.as_ref(), dir, repo);
+        settings.context.max(settings.relaxed)
     }
 }
 

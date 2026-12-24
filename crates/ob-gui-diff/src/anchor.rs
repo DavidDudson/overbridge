@@ -19,6 +19,7 @@ pub(crate) const fn hunk_of(row: &Row) -> Option<HunkId> {
         | Row::Context { id, .. }
         | Row::Removed { id, .. }
         | Row::Added { id, .. }
+        | Row::Gap { id, .. }
         | Row::Pair { id, .. } => Some(*id),
     }
 }
@@ -28,7 +29,7 @@ pub(crate) const fn hunk_of(row: &Row) -> Option<HunkId> {
 pub(crate) const fn anchor_of(row: &Row) -> Anchor {
     match row {
         Row::File { file } => Anchor::File(*file),
-        Row::Hunk { id, .. } => Anchor::Hunk(*id),
+        Row::Hunk { id, .. } | Row::Gap { id, .. } => Anchor::Hunk(*id),
         Row::Context { id, line, .. } | Row::Removed { id, line } | Row::Added { id, line } => {
             Anchor::Line(*id, *line)
         }

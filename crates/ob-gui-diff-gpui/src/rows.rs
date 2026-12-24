@@ -43,6 +43,8 @@ pub struct Cell {
 /// A row ready to draw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowView {
+    /// Lines the focused view left out.
+    Gap { lines: usize },
     /// A file header.
     File {
         /// The folder of the path with its slash, led by the old path for a rename; empty at the top of the repo.
@@ -266,6 +268,7 @@ pub fn row_view(
             header: files.get(id.file)?.hunks.get(id.hunk)?.header.clone(),
             folded,
         },
+        Row::Gap { lines, .. } => RowView::Gap { lines },
         Row::Context { id, line, old } => {
             let new = whole(files, id, line, syntax)?;
             match mode {
@@ -385,7 +388,10 @@ mod tests {
             .iter()
             .filter_map(|row| match row {
                 RowView::Line { old, new, .. } => Some((*old, *new)),
-                RowView::File { .. } | RowView::Hunk { .. } | RowView::Split { .. } => None,
+                RowView::File { .. }
+                | RowView::Gap { .. }
+                | RowView::Hunk { .. }
+                | RowView::Split { .. } => None,
             })
             .collect();
         assert_eq!(

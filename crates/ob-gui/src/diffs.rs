@@ -8,9 +8,10 @@ use ob_action::{Action, DiffView, Scope, TurnSpan};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
-use ob_gui_diff::PatchAction;
+use ob_gui_diff::{FileFocus, PatchAction};
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
 use ob_gui_views::{ActionCall, Fetch as _};
+use ob_proto::gui::DiffNotes;
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
@@ -22,13 +23,40 @@ pub(crate) struct Loaded {
     /// The turn the read named.
     at: Option<u64>,
     files: Vec<(PathBuf, FileDiff)>,
+    /// What the noise analysis says of each file, in the same order.
+    focus: Vec<Option<FileFocus>>,
+    /// Changed lines it leaves out.
+    hidden_lines: u64,
     turn: Option<TurnSpan>,
     note: Option<String>,
+}
+
+/// What the analysis says of each parsed file of one repo; nothing for a repo it could not read.
+fn focus_of(files: &[FileDiff], notes: Option<DiffNotes>) -> Vec<Option<FileFocus>> {
+    let Some(notes) = notes else {
+        return files.iter().map(|_file| None).collect();
+    };
+    let (context, relaxed_context) = (notes.context, notes.relaxed_context);
+    let mut said = notes.files.into_iter();
+    files
+        .iter()
+        .map(|file| {
+            said.next()
+                .filter(|note| note.path == file.path)
+                .map(|note| FileFocus {
+                    note,
+                    context,
+                    relaxed_context,
+                })
+        })
+        .collect()
 }
 
 /// What a read says beside the folders its files came from.
 struct Shown {
     files: Vec<FileDiff>,
+    focus: Vec<Option<FileFocus>>,
+    hidden_lines: u64,
     turn: Option<TurnSpan>,
     note: Option<String>,
 }
@@ -61,15 +89,25 @@ impl Loader {
             .map_err(|error| hinted(&error))?;
         let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
         let mut files = Vec::new();
+        let mut focus = Vec::new();
+        let mut hidden_lines = 0_u64;
         for repo in view.repos {
             let dir = self.root.join(&self.ws).join(&repo.repo);
             let parsed = parse_diff(&repo.diff).map_err(|error| error.to_string())?;
+            if let Some(notes) = &repo.notes {
+                let counts = &notes.counts;
+                hidden_lines =
+                    hidden_lines.saturating_add(counts.lines.saturating_sub(counts.lines_to_read));
+            }
+            focus.extend(focus_of(&parsed, repo.notes));
             files.extend(parsed.into_iter().map(|file| (dir.clone(), file)));
         }
         Ok(Loaded {
             scope: self.scope,
             at: self.at,
             files,
+            focus,
+            hidden_lines,
             turn: view.turn,
             note: view.note,
         })
@@ -143,6 +181,8 @@ impl Diffs {
         self.folders.insert(workspace.to_owned(), folders);
         Shown {
             files,
+            focus: loaded.focus,
+            hidden_lines: loaded.hidden_lines,
             turn: loaded.turn,
             note: loaded.note,
         }
@@ -160,7 +200,8 @@ impl Diffs {
             .panes
             .entry(workspace.to_owned())
             .or_insert_with(|| DiffPane::new(Vec::new(), self.theme.clone(), pane_config()));
-        pane.set_files(shown.files);
+        pane.set_files(shown.files, shown.focus);
+        pane.count_hidden(shown.hidden_lines);
         pane.describe(shown.turn, shown.note);
         Ok(pane)
     }
@@ -180,7 +221,8 @@ impl Diffs {
         };
         let shown = self.keep_folders(workspace, loader.load()?);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
-        pane.show(scope, shown.files);
+        pane.show(scope, shown.files, shown.focus);
+        pane.count_hidden(shown.hidden_lines);
         pane.describe(shown.turn, shown.note);
         Ok(())
     }
@@ -219,7 +261,8 @@ impl Diffs {
         let shown = self.keep_folders(workspace, loaded);
         self.panes.get_mut(workspace).is_some_and(|pane| {
             let described = pane.describe(shown.turn, shown.note);
-            pane.refresh(shown.files) || described
+            let counted = pane.count_hidden(shown.hidden_lines);
+            pane.refresh(shown.files, shown.focus) || described || counted
         })
     }
 
@@ -266,7 +309,8 @@ impl Diffs {
         let shown = self.read(workspace)?;
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.describe(shown.turn, shown.note);
-        pane.refresh_in_place(shown.files);
+        pane.count_hidden(shown.hidden_lines);
+        pane.refresh_in_place(shown.files, shown.focus);
         Ok(())
     }
 

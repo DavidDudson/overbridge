@@ -5427,6 +5427,7 @@ dependencies = [
  "ob-diffview",
  "ob-gui-api",
  "ob-gui-diff",
+ "ob-proto",
  "pretty_assertions",
  "tree-sitter",
  "tree-sitter-highlight",

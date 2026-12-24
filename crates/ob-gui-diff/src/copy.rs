@@ -44,6 +44,7 @@ pub(crate) fn rows_text(files: &[FileDiff], rows: &[Row]) -> String {
                     out.push('\n');
                 }
             }
+            Row::Gap { .. } => {}
             Row::Context { line, .. } | Row::Removed { line, .. } | Row::Added { line, .. } => {
                 push_line(&mut out, files, row, Some(*line));
             }

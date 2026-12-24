@@ -1,11 +1,12 @@
 //! Viewport and cursor over an `ob-diffview` layout.
 
 use ob_diff::FileDiff;
-use ob_diffview::{Folds, HunkId, Layout, Mode, Row, line_of};
+use ob_diffview::{Folds, HunkId, Layout, Mode, Row, Shown, line_of};
 
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comments, Side};
 use crate::copy::rows_text;
+use crate::focus::{FileFocus, hides_change, shown};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
 
@@ -22,6 +23,11 @@ pub struct DiffState {
     files: Vec<FileDiff>,
     mode: Mode,
     folds: Folds,
+    /// What the noise analysis says of each file, in file order; a file without one is drawn whole.
+    focus: Vec<Option<FileFocus>>,
+    /// Draw everything, hiding nothing.
+    everything: bool,
+    relaxed: bool,
     layout: Layout,
     top: usize,
     cursor: usize,
@@ -39,12 +45,74 @@ impl DiffState {
             files,
             mode,
             folds,
+            focus: Vec::new(),
+            everything: false,
+            relaxed: false,
             layout,
             top: 0,
             cursor: 0,
             mark: None,
             comments: Comments::default(),
         }
+    }
+
+    /// A state over another diff, laid out as this one is.
+    #[must_use]
+    pub fn replaced(&self, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) -> Self {
+        let mut next = Self::new(files, self.mode);
+        next.everything = self.everything;
+        next.relaxed = self.relaxed;
+        next.set_focus(focus, 1);
+        next
+    }
+
+    /// Takes what the analysis says of each file, in file order.
+    pub fn set_focus(&mut self, focus: Vec<Option<FileFocus>>, height: usize) {
+        if focus != self.focus {
+            self.focus = focus;
+            self.relayout(height);
+        }
+    }
+
+    #[must_use]
+    pub fn focus(&self) -> &[Option<FileFocus>] {
+        &self.focus
+    }
+
+    /// Whether everything is drawn rather than the focused view.
+    #[must_use]
+    pub const fn everything(&self) -> bool {
+        self.everything
+    }
+
+    #[must_use]
+    pub const fn relaxed(&self) -> bool {
+        self.relaxed
+    }
+
+    /// Switches between the focused view and everything, keeping the cursor on its line or file.
+    pub fn toggle_everything(&mut self, height: usize) {
+        self.everything = !self.everything;
+        self.relayout(height);
+    }
+
+    /// Switches the focused view between its context and relaxed context. No change while everything is drawn.
+    pub fn toggle_relaxed(&mut self, height: usize) {
+        if !self.everything {
+            self.relaxed = !self.relaxed;
+            self.relayout(height);
+        }
+    }
+
+    /// Whether the focused view hides a changed line of the hunk the cursor is in.
+    #[must_use]
+    pub fn cursor_hunk_hides_changes(&self) -> bool {
+        !self.everything
+            && self
+                .layout
+                .row(self.cursor)
+                .and_then(hunk_of)
+                .is_some_and(|id| hides_change(&self.files, &self.focus, id))
     }
 
     #[must_use]
@@ -135,13 +203,17 @@ impl DiffState {
             | Row::Context { id, .. }
             | Row::Removed { id, .. }
             | Row::Added { id, .. }
+            | Row::Gap { id, .. }
             | Row::Pair { id, .. } => Some(id.file),
         }
     }
 
-    /// Puts the cursor on the next file's header. False on the last file.
+    /// Puts the cursor on the next drawn file's header. False on the last one.
     pub fn next_file(&mut self, height: usize) -> bool {
-        let next = self.current_file().map(|file| file.saturating_add(1));
+        let next = self.current_file().and_then(|file| {
+            (file.saturating_add(1)..self.files.len())
+                .find(|&next| self.layout.file_row(next).is_some())
+        });
         next.is_some_and(|file| self.goto_file(file, height))
     }
 
@@ -152,7 +224,9 @@ impl DiffState {
         };
         let start = self.layout.file_row(file);
         let target = if start == Some(self.cursor) {
-            file.checked_sub(1)
+            (0..file)
+                .rev()
+                .find(|&prev| self.layout.file_row(prev).is_some())
         } else {
             Some(file)
         };
@@ -311,7 +385,12 @@ impl DiffState {
 
     fn relayout(&mut self, height: usize) {
         let anchor = self.layout.row(self.cursor).map(anchor_of);
-        self.layout = Layout::build(&self.files, self.mode, &self.folds);
+        let mask: Vec<Shown> = if self.everything {
+            Vec::new()
+        } else {
+            shown(&self.files, &self.focus, self.relaxed)
+        };
+        self.layout = Layout::build_shown(&self.files, self.mode, &self.folds, &mask);
         self.mark = None;
         let found = anchor.and_then(|wanted: Anchor| {
             anchor::find(self.layout.window(0, self.layout.len()), wanted)

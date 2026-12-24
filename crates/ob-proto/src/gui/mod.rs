@@ -127,10 +127,15 @@ open_enum! {
 
 /// What the noise analysis says about one repo's diff, sent with its text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct DiffNotes {
     /// The files of the diff, in the order of its text.
     pub files: Vec<FileNote>,
     pub counts: DiffCounts,
+    /// The repo's `diff.context`: lines kept around a change in the focused view.
+    pub context: u32,
+    /// The repo's `diff.relaxed-context`: the same once the context is relaxed.
+    pub relaxed_context: u32,
 }
 
 /// One file of a diff.
