@@ -674,7 +674,7 @@ treat it as a guardrail there too, not a sandbox.
 | `OVERBRIDGE_NAME`    | –              | binds the process to a workspace (Claude)  |
 | `OVERBRIDGE_SESSION` | `workspaces`   | session name (tmux)                        |
 | `OVERBRIDGE_SELF`    | script path    | how generated hooks/layouts invoke `overbridge` |
-| `OVERBRIDGE_PACKAGE` | found from `PATH` | the installed package folder (the one holding `.claude-plugin/marketplace.json`, `share/overbridge` in the Nix build). Set it when `overbridge` on `PATH` is a wrapper that does not sit under that folder, such as the Nix `overbridge` package in a home-manager profile; without it a workspace loads no plugins |
+| `OVERBRIDGE_PACKAGE` | the running build's own package | a package folder to use instead (the one holding `.claude-plugin/marketplace.json`), such as a checkout. A value ending in `share/overbridge` is ignored when the running build has its own package, so an upgrade never keeps the old one |
 | `OVERBRIDGE_GUI_BIN` | `ob-gui` on `PATH` | the program `overbridge gui` opens, once `[gui] enabled = true` in `repos.toml` |
 
 ## Limits
