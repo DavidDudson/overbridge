@@ -6,6 +6,7 @@
 //! functions only.
 
 mod geometry;
+mod header;
 mod history;
 mod keys;
 mod layout;
@@ -17,6 +18,7 @@ mod theme;
 mod workspaces;
 
 pub use geometry::{Axis, Direction, PaneId, Rect};
+pub use header::{Header, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, Reviewer};
 pub use keys::{Action, WORKSPACE_LIST, action_of, key_name, resolve};
 pub use layout::{Layout, LayoutError};
 pub use notices::{Notice, NoticeKind, Notices, Posted};
@@ -24,6 +26,6 @@ pub use palette::{Command, Target, action_commands};
 pub use pane::{Key, KeyOutcome, Modifiers, Pane, Size};
 pub use theme::{ContrastCheck, Rgb, Shadow, Theme, ThemeError, Token};
 pub use workspaces::{
-    Activity, Card, Ci, Claim, ContextUse, Face, LimitWindow, Priority, Progress, Row, ServerFacts,
-    Step, Workspaces,
+    Activity, Card, Ci, Claim, ContextUse, Face, LastTurn, LimitWindow, Priority, Progress, Row,
+    ServerFacts, Step, Workspaces,
 };

@@ -1,7 +1,8 @@
 //! The shell of the priority pass.
 //!
-//! The process list with each process's `OVERBRIDGE_NAME`, renice per thread, macOS
-//! `taskpolicy`, the workspaces' classes from state and their top caches, and `cpu-priority.json`. The decisions are in `priority`.
+//! The process list with each process's `OVERBRIDGE_NAME`, renice per thread, macOS `taskpolicy`,
+//! the workspaces' classes from state and their top caches, and `cpu-priority.json`. The decisions
+//! are in `priority`.
 
 use crate::pass;
 use std::fs;
@@ -21,7 +22,7 @@ use crate::files::pid_alive;
 use crate::priority::{self, BackgroundPolicy, WORKSPACE_ENV};
 use crate::usage_pass::server_pid;
 
-/// How long a `taskpolicy` call may run (`LOCAL_CALL_TIMEOUT_MS`).
+/// How long a `taskpolicy` call may run.
 const CALL_LIMIT: Duration = Duration::from_secs(5);
 
 /// How long a workspace's removal mark hides it before its worker has written a pid.
@@ -31,7 +32,7 @@ fn pid_of(pid: u32) -> Option<Pid> {
     i32::try_from(pid).ok().and_then(Pid::from_raw)
 }
 
-/// Renice every thread of `pids`; a process that exited mid-pass fails for its own threads only.
+/// A process that exited mid-pass fails for its own threads only.
 pub fn renice_threads(procs: &Procs, nice: i32, pids: &[u32]) {
     for tid in pids
         .iter()
@@ -44,7 +45,7 @@ pub fn renice_threads(procs: &Procs, nice: i32, pids: &[u32]) {
     }
 }
 
-/// Run `cmd` with no stdio and kill it after `CALL_LIMIT`.
+/// No stdio; killed after `CALL_LIMIT`.
 fn run_bounded(program: &str, args: &[String]) {
     let spawned = Command::new(program)
         .args(args)
@@ -77,7 +78,7 @@ fn report_path(meta: &Path) -> PathBuf {
     meta.join("cpu-priority.json")
 }
 
-/// The last pass's report keeping only well-formed workspace entries; empty when the file is missing or unreadable.
+/// Keeps only well-formed workspace entries; empty when the file is missing or unreadable.
 #[must_use]
 pub fn read_report(meta: &Path) -> priority::Report {
     let parsed = fs::read_to_string(report_path(meta))
@@ -123,8 +124,8 @@ fn removing(item: &Value, now: u64) -> bool {
         .is_some_and(|since| now.saturating_sub(since) < REMOVING_GRACE_MS)
 }
 
-/// Each workspace that is neither iceboxed nor being removed, with its class. One whose class is not known yet gets no
-/// target: a guessed class could renice it past what a later pass can undo.
+/// Each workspace that is neither iceboxed nor being removed, with its class. One whose class is
+/// not known yet gets no target: a guessed class could renice it past what a later pass can undo.
 fn live_classes(meta: &Path, now: u64) -> Vec<(String, String)> {
     let state: Option<Value> = fs::read_to_string(meta.join("state.json"))
         .ok()
@@ -159,7 +160,6 @@ pub(crate) fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
         .ok()
 }
 
-/// The real effects of one pass.
 #[derive(Debug)]
 pub struct SystemPriority<'c> {
     meta: PathBuf,
@@ -169,11 +169,12 @@ pub struct SystemPriority<'c> {
     classes: Vec<priority::Class>,
     /// Kept by the caller between passes, so each process's environment is read once.
     cache: &'c Mutex<ProcCache>,
-    /// The usage pass's scan of this tick, when there was one: the same processes without a second `/proc` read.
+    /// The usage pass's scan of this tick, when there was one: the same processes without a second
+    /// `/proc` read.
     shared: Option<Vec<EnvProc>>,
 }
 
-/// The priority pass's view of a usage scan; none when a process lacks its `stat` fields (the `ps` path).
+/// None when a process lacks its `stat` fields (the `ps` path).
 #[must_use]
 pub(crate) fn env_procs_of(procs: &[ProcInfo]) -> Option<Vec<EnvProc>> {
     procs
@@ -193,7 +194,8 @@ pub(crate) fn env_procs_of(procs: &[ProcInfo]) -> Option<Vec<EnvProc>> {
 }
 
 impl<'c> SystemPriority<'c> {
-    /// Reads the root config once; an unreadable one fails the pass, so a half-written `config.yml` renices nothing.
+    /// Reads the root config once; an unreadable one fails the pass, so a half-written `config.yml`
+    /// renices nothing.
     ///
     /// # Errors
     ///
@@ -258,7 +260,8 @@ impl priority::Procs for SystemPriority<'_> {
             .block_on(self.procs.list_env_procs_cached(WORKSPACE_ENV, &mut cache))
     }
 
-    /// The server (obd's own pid file and the TS server behind it): the multiplexers are found from the process list.
+    /// The server (obd's own pid file and the TS server behind it): the multiplexers are found from
+    /// the process list.
     fn extra_protected(&self) -> Vec<u32> {
         [server_pid(&self.meta), pid_file(&self.meta, "server-ts")]
             .into_iter()

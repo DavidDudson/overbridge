@@ -28,9 +28,9 @@ const PRIORITIES: [(&str, Lucide, bool); 6] = [
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PriorityMark {
-    icon: Lucide,
-    ink: Token,
-    name: String,
+    pub(crate) icon: Lucide,
+    pub(crate) ink: Token,
+    pub(crate) name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,7 +53,7 @@ pub(crate) struct CardLook {
 }
 
 /// `text` on one line: the card's lines are cut, never wrapped, and a server or agent wrote them.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.replace(char::is_control, " ")
 }
 
@@ -72,7 +72,7 @@ fn plate_of(card: &Card) -> PlateState {
     }
 }
 
-fn priority_of(priority: &Priority) -> PriorityMark {
+pub(crate) fn priority_of(priority: &Priority) -> PriorityMark {
     let (icon, strong) = PRIORITIES
         .iter()
         .find(|(name, ..)| name.eq_ignore_ascii_case(&priority.name))
@@ -122,6 +122,10 @@ const fn inks(plate: PlateState) -> (Token, Token) {
 }
 
 impl CardLook {
+    pub(crate) const fn plate(&self) -> PlateState {
+        self.plate
+    }
+
     pub(crate) fn of(card: &Card) -> Self {
         let face = &card.face;
         let plate = plate_of(card);
@@ -174,7 +178,7 @@ impl CardLook {
     }
 }
 
-const fn segment_token(segment: Segment) -> Token {
+pub(crate) const fn segment_token(segment: Segment) -> Token {
     match segment {
         Segment::NotReached => Token::Line,
         Segment::Done => Token::StatusDone,

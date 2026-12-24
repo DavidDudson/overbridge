@@ -1,9 +1,9 @@
 //! `POST /refresh/prlist/<prs|reviews>[?force=1]` answered in obd.
 //!
-//! (Port of the route in `src/server.ts` and `refreshPrList` in
-//! `src/prlist-refresh.ts`, whose decisions live in `ob_gh::refresh_prlist`). [`LiveDeps`] is the real `PrListDeps`: one shared
-//! GitHub client and rate gate, the root config read on each use (as `loadRootLayers` is), the shared files under the meta dir.
-//! The TS server keeps the route as the rollback: obd takes it only once [`install`] has built the service.
+//! The route and `refreshPrList`, whose decisions live in `ob_gh::refresh_prlist`. [`LiveDeps`] is
+//! the real `PrListDeps`: one shared GitHub client and rate gate, the root config read on each use,
+//! the shared files under the meta dir. The TS server keeps the route as the rollback: obd takes it
+//! only once [`install`] has built the service.
 
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -367,8 +367,9 @@ impl PrListHandle {
 
 /// Answer one `POST /refresh/prlist/<kind>`.
 ///
-/// A list read now (`served: "fresh"`) tells the panes to read it again, with the keys
-/// the TS server publishes: `prlist:<kind>` and `prs:<kind>`. A hit, a stale value and a joined read publish nothing.
+/// A list read now (`served: "fresh"`) tells the panes to read it again, with the keys the TS
+/// server publishes: `prlist:<kind>` and `prs:<kind>`. A hit, a stale value and a joined read
+/// publish nothing.
 pub async fn answer(
     handle: &PrListHandle,
     events: &Events,
@@ -388,8 +389,8 @@ pub async fn answer(
     Some(Reply::json(status, &body))
 }
 
-/// Build the service and give it to the daemon: obd fronts the TS server. A token
-/// that cannot be read leaves the route with the TS server.
+/// Build the service and give it to the daemon: obd fronts the TS server. A token that cannot be
+/// read leaves the route with the TS server.
 pub async fn install(cfg: Config, core: Arc<Core>) {
     // needs no upstream and no gh: a missing token or TS server must not leave `POST /refresh/perf` a 404
     core.set_perf(PerfHandle::new(&cfg.root));

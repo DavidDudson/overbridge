@@ -1,10 +1,12 @@
 //! The sidebar the window shows: ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
 
 use ob_gui_api::{
-    Activity, Card, Ci, Claim, Command, ContextUse, Face, LimitWindow, Priority, Progress,
-    ServerFacts, Target,
+    Activity, Card, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitWindow, Priority,
+    Progress, ServerFacts, Target,
 };
-use ob_proto::gui::{Prs, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top};
+use ob_proto::gui::{
+    Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top,
+};
 use std::collections::BTreeMap;
 
 use ob_state::{Block, Group, Rank, natural, order};
@@ -84,6 +86,47 @@ pub(crate) fn badges<'a>(cards: impl IntoIterator<Item = &'a Card>, block: &str)
         .into_iter()
         .map(|(group, names)| Badge { group, names })
         .collect()
+}
+
+/// What the collapsed sidebar shows.
+pub(crate) struct Rail<'a> {
+    /// A plate per card that needs the user, or has no block, with the number Alt opens it by; frozen cards take none.
+    pub(crate) plates: Vec<(&'a Card, Option<usize>)>,
+    /// The badges of each other block, in list order.
+    pub(crate) rest: Vec<(&'a str, Vec<Badge>)>,
+}
+
+pub(crate) fn rail(cards: &[Card]) -> Rail<'_> {
+    let mut number = 0_usize;
+    let mut plates = Vec::new();
+    let mut states: BTreeMap<Group, Vec<String>> = BTreeMap::new();
+
+    for card in cards {
+        let taken = (!card.iceboxed).then(|| {
+            number = number.saturating_add(1);
+            number
+        });
+        // by the card's state, not its heading: a decorator's grouping renames `block`
+        match card.group.as_deref().and_then(Group::from_key) {
+            Some(group) if group.block() != Block::NeedsYou => {
+                states.entry(group).or_default().push(card.ws.clone());
+            }
+            // Alt reaches 1 to 9 only, and the plate has room for one digit
+            Some(_) | None => plates.push((card, taken.filter(|number| *number <= 9))),
+        }
+    }
+
+    let mut rest: Vec<(&str, Vec<Badge>)> = Vec::new();
+    for (group, names) in states {
+        let block = group.block().label();
+        let badge = Badge { group, names };
+        match rest.last_mut() {
+            Some((last, badges)) if *last == block => badges.push(badge),
+            Some(_) | None => rest.push((block, vec![badge])),
+        }
+    }
+
+    Rail { plates, rest }
 }
 
 fn rank(card: &Card) -> Option<Rank> {
@@ -406,6 +449,7 @@ fn face(row: &SidebarRow) -> Face {
     Face {
         title: row.title.clone(),
         item: row.item.clone(),
+        item_url: row.item_url.clone(),
         priority: row.priority.as_ref().map(|found| Priority {
             name: found.name.clone(),
             icon: found.icon.clone(),
@@ -431,28 +475,55 @@ fn face(row: &SidebarRow) -> Face {
                 closed: found.closed,
             }),
         errors: row.turn.as_ref().and_then(|turn| turn.errors).unwrap_or(0),
+        turn: row.turn.as_ref().map(|turn| LastTurn {
+            ms: turn
+                .ended_at
+                .zip(turn.started_at)
+                .map(|(end, start)| end.saturating_sub(start)),
+            edits: turn.edits.unwrap_or(0),
+        }),
+        inbox: row.inbox_unread.unwrap_or(0),
+        tools: row.recent_tools.iter().map(tool_line).collect(),
+    }
+}
+
+/// A tool call as one line: a shell call by what it ran, any other by its name.
+fn tool_line(call: &RecentTool) -> String {
+    let verb = if call.tool == "Bash" {
+        "run".to_owned()
+    } else {
+        call.tool.to_lowercase()
+    };
+
+    match &call.label {
+        Some(label) => format!("{verb}  {label}"),
+        None => verb,
     }
 }
 
 fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
-    let ci = claim.pr.and_then(|number| {
+    let listed = claim.pr.and_then(|number| {
         prs?.rows
             .iter()
             .find(|row| row.repo == claim.repo && row.number == number)
-            .and_then(|row| row.ci.as_deref())
-            .and_then(Ci::from_name)
     });
+    let ci = claim
+        .ci
+        .as_deref()
+        .or_else(|| listed.and_then(|row| row.ci.as_deref()))
+        .and_then(Ci::from_name);
     Claim {
         repo: claim.repo.clone(),
         branch: claim.branch.clone(),
         pr: claim.pr,
         ci,
+        failing: claim.failing.clone(),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Activity, Ci, ContextUse, Face, Priority, Progress};
+    use ob_gui_api::{Activity, Ci, ContextUse, Face, LastTurn, Priority, Progress};
     use ob_gui_api::{Command, Target};
     use ob_proto::gui::{Prs, Sidebar, Top};
     use pretty_assertions::assert_eq;
@@ -462,8 +533,88 @@ mod tests {
 
     use super::{
         Arrangement, Badge, Decorations, ListSort, arranged, badges, block_name, block_of, buttons,
-        cards, view_caption,
+        cards, rail, view_caption,
     };
+
+    #[test]
+    fn the_rail_has_a_numbered_plate_per_card_that_needs_you_and_badges_for_the_rest() {
+        let card = |ws: &str, group: &str, iceboxed: bool| ob_gui_api::Card {
+            ws: ws.to_owned(),
+            activity: Activity::Idle,
+            claims: Vec::new(),
+            iceboxed,
+            blocked: false,
+            group: Some(group.to_owned()),
+            waiting_since: None,
+            face: Face::default(),
+            block: block_of(Some(group)),
+            tasks: None,
+            since: None,
+            background: false,
+        };
+        let mut cards = [
+            card("a", "waiting-for-input", false),
+            card("b", "iceboxed", true),
+            card("c", "ci-failing", false),
+            card("d", "idle", false),
+            card("e", "idle", false),
+        ];
+
+        // as under a decorator's grouping
+        for card in &mut cards {
+            card.block = Some("infra".to_owned());
+        }
+
+        let shown = rail(&cards);
+
+        let plates: Vec<_> = shown
+            .plates
+            .iter()
+            .map(|(card, number)| (card.ws.as_str(), *number))
+            .collect();
+        assert_eq!(plates, [("a", Some(1)), ("c", Some(2))]);
+        let rest: Vec<_> = shown
+            .rest
+            .iter()
+            .flat_map(|(_, badges)| badges)
+            .map(|badge| (badge.group.key(), badge.names.clone()))
+            .collect();
+        assert_eq!(
+            rest,
+            [
+                ("idle", vec!["d".to_owned(), "e".to_owned()]),
+                ("iceboxed", vec!["b".to_owned()]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_rail_plate_past_nine_takes_no_number() {
+        let cards: Vec<_> = (1..=10)
+            .map(|index| ob_gui_api::Card {
+                ws: format!("w{index}"),
+                activity: Activity::Idle,
+                claims: Vec::new(),
+                iceboxed: false,
+                blocked: false,
+                group: Some("waiting-for-input".to_owned()),
+                waiting_since: None,
+                face: Face::default(),
+                block: block_of(Some("waiting-for-input")),
+                tasks: None,
+                since: None,
+                background: false,
+            })
+            .collect();
+
+        let numbers: Vec<_> = rail(&cards)
+            .plates
+            .iter()
+            .map(|(_, number)| *number)
+            .collect();
+
+        assert_eq!(numbers[8..], [Some(9), None]);
+    }
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
     const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
@@ -496,7 +647,7 @@ mod tests {
         assert_eq!(tasks, [Some("1 left · AC 0/1"), None]);
         let first = list.first().and_then(|card| card.claims.first());
         assert_eq!(first.map(|claim| claim.pr), Some(Some(7)));
-        assert_eq!(first.map(|claim| claim.ci), Some(None));
+        assert_eq!(first.map(|claim| claim.ci), Some(Some(Ci::Failing)));
         Ok(())
     }
 
@@ -513,6 +664,7 @@ mod tests {
             Some(Face {
                 title: Some("add x".to_owned()),
                 item: Some("#1".to_owned()),
+                item_url: Some("https://github.com/acme/app/issues/1".to_owned()),
                 priority: Some(Priority {
                     name: "normal".to_owned(),
                     icon: "P".to_owned(),
@@ -521,6 +673,12 @@ mod tests {
                     pct: 62,
                     compacted: false,
                 }),
+                turn: Some(LastTurn {
+                    ms: Some(3_000),
+                    edits: 3,
+                }),
+                inbox: 2,
+                tools: vec!["run  cargo clippy".to_owned(), "edit".to_owned()],
                 ..Face::default()
             })
         );

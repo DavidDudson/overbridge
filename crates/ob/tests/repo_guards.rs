@@ -6,6 +6,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use ob_checkq::pass::{InputsDeps, inputs_stamp};
+use ob_config::parse_yaml;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
@@ -187,6 +189,65 @@ fn loop_item_is_the_only_item_entry_point() -> Result<(), String> {
     Ok(())
 }
 
+struct OnePath(&'static str);
+
+impl InputsDeps for OnePath {
+    fn list(&self) -> Vec<String> {
+        vec![self.0.to_owned()]
+    }
+
+    fn read(&self, _path: &str) -> Option<Vec<u8>> {
+        Some(Vec::new())
+    }
+}
+
+/// A path left out of a gate's `check-inputs` can change without rerunning it, so each one here is a decision.
+#[rstest]
+#[case::source("crates/ob/src/main.rs", [true, true, true, true])]
+#[case::fixture("proto/fixtures/wake/cases.json", [true, true, true, true])]
+#[case::schema("config.schema.json", [true, true, true, true])]
+#[case::toolchain("rust-toolchain.toml", [true, true, true, true])]
+#[case::repo_config("overbridge.yml", [true, true, true, true])]
+#[case::skill("plugin/skills/loop-item/SKILL.md", [true, true, true, true])]
+#[case::ci_script(".github/scripts/docs-allowlist.sh", [true, true, true, true])]
+#[case::site_script("site/scripts/gen-reference.sh", [true, true, true, true])]
+#[case::new_folder("brand-new/thing.txt", [true, true, true, true])]
+#[case::readme("README.md", [true, false, false, false])]
+#[case::manual("docs/manual.md", [true, false, false, false])]
+#[case::site_page("site/content/_index.md", [false, false, false, false])]
+#[case::license("LICENSE", [false, false, false, false])]
+#[case::license_mit("LICENSE-MIT", [false, false, false, false])]
+fn a_rust_gate_reruns_for_what_it_reads(
+    #[case] path: &'static str,
+    #[case] wanted: [bool; 4],
+) -> Result<(), String> {
+    let config = parse_yaml(&read("overbridge.yml")?, "overbridge.yml")
+        .map_err(|error| error.to_string())?;
+    let gates = [
+        "just rs-test",
+        "just rs-clippy",
+        "just rs-doc",
+        "just rs-fmt",
+    ];
+
+    for (gate, want) in gates.into_iter().zip(wanted) {
+        let globs: Vec<String> = config["check-inputs"][gate]
+            .as_array()
+            .ok_or_else(|| format!("{gate}: no check-inputs"))?
+            .iter()
+            .filter_map(|glob| glob.as_str().map(str::to_owned))
+            .collect();
+
+        assert_eq!(
+            inputs_stamp(&globs, &OnePath(path), "").is_some(),
+            want,
+            "{gate}: {path}"
+        );
+    }
+    Ok(())
+}
+
+/// Runs `.github/scripts/<name>` with `stdin` and exactly `env`, and returns its exit code and stderr.
 fn run_script(
     name: &str,
     args: &[&Path],

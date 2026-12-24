@@ -1,11 +1,13 @@
-//! The merged-PR sweep timer and `GET /sweep` in obd (port of `createSweeper` in `src/server-sweep.ts` and `sweepRoute` in `src/server.ts`).
+//! The merged-PR sweep timer and `GET /sweep` in obd.
 //!
-//! Each daemon sweep beat takes the interval's claim (`mergeSweepAt` of `state.json`, once per `MERGE_SWEEP_MS`, under the state lock, so a
-//! sidebar's fallback and another server skip), then runs `overbridge top sweep` as a bounded child: it refreshes the stale caches through
-//! this daemon's `/refresh/top`, then removes the workspaces whose PRs have merged. A sweep still running when the next is due is skipped,
-//! never stacked. Each run is recorded as a `sweep` job. `GET /sweep` answers `{owner: true, runs, running, lastAt, lastMs, lastChecked, lastError?}`,
-//! which tells a sidebar the server runs the sweep so it skips its own.
-//! Differences from TS: the sweep runs in a child (`lastChecked` is always 0), and the child's own refresh failures keep a workspace as before.
+//! Each daemon sweep beat takes the interval's claim (`mergeSweepAt` of `state.json`, once per
+//! `MERGE_SWEEP_MS`, under the state lock, so a sidebar's fallback and another server skip), then
+//! runs `overbridge top sweep` as a bounded child: it refreshes the stale caches through this
+//! daemon's `/refresh/top`, then removes the workspaces whose PRs have merged. A sweep due while
+//! one still runs is skipped, never stacked. Each run is recorded as a `sweep` job. `GET /sweep`
+//! answers `{owner: true, runs, running, lastAt, lastMs, lastChecked, lastError?}`, which tells a
+//! sidebar the server runs the sweep so it skips its own. `lastChecked` is always 0, as the sweep
+//! runs in a child. A workspace whose refresh fails in the child is kept as it was.
 
 use std::convert::Infallible;
 use std::ffi::OsString;
@@ -25,7 +27,6 @@ use crate::export_run::ob_program;
 use crate::files::meta_dir;
 use crate::handler::Reply;
 
-/// The path of the route.
 pub(crate) const ROUTE: &str = "/sweep";
 
 /// How long one sweep may run before it is killed.
@@ -47,7 +48,6 @@ struct Inner {
     running: AtomicBool,
 }
 
-/// The sweep timer.
 #[derive(Clone)]
 pub(crate) struct SweepHandle {
     inner: Arc<Inner>,
@@ -68,7 +68,6 @@ fn epoch_ms() -> u64 {
 }
 
 impl SweepHandle {
-    /// A sweeper of the workspaces under `root`, running `program` (the `ob` binary).
     #[must_use]
     pub(crate) fn new(root: &Path, program: OsString) -> Self {
         Self {
@@ -82,13 +81,13 @@ impl SweepHandle {
         }
     }
 
-    /// The sweeper with the `ob` binary the daemon finds.
+    /// Uses the `ob` binary the daemon finds.
     #[must_use]
     pub(crate) fn live(root: &Path) -> Self {
         Self::new(root, ob_program())
     }
 
-    /// One beat of the timer: a sweep in the background when one is due. Cheap when nothing is.
+    /// One beat of the timer: a background sweep when one is due. Cheap when nothing is.
     pub(crate) fn tick(&self) {
         let inner = Arc::clone(&self.inner);
 
@@ -97,7 +96,6 @@ impl SweepHandle {
         });
     }
 
-    /// The `GET /sweep` reply.
     pub(crate) fn reply(&self) -> Reply {
         let (runs, last_at, last_ms, last_error) = {
             let stats = self
@@ -132,7 +130,7 @@ impl SweepHandle {
     }
 }
 
-/// Milliseconds of a duration such as `30s`, `1m` or `1m30s`; none for any other text.
+/// Parses a duration such as `30s`, `1m` or `1m30s` to milliseconds; none for any other text.
 fn parse_ms(text: &str) -> Option<u64> {
     let mut rest = text.trim();
     let mut total = 0_u64;
@@ -157,7 +155,8 @@ fn parse_ms(text: &str) -> Option<u64> {
     Some(total)
 }
 
-/// `life.sweep-interval` of the root config (read each beat, so an edit holds at once); the default when unset or unreadable, never below the beat.
+/// `life.sweep-interval` of the root config, read each beat so an edit holds at once; the default
+/// when unset or unreadable, never below the beat.
 fn interval_ms(root: &Path) -> u64 {
     std::fs::read_to_string(root.join("config.yml"))
         .ok()
@@ -177,7 +176,7 @@ fn interval_ms(root: &Path) -> u64 {
 }
 
 impl Inner {
-    /// Take the interval's claim under the state lock: true once per `MERGE_SWEEP_MS`.
+    /// True once per `MERGE_SWEEP_MS`, claimed under the state lock.
     fn claim(&self, now: u64) -> Result<bool, String> {
         let every = interval_ms(&self.root);
         let state = self.meta.join("state.json");
@@ -240,7 +239,7 @@ impl Inner {
             .map_or_else(|| format!("sweep failed: {}", out.status), str::to_owned))
     }
 
-    /// One beat: true when a sweep ran.
+    /// True when a sweep ran.
     async fn run_once(&self, now: u64) -> bool {
         if self.running.swap(true, Ordering::SeqCst) {
             return false;
@@ -258,7 +257,7 @@ impl Inner {
         let before = JobUse::now();
         let started = std::time::Instant::now();
         let swept = self.child(&["top", "sweep"]).await;
-        // the regular branch cull gates itself on `life.branches` (enabled, interval, dry-run-first), so most beats it does nothing
+        // the branch cull gates itself on `life.branches` (enabled, interval, dry-run-first)
         let culled = self.child(&["branches", "prune", "--auto"]).await;
         let done = swept.and(culled);
         let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);

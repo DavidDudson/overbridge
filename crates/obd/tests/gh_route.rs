@@ -1,5 +1,5 @@
-//! `POST /gh/read` and `POST /gh/invalidate` over a real daemon socket, with a scripted GitHub and a hand-moved clock:
-//! the answers, what is cached, what a write drops, and the refusals.
+//! `POST /gh/read` and `POST /gh/invalidate` over a real daemon socket, with a scripted GitHub and
+//! a hand-moved clock: the answers, what is cached, what a write drops, and the refusals.
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};

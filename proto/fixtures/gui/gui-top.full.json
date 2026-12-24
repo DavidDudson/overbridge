@@ -1,8 +1,13 @@
 {
   "ws": "ws1",
   "at": 1760000000000,
-  "headline": "ENG-1: do it",
+  "headline": "ENG-1 do it",
   "title": "do it",
+  "item": "ENG-1",
+  "priority": {
+    "name": "high",
+    "icon": "P"
+  },
   "links": [
     {
       "label": "ENG-1",
@@ -33,7 +38,12 @@
         "decision": "APPROVED",
         "humanThreads": 1,
         "behind": true,
-        "checksPending": true
+        "checksPending": true,
+        "checks": {
+          "passed": 3,
+          "pending": 1,
+          "failing": []
+        }
       }
     }
   ],

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use ob_proto::hook;
 
-use crate::config::{self, Sources};
+use crate::config;
 use crate::orchestrator::{self, OrchCtx};
 use crate::rm_allow;
 use crate::scope::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
@@ -45,9 +45,8 @@ fn safe_rm_target(input: &hook::Input, root: &Path, meta: &Path) -> Option<Strin
     target.filter(|ws| rm_allow::verdict(root, meta, ws).is_ok())
 }
 
-/// An empty `version` never uses the config cache.
 #[must_use]
-pub fn decide(input: &hook::Input, vars: &dyn Vars, version: &str, now_ms: u64) -> Decision {
+pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
     let none = |verdict| Decision {
         ws: None,
         verdict,
@@ -60,21 +59,12 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, version: &str, now_ms: u64) 
     };
     let root = root_of(vars, &home);
     let meta = root.join(".overbridge");
-    let cache = meta.join("guard-config.json");
     let config_file = root.join("config.yml");
-    let sources = Sources {
-        cache: &cache,
-        config: &config_file,
-        version,
-        no_cache: vars
-            .get("OVERBRIDGE_NO_GUARD_CACHE")
-            .is_some_and(|value| !value.is_empty()),
-    };
     let tab = vars.get("OVERBRIDGE_TAB").filter(|text| !text.is_empty());
     let named = vars.get("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
 
     if let (Some(tab), None) = (&tab, &named) {
-        let cfg = config::load(&sources);
+        let cfg = config::load(&config_file);
         let (native, native_allow) = orchestrator_native(&cfg);
         let ctx = OrchCtx {
             root: root.clone(),
@@ -105,7 +95,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, version: &str, now_ms: u64) 
     let Some(ws) = named.or_else(|| cwd.as_deref().and_then(|ch| workspace_of(&root, ch))) else {
         return none(Verdict::Allow);
     };
-    let verdict = match config::load(&sources) {
+    let verdict = match config::load(&config_file) {
         Ok(cfg) => {
             let review = is_review(&meta, &ws);
             let ship_ask = input.tool_name.as_deref() == Some("AskUserQuestion")

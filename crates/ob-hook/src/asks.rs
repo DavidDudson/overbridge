@@ -1,0 +1,205 @@
+//! `<meta>/asks/<ws>.jsonl` (0600): each `AskUserQuestion` and how it ended, for the asks audit (`history --by asks`).
+//! Secrets are blanked. With `keep` false a row holds no wording, only counts and times.
+
+use std::path::Path;
+
+use serde_json::{Map, Value, json};
+
+use crate::prompt::append_private;
+use crate::redact::redact_output;
+use crate::util::{cut, str_field};
+
+const ASK_TOOL: &str = "AskUserQuestion";
+const MAX_TEXT_CHARS: usize = 1000;
+const MAX_OPTION_CHARS: usize = 300;
+
+/// Who asked, when, and whether wording may be kept.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Ask<'a> {
+    pub meta: &'a Path,
+    pub ws: &'a str,
+    pub at: u64,
+    pub keep: bool,
+}
+
+fn clean(text: &str, limit: usize) -> String {
+    cut(&redact_output(&cut(text, limit.saturating_add(200))), limit)
+}
+
+fn field(value: &Value, key: &str, limit: usize) -> String {
+    clean(str_field(value, key).unwrap_or(""), limit)
+}
+
+fn questions(input: &Value) -> &[Value] {
+    input
+        .pointer("/tool_input/questions")
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+fn question(asked: &Value) -> Value {
+    let options: Vec<Value> = asked
+        .get("options")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|option| {
+            json!({
+                "label": field(option, "label", MAX_OPTION_CHARS),
+                "description": field(option, "description", MAX_OPTION_CHARS),
+            })
+        })
+        .collect();
+    let mut row = json!({
+        "header": field(asked, "header", MAX_OPTION_CHARS),
+        "question": field(asked, "question", MAX_TEXT_CHARS),
+        "options": options,
+    });
+
+    if asked.get("multiSelect").and_then(Value::as_bool) == Some(true)
+        && let Some(map) = row.as_object_mut()
+    {
+        map.insert("multi".into(), true.into());
+    }
+
+    row
+}
+
+/// The text of an answer: a string, or a list of picks.
+fn picked(value: Option<&Value>) -> String {
+    let text = match value {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Array(picks)) => picks
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
+        _ => String::new(),
+    };
+
+    clean(&text, MAX_TEXT_CHARS)
+}
+
+/// The answers in the order of the questions, each with the note typed beside it.
+fn answers(input: &Value) -> Vec<Value> {
+    let response = input.get("tool_response").unwrap_or(&Value::Null);
+
+    questions(input)
+        .iter()
+        .map(|asked| {
+            let key = str_field(asked, "question").unwrap_or("");
+            let mut row =
+                json!({ "answer": picked(response.get("answers").and_then(|all| all.get(key))) });
+            let note = picked(
+                response
+                    .get("annotations")
+                    .and_then(|all| all.get(key))
+                    .and_then(|found| found.get("notes")),
+            );
+
+            if !note.is_empty()
+                && let Some(map) = row.as_object_mut()
+            {
+                map.insert("note".into(), note.into());
+            }
+
+            row
+        })
+        .collect()
+}
+
+/// Append the row for an `AskUserQuestion` hook event; any other call writes nothing. `event` is the hook's event name, or
+/// `Refused` for a call the guard turned down.
+pub(crate) fn record(ask: &Ask<'_>, event: &str, input: &Value) -> std::io::Result<()> {
+    if str_field(input, "tool_name") != Some(ASK_TOOL) {
+        return Ok(());
+    }
+
+    let kind = match event {
+        "PreToolUse" => "asked",
+        "PostToolUse" => "answered",
+        "PostToolUseFailure" => "declined",
+        "Refused" => "refused",
+        _ => return Ok(()),
+    };
+    let mut row = Map::new();
+
+    row.insert("at".into(), ask.at.into());
+    row.insert("event".into(), kind.into());
+    row.insert(
+        "id".into(),
+        str_field(input, "tool_use_id").unwrap_or("").into(),
+    );
+
+    if kind == "asked" {
+        row.insert("count".into(), questions(input).len().into());
+
+        if ask.keep {
+            let list: Vec<Value> = questions(input).iter().map(question).collect();
+
+            row.insert("questions".into(), list.into());
+        }
+    } else if kind == "answered" && ask.keep {
+        row.insert("answers".into(), answers(input).into());
+    }
+
+    append_private(&ask.meta.join("asks"), ask.ws, &Value::Object(row))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    fn call() -> Value {
+        json!({
+            "tool_name": "AskUserQuestion",
+            "tool_use_id": "t1",
+            "tool_input": { "questions": [{
+                "header": "Ship",
+                "question": "Use token=abc12?",
+                "options": [{ "label": "Yes", "description": "go" }],
+            }] },
+            "tool_response": { "answers": { "Use token=abc12?": "password=hunter2" } },
+        })
+    }
+
+    #[rstest]
+    #[case::asked(
+        "PreToolUse",
+        true,
+        r#"{"at":5,"event":"asked","id":"t1","count":1,"questions":[{"header":"Ship","question":"Use token=***","options":[{"label":"Yes","description":"go"}]}]}"#
+    )]
+    #[case::answered(
+        "PostToolUse",
+        true,
+        r#"{"at":5,"event":"answered","id":"t1","answers":[{"answer":"password=***"}]}"#
+    )]
+    #[case::no_wording("PreToolUse", false, r#"{"at":5,"event":"asked","id":"t1","count":1}"#)]
+    #[case::declined("PostToolUseFailure", true, r#"{"at":5,"event":"declined","id":"t1"}"#)]
+    #[case::refused("Refused", true, r#"{"at":5,"event":"refused","id":"t1"}"#)]
+    fn a_row_is_private_and_redacted(#[case] event: &str, #[case] keep: bool, #[case] want: &str) {
+        let meta = tempfile::tempdir().unwrap();
+        let ask = Ask {
+            meta: meta.path(),
+            ws: "w",
+            at: 5,
+            keep,
+        };
+
+        record(&ask, event, &call()).unwrap();
+
+        let file = meta.path().join("asks/w.jsonl");
+
+        assert_eq!(fs::read_to_string(&file).unwrap(), format!("{want}\n"));
+        assert_eq!(
+            fs::metadata(file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+}

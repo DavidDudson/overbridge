@@ -56,7 +56,6 @@ impl World {
             .env("OVERBRIDGE_ROOT", &self.root)
             .env("OVERBRIDGE_NAME", "ws1")
             .env("OVERBRIDGE_NO_SERVER", "1")
-            .env("OVERBRIDGE_NO_GUARD_CACHE", "1")
             .env("OVERBRIDGE_SELF", &self.ts)
             .env("OUT", self.dir.path())
             .arg("guard")
@@ -105,6 +104,19 @@ fn a_read_inside_the_workspace_is_allowed_and_recorded() {
     assert_eq!(timing[0]["hook"], "guard");
     assert_eq!(timing[0]["outcome"], "ok");
     assert_eq!(timing[0]["impl"], "rust");
+}
+
+#[test]
+fn a_refused_call_is_not_left_open() {
+    let ws = World::new().unwrap();
+    let mut input = read(&ws.root, "Read");
+
+    input["tool_use_id"] = json!("t1");
+    input["tool_input"] = json!({ "file_path": ws.root.join("ws2/a.ts") });
+    ws.call(&["--record"], &input, &[]).code(2);
+
+    assert!(!ws.root.join(".overbridge/agent/ws1.calls/t1").exists());
+    assert_eq!(ws.lines("agent/ws1.json")[0].get("action"), None);
 }
 
 #[test]

@@ -27,7 +27,7 @@ paths:
 - Append jsonl in one `write` on an `O_APPEND` 0600 handle so lines never interleave. Readers skip blank, torn, non-UTF-8 and wrong-typed lines.
 - Keep `tests/interop.rs` passing: two concurrent writers lose and tear nothing.
 
-- Wait on a child only through `ob_spawn::wait_within` or `capture`. Do not hand-roll a timeout loop and do not add a `wait-timeout` crate.
+- Wait on a child only through `ob_spawn::wait_within`, `capture` or `output_unless` (no time limit, killed when a flag is set). Do not hand-roll a timeout loop and do not add a `wait-timeout` crate.
 - Join your own pipe readers after `wait_within`.
 - `ob-spawn` has no dependencies. Keep it that way.
 - `ob-checkq/run.rs` `supervise` keeps its own loop: it is a CPU-stall watch with group kill, not a timeout.

@@ -16,6 +16,6 @@ weight = 2
 | `audit-history` | where time and context went, from recorded history |
 | `whip`, `cleanup` | from the orchestrator: nudge unfinished workspaces, report what to remove |
 
-Skills can be extended from the root `config.yml` without editing them. Bundled mods (plain JavaScript hooks) load into every workspace Claude too; `overbridge mods ls` lists them.
+The root `config.yml` can extend skills without editing them. Every workspace Claude also loads the bundled mods (plain JavaScript hooks); `overbridge mods ls` lists them.
 
 The agent calls overbridge through [native tools](@/docs/reference/tools.md), not shell commands.

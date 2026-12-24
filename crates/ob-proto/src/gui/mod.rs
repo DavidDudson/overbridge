@@ -1,9 +1,7 @@
 //! The GUI contract: the view models the server publishes and the events that say one changed.
 //!
-//! These are the Rust source of the schemas in `proto/schemas/gui-*.schema.json`. The TypeScript server builds the
-//! same shapes (`src/gui-model.ts`) and the GUI reads them; both are held to `proto/fixtures/gui`. A reader ignores
-//! fields it does not know, so a field added to a model is compatible and keeps `SCHEMA_VERSION`; renaming,
-//! removing or retyping one bumps it.
+//! Source of `proto/schemas/gui-*.schema.json`, held to `proto/fixtures/gui`. A reader ignores unknown
+//! fields, so adding one keeps `SCHEMA_VERSION`; renaming, removing or retyping one bumps it.
 
 use std::collections::BTreeMap;
 
@@ -16,7 +14,7 @@ use crate::state::{EnvStatus, TaskKind};
 pub mod perf;
 
 open_enum! {
-    /// A PR's classified state (`classifyPr` in `src/top.ts`).
+    /// A PR's classified state.
     PrStatus {
         Merged => "merged",
         Mergeable => "mergeable",
@@ -175,7 +173,7 @@ pub struct DiffNotes {
     pub relaxed_context: u32,
 }
 
-/// What an older daemon that sends no context means: the default of `diff.context`.
+/// The `diff.context` default, for a daemon that sends no context.
 const fn default_context() -> u32 {
     1
 }
@@ -271,6 +269,12 @@ pub struct RepoClaim {
     pub branch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<u64>,
+    /// The PR's check rollup, such as `success` or `failure`; absent when the PR list does not know it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci: Option<String>,
+    /// The names of the failing checks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failing: Vec<String>,
 }
 
 /// One drawn item of a workspace's state card: its headline or a chip.
@@ -365,6 +369,15 @@ pub struct TaskCounts {
     pub acs_open: u64,
 }
 
+/// One tool call an agent made, newest first in a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RecentTool {
+    pub tool: String,
+    /// The program and subcommand of a shell call, or the skill; absent for other tools.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
@@ -394,6 +407,9 @@ pub struct SidebarRow {
     /// The work item's id, such as `#12` or `ENG-12`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,
+    /// Where the work item opens in a browser.
+    #[serde(default, rename = "itemUrl", skip_serializing_if = "Option::is_none")]
+    pub item_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
     /// Absent without a fresh reading.
@@ -402,6 +418,16 @@ pub struct SidebarRow {
     /// The workspace's task counts; absent with no task list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks: Option<TaskCounts>,
+    /// Inbox events nobody has read; zero is left out.
+    #[serde(
+        default,
+        rename = "inboxUnread",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub inbox_unread: Option<u64>,
+    /// The last few tool calls, newest first.
+    #[serde(default, rename = "recentTools", skip_serializing_if = "Vec::is_empty")]
+    pub recent_tools: Vec<RecentTool>,
     /// What the root config's decorators last said of it; absent when none gave a sort or a group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decor: Option<RowDecor>,
@@ -562,6 +588,15 @@ pub struct TopReviewer {
     pub state: String,
 }
 
+/// A PR's checks, `CodeRabbit`'s left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TopChecks {
+    pub passed: u64,
+    pub pending: u64,
+    /// The names of the failed checks, in the order GitHub lists them.
+    pub failing: Vec<String>,
+}
+
 /// A PR a top-panel link names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -599,6 +634,9 @@ pub struct TopPr {
     /// When the last check finished, epoch ms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci_at: Option<u64>,
+    /// Unset when no check ran, and on a cache written before the summary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<TopChecks>,
 }
 
 /// One link of the top panel: a PR or a work item.
@@ -635,6 +673,11 @@ pub struct Top {
     pub headline: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// The work item's id, as the sidebar card shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
     pub links: Vec<TopLink>,
     pub buttons: Vec<TopButton>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

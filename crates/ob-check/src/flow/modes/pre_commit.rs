@@ -3,13 +3,14 @@
 use std::path::Path;
 
 use ob_cli::Env;
+use ob_proto::history::ReuseOutcome;
 use ob_shellview::split_command;
 use ob_ws::{pre_commit_replacement, with_base};
 use serde_json::{Map, Value};
 
 use super::{BaseError, default_branch};
 use crate::args::{self, ModeRun, Parsed};
-use crate::flow::{Exit, refused, run_plain, stopped};
+use crate::flow::{Exit, record_reuse, refused, run_plain, stopped};
 use crate::flow_git::{git_in, run_bounded};
 
 /// How long one `git` call of this mode may run.
@@ -153,6 +154,8 @@ pub(super) fn run(
         log(&format!(
             "overbridge check --pre-commit: already passed on this tree and base, not running it again (--force runs it anyway): {command}"
         ));
+
+        record_reuse(&env.meta(), &target, &command, ReuseOutcome::Reused);
 
         return Exit::Code(0);
     }

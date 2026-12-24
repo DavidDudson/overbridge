@@ -16,27 +16,27 @@ use serde::{Deserialize, Serialize};
 pub struct LspSection {
     /// Whether obd hosts language servers at all. Off by default.
     pub enabled: bool,
-    /// The most servers alive at once, across every workspace on the machine. A server only ever starts for a workspace that
-    /// opted in (`overbridge lsp enable`); this caps how many of those run together.
+    /// The most servers alive at once across the machine. Servers start only for workspaces that opted in
+    /// (`overbridge lsp enable`).
     #[schemars(range(min = 1))]
     pub max_servers: u32,
     /// What a call that needs a new server does when `max-servers` are already running.
     pub on_full: OnFull,
-    /// How long a server may go without a query before obd stops it and frees its memory.
+    /// obd stops a server with no query for this long, freeing its memory.
     pub idle_timeout: Duration,
     /// All servers' build folders together may take this much disk; the quietest workspace's folder goes first.
     pub max_target_size: ByteSize,
     /// A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without
     /// bound. A server entry's own `max-rss` replaces it for that language.
     pub max_rss: ByteSize,
-    /// How long a call that has to start a server waits for it to be ready before it answers "not ready".
+    /// How long a call that starts a server waits for readiness before it answers "not ready".
     pub start_wait: Duration,
     /// How long one query to a ready server may take.
     pub query_timeout: Duration,
     /// How often obd looks for files changed behind a server's back (a formatter, a generator, a shell edit, a branch switch)
     /// and tells the server. Zero turns the look off.
     pub watch_interval: Duration,
-    /// A project with more watched files than this is not watched: past it a look would cost more than it saves.
+    /// A project with more watched files than this is not watched: the look would cost more than it saves.
     pub watch_max_files: u32,
     /// Folder names the look never enters.
     pub watch_skip: Vec<String>,

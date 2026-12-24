@@ -1227,25 +1227,10 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     Some(0)
 }
 
-/// `OVERBRIDGE_PACKAGE`, else the folder above this binary or the `overbridge` command that holds a plugin marketplace.
 fn package_dir() -> Option<std::path::PathBuf> {
-    if let Some(dir) = std::env::var_os("OVERBRIDGE_PACKAGE").filter(|dir| !dir.is_empty()) {
-        return Some(dir.into());
-    }
-    let on_path = || {
-        std::env::split_paths(&std::env::var_os("PATH")?)
-            .map(|dir| dir.join("overbridge"))
-            .find(|file| file.is_file())
-    };
-    let program = std::env::current_exe().ok().into_iter().chain(on_path());
+    let exe = std::env::current_exe().ok();
 
-    program
-        .filter_map(|file| std::fs::canonicalize(file).ok())
-        .find_map(|real| {
-            real.ancestors()
-                .find(|dir| dir.join(".claude-plugin/marketplace.json").is_file())
-                .map(std::path::Path::to_path_buf)
-        })
+    ob_cli::package_dir(&|name| std::env::var(name).ok(), exe.as_deref())
 }
 
 /// None when the words are neither; every failure past the route is reported here.

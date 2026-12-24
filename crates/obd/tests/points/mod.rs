@@ -1,6 +1,8 @@
-//! A simulated window of PR list refreshes against a scripted GitHub, priced in GraphQL points: the Rust path of the points bench
-//! (`examples/prlist_points.rs` prints it, `tests/prlist_points.rs` pins it).
-//! It replays `crates/ob-gh/tests/fixtures/prlist-day.json` over the four PRs recorded in `prlist-read.json`.
+//! A simulated window of PR list refreshes against a scripted GitHub, priced in GraphQL points.
+//!
+//! The Rust path of the points bench (`examples/prlist_points.rs` prints it,
+//! `tests/prlist_points.rs` pins it). It replays `crates/ob-gh/tests/fixtures/prlist-day.json` over
+//! the four PRs recorded in `prlist-read.json`.
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,19 +28,17 @@ pub(crate) fn fixture(name: &str) -> Result<String, Failure> {
     std::fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()).into())
 }
 
-/// The day's script.
 pub(crate) fn script() -> Result<Value, Failure> {
     Ok(serde_json::from_str(&fixture("prlist-day.json")?)?)
 }
 
 static NULL: Value = Value::Null;
 
-/// The value at a JSON pointer, or null.
+/// Null when the pointer finds nothing.
 fn at<'a>(value: &'a Value, pointer: &str) -> &'a Value {
     value.pointer(pointer).unwrap_or(&NULL)
 }
 
-/// Set one key of a fixture object.
 fn set(value: &mut Value, key: &str, new: Value) -> Result<(), Failure> {
     value
         .as_object_mut()
@@ -47,21 +47,18 @@ fn set(value: &mut Value, key: &str, new: Value) -> Result<(), Failure> {
     Ok(())
 }
 
-/// A fixture number.
 fn num(value: &Value) -> Result<u64, Failure> {
     value
         .as_u64()
         .ok_or_else(|| format!("not a number: {value}").into())
 }
 
-/// A fixture array.
 fn list(value: &Value) -> Result<&Vec<Value>, Failure> {
     value
         .as_array()
         .ok_or_else(|| format!("not an array: {value}").into())
 }
 
-/// A fixture string.
 fn text_of(value: &Value) -> Result<&str, Failure> {
     value
         .as_str()
@@ -86,8 +83,9 @@ fn close_of(text: &str, from: usize) -> usize {
     text.len()
 }
 
-/// GitHub's documented node limit: a query costs the requests its connections need (each parent node asks one per connection),
-/// over 100, at least 1. `ids` is how many ids a `nodes(ids:)` read passes.
+/// GitHub's documented node limit: a query costs the requests its connections need (each parent
+/// node asks one per connection), over 100, at least 1. `ids` is how many ids a `nodes(ids:)` read
+/// passes.
 pub(crate) fn query_cost(query: &str, ids: u64) -> Result<u64, Failure> {
     Ok(requests_of(query, ids)?
         .saturating_add(51)
@@ -95,7 +93,6 @@ pub(crate) fn query_cost(query: &str, ids: u64) -> Result<u64, Failure> {
         .max(1))
 }
 
-/// The patterns the query walk reads with.
 struct Patterns {
     fragment: Regex,
     head: Regex,
@@ -162,7 +159,6 @@ pub(crate) fn requests_of(query: &str, ids: u64) -> Result<u64, Failure> {
     )
 }
 
-/// One query's walk: what its connections cost.
 struct Walker<'a> {
     patterns: &'a Patterns,
     ids: u64,
@@ -170,7 +166,7 @@ struct Walker<'a> {
 }
 
 impl Walker<'_> {
-    /// What the fragment a `...name` spread names costs; nothing when it names none.
+    /// 0 when no fragment has the spread's name.
     fn spread(&self, name: &str, mult: u64) -> Result<u64, Failure> {
         let file = self
             .patterns
@@ -246,7 +242,7 @@ pub(crate) struct Outcome {
     pub(crate) points: u64,
     pub(crate) per_hour: Vec<u64>,
     pub(crate) calls: BTreeMap<String, u64>,
-    /// Points by call label.
+    /// By call label.
     pub(crate) cost: BTreeMap<String, u64>,
 }
 
@@ -258,7 +254,7 @@ struct State {
     outcome: Outcome,
 }
 
-/// The scripted GitHub: PR state moves with the timeline; every call is priced and counted.
+/// PR state moves with the timeline; every call is priced and counted.
 #[derive(Clone)]
 struct World {
     script: Arc<Value>,
@@ -502,7 +498,8 @@ impl NotifSource for World {
     }
 }
 
-/// Replay the day through the obd refresh path: the pane's refresh of both lists every tick, into the service obd answers with.
+/// Replay the day through the obd refresh path: the pane's refresh of both lists every tick, into
+/// the service obd answers with.
 pub(crate) async fn replay() -> Result<Outcome, Failure> {
     let script = script()?;
     let recorded: Value = serde_json::from_str(&fixture("prlist-read.json")?)?;

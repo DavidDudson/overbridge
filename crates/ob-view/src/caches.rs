@@ -12,6 +12,7 @@ use ob_proto::gui::{WorkRow, Worklist};
 use serde_json::Value;
 
 use crate::held::Listed;
+use crate::sidebar::CheckIn;
 use crate::top::{Cache, Input as TopInput};
 use crate::{Ordered, Silence, prs, worklist};
 
@@ -39,6 +40,8 @@ pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
             at: 0,
             headline: None,
             title: None,
+            priority: None,
+            priority_icon: None,
             links: Vec::new(),
             buttons: Ordered::default(),
             message: None,
@@ -106,6 +109,26 @@ pub(crate) fn review_row(meta: &Path, slug: &str, pr: u64) -> Option<Listed> {
         .unwrap_or(0);
 
     Some(listed)
+}
+
+/// The checks of your PR list, each under the name its repo is registered by; none when the list does not read.
+pub(crate) fn sidebar_checks(meta: &Path) -> Vec<CheckIn> {
+    let mut checks = read_json(&meta.join("prlist-prs.json"))
+        .as_ref()
+        .map_or_else(Vec::new, rows_of::<CheckIn>);
+    // the list names a repo as `owner/name`, a claim by its registered name
+    let registry = meta.parent().map_or_default(ob_config::registry);
+
+    for check in &mut checks {
+        if let Some((name, _)) = registry
+            .iter()
+            .find(|(_, slug)| slug.eq_ignore_ascii_case(&check.repo))
+        {
+            check.repo.clone_from(name);
+        }
+    }
+
+    checks
 }
 
 /// `<meta>/prlist-<kind>.json`; no rows when it does not read.

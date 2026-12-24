@@ -7,6 +7,8 @@ use ob_fs::SystemPace;
 use serde_json::Value;
 
 use crate::approvals::approvals_advice;
+use crate::asks::{self, Ask};
+use crate::calls;
 use crate::classify::is_check_command;
 use crate::denial::failure_denial;
 use crate::env::{Env, Nudge};
@@ -29,7 +31,7 @@ use crate::session::{
 };
 use crate::state::{
     Activity, Goal, State, activity_action, next_state, open_question, read_state, record_state,
-    waiting_tool,
+    set_action, subagent_ids, waiting_tool,
 };
 use crate::stop::{
     ASK_TOOL_REASON, COMPACT_RESTART_REASON, asked_in_text, take_compact_restart,
@@ -146,6 +148,17 @@ fn history(call: &Hook<'_>) {
         now,
         ..
     } = *call;
+
+    if env.name.is_some() {
+        let ask = Ask {
+            meta,
+            ws,
+            at: now,
+            keep: env.human_text,
+        };
+
+        drop(asks::record(&ask, event, input));
+    }
 
     if let Some(mut record) = claude_record(input, now) {
         enrich(&mut record, input, &|| scope(env, ws, input));
@@ -533,12 +546,22 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
         ..
     } = *call;
 
+    // held until the card is written, so a parallel call's hook cannot write an older action over a newer one
+    let _lock = calls::lock(meta, ws);
+
+    calls::record(meta, ws, event, input, now);
+
+    let shown = calls::shown(meta, ws, &subagent_ids(meta, ws, now), now);
     let current = if matches!(event, "Notification" | "PreToolUse") {
         read_state(meta, ws, now)
     } else {
         None
     };
     let Some(next) = next_state(event, input, current) else {
+        if matches!(event, "SubagentStart" | "SubagentStop") {
+            drop(set_action(meta, ws, shown));
+        }
+
         return;
     };
     let asked = if matches!(event, "Notification" | "PostToolUse" | "PostToolUseFailure") {
@@ -561,7 +584,7 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
     } else {
         None
     };
-    let action = activity_action(event, input);
+    let action = activity_action(event, shown);
     let goal = (event == "UserPromptSubmit").then(|| {
         goal_of(str_field(input, "prompt")).map_or(Goal::Clear, |goal| Goal::Set(goal.to_owned()))
     });
@@ -589,6 +612,33 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
             },
         ));
     });
+}
+
+/// Takes back the open call of a `PreToolUse` the guard refused: no event ends it.
+pub(crate) fn drop_refused(env: &Env, input: &Value, now: u64) {
+    let Some(ws) = env.ws() else {
+        return;
+    };
+    let meta = env.meta();
+    let _lock = calls::lock(&meta, ws);
+
+    if env.name.is_some() {
+        let ask = Ask {
+            meta: &meta,
+            ws,
+            at: now,
+            keep: env.human_text,
+        };
+
+        drop(asks::record(&ask, "Refused", input));
+    }
+
+    calls::forget(&meta, ws, input);
+    drop(set_action(
+        &meta,
+        ws,
+        calls::shown(&meta, ws, &subagent_ids(&meta, ws, now), now),
+    ));
 }
 
 fn stop_hook_active(input: &Value) -> bool {
