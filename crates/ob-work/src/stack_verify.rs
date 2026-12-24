@@ -155,7 +155,7 @@ fn judge(git: &dyn Git, branch: &str, fix: bool) -> Layer {
                 "behind origin"
             };
 
-            layer.stop = Some(format!("{} is {what}: run with --fix", layer.branch));
+            layer.stop = Some(format!("{} is {what}. Run with --fix", layer.branch));
         }
         Action::NotPushed | Action::Keep => {}
     }
@@ -510,7 +510,7 @@ mod tests {
             dry.first().map(word_and_stop),
             Some((
                 "fast-forward",
-                Some("lower is behind origin: run with --fix")
+                Some("lower is behind origin. Run with --fix")
             ))
         );
         assert!(judged(&ws, true).iter().all(|line| line.stop.is_none()));
@@ -524,7 +524,7 @@ mod tests {
 
         assert_eq!(
             dry.first().and_then(|line| line.stop.as_deref()),
-            Some("lower is behind origin: run with --fix")
+            Some("lower is behind origin. Run with --fix")
         );
         assert_eq!(
             fixed
@@ -556,7 +556,7 @@ mod tests {
             judged(&ws, false)
                 .first()
                 .and_then(|line| line.stop.clone()),
-            Some("lower is missing locally: run with --fix".to_owned())
+            Some("lower is missing locally. Run with --fix".to_owned())
         );
         assert_eq!(
             judged(&ws, true)

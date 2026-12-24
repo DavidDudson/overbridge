@@ -179,9 +179,9 @@ fn arm(model: &mut Model, scope: Option<Scope>) {
     };
     let approving = scope.is_some();
     let refusal = if approving && selected.status == Status::Manual {
-        Some("a sudo command is never run here: run it yourself, then press d to clear it")
+        Some("a sudo command is never run here. Run it yourself, then press d to clear it")
     } else if approving && model.fits == Some(false) {
-        Some("the whole request does not fit: enlarge the pane to approve (deny still works)")
+        Some("the whole request does not fit. Enlarge the pane to approve (deny still works)")
     } else if scope == Some(Scope::Workspace) && selected.permission {
         Some("a permission prompt can only be allowed once")
     } else if scope == Some(Scope::Workspace) && selected.tainted {
@@ -419,8 +419,8 @@ fn decide(action: &Action, facts: &Facts<'_>, forward: Forward<'_>) -> String {
 
     match action {
         Action::Deny { id, digest } => match deny_shown(id, digest, facts, (facts.now)()) {
-            Ok(()) if permission => "declined: the agent is told to carry on with other work".to_owned(),
-            Ok(()) => "denied: the agent is told and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
+            Ok(()) if permission => "declined. The agent is told to continue with other work".to_owned(),
+            Ok(()) => "denied. The agent is told, and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
             Err(reason) if permission => format!("not declined: {reason}"),
             Err(reason) => format!("not denied: {reason}"),
         },
@@ -440,7 +440,7 @@ fn decide(action: &Action, facts: &Facts<'_>, forward: Forward<'_>) -> String {
                         .as_ref()
                         .map_or_else(|| "exit none".to_owned(), outcome_words);
 
-                    format!("ran: {how}; the output went to the agent")
+                    format!("ran: {how}. The output went to the agent")
                 }
             }
         }
@@ -452,11 +452,11 @@ fn answered(verdict: Verdict, permission: bool, outcome: Result<&(), &str>) -> S
     let (denied, allowed) = (verdict == Verdict::Deny, !permission);
 
     match (verdict, outcome) {
-        (Verdict::Deny, Ok(())) if permission => "declined: the agent is told to carry on with other work".to_owned(),
-        (Verdict::Deny, Ok(())) => "denied: the agent is told and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
+        (Verdict::Deny, Ok(())) if permission => "declined. The agent is told to continue with other work".to_owned(),
+        (Verdict::Deny, Ok(())) => "denied. The agent is told, and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
         (Verdict::Once | Verdict::Workspace, Ok(())) if permission => "allowed once: the agent's tool call goes ahead".to_owned(),
-        (Verdict::Workspace, Ok(())) => "running in the daemon, and again for this workspace: the output goes to the agent".to_owned(),
-        (Verdict::Once, Ok(())) => "running in the daemon: the output goes to the agent".to_owned(),
+        (Verdict::Workspace, Ok(())) => "running in the daemon, and again for this workspace. The output goes to the agent".to_owned(),
+        (Verdict::Once, Ok(())) => "running in the daemon. The output goes to the agent".to_owned(),
         (_, Err(text)) => {
             let first = text.lines().next().unwrap_or_default();
             let what = match (denied, allowed) {

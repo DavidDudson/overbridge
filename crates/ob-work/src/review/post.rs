@@ -242,7 +242,7 @@ fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Result<(String, Held), St
         Read::Held(held) => held,
         Read::NotHeld => {
             return Err(format!(
-                "nothing is held for {ws}: the review has not been prepared yet"
+                "nothing is held for {ws}. The review has not been prepared yet"
             ));
         }
         Read::Declined => return Err(format!("the feedback held for {ws} cannot be read")),

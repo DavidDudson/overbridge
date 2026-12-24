@@ -114,11 +114,11 @@ fn orchestrate(ctx: &mut Ctx<'_>, tab: &str, extra: &[String]) -> Result<i32, Fa
 /// What the orchestrator says as it starts its next session.
 fn fresh_session_line(tab: &str, next: RestartPlan) -> String {
     if next.delay.is_zero() {
-        return format!("{tab}: claude exited; starting a fresh session");
+        return format!("{tab}: claude exited. Starting a fresh session");
     }
 
     format!(
-        "{tab}: claude exited quickly {} times in a row; starting a fresh session in {}s",
+        "{tab}: claude exited quickly {} times in a row. Starting a fresh session in {}s",
         next.streak,
         next.delay.as_secs()
     )
@@ -187,7 +187,7 @@ fn next_step(
 
             say(
                 ctx,
-                &format!("{ws}: the agent exited ({how}); starting it again{after}"),
+                &format!("{ws}: the agent exited ({how}). Starting it again{after}"),
             );
 
             Step::Again {
@@ -247,7 +247,7 @@ fn retry_later(
     say(
         ctx,
         &format!(
-            "{ws}: the agent did not start ({fault}); trying again in {}s",
+            "{ws}: the agent did not start ({fault}). Trying again in {}s",
             wait.as_secs()
         ),
     );

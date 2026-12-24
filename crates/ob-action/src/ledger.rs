@@ -46,7 +46,7 @@ fn interrupted(id: &str) -> Response {
         id: id.to_owned(),
         status: Status::Failed,
         output: String::new(),
-        error: "the daemon stopped while this action ran; it may have run".to_owned(),
+        error: "the daemon stopped while this action ran. It may have run".to_owned(),
     }
 }
 

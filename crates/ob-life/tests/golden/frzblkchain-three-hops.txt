@@ -1,5 +1,5 @@
 exit 1
-overbridge: w1 is itself waiting on w2: a cycle would never thaw
+overbridge: w1 is itself waiting on w2. A cycle would never thaw
 --- state
 {
   "version": 1,

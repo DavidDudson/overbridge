@@ -758,6 +758,6 @@
  "errs": [
   "no proposal 9 (have 1)",
   "no proposal 9 (have 1)",
-  "proposal 1 is denied: only a pending or changed proposal can be revised"
+  "proposal 1 is denied. Only a pending or changed proposal can be revised"
  ]
 }

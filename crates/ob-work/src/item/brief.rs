@@ -360,7 +360,7 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
 
     if ctx.inputs.unique == Unique::Never && known.exists && !known.claimed {
         return Err(Refusal(format!(
-            "branch {base} already exists and no workspace holds it; branch.unique is never"
+            "branch {base} already exists and no workspace holds it. branch.unique is never"
         )));
     }
 
@@ -378,7 +378,7 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
             .any(|branch| strip_origin(branch) == stamped)
         {
             return Err(Refusal(format!(
-                "branch {stamped} already exists; try again in a minute"
+                "branch {stamped} already exists. Try again in a minute"
             )));
         }
 

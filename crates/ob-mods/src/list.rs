@@ -10,7 +10,7 @@ use crate::model::{
 use crate::runner::Run;
 
 /// How to repair the bundled mods' marketplace.json.
-pub(crate) const REINSTALL_HINT: &str = "reinstall overbridge";
+pub(crate) const REINSTALL_HINT: &str = "Reinstall overbridge";
 
 fn first_line(run: &Run) -> String {
     run.combined().lines().next().unwrap_or_default().to_owned()

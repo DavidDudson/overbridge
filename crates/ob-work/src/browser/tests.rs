@@ -532,6 +532,6 @@ fn mcp_is_refused_while_the_guard_rule_is_off() {
     assert_eq!(code(exit), Some(1));
     assert_eq!(
         String::from_utf8(err).unwrap(),
-        "overbridge: driving the browser panel is off: the root config.yml needs `guard.browser-mcp: true`\n"
+        "overbridge: driving the browser panel is off. The root config.yml needs `guard.browser-mcp: true`\n"
     );
 }

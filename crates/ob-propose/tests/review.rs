@@ -107,6 +107,6 @@ fn nothing_to_review_is_an_error() {
         review(meta.path(), "work", 5, &clock)
             .map(|_| ())
             .map_err(|error| error.to_string()),
-        Err("no proposals: add some with propose_add first".to_owned())
+        Err("no proposals. Add some with propose_add first".to_owned())
     );
 }

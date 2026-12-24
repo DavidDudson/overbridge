@@ -135,7 +135,7 @@ fn ruled_agent(
         log(
             ctx,
             &format!(
-                "agent-rules: cannot read {} from {}; {name} runs the default agent, {default}",
+                "agent-rules: cannot read {} from {}. {name} runs the default agent, {default}",
                 found.id,
                 found.names.tracker()
             ),

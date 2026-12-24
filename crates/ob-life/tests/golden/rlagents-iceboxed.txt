@@ -1,5 +1,5 @@
 exit 1
-overbridge: w4 is iceboxed; `overbridge thaw w4` starts its agent
+overbridge: w4 is iceboxed. `overbridge thaw w4` starts its agent
 --- state
 {
   "version": 1,

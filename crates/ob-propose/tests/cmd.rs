@@ -185,7 +185,7 @@ fn withdraw_removes_only_an_open_proposal_that_left_no_edit() {
             ),
             (
                 1,
-                json!({"ok": false, "error": "proposal 3 is already applied: only the user can decide it"})
+                json!({"ok": false, "error": "proposal 3 is already applied. Only the user can decide it"})
             ),
             (1, json!({"ok": false, "error": "there is no proposal 9"})),
         ]

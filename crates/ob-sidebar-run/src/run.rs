@@ -195,7 +195,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let Some(own) = own else {
         writeln!(
             io.err,
-            "overbridge: no workspace: run it from one, or pass --ws"
+            "overbridge: no workspace. Run it from one, or pass --ws"
         )
         .unwrap_or_default();
 

@@ -187,7 +187,7 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
 
     // a session started for agy before it was dropped still calls this; agy reads the deny, and nothing runs unguarded
     if args.iter().any(|arg| arg == "--agy") {
-        let deny = serde_json::json!({ "decision": "deny", "reason": "overbridge no longer runs agy; close this session" });
+        let deny = serde_json::json!({ "decision": "deny", "reason": "overbridge no longer runs agy. Close this session" });
         drop(writeln!(std::io::stdout(), "{deny}"));
 
         return ExitCode::SUCCESS;
@@ -226,7 +226,7 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
             code: 2,
             stdout: None,
             stderr: Some(
-                "overbridge guard: internal error, blocking to be safe: the guard stopped without an answer"
+                "overbridge guard: internal error, the guard stopped without an answer. Blocking to be safe"
                     .to_owned(),
             ),
         },

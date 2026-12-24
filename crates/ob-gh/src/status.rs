@@ -373,7 +373,7 @@ fn failed_check_next(
         return Some(done(
             NextAction::Rerun,
             format!(
-                "{} failed on infrastructure; {} rerun(s) left",
+                "{} failed on infrastructure. {} rerun(s) left",
                 infra.name, infra.reruns_left
             ),
             format!(
@@ -421,7 +421,7 @@ fn review_next(
         return Some(done(
             NextAction::AddressReview,
             format!(
-                "{} unresolved human thread(s): fix the code. Leave the threads to the reviewer.",
+                "{} unresolved human thread(s). Fix the code. Leave the threads to the reviewer.",
                 pr_status.threads.human.len()
             ),
             context_command(pr_context, status_facts),
@@ -513,7 +513,7 @@ fn settled_next(pr_status: &PrStatus) -> StatusNext {
     if pr_status.merge_state_status == "BLOCKED" {
         return done(
             NextAction::Wait,
-            "checks pass and no thread is open; the PR is blocked on an approval or a rule",
+            "checks pass and no thread is open. The PR is blocked on an approval or a rule",
             "",
         );
     }

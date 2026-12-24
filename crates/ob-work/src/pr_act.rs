@@ -408,7 +408,7 @@ impl Act<'_> {
 
             if !succeeded(&said) {
                 return Some(format!(
-                    "{said} (layer {} of {total}; {at} before it done)",
+                    "{said} (layer {} of {total}, {at} before it done)",
                     at.saturating_add(1)
                 ));
             }
@@ -616,7 +616,7 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
     };
 
     if matches!(*action, "merge" | "auto") && sha.is_none() {
-        return Ok(format!("PR #{number}: no head commit known; refresh first"));
+        return Ok(format!("PR #{number}: no head commit known. Refresh first"));
     }
     let run = Act {
         gh,
@@ -636,7 +636,7 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         "draft" => run.draft(&target),
         "update" => run.update(&target),
         "rerun" => sha.map_or_else(
-            || format!("PR #{number}: no head commit known; refresh first"),
+            || format!("PR #{number}: no head commit known. Refresh first"),
             |head| run.rerun(&target, head),
         ),
         "auto" => run.auto(&target, true),

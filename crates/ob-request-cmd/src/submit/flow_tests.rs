@@ -124,7 +124,7 @@ fn with_no_hook_record_a_request_is_tainted_and_waits_for_the_user() {
         reply,
         Some((
             75,
-            format!("[request 0e1bb590: pending; check again with: overbridge request wait {ID}]")
+            format!("[request 0e1bb590: pending. Check again with: overbridge request wait {ID}]")
         ))
     );
     assert_eq!(

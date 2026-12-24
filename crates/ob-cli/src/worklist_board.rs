@@ -772,7 +772,7 @@ fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
 
     found.filter(|string| !string.is_empty()).ok_or_else(|| {
         Fail::Failed(format!(
-            "github: cannot tell who is signed in: gh api user failed: {}",
+            "github: cannot tell who is signed in. gh api user failed: {}",
             if failure.is_empty() {
                 "gh printed nothing"
             } else {

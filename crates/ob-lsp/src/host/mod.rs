@@ -507,7 +507,7 @@ impl<Sp: Spawner> Host<Sp> {
         }
         if self.section.polite && !self.spawner.may_start() {
             return Err(Box::new(Answer::Unavailable(
-                "the machine is busy; a cold start waits".into(),
+                "the machine is busy. A cold start waits".into(),
             )));
         }
         let candidates: Vec<Candidate> = self

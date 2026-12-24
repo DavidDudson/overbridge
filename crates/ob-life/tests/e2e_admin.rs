@@ -10,7 +10,7 @@ use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 use tmux::{Server, args};
 
-const USAGE: &str = "overbridge: usage: overbridge admin start [name] [-r repo]... (the workspace is named admin-<name>; run it yourself, outside any agent)";
+const USAGE: &str = "overbridge: usage: overbridge admin start [name] [-r repo]... (the workspace is named admin-<name>. Run it yourself, outside any agent)";
 const REFUSED: &str = "overbridge: overbridge admin: only the user starts an admin workspace. Run this from a terminal outside Claude.";
 
 /// A program for the panes to run in place of overbridge, so none exits and takes its tab with it.
@@ -195,7 +195,7 @@ fn an_agent_and_bad_usage_start_nothing() -> Res<()> {
             None,
             vec![],
             vec!["start", "x", "-r", "nope"],
-            "overbridge: unknown repo 'nope'; register it with `overbridge repo add nope <url>`",
+            "overbridge: unknown repo 'nope'. Register it with `overbridge repo add nope <url>`",
         ),
     ] {
         let ran = admin(&world, &server, bound, &words, &extra)?;

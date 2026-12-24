@@ -309,7 +309,7 @@ pub fn render_usage(list: &[UsageRow], frame: &UsageFrame<'_>) -> Vec<String> {
     for index in visible.len()..body {
         rows.push(box_row(&if list.is_empty() && index == 0 {
             dim(&fit(
-                "no samples yet: the server records every perf.usage-interval-seconds",
+                "no samples yet. The server records every perf.usage-interval-seconds",
                 inner,
             ))
         } else {

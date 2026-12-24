@@ -209,7 +209,7 @@ fn begin_refuses_unsaved_work_unless_it_is_a_kill_and_a_second_begin_is_refused(
     assert_eq!(
         refused,
         (
-            failed("w1 has uncommitted changes or unpushed commits; not removing"),
+            failed("w1 has uncommitted changes or unpushed commits. Not removing"),
             vec![]
         )
     );
@@ -328,7 +328,7 @@ fn begin_refuses_an_invalid_life_config_before_marking_or_closing_anything() -> 
     let (done, spawned) = begin(&server, &world, "w1", Some("kill"));
 
     assert!(
-        matches!(&done, Err(RemoveError::Failed(text)) if text.contains("nothing was removed")),
+        matches!(&done, Err(RemoveError::Failed(text)) if text.contains("Nothing was removed")),
         "{done:?}"
     );
     assert_eq!(spawned, Vec::<String>::new());

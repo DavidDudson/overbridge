@@ -4,7 +4,7 @@ use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum DecideError {
-    #[error("no human token: is the daemon running?")]
+    #[error("no human token. Is the daemon running?")]
     NoToken,
     #[error("the daemon is not reachable")]
     Unreachable,

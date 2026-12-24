@@ -776,7 +776,7 @@
    },
    "calls": [],
    "ok": false,
-   "out": "nothing is held for rv1: the review has not been prepared yet",
+   "out": "nothing is held for rv1. The review has not been prepared yet",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
   },
   {

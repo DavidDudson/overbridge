@@ -80,7 +80,7 @@ impl Outcome {
         Self::new(
             id,
             Status::Skipped,
-            Some("machine under pressure; not started".to_owned()),
+            Some("machine under pressure. Not started".to_owned()),
         )
     }
 }
@@ -369,7 +369,7 @@ impl Batch<'_> {
                 let said = outcome.detail.take().unwrap_or_default();
 
                 outcome.detail = Some(format!(
-                    "{said}; could not check for a half-made workspace: {fault}"
+                    "{said}. Could not check for a half-made workspace: {fault}"
                 ));
             }
             Ok(now) if !self.before.contains(&name) && now.contains(&name) => {
@@ -379,7 +379,7 @@ impl Batch<'_> {
                         let said = outcome.detail.take().unwrap_or_default();
 
                         outcome.detail = Some(format!(
-                            "{said}; could not remove half-made {name}: {fault}"
+                            "{said}. Could not remove half-made {name}: {fault}"
                         ));
                     }
                 }
@@ -644,7 +644,7 @@ mod tests {
         assert_eq!(statuses(&rows), vec![Status::Skipped; 2]);
         assert_eq!(
             rows[0].detail.as_deref(),
-            Some("machine under pressure; not started")
+            Some("machine under pressure. Not started")
         );
         assert_eq!((fake.now, fake.launches.len()), (3000, 0));
     }
@@ -747,7 +747,7 @@ mod tests {
         assert_eq!(statuses(&rows), vec![Status::Failed, Status::Started]);
         assert_eq!(
             rows[0].detail.as_deref(),
-            Some("1 broke; could not check for a half-made workspace: state.json is unreadable")
+            Some("1 broke. Could not check for a half-made workspace: state.json is unreadable")
         );
         assert_eq!(fake.removed, Vec::<String>::new());
     }
@@ -764,7 +764,7 @@ mod tests {
         assert_eq!(rows[0].cleaned, None);
         assert_eq!(
             rows[0].detail.as_deref(),
-            Some("1 broke; could not remove half-made ws-1: it has work")
+            Some("1 broke. Could not remove half-made ws-1: it has work")
         );
     }
 
@@ -803,7 +803,7 @@ mod tests {
 
         assert_eq!(
             render(&rows),
-            "12  started gh-app-12\n5   failed: it broke (removed half-made gh-app-5)\n7   skipped: machine under pressure; not started\n1 started, 1 failed, 1 skipped"
+            "12  started gh-app-12\n5   failed: it broke (removed half-made gh-app-5)\n7   skipped: machine under pressure. Not started\n1 started, 1 failed, 1 skipped"
         );
     }
 }

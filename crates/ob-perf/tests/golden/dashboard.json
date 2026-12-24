@@ -1619,7 +1619,7 @@
    "sorts": [],
    "focus": null,
    "lines": [
-    "\u001b[2mno history yet: it fills as Claude and checks run\u001b[0m"
+    "\u001b[2mno history yet. It fills as Claude and checks run\u001b[0m"
    ],
    "tables": [],
    "renders": [
@@ -1630,7 +1630,7 @@
      "message": null,
      "out": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet: it fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet. It fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
@@ -1784,7 +1784,7 @@
    "sorts": [],
    "focus": "tools",
    "lines": [
-    "\u001b[2mno history yet: it fills as Claude and checks run\u001b[0m"
+    "\u001b[2mno history yet. It fills as Claude and checks run\u001b[0m"
    ],
    "tables": [],
    "renders": [
@@ -1795,7 +1795,7 @@
      "message": null,
      "out": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet: it fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet. It fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
@@ -1970,7 +1970,7 @@
    ],
    "focus": null,
    "lines": [
-    "\u001b[2mno history yet: it fills as Claude and checks run\u001b[0m"
+    "\u001b[2mno history yet. It fills as Claude and checks run\u001b[0m"
    ],
    "tables": [],
    "renders": [
@@ -1981,7 +1981,7 @@
      "message": null,
      "out": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet: it fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet. It fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
@@ -2156,7 +2156,7 @@
    ],
    "focus": "tools",
    "lines": [
-    "\u001b[2mno history yet: it fills as Claude and checks run\u001b[0m"
+    "\u001b[2mno history yet. It fills as Claude and checks run\u001b[0m"
    ],
    "tables": [],
    "renders": [
@@ -2167,7 +2167,7 @@
      "message": null,
      "out": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Stats dashboard · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet: it fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno history yet. It fills as Claude and checks run\u001b[0m                                                                      \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",

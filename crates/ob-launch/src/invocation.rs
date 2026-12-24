@@ -360,7 +360,7 @@ pub fn invoke(
     let agent = agent_of(&record)?;
     if agent == "agy" {
         return Err(Failure::say(format!(
-            "{ws} was made for agy, which overbridge no longer runs; remove it with `overbridge rm {ws}`"
+            "{ws} was made for agy, which overbridge no longer runs. Remove it with `overbridge rm {ws}`"
         )));
     }
     let launch = launch_of_workspace(site, &record, &agent, role)?;

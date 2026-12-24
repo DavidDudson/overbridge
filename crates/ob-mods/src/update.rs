@@ -44,7 +44,7 @@ fn recheck(deps: &Deps<'_>, found: &Mod) -> Result {
     let why = if found.source == Source::Link {
         let target = fs::read_link(&found.dir).unwrap_or_default();
 
-        format!("linked to {}; edit it there", target.display())
+        format!("linked to {}. Edit it there", target.display())
     } else {
         "not a git checkout".to_owned()
     };
@@ -69,12 +69,14 @@ fn roll_back(deps: &Deps<'_>, found: &Mod, before: &str, problem: &str) -> Resul
     if reset.ok {
         verdict(
             Outcome::Kept,
-            format!("pulled, but {problem}; reset to {head}, the last commit that passed"),
+            format!(
+                "pulled, but {problem}. overbridge reset it to {head}, the last commit that passed"
+            ),
         )
     } else {
         verdict(
             Outcome::Failed,
-            format!("pulled, but {problem}; could not reset it, so it no longer loads"),
+            format!("pulled, but {problem}. overbridge could not reset it, so it no longer loads"),
         )
     }
 }

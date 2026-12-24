@@ -194,7 +194,7 @@ pub fn pr_merged_prompt(blocker: &PrBlocker) -> String {
 pub fn pr_changed_prompt(blocker: &PrBlocker, changes: &[&str]) -> String {
     let name = describe_blocker(blocker);
     format!(
-        "You were blocked on {name}, and {}. Do not fix it: it is not yours. If your work still waits on it, block on it again (the `block` tool with `on-pr` {name}) and stop. If not, continue.",
+        "You were blocked on {name}, and {}. Do not fix it, because it is not yours. If your work still waits on it, block on it again (the `block` tool with `on-pr` {name}) and stop. If not, continue.",
         changes.join(" and ")
     )
 }
@@ -279,7 +279,7 @@ pub fn block_actions(
                 BlockVerdict::Gone => (
                     BlockEffect::Gone(why.clone()),
                     Some(format!(
-                        "{ws} stays frozen: {why}; `overbridge thaw {ws}` or block it on something else"
+                        "{ws} stays frozen: {why}. Run `overbridge thaw {ws}` or block it on something else"
                     )),
                 ),
                 BlockVerdict::Wait => (BlockEffect::None, None),
@@ -542,7 +542,7 @@ mod tests {
             got.iter().map(|action| action.effect.clone()).collect::<Vec<_>>(),
             [
                 BlockEffect::Thaw("The PR that blocked you, O/R#1, merged. Merge the latest default branch into your branch. Then continue your work.".into()),
-                BlockEffect::Thaw("You were blocked on o/r#2, and its CI failed. Do not fix it: it is not yours. If your work still waits on it, block on it again (the `block` tool with `on-pr` o/r#2) and stop. If not, continue.".into()),
+                BlockEffect::Thaw("You were blocked on o/r#2, and its CI failed. Do not fix it, because it is not yours. If your work still waits on it, block on it again (the `block` tool with `on-pr` o/r#2) and stop. If not, continue.".into()),
                 BlockEffect::Gone("o/r#3 does not exist".into()),
                 BlockEffect::None,
                 BlockEffect::None,
@@ -555,7 +555,7 @@ mod tests {
             [
                 "thawed a-merged: O/R#1 merged",
                 "thawed b-changed: o/r#2: its CI failed",
-                "c-gone stays frozen: o/r#3 does not exist; `overbridge thaw c-gone` or block it on something else",
+                "c-gone stays frozen: o/r#3 does not exist. Run `overbridge thaw c-gone` or block it on something else",
             ]
         );
     }

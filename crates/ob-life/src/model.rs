@@ -46,7 +46,7 @@ fn check(ctx: &mut Ctx<'_>, record: &Record) -> Result<(), Failure> {
 
     if kind != "claude" {
         return Err(Failure::say(format!(
-            "--check probes the installed claude; this workspace's agent is {kind}"
+            "--check probes the installed claude. This workspace's agent is {kind}"
         )));
     }
     let launch = layer_launch(
@@ -58,7 +58,7 @@ fn check(ctx: &mut Ctx<'_>, record: &Record) -> Result<(), Failure> {
     if ids.is_empty() {
         drop(writeln!(
             ctx.out,
-            "no model is configured: nothing to check"
+            "no model is configured, so there is nothing to check"
         ));
 
         return Ok(());
@@ -164,7 +164,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
     let (words, on) = (words.join(" "), on.join(" at "));
     let next = format!(
-        "`overbridge model {ws} {words}` restarted the agent on {on}; carry on with the task in progress"
+        "`overbridge model {ws} {words}` restarted the agent on {on}. Continue the task in progress"
     );
     let when_idle = parsed.flag("when-idle");
     let opts = Options {
@@ -183,12 +183,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     if when_idle {
         let how = match apply_when_idle(ctx, &ws, &record, &opts)? {
-            Applied::Stored => "it applies at the agent's next start",
-            Applied::Restarting => "restarting the agent",
-            Applied::Waiting => "it applies when the current turn ends",
+            Applied::Stored => "It applies at the agent's next start",
+            Applied::Restarting => "Restarting the agent",
+            Applied::Waiting => "It applies when the current turn ends",
         };
 
-        drop(writeln!(ctx.out, "{ws} set to {words}; {how}"));
+        drop(writeln!(ctx.out, "{ws} set to {words}. {how}"));
 
         return Ok(());
     }
@@ -196,7 +196,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     drop(writeln!(
         ctx.out,
-        "relaunching {ws} on {words}; handoff at {handoff}"
+        "relaunching {ws} on {words}. The handoff is at {handoff}"
     ));
 
     Ok(())

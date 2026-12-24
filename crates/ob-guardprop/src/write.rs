@@ -130,7 +130,7 @@ pub(crate) fn draft(env: &Env<'_>, rest: &[String]) -> Reply {
         return refused(
             REFUSED,
             "draft",
-            "an admin workspace, the user or the proposal's own workspace drafts a patch; propose with --diff to attach one to your own proposal",
+            "an admin workspace, the user or the proposal's own workspace drafts a patch. Propose with --diff to attach one to your own proposal",
         );
     }
     if !found.status.is_open() {

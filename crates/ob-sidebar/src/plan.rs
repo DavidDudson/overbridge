@@ -67,7 +67,7 @@ pub fn parse_start(prompt: &Prompt, holds: &[String]) -> StartPlan {
 pub fn kill_step(ws: &str, orchestration: bool, armed_at_ms: Option<f64>, now_ms: f64) -> KillStep {
     if orchestration {
         return KillStep::Refuse {
-            message: format!("{ws} is an orchestration tab; only a workspace can be killed"),
+            message: format!("{ws} is an orchestration tab. Only a workspace can be killed"),
         };
     }
 
@@ -78,7 +78,7 @@ pub fn kill_step(ws: &str, orchestration: bool, armed_at_ms: Option<f64>, now_ms
     KillStep::Arm {
         armed_at_ms: now_ms,
         message: format!(
-            "press {KILL_KEY} again within {}s to kill {ws}; unsaved work is lost",
+            "press {KILL_KEY} again within {}s to kill {ws}. Unsaved work is lost",
             KILL_ARM_MS / 1000.0
         ),
     }

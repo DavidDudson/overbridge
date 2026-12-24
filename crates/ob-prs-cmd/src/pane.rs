@@ -362,7 +362,7 @@ impl<H: Host> PrPane<H> {
 
                 if now.is_none_or(|now| now.head != held.head || now.at != overlay.held.at) {
                     self.overlay = None;
-                    "the feedback was refreshed while this was open; open it again"
+                    "the feedback was refreshed while this was open. Open it again"
                         .clone_into(&mut self.reviews.message);
                 } else if !self.host.write_held(&overlay.ws, &held) {
                     "could not save the feedback".clone_into(&mut self.reviews.message);
@@ -410,7 +410,7 @@ impl<H: Host> PrPane<H> {
             }
             Act::Post | Act::Approve => match self.host.read_held(&ws) {
                 None => {
-                    "feedback is not prepared yet: the agent is still reviewing"
+                    "feedback is not prepared yet. The agent is still reviewing"
                         .clone_into(&mut self.reviews.message);
                 }
                 Some(held) => self.overlay = Some(open_checklist(&ws, held, act == Act::Approve)),

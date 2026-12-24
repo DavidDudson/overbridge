@@ -374,7 +374,10 @@ pub(super) fn outcome_of(run: &Run<'_>) -> Value {
         let kept = if findings.is_empty() {
             String::new()
         } else {
-            format!("; {} findings seen before then are kept", findings.len())
+            format!(
+                ". The {} findings seen before then are kept",
+                findings.len()
+            )
         };
         let reason = format!(
             "no result after {} min (review.coderabbit.timeout-seconds){kept}",
@@ -460,7 +463,7 @@ pub(super) fn auth_problem(exit: i64, stdout: &str) -> Option<String> {
         };
 
         return Some(format!(
-            "`coderabbit auth status` exited {exit}{after}; run `coderabbit auth login`"
+            "`coderabbit auth status` exited {exit}{after}. Run `coderabbit auth login`"
         ));
     }
 
@@ -473,14 +476,14 @@ pub(super) fn auth_problem(exit: i64, stdout: &str) -> Option<String> {
             && (credential == "reauthentication_required" || credential == "refresh_unavailable")
         {
             return Some(format!(
-                "credentials need renewing ({credential}); run `coderabbit auth login`"
+                "credentials need renewing ({credential}). Run `coderabbit auth login`"
             ));
         }
 
         if raw.get("authenticated") == Some(&json!(false))
             || raw.get("loggedIn") == Some(&json!(false))
         {
-            return Some("not signed in; run `coderabbit auth login`".to_owned());
+            return Some("not signed in. Run `coderabbit auth login`".to_owned());
         }
     }
 

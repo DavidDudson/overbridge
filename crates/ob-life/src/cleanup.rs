@@ -250,7 +250,7 @@ impl RemoteDeps for Reads<'_> {
                     .find(|spec| spec.name == repo)
                     .ok_or_else(|| {
                         ReadError::new(format!(
-                            "unknown repo '{repo}'; register it with `overbridge repo add {repo} <url>`"
+                            "unknown repo '{repo}'. Register it with `overbridge repo add {repo} <url>`"
                         ))
                     })?;
 
@@ -479,7 +479,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         log(
             ctx,
             &format!(
-                "cleanup: stopped after {} passes with {} reads unanswered; their workspaces are kept",
+                "cleanup: stopped after {} passes with {} reads unanswered. Their workspaces are kept",
                 rounds.passes, rounds.unanswered
             ),
         );

@@ -14,6 +14,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "Driving the browser panel through chrome-devtools is off: the root config.yml needs `guard.browser-mcp: true`. Propose it with the `guard_propose` tool; the user applies it."
+    "reason": "Driving the browser panel through chrome-devtools is off. The root config.yml needs `guard.browser-mcp: true`. Propose it with the `guard_propose` tool. The user applies it."
   }
 }

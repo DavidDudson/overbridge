@@ -395,7 +395,7 @@ fn message(hit: &Hit) -> String {
 
     if hit.rule == WHOLE_FILE_READ {
         return format!(
-            "Advice only: `{}` is a long {name} file and was read whole. Outline it first with the `LSP` tool, operation `documentSymbol`: it lists types and functions with line ranges. Then Read only the part you need with offset and limit. Read it whole if you will rewrite it.",
+            "Advice only: `{}` is a long {name} file and was read whole. Outline it first with the `LSP` tool, operation `documentSymbol`. It lists types and functions with line ranges. Then Read only the part you need with offset and limit. Read it whole if you will rewrite it.",
             hit.key
         );
     }
@@ -403,7 +403,7 @@ fn message(hit: &Hit) -> String {
     let symbol = &hit.key;
 
     format!(
-        "Advice only: `{symbol}` looks like a {name} symbol, and the search ran. To find its definition exactly, use the `LSP` tool: `workspaceSymbol` with query `{symbol}`, then `goToDefinition` or `findReferences` from the returned position. `documentSymbol` outlines a file before you read it. A language server does not index strings, comments, tests or config: use text search for those."
+        "Advice only: `{symbol}` looks like a {name} symbol, and the search ran. To find its definition exactly, use the `LSP` tool. Call `workspaceSymbol` with query `{symbol}`, then `goToDefinition` or `findReferences` from the returned position. `documentSymbol` outlines a file before you read it. A language server does not index strings, comments, tests or config. Use text search for those."
     )
 }
 

@@ -58,7 +58,7 @@ pub(crate) fn from_failure(failure: Failure) -> RemoveError {
     match failure {
         Failure::Message(text) => RemoveError::Failed(text),
         Failure::Fallback => {
-            failed("state.json or repos.toml cannot be read or written; nothing was changed")
+            failed("state.json or repos.toml cannot be read or written. Nothing was changed")
         }
         Failure::Reported => failed("the removal reported its own failure"),
     }
@@ -67,7 +67,7 @@ pub(crate) fn from_failure(failure: Failure) -> RemoveError {
 /// Why an orchestration tab is never removed.
 pub(crate) fn orchestration_refusal(ws: &str) -> String {
     format!(
-        "{ws} is an orchestration tab, which always stays open; it can't be removed or cleaned up"
+        "{ws} is an orchestration tab, which always stays open. It can't be removed or cleaned up"
     )
 }
 

@@ -31,19 +31,19 @@ const fn is_control(ch: char) -> bool {
 fn line_problem(name: &str, text: &str) -> Option<String> {
     if text.chars().any(|ch| ch != '\n' && is_control(ch)) {
         return Some(format!(
-            "--{name} must be plain text: it has control characters"
+            "--{name} must be plain text, but it has control characters"
         ));
     }
 
     if text.contains('\n') {
         return Some(format!(
-            "--{name} must be one line; it has {} lines",
+            "--{name} must be one line. It has {} lines",
             text.split('\n').count()
         ));
     }
     let length = text.encode_utf16().count();
 
-    (length > TEXT_MAX).then(|| format!("--{name} is {length} characters; keep it to {TEXT_MAX}"))
+    (length > TEXT_MAX).then(|| format!("--{name} is {length} characters. Keep it to {TEXT_MAX}"))
 }
 
 /// What is wrong with the summary of `ready`, if anything.
@@ -128,7 +128,7 @@ pub(crate) fn parse_risk(
     }
     let Some(repo) = pick_repo(request.repo, repos) else {
         return Err(format!(
-            "local-review risk needs --repo, one of {}; got {}",
+            "local-review risk needs --repo, one of {}, got {}",
             if repos.is_empty() {
                 "(no claimed repo)".to_owned()
             } else {
@@ -187,15 +187,15 @@ mod tests {
             ),
             (
                 Some("a\nb"),
-                Some("--summary must be one line; it has 2 lines"),
+                Some("--summary must be one line. It has 2 lines"),
             ),
             (
                 Some("a\u{7}b"),
-                Some("--summary must be plain text: it has control characters"),
+                Some("--summary must be plain text, but it has control characters"),
             ),
             (
                 Some(long.as_str()),
-                Some("--summary is 201 characters; keep it to 200"),
+                Some("--summary is 201 characters. Keep it to 200"),
             ),
         ];
 

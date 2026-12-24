@@ -57,7 +57,7 @@ static SHELL_C: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 const WRAPPER_REASON: [&str; 6] = [
-    "do not wrap or pipe overbridge commands (no `set -o pipefail`, no `bash -c '...'`, no `| tail`/`| head`/`| rg`): the wrapper hides the exit code and the output overbridge already shapes.",
+    "do not wrap or pipe overbridge commands (no `set -o pipefail`, no `bash -c '...'`, no `| tail`/`| head`/`| rg`). The wrapper hides the exit code and the output overbridge already shapes.",
     "Call overbridge directly and use its own flags, which keep the command's exit code:",
     "  overbridge check <repo> --quiet -- <cmd>           one line on a pass, the last 40 lines on a failure",
     "  overbridge check <repo> --tail 30 -- <cmd>         only the last 30 lines",
@@ -78,7 +78,7 @@ fn too_long(what: &str, text: &str) -> String {
     let len = text.encode_utf16().count();
 
     format!(
-        "{what} is {len} characters; keep it to {TITLE_MAX_UTF16} or fewer (aim for 50). PR lists, the sidebar and `git log` cut a longer one. Put the detail in the body"
+        "{what} is {len} characters. Keep it to {TITLE_MAX_UTF16} or fewer (aim for 50). PR lists, the sidebar and `git log` cut a longer one. Put the detail in the body"
     )
 }
 

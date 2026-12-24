@@ -485,7 +485,7 @@ fn status(env: &Env<'_>) -> Reply {
 fn clear(env: &Env<'_>) -> Reply {
     let cleared = update_batch::<String>(env.meta, env.ws, |mut batch| {
         if !batch.is_done() {
-            return Err("proposals are still open: review them first".to_owned());
+            return Err("proposals are still open. Review them first".to_owned());
         }
 
         batch.proposals.clear();
@@ -501,7 +501,7 @@ fn clear(env: &Env<'_>) -> Reply {
     }
 }
 
-/// Removes one open proposal and leaves every file alone, so it refuses a change that is already applied: only the user decides that.
+/// Removes one open proposal and leaves every file alone, so it refuses a change that is already applied. Only the user decides that.
 fn withdraw(env: &Env<'_>, args: &[String]) -> Reply {
     let id = match args {
         [word] => word.parse::<u64>().ok(),
@@ -525,7 +525,7 @@ fn withdraw(env: &Env<'_>, args: &[String]) -> Reply {
 
         if proposal.applied {
             return Err(format!(
-                "proposal {id} is already applied: only the user can decide it"
+                "proposal {id} is already applied. Only the user can decide it"
             ));
         }
 

@@ -8,7 +8,7 @@
    "summary": "The overall take é",
    "agg": "{\"findings\":[{\"severity\":\"change-requested\",\"persona\":\"p0\",\"file\":\"src/a0.ts\",\"line\":10,\"summary\":\"sum 0é😀\",\"detail\":\"detail\\n0\",\"suggestion\":\"\",\"reviewers\":[\"p0\"]},{\"severity\":\"nit\",\"persona\":\"p1\",\"file\":\"src/a1.ts\",\"line\":11,\"summary\":\"sum 1é😀\",\"detail\":\"detail\\n1\",\"suggestion\":\"do it\",\"reviewers\":[\"p1\"]},{\"severity\":\"future\",\"persona\":\"p2\",\"file\":\"src/a2.ts\",\"line\":12,\"summary\":\"sum 2é😀\",\"detail\":\"detail\\n2\",\"suggestion\":\"\",\"reviewers\":[\"p2\"]}]}",
    "ok": true,
-   "out": "held 3 finding(s) for o/r#7; nothing was posted",
+   "out": "held 3 finding(s) for o/r#7. Nothing was posted",
    "heldAfter": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\",\n  \"at\": \"<at>\",\n  \"summary\": \"The overall take é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0é😀\",\n      \"detail\": \"detail\\n0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1é😀\",\n      \"detail\": \"detail\\n1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2é😀\",\n      \"detail\": \"detail\\n2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    }\n  ]\n}\n",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rvh\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"2026-01-01T00:00:00.000Z\",\n        \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\"\n      }\n    },\n    \"rvx\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 8,\n        \"status\": \"queued\",\n        \"since\": \"s\",\n        \"head\": \"old\",\n        \"note\": \"keep\"\n      }\n    },\n    \"plain\": {}\n  }\n}\n"
   },
@@ -19,7 +19,7 @@
    "summary": null,
    "agg": "{\"findings\":[{\"severity\":\"change-requested\",\"persona\":\"p0\",\"file\":\"src/a0.ts\",\"line\":10,\"summary\":\"sum 0é😀\",\"detail\":\"detail\\n0\",\"suggestion\":\"\",\"reviewers\":[\"p0\"]},{\"severity\":\"nit\",\"persona\":\"p1\",\"file\":\"src/a1.ts\",\"line\":11,\"summary\":\"sum 1é😀\",\"detail\":\"detail\\n1\",\"suggestion\":\"do it\",\"reviewers\":[\"p1\"]},{\"severity\":\"future\",\"persona\":\"p2\",\"file\":\"src/a2.ts\",\"line\":12,\"summary\":\"sum 2é😀\",\"detail\":\"detail\\n2\",\"suggestion\":\"\",\"reviewers\":[\"p2\"]}]}",
    "ok": true,
-   "out": "held 3 finding(s) for o/r#7; nothing was posted",
+   "out": "held 3 finding(s) for o/r#7. Nothing was posted",
    "heldAfter": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\",\n  \"at\": \"<at>\",\n  \"summary\": \"\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0é😀\",\n      \"detail\": \"detail\\n0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1é😀\",\n      \"detail\": \"detail\\n1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2é😀\",\n      \"detail\": \"detail\\n2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    }\n  ]\n}\n",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rvh\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"2026-01-01T00:00:00.000Z\",\n        \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\"\n      }\n    },\n    \"rvx\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 8,\n        \"status\": \"queued\",\n        \"since\": \"s\",\n        \"head\": \"old\",\n        \"note\": \"keep\"\n      }\n    },\n    \"plain\": {}\n  }\n}\n"
   },
@@ -30,7 +30,7 @@
    "summary": "none",
    "agg": "{\"findings\":[]}",
    "ok": true,
-   "out": "held 0 finding(s) for o/r#7; nothing was posted",
+   "out": "held 0 finding(s) for o/r#7. Nothing was posted",
    "heldAfter": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\",\n  \"at\": \"<at>\",\n  \"summary\": \"none\",\n  \"findings\": []\n}\n",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rvh\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"2026-01-01T00:00:00.000Z\",\n        \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\"\n      }\n    },\n    \"rvx\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 8,\n        \"status\": \"queued\",\n        \"since\": \"s\",\n        \"head\": \"old\",\n        \"note\": \"keep\"\n      }\n    },\n    \"plain\": {}\n  }\n}\n"
   },
@@ -41,7 +41,7 @@
    "summary": "s",
    "agg": "{\"findings\":[{\"severity\":\"change-requested\",\"persona\":\"p0\",\"file\":\"src/a0.ts\",\"line\":10,\"summary\":\"sum 0é😀\",\"detail\":\"detail\\n0\",\"suggestion\":\"\",\"reviewers\":[\"p0\"]},{\"severity\":\"nit\",\"persona\":\"p1\",\"file\":\"src/a1.ts\",\"line\":11,\"summary\":\"sum 1é😀\",\"detail\":\"detail\\n1\",\"suggestion\":\"do it\",\"reviewers\":[\"p1\"]},{\"severity\":\"future\",\"persona\":\"p2\",\"file\":\"src/a2.ts\",\"line\":12,\"summary\":\"sum 2é😀\",\"detail\":\"detail\\n2\",\"suggestion\":\"\",\"reviewers\":[\"p2\"]}]}",
    "ok": true,
-   "out": "held 3 finding(s) for o/r#8; nothing was posted",
+   "out": "held 3 finding(s) for o/r#8. Nothing was posted",
    "heldAfter": "{\n  \"slug\": \"o/r\",\n  \"pr\": 8,\n  \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\",\n  \"at\": \"<at>\",\n  \"summary\": \"s\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0é😀\",\n      \"detail\": \"detail\\n0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1é😀\",\n      \"detail\": \"detail\\n1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2é😀\",\n      \"detail\": \"detail\\n2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    }\n  ]\n}\n",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rvh\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"preparing\",\n        \"since\": \"2026-01-01T00:00:00.000Z\"\n      }\n    },\n    \"rvx\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 8,\n        \"status\": \"ready\",\n        \"since\": \"s\",\n        \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\",\n        \"note\": \"keep\"\n      }\n    },\n    \"plain\": {}\n  }\n}\n"
   },
@@ -107,7 +107,7 @@
    "summary": "s",
    "agg": "{\"findings\":[{\"severity\":\"nit\",\"persona\":\"p\",\"file\":\"a\",\"line\":1,\"summary\":\"s\",\"detail\":\"d\"}]}",
    "ok": true,
-   "out": "held 1 finding(s) for o/r#7; nothing was posted",
+   "out": "held 1 finding(s) for o/r#7. Nothing was posted",
    "heldAfter": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\",\n  \"at\": \"<at>\",\n  \"summary\": \"s\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"nit\",\n      \"persona\": \"p\",\n      \"file\": \"a\",\n      \"line\": 1,\n      \"summary\": \"s\",\n      \"detail\": \"d\",\n      \"keep\": true\n    }\n  ]\n}\n",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rvh\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"2026-01-01T00:00:00.000Z\",\n        \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\"\n      }\n    },\n    \"rvx\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 8,\n        \"status\": \"queued\",\n        \"since\": \"s\",\n        \"head\": \"old\",\n        \"note\": \"keep\"\n      }\n    },\n    \"plain\": {}\n  }\n}\n"
   },
@@ -118,7 +118,7 @@
    "summary": "s",
    "agg": "{\"findings\":[{\"severity\":\"bogus\",\"persona\":\"p0\",\"file\":\"src/a0.ts\",\"line\":10,\"summary\":\"sum 0é😀\",\"detail\":\"detail\\n0\",\"suggestion\":\"\",\"reviewers\":[\"p0\"]}]}",
    "ok": true,
-   "out": "held 1 finding(s) for o/r#7; nothing was posted",
+   "out": "held 1 finding(s) for o/r#7. Nothing was posted",
    "heldAfter": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\",\n  \"at\": \"<at>\",\n  \"summary\": \"s\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"bogus\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0é😀\",\n      \"detail\": \"detail\\n0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rvh\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"2026-01-01T00:00:00.000Z\",\n        \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\"\n      }\n    },\n    \"rvx\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 8,\n        \"status\": \"queued\",\n        \"since\": \"s\",\n        \"head\": \"old\",\n        \"note\": \"keep\"\n      }\n    },\n    \"plain\": {}\n  }\n}\n"
   },
@@ -129,7 +129,7 @@
    "summary": "s",
    "agg": "{\"findings\":[{\"severity\":\"nit\",\"persona\":\"p0\",\"file\":\"src/a0.ts\",\"line\":3.5,\"summary\":\"sum 0é😀\",\"detail\":\"detail\\n0\",\"suggestion\":\"\",\"reviewers\":[\"p0\"]}]}",
    "ok": true,
-   "out": "held 1 finding(s) for o/r#7; nothing was posted",
+   "out": "held 1 finding(s) for o/r#7. Nothing was posted",
    "heldAfter": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\",\n  \"at\": \"<at>\",\n  \"summary\": \"s\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"nit\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 3.5,\n      \"summary\": \"sum 0é😀\",\n      \"detail\": \"detail\\n0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rvh\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"2026-01-01T00:00:00.000Z\",\n        \"head\": \"145782061f47e77fc863eefd16309dacfbdbea49\"\n      }\n    },\n    \"rvx\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 8,\n        \"status\": \"queued\",\n        \"since\": \"s\",\n        \"head\": \"old\",\n        \"note\": \"keep\"\n      }\n    },\n    \"plain\": {}\n  }\n}\n"
   }

@@ -23,7 +23,7 @@
       "underClaude": false,
       "code": 0,
       "out": [
-        "installed cool-mod (cool@overbridge-mods) from https://example.com/o/cool-mod.git; each workspace Claude started from now on loads it"
+        "installed cool-mod (cool@overbridge-mods) from https://example.com/o/cool-mod.git. Each workspace Claude started from now on loads it"
       ],
       "err": null,
       "ran": [
@@ -65,7 +65,7 @@
       "underClaude": false,
       "code": 0,
       "out": [
-        "installed mine (mine-plugin@overbridge-mods) from git@example.com:o/x.git; each workspace Claude started from now on loads it"
+        "installed mine (mine-plugin@overbridge-mods) from git@example.com:o/x.git. Each workspace Claude started from now on loads it"
       ],
       "err": null,
       "ran": [
@@ -129,7 +129,7 @@
       "underClaude": false,
       "code": 0,
       "out": [
-        "installed src-mod (linked@overbridge-mods) from {dir}/src-mod; each workspace Claude started from now on loads it"
+        "installed src-mod (linked@overbridge-mods) from {dir}/src-mod. Each workspace Claude started from now on loads it"
       ],
       "err": null,
       "ran": [
@@ -156,7 +156,7 @@
       "underClaude": false,
       "code": 1,
       "out": [],
-      "err": "{dir}/nope does not exist: pass a git URL or a folder holding .claude-plugin/plugin.json",
+      "err": "{dir}/nope does not exist. Pass a git URL or a folder holding .claude-plugin/plugin.json",
       "ran": [],
       "changed": {}
     },
@@ -274,7 +274,7 @@
       "underClaude": false,
       "code": 1,
       "out": [],
-      "err": "{dir}/src-mod was not installed: the mod in {dir}/mods/old already has the plugin name 'same'; remove one with 'overbridge mods rm old'",
+      "err": "{dir}/src-mod was not installed: the mod in {dir}/mods/old already has the plugin name 'same'. Remove one with 'overbridge mods rm old'",
       "ran": [
         "claude plugin validate {dir}/mods/src-mod"
       ],
@@ -452,7 +452,7 @@
       "underClaude": false,
       "code": 1,
       "out": [
-        "a: kept (pulled, but claude plugin validate rejects it:\nbroken; reset to abc123, the last commit that passed)"
+        "a: kept (pulled, but claude plugin validate rejects it:\nbroken. overbridge reset it to abc123, the last commit that passed)"
       ],
       "err": null,
       "ran": [
@@ -507,7 +507,7 @@
       "underClaude": false,
       "code": 1,
       "out": [
-        "a: failed (pulled, but claude plugin validate rejects it:\nbroken; could not reset it, so it no longer loads)"
+        "a: failed (pulled, but claude plugin validate rejects it:\nbroken. overbridge could not reset it, so it no longer loads)"
       ],
       "err": null,
       "ran": [
@@ -580,7 +580,7 @@
       "underClaude": false,
       "code": 0,
       "out": [
-        "lk: skipped (linked to {dir}/src; edit it there)",
+        "lk: skipped (linked to {dir}/src. Edit it there)",
         "plain: skipped (not a git checkout)"
       ],
       "err": null,
@@ -1030,7 +1030,7 @@
         "plugin overbridge-plugin@overbridge: plugin overbridge-plugin updated",
         "no mods",
         "config ok",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge none -> 1.4.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,
@@ -1093,7 +1093,7 @@
         "plugin overbridge-plugin@overbridge: up to date",
         "",
         "",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,
@@ -1144,7 +1144,7 @@
         "plugin overbridge-plugin@overbridge: up to date",
         "",
         "",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge 1.4.0 -> 1.5.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,
@@ -1328,7 +1328,7 @@
       "out": [
         "installing @daviddudson/overbridge@1.5.0 (installed: none)"
       ],
-      "err": "pnpm reported success, but no @daviddudson/overbridge@1.5.0 is under {dir}/g (looked in {dir}/g/@daviddudson/overbridge); check 'pnpm root -g' and 'pnpm ls -g'",
+      "err": "pnpm reported success, but no @daviddudson/overbridge@1.5.0 is under {dir}/g (looked in {dir}/g/@daviddudson/overbridge). Check 'pnpm root -g' and 'pnpm ls -g'",
       "ran": [
         "pnpm root -g",
         "pnpm add -g @daviddudson/overbridge@1.5.0"
@@ -1370,12 +1370,12 @@
       "code": 0,
       "out": [
         "installing @daviddudson/overbridge@1.5.0 (installed: 1.4.0)",
-        "warning: another @daviddudson/overbridge@1.2.0 is installed at {dir}/g/other/node_modules/@daviddudson/overbridge; using {dir}/g/@daviddudson/overbridge",
+        "warning: another @daviddudson/overbridge@1.2.0 is installed at {dir}/g/other/node_modules/@daviddudson/overbridge. Using {dir}/g/@daviddudson/overbridge",
         "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
         "plugin overbridge-plugin@overbridge: up to date",
         "",
         "",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge 1.4.0 -> 1.5.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,
@@ -1466,7 +1466,7 @@
         "mod mine overrides the bundled bm and is stale (version 0.5.0 is not newer than the bundled 1.0.0): moved {dir}/mods/mine to {dir}/mods/.shadowed/mine-2026-01-02T03-04-05-678Z, so the bundled one loads",
         "",
         "",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,
@@ -1522,10 +1522,10 @@
         "@daviddudson/overbridge@1.4.0 is already installed",
         "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
         "plugin overbridge-plugin@overbridge: up to date",
-        "warning: mod mine overrides the bundled bm (version 2.0.0 is newer than the bundled 1.0.0); remove it with 'overbridge mods rm mine' to use the bundled one",
+        "warning: mod mine overrides the bundled bm (version 2.0.0 is newer than the bundled 1.0.0). Remove it with 'overbridge mods rm mine' to use the bundled one",
         "",
         "",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,
@@ -1574,7 +1574,7 @@
         "mod gone overrides the bundled bm and is dead (its folder is gone or has no plugin.json): dropped gone from {dir}/mods/.claude-plugin/marketplace.json, so the bundled one loads",
         "",
         "",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,
@@ -1628,7 +1628,7 @@
         "mod lk overrides the bundled bm and is stale (version 0.1.0 is not newer than the bundled 1.0.0): removed the link {dir}/mods/lk (its target is untouched), so the bundled one loads",
         "",
         "",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,
@@ -1680,7 +1680,7 @@
         "plugin overbridge-plugin@overbridge: up to date",
         "",
         "",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,
@@ -1730,7 +1730,7 @@
         "mods left alone: mods change what every workspace Claude loads, so only the user may change them. Ask the user to run this in a terminal outside Claude. Run 'overbridge upgrade' there to clear user mods that shadow a bundled one.",
         "",
         "",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,
@@ -1785,7 +1785,7 @@
         "plugin overbridge-plugin@overbridge: up to date",
         "`overbridge mods ls` failed:\nbad mod",
         "`overbridge config check {dir}/root/config.yml` failed:\nbad key",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,
@@ -1830,7 +1830,7 @@
         "plugin overbridge-plugin@overbridge: up to date",
         "",
         "",
-        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge. Put the pnpm one first on PATH, or update the other install its own way",
         "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions. They still load plugins from the previous folder."
       ],
       "err": null,

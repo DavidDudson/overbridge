@@ -88,9 +88,9 @@ fn tabless_hint(ctx: &Ctx<'_>, arg: &str) -> String {
     if is_removing(record, ctx.now_ms) {
         format!(": {arg} is being removed")
     } else if record.contains_key("iceboxed") {
-        format!(": {arg} is iceboxed; `overbridge thaw {arg}` reopens it")
+        format!(": {arg} is iceboxed. `overbridge thaw {arg}` reopens it")
     } else {
-        format!(": {arg} has no tab; `overbridge tab {arg}` opens it")
+        format!(": {arg} has no tab. `overbridge tab {arg}` opens it")
     }
 }
 

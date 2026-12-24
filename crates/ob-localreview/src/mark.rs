@@ -46,7 +46,7 @@ fn read_record(env: &Env<'_>, name: &str) -> Result<Record, Failure> {
 pub(crate) fn require_ws(env: &Env<'_>, explicit: Option<&str>) -> Result<String, Failure> {
     let name = explicit
         .or(env.name)
-        .ok_or("not inside a workspace; cd into one or pass --ws <name>")?;
+        .ok_or("not inside a workspace. cd into one or pass --ws <name>")?;
 
     read_record(env, name)?;
 

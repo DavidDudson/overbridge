@@ -112,7 +112,7 @@ pub fn file_link_section(ide: Option<&Ide>) -> String {
             "- After it, a space and `[↗]({GITHUB_LINK})`, which opens the line on GitHub."
         ));
     }
-    lines.push("- `{path}` is the absolute path, never a relative one; `{relpath}` is the path from the repo root; `{line}` is the line number.".to_owned());
+    lines.push("- `{path}` is the absolute path, never a relative one. `{relpath}` is the path from the repo root. `{line}` is the line number.".to_owned());
     lines.push(format!(
         "  For a range, `{{line}}` is its first line{}.",
         if uses_github {
@@ -123,7 +123,7 @@ pub fn file_link_section(ide: Option<&Ide>) -> String {
     ));
 
     if uses_github {
-        lines.push("- `{owner}` and `{repo}` come from `git remote get-url origin`; `{sha}` is `git rev-parse HEAD` in that repo, so the link".to_owned());
+        lines.push("- `{owner}` and `{repo}` come from `git remote get-url origin`. `{sha}` is `git rev-parse HEAD` in that repo, so the link".to_owned());
         lines.push("  stays on the commit you read. It resolves on GitHub only once that commit is pushed. For a file outside a".to_owned());
         lines.push(
             "  GitHub repo, use its absolute path as the label and leave the GitHub link out."

@@ -75,7 +75,7 @@ pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHo
     if let Some(run) = &replacement {
         if hook == SKIPPED_HOOK {
             host.say(&format!(
-                "overbridge: skipped the {hook} hook on this agent commit; `{run}` runs once before the push (`overbridge check <repo> --pre-commit`)"
+                "overbridge: skipped the {hook} hook on this agent commit. `{run}` runs once before the push (`overbridge check <repo> --pre-commit`)"
             ));
 
             return 0;
@@ -247,7 +247,7 @@ mod tests {
             (code, fake.said.take(), fake.ran.take()),
             (
                 0,
-                vec!["overbridge: skipped the pre-commit hook on this agent commit; `lint-staged --diff={base}...HEAD` runs once before the push (`overbridge check <repo> --pre-commit`)".to_owned()],
+                vec!["overbridge: skipped the pre-commit hook on this agent commit. `lint-staged --diff={base}...HEAD` runs once before the push (`overbridge check <repo> --pre-commit`)".to_owned()],
                 Vec::<Vec<String>>::new()
             )
         );

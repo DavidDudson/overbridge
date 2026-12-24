@@ -128,7 +128,7 @@ fn holders_of<'procs>(
 fn unlock_refusal(facts: &LockFacts<'_>) -> Option<String> {
     let place = facts.gitdir.join(LOCK_NAME).display().to_string();
     let Some((regular, mtime_ms)) = facts.lock else {
-        return Some(format!("there is no {place}; nothing to clear"));
+        return Some(format!("there is no {place}. Nothing to clear"));
     };
 
     if !regular {
@@ -190,7 +190,7 @@ fn worktree_gitdir(bare: &Path, worktree: &Path) -> Result<PathBuf, Failed> {
         (Some(dir), Some(real)) if dir.parent() == Some(&real.join("worktrees")) => dir.clone(),
         _ => {
             return Err(Failed(format!(
-                "{}/.git does not point into {}/worktrees; refusing",
+                "{}/.git does not point into {}/worktrees. Refusing",
                 worktree.display(),
                 bare.display()
             )));
@@ -204,7 +204,7 @@ fn worktree_gitdir(bare: &Path, worktree: &Path) -> Result<PathBuf, Failed> {
 
     if back_real.is_none() || back_real != real_path(&dotgit) {
         return Err(Failed(format!(
-            "{} does not belong to {}; refusing",
+            "{} does not belong to {}. Refusing",
             pointed.display(),
             worktree.display()
         )));
@@ -253,13 +253,13 @@ fn remove_if_unchanged(
 
     if !same {
         return Err(Failed(format!(
-            "{} changed while it was checked; nothing was removed",
+            "{} changed while it was checked. Nothing was removed",
             lock.display()
         )));
     }
     if list_procs().is_none_or(|list| !holders_of(&list, gitdir, tree).is_empty()) {
         return Err(Failed(
-            "git started in this worktree while the lock was checked; nothing was removed"
+            "git started in this worktree while the lock was checked. Nothing was removed"
                 .to_owned(),
         ));
     }
@@ -422,7 +422,7 @@ mod tests {
 
         assert_eq!(
             refusal(None, Some(&[])),
-            Some(format!("there is no {GITDIR}/index.lock; nothing to clear"))
+            Some(format!("there is no {GITDIR}/index.lock. Nothing to clear"))
         );
         assert_eq!(
             refusal(Some((false, 0)), Some(&[])),

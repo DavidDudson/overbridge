@@ -102,7 +102,7 @@ fn local_edits_and_commits_are_left_alone_with_a_note() -> Res<()> {
 
     assert_eq!(
         sync(&world, "app")?,
-        (0, "app has local changes; left where it is\n".to_owned())
+        (0, "app has local changes. Left it where it is\n".to_owned())
     );
 
     git(&dir, &["checkout", "--quiet", "--", "a.txt"])?;
@@ -113,7 +113,7 @@ fn local_edits_and_commits_are_left_alone_with_a_note() -> Res<()> {
         sync(&world, "app")?,
         (
             0,
-            "app has commits not on origin/main; left where it is\n".to_owned()
+            "app has commits not on origin/main. Left it where it is\n".to_owned()
         )
     );
     assert_eq!(head(&dir)?, mine);
@@ -141,7 +141,7 @@ fn an_unregistered_repo_says_how_to_register_it() -> Res<()> {
         sync(&world, "nope")?,
         (
             1,
-            "overbridge: unknown repo 'nope'; register it with `overbridge repo add nope <url>`\n"
+            "overbridge: unknown repo 'nope'. Register it with `overbridge repo add nope <url>`\n"
                 .to_owned()
         )
     );

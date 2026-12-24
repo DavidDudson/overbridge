@@ -87,7 +87,7 @@ pub fn review(
 
     if first.proposals.is_empty() {
         return Err(ReviewError(
-            "no proposals: add some with propose_add first".to_owned(),
+            "no proposals. Add some with propose_add first".to_owned(),
         ));
     }
 

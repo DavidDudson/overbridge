@@ -414,7 +414,7 @@ pub fn render_procs(
         body,
         inner,
         rows.is_empty()
-            .then_some("no processes sampled yet: the server samples every 10 s"),
+            .then_some("no processes sampled yet. The server samples every 10 s"),
     ));
     out.push(box_row(&fit(
         &format!(

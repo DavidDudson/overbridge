@@ -64,11 +64,11 @@ fn refusal(ctx: &Ctx<'_>, state: &State, entry: &WatchEntry) -> Option<String> {
 
     if workspace.review.is_some() {
         return Some(format!(
-            "{ws} is a review environment; the watch never sends it tasks"
+            "{ws} is a review environment. The watch never sends it tasks"
         ));
     }
     if workspace.iceboxed.is_some() {
-        return Some(format!("{ws} is iceboxed; thaw it first"));
+        return Some(format!("{ws} is iceboxed. Thaw it first"));
     }
     let record = serde_json::to_value(workspace).ok()?;
 
@@ -77,12 +77,12 @@ fn refusal(ctx: &Ctx<'_>, state: &State, entry: &WatchEntry) -> Option<String> {
         .is_some_and(|map| is_removing(map, ctx.now_ms))
     {
         return Some(format!(
-            "{ws} is being removed; wake it again once it is gone, and the watch recreates it"
+            "{ws} is being removed. Wake it again once it is gone, and the watch recreates it"
         ));
     }
     if !holds_watched_branch(state, entry, &|_repo, _branch| Vec::new()) {
         return Some(format!(
-            "{ws} moved off {}; the next watch tick stops watching this PR",
+            "{ws} moved off {}. The next watch tick stops watching this PR",
             entry.branch
         ));
     }
@@ -94,7 +94,7 @@ fn refusal(ctx: &Ctx<'_>, state: &State, entry: &WatchEntry) -> Option<String> {
     match agent.as_deref() {
         Some("empty" | "idle" | "done" | "end") => None,
         other => Some(format!(
-            "{ws}'s agent is {}; wake it once it stops",
+            "{ws}'s agent is {}. Wake it once it stops",
             other.unwrap_or("in an unknown state")
         )),
     }
@@ -193,7 +193,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     };
     let Some((slug, pr)) = parse_ref(reference) else {
         return Err(Failure::say(format!(
-            "not a PR reference: {reference}; pass owner/repo#number"
+            "not a PR reference: {reference}. Pass owner/repo#number"
         )));
     };
 
@@ -204,7 +204,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
     let Some(row) = open_row(ctx, slug, pr) else {
         return Err(Failure::say(format!(
-            "{reference} is not open on the @prs list; refresh it with r first"
+            "{reference} is not open on the @prs list. Refresh it with r first"
         )));
     };
     let pid = u64::from(std::process::id());
@@ -212,7 +212,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     if !taken {
         return Err(Failure::say(
-            "a watch tick is running; wake it again in a minute",
+            "a watch tick is running. Wake it again in a minute",
         ));
     }
     let woke = wake_watched(ctx, slug, pr, &row);

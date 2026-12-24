@@ -118,7 +118,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: --summary must be one line; it has 2 lines\n",
+    "stderr": "overbridge: --summary must be one line. It has 2 lines\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -149,7 +149,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: --summary must be plain text: it has control characters\n",
+    "stderr": "overbridge: --summary must be plain text, but it has control characters\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -180,7 +180,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: --summary is 201 characters; keep it to 200\n",
+    "stderr": "overbridge: --summary is 201 characters. Keep it to 200\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -1094,7 +1094,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: --why must be one line; it has 2 lines\n",
+    "stderr": "overbridge: --why must be one line. It has 2 lines\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -1141,7 +1141,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: --file must be plain text: it has control characters\n",
+    "stderr": "overbridge: --file must be plain text, but it has control characters\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -1188,7 +1188,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: --why is 201 characters; keep it to 200\n",
+    "stderr": "overbridge: --why is 201 characters. Keep it to 200\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -1303,7 +1303,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: local-review risk needs --repo, one of app, lib; got none\n",
+    "stderr": "overbridge: local-review risk needs --repo, one of app, lib, got none\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -1356,7 +1356,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: local-review risk needs --repo, one of app; got zip\n",
+    "stderr": "overbridge: local-review risk needs --repo, one of app, got zip\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -2188,7 +2188,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: not inside a workspace; cd into one or pass --ws <name>\n",
+    "stderr": "overbridge: not inside a workspace. cd into one or pass --ws <name>\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {

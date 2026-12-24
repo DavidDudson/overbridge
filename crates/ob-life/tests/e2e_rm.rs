@@ -196,7 +196,7 @@ fn a_worktree_git_will_not_remove_leaves_the_rest_gone_and_says_so() -> Res<()> 
 
     assert_eq!(got.code, 1);
     assert!(
-        got.err.starts_with("overbridge: w5 is partly removed (the app worktrees are gone, its tab, agent and processes stopped); removing the lib worktree failed:"),
+        got.err.starts_with("overbridge: w5 is partly removed (the app worktrees are gone, its tab, agent and processes stopped). Cause: removing the lib worktree failed:"),
         "{}",
         got.err
     );
@@ -313,7 +313,7 @@ fn an_invalid_life_config_refuses_before_anything_is_stopped() -> Res<()> {
 
     assert_eq!(got.code, 1, "{}", got.err);
     assert!(
-        got.err.starts_with("overbridge: ") && got.err.contains("nothing was removed"),
+        got.err.starts_with("overbridge: ") && got.err.contains("Nothing was removed"),
         "{}",
         got.err
     );
@@ -517,7 +517,7 @@ fn a_rejected_push_removes_nothing() -> Res<()> {
         got.err.contains("backing up w5/lib failed: ")
             && got
                 .err
-                .contains("nothing was removed (already pushed: app: backup/w5/"),
+                .contains("Nothing was removed (already pushed: app: backup/w5/"),
         "{}",
         got.err
     );

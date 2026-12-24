@@ -63,7 +63,7 @@ pub(super) fn refusal(thread: &Thread, held: &[Held], op: Op) -> Option<String> 
     let first = thread.comments.first().filter(|_| !thread.truncated);
 
     let Some(first) = first else {
-        return Some("could not read the whole thread; refusing".to_owned());
+        return Some("could not read the whole thread. Refusing".to_owned());
     };
 
     if first.kind != "Bot" {

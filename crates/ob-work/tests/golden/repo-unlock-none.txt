@@ -1,2 +1,2 @@
 code: 1
-overbridge: there is no <ROOT>/.bare/app.git/worktrees/u1/index.lock; nothing to clear
+overbridge: there is no <ROOT>/.bare/app.git/worktrees/u1/index.lock. Nothing to clear

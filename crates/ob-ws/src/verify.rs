@@ -98,7 +98,7 @@ pub fn require_agent(
             break;
         }
         (recovery.log)(&format!(
-            "{ws}'s agent did not come up; opening its pane again ({}/{})",
+            "{ws}'s agent did not come up. Opening its pane again ({}/{})",
             attempt.saturating_add(1),
             recovery.retries
         ));
@@ -218,9 +218,9 @@ mod tests {
         assert_eq!(
             *lines.borrow(),
             [
-                "w1's agent did not come up; opening its pane again (1/2)",
+                "w1's agent did not come up. Opening its pane again (1/2)",
                 "w1: could not reopen the agent pane",
-                "w1's agent did not come up; opening its pane again (2/2)",
+                "w1's agent did not come up. Opening its pane again (2/2)",
                 "w1: could not reopen the agent pane",
             ]
         );

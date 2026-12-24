@@ -354,7 +354,7 @@ fn an_idle_workspace_with_queued_checks_is_iceboxed() {
     assert_eq!(got.iceboxed, vec!["w".to_owned()]);
     assert_eq!(
         acts.calls,
-        vec!["icebox w: its queued checks are still waiting (r: vitest); overbridge thaws it with their results when they end".to_owned()]
+        vec!["icebox w: its queued checks are still waiting (r: vitest). overbridge thaws it with their results when they end".to_owned()]
     );
 }
 
@@ -389,7 +389,7 @@ fn a_workspace_that_is_gone_drops_its_wake_file() {
     };
     let got = run(dir.path(), &st, 1_000, &open(), &mut Acts::default());
 
-    assert_eq!(got.logs, vec!["check wake for w: dropped 0 queued checks and their results: it is no longer a workspace".to_owned()]);
+    assert_eq!(got.logs, vec!["check wake for w: dropped 0 queued checks and their results. It is no longer a workspace".to_owned()]);
     assert_eq!(left(dir.path()), 0);
 }
 

@@ -137,7 +137,7 @@ pub(crate) fn mcp(machine: &dyn Machine, target: &Target<'_>, io: &mut Io<'_>) -
     if !target.drive {
         return say(
             io,
-            "driving the browser panel is off: the root config.yml needs `guard.browser-mcp: true`",
+            "driving the browser panel is off. The root config.yml needs `guard.browser-mcp: true`",
         );
     }
 

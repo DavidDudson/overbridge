@@ -375,7 +375,7 @@ pub fn locate(env: &Env, parsed: &Parsed) -> Result<Located, Stop> {
         .or_else(|| env.name.clone())
         .filter(|writer| !writer.is_empty());
     let Some(ws) = ws else {
-        return refuse("not inside a workspace; cd into one or pass --ws <name>");
+        return refuse("not inside a workspace. Either cd into one or pass --ws <name>");
     };
     let repos = workspace_repos(env, &ws)?;
     let cwd = match &parsed.dir {

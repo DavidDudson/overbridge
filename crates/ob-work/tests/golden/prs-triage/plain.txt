@@ -10,7 +10,7 @@ pickup        o/app#10  PR 10  (unclaimed: rerun or fix CI)
 unregistered  o/other#11  PR 11  (fix conflicts, but o/other is not registered (overbridge repo add))
 waiting       o/app#13  PR 13  (waiting: wait: reviewer)
 silenced      o/app#14  PR 14  (silenced: badges muted, still watched)
-duplicate  w2  holds o/app#5, which w1 holds too (active): remove it with overbridge rm w2
+duplicate  w2  holds o/app#5, which w1 holds too (active). Remove it with overbridge rm w2
 --- record
 {
   "at": "<at>",

@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "the PR title is 86 characters; keep it to 72 or fewer (aim for 50). PR lists, the sidebar and `git log` cut a longer one. Put the detail in the body"
+    "reason": "the PR title is 86 characters. Keep it to 72 or fewer (aim for 50). PR lists, the sidebar and `git log` cut a longer one. Put the detail in the body"
   }
 }

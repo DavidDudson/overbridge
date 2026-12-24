@@ -15,7 +15,7 @@ impl Missing {
             Self::Wayland => {
                 "no adapter for this Wayland compositor (only Hyprland, sway and i3 have one). The browser opens in its own window."
             }
-            Self::NoDisplay => "no display is set; the browser cannot open",
+            Self::NoDisplay => "no display is set. The browser cannot open",
         }
     }
 }
@@ -88,7 +88,7 @@ mod tests {
     fn every_missing_adapter_says_what_happens_instead() {
         assert_eq!(
             Missing::NoDisplay.text(),
-            "no display is set; the browser cannot open"
+            "no display is set. The browser cannot open"
         );
         assert_eq!(
             Missing::Wayland

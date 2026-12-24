@@ -181,7 +181,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
             let who = other.map_or_else(String::new, |pid| format!(" (pid {pid})"));
             drop(writeln!(
                 ctx.err,
-                "overbridge: {ws}'s agent is already running{who}; waiting for it to exit"
+                "overbridge: {ws}'s agent is already running{who}. Waiting for it to exit"
             ));
             said = true;
         }

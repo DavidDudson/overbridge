@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "branch changes go through `overbridge checkout <repo> <branch|#pr>`; to discard file changes use `git restore <path>` or `git checkout -- <path>`"
+    "reason": "branch changes go through `overbridge checkout <repo> <branch|#pr>`. To discard file changes use `git restore <path>` or `git checkout -- <path>`"
   }
 }

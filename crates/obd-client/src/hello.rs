@@ -80,11 +80,11 @@ impl Handshake {
     pub fn refusal(&self, client: &BuildId) -> Option<String> {
         match self {
             Self::Refuse(hello) => Some(format!(
-                "this process is {} but the running server is {}: it is stale, restart it (for ob mcp, restart the agent session)",
+                "this process is {} but the running server is {}: it is stale. Restart it (for ob mcp, restart the agent session)",
                 client.version, hello.id.version
             )),
             Self::Mismatch(hello) => Some(format!(
-                "this process is {} (protocol {PROTOCOL}) and the running server is {} (protocol {}): they cannot talk. Run the same build of both",
+                "this process is {} (protocol {PROTOCOL}) and the running server is {} (protocol {}): They cannot talk. Run the same build of both",
                 client.version, hello.id.version, hello.protocol
             )),
             Self::NoHello | Self::Match(_) | Self::Replace(_) => None,
@@ -144,7 +144,7 @@ mod tests {
         assert_eq!(
             verdict.refusal(&id("v2.1.1")).as_deref(),
             Some(
-                "this process is v2.1.1 but the running server is v2.2.0: it is stale, restart it (for ob mcp, restart the agent session)"
+                "this process is v2.1.1 but the running server is v2.2.0: it is stale. Restart it (for ob mcp, restart the agent session)"
             )
         );
     }

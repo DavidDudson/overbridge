@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "overbridge config sections",
-  "description": "Generated from the section structs by `overbridge config schema`; do not edit. Each top-level key is one crate's section.",
+  "description": "Generated from the section structs by `overbridge config schema`. Do not edit. Each top-level key is one crate's section.",
   "type": "object",
   "properties": {
     "checkq": {

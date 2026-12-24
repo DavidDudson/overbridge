@@ -1452,7 +1452,7 @@
      }
     ],
     "logs": [
-     "overbridge check --changed: no project changed since origin/main has lint, test; nothing to run"
+     "overbridge check --changed: no project changed since origin/main has lint, test. Nothing to run"
     ]
    }
   },
@@ -2020,7 +2020,7 @@
      }
     ],
     "logs": [
-     "overbridge check --changed: no project changed since origin/main; nothing to run"
+     "overbridge check --changed: no project changed since origin/main. Nothing to run"
     ]
    }
   },
@@ -2074,7 +2074,7 @@
      }
     ],
     "logs": [
-     "overbridge check --changed: r has no `commands.typecheck`; skipped",
+     "overbridge check --changed: r has no `commands.typecheck`. Skipped it",
      "target  result  cache  time  queued\nr:lint  pass    -      1.0s  250ms\nr:test  pass    -      1.0s  250ms\n\n2/2 passed in 2.0s"
     ]
    }
@@ -2172,9 +2172,9 @@
     "code": 1,
     "calls": [],
     "logs": [
-     "overbridge check --changed: r has no `commands.lint`; skipped",
-     "overbridge check --changed: r has no `commands.test`; skipped",
-     "overbridge check --changed: r has none of lint, test under `commands` in overbridge.yml; nothing ran"
+     "overbridge check --changed: r has no `commands.lint`. Skipped it",
+     "overbridge check --changed: r has no `commands.test`. Skipped it",
+     "overbridge check --changed: r has none of lint, test under `commands` in overbridge.yml. Nothing ran"
     ]
    }
   },
@@ -2196,8 +2196,8 @@
     "code": 1,
     "calls": [],
     "logs": [
-     "overbridge check --changed: r has no `commands.lint`; skipped",
-     "overbridge check --changed: r has none of lint under `commands` in overbridge.yml; nothing ran"
+     "overbridge check --changed: r has no `commands.lint`. Skipped it",
+     "overbridge check --changed: r has none of lint under `commands` in overbridge.yml. Nothing ran"
     ]
    }
   }

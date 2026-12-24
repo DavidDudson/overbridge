@@ -40,7 +40,7 @@ macro_rules! gh_reads {
     };
 }
 
-pub(crate) const REVIEW_BLOCK: &str = "this is a review environment: do not post, push or change anything on GitHub. Hold the feedback with `overbridge review hold`; the user posts it";
+pub(crate) const REVIEW_BLOCK: &str = "this is a review environment. Do not post, push or change anything on GitHub. Hold the feedback with `overbridge review hold`. The user posts it";
 
 /// The rules every workspace shell command passes, in order.
 pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| {
@@ -49,7 +49,7 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
         (
             // `--ours`/`--theirs` take a side of a conflict in a file: no branch changes
             concat!(git!(), r"checkout\b(?![^;&|\n]*\s--(?:ours|theirs)\b)", end!()).to_owned(),
-            "branch changes go through `overbridge checkout <repo> <branch|#pr>`; to discard file changes use `git restore <path>` or `git checkout -- <path>`".to_owned(),
+            "branch changes go through `overbridge checkout <repo> <branch|#pr>`. To discard file changes use `git restore <path>` or `git checkout -- <path>`".to_owned(),
         ),
         (r"\bgh\s+pr\s+checkout\b".to_owned(), "use `overbridge checkout <repo> #<number>` so the PR is claimed for this workspace".to_owned()),
         (
@@ -59,16 +59,16 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
         ),
         (
             concat!(gh_stack!(), r"checkout\b").to_owned(),
-            "use `overbridge checkout <repo> #<pr>`; it claims the whole stack and runs `gh stack checkout` for stacked PRs".to_owned(),
+            "use `overbridge checkout <repo> #<pr>`. It claims the whole stack and runs `gh stack checkout` for stacked PRs".to_owned(),
         ),
         (
             concat!(gh_stack!(), r"trunk\b").to_owned(),
-            "the trunk is shared across workspaces; stay on stack layers (`gh stack bottom`) or `overbridge release <repo>`".to_owned(),
+            "the trunk is shared across workspaces. Stay on stack layers (`gh stack bottom`) or `overbridge release <repo>`".to_owned(),
         ),
         (
             // an allow list: every other subcommand rewrites or deletes stacks across workspaces, or is interactive
             concat!(gh_stack!(), r"(?:-\S*\s+)*(?!(?:init|add|up|down|top|bottom|push|submit|rebase|sync|view)\b)[^\s-]").to_owned(),
-            "only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` are allowed here; ask the user to run other stack commands".to_owned(),
+            "only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` are allowed here. Ask the user to run other stack commands".to_owned(),
         ),
         (
             concat!(git!(), r"worktree\b(?!\s+list\b)").to_owned(),

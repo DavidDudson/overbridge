@@ -86,10 +86,10 @@ fn windows(server: &Server) -> Vec<String> {
         .collect()
 }
 
-/// The path a `relaunching <ws>...; handoff at <path>` line names.
+/// The path a `relaunching <ws>.... The handoff is at <path>` line names.
 fn handoff_of(out: &str) -> &str {
     out.trim()
-        .rsplit_once("handoff at ")
+        .rsplit_once("handoff is at ")
         .map_or("", |(_, path)| path)
 }
 
@@ -114,7 +114,7 @@ fn a_relaunch_stores_the_shorthands_and_reopens_the_tab_on_the_handoff() -> Res<
 
     assert_eq!((ran.code, ran.err.as_str()), (0, ""));
     assert!(
-        ran.out.starts_with("relaunching w1; handoff at "),
+        ran.out.starts_with("relaunching w1. The handoff is at "),
         "{}",
         ran.out
     );
@@ -258,7 +258,7 @@ fn a_model_switch_sticks_in_the_record_prints_back_and_default_drops_it() -> Res
     assert!(
         switched
             .out
-            .starts_with("relaunching w1 on opus; handoff at "),
+            .starts_with("relaunching w1 on opus. The handoff is at "),
         "{}",
         switched.out
     );

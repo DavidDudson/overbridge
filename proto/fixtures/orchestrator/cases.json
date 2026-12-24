@@ -2568,7 +2568,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2592,7 +2592,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2616,7 +2616,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2664,7 +2664,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}; mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}; mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2881,7 +2881,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2907,7 +2907,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2959,7 +2959,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {

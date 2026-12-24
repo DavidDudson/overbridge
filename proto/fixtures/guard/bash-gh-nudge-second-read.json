@@ -37,7 +37,7 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "a second gh issue view within 120s: ask for them together. `overbridge gh issues 1 2` (one GraphQL call reads any number of issues and PRs from the server's shared cache and shows its age (--fresh reads live). Per-item reads each cost a round trip, rate-limit points and transcript space). If you need exactly that output, run the same gh call again. This is said once"
+    "reason": "a second gh issue view within 120s. Ask for them together. `overbridge gh issues 1 2` (one GraphQL call reads any number of issues and PRs from the server's shared cache. It shows the cache age (--fresh reads live). Per-item reads each cost a round trip, rate-limit points and transcript space). If you need exactly that output, run the same gh call again. This is said once"
   },
   "store": {
     "reads": [

@@ -325,7 +325,7 @@ fn check(
     if root.exists() {
         for line in binding_conflicts(layers.to_json().get("bindings")) {
             notes.push(format!(
-                "warning: {}: {line}; the pane ignores this binding",
+                "warning: {}: {line}. The pane ignores this binding",
                 root.display()
             ));
         }
@@ -333,13 +333,13 @@ fn check(
 
     for line in class_name_problems(&config) {
         notes.push(format!(
-            "warning: {line}; it falls back to the default class"
+            "warning: {line}. It falls back to the default class"
         ));
     }
 
     if sets_root_only_timeout(&found.file) {
         notes.push(format!(
-            "warning: {}: check-queue.timeout-seconds is ignored; only the root config.yml sets the check time limit",
+            "warning: {}: check-queue.timeout-seconds is ignored. Only the root config.yml sets the check time limit",
             found.file.display()
         ));
     }
@@ -494,7 +494,7 @@ fn write_value(
 
     if !folder.exists() {
         return Err(format!(
-            "{} does not exist; run overbridge init first",
+            "{} does not exist. Run overbridge init first",
             folder.display()
         )
         .into());
@@ -746,7 +746,7 @@ mod tests {
         assert_eq!(
             stderr_of(run_words(&root, &["check", &dir])),
             format!(
-                "warning: {file}: {clash}; the pane ignores this binding\n{dir}/overbridge.yml + {file}: ok\n"
+                "warning: {file}: {clash}. The pane ignores this binding\n{dir}/overbridge.yml + {file}: ok\n"
             )
         );
 
@@ -799,7 +799,7 @@ mod tests {
         assert_eq!(
             stderr_of(run_words(&root, &["check", &dir])),
             format!(
-                "warning: {dir}/overbridge.yml: check-queue.timeout-seconds is ignored; only the root config.yml sets the check time limit\n{dir}/overbridge.yml + {file}: ok\n"
+                "warning: {dir}/overbridge.yml: check-queue.timeout-seconds is ignored. Only the root config.yml sets the check time limit\n{dir}/overbridge.yml + {file}: ok\n"
             )
         );
 

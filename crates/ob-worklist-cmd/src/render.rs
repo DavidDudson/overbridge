@@ -195,7 +195,7 @@ fn status_row(view: &ListView<'_>, inner: usize) -> String {
                 String::new()
             };
 
-            format!("error: {first}{tail}; showing the last good list")
+            format!("error: {first}{tail}. Showing the last good list")
         })
     } else {
         view.message.to_owned()

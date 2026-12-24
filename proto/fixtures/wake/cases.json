@@ -194,7 +194,7 @@
       ],
       "reportPath": "/ws/tmp/check-wake/abc.txt",
       "id": "check-result:100-1+200-2:1s25g5a",
-      "report": "timed out: overbridge check app -- nx lint\nslow\n\nstalled: overbridge check lib -- nx test\n\nnot run: overbridge check app -- nx build\nit never ran: the queue stayed busy too long, or files changed before its turn. Run it again\n\nlost: overbridge check app -- nx e2e\nits detached run ended without a result. Run it again\n\nfailed (exit 1): overbridge check app -- a\n\nfailed (exit 1): overbridge check app -- b\n\nfailed (exit 1): overbridge check app -- c\n\nfailed (exit 1): overbridge check app -- d",
+      "report": "timed out: overbridge check app -- nx lint\nslow\n\nstalled: overbridge check lib -- nx test\n\nnot run: overbridge check app -- nx build\nit never ran. The queue stayed busy too long, or files changed before its turn. Run it again\n\nlost: overbridge check app -- nx e2e\nits detached run ended without a result. Run it again\n\nfailed (exit 1): overbridge check app -- a\n\nfailed (exit 1): overbridge check app -- b\n\nfailed (exit 1): overbridge check app -- c\n\nfailed (exit 1): overbridge check app -- d",
       "prompt": "overbridge watch: queued checks finished: 0/8 passed. Not passed: timed out `nx lint`; stalled `nx test`; not run `nx build`; lost `nx e2e`; failed (exit 1) `a` and 3 more. Read /ws/tmp/check-wake/abc.txt for their output, fix what failed and rerun only those checks. If a check says it is queued, end your turn again. The result is delivered here.",
       "summary": "queued checks finished: 0/8 passed. Not passed: timed out `nx lint`; stalled `nx test`; not run `nx build`; lost `nx e2e`; failed (exit 1) `a` and 3 more"
     },

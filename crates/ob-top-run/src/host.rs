@@ -139,7 +139,7 @@ pub(crate) fn outcome(
         Err(fault) if fault.kind() == std::io::ErrorKind::TimedOut => (
             false,
             format!(
-                "timed out after {}s: check the PR before retrying",
+                "timed out after {}s. Check the PR before retrying",
                 limit.as_secs()
             ),
         ),
@@ -555,7 +555,7 @@ mod tests {
             (Ok(said(false, "", "")), (false, "app web start failed")),
             (
                 Err(std::io::Error::from(std::io::ErrorKind::TimedOut)),
-                (false, "timed out after 120s: check the PR before retrying"),
+                (false, "timed out after 120s. Check the PR before retrying"),
             ),
         ];
 

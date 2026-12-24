@@ -80,7 +80,7 @@ pub fn read_batch(meta: &Path, ws: &str) -> Batch {
 
 #[derive(Debug, Error)]
 pub enum UpdateError<E> {
-    #[error("propose: {0} is held; try again")]
+    #[error("propose: {0} is held. Try again")]
     Held(String),
     #[error("{0}")]
     Io(#[from] io::Error),

@@ -79,10 +79,9 @@ fn tail_of(text: &str) -> Option<usize> {
 
 /// The `owner/name` of the repo `ci logs --run` reads: the named repo of the workspace, its only one, or the working folder's.
 fn slug_for_run(env: &Env, flags: &Flags) -> Result<String, Refusal> {
-    let ws =
-        flags.ws.as_deref().or(env.name.as_deref()).ok_or_else(|| {
-            Refusal::new("not inside a workspace; cd into one or pass --ws <name>")
-        })?;
+    let ws = flags.ws.as_deref().or(env.name.as_deref()).ok_or_else(|| {
+        Refusal::new("not inside a workspace. Either cd into one or pass --ws <name>")
+    })?;
     let held = claims(env, ws).ok_or_else(|| Refusal::new(format!("no workspace '{ws}'")))?;
     let names: Vec<&str> = held.iter().map(|(name, _, _)| name.as_str()).collect();
     let only = match names.as_slice() {

@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` are allowed here; ask the user to run other stack commands"
+    "reason": "only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` are allowed here. Ask the user to run other stack commands"
   }
 }

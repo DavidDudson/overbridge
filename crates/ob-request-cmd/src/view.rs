@@ -45,7 +45,7 @@ pub(crate) fn short_id(id: &str) -> &str {
 fn origin_lines(record: &Record) -> Vec<String> {
     if !record.tainted {
         return vec![
-            "origin     no outside text seen this turn; still read the command".to_owned(),
+            "origin     no outside text seen this turn. Still read the command".to_owned(),
         ];
     }
     let mut lines = vec!["origin     TAINTED: approve once only".to_owned()];
@@ -89,7 +89,7 @@ pub(crate) fn describe_request(record: &Record, now: i64) -> Vec<String> {
 
     if record.permission {
         lines.push(format!(
-            "status     {name}{left}; unanswered, it is declined and the agent carries on with other work"
+            "status     {name}{left}. If unanswered, it is declined and the agent continues with other work"
         ));
     } else {
         lines.push(format!(

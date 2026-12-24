@@ -1,5 +1,5 @@
 exit 1
-overbridge: app feat/x (or its stack or issue) is claimed by workspace w1 (w1 is being removed: rerun once it is gone)
+overbridge: app feat/x (or its stack or issue) is claimed by workspace w1 (w1 is being removed. Rerun once it is gone)
 --- state
 {
   "version": 1,

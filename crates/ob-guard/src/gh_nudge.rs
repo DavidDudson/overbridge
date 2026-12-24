@@ -434,7 +434,7 @@ pub fn bulk_command(reads: &[GhRead]) -> String {
     }
 }
 
-const WHY: &str = "one GraphQL call reads any number of issues and PRs from the server's shared cache and shows its age (--fresh reads live). Per-item reads each cost a round trip, rate-limit points and transcript space";
+const WHY: &str = "one GraphQL call reads any number of issues and PRs from the server's shared cache. It shows the cache age (--fresh reads live). Per-item reads each cost a round trip, rate-limit points and transcript space";
 
 /// The refusal for per-item reads run in one command, or `None`.
 #[must_use]
@@ -550,7 +550,7 @@ fn sequential_nudge(reads: &[GhRead], ws: &str, count: &Nudge) -> Option<String>
 
             all.push(read.clone());
             message = Some(format!(
-                "a second gh {} within {}s: ask for them together. `{}` ({WHY}). If you need exactly that output, run the same gh call again. This is said once",
+                "a second gh {} within {}s. Ask for them together. `{}` ({WHY}). If you need exactly that output, run the same gh call again. This is said once",
                 read.kind,
                 count.window_ms.saturating_add(500).div_euclid(1000),
                 bulk_command(&all)
@@ -721,7 +721,7 @@ mod tests {
         assert_eq!(first, None);
         assert_eq!(
             second.as_deref(),
-            Some(format!("a second gh issue view within 120s: ask for them together. `overbridge gh issues 1 2` ({WHY}). If you need exactly that output, run the same gh call again. This is said once").as_str())
+            Some(format!("a second gh issue view within 120s. Ask for them together. `overbridge gh issues 1 2` ({WHY}). If you need exactly that output, run the same gh call again. This is said once").as_str())
         );
         assert_eq!(third, None);
     }

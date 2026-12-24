@@ -433,7 +433,7 @@ fn rest_lines(batch: &Batch) -> Vec<String> {
         }
 
         rows.push(String::new());
-        rows.push(dim("the agent has the result; press any key to close"));
+        rows.push(dim("the agent has the result. Press any key to close"));
 
         return rows;
     }

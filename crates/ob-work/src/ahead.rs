@@ -99,7 +99,7 @@ fn row(
     let base = format!(
         "origin/{}",
         default_branch(env, git, repo).ok_or_else(|| Unreadable(format!(
-            "unknown repo '{repo}'; register it with `overbridge repo add {repo} <url>`"
+            "unknown repo '{repo}'. Register it with `overbridge repo add {repo} <url>`"
         )))?
     );
 
@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(
             skipped,
             [
-                "ahead: skipped w10/nope: unknown repo 'nope'; register it with `overbridge repo add nope <url>`"
+                "ahead: skipped w10/nope: unknown repo 'nope'. Register it with `overbridge repo add nope <url>`"
             ]
         );
     }

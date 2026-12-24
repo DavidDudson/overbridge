@@ -259,7 +259,7 @@ fn usage_and_unbound_runs_are_worded_here() -> Res<()> {
         (unbound.code, unbound.err.as_str()),
         (
             1,
-            "overbridge: not inside a workspace; cd into one or pass --ws <name>"
+            "overbridge: not inside a workspace. Either cd into one or pass --ws <name>"
         )
     );
 

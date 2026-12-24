@@ -29,7 +29,7 @@ pub fn refresh_outcome(status: u16, body: &str) -> Result<(), String> {
     match why {
         Some(why) => Err(format!("perf.json not rebuilt: {why}")),
         None if matches!(status, 200 | 202) => Ok(()),
-        None => Err("perf.json could not be rebuilt: showing the last views".to_owned()),
+        None => Err("perf.json could not be rebuilt. Showing the last views".to_owned()),
     }
 }
 

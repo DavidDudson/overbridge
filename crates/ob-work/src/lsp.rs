@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::{Exit, Io, Server};
 
-const USAGE: &str = "usage: overbridge lsp status | definition|references|hover <file> <line> <col> | symbols <file> [--query <text>] | diagnostics <file> [--wait <ms>] | rename-preview <file> <line> <col> <new-name>  (positions are 1-based; --lang <name> overrides the language the file's extension picks)";
+const USAGE: &str = "usage: overbridge lsp status | definition|references|hover <file> <line> <col> | symbols <file> [--query <text>] | diagnostics <file> [--wait <ms>] | rename-preview <file> <line> <col> <new-name>  (positions are 1-based. --lang <name> overrides the language the file's extension picks)";
 
 /// What a sub-command asks the server.
 #[derive(Debug, PartialEq)]
@@ -33,7 +33,7 @@ impl Bad {
         match self {
             Self::Usage => USAGE.to_owned(),
             Self::Position(text) => {
-                format!("{text} is not a position: lines and columns count from 1")
+                format!("{text} is not a position. Lines and columns count from 1")
             }
             Self::Foreign(path) => format!("{path} is outside this workspace"),
         }

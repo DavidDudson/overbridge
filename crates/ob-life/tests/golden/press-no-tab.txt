@@ -1,5 +1,5 @@
 exit 1
-overbridge: not on a tab; pass --ws
+overbridge: not on a tab. Pass --ws
 --- state
 {
   "version": 1,

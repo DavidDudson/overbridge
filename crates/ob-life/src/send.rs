@@ -54,7 +54,7 @@ fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     if record.contains_key("iceboxed") {
         return Err(Failure::say(format!(
-            "{name} is iceboxed, so no agent is running; thaw it first with `overbridge thaw {name}`"
+            "{name} is iceboxed, so no agent is running. Thaw it first with `overbridge thaw {name}`"
         )));
     }
     tell(ctx, name, Notice::Message, message)?;

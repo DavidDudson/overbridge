@@ -193,7 +193,7 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
     }
     // best effort: a failure here must not mask the removal error already recorded. This runs in a detached worker whose log nobody
     // reads, so the recovery command goes on the card with the error
-    let hint = format!("{ws} has no tab; open it with: {}", tab_command(ws, None));
+    let hint = format!("{ws} has no tab. Open it with: {}", tab_command(ws, None));
 
     log(ctx, &hint);
     let noted = update_state(&meta, |state| {

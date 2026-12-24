@@ -17,7 +17,7 @@ fn a_reply_that_names_an_error_is_a_notice() {
             Ok(()),
             Err("perf.json not rebuilt: cannot read state.json".to_owned()),
             Err("perf.json not rebuilt: disk full".to_owned()),
-            Err("perf.json could not be rebuilt: showing the last views".to_owned()),
+            Err("perf.json could not be rebuilt. Showing the last views".to_owned()),
         ]
     );
 }

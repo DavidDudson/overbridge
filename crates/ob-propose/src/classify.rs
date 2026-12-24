@@ -223,7 +223,7 @@ fn finish(scan: Scan) -> Result<ParsedPatch, PatchError> {
     };
     let file = file
         .filter(|name| !name.is_empty() && name != "/dev/null")
-        .ok_or_else(|| PatchError::new("the diff names no file: it needs --- and +++ headers"))?;
+        .ok_or_else(|| PatchError::new("the diff names no file. It needs --- and +++ headers"))?;
 
     if file.starts_with('/') || file.split('/').any(|part| part == "..") {
         return Err(PatchError::new(format!(

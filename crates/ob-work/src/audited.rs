@@ -175,7 +175,7 @@ pub(crate) fn repos_of(env: &Env, ws: &str) -> Result<Vec<String>, Failed> {
 pub(crate) fn bound_workspace(env: &Env) -> Result<&str, Failed> {
     let Some(ws) = env.name.as_deref() else {
         return Err(Failed(
-            "not inside a workspace; cd into one or pass --ws <name>".to_owned(),
+            "not inside a workspace. Either cd into one or pass --ws <name>".to_owned(),
         ));
     };
     let here = workspace_in(&env.root, &env.cwd);

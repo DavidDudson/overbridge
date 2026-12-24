@@ -150,7 +150,7 @@
       "extra": {},
       "files": {},
       "code": 0,
-      "text": "proposal   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfrom       alpha, 30s ago\nstatus     proposed\nreason (written by the agent, not verified):\n  first line\n  second\\u001b[31m line\\u202e\nno patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "text": "proposal   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfrom       alpha, 30s ago\nstatus     proposed\nreason (written by the agent, not verified):\n  first line\n  second\\u001b[31m line\\u202e\nno patch yet. An admin workspace drafts it with `overbridge guard draft`",
       "changed": {}
     },
     {
@@ -168,7 +168,7 @@
       "extra": {},
       "files": {},
       "code": 0,
-      "text": "proposal   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfrom       alpha, 30s ago\nstatus     proposed\nreason (written by the agent, not verified):\n  first line\n  second\\u001b[31m line\\u202e\nno patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "text": "proposal   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfrom       alpha, 30s ago\nstatus     proposed\nreason (written by the agent, not verified):\n  first line\n  second\\u001b[31m line\\u202e\nno patch yet. An admin workspace drafts it with `overbridge guard draft`",
       "changed": {}
     },
     {
@@ -222,7 +222,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "aaa matches 2 proposals: give more of the id",
+      "text": "aaa matches 2 proposals. Give more of the id",
       "changed": {}
     },
     {
@@ -275,7 +275,7 @@
       "extra": {},
       "files": {},
       "code": 0,
-      "text": "proposal   ffffffffffffffffffffffffffffffff\nfrom       alpha, 100h ago\nstatus     proposed\nreason (written by the agent, not verified):\n  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nno patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "text": "proposal   ffffffffffffffffffffffffffffffff\nfrom       alpha, 100h ago\nstatus     proposed\nreason (written by the agent, not verified):\n  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nno patch yet. An admin workspace drafts it with `overbridge guard draft`",
       "changed": {}
     },
     {
@@ -819,7 +819,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "overbridge guard propose: 20 proposals are already open: the user has to apply or reject some first",
+      "text": "overbridge guard propose: 20 proposals are already open. The user has to apply or reject some first",
       "changed": {}
     },
     {
@@ -1011,7 +1011,7 @@
       "extra": {},
       "files": {},
       "code": 77,
-      "text": "overbridge guard draft: an admin workspace, the user or the proposal's own workspace drafts a patch; propose with --diff to attach one to your own proposal",
+      "text": "overbridge guard draft: an admin workspace, the user or the proposal's own workspace drafts a patch. Propose with --diff to attach one to your own proposal",
       "changed": {}
     },
     {
@@ -1326,7 +1326,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "that proposal has no patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "text": "that proposal has no patch yet. An admin workspace drafts it with `overbridge guard draft`",
       "changed": {}
     },
     {
@@ -1415,7 +1415,7 @@
       "extra": {},
       "files": {},
       "code": 1,
-      "text": "aaa matches 2 proposals: give more of the id",
+      "text": "aaa matches 2 proposals. Give more of the id",
       "changed": {}
     },
     {

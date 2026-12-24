@@ -32,7 +32,7 @@ pub fn run_explore_shell(env: &Env, repo: &str, log: &mut dyn FnMut(&str)) -> Ex
         Ok(config) => shell::Spec::from_config(&config),
         Err(Stop::Refuse(why)) => {
             log(&format!(
-                "overbridge explore: {repo}'s config did not load ({why}); starting a shell without its dev shell"
+                "overbridge explore: {repo}'s config did not load ({why}). Starting a shell without its dev shell"
             ));
 
             None

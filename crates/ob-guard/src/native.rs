@@ -401,7 +401,7 @@ pub fn verdict(invocations: &[Vec<String>], policy: &Policy<'_>) -> Verdict {
     match (policy.mode, policy.loaded) {
         (NativeMode::Ban, true) => Verdict {
             block: Some(format!(
-                "{how} (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+                "{how} (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
             )),
             advice: None,
         },
@@ -475,7 +475,7 @@ mod tests {
             verdict(&calls, &policy(NativeMode::Ban, true, &[])),
             Verdict {
                 block: Some(format!(
-                    "{how} (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+                    "{how} (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
                 )),
                 advice: None,
             }

@@ -1,5 +1,5 @@
 exit 1
-overbridge: w5 is partly removed (the app worktrees are gone, its tab, agent and processes stopped); removing the lib worktree failed: `git -C @ROOT@/.bare/lib.git worktree remove @ROOT@/w5/lib` failed:
+overbridge: w5 is partly removed (the app worktrees are gone, its tab, agent and processes stopped). Cause: removing the lib worktree failed: `git -C @ROOT@/.bare/lib.git worktree remove @ROOT@/w5/lib` failed:
 fatal: cannot remove a locked working tree;
 use 'remove -f -f' to override or unlock first
 --- state

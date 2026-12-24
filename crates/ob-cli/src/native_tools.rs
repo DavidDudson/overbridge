@@ -22,7 +22,7 @@ pub enum Failure {
     #[error("{UNREADABLE}")]
     Unreadable,
     /// The running binary's path is unknown.
-    #[error("native-tools coverage reads `ob history`: cannot find ob")]
+    #[error("cannot find ob. native-tools coverage reads `ob history`")]
     NoExe,
     /// `history --by commands` failed.
     #[error("cannot read `ob history --by commands`")]
@@ -351,7 +351,7 @@ fn report(table: &Value, counts: &[(String, u64)]) -> Option<String> {
 
     let mut lines = vec![
         format!(
-            "tools cover {shown}% of the {movable} overbridge calls that could move ({native} covered, {open} not); {shell} more are check/shell, which stay Bash"
+            "tools cover {shown}% of the {movable} overbridge calls that could move ({native} covered, {open} not). {shell} more are check/shell, which stay Bash"
         ),
         if percent >= BAN_DEFAULT_PERCENT {
             "above 90%: the ban is the default".to_owned()
@@ -408,7 +408,7 @@ mod tests {
 
         assert_eq!(
             coverage(&[], &fake, "ob").unwrap(),
-            "tools cover 94.7% of the 95 overbridge calls that could move (90 covered, 5 not); 150 more are check/shell, which stay Bash\nabove 90%: the ban is the default\nnot covered: relaunch 5\n"
+            "tools cover 94.7% of the 95 overbridge calls that could move (90 covered, 5 not). 150 more are check/shell, which stay Bash\nabove 90%: the ban is the default\nnot covered: relaunch 5\n"
         );
         assert_eq!(
             fake.1.borrow().join(" "),

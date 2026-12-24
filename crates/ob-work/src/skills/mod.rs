@@ -719,7 +719,7 @@ fn prompt_problems(file: &str, text: &str) -> Vec<Problem> {
             out.push(Problem::at(
                 file,
                 number,
-                "ALL-CAPS directive: write the plain imperative",
+                "ALL-CAPS directive. Write the plain imperative",
             ));
         }
 
@@ -727,7 +727,7 @@ fn prompt_problems(file: &str, text: &str) -> Vec<Problem> {
             out.push(Problem::at(
                 file,
                 number,
-                "asks for written-out reasoning: state the task, not the thinking",
+                "asks for written-out reasoning. State the task, not the thinking",
             ));
         }
     }
@@ -759,7 +759,7 @@ fn lint(input: &Input<'_>) -> Vec<Problem> {
             Problem::at(
                 file,
                 line_of(text, Some(start)),
-                "`ci wait` does not exist: end the flow at the push and leave CI to the watch",
+                "`ci wait` does not exist. End the flow at the push and leave CI to the watch",
             )
         }));
     }

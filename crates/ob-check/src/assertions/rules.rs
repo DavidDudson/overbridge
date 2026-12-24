@@ -274,7 +274,7 @@ pub(super) fn snapshots(patterns: &Patterns, file: &FileDiff) -> Vec<Finding> {
             Severity::Fail,
             file,
             None,
-            "new snapshot file: assert the observable values with literals instead".to_owned(),
+            "new snapshot file. Assert the observable values with literals instead".to_owned(),
         ));
     }
     if let Some(no) = first(&patterns.snapshot) {
@@ -283,7 +283,7 @@ pub(super) fn snapshots(patterns: &Patterns, file: &FileDiff) -> Vec<Finding> {
             Severity::Fail,
             file,
             Some(no),
-            "a snapshot assertion was added: assert the observable values with literals instead"
+            "a snapshot assertion was added. Assert the observable values with literals instead"
                 .to_owned(),
         ));
     }
@@ -293,7 +293,7 @@ pub(super) fn snapshots(patterns: &Patterns, file: &FileDiff) -> Vec<Finding> {
             Severity::Warn,
             file,
             Some(no),
-            "an inline snapshot was added: keep it small (under 10 lines) or assert literals"
+            "an inline snapshot was added. Keep it small (under 10 lines) or assert literals"
                 .to_owned(),
         ));
     }
@@ -324,7 +324,7 @@ pub(super) fn mock_heavy(patterns: &Patterns, file: &FileDiff) -> Vec<Finding> {
             file,
             Some(*first),
             format!(
-                "{} mock lines against {asserts} assertions added: inject a fake, or test one layer up",
+                "{} mock lines against {asserts} assertions added. Inject a fake, or test one layer up",
                 mocks.len()
             ),
         )],
@@ -358,7 +358,7 @@ pub(super) fn test_heavy(patterns: &Patterns, files: &[FileDiff]) -> Vec<Finding
         file: "(diff)".to_owned(),
         line: None,
         message: format!(
-            "{tests} test lines added against {source} source lines (over {TEST_TO_SOURCE}x): drop tests that restate the code, or fold them into a table"
+            "{tests} test lines added against {source} source lines (over {TEST_TO_SOURCE}x). Drop tests that restate the code, or fold them into a table"
         ),
     }]
 }

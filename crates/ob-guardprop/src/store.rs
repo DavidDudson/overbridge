@@ -248,7 +248,7 @@ pub(crate) fn create(
     let why = trimmed(why);
     let full = || {
         Failure::new(format!(
-            "{OPEN_LIMIT} proposals are already open: the user has to apply or reject some first"
+            "{OPEN_LIMIT} proposals are already open. The user has to apply or reject some first"
         ))
     };
 

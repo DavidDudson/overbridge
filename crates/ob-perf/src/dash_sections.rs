@@ -97,7 +97,7 @@ fn reclaims_section(builder: &mut Builder<'_>) {
     let (rows, _) = builder.open(
         Table {
             id: "reclaims",
-            title: "Reclaimed (a workspace held most of the machine; its builds were stopped)",
+            title: "Reclaimed (a workspace held most of the machine. Its builds were stopped)",
             limit: 12,
         },
         &RECLAIM_COLUMNS,

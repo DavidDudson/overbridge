@@ -12,8 +12,8 @@ use crate::failure::Failure;
 use crate::layout::repos_table;
 
 pub(crate) const GUI_DISABLED: &str =
-    "the GUI is off: set [gui] enabled = true in repos.toml (tmux stays the default)";
-pub(crate) const GUI_MISSING: &str = "ob-gui is not installed: build it with `nix build .#gui` or `cargo build --release -p ob-gui`, then put it on PATH or set OVERBRIDGE_GUI_BIN";
+    "the GUI is off. Set [gui] enabled = true in repos.toml (tmux stays the default)";
+pub(crate) const GUI_MISSING: &str = "ob-gui is not installed. Build it with `nix build .#gui` or `cargo build --release -p ob-gui`. Then put it on PATH or set OVERBRIDGE_GUI_BIN";
 
 /// Whether the window can run.
 #[derive(Debug, PartialEq, Eq)]

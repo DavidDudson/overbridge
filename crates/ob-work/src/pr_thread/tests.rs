@@ -209,7 +209,7 @@ const USAGE: &str = "overbridge: usage: overbridge pr reply <thread-id> (--body 
 #[case("resolve", &["a", "--body-file", "-"], USAGE)]
 #[case("resolve", &["a", "--pr", "3"], "overbridge: Unknown option '--pr'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--pr\"")]
 #[case("reply", &["a", "--body"], "overbridge: Option '--body <value>' argument missing\n")]
-#[case("reply", &["a", "--body", "x"], "overbridge: not inside a workspace; cd into one or pass --ws <name>\n")]
+#[case("reply", &["a", "--body", "x"], "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n")]
 fn a_bad_command_line_is_refused_in_typescripts_words(
     #[case] sub: &str,
     #[case] args: &[&str],
@@ -345,7 +345,7 @@ fn a_body_file_is_read_only_from_the_workspace_or_its_scratch_folder() {
     std::os::unix::fs::symlink(home.join("other/secret"), home.join("bf1/link")).unwrap();
     let check =
         |path: &std::path::Path| body_file_refusal(&env, "bf1", &path.display().to_string());
-    let outside = "--body-file must be inside this workspace's folder or its scratch folder; ";
+    let outside = "--body-file must be inside this workspace's folder or its scratch folder. ";
 
     assert_eq!(check(&home.join("bf1/reply.md")), None);
     assert_eq!(check(&scratch.join("reply.md")), None);

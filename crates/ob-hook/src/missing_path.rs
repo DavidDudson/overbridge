@@ -191,7 +191,7 @@ fn relative_hit(path: &str, scope: &PathScope, fs: &dyn PathFs) -> Option<Missin
         .map(|candidate| Missing {
             cause: Cause::Relative,
             hint: format!(
-                "Relative path `{path}` is read from {}; it exists at {candidate}. Pass absolute paths.",
+                "Relative path `{path}` is read from {}. It exists at {candidate}. Pass absolute paths.",
                 scope.cwd
             ),
         })
@@ -240,7 +240,7 @@ fn nearest_folder_missing(
         return Missing {
             cause: forced.unwrap_or(cause),
             hint: format!(
-                "Not found; nearest existing folder is {dir} (holds: {shown_or_nothing}).{advice}"
+                "Not found. The nearest existing folder is {dir} (holds: {shown_or_nothing}).{advice}"
             ),
         };
     }
@@ -250,7 +250,7 @@ fn nearest_folder_missing(
     if let Some(close) = nearest(&basename(abs), &scanned) {
         return Missing {
             cause: forced.unwrap_or(Cause::Near),
-            hint: format!("Not found; did you mean {}?", join(&[&dir, close])),
+            hint: format!("Not found. Did you mean {}?", join(&[&dir, close])),
         };
     }
 
@@ -327,7 +327,7 @@ pub(crate) fn missing_path(path: &str, scope: &PathScope, fs: &dyn PathFs) -> Op
         return Some(Missing {
             cause: forced.unwrap_or(Cause::Outside),
             hint: format!(
-                "{abs} does not exist and is outside the workspace ({}). Reads there are refused: use a path inside the workspace.",
+                "{abs} does not exist and is outside the workspace ({}). Reads there are refused. Use a path inside the workspace.",
                 scope.roots.first().map_or("", String::as_str)
             ),
         });

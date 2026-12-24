@@ -390,7 +390,7 @@ fn resolve_blocked(ctx: &mut Ctx<'_>) {
         }
         match decision.verdict {
             BlockerVerdict::Merged => match tell_blocker(ctx, ws, true, &merged_prompt(&on)) {
-                Ok(()) => log(ctx, &format!("told {ws} to carry on: {}", decision.why)),
+                Ok(()) => log(ctx, &format!("told {ws} to continue: {}", decision.why)),
                 Err(fault) => log(ctx, &format!("{ws}: block check failed: {fault}")),
             },
             BlockerVerdict::Gone => {
@@ -398,7 +398,7 @@ fn resolve_blocked(ctx: &mut Ctx<'_>) {
                 log(
                     ctx,
                     &format!(
-                        "{ws} stays frozen: {}; `overbridge thaw {ws}` or block it on something else",
+                        "{ws} stays frozen: {}. Run `overbridge thaw {ws}` or block it on something else",
                         decision.why
                     ),
                 );

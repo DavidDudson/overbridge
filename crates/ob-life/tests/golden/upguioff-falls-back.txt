@@ -1,5 +1,5 @@
 exit 0
-the GUI is off: set [gui] enabled = true in repos.toml (tmux stays the default); starting tmux instead
+the GUI is off. Set [gui] enabled = true in repos.toml (tmux stays the default). Starting tmux instead
 --- state
 {
   "version": 1,

@@ -2,7 +2,7 @@ exit 1
 pre-remove (w1/app): echo nope >&2; exit 3
 nope
 pre-remove hook failed with exit code 3: echo nope >&2; exit 3
-overbridge: a pre-remove hook for w1/app failed; nothing was removed (use --force to remove anyway): echo nope >&2; exit 3 (exit 3): nope
+overbridge: a pre-remove hook for w1/app failed. Nothing was removed (use --force to remove anyway): echo nope >&2; exit 3 (exit 3): nope
 --- state
 {
   "version": 1,

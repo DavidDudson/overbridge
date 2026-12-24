@@ -150,7 +150,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ws) = flags.ws.clone().or_else(|| env.name.clone()) else {
         return refuse(
             io,
-            "overbridge: not inside a workspace; cd into one or pass --ws <name>",
+            "overbridge: not inside a workspace. Either cd into one or pass --ws <name>",
         );
     };
 

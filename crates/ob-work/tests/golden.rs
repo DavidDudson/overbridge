@@ -529,7 +529,7 @@ fn stack_verify_stops_a_stack_past_max_depth() -> Res<()> {
         concat!(
             r#"{"ok":false,"layers":[{"branch":"l1","action":"keep","applied":false,"drops":0},"#,
             r#"{"branch":"l2","action":"fast-forward","applied":true,"drops":0}],"#,
-            r#""depth":"the stack has 3 layers; max-depth is 2. Before you push, squash the top 2 layers into layer 2 (stack.on-depth is squash)"}"#,
+            r#""depth":"the stack has 3 layers and max-depth is 2. Before you push, squash the top 2 layers into layer 2 (stack.on-depth is squash)"}"#,
             "\n"
         )
     );

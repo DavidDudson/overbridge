@@ -1,5 +1,5 @@
 exit 1
-overbridge: acme/app#4 could not be read from GitHub; check the reference and try again
+overbridge: acme/app#4 could not be read from GitHub. Check the reference and try again
 --- state
 {
   "version": 1,

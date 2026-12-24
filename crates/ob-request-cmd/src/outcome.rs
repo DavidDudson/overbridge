@@ -130,7 +130,7 @@ pub(crate) fn outcome_reply(record: &Record, now: i64) -> Reply {
         Status::Pending | Status::Running => reply(
             EXIT_PENDING,
             &[&format!(
-                "[request {id}: {}; check again with: overbridge request wait {}]",
+                "[request {id}: {}. Check again with: overbridge request wait {}]",
                 status.name(),
                 record.id
             )],

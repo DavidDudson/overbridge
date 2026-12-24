@@ -105,7 +105,7 @@ fn advised(advice: &[String]) -> Verdict {
 
 fn outside(scope: &Scope<'_>, abs: &Path) -> String {
     format!(
-        "{} is outside workspace {}; only {} is accessible",
+        "{} is outside workspace {}. Only {} is accessible",
         abs.display(),
         scope.ctx.ws,
         scope.ws_path.display()
@@ -250,7 +250,7 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
             .collect();
         if lost && let Some(token) = tokens.iter().find(|token| !token.starts_with(['/', '~'])) {
             return Some(format!(
-                "{token} follows a cd to a folder the guard cannot resolve; use absolute paths or `git -C`"
+                "{token} follows a cd to a folder the guard cannot resolve. Use absolute paths or `git -C`"
             ));
         }
 
@@ -339,7 +339,7 @@ fn unchecked_reason(exact: Option<&String>, unchecked: &str, repo: &str) -> Stri
     );
 
     format!(
-        "{unchecked} is a compile or test run, so it goes through the check queue: {instead}. There it waits behind every workspace's checks instead of loading the machine beside them. Package runners (bunx, npx, pnpm dlx, bun x) are not needed: a check runs package bins by name. Builds go through `--graph-build`, one project at a time in dependency order. A long-running server goes through `overbridge app`"
+        "{unchecked} is a compile or test run, so it goes through the check queue: {instead}. There it waits behind every workspace's checks instead of loading the machine beside them. Package runners (bunx, npx, pnpm dlx, bun x) are not needed. A check runs package bins by name. Builds go through `--graph-build`, one project at a time in dependency order. A long-running server goes through `overbridge app`"
     )
 }
 

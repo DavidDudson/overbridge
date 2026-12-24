@@ -228,7 +228,7 @@ fn body_file_refusal(env: &Env, ws: &str, path: &str) -> Option<String> {
         .any(|root| file.starts_with(root))
     {
         return Some(format!(
-            "--body-file must be inside this workspace's folder or its scratch folder; {path} is not"
+            "--body-file must be inside this workspace's folder or its scratch folder. {path} is not"
         ));
     }
     let Ok(meta) = std::fs::metadata(&file) else {

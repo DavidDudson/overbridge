@@ -78,7 +78,7 @@ fn message(path: &str, lang: &str) -> String {
     let name = if lang == "rust" { "Rust" } else { "TypeScript" };
 
     format!(
-        "`{path}` is a long {name} file. Outline it first with the `LSP` tool, operation `documentSymbol`: it lists types and functions with line ranges. Then Read only the part you need with offset and limit. Need the whole file? Repeat this exact Read and it will pass. This is asked once per file, and again after ten quiet minutes."
+        "`{path}` is a long {name} file. Outline it first with the `LSP` tool, operation `documentSymbol`. It lists types and functions with line ranges. Then Read only the part you need with offset and limit. If you need the whole file, repeat this exact Read. It will pass. This is asked once per file, and again after ten quiet minutes."
     )
 }
 
@@ -181,7 +181,7 @@ mod tests {
         let second = refusal(env.dir.path(), "ws", &input, NOW + 1, Tuning::default());
 
         assert!(first.is_some_and(
-            |text| text.contains("documentSymbol") && text.contains("Repeat this exact Read")
+            |text| text.contains("documentSymbol") && text.contains("repeat this exact Read")
         ));
         assert_eq!(second, None);
     }

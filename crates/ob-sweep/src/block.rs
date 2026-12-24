@@ -95,7 +95,7 @@ fn describe(blocker: &WorkspaceBlocker) -> String {
 #[must_use]
 pub fn merged_prompt(blocker: &WorkspaceBlocker) -> String {
     format!(
-        "The workspace you were blocked on, {}, has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do.",
+        "The workspace you were blocked on, {}, has merged. Merge the latest default branch into your branch, then continue the work that was waiting.",
         describe(blocker)
     )
 }

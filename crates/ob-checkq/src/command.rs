@@ -298,8 +298,8 @@ pub fn chain_refusal(argv: &[String], repo: &str) -> Option<String> {
                 "overbridge check runs one command, but this script chains {}: {listed}.",
                 parts.len()
             ),
-            "Queue each command as its own check. To run in a folder of the repo, pass `--dir <path>`; do not `cd`.".to_owned(),
-            "Never wrap or pipe the check (no set -o pipefail, no | tail). Shape its output with --quiet, --tail <n> or --grep <re>; they keep the exit code.".to_owned(),
+            "Queue each command as its own check. To run in a folder of the repo, pass `--dir <path>`. Do not `cd`.".to_owned(),
+            "Never wrap or pipe the check (no set -o pipefail, no | tail). Shape its output with --quiet, --tail <n> or --grep <re>. They keep the exit code.".to_owned(),
             "Run a package bin (nx, vitest, eslint, tsc) by name, with no sh -c or npx:".to_owned(),
             format!("  overbridge check {repo} --quiet -- vitest run <file>"),
             format!("  overbridge check {repo} -- nx affected -t lint --base=origin/<base>"),
@@ -592,7 +592,7 @@ mod tests {
     fn chain_refusal_text_is_the_ts_text() {
         assert_eq!(
             chain_refusal(&argv(&["bash", "-c", "just lint && just test"]), "app"),
-            Some("overbridge check runs one command, but this script chains 2: `just lint`, `just test`.\nQueue each command as its own check. To run in a folder of the repo, pass `--dir <path>`; do not `cd`.\nNever wrap or pipe the check (no set -o pipefail, no | tail). Shape its output with --quiet, --tail <n> or --grep <re>; they keep the exit code.\nRun a package bin (nx, vitest, eslint, tsc) by name, with no sh -c or npx:\n  overbridge check app --quiet -- vitest run <file>\n  overbridge check app -- nx affected -t lint --base=origin/<base>".to_owned())
+            Some("overbridge check runs one command, but this script chains 2: `just lint`, `just test`.\nQueue each command as its own check. To run in a folder of the repo, pass `--dir <path>`. Do not `cd`.\nNever wrap or pipe the check (no set -o pipefail, no | tail). Shape its output with --quiet, --tail <n> or --grep <re>. They keep the exit code.\nRun a package bin (nx, vitest, eslint, tsc) by name, with no sh -c or npx:\n  overbridge check app --quiet -- vitest run <file>\n  overbridge check app -- nx affected -t lint --base=origin/<base>".to_owned())
         );
     }
 

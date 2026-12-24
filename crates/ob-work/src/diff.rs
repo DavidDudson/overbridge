@@ -366,7 +366,8 @@ mod tests {
             go(&env, &nothing(), &["/a"]),
             (
                 Exit::Code(1),
-                "overbridge: not inside a workspace; cd into one or pass --ws <name>\n".to_owned()
+                "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n"
+                    .to_owned()
             )
         );
     }

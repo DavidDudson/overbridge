@@ -169,7 +169,7 @@ fn list_rows(
     for index in shown..body {
         rows.push(box_row(&if list.is_empty() && index == 0 {
             dim(&fit(
-                "no internal errors recorded: the engine reports what it catches and what crashes",
+                "no internal errors recorded. The engine reports what it catches and what crashes",
                 inner,
             ))
         } else {

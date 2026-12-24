@@ -445,7 +445,7 @@ fn repo_approvals(
         Ok(json) => Approvals::from_config(json),
         Err(fault) => {
             warn(&format!(
-                "{repo}: cannot read overbridge.yml for agent.approvals ({fault}); its repo file is left out of the approvals"
+                "{repo}: cannot read overbridge.yml for agent.approvals ({fault}). Its repo file is left out of the approvals"
             ));
 
             root_only(repo)

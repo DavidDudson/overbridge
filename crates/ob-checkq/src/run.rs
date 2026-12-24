@@ -562,7 +562,7 @@ pub fn stop_ticket(item: &Ticket, dir: &Path) {
 #[must_use]
 pub fn reap_message(item: &Ticket) -> String {
     format!(
-        "overbridge check: the holder from {} died; killing what it left running: {}",
+        "overbridge check: the holder from {} died. Killing what it left running: {}",
         item.ws, item.command
     )
 }
@@ -925,7 +925,7 @@ mod tests {
         assert_eq!(
             said,
             vec![
-                "overbridge check: the holder from ghost died; killing what it left running: sleep 30"
+                "overbridge check: the holder from ghost died. Killing what it left running: sleep 30"
                     .to_owned()
             ]
         );

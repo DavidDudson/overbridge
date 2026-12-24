@@ -354,7 +354,7 @@ fn duplicate_lines(dupes: &[Value]) -> Vec<String> {
             };
 
             format!(
-                "duplicate  {ws}  holds {slug}#{prs}, which {of} holds too ({activity}{iceboxed}): remove it with overbridge rm {ws}",
+                "duplicate  {ws}  holds {slug}#{prs}, which {of} holds too ({activity}{iceboxed}). Remove it with overbridge rm {ws}",
                 ws = text(dupe, "ws"),
                 slug = text(dupe, "slug"),
                 prs = prs.join(", #"),
@@ -531,7 +531,7 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
 
         drop(writeln!(
             io.err,
-            "prs triage: {why}; the decisions come from the list read at {listed}"
+            "prs triage: {why}. The decisions come from the list read at {listed}"
         ));
     }
 

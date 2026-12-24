@@ -207,7 +207,7 @@
   "expected": {
    "exit": 1,
    "stdout": "",
-   "stderr": "overbridge: PR #7: no head commit known; refresh first\n",
+   "stderr": "overbridge: PR #7: no head commit known. Refresh first\n",
    "calls": []
   }
  },
@@ -487,7 +487,7 @@
   "expected": {
    "exit": 1,
    "stdout": "",
-   "stderr": "overbridge: PR #3: no head commit known; refresh first\n",
+   "stderr": "overbridge: PR #3: no head commit known. Refresh first\n",
    "calls": []
   }
  },
@@ -845,7 +845,7 @@
   "expected": {
    "exit": 1,
    "stdout": "",
-   "stderr": "overbridge: PR #6: boom (layer 2 of 3; 1 before it done)\n",
+   "stderr": "overbridge: PR #6: boom (layer 2 of 3, 1 before it done)\n",
    "calls": [
     [
      "pr",
@@ -1128,7 +1128,7 @@
   "expected": {
    "exit": 1,
    "stdout": "",
-   "stderr": "overbridge: PR #6: not mergeable (layer 2 of 3; 1 before it done)\n",
+   "stderr": "overbridge: PR #6: not mergeable (layer 2 of 3, 1 before it done)\n",
    "calls": [
     [
      "pr",

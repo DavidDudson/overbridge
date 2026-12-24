@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "/w/config.yml is outside workspace ws1; only /w/ws1 is accessible. Read the root config.yml with the Read tool. The root config.yml is the user's: propose the change with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it. A blocked command goes through `overbridge request` instead."
+    "reason": "/w/config.yml is outside workspace ws1. Only /w/ws1 is accessible. Read the root config.yml with the Read tool. The root config.yml is the user's: propose the change with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it. A blocked command goes through `overbridge request` instead."
   }
 }

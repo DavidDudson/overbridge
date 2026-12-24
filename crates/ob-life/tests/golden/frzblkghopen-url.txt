@@ -1,7 +1,7 @@
 exit 0
 
 --- out
-blocked w2 on https://github.com/acme/app/pull/4; handoff at @ROOT@/w2/.overbridge/handoffs/<stamp>-icebox.md; the watch thaws it when that PR merges, or its CI fails or it conflicts
+blocked w2 on https://github.com/acme/app/pull/4. The handoff is at @ROOT@/w2/.overbridge/handoffs/<stamp>-icebox.md. The watch thaws it when that PR merges, its CI fails or it conflicts
 --- state
 {
   "version": 1,

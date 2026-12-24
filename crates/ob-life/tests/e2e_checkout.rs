@@ -149,7 +149,7 @@ fn words_that_name_no_branch_change_nothing() -> Res<()> {
         (
             "w2",
             &["nope", "feat/x"],
-            "unknown repo 'nope'; register it with `overbridge repo add nope <url>`",
+            "unknown repo 'nope'. Register it with `overbridge repo add nope <url>`",
         ),
     ] {
         let refused = checkout(&world, bound, words)?;

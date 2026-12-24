@@ -1,5 +1,5 @@
 exit 1
-overbridge: not a PR: 'nonsense'; pass owner/name#number or a GitHub PR URL
+overbridge: not a PR: 'nonsense'. Pass owner/name#number or a GitHub PR URL
 --- state
 {
   "version": 1,

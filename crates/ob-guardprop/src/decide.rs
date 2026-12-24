@@ -159,7 +159,7 @@ fn apply(env: &Env<'_>, found: &Proposal, how: Confirmed<'_>) -> Result<Reply, F
     let Some(patch) = found.patch.as_deref() else {
         return Ok(Reply::said(
             1,
-            "that proposal has no patch yet: an admin workspace drafts it with `overbridge guard draft`",
+            "that proposal has no patch yet. An admin workspace drafts it with `overbridge guard draft`",
         ));
     };
     let before = read_config(env.config_file)?;
@@ -205,7 +205,7 @@ fn apply(env: &Env<'_>, found: &Proposal, how: Confirmed<'_>) -> Result<Reply, F
     if read_config(env.config_file)? != before {
         return Ok(Reply::said(
             1,
-            "overbridge guard apply: the root config.yml changed while you were reading: run apply again",
+            "overbridge guard apply: the root config.yml changed while you were reading. Run apply again",
         ));
     }
     let proposals = env.meta.join("proposals");

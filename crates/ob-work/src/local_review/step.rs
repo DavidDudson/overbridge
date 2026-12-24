@@ -357,7 +357,7 @@ fn review_key(ui: &Ui, key: &str, ctx: &Ctx<'_>) -> Step {
         "end" | "G" => moved(go_to(ui, ctx, last, false)),
         "c" => note_target(ui, ctx),
         "s" if notes_in(ui, ctx.items).is_empty() => {
-            noticed(ui, "no notes to send: c adds one to this chunk")
+            noticed(ui, "no notes to send. Press c to add one to this chunk")
         }
         "s" => acting(ui, Act::Send),
         "y" => approve_step(ui, ctx),

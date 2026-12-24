@@ -650,7 +650,7 @@ impl ob_perf_cmd::Host for PerfHost {
 
         match self.client.call("POST", path, &opts) {
             Some(reply) => ob_perf_cmd::refresh_outcome(reply.status, &reply.body),
-            None => Err("server unavailable: showing the last views".to_owned()),
+            None => Err("server unavailable. Showing the last views".to_owned()),
         }
     }
 

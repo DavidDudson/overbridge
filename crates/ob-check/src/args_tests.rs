@@ -802,7 +802,7 @@ fn the_workspace_comes_from_the_flag_then_the_binding() {
 
     assert_eq!(
         locate(&unbound, &plain(None)).unwrap_err(),
-        stop("not inside a workspace; cd into one or pass --ws <name>")
+        stop("not inside a workspace. Either cd into one or pass --ws <name>")
     );
     assert_eq!(locate(&unbound, &named).unwrap().ws, "w1");
     assert_eq!(
@@ -811,7 +811,7 @@ fn the_workspace_comes_from_the_flag_then_the_binding() {
     );
     assert_eq!(
         locate(&ws.env, &empty).unwrap_err(),
-        stop("not inside a workspace; cd into one or pass --ws <name>")
+        stop("not inside a workspace. Either cd into one or pass --ws <name>")
     );
     assert_eq!(
         locate(&ws.env, &proto).unwrap_err(),
