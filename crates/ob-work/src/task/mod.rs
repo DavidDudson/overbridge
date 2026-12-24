@@ -175,6 +175,7 @@ fn update(meta: &Path, ws: &str, change: &Change, at: u64) -> Result<Option<u64>
     change_tasks(meta, ws, &SystemPace, at, |tasks| {
         apply(tasks, change, &now).map_err(|why| why.to_string())
     })
+    .map_err(|why| why.to_string())
 }
 
 fn read(meta: &Path, ws: &str) -> Result<Vec<Task>, String> {
@@ -186,7 +187,7 @@ fn read(meta: &Path, ws: &str) -> Result<Vec<Task>, String> {
         .and_then(|all| all.get(ws))
         .ok_or_else(|| format!("no workspace '{ws}'"))?;
 
-    tasks_of(record)
+    tasks_of(record).map_err(|why| why.to_string())
 }
 
 fn pretty(value: &impl serde::Serialize) -> Result<String, String> {

@@ -111,18 +111,13 @@ fn a_raise_reopens_a_resolved_task_of_the_same_source() {
         kind: TaskKind::Ci,
         title: "CI is red on o/r#1".to_owned(),
     };
-    assert!(raise(
-        meta.path(),
-        "w1",
-        std::slice::from_ref(&asked),
-        &SystemPace
-    ));
+    raise(meta.path(), "w1", std::slice::from_ref(&asked), &SystemPace).expect("raise");
     change_tasks(meta.path(), "w1", &SystemPace, 0, |tasks| {
         ob_task::resolve(tasks, 1, TaskResult::Done, None, "t").map_err(|why| why.to_string())
     })
     .expect("resolve");
 
-    assert!(raise(meta.path(), "w1", &[asked], &SystemPace));
+    raise(meta.path(), "w1", &[asked], &SystemPace).expect("raise");
 
     let got = tasks(meta.path());
     assert_eq!((got.len(), got[0].resolution.is_none()), (1, true));

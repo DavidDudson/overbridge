@@ -16,6 +16,7 @@ ob-history = { path = "../ob-history" }
 ob-proto = { path = "../ob-proto" }
 ob-task = { path = "../ob-task" }
 serde_json.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true

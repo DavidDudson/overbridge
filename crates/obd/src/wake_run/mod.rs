@@ -225,9 +225,10 @@ fn deliver_results(
     } = job;
     let path = acts.report(ws, ready);
     // tasks first, and once: a retry finds the event and leaves a task the agent resolved alone
-    if !inbox::holds(tick.meta, ws, id) && !raise(tick.meta, ws, &failed_checks(ready), &SystemPace)
+    if !inbox::holds(tick.meta, ws, id)
+        && let Err(why) = raise(tick.meta, ws, &failed_checks(ready), &SystemPace)
     {
-        return Err(Refusal::from("the task list was not written".to_owned()));
+        logs.push(format!("{ws}: tasks not written: {why}"));
     }
     let stored = inbox::update(tick.meta, ws, &SystemPace, |events| {
         let mut next = events;

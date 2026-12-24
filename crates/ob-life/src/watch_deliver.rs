@@ -194,15 +194,13 @@ fn asked_of(cause: &Cause) -> Raise {
     }
 }
 
-/// Open or reopen the task of each cause.
-pub(crate) fn raise_causes(ctx: &Ctx<'_>, ws: &str, causes: &[Cause]) -> Result<(), Failure> {
+/// Open or reopen the task of each cause. Delivery goes on when they are not written; the return says why, or is empty.
+pub(crate) fn raise_causes(ctx: &Ctx<'_>, ws: &str, causes: &[Cause]) -> String {
     let asked: Vec<Raise> = causes.iter().map(asked_of).collect();
 
-    if raise(&ctx.env.meta(), ws, &asked, &SystemPace) {
-        return Ok(());
-    }
-
-    Err(Failure::say(format!("could not write {ws}'s tasks")))
+    raise(&ctx.env.meta(), ws, &asked, &SystemPace)
+        .err()
+        .map_or_else(String::new, |why| format!("; tasks not written: {why}"))
 }
 
 /// Tell the live agent of `ws` `prompt`, or bring its tab or agent pane back; what was done.
@@ -221,22 +219,24 @@ pub(crate) fn deliver_to(
 
     // the waker thaws it, when its reason lets a task through
     if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
-        raise_causes(ctx, ws, causes)?;
+        let missed = raise_causes(ctx, ws, causes);
         tell(ctx, ws, notice_of(causes), prompt)?;
 
-        return Ok(format!("left the task in {ws}'s inbox"));
+        return Ok(format!("left the task in {ws}'s inbox{missed}"));
     }
     if ctx.mux.tabs().iter().any(|tab| tab == ws) && has_agent_pane(ctx, ws) {
-        raise_causes(ctx, ws, causes)?;
+        let missed = raise_causes(ctx, ws, causes);
         tell(ctx, ws, notice_of(causes), prompt)?;
 
-        return Ok(format!("sent the task to {} in {ws}", agent_of(&record)?));
+        return Ok(format!(
+            "sent the task to {} in {ws}{missed}",
+            agent_of(&record)?
+        ));
     }
 
     let done = reopen(ctx, ws, &record, (role, Some(prompt)))?;
-    raise_causes(ctx, ws, causes)?;
 
-    Ok(done)
+    Ok(done + &raise_causes(ctx, ws, causes))
 }
 
 /// Hand `prompt` to `entry`'s workspace; what was done.
@@ -257,9 +257,12 @@ pub(crate) fn deliver(
     if record_of(ctx, &entry.ws)?.is_none() {
         respawn(ctx, entry)?;
         open_or_fail(ctx, &entry.ws, LaunchRole::Implementer, Some(prompt))?;
-        raise_causes(ctx, &entry.ws, causes)?;
+        let missed = raise_causes(ctx, &entry.ws, causes);
 
-        return Ok(format!("recreated {} on {}", entry.ws, entry.branch));
+        return Ok(format!(
+            "recreated {} on {}{missed}",
+            entry.ws, entry.branch
+        ));
     }
 
     deliver_to(ctx, &entry.ws, LaunchRole::Implementer, prompt, causes)

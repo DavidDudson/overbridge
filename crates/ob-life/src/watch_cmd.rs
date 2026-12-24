@@ -122,7 +122,7 @@ fn effect(
             let record = read_workspace(ctx, ws).map_err(said)?;
             let causes = causes(input)?;
 
-            raise_causes(ctx, ws, &causes).map_err(said)?;
+            raise_causes(ctx, ws, &causes);
             // a nudge reaches an iceboxed workspace only with `watch.nudge-thaw`, and must count as a task to thaw it
             let notice = if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
                 notice_of(&causes)

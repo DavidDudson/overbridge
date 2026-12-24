@@ -203,11 +203,6 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
         title: event.summary.clone(),
     });
 
-    if let Some(asked) = asked.filter(|_| fresh)
-        && !raise(meta, ws, &[asked], &SystemPace)
-    {
-        return refuse(io, "could not write the task list; try again");
-    }
     let stored = update(meta, ws, &SystemPace, |mut all| {
         if all.iter().all(|known| known.id != event.id) {
             all.push(event);
@@ -218,6 +213,12 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
 
     if !stored {
         return refuse(io, "the inbox is locked; try again");
+    }
+    // after the event: a retry of a failed push gets a new id, and so would a second task
+    if let Some(asked) = asked.filter(|_| fresh)
+        && let Err(why) = raise(meta, ws, &[asked], &SystemPace)
+    {
+        drop(writeln!(io.err, "inbox: stored, but no task: {why}"));
     }
     drop(writeln!(
         io.out,

@@ -186,13 +186,16 @@ fn counts_read_as_one_line(#[case] rows: Vec<Value>, #[case] want: Option<&str>)
 }
 
 #[rstest]
-#[case::open(None)]
-#[case::done(Some(TaskResult::Done))]
-#[case::failed(Some(TaskResult::Failed))]
-#[case::blocked(Some(TaskResult::Blocked))]
-#[case::skipped(Some(TaskResult::Skipped))]
-#[case::obsolete(Some(TaskResult::Obsolete))]
-fn a_raised_source_keeps_one_open_task(#[case] resolved_as: Option<TaskResult>) {
+#[case::open(None, true)]
+#[case::done(Some(TaskResult::Done), true)]
+#[case::failed(Some(TaskResult::Failed), false)]
+#[case::blocked(Some(TaskResult::Blocked), false)]
+#[case::skipped(Some(TaskResult::Skipped), false)]
+#[case::obsolete(Some(TaskResult::Obsolete), false)]
+fn a_raised_source_keeps_one_task_and_reopens_only_a_done_one(
+    #[case] resolved_as: Option<TaskResult>,
+    #[case] open: bool,
+) {
     let new = New {
         title: "fix CI",
         kind: TaskKind::Ci,
@@ -211,6 +214,6 @@ fn a_raised_source_keeps_one_open_task(#[case] resolved_as: Option<TaskResult>) 
             .iter()
             .map(|task| (task.id, task.resolution.is_none()))
             .collect::<Vec<_>>(),
-        [(1, true)]
+        [(1, open)]
     );
 }

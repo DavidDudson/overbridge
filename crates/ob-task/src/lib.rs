@@ -152,7 +152,12 @@ pub fn raise(
         .iter_mut()
         .find(|task| task.source.as_deref() == Some(source))
     {
-        if task.resolution.take().is_some() {
+        // blocked, skipped and the rest stay as the agent left them, note included
+        if task
+            .resolution
+            .take_if(|resolution| resolution.result == TaskResult::Done)
+            .is_some()
+        {
             task.started_at = None;
         }
 
