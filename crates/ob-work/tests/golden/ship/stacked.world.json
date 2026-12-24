@@ -60,7 +60,6 @@
  "title": "Do the thing",
  "linkPrefix": "https://example.test/",
  "reviewShipPr": true,
- "zeroComments": false,
  "watch": true,
  "preCommit": null,
  "viewer": "me"

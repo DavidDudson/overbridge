@@ -98,13 +98,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         .and_then(ob_cli::prlist_rows::iso)
         .ok_or(Failure::Fallback)?;
 
-    create_workspace(
-        ctx,
-        &ws,
-        &repos,
-        Some("claude"),
-        (None, Origin::Fresh(None)),
-    )?;
+    create_workspace(ctx, &ws, &repos, Some("claude"), Origin::Fresh(None))?;
     let rm_hint = format!("remove it with `overbridge rm {ws}`");
 
     // the workspace exists now, so a state that cannot be read is said, never handed to a CLI that has no `admin`

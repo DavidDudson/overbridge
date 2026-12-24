@@ -42,8 +42,7 @@ gh-app-5-stack-2
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     },
     "gh-app-5-stack-2": {
       "created": "<at>",

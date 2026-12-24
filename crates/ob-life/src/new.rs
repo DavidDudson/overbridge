@@ -67,14 +67,13 @@ pub(crate) enum Origin<'topic> {
     Revive,
 }
 
-/// Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default), with
-/// zero-comments mode as `zero_comments` says (unset follows each repo's config).
+/// Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default).
 pub(crate) fn create_workspace(
     ctx: &mut Ctx<'_>,
     name: &str,
     repos: &[String],
     agent: Option<&str>,
-    (zero_comments, origin): (Option<bool>, Origin<'_>),
+    origin: Origin<'_>,
 ) -> Result<(), Failure> {
     let agent = match agent {
         Some(kind) => kind.to_owned(),
@@ -155,10 +154,6 @@ pub(crate) fn create_workspace(
         if let Origin::Fresh(Some(topic)) = origin {
             record.insert("topic".to_owned(), json!(topic));
         }
-
-        if let Some(flag) = zero_comments {
-            record.insert("zeroComments".to_owned(), json!(flag));
-        }
         state
             .get_mut("workspaces")
             .and_then(Value::as_object_mut)
@@ -228,13 +223,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         return Err(Failure::say(USAGE));
     };
 
-    create_workspace(
-        ctx,
-        name,
-        parsed.all("repo"),
-        agent,
-        (None, Origin::Fresh(None)),
-    )?;
+    create_workspace(ctx, name, parsed.all("repo"), agent, Origin::Fresh(None))?;
     let record = read_workspace(ctx, name)?;
 
     require_tab(

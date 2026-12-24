@@ -180,7 +180,7 @@ A task resolution is not a thread resolution: the rules on replies above still d
 
 `ext: fix`: use `ext.fix` from `skill begin` if present (how to apply and reply to feedback).
 
-Zero-comments mode: when the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits, in a fix; leave existing comments alone unless the code they describe is deleted. A comment a reviewer asks for is an Ask item, not a Fix.
+Approvals: from `overbridge ship prepare`'s `approvals`, or the "Approvals" section in the workspace's `CLAUDE.md`, add no comments or commented-out code while `approvals.comments` is `true`, and leave a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) that is `true` to `propose-changes`, in a fix. Leave existing comments alone unless the code they describe is deleted. A comment a reviewer asks for while `approvals.comments` is `true` is an Ask item, not a Fix.
 
 In that mode, when the fixes changed code, run `propose-changes` in comments mode after the checks below pass and before the push, and commit the files `propose_review` listed in `commit` as their own commit, then `propose_clear`. A task with only a CI fix or a reply has no new code to recommend on: skip it.
 

@@ -34,7 +34,6 @@ pub(super) struct StackFlags<'flags> {
     pub(super) name: Option<&'flags str>,
     pub(super) prompt: Option<&'flags str>,
     pub(super) agent: Option<&'flags str>,
-    pub(super) zero_comments: Option<bool>,
 }
 
 /// The layers of the stack a new workspace is given: every branch bottom first, and those of them that did not exist before.
@@ -453,7 +452,6 @@ fn create_stack(
             branch: bottom_branch,
             prompts,
             agent: agent.as_deref(),
-            zero_comments: flags.zero_comments,
             layers: Some(layers),
             topic: wanted.topic,
             same: wanted.same,

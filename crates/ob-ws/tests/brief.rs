@@ -5,7 +5,6 @@ use std::path::Path;
 use ob_ws::{
     Brief, GhRepo, Ide, ORCHESTRATOR_LAUNCH_PROMPT, dev_shell_section, file_link_section,
     orchestrator_prompt, parse_gh_repos, render_brief, repo_table, wording_from_root,
-    zero_comments_section,
 };
 use pretty_assertions::assert_eq;
 
@@ -15,11 +14,7 @@ const WORKSPACE_BRIEF: &str = include_str!("golden/brief-workspace.md");
 fn a_workspace_brief_is_what_the_typescript_wrote() {
     let zed = Ide::named("zed").unwrap();
     let links = file_link_section(Some(&zed));
-    let sections = format!(
-        "{}{links}{}",
-        dev_shell_section(1, &[]),
-        zero_comments_section(false)
-    );
+    let sections = format!("{}{links}", dev_shell_section(1, &[]));
     let got = render_brief(&Brief {
         workspace: "stack-lifecycle-4",
         dir: Path::new("/home/ddudson/workspaces/stack-lifecycle-4"),

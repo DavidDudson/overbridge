@@ -160,7 +160,7 @@ impl ReviewPort for World<'_, '_> {
             &open.ws,
             std::slice::from_ref(&open.repo),
             None,
-            (None, Origin::Fresh(None)),
+            Origin::Fresh(None),
         )
         .map_err(fault)?;
 

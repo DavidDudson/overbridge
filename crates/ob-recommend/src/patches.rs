@@ -1,5 +1,5 @@
 //! A proposed comment as a one-hunk unified diff that inserts it (`src/change-proposal-comments.ts`), so the comment step of
-//! zero-comments mode goes through the same review as every other change.
+//! a gated comment goes through the same review as every other change.
 
 use std::path::Path;
 

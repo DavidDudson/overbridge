@@ -39,8 +39,7 @@ overbridge: --jobs must be a whole number of at least 1
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

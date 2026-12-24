@@ -91,7 +91,7 @@ mod tests {
             Some(true)
         );
         assert_eq!(
-            explicit_close_fully(&json!({"agent": {"zeroComments": false}})),
+            explicit_close_fully(&json!({"agent": {"approvals": {"comments": false}}})),
             None
         );
     }

@@ -31,8 +31,8 @@ pub use agent_state::{
     AgentDetail, agent_detail, agent_state, agent_state_path, at_rest, turn_over,
 };
 pub use brief::{
-    Brief, GhRepo, ORCHESTRATOR_LAUNCH_PROMPT, dev_shell_section, orchestrator_prompt,
-    parse_gh_repos, render_brief, repo_table, wording_from_root, zero_comments_section,
+    Brief, GhRepo, ORCHESTRATOR_LAUNCH_PROMPT, approvals_section, dev_shell_section,
+    orchestrator_prompt, parse_gh_repos, render_brief, repo_table, wording_from_root,
 };
 pub use claude_trust::{ClaudeTrustError, claude_trust, claude_untrust};
 pub use file_links::{Ide, file_link_section};

@@ -39,8 +39,7 @@ overbridge: branch 5-fix-the-thing already exists; branch.unique is never, so a 
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

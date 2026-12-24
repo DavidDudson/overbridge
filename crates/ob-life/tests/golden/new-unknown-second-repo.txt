@@ -39,8 +39,7 @@ overbridge: unknown repo 'nope'; register it with `overbridge repo add nope <url
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

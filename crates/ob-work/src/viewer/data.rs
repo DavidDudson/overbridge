@@ -65,7 +65,7 @@ pub(super) struct LoadedFile {
     pub(super) entry: ViewerFile,
     /// The review feedback held for this workspace's PR.
     pub(super) marks: Vec<Mark>,
-    /// The full mode leaves comment-only changes out (zero-comments mode, no comment up for review).
+    /// The full mode leaves comment-only changes out (comments need approval, none up for review).
     pub(super) ignore_comments: bool,
     /// What this file's diff compares, so the full mode shows the same comparison.
     pub(super) target: Target,

@@ -396,7 +396,7 @@ Run `overbridge help` for every command.
 
 `plugin/` ships skills: `workspace`, `ship-pr` (commit, mob-review panel and fixes before the push, PR, stacked PRs and splitting a branch into a stack,
 green build, Copilot and CodeRabbit feedback (CodeRabbit is asked for a first review at most once, on a draft with none yet, and never again after a push: incremental review covers that); a single PR is watched by Claude Code's `/steward`), `workspace-admin`, and the dev loop (`loop-item`, the one entry point for a work item: scope gate, plan approval, implement, self-review, then PR and green build; `--no-pr` or `loop.pr: false` stops before the PR,
-`scope-item`, `propose-changes` (its comments mode, zero-comments mode only, replaces `comment-recommend`), `pickup` (also picks a PR up from a URL, number, item id or branch), `merge-main`, which also rebases), the dependency skills (`update-library`, `audit-vulns`), `audit-arch` (audit a crate or the whole project for architectural issues and file the worst as tech-debt items), `read-handoff` (continue from a handoff file after `/clear`), `audit-history` (reads the recorded findings and history in three modes, replacing `audit-reviews`, `optimize-usage` and `perf-recommend`: review noise, where time and context went, and which repo tools to speed up), `whip --revisit` (replacing `revisit`; from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
+`scope-item`, `propose-changes` (its comments mode, only where comments need approval, replaces `comment-recommend`), `pickup` (also picks a PR up from a URL, number, item id or branch), `merge-main`, which also rebases), the dependency skills (`update-library`, `audit-vulns`), `audit-arch` (audit a crate or the whole project for architectural issues and file the worst as tech-debt items), `read-handoff` (continue from a handoff file after `/clear`), `audit-history` (reads the recorded findings and history in three modes, replacing `audit-reviews`, `optimize-usage` and `perf-recommend`: review noise, where time and context went, and which repo tools to speed up), `whip --revisit` (replacing `revisit`; from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
 orchestration tab: find every workspace with work still outstanding, such as a draft PR, a conflict with main,
 review feedback, a red build, uncommitted or unpushed work or an item not yet shipped, and message its Claude a
 plain "continue" naming what is left; done workspaces are skipped; it ends with a sent/skipped table and takes
@@ -575,29 +575,31 @@ Each workspace runs Claude Code (`claude`), the only value of the `agent` key in
 `--agent` on `overbridge start` and `overbridge new`. `agent-rules` in the root `config.yml` picks a new workspace's
 agent from its work item (`priority`, `labels` or `parent`) when `start` has no `--agent`.
 
-### Zero-comments mode
+### Approvals
 
-A workspace can run in zero-comments mode: its agent adds no code comments (no `//`, `#`, block, `<!-- -->` or doc comments, no
-commented-out code) and makes no README or docs edits while it works. Existing comments stay unless the code they describe is
-deleted, and generated files and licence headers are exempt. The diff the agent produces then has no comment noise for a
-reviewer or the mob-review panel.
+`agent.approvals` says which changes an agent in a workspace must get approved before they land. On, the agent submits the change with `overbridge propose`. Off, it edits directly and `propose add` refuses that kind.
 
-Switch it on in any of three places; the narrowest wins:
+| Key | Covers | Default |
+| --- | ------ | ------- |
+| `agent-files` | `CLAUDE.md`, `AGENTS.md`, skills, `.claude/`, rules | `false` |
+| `readmes` | `README`, `CHANGELOG` | `false` |
+| `docs` | prose under `docs/`, doc-site pages, other `.md`, `.mdx`, `.rst`, `.adoc` | `false` |
+| `comments` | comments in code files, including ones under `docs/` or `.claude/` | `true` |
 
-- `overbridge start ... --zero-comments` (or `--no-zero-comments` to turn a repo's mode off) sets it for the new workspace, stored in
-  its state. A flag on a workspace that already exists changes nothing.
-- `agent.zero-comments: true` in a repo's `overbridge.yml`.
-- `defaults.agent.zero-comments: true` in the root `config.yml`, for every repo (`owners.<owner>` and `repos.<name>` work too).
+```yaml
+defaults:
+  agent:
+    approvals:
+      docs: true
+```
 
-A workspace holding several repos is in the mode when its own setting says so, else when any of its repos is. While the mode is
-on, the generated `CLAUDE.md` has a "Zero-comments mode" section, `overbridge ship prepare` prints
-`"zeroComments": true`, and the `ship-pr`, `loop-item`, `update-library` and `pickup` skills follow it.
+Set it in the root `config.yml` only (`defaults`, `owners.<owner>` or `repos.<name>`); a repo's `overbridge.yml` cannot. A workspace with several repos needs approval for whatever any of them does. The generated `CLAUDE.md` has an "Approvals" section and `overbridge ship prepare` prints `"approvals"`. A change to the setting applies from the workspace's next launch.
 
-The last step before shipping is the comments mode of the `propose-changes` skill (the retired `comment-recommend`): it lists the few comments that would earn their place (three per file at most) and submits them with `overbridge propose add-comments`, so the user approves, denies, changes or edits each one in the review pane (see Propose changes below). Approved comments are an uncommitted edit. `ship-pr` runs it before the review panel (its step 4a), so the panel sees the diff without the comments, then commits them as their own commit. `loop-item` (stop-before-PR mode), `pickup` and `merge-main` run it too, which is how watch tasks reach it. The `comment_recommend_table` and `comment_recommend_apply` tools (no CLI subcommand) refuse while the mode is off.
+Where comments need approval, agents add none while they work, and the last step before shipping is the comments mode of the `propose-changes` skill: it lists the few comments that would earn their place (three per file at most) and submits them with `overbridge propose add-comments`. Approved comments are an uncommitted edit. `ship-pr` runs it before the review panel (its step 4a) and commits them as their own commit. `loop-item` (stop-before-PR mode), `pickup` and `merge-main` run it too. The `comment_recommend_table` and `comment_recommend_apply` tools (no CLI subcommand) refuse where comments need no approval.
 
 ### Propose changes
 
-`overbridge propose` is the approval gate for changes that are the user's to accept: agent rules (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/`), README and docs, any markdown file, and comment-only changes. Inside a workspace code is not proposed: `propose add` classifies the diff (`crates/ob-propose/src/classify.rs`: `rules`, `docs`, `markdown`, `comments`, else `code`) and refuses code. A diff that mixes a comment into a code change is code. Any agent can propose a change anywhere, since the user approves each one: outside a workspace's folders (a dotfile, another repo, a plain folder; `--dir` names the folder) every change is a proposal (kind `other`), and with no workspace the proposals are kept under the orchestration tab's name or `adhoc`, shown in a floating pane or by `overbridge propose-ui --ws <key>`.
+`overbridge propose` is the approval gate for changes that are the user's to accept; inside a workspace, the kinds [Approvals](#approvals) turns on. Inside a workspace code is not proposed: `propose add` classifies the diff (`crates/ob-propose/src/classify.rs`: `rules`, `docs`, `markdown`, `comments`, else `code`) and refuses code. A diff that mixes a comment into a code change is code. Any agent can propose a change anywhere, since the user approves each one: outside a workspace's folders (a dotfile, another repo, a plain folder; `--dir` names the folder) every change is a proposal (kind `other`), and with no workspace the proposals are kept under the orchestration tab's name or `adhoc`, shown in a floating pane or by `overbridge propose-ui --ws <key>`.
 
 | Command (tool) | Does |
 | -------------- | ---- |
@@ -610,11 +612,7 @@ The last step before shipping is the comments mode of the `propose-changes` skil
 
 `review` replaces the tab's diff column with the review pane (a floating pane when the tab has no diff column), which steps through the proposals one at a time with its place ("2 of 5"), the agent's reason and the diff: `y` approves (the diff is applied with `git apply`; a change the file already holds is approved as it is), `n` denies, `c` takes free text and returns it to the agent as the recommendation to revise (put in the workspace's inbox when no `review` call is waiting), `e` applies the change and opens `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR` at it, taking the saved file as the accepted version. The call returns when everything is decided or the user asks for a change; `propose update` then re-presents the revised proposal. When the review closes, the column goes back to the diff pane. `commit` lists the files to commit per repo. State is `<meta>/propose/<ws>.json`. `ship-pr`'s step 4a and the `comment-recommend` skill run it (`propose-changes` skill).
 
-A nudge backs the rule up (`crates/ob-comments`, `crates/ob-hook/src/zero_comments.rs`). While the mode is on, an `Edit`, `Write` or
-`MultiEdit` that adds comment lines (`//`, `/* */`, `#`, `<!-- -->`, `--`, doc comments) or changes a README or docs file gets an
-`additionalContext` reminder after the call, once per file per turn. It never blocks. Generated files, licence headers, shebangs
-and lint pragmas are exempt, and a comment-like line inside a string can trigger it. Scaffold writes `<meta>/agent/<ws>.zero-comments`
-while the mode is on, and the hook only checks that file, so a change to the mode applies from the workspace's next launch.
+A nudge backs the rule up (`crates/ob-comments`, `crates/ob-hook/src/approvals.rs`). An `Edit`, `Write` or `MultiEdit` that changes a file of a kind that needs approval, or adds comment lines where comments do, gets an `additionalContext` reminder after the call, once per file per turn. It never blocks. Generated files, licence headers, shebangs and lint pragmas are exempt, and a comment-like line inside a string can trigger it. Scaffold writes the kinds to `<meta>/agent/<ws>.approvals`, which the hook reads.
 
 ## Install
 
@@ -1016,7 +1014,7 @@ out, so move it up if it has to run.
 | `review.coderabbit.timeout-seconds` | `300` | longest the local CLI review runs (1 to 7200) before it is killed and reported as `timed out`; the panel never waits on CodeRabbit longer than this, since it is advisory (its own docs put a review at 7 to 30+ minutes) |
 | `review.coderabbit.pending-seconds` | `300` | how long a running CodeRabbit check on a PR reads as `reviewing` (1 to 3600) before it counts as absent. A CodeRabbit that is rate limited, skipped, paused, failed or past this window never holds a PR, wakes a watch or triggers a nudge |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
-| `agent.zero-comments` | `false` | zero-comments mode: agents add no comments and make no README or docs edits; `start --zero-comments` overrides it per workspace. See [Zero-comments mode](#zero-comments-mode) |
+| `agent.approvals` | comments only | root `config.yml` only: which changes need the user's approval. See [Approvals](#approvals) |
 | `agent.close-fully` | unset | never partially close an item: the PR closes it and each gap becomes a follow-up ticket listed in the PR body. Unset: on when your GitHub role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role. Order: repo, owner, root `defaults`, role |
 | `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). The `pr_status` tool reports them apart from the other checks |
 | `branch.unique` | `collision` | when `start` and `item brief` add a time stamp to an item's branch name (`<id>-<type>-<slug>-<stamp>`; the stamp is the minutes since the Unix epoch in base 36, six characters, UTC, and the slug is cut so the name keeps its length). `collision`: only when the plain name exists locally or on origin and is not the item's live branch (an open PR, a claim, or commits ahead of the default branch that no merged PR took), so a stale squash-merged branch is never checked out again and a live one stays resumable. `always`: every proposal. `never`: the plain name. `start --unique` stamps once. A stamped name still names its item |
@@ -2102,7 +2100,7 @@ changed and changed back shows nothing. In the tab's diff column `t` flips turn 
 diff starts with a header: the view, the files changed and `+added −deleted` counts, coloured.
 Focused diffs are aggressive about context: `diff.context` (default 1) unchanged lines either side of a change, and `diff.relaxed-context`
 (default 3) once relaxed (`c`, or `--relaxed`). Both are set in the root `config.yml`. The full mode asks `difft` for the same number of
-context lines (`DFT_CONTEXT`), and in [zero-comments mode](#zero-comments-mode) leaves comment-only changes out (`DFT_IGNORE_COMMENTS`) unless a comment
+context lines (`DFT_CONTEXT`), and where comments need [approval](#approvals) leaves comment-only changes out (`DFT_IGNORE_COMMENTS`) unless a comment
 proposal is waiting for review. An edited line, in the focused diff viewer and the propose review, shows its changed words bold and the words
 around them dim, so two lines that differ by one word read as one edit; lines that share little are still shown whole. Noise is
 formatting only, import statements, code that only moved within its file, comments, lockfiles (any `*.lock`, `go.sum`, `package-lock.json`,

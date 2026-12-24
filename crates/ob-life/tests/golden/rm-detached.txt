@@ -22,6 +22,8 @@ removed w2
 .
 ./.overbridge
 ./.overbridge/agent
+./.overbridge/agent/w1.approvals
+./.overbridge/agent/w1.approvals.seen.json
 ./.overbridge/agent/w1.json
 ./.overbridge/agent/w1.launcher.json
 ./.overbridge/agent/w1.relaunch.json
@@ -29,8 +31,6 @@ removed w2
 ./.overbridge/agent/w1.sub
 ./.overbridge/agent/w1.sub/one
 ./.overbridge/agent/w1.turn.json
-./.overbridge/agent/w1.zero-comments
-./.overbridge/agent/w1.zero-comments.seen.json
 ./.overbridge/agent/w9.json
 ./.overbridge/artifacts
 ./.overbridge/artifacts/w1

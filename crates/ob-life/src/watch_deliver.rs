@@ -73,7 +73,7 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
         ws,
         &[],
         entry.agent.as_ref().map(ob_proto::state::AgentKind::as_str),
-        (None, Origin::Revive),
+        Origin::Revive,
     )?;
 
     let reference = format!("#{}", entry.pr);

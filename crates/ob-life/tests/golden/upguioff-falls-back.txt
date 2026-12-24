@@ -45,6 +45,9 @@ the GUI is off: set [gui] enabled = true in repos.toml (tmux stays the default);
   }
 }
 --- scaffolded
+.overbridge/agent/w1.approvals
+.overbridge/agent/w2.approvals
+.overbridge/agent/w3.approvals
 .overbridge/workspaces/w1.settings.json
 .overbridge/workspaces/w2.settings.json
 .overbridge/workspaces/w3.settings.json

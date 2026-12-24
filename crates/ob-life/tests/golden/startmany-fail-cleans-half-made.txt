@@ -43,8 +43,7 @@ removed gh-app-7
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

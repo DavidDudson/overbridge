@@ -176,7 +176,7 @@ YAML
   keysbadconfig) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
 esac
 
-# add variants: two more registered repos (lib is not cloned yet, docs is), the empty workspaces w5, w6 and w7 (admin, zero-comments)
+# add variants: two more registered repos (lib is not cloned yet, docs is), the empty workspaces w5, w6 and w7 (admin)
 # (the new variants share them)
 case "${2:-}" in
   add*|new*|start*)
@@ -190,7 +190,7 @@ case "${2:-}" in
     git -C "$root/.bare/docs.git" fetch -q origin --prune
     jq '.workspaces.w5 = {created: "2026-01-04T00:00:00.000Z", repos: {}}
       | .workspaces.w6 = {created: "2026-01-05T00:00:00.000Z", repos: {}}
-      | .workspaces.w7 = {created: "2026-01-06T00:00:00.000Z", repos: {}, admin: {at: "2026-01-06T00:00:00.000Z"}, zeroComments: true}' \
+      | .workspaces.w7 = {created: "2026-01-06T00:00:00.000Z", repos: {}, admin: {at: "2026-01-06T00:00:00.000Z"}}' \
       "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
     mkdir -p "$root/home" "$root/claude-config"
@@ -201,7 +201,7 @@ case "${2:-}" in
   addleak) mkdir -p "$root/.overbridge/agent"; printf 'app\n' > "$root/.overbridge/agent/w1.shell" ;;
   addhook) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo "hooked $OVERBRIDGE_NAME $OVERBRIDGE_REPO" >&2'"'"'\n' > "$root/config.yml" ;;
   addhookfail) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo nope >&2; exit 3'"'"'\n' > "$root/config.yml" ;;
-  addcfg) printf 'version: 1\ndefaults:\n  ide: zed\n  agent:\n    zero-comments: true\n' > "$root/config.yml" ;;
+  addcfg) printf 'version: 1\ndefaults:\n  ide: zed\n  agent:\n    approvals: { docs: true }\n' > "$root/config.yml" ;;
   addbadcfg) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
   addshell) printf 'shell: nix develop\n' > "$root/w1/app/overbridge.yml" ;;
   newexists) mkdir -p "$root/w9" ;;
@@ -475,7 +475,7 @@ case "${2:-}" in
     meta="$root/.overbridge"
     mkdir -p "$root/home" "$root/claude-config" "$root/w6" "$meta"/{agent/w1.sub,top,context,phase,progress,sidebars,workspaces,pr-view/w1,tmp/w1/scratch,artifacts/w1,propose}
     printf '{"numStartups":3,"projects":{"/x":{"allowedTools":["a"]},"%s/w1":{"hasTrustDialogAccepted":true},"%s/w1/app":{"hasTrustDialogAccepted":true,"allowedTools":["b"]},"%s/w9":{"hasTrustDialogAccepted":true}}}\n' "$real" "$real" "$real" > "$root/claude-config/.claude.json"
-    for file in agent/w1.json agent/w1.launcher.json agent/w1.relaunch.json agent/w1.shell agent/w1.zero-comments agent/w1.zero-comments.seen.json agent/w1.turn.json agent/w1.sub/one context/w1.json phase/w1.json progress/w1.json progress/w1.stage.json sidebars/w1 workspaces/w1.settings.json pr-view/w1/a.json tmp/w1/scratch/note artifacts/w1/a.html propose/w1.json agent/w2.json agent/w9.json; do
+    for file in agent/w1.json agent/w1.launcher.json agent/w1.relaunch.json agent/w1.shell agent/w1.approvals agent/w1.approvals.seen.json agent/w1.turn.json agent/w1.sub/one context/w1.json phase/w1.json progress/w1.json progress/w1.stage.json sidebars/w1 workspaces/w1.settings.json pr-view/w1/a.json tmp/w1/scratch/note artifacts/w1/a.html propose/w1.json agent/w2.json agent/w9.json; do
       # above Linux's pid_max (4194304) and macOS's (99999), so no process has them and nothing can be signalled
       printf '{"pid":2000000000,"child":2000000001}\n' > "$meta/$file"
     done

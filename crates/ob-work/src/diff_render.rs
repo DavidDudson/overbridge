@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use ob_config::Approvals;
 use serde_json::Value;
 
 use crate::diff_git::DiffGit;
@@ -155,10 +156,8 @@ fn proposing_comments(meta: &Path, ws: &str) -> bool {
             })
 }
 
-/// Whether the full diffs leave comment-only changes out: zero-comments mode, unless a comment is up for review.
+/// Whether the full diffs leave comment-only changes out: when comments need approval, unless one is up for review.
 pub(crate) fn ignores_comments(meta: &Path, ws: &str) -> bool {
-    meta.join("agent")
-        .join(format!("{ws}.zero-comments"))
-        .exists()
+    Approvals::read_marker(meta, ws).is_some_and(|set| set.needs("comments"))
         && !proposing_comments(meta, ws)
 }

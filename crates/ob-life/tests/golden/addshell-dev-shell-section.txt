@@ -40,11 +40,12 @@ adding docs to w1
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }
+--- file .overbridge/agent/w1.approvals
+comments
 --- file .overbridge/workspaces/w1.settings.json
 {
   "env": {
@@ -591,6 +592,15 @@ This workspace holds several repos, so you run in none of their dev shells. Run 
 and build commands (`overbridge config get commands.test <repo-dir>`) through `overbridge check <repo> -- <cmd>`,
 which uses the same shell. Repos with a dev shell: app.
 A repo without one runs the command as it is, so both are always safe to use.
+
+## Approvals
+
+`overbridge ship prepare` prints these as `"approvals"`.
+The user approves these changes before they land:
+
+- Code comments: add none while you work (no `//`, `#`, block, `<!-- -->` or doc comments, no commented-out code), and leave existing ones unless the code they describe is deleted. Generated files and licence headers are exempt. Do not add one to satisfy a reviewer. The few worth keeping are proposed before shipping (`propose-changes`, comments mode).
+
+Edit these directly, with no proposal: agent files, READMEs and changelogs, docs.
 
 ## GitHub repos
 

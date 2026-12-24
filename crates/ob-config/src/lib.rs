@@ -8,6 +8,7 @@
 //! (look-around) or reject with its own wording. It returns [`ConfigError::Defer`], and `ob config` refuses the file
 //! ("cannot judge this config").
 
+mod approvals;
 mod bindings;
 mod close_fully;
 mod error;
@@ -29,6 +30,7 @@ mod sections_docs;
 mod set;
 mod validate;
 
+pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
 pub use close_fully::{CloseFully, CloseSource, close_fully, explicit_close_fully};
 pub use error::ConfigError;

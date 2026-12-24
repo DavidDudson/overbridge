@@ -5637,6 +5637,7 @@ dependencies = [
  "assert_cmd",
  "getrandom 0.4.4",
  "ob-cli",
+ "ob-config",
  "ob-findings",
  "ob-guardprop",
  "ob-history-native",
@@ -5759,6 +5760,7 @@ name = "ob-propose"
 version = "4.0.0"
 dependencies = [
  "ob-comments",
+ "ob-config",
  "ob-fs",
  "ob-mux",
  "ob-recommend",

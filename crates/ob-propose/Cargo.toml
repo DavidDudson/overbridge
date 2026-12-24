@@ -14,6 +14,7 @@ name = "ob_propose"
 
 [dependencies]
 ob-comments = { path = "../ob-comments" }
+ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-mux = { path = "../ob-mux" }
 ob-recommend = { path = "../ob-recommend" }

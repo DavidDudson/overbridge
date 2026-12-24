@@ -93,7 +93,7 @@ The outcome is always: **the mandatory breaking-change-only code change ships**,
 
 ## Phase 6: PR
 
-`ship-pr` (via the lifecycle) opens the PR. In zero-comments mode it first runs `propose-changes` in comments mode (its step 4a), so the migration's diff stays comment-free for the panel and the user approves any comment worth keeping in the propose review. Put the filled library-update template (heading demoted to `###`) in a collapsed **Dependencies** block of the PR description, in place of generic per-dependency detail. Carry the Migration plan's mandatory migrations into the visible summary bullets, and deferred deprecations into a **Deprecations** line and a follow-up item.
+`ship-pr` (via the lifecycle) opens the PR. When `approvals.comments` is `true` it first runs `propose-changes` in comments mode (its step 4a), so the migration's diff stays comment-free for the panel and the user approves any comment worth keeping in the propose review. Put the filled library-update template (heading demoted to `###`) in a collapsed **Dependencies** block of the PR description, in place of generic per-dependency detail. Carry the Migration plan's mandatory migrations into the visible summary bullets, and deferred deprecations into a **Deprecations** line and a follow-up item.
 
 The item body stays the full library-update template.
 
@@ -109,7 +109,7 @@ One-line summary: library (or, for a batch, each library), from→to, the item a
 - "Affects us" must be evidence-based: search the repo, don't guess.
 - **Publish the verdict, not the route to it.** Each row states what changed and what it means for this repo. When a later phase overturns an earlier verdict, rewrite that row to the correct answer rather than narrating the correction: no "I first read this as types-only and was wrong", no "turned out to be". Same rule as code comments: no archaeology.
 - **Keep it short enough to be read.** A reviewer needs the breaking-change table, the callsites and what shipped. Cut anything that only records how the work felt: no "worth flagging", no meta-commentary on what your own local checks did or did not catch, no changelog dump of unrelated minor-release features. If a fact would not change what a reviewer does, it does not belong in the body.
-- **Zero-comments mode.** When the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits, in the migration and in any fix; leave existing comments alone unless the code they describe is deleted.
+- **Approvals.** From `overbridge ship prepare`'s `approvals`, or the workspace `CLAUDE.md`'s "Approvals" section: add no comments or commented-out code while `approvals.comments` is `true`, and leave a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) that is `true` to `propose-changes`, in the migration and in any fix. Leave existing comments alone unless the code they describe is deleted.
 - Always include blog-announcement and migration-guide links when they exist.
 - Breaking-change migrations that affect us are **mandatory**; deprecation migrations are **optional** and decided per cluster (apply small, defer large).
 - Never let deprecation work bloat the upgrade PR: defer and recommend instead.
