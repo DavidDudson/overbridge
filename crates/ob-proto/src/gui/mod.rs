@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use crate::agent::{self, TurnSummary};
 use crate::state::{EnvStatus, TaskKind};
 
+pub mod perf;
+
 open_enum! {
     /// A PR's classified state (`classifyPr` in `src/top.ts`).
     PrStatus {

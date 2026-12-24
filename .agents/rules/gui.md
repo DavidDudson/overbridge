@@ -11,7 +11,7 @@ paths:
   - "crates/ob-gui-fixture/**"
   - "crates/ob-gui-views/**"
   - "crates/ob-view/**"
-  - "crates/ob-proto/src/gui.rs"
+  - "crates/ob-proto/src/gui/**"
   - "proto/fixtures/gui/**"
   - "proto/fixtures/gui-input/**"
   - "crates/obd/src/view_run.rs"

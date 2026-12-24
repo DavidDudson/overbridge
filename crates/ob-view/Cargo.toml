@@ -25,6 +25,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 rstest.workspace = true
+ob-perf = { path = "../ob-perf" }
 ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true
 

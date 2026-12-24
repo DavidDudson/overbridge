@@ -161,7 +161,7 @@ const fn number_column<T>(id: &'static str, value: fn(&T) -> Option<Cell>) -> Co
     }
 }
 
-fn mean_of(tally: &Tally) -> f64 {
+pub(crate) fn mean_of(tally: &Tally) -> f64 {
     if tally.count > 0.0 {
         tally.ms / tally.count
     } else {
@@ -250,22 +250,52 @@ pub(crate) fn cost_label(cost: &Cost) -> String {
     }
 }
 
-fn context_tokens(tokens: &Tokens) -> f64 {
+pub(crate) fn context_tokens(tokens: &Tokens) -> f64 {
     tokens.input + tokens.cache_create + tokens.cache_read
 }
 
-fn token_lines(tokens: &Tokens) -> [String; 2] {
+/// The share of the context read from the cache, in percent; none when nothing was read.
+pub(crate) fn hit_pct(tokens: &Tokens) -> Option<f64> {
     let all = context_tokens(tokens);
-    let hit = if all > 0.0 {
-        format!("{}%", to_fixed(tokens.cache_read / all * 100.0, 1))
-    } else {
-        "n/a".to_owned()
-    };
-    let mean = if tokens.turns > 0.0 {
+
+    (all > 0.0).then(|| tokens.cache_read / all * 100.0)
+}
+
+/// The mean context of a turn.
+pub(crate) fn mean_context(tokens: &Tokens) -> f64 {
+    if tokens.turns > 0.0 {
         tokens.context_sum / tokens.turns
     } else {
         0.0
-    };
+    }
+}
+
+/// The mean cost of a priced turn.
+pub(crate) fn usd_per_turn(cost: &Cost) -> Option<f64> {
+    (cost.priced > 0.0).then(|| cost.usd / cost.priced)
+}
+
+/// The mean context before and after a measured compaction.
+pub(crate) fn compaction_means(compaction: &Compaction) -> (Option<f64>, Option<f64>) {
+    let mean = |sum: f64| (compaction.measured > 0.0).then(|| sum / compaction.measured);
+
+    (mean(compaction.before_sum), mean(compaction.after_sum))
+}
+
+/// The mean turns from one compaction to the next; none before a second one.
+pub(crate) fn turns_between(compaction: &Compaction) -> Option<f64> {
+    (compaction.gaps > 0.0).then(|| compaction.gap_turns / compaction.gaps)
+}
+
+/// Every token a subagent run read or wrote.
+pub(crate) fn subagent_tokens(agents: &Subagents) -> f64 {
+    context_tokens(&agents.tokens) + agents.tokens.output
+}
+
+fn token_lines(tokens: &Tokens) -> [String; 2] {
+    let hit =
+        hit_pct(tokens).map_or_else(|| "n/a".to_owned(), |pct| format!("{}%", to_fixed(pct, 1)));
+    let mean = mean_context(tokens);
     let sidechain = if tokens.sidechain_calls > 0.0 {
         format!(", {} by subagents", js_str(tokens.sidechain_calls))
     } else {
@@ -297,11 +327,9 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
     let cost = &summary.cost;
 
     if cost.priced + cost.unpriced > 0.0 {
-        let per_turn = if cost.priced > 0.0 {
-            format!(", ${} per priced turn", to_fixed(cost.usd / cost.priced, 3))
-        } else {
-            String::new()
-        };
+        let per_turn = usd_per_turn(cost).map_or_else(String::new, |usd| {
+            format!(", ${} per priced turn", to_fixed(usd, 3))
+        });
 
         lines.push(format!(
             "  cost     {} over {}{per_turn}",
@@ -311,29 +339,20 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
     }
 
     if let Some(compaction) = summary.compaction.filter(|found| found.count > 0.0) {
-        let mean = |sum: f64| {
-            if compaction.measured > 0.0 {
-                format_tokens(sum / compaction.measured)
-            } else {
-                "n/a".to_owned()
-            }
-        };
-        let gap = if compaction.gaps > 0.0 {
-            format!(
-                "{} turns between",
-                to_fixed(compaction.gap_turns / compaction.gaps, 1)
-            )
-        } else {
-            "no gap yet".to_owned()
-        };
+        let mean = |found: Option<f64>| found.map_or_else(|| "n/a".to_owned(), format_tokens);
+        let (before, after) = compaction_means(&compaction);
+        let gap = turns_between(&compaction).map_or_else(
+            || "no gap yet".to_owned(),
+            |turns| format!("{} turns between", to_fixed(turns, 1)),
+        );
 
         lines.push(format!(
             "  compact  {}× ({} auto, {} manual), context {} → {} mean, {gap}",
             js_str(compaction.count),
             js_str(compaction.auto),
             js_str(compaction.manual),
-            mean(compaction.before_sum),
-            mean(compaction.after_sum),
+            mean(before),
+            mean(after),
         ));
     }
 
@@ -342,7 +361,7 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
             "  subagent {}, {} (side by side), {} tokens over {} measured, cost {}",
             counted(agents.count, "run"),
             duration(agents.ms),
-            format_tokens(context_tokens(&agents.tokens) + agents.tokens.output),
+            format_tokens(subagent_tokens(&agents)),
             js_str(agents.measured),
             cost_label(&agents.cost),
         ));

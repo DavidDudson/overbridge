@@ -14,6 +14,11 @@ pub struct DashTable {
     pub line: usize,
 }
 
+/// `rows` as the dashboard table `id` first shows them, before its row limit.
+pub(crate) fn default_order<T: Clone>(id: &str, columns: &[Column<T>], rows: &[T]) -> Vec<T> {
+    sort_rows(rows, columns, default_sort(id))
+}
+
 /// What the dashboard shows beyond the summary: the sort of each table by id, and the table the sort keys act on.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct DashboardExtra<'a> {

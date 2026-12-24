@@ -36,6 +36,8 @@ pub struct Window {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Views {
+    /// Epoch ms the file was computed.
+    pub at: Option<f64>,
     pub windows: BTreeMap<String, Window>,
     pub idle: Vec<IdleWorkspace>,
     pub idle_days: Option<f64>,

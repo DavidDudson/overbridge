@@ -1,0 +1,81 @@
+{
+  "window": "1h",
+  "problem": "perf.json: expected value at line 1 column 1",
+  "dashboard": {
+    "summary": {
+      "sessions": 0,
+      "turns": 0,
+      "turnMs": 0,
+      "activeMs": 0,
+      "modelMs": 0,
+      "toolMs": 0,
+      "permissionMs": 0,
+      "permissions": 0,
+      "questionMs": 0,
+      "questions": 0,
+      "blockedMs": 0,
+      "idleMs": 0,
+      "awayMs": 0,
+      "toolCalls": 0,
+      "maxCallsPerTurn": 0,
+      "checkRuns": 0,
+      "checkMs": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "cacheCreate": 0,
+        "cacheRead": 0,
+        "thinking": 0,
+        "calls": 0,
+        "turns": 0,
+        "peakContext": 0,
+        "meanContext": 0,
+        "sidechainCalls": 0
+      },
+      "cost": {
+        "usd": 0,
+        "priced": 0,
+        "unpriced": 0
+      },
+      "tools": [],
+      "bash": [],
+      "checks": [],
+      "skills": [],
+      "skillTokens": []
+    },
+    "stages": [],
+    "reclaims": [],
+    "prs": [],
+    "cycles": [],
+    "pressure": {
+      "runs": 0,
+      "waited": 0,
+      "queuedMs": 0,
+      "maxDepth": 0,
+      "capMs": 0,
+      "gateMs": 0,
+      "waitsMs": {
+        "queue": 0,
+        "headOfLine": 0,
+        "parallel": 0,
+        "heavy": 0,
+        "load": 0,
+        "cpu": 0,
+        "overhead": 0,
+        "detached": 0
+      },
+      "unattributedMs": 0,
+      "untrackedMs": 0,
+      "hours": []
+    },
+    "idle": [],
+    "idleDays": 7,
+    "slowest": []
+  },
+  "workspaces": [],
+  "repos": [],
+  "commands": [],
+  "denials": [],
+  "usage": [],
+  "errors": []
+}
