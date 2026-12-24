@@ -170,3 +170,33 @@ fn the_tasks_section_lists_each_workspace_and_marks_removed_ones() {
     assert!(!text.contains("\u{1b}[2mlive"), "{text}");
     assert!(text.contains("\u{1b}[2mgone"), "{text}");
 }
+
+#[test]
+fn the_tasks_section_keeps_every_workspace() {
+    let tasks: Vec<TaskRow> = (0..13)
+        .map(|at| serde_json::from_value(serde_json::json!({"ws": format!("ws-{at:02}")})).unwrap())
+        .collect();
+
+    let view = dashboard_view(
+        &Summary::default(),
+        0,
+        DashboardExtra {
+            sorts: &[],
+            focus: None,
+            prs: &[],
+            cycles: &[],
+            pressure: None,
+            idle: &[],
+            idle_days: None,
+            stages: &[],
+            tasks: &tasks,
+            reclaims: &[],
+            denials: &[],
+            commands: &[],
+            now: 0,
+        },
+    );
+
+    let text = view.lines.join("\n");
+    assert!(text.contains("ws-12"), "{text}");
+}

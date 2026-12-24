@@ -73,7 +73,7 @@ fn tasks_section(builder: &mut Builder<'_>) {
         Table {
             id: "tasks",
             title: "Tasks and acceptance criteria",
-            limit: 12,
+            limit: usize::MAX,
         },
         &TASK_COLUMNS,
         tasks,

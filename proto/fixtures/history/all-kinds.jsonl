@@ -25,4 +25,5 @@
 {"kind":"usage-sample","at":1760000014000,"rssKb":123456,"cpu":12.5,"procs":7}
 {"kind":"machine-sample","at":1760000015000,"cpu":40.25,"load1":1.5,"memUsedPercent":55,"memAvailKb":7000000,"memTotalKb":16000000,"swapUsedPercent":0,"psiMemory":0.1,"psiCpu":2,"psiIo":0}
 {"kind":"limit-sample","at":1760000016000,"fiveHour":{"pct":42.5,"resetsAt":1760003600},"weekly":{"pct":10,"resetsAt":1760500000}}
+{"kind":"tasks","at":1760000016500,"counts":{"left":3,"blocked":1,"acsMet":2,"acsSkipped":0,"acsOpen":3}}
 {"kind":"warp-drive","at":1760000017000,"anything":[1,2,{"b":1,"a":2}]}

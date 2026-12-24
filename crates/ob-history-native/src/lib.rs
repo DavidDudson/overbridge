@@ -280,17 +280,23 @@ impl fmt::Display for Declined {
 /// depend on.
 pub type CountTasks = fn(&[Value]) -> Option<TaskCounts>;
 
-/// Every workspace of `state.json` with its task counts; empty when the file cannot be read.
-fn task_counts(meta: &Path, count: CountTasks) -> Vec<(String, Option<TaskCounts>)> {
-    let state: Option<Value> = std::fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok());
+/// Every workspace of `state.json` with its task counts; empty without the file. An error when it cannot be read, so a
+/// live workspace is never taken for a removed one.
+fn task_counts(
+    meta: &Path,
+    count: CountTasks,
+) -> std::io::Result<Vec<(String, Option<TaskCounts>)>> {
+    let state: Option<Value> = match std::fs::read_to_string(meta.join("state.json")) {
+        Ok(text) => Some(serde_json::from_str(&text)?),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => return Err(err),
+    };
     let workspaces = state
         .as_ref()
         .and_then(|state| state.get("workspaces"))
         .and_then(Value::as_object);
 
-    workspaces
+    Ok(workspaces
         .into_iter()
         .flatten()
         .map(|(ws, record)| {
@@ -298,7 +304,7 @@ fn task_counts(meta: &Path, count: CountTasks) -> Vec<(String, Option<TaskCounts
 
             (ws.clone(), rows.and_then(|rows| count(rows)))
         })
-        .collect()
+        .collect())
 }
 
 /// Rebuild `<meta>/perf.json` as `refreshPerf` does (`src/perf-cache.ts`).
@@ -335,7 +341,10 @@ pub fn refresh_perf(meta: &Path, count: CountTasks) -> Result<(), Declined> {
         working_hours: settings.working_hours.clone(),
         idle_days: settings.idle_days,
         claims: claims(meta).unwrap_or_default(),
-        tasks: Ordered::from_entries(task_counts(meta, count)),
+        tasks: Ordered::from_entries(
+            task_counts(meta, count)
+                .map_err(|err| Declined(format!("cannot read state.json: {err}")))?,
+        ),
     };
     let views =
         ob_history::perf::compute(meta, &deps, now).map_err(|err| Declined(err.to_string()))?;
@@ -609,6 +618,20 @@ mod tests {
     #[case("status", false)]
     fn parses_only_what_it_takes(#[case] line: &str, #[case] taken: bool) {
         assert_eq!(parse(&words(line)).is_some(), taken);
+    }
+
+    #[test]
+    fn a_state_file_that_cannot_be_read_is_an_error_not_an_empty_census() {
+        let dir = tempfile::tempdir().unwrap();
+        let census = || {
+            task_counts(dir.path(), |_| None)
+                .map(|rows| rows.len())
+                .ok()
+        };
+
+        assert_eq!(census(), Some(0));
+        std::fs::write(dir.path().join("state.json"), "{torn").unwrap();
+        assert_eq!(census(), None);
     }
 
     #[test]

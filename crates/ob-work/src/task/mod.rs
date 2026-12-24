@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use ob_cli::Env;
-use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
+use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json_then};
 use ob_gh::iso_text;
 use ob_history::store::{append_record, file_for};
 use ob_proto::Extra;
@@ -198,33 +198,36 @@ fn keep_counts(meta: &Path, ws: &str, counts: TaskCounts, at: u64) {
 /// Counts that moved are recorded under the same lock, so history keeps the order of the changes.
 fn update(meta: &Path, ws: &str, change: &Change, at: u64) -> Result<Option<u64>, String> {
     let now = iso_text(at);
-    let done = update_json(
+    let done = update_json_then(
         &meta.join("state.json"),
         (&meta.join("state.lock"), LockPolicy::default()),
         &SystemPace,
         || json!({"version": 1, "workspaces": {}}),
-        |state| {
-            let record = state
-                .get_mut("workspaces")
-                .and_then(|all| all.get_mut(ws))
-                .and_then(Value::as_object_mut)
-                .ok_or_else(|| Why(format!("no workspace '{ws}'")))?;
-            let mut tasks = tasks_of(&Value::Object(record.clone())).map_err(Why)?;
-            let before = ob_task::counts(&ob_task::status(ws, &tasks));
-            let id = apply(&mut tasks, change, &now).map_err(|why| Why(why.to_string()))?;
-            let after = ob_task::counts(&ob_task::status(ws, &tasks));
-            let tasks = serde_json::to_value(tasks).map_err(|err| Why(err.to_string()))?;
-            record.insert("tasks".to_owned(), tasks);
+        (
+            |state: &mut Value| {
+                let record = state
+                    .get_mut("workspaces")
+                    .and_then(|all| all.get_mut(ws))
+                    .and_then(Value::as_object_mut)
+                    .ok_or_else(|| Why(format!("no workspace '{ws}'")))?;
+                let mut tasks = tasks_of(&Value::Object(record.clone())).map_err(Why)?;
+                let before = ob_task::counts(&ob_task::status(ws, &tasks));
+                let id = apply(&mut tasks, change, &now).map_err(|why| Why(why.to_string()))?;
+                let after = ob_task::counts(&ob_task::status(ws, &tasks));
+                let tasks = serde_json::to_value(tasks).map_err(|err| Why(err.to_string()))?;
+                record.insert("tasks".to_owned(), tasks);
 
-            if after != before {
-                keep_counts(meta, ws, after, at);
-            }
-
-            Ok::<_, Why>(id)
-        },
+                Ok::<_, Why>((id, (after != before).then_some(after)))
+            },
+            |(_, moved): &(Option<u64>, Option<TaskCounts>)| {
+                if let Some(counts) = moved {
+                    keep_counts(meta, ws, *counts, at);
+                }
+            },
+        ),
     );
 
-    done.map_err(|err| match err {
+    done.map(|(id, _)| id).map_err(|err| match err {
         UpdateError::Aborted(Why(why)) => why,
         UpdateError::Fs(fault) => format!("state.json: {fault}"),
     })
