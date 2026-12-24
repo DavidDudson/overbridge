@@ -6,7 +6,7 @@ use std::path::Path;
 
 use ob_request::{Limits, NewRequest, Store};
 use ob_testkit::{fixture, read_json, temp_dir};
-use ob_view::read::{Probe, ViewError, look, view, view_with};
+use ob_view::read::{Probe, Settings, ViewError, view, view_with};
 use ob_view::worklist::{Facts, RowClass};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -82,6 +82,10 @@ fn sidebar_world(meta: &Path) -> Res {
     }
     put(meta, "limits.json", field(&input, "limits")?)?;
 
+    for (id, record) in field(&input, "records")?.as_object().ok_or("records")? {
+        put(meta, &format!("decorators/{id}.json"), record)?;
+    }
+
     Ok(())
 }
 
@@ -91,7 +95,19 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
 
     sidebar_world(dir.path())?;
 
-    let mut view = plain(get(dir.path(), "sidebar").map_err(|err| err.to_string())?);
+    let config = read_json(&fixture("gui-input").join("gui-sidebar.full.json"))?;
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|_| false,
+    };
+    let built = view_with(
+        dir.path(),
+        "sidebar",
+        probe,
+        &Settings::of(&config),
+        &|_| Facts::default(),
+    );
+    let mut view = plain(built.map_err(|err| err.to_string())?);
     let mut want = read_json(&fixture("gui").join("gui-sidebar.full.json"))?;
     let version = |model: &mut Value| model.as_object_mut()?.remove("serverVersion");
 
@@ -206,13 +222,17 @@ fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
         &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}),
     )?;
 
-    let drawn = view_with(meta, "agent/ws1", probe, &look(&config), &|_| {
+    let drawn = view_with(meta, "agent/ws1", probe, &Settings::of(&config), &|_| {
         Facts::default()
     })
     .map_err(|err| err.to_string())?;
-    let plain = view_with(meta, "agent/ws1", probe, &look(&Value::Null), &|_| {
-        Facts::default()
-    })
+    let plain = view_with(
+        meta,
+        "agent/ws1",
+        probe,
+        &Settings::of(&Value::Null),
+        &|_| Facts::default(),
+    )
     .map_err(|err| err.to_string())?;
     let headline = |view: &Value| -> Result<(String, String), String> {
         let line = field(field(view, "state")?, "headline")?;
@@ -810,12 +830,16 @@ fn the_worklist_is_ranked_over_the_facts_the_reader_is_given() -> Res {
         &json!({"at": 7, "rows": [row("1"), row("2")], "notes": []}),
     )?;
 
-    let view = view_with(meta, "worklist", probe, &look(&Value::Null), &|rows| {
-        Facts {
+    let view = view_with(
+        meta,
+        "worklist",
+        probe,
+        &Settings::of(&Value::Null),
+        &|rows| Facts {
             silenced: rows.iter().skip(1).map(|row| row.url.clone()).collect(),
             ..Facts::default()
-        }
-    })
+        },
+    )
     .map_err(|err| err.to_string())?;
     let silenced: Vec<&Value> = field(&view, "rows")?
         .as_array()
@@ -844,19 +868,25 @@ fn a_class_stays_with_its_own_row_when_two_share_a_key_and_labels() -> Res {
         &json!({"at": 7, "rows": [row("web"), row("app")], "notes": []}),
     )?;
 
-    let view = view_with(meta, "worklist", probe, &look(&Value::Null), &|_| Facts {
-        classes: vec![
-            Some(RowClass {
-                name: "urgent".to_owned(),
-                rank: 0,
-            }),
-            Some(RowClass {
-                name: "later".to_owned(),
-                rank: 1,
-            }),
-        ],
-        ..Facts::default()
-    })
+    let view = view_with(
+        meta,
+        "worklist",
+        probe,
+        &Settings::of(&Value::Null),
+        &|_| Facts {
+            classes: vec![
+                Some(RowClass {
+                    name: "urgent".to_owned(),
+                    rank: 0,
+                }),
+                Some(RowClass {
+                    name: "later".to_owned(),
+                    rank: 1,
+                }),
+            ],
+            ..Facts::default()
+        },
+    )
     .map_err(|err| err.to_string())?;
     let first = &field(&view, "rows")?[0];
 

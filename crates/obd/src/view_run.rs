@@ -11,7 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, GitCli};
 use ob_proto::gui::WorkRow;
-use ob_view::read::{Probe, ViewError, pid_alive, view_with};
+use ob_view::read::{Probe, Settings, ViewError, pid_alive, view_with};
 use ob_view::worklist::Facts;
 use ob_work::worklist_facts;
 use serde_json::{Value, json};
@@ -172,7 +172,7 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
             &meta,
             &rest,
             probe,
-            &ob_view::read::look(&root_config(&root)),
+            &Settings::of(&root_config(&root)),
             &|rows| facts_of(&root, rows),
         )
         .ok()?;
@@ -211,7 +211,7 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
                 &meta,
                 &rest,
                 probe,
-                &ob_view::read::look(&root_config(&root)),
+                &Settings::of(&root_config(&root)),
                 &|rows| facts_of(&root, rows),
             ),
         };

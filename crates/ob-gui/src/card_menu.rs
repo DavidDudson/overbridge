@@ -67,6 +67,8 @@ mod tests {
             face: Face::default(),
             block: None,
             tasks: None,
+            since: None,
+            background: false,
         }
     }
 

@@ -42,6 +42,11 @@ for _ in $(seq 1 300); do
   sleep 0.1
 done
 sleep "$GUI_SHOT_SETTLE"
+if grep 'failed to load font' "$GUI_SHOT_LOG" >&2; then
+  echo "gui-shot: the window asked for a font it does not have" >&2
+  kill "$window" 2>/dev/null || true
+  exit 1
+fi
 grim "$GUI_SHOT_OUT"
 kill "$window" 2>/dev/null || true
 INSIDE
@@ -52,7 +57,7 @@ chmod 700 "$work"
 unset WAYLAND_DISPLAY DISPLAY
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 export VK_ICD_FILENAMES="$icd" VK_DRIVER_FILES="$icd"
-export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1
+export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1 OB_GUI_LOG=warn # the font check reads warnings
 export GUI_SHOT_SETTLE="${GUI_SHOT_SETTLE:-1}" GUI_SHOT_SIZE="$size" GUI_SHOT_BIN="$(realpath "$bin")" GUI_SHOT_LOG="$work/ob-gui.log" GUI_SHOT_OUT="$out"
 
 cage -- "$work/inside.sh"

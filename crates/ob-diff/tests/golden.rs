@@ -1,11 +1,9 @@
 //! Byte-for-byte parity with the TypeScript focused diff: `tests/golden/cases.json` was written from the TS
 //! implementation and is frozen: edit it by hand.
 
-use std::collections::{HashMap, HashSet};
-
 use ob_diff::{
-    FileFacts, FocusOptions, Noise, SideRow, SideText, Token, analyze, focused_diff, focused_stats,
-    parse_diff, side_rows,
+    FocusOptions, Noise, SideRow, SideText, analyze, focused_diff, focused_stats, parse_diff,
+    side_rows,
 };
 use pretty_assertions::assert_eq;
 use serde_json::Value;
@@ -21,60 +19,11 @@ fn strings(value: Option<&Value>) -> Vec<String> {
         .collect()
 }
 
-fn lines(value: Option<&Value>) -> HashSet<usize> {
-    value
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_u64)
-        .filter_map(|num| usize::try_from(num).ok())
-        .collect()
-}
-
-fn tokens(value: Option<&Value>) -> Option<HashMap<usize, Vec<Token>>> {
-    let map = value?.as_object()?;
-
-    Some(
-        map.iter()
-            .filter_map(|(key, ts)| {
-                let toks = ts
-                    .as_array()?
-                    .iter()
-                    .map(|tok| Token {
-                        text: tok["text"].as_str().unwrap_or_default().to_owned(),
-                        kind: tok["kind"].as_str().unwrap_or_default().to_owned(),
-                    })
-                    .collect();
-
-                Some((key.parse().ok()?, toks))
-            })
-            .collect(),
-    )
-}
-
 fn options(value: &Value) -> FocusOptions {
     FocusOptions {
         keep: strings(value.get("keep"))
             .iter()
             .filter_map(|key| Noise::parse(key))
-            .collect(),
-        facts: value
-            .get("facts")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(path, file)| {
-                let facts = FileFacts {
-                    old_changed: lines(file.get("oldChanged")),
-                    new_changed: lines(file.get("newChanged")),
-                    old_comment: lines(file.get("oldComment")),
-                    new_comment: lines(file.get("newComment")),
-                    old_tokens: tokens(file.get("oldTokens")),
-                    new_tokens: tokens(file.get("newTokens")),
-                };
-
-                (path.clone(), facts)
-            })
             .collect(),
         generated: strings(value.get("generated")),
         max_whole_file_lines: value

@@ -106,16 +106,17 @@ impl WorklistHandle {
 impl Inner {
     /// One board read on a blocking thread; a failed one is an error, so the cache serves the earlier read.
     async fn read(self: Arc<Self>, board: Board, force: bool) -> Result<Read, String> {
+        let paused = self.gate.message().filter(|_| !force);
+
         if board.is_github()
-            && !force
-            && let Some(why) = self.gate.message()
+            && let Some(why) = paused
         {
             return Err(why);
         }
+        // a Jira board reads pull requests from GitHub too, so a pause stops that part
+        let facts = paused.is_none();
         let env = self.env.clone();
         let github = board.is_github();
-        // a Jira board reads pull requests from GitHub too, so a pause stops that part
-        let facts = force || self.gate.message().is_none();
         let read = tokio::task::spawn_blocking(move || {
             let values = Values::new(&env.meta());
             let ctx = Ctx {
@@ -129,6 +130,10 @@ impl Inner {
         })
         .await
         .map_err(|err| err.to_string())?;
+
+        for why in &read.partial {
+            let _seen = self.gate.observe(why, RateBudget::Core);
+        }
 
         if read.failed.is_empty() {
             self.observe_unread(&read);
@@ -148,7 +153,10 @@ impl Inner {
 
     /// Feeds the gate the notes of a read whose pull requests failed, so a rate limit there pauses too.
     fn observe_unread(&self, read: &Read) {
-        let unread = read.notes.iter().filter(|_| !read.stale_facts.is_empty());
+        let unread = read
+            .notes
+            .iter()
+            .filter(|note| !read.stale_facts.is_empty() && !read.partial.contains(note));
 
         for note in unread {
             let _seen = self.gate.observe(note, RateBudget::Core);
@@ -191,7 +199,7 @@ impl Inner {
                     rows: Vec::new(),
                     notes: vec![note],
                     failed: repos,
-                    stale_facts: Vec::new(),
+                    ..Read::default()
                 }
             }
         }
