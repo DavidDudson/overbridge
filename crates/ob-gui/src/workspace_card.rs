@@ -61,7 +61,7 @@ fn plate_of(card: &Card) -> PlateState {
         return PlateState::Iceboxed;
     }
     match card.activity {
-        Activity::Busy => PlateState::Working,
+        Activity::Busy => PlateState::BurningTokens,
         Activity::Waiting => PlateState::Input,
         Activity::Done => PlateState::Done,
         Activity::Idle | Activity::Away => PlateState::Idle,
@@ -110,7 +110,7 @@ const fn inks(plate: PlateState) -> (Token, Token) {
         | PlateState::CiFailing
         | PlateState::Conflict
         | PlateState::Ready => (Token::Ink, plate.ink()),
-        PlateState::Working | PlateState::Waiting => (Token::Ink, Token::InkMuted),
+        PlateState::BurningTokens | PlateState::Waiting => (Token::Ink, Token::InkMuted),
         PlateState::Idle | PlateState::Done | PlateState::Iceboxed => {
             (Token::InkMuted, Token::InkMuted)
         }
@@ -123,7 +123,7 @@ impl CardLook {
         let plate = plate_of(card);
         let (title_ink, headline_ink) = inks(plate);
         let (detail, detail_ink) = Some(plate)
-            .filter(|plate| *plate == PlateState::Working)
+            .filter(|plate| *plate == PlateState::BurningTokens)
             .and_then(|_| warning(card))
             .unwrap_or_else(|| {
                 let headline = face.detail.as_deref().unwrap_or_default();
@@ -310,7 +310,7 @@ mod tests {
     }
 
     fn working(face: Face) -> CardLook {
-        CardLook::of(&workspace("working", "active", face))
+        CardLook::of(&workspace("burning-tokens", "active", face))
     }
 
     #[test]
@@ -423,7 +423,7 @@ mod tests {
 
     #[test]
     fn a_row_with_no_group_takes_its_plate_from_the_agent() {
-        let mut card = workspace("working", "active", Face::default());
+        let mut card = workspace("burning-tokens", "active", Face::default());
         card.group = None;
         card.activity = Activity::Waiting;
 

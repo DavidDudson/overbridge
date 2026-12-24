@@ -472,7 +472,7 @@ fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
         selected: false,
         ringed: true,
     };
-    let working = SidebarGroup::Working;
+    let working = SidebarGroup::BurningTokens;
 
     SidebarGroup::ALL
         .into_iter()
