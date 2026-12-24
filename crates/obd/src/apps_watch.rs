@@ -48,14 +48,24 @@ struct Seen {
 type Key = (String, String, String);
 type Apps = BTreeMap<Key, Seen>;
 
-/// The ready check the config gives `id`; none when it declares none, or cannot be read.
-fn ready_of(root: &Path, ws: &str, repo: &str, id: &str) -> Option<Ready> {
-    let config = config_of(root, &root_layers(root), ws, repo).ok()?;
+/// Whether the config could say what makes an app ready.
+enum Check {
+    /// The app declares no ready check.
+    Nothing,
+    Ask(Ready),
+    /// The config or the app's entry cannot be read, so the next scan looks again.
+    Unreadable,
+}
 
-    ob_apps::specs_of(&config)?
-        .into_iter()
-        .find(|spec| spec.id == id)?
-        .ready
+fn ready_of(root: &Path, ws: &str, repo: &str, id: &str) -> Check {
+    let spec = config_of(root, &root_layers(root), ws, repo)
+        .ok()
+        .and_then(|config| ob_apps::specs_of(&config))
+        .and_then(|specs| specs.into_iter().find(|spec| spec.id == id));
+
+    spec.map_or(Check::Unreadable, |spec| {
+        spec.ready.map_or(Check::Nothing, Check::Ask)
+    })
 }
 
 /// The record of `key` as it stands; none once it is gone. A process already seen ready is not asked again.
@@ -68,7 +78,11 @@ fn seen_of(root: &Path, key: &Key, before: &Apps, live: &dyn Live) -> Option<See
         .is_some_and(|seen| seen.pid == record.pid && seen.ready);
     let ready = alive
         && (was_ready
-            || ready_of(root, ws, repo, id).is_none_or(|check| live.ready(&check, record.port)));
+            || match ready_of(root, ws, repo, id) {
+                Check::Nothing => true,
+                Check::Ask(check) => live.ready(&check, record.port),
+                Check::Unreadable => false,
+            });
 
     Some(Seen {
         pid: record.pid,

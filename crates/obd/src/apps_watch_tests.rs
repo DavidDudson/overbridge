@@ -65,3 +65,27 @@ fn a_start_a_ready_an_exit_and_a_stop_each_publish_once() {
     put(&record, r#"{"pid":43,"startedAt":2}"#);
     assert_eq!(tick(false), false, "nobody listens");
 }
+
+#[test]
+fn an_app_is_not_ready_while_its_config_cannot_be_read() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let root = dir.path();
+    let config = root.join("@explore/web/overbridge.yml");
+    let live = Fake::default();
+    let mut watch = Watch::default();
+
+    live.alive.set(true);
+    live.ready.set(true);
+    put(&config, "apps: [");
+    put(
+        &root.join("@explore/.overbridge/apps/web/site.json"),
+        r#"{"pid":42,"startedAt":1}"#,
+    );
+    assert!(watch.tick(root, true, &live), "first look");
+
+    put(
+        &config,
+        "apps:\n  - { id: site, dir: ., start: serve, ready: { tcp: 1 } }\n",
+    );
+    assert!(watch.tick(root, true, &live), "ready once it reads");
+}
