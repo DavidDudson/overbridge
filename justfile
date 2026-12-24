@@ -100,7 +100,7 @@ gui-dev-live:
 
 # The stub scenarios `gui-dev` and `gui-run` take; the palette (ctrl-k, "Scenario: ") switches them in the open window.
 gui-scenarios:
-    @echo "full empty many long unicode waiting ci-failing action-fails errors old-server offline groups"
+    @echo "full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests"
 
 # A PNG of the window on a stub scenario, rendered headless (cage, grim and lavapipe: no display, no GPU), at a window size.
 # `just gui-shot many 1920x1080` writes target/gui-shots/many-1920x1080.png. The dev shell has the tools; OB_GUI_ICD names
