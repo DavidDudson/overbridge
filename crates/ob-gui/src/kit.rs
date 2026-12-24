@@ -153,6 +153,12 @@ pub(crate) fn apply(theme: &Theme, cx: &mut App) {
 
 /// Starts the library. Call once, before the window opens.
 pub(crate) fn init(theme: &Theme, cx: &mut App) {
+    // The library looks for its default mono family as it starts, by also resolving a family no machine has, which GPUI
+    // warns about. A theme that already names the bundled faces is not probed.
+    let mut library = gpui_component::Theme::default();
+    library.font_family = fonts::UI.into();
+    library.mono_font_family = fonts::MONO.into();
+    cx.set_global(library);
     gpui_component::init(cx);
     cx.bind_keys(released());
     apply(theme, cx);
