@@ -19,7 +19,7 @@ use ob_gui_api::{
     Activity, Key, KeyOutcome, Modifiers, Pane as _, Size, Target, Theme, Token, key_name,
 };
 use ob_gui_chat::ChatSection;
-use ob_gui_diff_gpui::{Effect, OnPick, Pick, SCOPES, scope_label};
+use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
@@ -33,7 +33,7 @@ use crate::chords::{
 };
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, OPEN_PALETTE, Outcome};
-use crate::controls::button::Button;
+use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
@@ -83,6 +83,13 @@ const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
+
+/// What the focused view of a diff leaves out.
+fn hidden_label(files: usize, lines: u64) -> String {
+    let file = if files == 1 { "file" } else { "files" };
+    let line = if lines == 1 { "line" } else { "lines" };
+    format!("{files} {file}, {lines} {line} hidden")
+}
 
 /// Reads the diff of `loader`'s workspace on a background thread; `None` when the shell is gone.
 fn load_task(loader: Option<Loader>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
@@ -1640,6 +1647,50 @@ impl Shell {
         cx.notify();
     }
 
+    /// Changes how the diff of `workspace` is drawn and hands the keyboard back to the shell.
+    fn change_diff(
+        &mut self,
+        workspace: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+        change: impl FnOnce(&mut DiffPane),
+    ) {
+        if let Some(pane) = self.diffs.get(workspace) {
+            change(pane);
+        }
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn show_everything(
+        &mut self,
+        workspace: &str,
+        everything: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.change_diff(workspace, window, cx, |pane| {
+            if pane.state().everything() != everything {
+                pane.toggle_everything();
+            }
+        });
+    }
+
+    /// The button that widens the context of the focused diff of `workspace`, and narrows it again.
+    fn context_button(&self, workspace: &str, label: String, cx: &Context<'_, Self>) -> Button {
+        let shell = cx.weak_entity();
+        let name = workspace.to_owned();
+        Button::new("diff-context", label, &self.theme)
+            .variant(Variant::Ghost)
+            .on_click(move |_, window, cx| {
+                shell
+                    .update(cx, |shell, cx| {
+                        shell.change_diff(&name, window, cx, DiffPane::toggle_relaxed);
+                    })
+                    .unwrap_or_default();
+            })
+    }
+
     /// The diff of `workspace` under the switch of what it compares.
     fn diff_area(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let pane = self.diffs.get(workspace)?;
@@ -1647,16 +1698,27 @@ impl Shell {
             .iter()
             .position(|listed| *listed == pane.scope())
             .unwrap_or(0);
-        let hint = pane
-            .refused()
-            .then_some("switch to uncommitted to stage or revert")
-            .or_else(|| pane.note());
+        let hint = pane.refused().or_else(|| pane.note());
         let hint = self
             .switch_error
             .as_ref()
             .filter(|(failed, _)| failed == workspace)
             .map(|(_, message)| message.clone())
             .or_else(|| hint.map(str::to_owned));
+        let everything = pane.state().everything();
+        let (hidden_files, hidden_lines) = pane.hidden();
+        let total = pane.state().files().len();
+        let views = [
+            format!("Focused {}", total.saturating_sub(hidden_files)),
+            format!("Everything {total}"),
+        ];
+        let context = pane
+            .context_lines()
+            .filter(|_| !everything)
+            .map(|lines| format!("Context {lines}"));
+        let hidden = (!everything && (hidden_files > 0 || hidden_lines > 0))
+            .then(|| hidden_label(hidden_files, hidden_lines));
+        let hint = hint.or(hidden);
         let mut labels = SCOPES.map(|scope| scope_label(scope).to_owned());
         let pinned = pane.turn().filter(|turn| !turn.latest);
         if let (Some(turn), Some(last)) = (pinned, labels.last_mut()) {
@@ -1684,6 +1746,18 @@ impl Shell {
                     .unwrap_or_default();
             },
         );
+        let shell = cx.weak_entity();
+        let name = workspace.to_owned();
+        let view_switch =
+            SegmentedControl::new("diff-view", views, usize::from(everything), &self.theme)
+                .on_select(move |index, window, cx| {
+                    shell
+                        .update(cx, |shell, cx| {
+                            shell.show_everything(&name, index == 1, window, cx);
+                        })
+                        .unwrap_or_default();
+                });
+        let context = context.map(|label| self.context_button(workspace, label, cx));
         let header = div()
             .flex()
             .flex_row()
@@ -1693,6 +1767,8 @@ impl Shell {
             .h(px(f32::from(DIFF_HEADER)))
             .px(px(f32::from(space::S8)))
             .child(switch)
+            .child(view_switch)
+            .children(context)
             .children(hint.map(|hint| {
                 div()
                     .text_color(rgb(self.theme.color(Token::InkMuted).hex()))
@@ -2355,6 +2431,14 @@ mod tests {
                 shell.controller.prompt().map(str::to_owned)
             )),
             (Cover::None, Some("abc".to_owned()))
+        );
+    }
+
+    #[test]
+    fn what_focus_leaves_out_is_counted_in_files_and_lines() {
+        assert_eq!(
+            [hidden_label(1, 1), hidden_label(0, 4)],
+            ["1 file, 1 line hidden", "0 files, 4 lines hidden"]
         );
     }
 
