@@ -256,6 +256,50 @@
       ],
       "type": "object"
     },
+    "CheckReuseRecord": {
+      "additionalProperties": true,
+      "description": "One `overbridge check` answered from the pass or failure store; a run is a `check` record.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cls": {
+          "$ref": "#/$defs/CommandClass"
+        },
+        "command": {
+          "type": "string"
+        },
+        "full": {
+          "description": "The whole command line, secrets blanked.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outcome": {
+          "$ref": "#/$defs/ReuseOutcome"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "repo",
+        "command",
+        "cls",
+        "outcome"
+      ],
+      "type": "object"
+    },
     "ClaudeEvent": {
       "examples": [
         "SessionStart",
@@ -1277,6 +1321,21 @@
       ],
       "type": "object"
     },
+    "ReuseOutcome": {
+      "description": "How an `overbridge check` was answered without running its command.",
+      "oneOf": [
+        {
+          "const": "reused",
+          "description": "A pass on the same content.",
+          "type": "string"
+        },
+        {
+          "const": "replayed",
+          "description": "A failure on the same content, printed again.",
+          "type": "string"
+        }
+      ]
+    },
     "ReviewOutcomeItem": {
       "additionalProperties": true,
       "description": "A finding's later outcome.",
@@ -2171,6 +2230,23 @@
           "properties": {
             "kind": {
               "const": "check"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/CheckReuseRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "check-reuse"
             }
           },
           "required": [

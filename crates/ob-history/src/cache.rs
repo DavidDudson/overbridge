@@ -98,6 +98,79 @@ fn tallies<'a>(records: &[&'a Record]) -> Vec<Tally<'a>> {
     out
 }
 
+/// One check command's runs and the calls its pass or failure store answered.
+struct Reuse<'a> {
+    command: &'a str,
+    ran: f64,
+    reused: f64,
+    replayed: f64,
+}
+
+/// The commands with at least one answer from the store, most answers first.
+fn reuses<'a>(records: &[&'a Record]) -> Vec<Reuse<'a>> {
+    let mut out: Vec<Reuse<'a>> = Vec::new();
+    for record in records {
+        let Record::CheckReuse(hit) = *record else {
+            continue;
+        };
+        let at = out
+            .iter()
+            .position(|item| item.command == hit.command)
+            .unwrap_or_else(|| {
+                out.push(Reuse {
+                    command: &hit.command,
+                    ran: 0.0,
+                    reused: 0.0,
+                    replayed: 0.0,
+                });
+                out.len().saturating_sub(1)
+            });
+        let Some(item) = out.get_mut(at) else {
+            continue;
+        };
+        if hit.outcome == "replayed" {
+            item.replayed += 1.0;
+        } else {
+            item.reused += 1.0;
+        }
+    }
+    for record in records {
+        let Record::Check(ch) = *record else { continue };
+        if let Some(item) = out.iter_mut().find(|item| item.command == ch.command) {
+            item.ran += 1.0;
+        }
+    }
+    out.sort_by(|first, second| {
+        (second.reused + second.replayed).total_cmp(&(first.reused + first.replayed))
+    });
+    out
+}
+
+/// The store's answers as text; nothing when no check was answered from it.
+fn reuse_lines(records: &[&Record], limit: usize) -> Vec<String> {
+    let all = reuses(records);
+    if all.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![
+        String::new(),
+        "Check reuse: calls that ran, reused a pass or replayed a failure".to_owned(),
+        "   ran reused replayed  reuse%  command".to_owned(),
+    ];
+    for item in all.iter().take(limit) {
+        let hits = item.reused + item.replayed;
+        out.push(format!(
+            "  {} {} {} {}%  {}",
+            pad_start(&js_str(item.ran), 4),
+            pad_start(&js_str(item.reused), 6),
+            pad_start(&js_str(item.replayed), 8),
+            pad_start(&js_str(round_js(hits / (hits + item.ran) * 100.0)), 6),
+            item.command
+        ));
+    }
+    out
+}
+
 /// The tallies as the JSON the TypeScript command prints.
 #[must_use]
 pub(crate) fn to_json(records: &[&Record]) -> Value {
@@ -107,6 +180,12 @@ pub(crate) fn to_json(records: &[&Record]) -> Value {
 /// `--by cache` as text, at most `limit` commands.
 #[must_use]
 pub(crate) fn lines(records: &[&Record], limit: usize) -> Vec<String> {
+    let mut out = nx_lines(records, limit);
+    out.extend(reuse_lines(records, limit));
+    out
+}
+
+fn nx_lines(records: &[&Record], limit: usize) -> Vec<String> {
     let all = tallies(records);
     let mut out = vec![
         "Nx check runs: tasks by cache result (hit restored from cache, replay cache hit with outputs already in place, miss ran), start-up before the first task, daemon on/off/unknown".to_owned(),
@@ -148,4 +227,30 @@ pub(crate) fn lines(records: &[&Record], limit: usize) -> Vec<String> {
         ));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::{Record, lines};
+
+    #[test]
+    fn reuse_counts_each_commands_runs_passes_and_failures() -> Result<(), serde_json::Error> {
+        let check = r#"{"kind":"check","at":1,"repo":"r","command":"just test","cls":"test","queuedMs":0,"runMs":5,"exit":0}"#;
+        let reused = r#"{"kind":"check-reuse","at":2,"repo":"r","command":"just test","cls":"test","outcome":"reused"}"#;
+        let replayed = r#"{"kind":"check-reuse","at":3,"repo":"r","command":"just test","cls":"test","outcome":"replayed"}"#;
+        let records = [check, check, reused, replayed]
+            .into_iter()
+            .map(serde_json::from_str)
+            .collect::<Result<Vec<Record>, _>>()?;
+
+        let text = lines(&records.iter().collect::<Vec<_>>(), 25);
+
+        assert_eq!(
+            text.last().map(String::as_str),
+            Some("     2      1        1     50%  just test")
+        );
+        Ok(())
+    }
 }

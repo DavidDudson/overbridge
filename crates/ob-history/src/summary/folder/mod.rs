@@ -526,6 +526,7 @@ pub(crate) fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded 
             Record::Usage(user) => file.usage(user.at, &user.usage, prices),
             Record::Claude(ch) => file.claude(ch),
             Record::Context(_)
+            | Record::CheckReuse(_)
             | Record::Review(_)
             | Record::ReviewOutcome(_)
             | Record::Stage(_)

@@ -16,9 +16,9 @@ use serde_json::Value;
 pub use claude::{ClaudeEvent, ClaudeRecord, CommandClass, ScriptProfile};
 pub use ops::{
     AuditAction, AuditRecord, CallCaller, CallOutcome, CallRecord, CallRoute, CallSurface,
-    CheckRecord, DenialRecord, DenialSource, EngineErrorOp, EngineErrorRecord, HookImpl, HookName,
-    HookOutcome, HookRecord, JobOutcome, JobRecord, NxStats, ReclaimRecord, RequestHistoryRecord,
-    StageRecord, TasksRecord,
+    CheckRecord, CheckReuseRecord, DenialRecord, DenialSource, EngineErrorOp, EngineErrorRecord,
+    HookImpl, HookName, HookOutcome, HookRecord, JobOutcome, JobRecord, NxStats, ReclaimRecord,
+    RequestHistoryRecord, ReuseOutcome, StageRecord, TasksRecord,
 };
 pub use review::{
     FindingOutcome, FindingRecord, ReviewOutcomeItem, ReviewOutcomeRecord, ReviewRecord,
@@ -119,6 +119,7 @@ macro_rules! records {
 records! {
     Claude(ClaudeRecord) => "claude",
     Check(CheckRecord) => "check",
+    CheckReuse(CheckReuseRecord) => "check-reuse",
     Usage(UsageRecord) => "usage",
     Context(ContextRecord) => "context",
     Subagent(SubagentRecord) => "subagent",

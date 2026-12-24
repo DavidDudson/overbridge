@@ -48,6 +48,7 @@ use crate::args::{self, Located, Parse, Parsed, Stop, Target, js_relative};
 use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_for_start};
 use crate::record::{self, ClaimContext, Class, Ended, Run, workspace_class};
 use nested::run_nested;
+use ob_proto::history::ReuseOutcome;
 use ob_shellview::redact_command;
 use session::queued;
 use settle::{Content, Stored, joined, record_outcome, replay, report, stored_failure};
@@ -827,7 +828,8 @@ fn finish(
         scope,
     };
 
-    if let Some(code) = replay(&meta, plan, &content, since, log) {
+    if let Some((code, outcome)) = replay(&meta, plan, &content, since, log) {
+        record_reuse(&meta, plan, outcome);
         return Ok(code);
     }
     let reuse = stamp.is_some() && output_is_piped(vars);
@@ -887,6 +889,17 @@ fn finish(
     report((parsed, plan), &outcome, started, log);
 
     Ok(code)
+}
+
+fn record_reuse(meta: &Path, plan: &Plan, outcome: ReuseOutcome) {
+    let target = &plan.target;
+    let at = system_clock_ms();
+    // best effort, as a run's record: the exit code never depends on the history
+    drop(record::append_reuse(
+        &meta.join("history"),
+        &target.ws,
+        record::reuse(at, &target.repo, &plan.command, outcome),
+    ));
 }
 
 /// Whether the config lets a check that reads refs reuse a pass (on unless configured off).

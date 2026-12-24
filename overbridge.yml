@@ -15,6 +15,14 @@ commands:
   lint: just lint
   test: just rs-test
 
+# What each Rust gate reads, so a pass survives an edit elsewhere. Exclude a path only when the gate cannot read it:
+# every other file, new ones included, is an input. `rs-test` reads README.md and docs/ (crates/ob/tests/repo_guards.rs).
+check-inputs:
+  just rs-test: ["!{LICENSE,LICENSE-MIT,site/content/**}"]
+  just rs-clippy: ["!{README.md,LICENSE,LICENSE-MIT,docs/**,site/content/**}"]
+  just rs-doc: ["!{README.md,LICENSE,LICENSE-MIT,docs/**,site/content/**}"]
+  just rs-fmt: ["!{README.md,LICENSE,LICENSE-MIT,docs/**,site/content/**}"]
+
 # Before each agent push, format what the branch changed. The push stops when this changes files, so the fix is
 # committed first. Equal to `rs-fmt` that writes.
 pre-commit:
