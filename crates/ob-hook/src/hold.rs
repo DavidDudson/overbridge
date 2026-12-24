@@ -1,4 +1,4 @@
-//! The hold on a `Stop`: an agent with open tasks or ACs is sent back with the list, a few times in a row.
+//! The hold on a `Stop`: an agent with open tasks or ACs is sent back with the list, at most a few times in a row.
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -32,7 +32,7 @@ pub(crate) fn plain_dir(dir: &Path) -> io::Result<()> {
     fs::create_dir_all(dir)
 }
 
-/// The first `n` UTF-16 code units of `value`.
+/// The first `limit` UTF-16 code units of `text`.
 pub(crate) fn cut(text: &str, limit: usize) -> String {
     js::utf16_prefix(text, limit)
 }

@@ -13,7 +13,7 @@ pub const TIMED_OUT: i64 = 124;
 pub const STALLED: i64 = 137;
 /// How long a wake entry may go unseen in the queue before it counts as lost.
 pub const LOST_AFTER_MS: i64 = 120_000;
-/// The wait for the lock that progress facts writers share.
+/// The wait for the wake file's lock.
 const LOCK_WAIT: Duration = Duration::from_millis(2_000);
 const LOCK_STALE: Duration = Duration::from_millis(10_000);
 const LOCK_POLL: Duration = Duration::from_millis(10);

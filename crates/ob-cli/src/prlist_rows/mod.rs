@@ -253,7 +253,7 @@ fn owned(obj: &Obj, key: &str) -> Option<String> {
     text(obj, key).map(str::to_owned)
 }
 
-/// The string at `arg`.`byte`.
+/// The string at key `byte` of the object under key `arg`.
 fn nested(obj: &Obj, arg: &str, byte: &str) -> Option<String> {
     object(obj.get(arg)).and_then(|name_n| owned(name_n, byte))
 }

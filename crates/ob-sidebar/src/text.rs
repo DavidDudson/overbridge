@@ -437,6 +437,7 @@ fn flagged_status(entry: &Entry) -> Option<StatusLine> {
 ///
 /// By priority: unreadable, cleanup failed, kept by the sweep, unsaved work, icebox suggestion
 /// (unless the agent wants you), raised class waiting on a restart (unless the agent works or wants you), then `claude status - task status`.
+/// `flagged_status` has the full order.
 #[must_use]
 pub fn status_for(entry: &Entry, now: f64) -> Option<StatusLine> {
     if let Some(flagged) = flagged_status(entry) {

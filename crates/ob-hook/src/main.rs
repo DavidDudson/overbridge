@@ -175,7 +175,7 @@ fn with_ports<Output>(
     })
 }
 
-/// `GUARD_DEADLINE_MS`: shorter than the hook's timeout, past which the agent would run the call unchecked.
+/// The guard gives up after this long: shorter than the hook's timeout, past which the agent would run the call unchecked.
 const GUARD_DEADLINE: Duration = Duration::from_secs(20);
 
 /// `ob-hook guard [--record]`: the `PreToolUse` guard.
@@ -185,7 +185,7 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
 
     timer.run("stdin", || drop(std::io::stdin().read_to_end(&mut raw)));
 
-    // sessions started for agy still call this; agy reads the deny, so nothing runs unguarded
+    // sessions started for agy before it was dropped still call this; agy reads the deny, so nothing runs unguarded
     if args.iter().any(|arg| arg == "--agy") {
         let deny = serde_json::json!({ "decision": "deny", "reason": "overbridge no longer runs agy; close this session" });
         drop(writeln!(std::io::stdout(), "{deny}"));

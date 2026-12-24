@@ -68,7 +68,7 @@ impl<'a> AgentCards<'a> {
         self.meta.join("agent").join(name)
     }
 
-    /// Includes the tab's badge.
+    /// The card of `tab`, with its badge.
     #[must_use]
     pub fn card(
         &self,

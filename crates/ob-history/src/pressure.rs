@@ -36,7 +36,7 @@ fn total_wait(weight: &Ordered<f64>) -> f64 {
         .fold(0.0, |sum, ch| sum + weight.get(ch).copied().unwrap_or(0.0))
 }
 
-/// Adds `w` into `acc`; a cause whose sum is not above zero is dropped.
+/// Adds `weight` into `acc`; a cause whose sum is not above zero is dropped.
 fn add_waits(acc: &mut Waits, weight: Option<&Ordered<f64>>) {
     for (slot, cause) in acc.iter_mut().zip(CAUSES) {
         let ms = *slot

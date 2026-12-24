@@ -24,7 +24,7 @@ pub fn layers_of(catalog: Result<Vec<Stack>, StackError>, branch: &str) -> Vec<S
     )
 }
 
-/// Like `stack_layers`, from the catalogs under `root`.
+/// The layers of `branch`'s stack in `repo`, from the catalogs under `root`.
 #[must_use]
 pub fn stack_layers(root: &Path, repo: &str, branch: &str) -> Vec<String> {
     layers_of(local_stacks(root, repo), branch)

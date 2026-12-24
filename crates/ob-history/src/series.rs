@@ -135,7 +135,7 @@ fn js_round(elem: f64) -> f64 {
     (elem + 0.5).floor()
 }
 
-/// `n` rounded to `places` decimals.
+/// `count` rounded to `places` decimals.
 fn round_to(count: f64, places: i32) -> f64 {
     let scale = 10_f64.powi(places);
     js_round(count * scale) / scale

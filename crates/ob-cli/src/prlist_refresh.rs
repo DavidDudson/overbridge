@@ -42,8 +42,9 @@ const ASYNC_LIMIT: Duration = Duration::from_secs(30);
 /// A list whose probe has not changed is still read in full this often.
 const FULL_MAX_AGE_MS: i64 = 10 * 60_000;
 
-/// PRs per detail call, and detail calls at once.
+/// PRs per detail call.
 const PRS_PER_CALL: usize = 4;
+/// Detail calls at once.
 const PARALLEL_CALLS: usize = 4;
 
 /// How long the signed-in login is kept.
