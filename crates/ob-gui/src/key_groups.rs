@@ -1,7 +1,8 @@
 //! The one table of the window's keys, grouped by where they apply. The shortcuts sheet reads it.
 //!
 //! Screens, chords and list keys come from the tables that bind them. A pane's keys are rows here; a test presses every key
-//! on each pane and fails on a row it does not take or a key that has no row.
+//! on each pane and fails on a row it does not take or a key that has no row. The chunk view and the composer take any
+//! key as their own or as text, so their rows are checked by hand.
 
 use ob_gui_api::{WORKSPACE_LIST, action_commands};
 

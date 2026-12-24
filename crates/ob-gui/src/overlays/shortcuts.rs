@@ -101,6 +101,7 @@ impl Shortcuts {
 
         surface(div(), theme, radius::POPUP)
             .flex()
+            .flex_wrap()
             .items_start()
             .gap(px(f32::from(space::S24)))
             .p(px(f32::from(space::S16)))
@@ -127,6 +128,7 @@ impl RenderOnce for Shortcuts {
             .child(
                 Self::card(&self.theme, self.here, self.leader.as_deref())
                     .id("shortcuts-card")
+                    .max_w(relative(0.95))
                     .max_h(relative(0.9))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
