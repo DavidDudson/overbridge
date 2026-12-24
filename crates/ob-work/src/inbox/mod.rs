@@ -33,7 +33,8 @@ const USAGE: &str = "usage: overbridge inbox ls [--unread] [--json] [--ws name]\
 fn unread(events: &[Event]) -> Vec<Event> {
     let mut found: Vec<Event> = events
         .iter()
-        .filter(|event| event.read_at_ms.is_none())
+        // a signed request is left for the hook, the only delivery that can vouch for it
+        .filter(|event| event.read_at_ms.is_none() && !event.extra.contains_key("proof"))
         .cloned()
         .collect();
 

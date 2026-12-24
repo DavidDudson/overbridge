@@ -13,6 +13,7 @@ publish.workspace = true
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-history = { path = "../ob-history" }
+ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-task = { path = "../ob-task" }
 serde_json.workspace = true
