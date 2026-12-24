@@ -139,6 +139,7 @@ pub(crate) fn view<G: Git>(
         repos,
         turn: Some(span),
         note,
+        ..DiffView::default()
     })
 }
 

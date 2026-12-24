@@ -14,9 +14,9 @@ use ob_cli::worklist_board::js_trim;
 use ob_fs::{LockPolicy, SystemPace, update_json};
 use serde_json::{Value, json};
 
-use super::held::{Finding, Held, Read, read_held};
 use super::{fail, print, review_value, target, usage};
 use crate::{Exit, Io};
+use ob_findings::held::{Finding, Held, Read, read_held};
 
 const GH_LIMIT: Duration = Duration::from_secs(30);
 

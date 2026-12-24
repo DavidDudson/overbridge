@@ -5409,6 +5409,7 @@ dependencies = [
 name = "ob-gui-diff"
 version = "5.1.0"
 dependencies = [
+ "ob-action",
  "ob-diff",
  "ob-diffview",
  "ob-gui-api",
