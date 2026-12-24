@@ -61,7 +61,14 @@
       "headline": "1 feat(app): add x",
       "title": "feat(app): add x",
       "priority": "normal",
-      "priorityIcon": "P"
+      "priorityIcon": "P",
+      "links": [
+        {
+          "label": "1",
+          "url": "https://github.com/acme/app/issues/1",
+          "item": { "id": "1", "title": "add x", "status": "open" }
+        }
+      ]
     }
   },
   "inbox": {

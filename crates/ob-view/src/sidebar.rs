@@ -115,6 +115,23 @@ pub struct TopIn {
     pub priority: Option<String>,
     #[serde(default)]
     pub priority_icon: Option<String>,
+    /// The cache's link rows: the item and its parents, then the pull requests.
+    #[serde(default)]
+    pub links: Vec<LinkIn>,
+}
+
+/// A link row of a top cache; only an item row names an item.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LinkIn {
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub item: Option<LinkItemIn>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LinkItemIn {
+    pub id: String,
 }
 
 /// The inputs of `GET /view/sidebar`: the state and, per workspace, its agent file, last turn receipt, top cache and
@@ -233,6 +250,16 @@ fn named(ws: &str, head: &Headline) -> (Option<String>, Option<String>) {
     ((label != ws).then_some(label), card_id(head))
 }
 
+/// The link of the item the card names, not of one of its parents.
+fn item_url(top: &TopIn, item: &str) -> Option<String> {
+    let id = item.trim_start_matches('#');
+
+    top.links
+        .iter()
+        .find(|link| link.item.as_ref().is_some_and(|found| found.id == id))
+        .and_then(|link| link.url.clone())
+}
+
 fn priority(top: &TopIn) -> Option<Priority> {
     Some(Priority {
         name: top.priority.clone()?,
@@ -295,6 +322,9 @@ pub fn sidebar(input: &Input) -> Sidebar {
 
                 SidebarRow {
                     title,
+                    item_url: top
+                        .zip(item.as_deref())
+                        .and_then(|(top, item)| item_url(top, item)),
                     item,
                     priority: top.and_then(priority),
                     context: input.contexts.get(ws).map(|read| ContextUse {

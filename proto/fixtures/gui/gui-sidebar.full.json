@@ -35,6 +35,7 @@
       "waitingSince": 1759999995000,
       "title": "add x",
       "item": "#1",
+      "itemUrl": "https://github.com/acme/app/issues/1",
       "priority": {
         "name": "normal",
         "icon": "P"

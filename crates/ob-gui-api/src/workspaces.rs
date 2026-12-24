@@ -98,6 +98,8 @@ pub struct Face {
     pub title: Option<String>,
     /// The work item's id.
     pub item: Option<String>,
+    /// Where the item opens in a browser.
+    pub item_url: Option<String>,
     pub priority: Option<Priority>,
     pub context: Option<ContextUse>,
     /// The headline in words.

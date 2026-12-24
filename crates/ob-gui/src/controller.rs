@@ -29,6 +29,8 @@ pub(crate) enum Outcome {
     Act(ActionCall),
     /// A line to show the user, such as a prompt for the next key.
     Notice(String),
+    /// A web address the shell opens in the browser.
+    Link(String),
 }
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
@@ -408,6 +410,8 @@ impl Controller {
             self.workspaces.toggle_fold();
         } else if action == Action::Enter {
             self.workspaces.open_selected();
+        } else if action == Action::Open {
+            return self.open_item();
         } else if action == Action::New {
             self.prompt = Some(String::new());
         } else if action == Action::Quit {
@@ -418,6 +422,24 @@ impl Controller {
             return self.kill();
         }
         Outcome::Idle
+    }
+
+    /// Opens the item of the card whose hover card shows, else of the selected one; web addresses only.
+    fn open_item(&self) -> Outcome {
+        let card = self
+            .peek(true)
+            .and_then(|ws| self.workspaces.cards().iter().find(|card| card.ws == ws))
+            .or_else(|| self.workspaces.selected());
+        let Some(card) = card else {
+            return Outcome::Idle;
+        };
+        let url = card.face.item_url.as_deref();
+
+        url.filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+            .map_or_else(
+                || Outcome::Notice(format!("no item link for {}", card.ws)),
+                |url| Outcome::Link(url.to_owned()),
+            )
     }
 
     /// Freezes the selected workspace, or thaws it when it is frozen.
@@ -545,6 +567,32 @@ mod tests {
             press(&mut controller, "c", Modifiers::CTRL, None),
             Outcome::Quit
         );
+    }
+
+    #[test]
+    fn o_opens_the_item_of_the_shown_card_and_only_a_web_address() -> Result<(), String> {
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
+        controller.apply_sidebar(&read(&[("a", "waiting-for-input")]))?;
+        press(&mut controller, "g", Modifiers::NONE, None);
+        let web = press(&mut controller, "o", Modifiers::NONE, None);
+        let cases = [None, Some("file:///etc/passwd")];
+        let refused = cases.map(|url| {
+            let mut card = self::controller().workspaces().cards().first().cloned()?;
+            card.face.item_url = url.map(str::to_owned);
+            let mut other = Controller::new(Workspaces::new(vec![card]), Vec::new(), true);
+
+            Some(press(&mut other, "o", Modifiers::NONE, None))
+        });
+        let none = Some(Outcome::Notice("no item link for a".to_owned()));
+
+        assert_eq!(
+            (web, refused),
+            (
+                Outcome::Link("https://github.com/acme/app/issues/1".to_owned()),
+                [none.clone(), none]
+            )
+        );
+        Ok(())
     }
 
     #[test]

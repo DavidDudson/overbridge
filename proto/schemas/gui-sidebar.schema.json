@@ -253,6 +253,13 @@
             "null"
           ]
         },
+        "itemUrl": {
+          "description": "Where the work item opens in a browser.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "priority": {
           "anyOf": [
             {

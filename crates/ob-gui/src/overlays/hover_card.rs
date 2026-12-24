@@ -4,7 +4,7 @@
 use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, relative, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Activity, Card, Ci, LastTurn, Theme, Token};
+use ob_gui_api::{Action, Activity, Card, Ci, LastTurn, Theme, Token};
 use ob_state::{Group, Segment, StageGroup, segments};
 
 use super::surface;
@@ -125,6 +125,17 @@ fn checks(card: &Card) -> Option<String> {
     })
 }
 
+/// What opens the item and the key that does.
+fn link_line(item: &str, url: &str) -> String {
+    let place = if url.starts_with("https://github.com/") {
+        "on GitHub"
+    } else {
+        "in the tracker"
+    };
+
+    format!("{item} {place} ({})", Action::Open.key())
+}
+
 /// A turn with no end is running only while its agent is at work; an interrupted one has no time to show.
 fn turn_line(turn: LastTurn, busy: bool) -> String {
     let noun = if turn.edits == 1 { "edit" } else { "edits" };
@@ -159,7 +170,11 @@ impl HoverLook {
                     )
                 })
                 .collect(),
-            link: face.item.as_ref().map(|item| format!("{item} on GitHub")),
+            link: face
+                .item
+                .as_deref()
+                .zip(face.item_url.as_deref())
+                .map(|(item, url)| link_line(item, url)),
             state: card
                 .group
                 .as_deref()
@@ -440,6 +455,7 @@ mod tests {
             Face {
                 inbox: 2,
                 item: Some("#1".to_owned()),
+                item_url: Some("https://github.com/acme/app/issues/1".to_owned()),
                 ..Face::default()
             },
         ));
@@ -456,7 +472,7 @@ mod tests {
             (unread.inbox.as_str(), unread.link.as_deref(), unread.repos),
             (
                 "2 unread",
-                Some("#1 on GitHub"),
+                Some("#1 on GitHub (o)"),
                 vec!["app · feat/1-x".to_owned()]
             )
         );

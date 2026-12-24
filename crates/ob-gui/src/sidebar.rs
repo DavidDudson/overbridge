@@ -178,6 +178,7 @@ fn face(row: &SidebarRow) -> Face {
     Face {
         title: row.title.clone(),
         item: row.item.clone(),
+        item_url: row.item_url.clone(),
         priority: row.priority.as_ref().map(|found| Priority {
             name: found.name.clone(),
             icon: found.icon.clone(),
@@ -309,6 +310,7 @@ mod tests {
             Some(Face {
                 title: Some("add x".to_owned()),
                 item: Some("#1".to_owned()),
+                item_url: Some("https://github.com/acme/app/issues/1".to_owned()),
                 priority: Some(Priority {
                     name: "normal".to_owned(),
                     icon: "P".to_owned(),

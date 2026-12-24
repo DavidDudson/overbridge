@@ -358,6 +358,9 @@ pub struct SidebarRow {
     /// The work item's id, such as `#12` or `ENG-12`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,
+    /// Where the work item opens in a browser.
+    #[serde(default, rename = "itemUrl", skip_serializing_if = "Option::is_none")]
+    pub item_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
     /// Absent without a fresh reading.
