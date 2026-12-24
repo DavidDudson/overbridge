@@ -40,7 +40,7 @@ pub(crate) fn tip(label: impl Into<SharedString>, key: Option<&str>, theme: &The
 }
 
 /// The library's tooltip, under the pointer, dressed as [`tip`].
-fn hovered(
+pub(crate) fn hovered(
     label: SharedString,
     key: Option<SharedString>,
     theme: Theme,

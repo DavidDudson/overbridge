@@ -1,7 +1,9 @@
 //! `StatusBar`: the window's bottom line. The server, `main` in each repo, running apps and the usage limits.
 
+use std::cell::Cell;
 use std::f32::consts::TAU;
 use std::rc::Rc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -13,10 +15,12 @@ use gpui_component::status_bar::StatusBar as Bar;
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
+use ob_units::{Duration as Span, Millis};
 
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
+use crate::overlays::tooltip;
 
 type OnOpen = Rc<dyn Fn(StatusTarget, &mut Window, &mut App)>;
 
@@ -44,17 +48,69 @@ const fn mark(state: MainState) -> (Mark, Token) {
     }
 }
 
-/// How much of one usage limit is spent.
+/// How much of one usage limit is spent, and when it resets (epoch ms).
 pub(crate) struct Limit {
     pub(crate) name: SharedString,
     pub(crate) percent: u8,
+    pub(crate) resets_at: u64,
+}
+
+/// How the window stands with the server.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Server {
+    #[default]
+    Connecting,
+    Connected,
+    Disconnected,
 }
 
 pub(crate) struct StatusFacts {
-    pub(crate) connected: bool,
+    pub(crate) server: Server,
+    /// When the server was last heard from; read on hover, so a frame needs no redraw.
+    pub(crate) heard: Rc<Cell<Option<Instant>>>,
     pub(crate) mains: Vec<(SharedString, MainState)>,
-    pub(crate) apps: u32,
+    /// None while nothing counts the running apps, which leaves them out.
+    pub(crate) apps: Option<u32>,
     pub(crate) limits: Vec<Limit>,
+}
+
+/// `span` in its two-unit form, such as `2h10m`, cut to whole minutes from a minute up.
+fn spelled(span: Duration) -> String {
+    let secs = span.as_secs();
+    let whole = if secs < 60 {
+        secs
+    } else {
+        secs.saturating_sub(secs % 60)
+    };
+
+    Span::from(Millis::from(whole.saturating_mul(1000))).to_string()
+}
+
+fn event_tip(age: Option<Duration>) -> String {
+    match age {
+        None => "No event from the server yet".to_owned(),
+        Some(age) if age.as_secs() == 0 => "Last event just now".to_owned(),
+        Some(age) => format!("Last event {} ago", spelled(age)),
+    }
+}
+
+fn limit_tip(name: &str, percent: u8, resets_at: u64, now: u64) -> String {
+    let left = Duration::from_millis(resets_at.saturating_sub(now));
+    let reset = if left.as_secs() == 0 {
+        "resets now".to_owned()
+    } else {
+        format!("resets in {}", spelled(left))
+    };
+
+    format!("{name} limit: {percent}% used, {reset}")
+}
+
+fn epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or(0)
 }
 
 /// What was clicked. A repo or a limit is its place in [`StatusFacts`].
@@ -109,6 +165,14 @@ impl Draw {
             })
     }
 
+    /// `item` with a tooltip whose text is made when the pointer asks for it.
+    fn tipped(&self, item: Stateful<Div>, text: impl Fn() -> String + 'static) -> Stateful<Div> {
+        let theme = self.theme.clone();
+        item.tooltip(move |window, cx| {
+            tooltip::hovered(text().into(), None, theme.clone(), window, cx)
+        })
+    }
+
     fn colour(&self, token: Token) -> gpui::Hsla {
         paint(&self.theme, Some(token))
     }
@@ -160,14 +224,18 @@ impl RenderOnce for StatusBar {
         };
         let facts = self.facts;
         let server = draw.item("status-server", StatusTarget::Server);
-        let server = if facts.connected {
-            server.child("Connected")
-        } else {
-            server
+        let server = match facts.server {
+            Server::Connecting => server.child("Connecting"),
+            Server::Connected => server.child("Connected"),
+            Server::Disconnected => server
                 .text_color(draw.colour(Token::StatusFailed))
                 .child(Icon::new(Lucide::Close).with_size(px(f32::from(size::ICON))))
-                .child("Server disconnected")
+                .child("Server disconnected"),
         };
+        let heard = facts.heard;
+        let server = draw.tipped(server, move || {
+            event_tip(heard.get().map(|at| at.elapsed()))
+        });
         let mains = (!facts.mains.is_empty()).then(|| {
             row(space::S8)
                 .child("main")
@@ -184,16 +252,20 @@ impl RenderOnce for StatusBar {
                         }),
                 )
         });
-        let apps = match facts.apps {
+        let apps = facts.apps.map(|running| match running {
             0 => "No apps running".to_owned(),
             1 => "1 app running".to_owned(),
             count => format!("{count} apps running"),
-        };
+        });
         let limits = facts.limits.into_iter().enumerate().map(|(index, limit)| {
             let id = SharedString::from(format!("status-limit-{}", limit.name));
-            draw.item(id, StatusTarget::Limit(index))
+            let item = draw
+                .item(id, StatusTarget::Limit(index))
                 .child(draw.ring(limit.percent))
-                .child(limit.name)
+                .child(limit.name.clone());
+            draw.tipped(item, move || {
+                limit_tip(&limit.name, limit.percent, limit.resets_at, epoch_ms())
+            })
         });
         Bar::new()
             .h(px(f32::from(size::STATUS_BAR)))
@@ -215,7 +287,11 @@ impl RenderOnce for StatusBar {
                             .overflow_hidden()
                             .child(server)
                             .children(mains)
-                            .child(draw.item("status-apps", StatusTarget::Apps).child(apps)),
+                            .children(
+                                apps.map(|apps| {
+                                    draw.item("status-apps", StatusTarget::Apps).child(apps)
+                                }),
+                            ),
                     )
                     .child(row(space::S16).children(limits)),
             )
@@ -225,6 +301,36 @@ impl RenderOnce for StatusBar {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tooltips_say_how_long_ago_and_how_long_until() {
+        let cases = [
+            (event_tip(None), "No event from the server yet"),
+            (
+                event_tip(Some(Duration::from_millis(400))),
+                "Last event just now",
+            ),
+            (
+                event_tip(Some(Duration::from_secs(12))),
+                "Last event 12s ago",
+            ),
+            (
+                event_tip(Some(Duration::from_secs(125))),
+                "Last event 2m ago",
+            ),
+            (
+                limit_tip("5h", 43, 7_830_000, 0),
+                "5h limit: 43% used, resets in 2h10m",
+            ),
+            (
+                limit_tip("Week", 9, 1_000, 2_000),
+                "Week limit: 9% used, resets now",
+            ),
+        ];
+        for (got, expected) in cases {
+            assert_eq!(got, expected);
+        }
+    }
 
     #[test]
     fn each_main_state_has_its_own_shape_and_colour() {

@@ -37,6 +37,7 @@ ob-terminal-gpui = { path = "../ob-terminal-gpui" }
 ob-section = { path = "../ob-section" }
 ob-state = { path = "../ob-state" }
 ob-task = { path = "../ob-task" }
+ob-units = { path = "../ob-units" }
 serde.workspace = true
 serde_json.workspace = true
 
