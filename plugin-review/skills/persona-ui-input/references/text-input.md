@@ -50,7 +50,7 @@ Each item has: **User sees**, **Root cause**, **Try**, **Review signal** (what t
 - **User sees**: Typing Chinese pinyin fires queries for `n`, `ni`, `nih`, `niha` and shows irrelevant results or flashes "no results". The TanStack Query cache fills with useless keys.
 - **Root cause**: Vue's native `v-model` waits for `compositionend`. A custom component bound with `:model-value` + `@update:model-value` or `@input="q = $event.target.value"` does not. Many Reka UI wrappers forward raw `input` events.
 - **Try**: Pinyin or Japanese IME in the table filter, combobox, or global search.
-- **Review signal**: `@input` handlers assigning `$event.target.value` directly; `watch(search, …)` feeding a query key without debounce or composition guard; `ComboboxInput` / `ListboxFilter` usage driving a remote query.
+- **Review signal**: `@input` handlers assigning `$event.target.value` directly. `watch(search, …)` feeding a query key without debounce or composition guard. `ComboboxInput` / `ListboxFilter` usage driving a remote query.
 - **Fix**: Use native `v-model` on the native element, or guard with `compositionstart`/`compositionend` and emit on `compositionend`. Debounce the query key.
 - **Source**: https://vuejs.org/guide/essentials/forms.html (IME note); https://dev.classmethod.jp/en/articles/react-ime-composition-pitfalls/
 
@@ -241,7 +241,7 @@ See DS-A1.
 
 ### IN-C13. Emoji and astral characters rejected by allowlist regex without `u` flag
 
-- **User sees**: A valid name with an emoji or a rare CJK character (`𠀀`) is rejected, or a regex treats it as two "characters", breaking `{1,50}` limits.
+- **User sees**: A valid name with an emoji or a rare CJK character (`𠀀`) is rejected. Or a regex treats it as two "characters", breaking `{1,50}` limits.
 - **Root cause**: Regex without the `u` (or `v`) flag operates on code units. `.` doesn't match an astral char as one. `\p{L}` needs `u`.
 - **Try**: `𠀀`, `😀`.
 - **Review signal**: Validation regexes without `/u`; `[^\x00-\x7F]` style rejections of non-ASCII for names.
@@ -294,7 +294,7 @@ See FM-D18.
 
 ### IN-D6. Pasted value exceeds `maxlength` silently truncated
 
-- **User sees**: Paste a 60-character key into a 50-character field: the browser cuts it with no message, and the save succeeds with the wrong key.
+- **User sees**: Paste a 60-character key into a 50-character field: the browser cuts it with no message. The save succeeds with the wrong key.
 - **Root cause**: Browsers truncate pasted text to `maxlength`.
 - **Try**: Paste an over-long value into every field with `maxlength`.
 - **Review signal**: `maxlength` on fields holding keys, tokens, IDs, or URLs (where truncation produces a wrong value rather than a short one).
@@ -444,7 +444,7 @@ See DS-D2.
 ### IN-G3. User text interpolated into vue-i18n messages
 
 - **User sees**: A company named `{0}` or `@:common.delete` or containing `|` renders as other text. A message compilation error crashes the component. A user value inserted into an HTML i18n message renders as HTML.
-- **Root cause**: Concatenating user text into the message key or message string (`t('Deleted ' + name)`), or using `v-html="t('msg', { name })"` with HTML in the message. vue-i18n warns about HTML messages and has `escapeParameter` (uncertain whether enabled in this app).
+- **Root cause**: Concatenating user text into the message key or message string (`t('Deleted ' + name)`). Or using `v-html="t('msg', { name })"` with HTML in the message. vue-i18n warns about HTML messages and has `escapeParameter` (uncertain whether enabled in this app).
 - **Try**: T12 as a resource name, then trigger success/confirm toasts.
 - **Review signal**: `t()` with a template-literal key; `v-html` with `t()`; `escapeParameter` not set when `v-html` used.
 - **Fix**: Pass user text as a named parameter. Use `<i18n-t>` component interpolation (slots) for rich text instead of HTML messages.
@@ -487,7 +487,7 @@ See DS-B1.
 
 ### IN-H1. CSV / formula injection on export
 
-- **User sees**: Opening an exported CSV in Excel runs a formula (`=HYPERLINK(…)`, DDE payloads) from a user-controlled field such as a service name or description.
+- **User sees**: Opening an exported CSV in Excel runs a formula (`=HYPERLINK(…)`, DDE payloads). The formula comes from a user-controlled field such as a service name or description.
 - **Root cause**: CSV built client-side (or server-side) without neutralising cells starting with `=`, `+`, `-`, `@`, tab, CR, or full-width variants.
 - **Try**: T13 as a name, then export.
 - **Review signal**: `rows.map(r => r.join(',')).join('\n')`, `Blob([csv], { type: 'text/csv' })`, `papaparse.unparse` without escaping config.
@@ -537,8 +537,8 @@ See DS-B1.
 
 ### IN-I2. Autofill doesn't update `v-model`
 
-- **User sees**: Fields look filled by the browser but Save says "required", or the Submit button stays disabled until the user clicks into the field.
-- **Root cause**: Chrome autofill on page load sets values without firing events visible to JS until user interaction (for passwords, value reads as empty until the user interacts, for privacy). Custom inputs listening only to `keydown`/`keyup` miss autofill completely.
+- **User sees**: Fields look filled by the browser but Save says "required". Or the Submit button stays disabled until the user clicks into the field.
+- **Root cause**: Chrome autofill on page load sets values without firing events visible to JS until user interaction. For passwords, value reads as empty until the user interacts, for privacy. Custom inputs listening only to `keydown`/`keyup` miss autofill completely.
 - **Try**: Saved login; load page; click Submit without touching anything.
 - **Review signal**: Inputs listening to `keyup` instead of `input`; submit button disabled on empty model at load.
 - **Fix**: Listen to `input`/`change`. Don't disable submit purely on empty model. Read `el.value` on submit as a fallback for login forms. Chrome's autofill-on-load event behaviour is uncertain across versions. Test it.
@@ -694,9 +694,9 @@ See NV-M2.
 
 ### IN-K3. One IPv6 address, many strings: duplicate checks, search and display disagree
 
-- **User sees**: `2001:DB8:0:0:0:0:0:1`, `2001:db8::1` and `2001:0db8::0001` are the same address. The UI treats them as different (a duplicate is allowed, search misses it, an unchanged form shows as dirty), or the list shows whatever form was typed.
+- **User sees**: `2001:DB8:0:0:0:0:0:1`, `2001:db8::1` and `2001:0db8::0001` are the same address. The UI treats them as different (a duplicate is allowed, search misses it, an unchanged form shows as dirty). Or the list shows whatever form was typed.
 - **Root cause**: Raw strings are compared or stored. RFC 5952 says systems should output one canonical form, but must accept every RFC 4291 form. The canonical form is lowercase, with leading zeros suppressed and the longest run of zeros shortened with `::`. It never uses `::` for a single field.
-- **Try**: Enter the three forms above in a field with a uniqueness check, in search, and in an edit form that reloads the saved value.
+- **Try**: Enter the three forms above in a field with a uniqueness check. Enter them in search, and in an edit form that reloads the saved value.
 - **Review signal**: `===` or `includes` on IPv6 strings; `toLowerCase()` as the only normalisation.
 - **Fix**: Canonicalise to RFC 5952 on input and before comparing. Display the canonical form.
 - **Sources:** [RFC 5952: IPv6 address text representation](https://www.rfc-editor.org/rfc/rfc5952)

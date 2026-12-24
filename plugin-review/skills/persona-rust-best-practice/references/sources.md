@@ -20,7 +20,7 @@ What each rule took from where. A rule with no entry here is not in the persona.
 
 ## House judgement
 
-Rules 6, 10, 17, 21 and 22 have no external source of their own: they are review experience (a trait with one implementor, a catch-all error enum, a box where `impl Trait` fits, a blocking call on an async worker, an unbounded queue). Rule 21 is also the reason `std::thread::sleep` is disallowed in this repo's `clippy.toml`.
+Rules 6, 10, 17, 21 and 22 have no external source of their own: they are review experience. The experience covers a trait with one implementor, a catch-all error enum, a box where `impl Trait` fits, a blocking call on an async worker, an unbounded queue. Rule 21 is also the reason `std::thread::sleep` is disallowed in this repo's `clippy.toml`.
 
 ## Not here on purpose
 

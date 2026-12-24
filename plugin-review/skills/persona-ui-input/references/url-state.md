@@ -44,8 +44,8 @@ Rely on these verified facts:
 - `params` are ignored when `path` is given (VR-NAV). Since 4.1.4, params not in the route path are discarded with a warning (VR-CHANGELOG).
 - `RouterLink`'s `guardEvent` leaves meta/ctrl/shift/alt-click, non-primary buttons, `defaultPrevented`, and `target="_blank"` to the browser (VR-LINK-SRC). A hand-rolled `@click="router.push()"` loses all of that.
 - `savedPosition` is only set on popstate (back/forward). Defining `scrollBehavior` sets `history.scrollRestoration = 'manual'` (VR-SCROLL).
-- Browsers rate-limit `pushState`/`replaceState`: Chrome silently no-ops after roughly 200 calls in a short window, Firefox and Safari throw; Safari's threshold is stricter (HIST-LIMIT, numbers anecdotal). nuqs throttles to 50 ms (120 ms on Safari) by default (NUQS).
-- Baymard: 59% of sites get at least one back-button expectation wrong; 37% fail overlays, 27% fail filter/sort; Back after filters "should begin removing the applied filters" (BAYMARD-BACK). 13% of sites return users to the top of the list from a product page (BAYMARD-RETURN, figure from search snippet `[uncertain]`, verify on page).
+- Browsers rate-limit `pushState`/`replaceState`: Chrome silently no-ops after roughly 200 calls in a short window, Firefox and Safari throw. Safari's threshold is stricter (HIST-LIMIT, numbers anecdotal). nuqs throttles to 50 ms (120 ms on Safari) by default (NUQS).
+- Baymard: 59% of sites get at least one back-button expectation wrong. 37% fail overlays, 27% fail filter/sort. Back after filters "should begin removing the applied filters" (BAYMARD-BACK). 13% of sites return users to the top of the list from a product page (BAYMARD-RETURN, figure from search snippet `[uncertain]`, verify on page).
 - `Array.prototype.sort` is stable since ES2019; default sort compares as strings; `undefined` goes last without calling compareFn, `null` does not (MDN-SORT).
 
 ---
@@ -258,7 +258,7 @@ See FM-H1.
 ## D. Route params and component reuse
 
 ### NV-D1. Same route, new param, no refetch
-- **Bug:** Navigating from service A to service B (breadcrumb, related link, search box in header) keeps showing A, or shows A's title with B's data.
+- **Bug:** Navigating from service A to service B (breadcrumb, related link, search box in header) keeps showing A. Or it shows A's title with B's data.
 - **Cause:** Component reused; data loaded in `onMounted`/`setup` from a non-reactive `route.params.id`.
 - **Test:** From detail A, navigate through an in-page link to detail B. Then Back to A.
 - **Spot:** `const id = route.params.id` (plain const) used in a query key or fetch; `onMounted(fetch)`.
@@ -269,7 +269,7 @@ See FM-H1.
 - **Bug:** Form/edit mode/selected tab/expanded rows from A still shown on B.
 - **Cause:** Reused instance keeps refs.
 - **Test:** Open edit on A, navigate to B.
-- **Spot:** `ref` for edit mode, selected tab, expanded rows or form values on a `/:id` page with no `watch(() => route.params.id)`, `onBeforeRouteUpdate` or `:key` on the view.
+- **Spot:** `ref` for edit mode, selected tab, expanded rows or form values on a `/:id` page. There is no `watch(() => route.params.id)`, `onBeforeRouteUpdate` or `:key` on the view.
 - **Fix:** Reset in `watch(() => route.params.id)` / `onBeforeRouteUpdate`, or key the component.
 - **Ref:** [VR-DYN](https://router.vuejs.org/guide/essentials/dynamic-matching.html)
 
@@ -459,13 +459,13 @@ See FM-B6.
 ### NV-H6. Page beyond last page
 - **Bug:** `page=999` (or a page that vanished after delete/filter) shows "No results" though data exists.
 - **Test:** Go to the last page, delete its only item; or open `?page=999`.
-- **Spot:** URL `page` passed to the table or API with no clamp against `totalPages`; a delete on a paginated list with no step back to the last page.
+- **Spot:** URL `page` passed to the table or API with no clamp against `totalPages`. A delete on a paginated list with no step back to the last page.
 - **Fix:** When `page > totalPages && totalPages > 0`, `replace` to the last page.
 - **Sources:** [Telerik feedback: Properly update the pager after deleting all the items from a page](https://feedback.telerik.com/kendo-jquery-ui/1358998-properly-update-the-pager-after-deleting-all-the-items-from-a-page)
 
 ### NV-H7. Encoding of special characters in search terms
-- **Bug:** Searching `a+b`, `50%`, `a&b`, `#1`, `x=y`, spaces, emoji, `ü`, or Japanese breaks: `+` becomes a space after reload, `#` truncates, `%` throws `URIError: malformed`, `&` splits into a new param.
-- **Cause:** Manual URL string building (`` `?q=${term}` ``), double encoding (`encodeURIComponent` before `router.push` which encodes again), or decoding with `decodeURIComponent` on an already-decoded `route.query`. vue-router expects unencoded values and pre-decodes `+` as a space (VR-MIG; VR-QUERY-SRC).
+- **Bug:** Searching `a+b`, `50%`, `a&b`, `#1`, `x=y`, spaces, emoji, `ü`, or Japanese breaks. `+` becomes a space after reload, `#` truncates, `%` throws `URIError: malformed`, `&` splits into a new param.
+- **Cause:** Manual URL string building (`` `?q=${term}` ``). Double encoding (`encodeURIComponent` before `router.push` which encodes again). Or decoding with `decodeURIComponent` on an already-decoded `route.query`. vue-router expects unencoded values and pre-decodes `+` as a space (VR-MIG; VR-QUERY-SRC).
 - **Test:** Search for each of `a+b`, `100%`, `a&b=c`, `#tag`, `  two  spaces  `, `café`, `日本`, `😀`; reload; share link; Back.
 - **Spot:** Template-literal URLs; `encodeURIComponent` inside `router.push({ query })`; `decodeURIComponent(route.query.q)`; `window.location.search` parsing by hand.
 - **Fix:** Pass raw values in `query` objects; let the router encode; when calling APIs use `URLSearchParams`/axios `params`.
@@ -486,12 +486,12 @@ See IN-C5.
 ### NV-I1. Missing debounce
 - **Bug:** A request per keystroke; rate-limit 429s; UI flicker; history spam (NV-B1).
 - **Spot:** Query key bound directly to the `v-model` value of the input.
-- **Fix:** Debounce the value feeding the query key (about 250 to 400 ms `[uncertain: house value]`); keep the input itself instant. nuqs notes debounce on the URL only helps server fetching; for client fetching debounce the state.
+- **Fix:** Debounce the value feeding the query key (about 250 to 400 ms `[uncertain: house value]`); keep the input itself instant. nuqs notes debounce on the URL only helps server fetching. For client fetching debounce the state.
 - **Ref:** [NUQS](https://nuqs.dev/docs/options)
 
 ### NV-I2. Debounce too long / no immediate feedback
 - **Bug:** Feels broken; user presses Enter and nothing happens; results for the old term show with no loading cue.
-- **Spot:** `refDebounced(search, n)` or `useDebounceFn(fn, n)` with `n` above 500 on a search; no flush on submit or blur (`@keydown.enter` on a wrapper input that re-emits `keydown` never fires, FM-A1); no pending cue while the debounced value lags.
+- **Spot:** `refDebounced(search, n)` or `useDebounceFn(fn, n)` with `n` above 500 on a search. No flush on submit or blur (`@keydown.enter` on a wrapper input that re-emits `keydown` never fires, FM-A1). No pending cue while the debounced value lags.
 - **Fix:** Flush on Enter; show a pending indicator while `debounced !== raw` or `isFetching`.
 - **Sources:** [NN/g: Response Times, the 3 Important Limits](https://www.nngroup.com/articles/response-times-3-important-limits/)
 
@@ -500,11 +500,11 @@ See IN-C5.
 - **Cause:** Manual `fetch` + `results.value = await ...` in a watcher, no cancellation or sequence check. With TanStack Query, keying by the term avoids this because each term is its own cache entry.
 - **Test:** DevTools throttling + type fast; or mock the first request to be slower.
 - **Spot:** `watch(search, async v => { list.value = await api.search(v) })`; `useQuery` whose key omits the term (then `refetch()`).
-- **Fix:** Search term in the query key; pass `signal` from the queryFn context to the HTTP client so stale requests cancel (only cancels if the signal is consumed). Outside TanStack: AbortController or `onWatcherCleanup`/`onCleanup` flag.
+- **Fix:** Put the search term in the query key. Pass `signal` from the queryFn context to the HTTP client so stale requests cancel (only cancels if the signal is consumed). Outside TanStack: AbortController or `onWatcherCleanup`/`onCleanup` flag.
 - **Ref:** [TSQ-CANCEL](https://tanstack.com/query/latest/docs/framework/react/guides/query-cancellation); [TKDODO-KEYS](https://tkdodo.eu/blog/effective-react-query-keys)
 
 ### NV-I4. Placeholder data shown as if current
-- **Bug:** With `keepPreviousData`, the old term's results sit under the new term with no cue; "No results" banner computed from stale data; pager "Next" clickable on stale page.
+- **Bug:** With `keepPreviousData`, the old term's results sit under the new term with no cue. "No results" banner computed from stale data. Pager "Next" clickable on stale page.
 - **Spot:** `placeholderData: keepPreviousData` with no `isPlaceholderData` use.
 - **Fix:** Dim/flag while `isPlaceholderData`; disable pager until it resolves (TanStack example guards Next with `!isPlaceholderData`).
 - **Ref:** [TSQ-PAGE](https://tanstack.com/query/latest/docs/framework/vue/guides/paginated-queries)
@@ -547,7 +547,7 @@ See IN-C5.
 - **Sources:** [Vue.js: Security, HTML injection](https://vuejs.org/guide/best-practices/security.html)
 
 ### NV-I11. Server-side wildcards not escaped
-- **Bug:** Searching `%` or `_` returns everything / unexpected matches (SQL LIKE wildcards); `*` in Elasticsearch-style query strings behaves as wildcard; `"` breaks the query.
+- **Bug:** Searching `%` or `_` returns everything / unexpected matches (SQL LIKE wildcards). `*` in Elasticsearch-style query strings behaves as wildcard. `"` breaks the query.
 - **Test:** Search `%`, `_`, `\`, `*`, `"`, `'`.
 - **Fix:** The backend must escape LIKE metacharacters. Check in the browser that results match literally. (A backend bug that shows up in the frontend.)
 - **Ref:** https://www.postgresql.org/docs/current/functions-matching.html#FUNCTIONS-LIKE
@@ -562,7 +562,7 @@ See IN-C5.
 - **Bug:** Back restores old results but input still shows the new text (or vice versa); X button clears input but not the URL/query.
 - **Cause:** Input `v-model` on local ref that is only initialised once (NV-A2).
 - **Test:** Search "a", search "b" (committed), Back; clear with X; Escape.
-- **Spot:** Search input `v-model` on `ref(route.query.q)` with no route watch; a clear (X) or Escape handler that sets the ref to `''` and never writes the URL.
+- **Spot:** Search input `v-model` on `ref(route.query.q)` with no route watch. A clear (X) or Escape handler that sets the ref to `''` and never writes the URL.
 - **Fix:** Input mirrors the URL value when the route changes; clearing writes `undefined`.
 - **Sources:** [VueUse: useRouteQuery](https://vueuse.org/router/useRouteQuery/), [VueUse `useRouteQuery` source (watches `route.query[name]`)](https://github.com/vueuse/vueuse/blob/main/packages/router/useRouteQuery/index.ts)
 
@@ -589,7 +589,7 @@ See NV-J1.
 
 ### NV-J3. Count disagrees with rows after mutation
 - **Bug:** Delete an item: rows update (optimistic), count/pager doesn't (or the other way).
-- **Spot:** Mutation `onSuccess` invalidating only the exact list key (with page and filters) or only the detail key; a total count from a separate query left out.
+- **Spot:** Mutation `onSuccess` invalidating only the exact list key (with page and filters) or only the detail key. A total count from a separate query left out.
 - **Fix:** Invalidate the list queries (all pages/filters through a shared key prefix) after mutation.
 - **Ref:** [TKDODO-KEYS](https://tkdodo.eu/blog/effective-react-query-keys) (hierarchical keys for invalidation)
 
@@ -657,7 +657,7 @@ See NV-J1.
 ### NV-L1. Selection persists invisibly across pages/filters
 - **Bug:** User selects 3 rows, filters, selects 2 more, clicks "Delete 5"; deletes items no longer visible.
 - **Test:** Select on page 1, go to page 2 or change filter, inspect the bulk-action count and the request payload.
-- **Spot:** Row selection (`rowSelection`, a `Set` of ids) with no reset in the filter, search or page watcher, and a bulk action reading the full selection.
+- **Spot:** Row selection (`rowSelection`, a `Set` of ids) with no reset in the filter, search or page watcher. A bulk action reading the full selection.
 - **Fix:** Either clear selection on filter/page change, or show "5 selected (3 not shown)" explicitly with a review step.
 - **Sources:** [Shopify Polaris: Migrate unstable bulk actions](https://shopify.dev/docs/apps/build/app-home/migrate-from-polaris-react/unstable-bulk-actions)
 
@@ -882,15 +882,15 @@ See NV-J1.
 
 ### NV-R2. A list or export is silently capped at the first API page or a row limit
 - **Bug:** A company's services list is missing entries, filters give wrong results on later pages, or a downloaded inventory stops at 2000 rows. Nothing says data is missing.
-- **Cause:** The client fetches one page and presents it as the full set, ignores the `next` link or total count, or the export endpoint has a row limit the UI doesn't mention.
+- **Cause:** The client fetches one page and presents it as the full set. Or it ignores the `next` link or total count. Or the export endpoint has a row limit the UI doesn't mention.
 - **Test:** Use an account with more items than one API page (and more than any export limit). Compare the list count, the total from the API, and the number of rows in the export. Filter, then go to page 2.
-- **Spot:** A fetch with no loop over `next` or `page` when the UI shows "all"; a hard-coded `limit` or `size` on a list call; an export with no row count shown.
+- **Spot:** A fetch with no loop over `next` or `page` when the UI shows "all". A hard-coded `limit` or `size` on a list call. An export with no row count shown.
 - **Fix:** Follow pagination to the end (or page in the UI) and show the total. When a cap applies, say so ("Showing the first 2000 of 5,312 rows").
 - **Sources:** [RFC 8288: Web Linking (`next` relation for paged collections)](https://www.rfc-editor.org/rfc/rfc8288)
 
 ### NV-R3. A side-channel download (anchor href or `window.open`) skips the API client's context headers
-- **Bug:** In a managed-account or company context, a CSV or PDF download comes from the wrong account, or fails, while the page itself shows the right data. This is related to NV-O5.
-- **Cause:** The download URL is opened directly with `<a href>` or `window.open`, so the context header that the API client adds to every request is missing. An anchor can't send custom headers.
+- **Bug:** In a managed-account or company context, a CSV or PDF download comes from the wrong account, or fails. Meanwhile, the page itself shows the right data. This is related to NV-O5.
+- **Cause:** The download URL is opened directly with `<a href>` or `window.open`. So the context header that the API client adds to every request is missing. An anchor can't send custom headers.
 - **Test:** Switch into a managed account, then download every CSV, PDF, and statement on the page. Compare the contents with the on-screen data, and check the request headers in DevTools.
 - **Spot:** `window.open(apiUrl)` or `<a :href="`${baseUrl}/…/csv`" download>` for API endpoints; a download path that bypasses the shared API client.
 - **Fix:** Fetch the file through the API client (so it carries the same headers). Then save it from a Blob URL. Or have the server issue a short-lived signed URL that already carries the context.

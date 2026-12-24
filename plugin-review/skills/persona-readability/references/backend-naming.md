@@ -9,6 +9,6 @@ Read from `persona-readability/SKILL.md` when the diff adds or renames `.kt`/`.j
 4. **Over-general class names (Nit).** A new class named `Util` (or similar) gives no purpose and invites unrelated code. A scoped name like `DateUtil` is fine.
 5. **Name length against visibility (Nit).** The more public the scope, the shorter the name. Private functions can be more descriptive.
 6. **Unnamed literals (Nit).** A numeric or string literal in logic (`1000` in a calculation): name it as a `const val` or `static final` constant.
-7. **Package root and shape (Nit).** A new file declaring a package root other than the project's established one (such as a legacy root the codebase is migrating away from; existing files there are not findings); a new package holding one class with no siblings expected; a package overgrown with unrelated classes. Prefer packaging by feature.
+7. **Package root and shape (Nit).** A new file declaring a package root other than the project's established one (such as a legacy root the codebase is migrating away from; existing files there are not findings). Flag a new package holding one class with no siblings expected. Flag a package overgrown with unrelated classes. Prefer packaging by feature.
 
 A `get*` that also mutates state is `persona-structure`, not a naming finding.

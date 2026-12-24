@@ -1,6 +1,6 @@
 # persona-ui: server-rendered HTML / Thymeleaf rules
 
-**There are no component-library or headless primitives here. It is plain, hand-written HTML.** Nothing wires focus, roles, ids, or ARIA for you, so every concern below is 100% hand-review with no framework safety net. The semantics match the component lane, applied to raw HTML/Thymeleaf:
+**There are no component-library or headless primitives here. It is plain, hand-written HTML.** Nothing wires focus, roles, ids, or ARIA for you. So every concern below is 100% hand-review with no framework safety net. The semantics match the component lane, applied to raw HTML/Thymeleaf:
 
 - **Clickable non-interactive elements (Change Requested).** `<div onclick>`/JS-wired `<div>`/`<span>` acting as a control → use a real `<button>` (or `<a>` when it navigates). No native keyboard/role/focus otherwise.
 - **Navigation rendered as a button (Change Requested).** A control that navigates to a URL/route must be an `<a href>`/`th:href`, not a `<button>`. Buttons act and links navigate. A button breaks middle-click / open-in-new-tab / copy-link / context menu / SR link role.

@@ -6,7 +6,7 @@ Recipes for putting the app under the conditions this lane's catalogue describes
 
 - **Delete the token:** DevTools > Application > Storage. Delete the access token from Local Storage, Session Storage, or Cookies (whichever the app uses). Then act in the page. This gives the "next request is a 401" case without waiting.
 - **Expire it in place:** if the token is a JWT the client reads, decode it and note `exp`. Set the system clock past that time (or use a fake clock in a test with `vi.setSystemTime`). Check both the client-side expiry check and the server 401 path.
-- **Short session:** if the auth server or a dev config allows a short access-token lifetime (for example 60 seconds), use it for RS-A2 and RS-A7. Don't change shared environments to do this.
+- **Short session:** the auth server or a dev config may allow a short access-token lifetime (for example 60 seconds). If so, use it for RS-A2 and RS-A7. Don't change shared environments to do this.
 - **Refresh fails:** DevTools > Network > right-click the token or refresh request > Block request URL. Then expire the access token. The app must fall back to re-login without losing work (RS-A1).
 - **Revoke server-side:** sign out from another browser, or revoke the session from the admin side, then act in the original tab.
 
@@ -19,9 +19,9 @@ Recipes for putting the app under the conditions this lane's catalogue describes
 ## 3. Throttle and block requests (RS-D2, RS-D3, RS-D5, RS-D8, RS-E2)
 
 - **Presets:** DevTools > Network > throttling menu > Slow 4G or 3G.
-- **Custom latency:** throttling menu > Add > a profile with 2,000 ms latency, and another with 300 to 800 ms for race testing (RS-D8, RS-E2).
+- **Custom latency:** throttling menu > Add > a profile with 2,000 ms latency. Add another with 300 to 800 ms for race testing (RS-D8, RS-E2).
 - **Block one request:** right-click a request > Block request URL (or the Network request blocking drawer with a pattern such as `*telemetry*`). Use this for one failed widget (RS-D5) and for a request that never settles (RS-D2).
-- **Never-ending response:** use a mock for overlays and spinners with no escape (RS-D2): an MSW handler that awaits a promise that never resolves, or `await delay('infinite')`.
+- **Never-ending response:** use a mock for overlays and spinners with no escape (RS-D2). Use an MSW handler that awaits a promise that never resolves, or `await delay('infinite')`.
 
 ## 4. Offline and flaky network (RS-D1, RS-D9)
 
@@ -101,7 +101,7 @@ With MSW (or DevTools > Sources > Overrides, which can override response headers
 
 ## 13. Cancelled requests (RS-E2, RS-D8)
 
-- With 300 to 800 ms latency, click quickly between list and detail pages, change filters several times in a row, type fast in a search box, and log out while a page is loading.
+- With 300 to 800 ms latency, click quickly between list and detail pages. Change filters several times in a row, and type fast in a search box. Also log out while a page is loading.
 - Watch for error toasts and error states. The Network panel shows the cancelled requests as "(canceled)".
 
 ## Per-change smoke script (about five minutes)

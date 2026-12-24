@@ -4,7 +4,7 @@ One line per diff-visible case this persona owns. After applying your numbered r
 
 ## Falsy-but-valid values
 
-- `||` defaults on numbers, `v-if="num"`, or `filter(Boolean)` on a numeric array, so a real 0 is dropped → Use `??`, `!= null`, or `Number.isFinite(x)` [default: change-requested] (code quality 10)
+- `||` defaults on numbers, `v-if="num"`, or `filter(Boolean)` on a numeric array. This drops a real 0 → Use `??`, `!= null`, or `Number.isFinite(x)` [default: change-requested] (code quality 10)
 - `|| '-'` on a numeric field, `v-if="x.price"`, `v-show="total"`, `if (!price)` or `filter(Boolean)` where 0 is a real value → Use `??`, `x != null` or `Number.isFinite` [default: nit] (code quality 10)
 
 ## Dates and time
@@ -13,8 +13,8 @@ One line per diff-visible case this persona owns. After applying your numbered r
 
 ## Lifecycle
 
-- `addEventListener` in mount or a watcher with no removal on unmount/scope dispose; uncleared `setInterval` → Use an auto-cleaning listener helper, or remove on dispose [default: nit] (code quality 9)
+- `addEventListener` in mount or a watcher with no removal on unmount/scope dispose. Uncleared `setInterval` → Use an auto-cleaning listener helper, or remove on dispose [default: nit] (code quality 9)
 
 ## Formatting
 
-- New inline formatting of speed, money, or another unit in a template or computed where a shared `format*` helper already exists → Reuse the shared formatter [default: nit] (code quality 11)
+- New inline formatting of speed, money, or another unit in a template or computed. This applies where a shared `format*` helper already exists → Reuse the shared formatter [default: nit] (code quality 11)

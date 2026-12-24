@@ -16,14 +16,14 @@ Backend `.kt`/`.java` only.
 
 **Structure**
 
-8. **New variant added by editing an existing type switch (Nit).** A `when`/`if` chain on a type or kind edited to add a case, where a strategy (or template method) exists or would let the new behaviour be a new class. Working code should stay closed to modification.
+8. **New variant added by editing an existing type switch (Nit).** A `when`/`if` chain on a type or kind edited to add a case. It applies where a strategy (or template method) exists or would let the new behaviour be a new class. Working code should stay closed to modification.
 9. **Inheritance where composition fits (Nit).** A new `open`/`abstract` hierarchy, an `extends` chain deeper than one level, or a subclass overriding to undo its parent. Compose with interfaces and DI instead.
 10. **Reusing a similar but unrelated method (Nit).** A shared helper edited to also serve a different, unrelated caller. Prefer a separate method. (Mode/boolean parameters are rule 5.)
 11. **Over-engineering (Nit).** An abstraction, parameter, extension point or config option with no current caller.
-12. **Wider visibility than needed (Nit).** A new `public` member no outside caller uses (Kotlin: missing `private`/`internal`), an exposed mutable collection, or a getter handing out internal state. Narrowing visibility later is much harder.
-13. **Method size, nesting and parameter count (Nit).** A method past ~100 lines; deeply nested `if`s; more than 4-5 parameters where related ones could become an object; a class gaining many `private` methods that suggest a split.
+12. **Wider visibility than needed (Nit).** Flag a new `public` member no outside caller uses (Kotlin: missing `private`/`internal`). Flag an exposed mutable collection, or a getter handing out internal state. Narrowing visibility later is much harder.
+13. **Method size, nesting and parameter count (Nit).** A method past ~100 lines. Deeply nested `if`s. More than 4-5 parameters where related ones could become an object. A class gaining many `private` methods that suggest a split.
 14. **Inconsistent method ordering (Nit).** Order members public first, then package/internal, then private. Defer to the repo's convention.
-15. **Side effects in accessors and `void` mutators (Nit).** A `get`/`find`/`fetch` method that mutates state; a new `void`/`Unit` method mutating a passed-in object where returning a result would do.
+15. **Side effects in accessors and `void` mutators (Nit).** A `get`/`find`/`fetch` method that mutates state. A new `void`/`Unit` method mutating a passed-in object where returning a result would do.
 16. **Copying shares mutable state (Nit).** A manual mapper, `asDto`, `copy` or `clone` handing the same mutable list, map or `Date` to both source and target.
 
 **Performance & concurrency (backend)**

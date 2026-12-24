@@ -11,7 +11,7 @@ Each item has: **Bug** (what the user sees), **Cause**, **Test** (concrete steps
 ## A. Session and auth mid-task
 
 ### RS-A1. Token expires mid-form, and re-login throws away what was typed
-- **Bug:** The user spends 10 to 20 minutes on a long order form. The token expires and Submit returns 401. The app redirects to login, then lands the user on the dashboard or an empty form. persona-ui-input covers losing the URL; this item covers losing the form contents.
+- **Bug:** The user spends 10 to 20 minutes on a long order form. The token expires and Submit returns 401. The app redirects to login. It then lands the user on the dashboard or an empty form. persona-ui-input covers losing the URL; this item covers losing the form contents.
 - **Cause:** A global 401 interceptor does a hard redirect (`window.location =` or `router.push('/login')`), and the form state lives only in component memory. There is no in-place re-authentication and no draft.
 - **Test:** Open a form and fill it. Delete or expire the access token (see fixtures), then submit. Repeat with a failing token refresh (block the refresh endpoint). Check what the form holds after login.
 - **Spot:** An axios or fetch 401 interceptor that calls `window.location =` or `router.push('/login')` with no in-place re-auth path; long forms with no draft persistence.
@@ -19,7 +19,7 @@ Each item has: **Bug** (what the user sees), **Cause**, **Test** (concrete steps
 - **Sources:** [WCAG 2.2 Understanding 2.2.5 Re-authenticating](https://www.w3.org/WAI/WCAG22/Understanding/re-authenticating.html), [WCAG 2.2 Understanding 2.2.1 Timing Adjustable](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html), [DWP Design System: Manage a session timeout](https://design-system.dwp.gov.uk/patterns/manage-a-session-timeout), [Front-End Checklist](https://github.com/thedaviddias/Front-End-Checklist), [Hendrickson, Lyndsay and Emery: Test Heuristics Cheat Sheet](https://web.archive.org/web/2020/http://testobsessed.com/wp-content/uploads/2011/04/testheuristicscheatsheetv1.pdf)
 
 ### RS-A2. No timeout warning, or a countdown that drifts in a background tab
-- **Bug:** The session ends with no warning. Or a warning countdown shows the wrong time when the user returns to the tab, because hidden-tab timers run only once a second (once a minute after 5 minutes in Chrome).
+- **Bug:** The session ends with no warning. Or a warning countdown shows the wrong time when the user returns to the tab. The cause is that hidden-tab timers run only once a second (once a minute after 5 minutes in Chrome).
 - **Cause:** No warning dialog at all, or a countdown built as `remaining--` inside `setInterval`, which drifts when the browser throttles the tab.
 - **Test:** Configure a short session. Background the tab past the warning point. Wait, then return. Compare the countdown with the real expiry time. Use a screen reader and check how often the countdown is announced.
 - **Spot:** `setInterval(() => remaining.value--, 1000)`; a countdown inside an `aria-live` region that updates every second; no warning component at all.
@@ -35,7 +35,7 @@ Each item has: **Bug** (what the user sees), **Cause**, **Test** (concrete steps
 - **Sources:** [Auth0: Refresh token rotation](https://auth0.com/docs/secure/tokens/refresh-tokens/refresh-token-rotation)
 
 ### RS-A4. 401 or 403 retried with backoff, or shown as a generic error
-- **Bug:** A 403 takes about 7 seconds to show "Something went wrong", because TanStack's default 3 retries with exponential backoff (1 s, 2 s, 4 s) run first. The message never says the user lacks access.
+- **Bug:** A 403 takes about 7 seconds to show "Something went wrong", because of retries. TanStack's default 3 retries with exponential backoff (1 s, 2 s, 4 s) run first. The message never says the user lacks access.
 - **Cause:** The default `retry: 3` applies to every error, including 4xx. The error UI does not tell 401 from 403 from 5xx.
 - **Test:** Mock a 403 and then a 401 on a page query. Time how long the error takes to show and read the message. Count the requests in the Network panel.
 - **Spot:** `new QueryClient()` defaults with no `retry` function; error components that only read `isError`.
@@ -51,7 +51,7 @@ Each item has: **Bug** (what the user sees), **Cause**, **Test** (concrete steps
 - **Sources:** [TanStack Query (Vue): Window focus refetching](https://tanstack.com/query/latest/docs/framework/vue/guides/window-focus-refetching), [MDN: 403 Forbidden](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403)
 
 ### RS-A6. Back after logout shows authenticated pages from the back/forward cache
-- **Bug:** On a shared machine, the next person presses Back after logout and sees the previous user's dashboard, with data. persona-ui-input covers bfcache staleness; this is the security angle.
+- **Bug:** On a shared machine, the next person presses Back after logout. That person sees the previous user's dashboard. It shows data. persona-ui-input covers bfcache staleness; this is the security angle.
 - **Cause:** The browser restores the page from the back/forward cache. No `pageshow` handler checks whether the session still exists.
 - **Test:** Sign in, open a page with customer data, log out, press Back. Check DevTools > Application > Back/forward cache to confirm the page was restored from the cache.
 - **Spot:** No `pageshow` listener checking `event.persisted`; logout that only clears the store and redirects.
@@ -82,12 +82,12 @@ Each item has: **Bug** (what the user sees), **Cause**, **Test** (concrete steps
 - **Bug:** The user switches account, or a different user signs in, in tab B. Tab A still shows account A's records. Its next request carries account B's context (header, cookie, or token). An order or edit lands in the wrong account. persona-ui-input covers the same-tab version.
 - **Cause:** Every tab shares the active account or token in localStorage or a cookie. Each tab caches its own in-memory copy for the UI. Nothing listens for cross-tab changes. The `storage` event does fire in other same-origin tabs, but not in the tab that made the change.
 - **Test:** Open two tabs. In one, switch account, or log out and log in as another user. Without reloading the other, edit and save a record. Check which account or account the change landed in.
-- **Spot:** The active account read once into a Pinia store from localStorage; request headers built from a different source than what the UI shows; query keys with no user or account ID; the token read from localStorage on each request; no `storage` or `BroadcastChannel` listener.
+- **Spot:** The active account read once into a Pinia store from localStorage. Request headers built from a different source than what the UI shows. Query keys with no user or account ID. The token read from localStorage on each request. No `storage` or `BroadcastChannel` listener.
 - **Fix:** Listen for `storage` or a `BroadcastChannel` message. On an identity or account change, reset the query cache. Then reload or show a "your session changed in another tab" blocker. Build the request context from the same store the UI shows.
 - **Sources:** [MDN: Window storage event](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event), [MDN: BroadcastChannel](https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel), [Hendrickson, Lyndsay and Emery: Test Heuristics Cheat Sheet](https://web.archive.org/web/2020/http://testobsessed.com/wp-content/uploads/2011/04/testheuristicscheatsheetv1.pdf)
 
 ### RS-B3. Two tabs or two users edit the same record, and the last write silently wins
-- **Bug:** A colleague changes a connection's rate limit in tab A. The user renames that connection in tab B, which holds an older copy, and saves. B's PUT sends the whole object and reverts the rate limit. Or the colleague deleted it, and B's save fails with a generic error. persona-ui-input covers the same-tab refetch problem; this is the cross-tab or cross-user one.
+- **Bug:** A colleague changes a connection's rate limit in tab A. Tab B holds an older copy. The user renames that connection in tab B and saves. B's PUT sends the whole object and reverts the rate limit. Or the colleague deleted it, and B's save fails with a generic error. persona-ui-input covers the same-tab refetch problem; this is the cross-tab or cross-user one.
 - **Cause:** A full-object PUT built from stale form state, with no `If-Match`, ETag, or version field.
 - **Test:** Open the same edit form in two tabs, or as two users. Save one field in A, save a different field in B, then reload. Repeat with A deleting the record.
 - **Spot:** A mutation payload that spreads the whole loaded object (`{ ...service, name }`, `api.update(id, { ...original, ...values })`); no version or ETag in the request.
@@ -112,7 +112,7 @@ Each item has: **Bug** (what the user sees), **Cause**, **Test** (concrete steps
 
 ### RS-B6. The `storage` event is expected in the tab that wrote the value
 - **Bug:** A preference toggle updates every other tab but not the one where it was changed.
-- **Cause:** The `storage` event does not fire in the window that made the change, and the code updates its own state only from that listener.
+- **Cause:** The `storage` event does not fire in the window that made the change. The code updates its own state only from that listener.
 - **Test:** Change a stored preference (theme, density, column settings) and check the current tab and a second tab.
 - **Spot:** A `window.addEventListener('storage', …)` handler that is the only path updating local state after `setItem`.
 - **Fix:** Update local state directly when writing, and use the listener only for changes from other tabs.
@@ -131,7 +131,7 @@ Each item has: **Bug** (what the user sees), **Cause**, **Test** (concrete steps
 ## C. Browser storage and persisted state
 
 ### RS-C1. localStorage is blocked, full, or corrupt, and the app falls over
-- **Bug:** With cookies or site data blocked, in private browsing (some browsers give a zero quota), or with storage full, the app shows a blank screen at boot. Or a preference toggle throws and stops the rest of its handler. The form never submits. A corrupted stored value has the same effect.
+- **Bug:** The app shows a blank screen at boot with cookies or site data blocked. The same happens in private browsing (some browsers give a zero quota) or with storage full. Or a preference toggle throws and stops the rest of its handler. The form never submits. A corrupted stored value has the same effect.
 - **Cause:** Unguarded `localStorage.getItem` or `setItem`. MDN says reading `localStorage` throws `SecurityError` when the user has set the browser to stop the page persisting data. Blocked cookies are likely treated that way. `setItem` can also throw when the quota is full [uncertain: not stated on the localStorage page; see MDN Storage.setItem]. `JSON.parse` of a corrupted value also throws.
 - **Test:** Block site data for the origin. Fill storage to the quota. Put invalid JSON in each persisted key (see fixtures). Then boot the app, toggle preferences, and submit forms.
 - **Spot:** Direct `localStorage.*` or `JSON.parse(localStorage.getItem(k))` at module scope, in `main.ts`, or in `setup`, with no try/catch.
@@ -199,7 +199,7 @@ Each item has: **Bug** (what the user sees), **Cause**, **Test** (concrete steps
 - **Sources:** [TanStack Query (Vue): Parallel queries](https://tanstack.com/query/latest/docs/framework/vue/guides/parallel-queries), [NN/g: Error-message guidelines](https://www.nngroup.com/articles/error-message-guidelines/)
 
 ### RS-D6. A status poll is stale when the tab comes back
-- **Bug:** After the user returns to the tab, a "Deploying" badge stays stale for a whole poll interval, because the browser throttled the hidden-tab timers.
+- **Bug:** After the user returns to the tab, a "Deploying" badge stays stale for a whole poll interval. The browser throttled the hidden-tab timers.
 - **Cause:** Polling that relies on `setInterval` timing, with no refetch when the tab becomes visible.
 - **Test:** Start a provisioning action. Hide the tab for 10 minutes while the status changes, then return. Note how long the badge takes to update.
 - **Spot:** A custom `setInterval` poll; `refetchOnWindowFocus: false` on status queries.
@@ -243,7 +243,7 @@ Each item has: **Bug** (what the user sees), **Cause**, **Test** (concrete steps
 ## E. Deploys and cancelled requests
 
 ### RS-E1. A lazy route chunk is gone after a deploy, so navigation fails
-- **Bug:** In a tab left open across a release, navigation to a lazy route shows a blank page, does nothing on click, or sits on an error. Sometimes the error reads "text/html is not a valid JavaScript MIME type" (Chrome) or "Importing a module script failed" (Safari).
+- **Bug:** In a tab left open across a release, navigation to a lazy route shows a blank page or does nothing on click. Or it sits on an error. Sometimes the error reads "text/html is not a valid JavaScript MIME type" (Chrome) or "Importing a module script failed" (Safari).
 - **Cause:** The deploy removed the old hashed chunks. The next dynamic import requests a file that no longer exists, or the server returns `index.html` for it. `index.html` cached without `no-cache` makes it worse.
 - **Test:** Build and open the app. Rebuild with new hashes and delete the old assets. Then navigate to a route not yet loaded (see fixtures). Also block one chunk URL in DevTools.
 - **Spot:** No `vite:preloadError` handler and no `router.onError` handling of chunk errors; `index.html` served without `Cache-Control: no-cache`; a CDN that rewrites unknown asset paths to `index.html`.

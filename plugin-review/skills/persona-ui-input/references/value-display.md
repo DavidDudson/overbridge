@@ -40,7 +40,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Try** (test data), **
 ## A. Long text and truncation
 
 ### DS-A1. Unbroken string overflows its container
-- **Bug:** A long URL, email, UID, service name or AWS ARN with no spaces runs past a card or cell edge and overlaps the next column. Or it forces horizontal scroll.
+- **Bug:** A long URL, email, UID, service name or AWS ARN with no spaces runs past a card or cell edge. It overlaps the next column. Or it forces horizontal scroll.
 - **Cause:** Browsers only wrap at break opportunities, and there are none in `a3f9c2e1-...`. Default `overflow-wrap: normal`.
 - **Try:** `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`; `averyveryverylongemailaddress.with.subdomains@customer-enterprise-networks.example.com`; a 36-char UUID; `arn:aws:iam::123456789012:role/some-really-long-role-name`; `https://example.com/?q=` + 200 chars.
 - **Spot:** New text binding `{{ x.name }}`, `{{ email }}`, or `{{ url }}` in a fixed-width or grid/flex child with no `break-words`, `break-all`, `truncate`, or `overflow-hidden`.
@@ -262,11 +262,11 @@ See NV-K1.
 - **Sources:** [TanStack Query Vue: Paginated queries (keepPreviousData, isPlaceholderData)](https://tanstack.com/query/latest/docs/framework/vue/guides/paginated-queries), [TanStack Query Vue: Queries (isFetching)](https://tanstack.com/query/latest/docs/framework/vue/guides/queries)
 
 ### DS-B10. Skeleton flicker and layout shift
-- **Bug:** The skeleton flashes for 50 ms; content jumps when data arrives; the skeleton has 3 rows and the data has 1, so the page collapses.
+- **Bug:** The skeleton flashes for 50 ms. Content jumps when data arrives. The skeleton has 3 rows and the data has 1, so the page collapses.
 - **Cause:** No delay before showing the skeleton; skeleton dimensions don't match the real content; images without width and height.
 - **Try:** A fast network and a slow network.
 - **Spot:** A skeleton with different heights/columns from the real row; `<img>` without `width`/`height`/`aspect-*`.
-- **Fix:** Show the skeleton only after about 200 ms and hold it for a minimum time *(heuristic, uncertain exact values)*; match the layout; reserve space.
+- **Fix:** Show the skeleton only after about 200 ms. Hold it for a minimum time *(heuristic, uncertain exact values)*; match the layout; reserve space.
 - **Sources:** [web.dev: Optimise CLS](https://web.dev/articles/optimize-cls), [NN/g: Skeleton screens](https://www.nngroup.com/articles/skeleton-screens/)
 
 ### DS-B11. Placeholder inconsistency
@@ -396,7 +396,7 @@ See NV-J2.
 - **Sources:** [MDN Intl.NumberFormat() options (fraction digits default to ISO 4217 minor units)](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat)
 
 ### DS-D5. Currency symbol hard-coded or misplaced
-- **Bug:** `$` shown for EUR/GBP accounts, `€1.234,50` instead of `1.234,50 €` (verified in Node: de-DE EUR gives `-1.234,50 €`), or `USD 10` versus `US$10` versus `$10` ambiguity across AUD/USD/NZD.
+- **Bug:** `$` shown for EUR/GBP accounts, `€1.234,50` instead of `1.234,50 €` (verified in Node: de-DE EUR gives `-1.234,50 €`). Or `USD 10` versus `US$10` versus `$10` ambiguity across AUD/USD/NZD.
 - **Cause:** `'$' + amount` concatenation; currency taken from the UI locale instead of the account's billing currency.
 - **Try:** An AUD account in `en-US` locale; EUR in `de-DE`; USD in `en-AU` (shows `USD 10.00`).
 - **Spot:** A literal `$` in templates or i18n strings; `currency: 'USD'` hard-coded.
@@ -420,7 +420,7 @@ See NV-J2.
 - **Sources:** [MDN Intl.NumberFormat() options (`signDisplay: 'negative'` excludes negative zero)](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat)
 
 ### DS-D8. Large or unsafe numbers
-- **Bug:** IDs or byte counters lose precision (`9007199254740993` shows as `…992`), scientific notation appears (`1e+21`, verified with `(1e21).toFixed(2)`), or a long number overflows a cell.
+- **Bug:** IDs or byte counters lose precision (`9007199254740993` shows as `…992`), scientific notation appears (`1e+21`, verified with `(1e21).toFixed(2)`). Or a long number overflows a cell.
 - **Cause:** JSON numbers beyond `Number.MAX_SAFE_INTEGER`; `toFixed` falls back to exponent form above 1e21.
 - **Try:** 2^53+1, 1e21, traffic counters in bytes over a month.
 - **Spot:** Numeric IDs typed as `number`; byte totals summed on the client.
@@ -429,7 +429,7 @@ See NV-J2.
 
 ### DS-D9. Bandwidth unit conversion (1000 versus 1024, Mbps versus MBps)
 - **Bug:** 10000 Mbps shown as "9.77 Gbps"; "10,000 Mbps" in one place and "10 Gbps" in another; MB/s (bytes) confused with Mb/s (bits), off by 8×.
-- **Cause:** Using 1024 for network rates (network bit rates are decimal SI, so 1 Gbps = 1000 Mbps); mixing bits and bytes; no shared formatter.
+- **Cause:** Using 1024 for network rates (network bit rates are decimal SI, so 1 Gbps = 1000 Mbps). Mixing bits and bytes. No shared formatter.
 - **Try:** 1, 50, 999, 1000, 1500, 10000, 100000 Mbps; 0.5 Mbps.
 - **Spot:** `/ 1024` near "bps"; `'MB'` versus `'Mb'` labels; ad hoc `speed >= 1000 ? speed/1000 + ' Gbps'`.
 - **Fix:** One `formatBandwidth()` using 1000, consistent thresholds and decimals. `Intl.NumberFormat` supports `unit: 'megabit-per-second'` (verified in Node: `10,000 Mb/s`), and `gigabit`/`terabit` are sanctioned units. Decide whether "Mbps" or "Mb/s" is house style.
@@ -496,7 +496,7 @@ See NV-M1.
 See FM-J1.
 
 ### DS-E2. Timezone not shown, or UTC versus local mixed
-- **Bug:** The maintenance window shows "02:00" and users don't know whether that's UTC or local; one screen shows UTC and another local for the same event; CSV exports differ from the UI.
+- **Bug:** The maintenance window shows "02:00" and users don't know whether that's UTC or local. One screen shows UTC and another local for the same event. CSV exports differ from the UI.
 - **Cause:** No `timeZoneName` in the formatter; inconsistent use of `.utc()`.
 - **Try:** Change the OS timezone, then compare the list, the detail view, and the export.
 - **Spot:** `toLocaleString()` without options; new date formatting not through the shared helper; `format('HH:mm')` without a zone.
@@ -535,9 +535,9 @@ See FM-J1.
 - **Sources:** [W3C i18n: Date formats](https://www.w3.org/International/questions/qa-date-format)
 
 ### DS-E7. Relative time oddities
-- **Bug:** "in 0 seconds", "0 seconds ago" (verified in Node with `-0`), "1 days ago", "in -3 minutes", "59 minutes ago" when it's been 119 minutes, or "now" for a future time because the client clock is skewed.
+- **Bug:** "in 0 seconds", "0 seconds ago" (verified in Node with `-0`), "1 days ago", "in -3 minutes", "59 minutes ago" when it's been 119 minutes. Or "now" for a future time because the client clock is skewed.
 - **Cause:** Hand-rolled pluralisation; floor versus round; the client clock is untrustworthy; unit thresholds.
-- **Try:** Deltas of 0, ±1 s, 59 s, 60 s, 89 min, 23 h 59 m, a future timestamp, a client clock 5 min fast.
+- **Try:** Deltas of 0, ±1 s, 59 s, 60 s, 89 min, 23 h 59 m. Also a future timestamp, a client clock 5 min fast.
 - **Spot:** Hand-built "X days ago" strings; `Date.now()` compared with a server timestamp.
 - **Fix:** `Intl.RelativeTimeFormat` with `numeric: 'auto'` ("yesterday"), clamp small deltas to "just now", show the absolute time in a tooltip, and refresh periodically. https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat/format
 - **Sources:** https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat/format
@@ -597,7 +597,7 @@ See FM-J8.
 ## F. Copy and selection
 
 ### DS-F1. Copy button copies the formatted value
-- **Bug:** Copying a service UID copies "a3f9c2e1…9b2d" (truncated) or "10,000 Mbps" when the user wanted `10000`; copying an amount includes U+202F or NBSP and breaks pasting into a spreadsheet or terminal.
+- **Bug:** Copying a service UID copies "a3f9c2e1…9b2d" (truncated) or "10,000 Mbps" when the user wanted `10000`. Copying an amount includes U+202F or NBSP. That breaks pasting into a spreadsheet or terminal.
 - **Cause:** Copy handler reads `el.textContent` or the formatted string.
 - **Try:** Copy a truncated ID, a `fr-FR` number, a price.
 - **Spot:** `navigator.clipboard.writeText(el.innerText)` or `writeText(formatted)`.
@@ -612,7 +612,7 @@ See FM-J8.
 - **Sources:** [MDN Whitespace in the DOM](https://developer.mozilla.org/en-US/docs/Web/API/Document_Object_Model/Whitespace)
 
 ### DS-F3. No copy feedback, or feedback that never resets
-- **Bug:** Users click repeatedly, unsure it worked; or "Copied!" stays forever; clipboard failure (insecure context or permissions) is silent, so "Copied!" shows but nothing was copied.
+- **Bug:** Users click repeatedly, unsure it worked; or "Copied!" stays forever. A clipboard failure (insecure context or permissions) is silent, so "Copied!" shows but nothing was copied.
 - **Cause:** `writeText` promise not awaited or caught. It rejects outside a secure context, when the document isn't focused, or (in Safari) when the call isn't inside a user gesture.
 - **Try:** Click copy on an `http://` dev host, from a button that awaits a fetch before copying (Safari), and with DevTools focused.
 - **Spot:** `navigator.clipboard.writeText(x)` without `await`/`catch`.
@@ -620,7 +620,7 @@ See FM-J8.
 - **Sources:** [MDN Clipboard.writeText() (promise, secure context, NotAllowedError)](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText), [MDN aria-live](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-live), [WebKit: Async Clipboard API](https://webkit.org/blog/10855/async-clipboard-api/)
 
 ### DS-F4. Text not selectable, or a selectable row triggers navigation
-- **Bug:** Users can't select an ID to copy because the row is a link or button, or `select-none` is set; dragging to select text navigates away.
+- **Bug:** Users can't select an ID to copy because the row is a link or button, or `select-none` is set. Dragging to select text navigates away.
 - **Cause:** The whole row is a click target; `user-select: none` on a parent.
 - **Spot:** `select-none` on containers holding IDs; `@click` on `<tr>` with no text-selection guard.
 - **Fix:** Keep data text selectable and ignore clicks when `getSelection().toString()` is non-empty.
@@ -666,7 +666,7 @@ See IN-G5.
 See IN-G2.
 
 ### DS-G6. Newlines and leading spaces collapsed
-- **Bug:** Multi-line notes or descriptions show as one paragraph; ASCII tables or configs lose indentation; leading spaces disappear (so users don't see why a name "doesn't match").
+- **Bug:** Multi-line notes or descriptions show as one paragraph; ASCII tables or configs lose indentation. Leading spaces disappear (so users don't see why a name "doesn't match").
 - **Cause:** `white-space: normal` collapses whitespace.
 - **Try:** `"line1\nline2\n\n  indented"`, `"  leading"`, `"trailing  "`.
 - **Spot:** Rendering a free-text field (notes, descriptions, cloud config) in a `<p>` without `whitespace-pre-line`/`pre-wrap`.
@@ -786,7 +786,7 @@ See IN-C10.
 - **Sources:** https://defensivecss.dev/tip/scroll-chain/
 
 ### DS-H9. Short viewport (vertical) issues
-- **Bug:** On a laptop at 125% scaling or in landscape mobile, modal action buttons are below the fold and unreachable. A sticky footer covers content. At 1280 px wide and 400% zoom (about 320 by 256 CSS px), the sticky header, footer, and banner cover most of the viewport and the focused field.
+- **Bug:** On a laptop at 125% scaling or in landscape mobile, modal action buttons are below the fold and unreachable. A sticky footer covers content. At 1280 px wide and 400% zoom, the viewport is about 320 by 256 CSS px. There the sticky header, footer, and banner cover most of the viewport and the focused field.
 - **Cause:** `h-screen` modals without internal scroll; no `max-h` on the dialog body; sticky bars that stay sticky at any viewport height.
 - **Try:** A 1366×600 viewport; 1280 px at 400% browser zoom, then Tab through a long form.
 - **Spot:** Dialog content without `max-h-[…] overflow-y-auto`; `h-screen` (prefer `h-dvh`/`min-h-dvh`); `sticky`/`fixed` bars with no height media query.
@@ -794,7 +794,7 @@ See IN-C10.
 - **Sources:** [Defensive CSS: Vertical media queries](https://defensivecss.dev/tip/vertical-mq/), [WCAG 2.2 Understanding 1.4.10 Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
 
 ### DS-H10. Hover-only affordances on touch
-- **Bug:** Row actions or the copy button only appear on hover, so they're invisible on touch and to keyboard users; a sticky hover state on mobile.
+- **Bug:** Row actions or the copy button only appear on hover. They're therefore invisible on touch and to keyboard users. A sticky hover state on mobile.
 - **Cause:** `opacity-0 group-hover:opacity-100` with no focus or touch path.
 - **Spot:** `group-hover:` reveal without `group-focus-within:`.
 - **Fix:** Also reveal on `focus-within`, and gate hover effects with `@media (hover: hover)`. https://defensivecss.dev/tip/hover-media/
@@ -928,7 +928,7 @@ See IN-C10.
 See NV-M2.
 
 ### DS-J7. Search and filter mismatch with the display
-- **Bug:** Searching "10 Gbps" finds nothing because the data is 10000; searching "Zurich" doesn't find "Zürich"; leading or trailing spaces in the search box return nothing.
+- **Bug:** Searching "10 Gbps" finds nothing because the data is 10000. Searching "Zurich" doesn't find "Zürich". Leading or trailing spaces in the search box return nothing.
 - **Cause:** The filter runs on the raw value, the display shows the formatted one; no normalisation.
 - **Try:** Accents, case, surrounding whitespace.
 - **Fix:** Normalise (`trim`, `toLocaleLowerCase`, `normalize('NFD')`, and strip diacritics) and search the displayed form where it makes sense.
@@ -949,7 +949,7 @@ See NV-M2.
 
 ### DS-K2. Many toasts at once flood the screen or overlap
 - **Bug:** A bulk action on 50 items fires 50 toasts. Toasts created in code sit on top of each other instead of stacking, so only the last one can be read. Screen readers drop queued messages.
-- **Cause:** One toast per item or per request; toasts created outside the shared toast viewport (their own `position: fixed` element, or a separate stacking context), so they don't stack.
+- **Cause:** One toast per item or per request. Toasts created outside the shared toast viewport (their own `position: fixed` element, or a separate stacking context), so they don't stack.
 - **Try:** Bulk-update 50 items with 2 forced failures. Trigger two programmatic toasts within 100 ms of each other. Check with VoiceOver what is read.
 - **Spot:** `toast()` inside a `forEach` or per-item `onSuccess`; toast markup mounted outside the app-level provider; hand-made `fixed bottom-4 right-4` toasts.
 - **Fix:** One summary toast ("48 updated, 2 failed"), with details inline (see FM-N9). Route every toast through one viewport that stacks them. Avoid several foreground toasts at once.
@@ -965,9 +965,9 @@ See NV-M2.
 
 ### DS-K4. A toast is lost on navigation, or outlives its context
 - **Bug:** A redirect after success unmounts the component, so the toast never shows. Or "Service renamed" or "Failed to load port X" stays visible after the user moves to another service or company. It then seems to describe the current screen.
-- **Cause:** Toasts rendered inside the page component; or global toast and banner stores that are not keyed to a route, record, or company, with nothing clearing them on navigation. NV-P5 covers a late response from an in-flight request; NV-K5 covers error state that filters should clear.
+- **Cause:** Toasts rendered inside the page component; or global toast and banner stores that are not keyed to a route, record, or company. Nothing clears them on navigation. NV-P5 covers a late response from an in-flight request; NV-K5 covers error state that filters should clear.
 - **Try:** Save a form that redirects on success. Trigger an error on record A, then open record B, switch company, and press Back.
-- **Spot:** A toast provider or viewport inside a route component; a global alert store with no `router.afterEach` clearing and no context key on messages; messages that don't name the object.
+- **Spot:** A toast provider or viewport inside a route component. A global alert store with no `router.afterEach` clearing and no context key on messages. Messages that don't name the object.
 - **Fix:** A single app-level provider and viewport (portalled to body). Tag messages with their context (route, resource ID, company) and dismiss them when it changes, or name the resource in the message.
 - **Sources:** [Reka UI: Toast](https://reka-ui.com/docs/components/toast), [Kaner et al., Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf)
 
@@ -1002,17 +1002,17 @@ See NV-M2.
 ### DS-L1. A nullable nested object is dereferenced in a template, so the whole component fails to render
 - **Bug:** A region renders blank or half-rendered for one product or account type. Vue's error handler catches a `TypeError: Cannot read properties of null` and nothing after it renders. DS-B1 covers "undefined" shown as text; here nothing renders at all.
 - **Cause:** A render path reads `a.b.c` where `b` is legitimately `null` for some records (for example `device.vendorConfig.label` when a device has `vendorConfig: null`). A default parameter does not cover `null`. A template ref used before it is mounted gives the same class of crash (`ResizeObserver.observe` given a non-Element).
-- **Try:** Records with each nullable object set to `null` (a device with no vendor config, a service with no location, a new account with no address or logo, a connection with an invalid rate limit). Clear a filter whose value can be `undefined`.
-- **Spot:** Chained property access in templates and computeds with no `?.`; types that mark a field as non-null when the API spec says `nullable`; `function f(x = {})` called with `null`; `observe(el.value)` with no null check.
-- **Fix:** Optional chaining with a display fallback, types generated from the spec, and an `onErrorCaptured` boundary per region so one bad record doesn't blank the page.
+- **Try:** Use records with each nullable object set to `null`. (Examples: a device with no vendor config, a service with no location, a new account with no address or logo, a connection with an invalid rate limit). Clear a filter whose value can be `undefined`.
+- **Spot:** Chained property access in templates and computeds with no `?.`. Types that mark a field as non-null when the API spec says `nullable`. A `function f(x = {})` called with `null`. An `observe(el.value)` with no null check.
+- **Fix:** Optional chaining with a display fallback, types generated from the spec. Add an `onErrorCaptured` boundary per region so one bad record doesn't blank the page.
 - **Sources:** [MDN: Optional chaining](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Optional_chaining), [Vue: onErrorCaptured](https://vuejs.org/api/composition-api-lifecycle.html#onerrorcaptured)
 
 ### DS-L2. A strict client response schema rejects a null or missing field, and the screen that needs it errors
 - **Bug:** A list, tab, or form never gets its data and shows an error or an empty state, because the response failed client-side parsing.
 - **Cause:** A Zod schema written as `.optional()` or non-null meets a real `null`, or a field the backend has dropped. `.optional()` allows `undefined` only. "Zod Drift" reports are logged only; "Zod Parsing Error" reports mean the parse failed. Which screens actually break is not confirmed per endpoint *(uncertain)*.
 - **Try:** Mock each nullable field in the API spec as `null` and as missing (a device speed of `null`, a role-limited user while impersonating). Load the screen.
-- **Spot:** `.optional()` where the spec says `nullable: true`; `.parse()` (throws) on responses where `.safeParse()` with a fallback was intended; schemas hand-written rather than generated from the spec.
-- **Fix:** `.nullish()` or `.nullable()` to match the spec; parse leniently at the boundary and report drift; render what parsed rather than failing the whole view.
+- **Spot:** `.optional()` where the spec says `nullable: true`; `.parse()` (throws) on responses where `.safeParse()` with a fallback was intended. Schemas hand-written rather than generated from the spec.
+- **Fix:** `.nullish()` or `.nullable()` to match the spec. Parse leniently at the boundary and report drift. Render what parsed rather than failing the whole view.
 - **Sources:** [Zod API: optionals, nullables, and nullish](https://zod.dev/api#optionals)
 
 ### DS-L3. Sentinel or placeholder values render as real data
@@ -1028,7 +1028,7 @@ See NV-M2.
 - **Cause:** `new Intl.NumberFormat(locale, { style: 'currency', currency })` given a formatted string instead of an ISO 4217 code throws `RangeError`. A component that validates a prop against an enum throws on an unexpected value instead of falling back.
 - **Try:** Currency `''`, `'aud'`, `'US$0.03'`, `undefined`; enum props with a new or lowercase value.
 - **Spot:** `currency: price.display` or any non-code value; `throw` in a prop validator or a `switch` default; `Intl.*Format` created in render with no try/catch.
-- **Fix:** Validate the code (`/^[A-Z]{3}$/`) and fall back to a plain number with the code shown; prop validators that warn and use a default, not throw.
+- **Fix:** Validate the code (`/^[A-Z]{3}$/`) and fall back to a plain number with the code shown. Use prop validators that warn and use a default, not throw.
 - **Sources:** [MDN: Intl.NumberFormat `currency` option (throws RangeError)](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat#currency)
 
 ### DS-L5. An unknown status falls into a misleading default bucket
@@ -1040,7 +1040,7 @@ See NV-M2.
 - **Sources:** [Kaner et al., Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf)
 
 ### DS-L6. Range scaling breaks when every value is equal
-- **Bug:** With one data point, or all points equal (often all 0), a utilisation sparkline, bar scale, or heat colour scale renders NaN widths, an invisible line, a full-height bar, or a "NaN%" label. DS-D12 covers percent of a zero total; this covers `(v - min) / (max - min)` scaling. Chart axes are out of this lane.
+- **Bug:** The data has one point, or all points are equal (often all 0). Then a utilisation sparkline, bar scale, or heat colour scale renders NaN widths, an invisible line, a full-height bar, or a "NaN%" label. DS-D12 covers percent of a zero total; this covers `(v - min) / (max - min)` scaling. Chart axes are out of this lane.
 - **Cause:** Division by `max - min` with no zero-range guard; `Math.max(...arr)` on an empty array gives `-Infinity`.
 - **Try:** Data sets `[]`, `[5]`, `[0,0,0]`, `[7,7,7]`, `[0, 1e-9]`.
 - **Spot:** `/ (max - min)`; `Math.max(...values)` or `Math.min(...values)` on a possibly empty array.
@@ -1061,7 +1061,7 @@ See NV-M2.
 
 ### DS-M2. A changed locale, time zone, or currency preference doesn't apply until reload
 - **Bug:** The user switches display time zone or locale in profile settings. Some numbers and dates change and others keep the old format until a full reload, so one screen mixes both.
-- **Cause:** `new Intl.NumberFormat(locale)` or a date formatter created at module scope or cached in a `const` inside setup; formatted strings stored in a query `select` result, which is cached.
+- **Cause:** `new Intl.NumberFormat(locale)` or a date formatter created at module scope or cached in a `const` inside setup. Also formatted strings stored in a query `select` result, which is cached.
 - **Try:** Change each display preference and visit every page without reloading, including cached list pages and Back navigation.
 - **Spot:** Module-level `Intl.*Format` instances; formatting inside TanStack `select` or in stored state rather than at render time.
 - **Fix:** Make formatters `computed` on the preference (memoise per locale key), format at render time, or tell the user a reload is needed.
@@ -1076,7 +1076,7 @@ See NV-M2.
 - **Sources:** [Kaner et al., Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf), [Bolton: FEW HICCUPPS](https://developsense.com/blog/2012/07/few-hiccupps)
 
 ### DS-M4. Layout measured once doesn't update when content or container size changes
-- **Bug:** An auto-growing textarea never shrinks after text is deleted; a virtual list keeps row heights measured for longer content; a popover keeps the width of its first long content. Charts have the same problem.
+- **Bug:** An auto-growing textarea never shrinks after text is deleted. A virtual list keeps row heights measured for longer content. A popover keeps the width of its first long content. Charts have the same problem.
 - **Cause:** Size read once in `onMounted` (`el.clientWidth`) with no ResizeObserver; height grown on input but never reset.
 - **Try:** Collapse and expand the sidebar, resize the window, change browser zoom, and enter long content and then short content.
 - **Spot:** `clientWidth` or `getBoundingClientRect` read in `onMounted` only; `style.height = scrollHeight + 'px'` without first resetting to `auto`.
@@ -1088,7 +1088,7 @@ See NV-M2.
 ## N. Tooltips, popovers and menus
 
 ### DS-N1. Tooltip not hoverable, or no open delay
-- **Bug:** Tooltips flicker on and off as the pointer crosses a table; the tooltip closes when the pointer moves onto it, so its text can't be read or selected.
+- **Bug:** Tooltips flicker on and off as the pointer crosses a table. The tooltip closes when the pointer moves onto it, so its text can't be read or selected.
 - **Cause:** No open delay; content closes on trigger `mouseleave`.
 - **Try:** Sweep the pointer across a dense table; move the pointer from the trigger onto the tooltip.
 - **Spot:** Hand-made `@mouseenter`/`@mouseleave` tooltips; Reka `TooltipRoot` without a shared `TooltipProvider` delay.
@@ -1116,7 +1116,7 @@ See NV-M2.
 - **Cause:** A tooltip used for content the user needs to decide.
 - **Try:** On a phone or touch emulation, try to read every tooltip; with a screen reader, try to reach it.
 - **Spot:** Tooltips holding prices, terms, or anything needed to complete the task.
-- **Fix:** A toggletip (click to open, announced through `role="status"`, closes on Esc, outside click, or blur), with no interactive content inside; or show the information inline.
+- **Fix:** A toggletip (click to open, announced through `role="status"`, closes on Esc, outside click, or blur). Put no interactive content inside it. Or show the information inline.
 - **Sources:** [Inclusive Components: Tooltips and toggletips](https://inclusive-components.design/tooltips-toggletips/)
 
 ### DS-N5. Popover floats over unrelated content when its trigger scrolls away
@@ -1140,7 +1140,7 @@ See NV-M2.
 - **Cause:** A `div` list with click handlers instead of a menu primitive.
 - **Try:** Keyboard only: open with Enter, Space, Down, and Up; move with arrows; type a letter; press Esc and Tab.
 - **Spot:** `v-if="open"` lists of `@click` items with no `role="menu"` and no key handling.
-- **Fix:** Follow the APG: Enter, Space, or Down opens on the first item, Up on the last; arrows move; printable characters jump; Esc closes and returns focus; Tab leaves and closes. Prefer Reka Dropdown Menu.
+- **Fix:** Follow the APG: Enter, Space, or Down opens on the first item, Up on the last. Arrows move. Printable characters jump. Esc closes and returns focus. Tab leaves and closes. Prefer Reka Dropdown Menu.
 - **Sources:** [WAI-ARIA APG: Menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/), [WAI-ARIA APG: Menu and menubar](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/)
 
 ### DS-N8. `role="menu"` used for site navigation
@@ -1168,7 +1168,7 @@ See NV-M2.
 - **Cause:** A drag-and-drop library with no single-pointer or keyboard alternative.
 - **Try:** Reorder with the keyboard only, with a screen reader, and with one finger on touch.
 - **Spot:** `draggable` lists with no up and down buttons and no keyboard handlers.
-- **Fix:** Single-pointer alternatives (select, then up and down buttons) for WCAG 2.5.7; a keyboard grab mode (Space to grab, arrows to move, Esc to cancel) with live announcements ("2 of 4").
+- **Fix:** Single-pointer alternatives (select, then up and down buttons) for WCAG 2.5.7. Add a keyboard grab mode (Space to grab, arrows to move, Esc to cancel) with live announcements ("2 of 4").
 - **Sources:** [WCAG 2.2 Understanding 2.5.7 Dragging Movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html), [Salesforce UX: 4 patterns for accessible drag and drop](https://medium.com/salesforce-ux/4-major-patterns-for-accessible-drag-and-drop-1d43f64ebf09)
 
 ### DS-O2. Reordered rows keep the wrong state, or the order reverts
@@ -1204,7 +1204,7 @@ See NV-M2.
 - **Sources:** [MDN: print-color-adjust](https://developer.mozilla.org/en-US/docs/Web/CSS/print-color-adjust), [Smashing: Print stylesheets in 2018](https://www.smashingmagazine.com/2018/05/print-stylesheets-in-2018/), [MDN: beforeprint event](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeprint_event), [MDN: @media print](https://developer.mozilla.org/en-US/docs/Web/CSS/@media#print)
 
 ### DS-O6. Forced colours mode removes state
-- **Bug:** Focus rings drawn with `box-shadow` (Tailwind `ring`) vanish; selected tabs and checked custom controls shown only by background colour become indistinguishable; gradient backgrounds disappear.
+- **Bug:** Focus rings drawn with `box-shadow` (Tailwind `ring`) vanish. Selected tabs and checked custom controls shown only by background colour become indistinguishable. Gradient backgrounds disappear.
 - **Cause:** `box-shadow` is forced to `none` and author colours are replaced; ARIA roles don't change the system colours.
 - **Try:** Windows High Contrast, or DevTools > Rendering > Emulate `forced-colors: active`. Tab through and check tabs, checkboxes, and badges.
 - **Spot:** `focus:ring` with `outline-none` and no outline fallback; state shown only by `bg-*`.

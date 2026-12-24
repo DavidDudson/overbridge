@@ -2,7 +2,7 @@
 
 Case ids by file: `FM-` [forms.md](forms.md), `IN-` [text-input.md](text-input.md), `DS-` [value-display.md](value-display.md), `NV-` [url-state.md](url-state.md), `UP-` [file-upload.md](file-upload.md). Rule numbers are persona-ui-input's.
 
-Scope: file pickers, drop zones, uploads (documents, images, attachments), and CSV import in a Vue 3 and TypeScript single-page app (SPA) built on Reka UI, vue-router, TanStack Query, and vue-i18n.
+Scope: file pickers, drop zones, uploads (documents, images, attachments), and CSV import. The app is a Vue 3 and TypeScript single-page app (SPA) built on Reka UI, vue-router, TanStack Query, and vue-i18n.
 
 Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and steps), **Spot** (what to look for in a diff), **Fix**, and **Sources**. The test files live in `fixtures.md`.
 
@@ -22,7 +22,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Test** (files and ste
 
 ### UP-A2. Size limit checked only on the server, or with a mismatched unit
 - **Bug:** The user waits for a 200 MB upload, then gets a 413 with a generic error. Or the help text says "10 MB", the code checks `10 * 1000 * 1000`, and the proxy limit is even smaller.
-- **Cause:** No client pre-check; MB versus MiB; the proxy's body limit differs from the app's; the 413 body is HTML or empty, so `response.json()` throws.
+- **Cause:** No client pre-check. MB versus MiB. The proxy's body limit differs from the app's. The 413 body is HTML or empty, so `response.json()` throws.
 - **Test:** Files exactly at the limit, at the limit plus 1 byte, and above the proxy limit.
 - **Spot:** Magic size numbers in two places; an error handler that assumes a JSON body.
 - **Fix:** One shared constant, a client pre-check, a readable size in the message ("must be smaller than 10 MB"), and tolerance for non-JSON error bodies.
