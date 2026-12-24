@@ -332,8 +332,9 @@ pub fn record_of(value: &Value) -> Option<Record> {
                 label: text("label").map(str::to_owned),
             }
         }
+        // exit 75: the check queue gave up, so the check neither passed nor failed
         "check" => RecordKind::Check {
-            failed: map.get("exit").and_then(Value::as_f64) != Some(0.0)
+            failed: ![Some(0.0), Some(75.0)].contains(&map.get("exit").and_then(Value::as_f64))
                 && map.get("killed") != Some(&Value::Bool(true)),
         },
         "usage" => RecordKind::Usage {
@@ -407,6 +408,28 @@ not json
                 (1_000, Some(42), Some(102)),
             ]
         );
+    }
+
+    #[test]
+    fn a_check_the_queue_gave_up_on_is_not_a_failed_check() {
+        let records = parse_records(
+            r#"{"kind":"check","at":1,"exit":1}
+{"kind":"check","at":2,"exit":75}
+{"kind":"check","at":3,"exit":0}"#,
+            0,
+        );
+        let failed: Vec<bool> = records
+            .iter()
+            .filter_map(|record| match record.kind {
+                RecordKind::Check { failed } => Some(failed),
+                RecordKind::Tool { .. }
+                | RecordKind::Usage { .. }
+                | RecordKind::Context { .. }
+                | RecordKind::Other => None,
+            })
+            .collect();
+
+        assert_eq!(failed, [true, false, false]);
     }
 
     #[test]

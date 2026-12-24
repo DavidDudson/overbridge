@@ -1,9 +1,8 @@
 //! `watch wake` refusals and the `watch effect` kinds, each checked before anything is sent.
 
 mod common;
+mod exe;
 mod tmux;
-
-use std::os::unix::fs::PermissionsExt as _;
 
 use common::{Opts, Res, drive, drive_with, world};
 use ob_mux::exec::System;
@@ -138,15 +137,12 @@ fn an_approved_local_review_is_not_iceboxed() -> Res<()> {
 
 /// A `gh` that answers every call with `reply`, put first on `PATH`.
 fn fake_gh(dir: &std::path::Path, reply: &str) -> Res<String> {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let bin = dir.join("bin");
 
     std::fs::create_dir_all(&bin)?;
     let script = bin.join("gh");
 
-    std::fs::write(&script, format!("#!/bin/sh\ncat <<'EOF'\n{reply}\nEOF\n"))?;
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))?;
+    exe::write(&script, format!("#!/bin/sh\ncat <<'EOF'\n{reply}\nEOF\n"))?;
 
     Ok(format!("{}:{}", bin.display(), std::env::var("PATH")?))
 }
@@ -512,8 +508,7 @@ fn a_task_for_a_removed_workspace_recreates_it_on_the_prs_branch() -> Res<()> {
     assert!(made.ok, "{}", made.stderr);
     let world = world("checkout")?;
     let own = world.root.join("fake-ob");
-    std::fs::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
-    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755))?;
+    exe::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
     let own = own.to_string_lossy().into_owned();
     let home = world.root.join("home").to_string_lossy().into_owned();
     std::fs::create_dir_all(world.root.join("claude-config"))?;
@@ -579,8 +574,7 @@ fn a_finished_check_reopens_the_agent_on_the_check_wake_role_and_leaves_a_live_o
     assert!(made.ok, "{}", made.stderr);
     let world = world("go")?;
     let own = world.root.join("fake-ob");
-    std::fs::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
-    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755))?;
+    exe::write(&own, "#!/bin/sh\nexec sleep 60\n")?;
     let own = own.to_string_lossy().into_owned();
     let home = world.root.join("home").to_string_lossy().into_owned();
     let deliver = || {

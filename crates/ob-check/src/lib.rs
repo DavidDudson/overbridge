@@ -12,6 +12,7 @@ mod flow_git;
 mod flow_heavy;
 mod flow_view;
 mod graph;
+mod nx_profile;
 mod progress_facts;
 mod shell_cmd;
 mod worklist_facts;

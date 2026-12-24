@@ -61,8 +61,8 @@ Claims marked **[verify]** are uncertain or vary between browsers. Test them bef
 ## A. Enter key and implicit submission
 
 ### FM-A1. Enter in a single-field form submits with no handler wired
-- **Bug**: A filter or search box inside a `<form>` reloads the page (full navigation to `?q=...`), which wipes SPA state, or it fires a submit the developer never intended.
-- **Cause**: The HTML spec submits a form implicitly on Enter when it has a default (first) submit button, **or** when it has no submit button and only one field that blocks implicit submission (text, search, tel, url, email, password, date, month, week, time, datetime-local, number) [HTML-IS](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission). There is no `@submit.prevent`.
+- **Bug**: A filter or search box inside a `<form>` reloads the page (full navigation to `?q=...`), which wipes SPA state. Or it fires a submit the developer never intended.
+- **Cause**: The HTML spec submits a form implicitly on Enter when it has a default (first) submit button. **Or** it does so when it has no submit button and only one field that blocks implicit submission (text, search, tel, url, email, password, date, month, week, time, datetime-local, number) [HTML-IS](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission). There is no `@submit.prevent`.
 - **Test**: Focus the field, type `abc`, press Enter. Watch the Network panel for a document request and the URL for a `?` query string. Repeat with a second text field added, which should stop the submit when there is no button.
 - **Spot**: A `<form>` with no `@submit.prevent`. Search or filter inputs wrapped in `<form>` purely for layout. Behaviour that changes when a second field is added or removed.
 - **Fix**: Always write `<form @submit.prevent="onSubmit" novalidate>`. If the wrapper is not a real form, use a `<div role="search">` or a `<search>` element instead of `<form>`.
@@ -70,7 +70,7 @@ Claims marked **[verify]** are uncertain or vary between browsers. Test them bef
 
 ### FM-A2. A `<button>` with no `type` inside a form submits it
 - **Bug**: Clicking "Add row", "Show password", "Clear", a stepper `+`, or a tab/accordion header inside a form submits the form. Pressing Enter in any text field "clicks" the first such button, so Enter adds a row instead of saving.
-- **Cause**: A `button` whose `type` is missing or invalid is in the Auto state, which acts as **submit** (unless it has `command`/`commandfor` or sits inside a `select`) [HTML-BTN](https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-type). Implicit submission fires a click on the **first submit button in tree order** [HTML-IS](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission).
+- **Cause**: A `button` whose `type` is missing or invalid is in the Auto state. That state acts as **submit** (unless it has `command`/`commandfor` or sits inside a `select`) [HTML-BTN](https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-type). Implicit submission fires a click on the **first submit button in tree order** [HTML-IS](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission).
 - **Test**: In every form, press Enter in the first text field and confirm which action fires. Click every non-primary button and check the Network panel for a submit.
 - **Spot**: `<button @click=...>` with no `type`. A custom `Button.vue` that does not default `type="button"` or does not forward `type`. Reka `*Trigger` components rendered `as-child` onto a native `<button>` inside a form.
 - **Fix**: Default `type="button"` in the design-system `Button` and add `type="submit"` explicitly on the primary action. Add a lint rule (`vue/html-button-has-type`).
@@ -78,7 +78,7 @@ Claims marked **[verify]** are uncertain or vary between browsers. Test them bef
 
 ### FM-A3. The wrong default button: Enter triggers "Delete" or "Back"
 - **Bug**: Enter in a field fires the first button in DOM order, such as Cancel/Back/Delete that was placed before Save for visual layout.
-- **Cause**: The default button is the first submit button in tree order [HTML-IS](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission). CSS `flex-direction: row-reverse` or `order` changes the visual order, not the tree order.
+- **Cause**: The default button is the first submit button in tree order [HTML-IS](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission). CSS `flex-direction: row-reverse` or `order` changes the visual order. It does not change the tree order.
 - **Test**: On each form, press Enter in each field type. Record which handler runs.
 - **Spot**: Footer markup with the secondary action first. `row-reverse` on button groups.
 - **Fix**: Make only the primary action `type="submit"` and every other button `type="button"`. Do not rely on DOM order.
@@ -87,7 +87,7 @@ Claims marked **[verify]** are uncertain or vary between browsers. Test them bef
 ### FM-A4. Enter in a combobox, select, or autocomplete submits the parent form
 - **Bug**: The user arrows to an option in a Combobox/Autocomplete and presses Enter to pick it. The option is picked **and** the form submits, sometimes with the previous value.
 - **Cause**: The keydown handler selects the item but does not `preventDefault()`. Or the list is closed or empty (no highlighted item), so Enter falls through to implicit submission. A custom typeahead built on a plain `<input>` inside a `<form>` is the usual offender. APG says Enter accepts the focused option [APG-COMBO](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/). It does not say Enter submits the form.
-- **Test**: For every combobox in a form: (1) open it, arrow to an option, press Enter; (2) type text that matches nothing and press Enter; (3) type and press Enter before the async results arrive; (4) with the list closed, press Enter.
+- **Test**: Run these for every combobox in a form. (1) open it, arrow to an option, press Enter. (2) type text that matches nothing and press Enter. (3) type and press Enter before the async results arrive. (4) with the list closed, press Enter.
 - **Spot**: `@keydown.enter="select(highlighted)"` with no `.prevent`. Hand-rolled dropdowns. Reka `ComboboxInput` inside `<form>` where the case with no item highlighted is not handled. **[verify]**: check whether Reka prevents default when nothing is highlighted in the version in use.
 - **Fix**: `@keydown.enter.prevent` while the list is open. Decide on purpose whether Enter with the list closed should submit, and test it.
 - **Src**: [APG-COMBO](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/), [HTML-IS](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission)
@@ -106,22 +106,22 @@ See IN-A1, IN-A2.
 
 ### FM-A7. Enter inside a modal submits the parent page form instead of the modal action
 - **Bug**: A confirm dialog opened from within a form: Enter in the dialog's input submits the **outer** form, or does both.
-- **Cause**: The dialog content is rendered as a DOM child of the outer `<form>` (no teleport), so its inputs belong to the outer form. Or a nested `<form>` was written inside a `<form>`, which is invalid HTML; the parser drops the inner `<form>` tag on the server-rendered parse, and in client-rendered Vue the nesting behaves unpredictably **[verify]**.
+- **Cause**: The dialog content is rendered as a DOM child of the outer `<form>` (no teleport), so its inputs belong to the outer form. Or a nested `<form>` was written inside a `<form>`. This is invalid HTML. The parser drops the inner `<form>` tag on the server-rendered parse. In client-rendered Vue the nesting behaves unpredictably **[verify]**.
 - **Test**: Open each dialog launched from a form page. Press Enter in each dialog field and on each dialog button. Confirm that only the dialog action fires.
 - **Spot**: `<form>` inside a component that is placed inside another `<form>`. `DialogPortal` missing or disabled. The dialog's buttons lack `type`.
 - **Fix**: Teleport dialogs (Reka `DialogPortal`). Give the modal its own `<form @submit.prevent>`. Never nest forms. Use the `form="id"` attribute if a control has to live outside its form.
 - **Src**: HTML content model for `form` (no form descendants): https://html.spec.whatwg.org/multipage/forms.html#the-form-element
 
 ### FM-A8. Enter on a focused button activates it, and keyup triggers a second action
-- **Bug**: Pressing Enter on "Open dialog" opens it, then the same keypress confirms the dialog's autofocused primary button, or a list row activates twice.
-- **Cause**: A handler on `keyup` instead of `keydown`, or a `keydown` that changes focus to another activatable element whose activation fires on keyup (Space activates on keyup; Enter activates on keydown) **[verify per browser]**.
+- **Bug**: Pressing Enter on "Open dialog" opens it. The same keypress then confirms the dialog's autofocused primary button, or a list row activates twice.
+- **Cause**: A handler on `keyup` instead of `keydown`. Or a `keydown` that changes focus to another activatable element whose activation fires on keyup. (Space activates on keyup; Enter activates on keydown) **[verify per browser]**.
 - **Test**: Keyboard only: Tab to the trigger, press Enter, then Space. Check that the dialog opens once and nothing is confirmed.
 - **Spot**: `@keyup.enter`, `@keyup.space`. Autofocus on a destructive confirm button.
 - **Fix**: Use `click` for activation. Autofocus the least destructive control in confirm dialogs [APG-DIALOG](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
 - **Src**: [APG-DIALOG](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
 
 ### FM-A9. Enter submits a form while a required async lookup is still running
-- **Bug**: The user types a value (such as a service key or a VLAN availability check), presses Enter before the debounced check resolves, and the stale "valid" state lets the submit through.
+- **Bug**: The user types a value (such as a service key or a VLAN availability check). They press Enter before the debounced check resolves. The stale "valid" state lets the submit through.
 - **Cause**: The submit path reads the last validation result instead of awaiting pending validators. Debounce is not flushed on submit.
 - **Test**: Type a known-bad value and press Enter within 100 ms. Throttle the network to Slow 3G.
 - **Spot**: `useDebounceFn` validators. `isValid` computed from the last resolved result. No `await validate()` in `onSubmit`.
@@ -158,7 +158,7 @@ See IN-A1, IN-A2.
 
 ### FM-B1. Escape (or an outside click) closes a dialog and silently discards typed data
 - **Bug**: The user fills a 10-field "Edit service" dialog, presses Esc or clicks the overlay by accident, and everything is lost.
-- **Cause**: Reka Dialog closes on Esc and outside interaction by default [REKA-DIALOG](https://reka-ui.com/docs/components/dialog). There is no dirty check in `@escape-key-down` / `@pointer-down-outside` / `@interact-outside`, and no `update:open` guard.
+- **Cause**: Reka Dialog closes on Esc and outside interaction by default [REKA-DIALOG](https://reka-ui.com/docs/components/dialog). The code has no dirty check in `@escape-key-down` / `@pointer-down-outside` / `@interact-outside`. It has no `update:open` guard.
 - **Test**: Type in a dialog field, then press Esc, click the overlay, and press browser Back. Each should keep the data or ask for confirmation.
 - **Spot**: `<DialogContent>` wrapping form fields with no `@escape-key-down` / `@interact-outside` handlers. `v-model:open` bound directly to a ref with no guard.
 - **Fix**: When dirty, call `event.preventDefault()` in those handlers and show a "Discard changes?" confirmation. Alternatively, keep the draft in state so reopening restores it.
@@ -166,7 +166,7 @@ See IN-A1, IN-A2.
 
 ### FM-B2. Escape in a nested popover, select, or combobox also closes the dialog
 - **Bug**: The user presses Esc to close a Select dropdown inside a dialog, and the whole dialog closes with it.
-- **Cause**: Reka/Radix layers form a stack and are meant to dismiss one at a time. A non-Reka widget (third-party date picker, hand-rolled dropdown listening on `document`) does not take part in that stack, so the dialog also sees the Esc. Two Reka instances from **different copies** of the library (duplicate dependency) also do not share the stack **[verify]**.
+- **Cause**: Reka/Radix layers form a stack and are meant to dismiss one at a time. A non-Reka widget (third-party date picker, hand-rolled dropdown listening on `document`) does not take part in that stack. The dialog also sees the Esc. Two Reka instances from **different copies** of the library (duplicate dependency) also do not share the stack **[verify]**.
 - **Test**: In every dialog, open each popover, select, combobox, date picker, and tooltip, then press Esc once. Only the topmost layer should close. Press Esc again and the dialog closes.
 - **Spot**: `document.addEventListener('keydown', ...)` in a dropdown. Third-party pickers inside `DialogContent`. Duplicate `reka-ui` versions in the lockfile.
 - **Fix**: Build overlays from Reka primitives. For foreign widgets, `stopPropagation` the Esc keydown while they are open, or call `preventDefault` in the dialog's `@escape-key-down` when a child is open.
@@ -176,7 +176,7 @@ See IN-A1, IN-A2.
 - **Bug**: Esc in a search combobox clears the typed query and closes the list. The user expected only the list to close (or expected Esc to clear first, then close).
 - **Cause**: Inconsistent Esc semantics between components.
 - **Test**: Type `syd`, open the suggestions, press Esc, then press Esc again.
-- **Spot**: An Escape branch (`@keydown.esc`, `key === 'Escape'`) in a combobox or autocomplete that sets the query to `''` and closes the list in the same step.
+- **Spot**: An Escape branch (`@keydown.esc`, `key === 'Escape'`) in a combobox or autocomplete that sets the query to `''`. It closes the list in the same step.
 - **Fix**: Follow APG: Esc closes the popup first. A second Esc may clear the field [APG-COMBO](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/).
 - **Src**: [APG-COMBO](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
 
@@ -190,7 +190,7 @@ See IN-A1, IN-A2.
 
 ### FM-B5. Confirmation dialog "Cancel" or Esc still performs the action
 - **Bug**: "Are you sure you want to delete?" fires the delete when the user presses Esc or Cancel.
-- **Cause**: The action runs in `@update:open` / `@close` regardless of which button was used. Or a custom `confirm()` returns a Promise that resolves `undefined` on dismissal, and the code checks `result !== false` instead of `result === true`, so anything other than `false` counts as consent (`undefined` itself is falsy).
+- **Cause**: The action runs in `@update:open` / `@close` regardless of which button was used. Or a custom `confirm()` returns a Promise that resolves `undefined` on dismissal. The code then checks `result !== false` instead of `result === true`. Anything other than `false` counts as consent (`undefined` itself is falsy).
 - **Test**: Open each confirm dialog, then press Esc, click the overlay, click Cancel, and press Enter.
 - **Spot**: The action called inside an `onClose`/`watch(open)` handler. A `useConfirm()` promise with an ambiguous result.
 - **Fix**: Run the action only from the explicit confirm button. Resolve `false` on every dismissal path.
@@ -210,7 +210,7 @@ See IN-A1, IN-A2.
 
 ### FM-C1. Double-click or Enter mashing creates duplicate resources
 - **Bug**: Two services or orders are created, or the user is charged twice.
-- **Cause**: The submit handler is not gated on `mutation.isPending`. A `disabled` binding updates on the next render, so a fast double-click can land before it. Enter is not blocked by a button's `disabled`; implicit submission does nothing if the default button is disabled [HTML-IS](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission), but a custom `@keydown.enter` handler is not blocked.
+- **Cause**: The submit handler is not gated on `mutation.isPending`. A `disabled` binding updates on the next render, so a fast double-click can land before it. A button's `disabled` does not block Enter. Implicit submission does nothing if the default button is disabled [HTML-IS](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission). But a custom `@keydown.enter` handler is not blocked.
 - **Test**: Double-click Submit. Triple-press Enter in a field. Throttle to Slow 3G and click Submit 5 times. Count POSTs in the Network panel.
 - **Spot**: `async onSubmit() { await api.create(...) }` with no `if (isPending) return`. `:disabled="loading"` where `loading` is set after an `await`.
 - **Fix**: A synchronous guard at the top of the handler (`if (mutation.isPending.value) return`). Set the flag before the first `await`. Send an idempotency key to the server. Roselli: guard against double submit on the back end as well [ROSELLI-DIS](https://adrianroselli.com/2024/02/dont-disable-form-controls.html).
@@ -241,14 +241,14 @@ See IN-A1, IN-A2.
 
 ### FM-C5. Success handler runs after the component unmounted, or the form resets during navigation
 - **Bug**: The user submits, then navigates away. The success toast fires on the wrong page, or `router.push` from the old page hijacks navigation.
-- **Cause**: `mutate(..., { onSuccess: () => router.push(...) })` with no check. Per-call callbacks are skipped if the component unmounts, but `useMutation`-level callbacks still fire **[verify for the TanStack version in use]**.
+- **Cause**: `mutate(..., { onSuccess: () => router.push(...) })` with no check. Per-call callbacks are skipped if the component unmounts. `useMutation`-level callbacks still fire **[verify for the TanStack version in use]**.
 - **Test**: Submit on Slow 3G, then immediately click another nav item.
 - **Spot**: `router.push` or a toast inside `useMutation({ onSuccess })` (hook level), or after `await mutateAsync()`, with no check that the user is still on the page.
 - **Fix**: Put navigation in per-`mutate` callbacks, or check the current route before pushing.
 - **Src**: [TQ-MUT](https://tanstack.com/query/latest/docs/framework/vue/guides/mutations)
 
 ### FM-C6. Optimistic UI or form reset hides a failed save
-- **Bug**: The form clears or shows "Saved" and the API then fails, so the data is lost.
+- **Bug**: The form clears or shows "Saved". The API then fails and the data is lost.
 - **Cause**: `reset()` called before `await`, or an optimistic update with no rollback.
 - **Test**: Make the API fail, then submit.
 - **Spot**: `form.reset()` directly after `mutate()` (not inside `onSuccess`).
@@ -256,7 +256,7 @@ See IN-A1, IN-A2.
 - **Sources:** [TanStack Query Vue: Optimistic updates](https://tanstack.com/query/latest/docs/framework/vue/guides/optimistic-updates)
 
 ### FM-C7. Retry after a timeout creates a duplicate
-- **Bug**: The request timed out on the client but succeeded on the server, so the user's retry creates a second resource.
+- **Bug**: The request timed out on the client but succeeded on the server. The user's retry creates a second resource.
 - **Cause**: No idempotency key, and the mutation has `retry` set to a non-zero value.
 - **Spot**: `useMutation({ retry: 3 })` on non-idempotent POSTs.
 - **Fix**: Keep `retry: 0` for creates (the TanStack default for mutations) or add idempotency keys.
@@ -279,7 +279,7 @@ Default test set for any numeric field with bounds `[min,max]` and step `s` [BVA
 
 ### FM-D2. `v-model.number` gives `''` when empty, a string when unparseable, and a number otherwise
 - **Bug**: An API receives `""` for a numeric field, which becomes a 400 or is coerced to 0. Zod `z.number()` fails with "Expected number, received string". A `!value` check treats 0 as empty.
-- **Cause**: With `.number`, an empty input returns `''` and an unparseable one returns the original string [VUE-FORMS](https://vuejs.org/guide/essentials/forms.html#modifiers). Parsing uses `parseFloat`, so `12abc` becomes 12 [VUE-2598](https://github.com/vuejs/core/issues/2598). On a component (not a native input), `.number` only casts the emitted value **[verify]**.
+- **Cause**: With `.number`, an empty input returns `''`. An unparseable one returns the original string [VUE-FORMS](https://vuejs.org/guide/essentials/forms.html#modifiers). Parsing uses `parseFloat`, so `12abc` becomes 12 [VUE-2598](https://github.com/vuejs/core/issues/2598). On a component (not a native input), `.number` only casts the emitted value **[verify]**.
 - **Test**: Type a value, clear it, then submit. Type `12abc` in a `type=text` + `.number` field.
 - **Spot**: `ref<number>(0)` bound with `v-model.number`, where the TS type lies (it can hold `''`). `if (!form.vlan)`. Spreading form state straight into an API payload.
 - **Fix**: Type it as `number | null`. Normalise empty to `null` in a computed setter or a schema preprocess (`z.preprocess(v => v === '' ? null : Number(v), ...)`). Use `== null` checks rather than falsy checks.
@@ -301,8 +301,8 @@ Default test set for any numeric field with bounds `[min,max]` and step `s` [BVA
 - **Sources:** [MDN: Equality comparisons and sameness](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Equality_comparisons_and_sameness)
 
 ### FM-D5. Scroll wheel changes a focused number input value
-- **Bug**: The user scrolls the page with the cursor over a focused number field and the value silently changes (a bandwidth of 1000 becomes 997).
-- **Cause**: Browser default on focused `type=number`. Behaviour varies: historically Firefox, in some cases Chrome, and vendors are moving to remove it [WHEEL](https://bugzilla.mozilla.org/show_bug.cgi?id=1261674) **[verify current browser behaviour]**. Reka NumberField has its own wheel handling (believed to be `disableWheelChange` / `invertWheelChange` props) **[verify]** [REKA-NUM](https://reka-ui.com/docs/components/number-field).
+- **Bug**: The user scrolls the page with the cursor over a focused number field. The value silently changes (a bandwidth of 1000 becomes 997).
+- **Cause**: Browser default on focused `type=number`. Behaviour varies: historically Firefox, in some cases Chrome. Vendors are moving to remove it [WHEEL](https://bugzilla.mozilla.org/show_bug.cgi?id=1261674) **[verify current browser behaviour]**. Reka NumberField has its own wheel handling (believed to be `disableWheelChange` / `invertWheelChange` props) **[verify]** [REKA-NUM](https://reka-ui.com/docs/components/number-field).
 - **Test**: Focus the field, move the pointer over it, scroll. Do the same with the pointer outside the field.
 - **Spot**: `<input type="number">` in long scrolling forms. `NumberField` with no wheel option set.
 - **Fix**: Use `type=text inputmode`, blur on wheel, or turn off wheel change on NumberField.
@@ -325,7 +325,7 @@ Default test set for any numeric field with bounds `[min,max]` and step `s` [BVA
 - **Src**: vue-i18n number formatting https://vue-i18n.intlify.dev/guide/essentials/number.html
 
 ### FM-D8. Leading and trailing zeros, and the formatting round-trip
-- **Bug**: `007` is saved as 7 (wrong for codes). `1.50` is displayed as `1.5` while typing, so the caret jumps or the user cannot type `1.0` because the input is reformatted to `1` mid-typing.
+- **Bug**: `007` is saved as 7 (wrong for codes). `1.50` is displayed as `1.5` while typing. The caret then jumps, or the user cannot type `1.0` because the input is reformatted to `1` mid-typing.
 - **Cause**: Re-serialising the model back into the input on every keystroke (`:value="Number(x)"`), or formatting on `input` rather than `blur`.
 - **Test**: Type `1.0` and keep going to `1.05`. Type `0.` Type `007`.
 - **Spot**: `watch(model, v => model.value = round(v))`. Formatting inside `@input`.
@@ -350,14 +350,14 @@ Default test set for any numeric field with bounds `[min,max]` and step `s` [BVA
 
 ### FM-D11. `step` mismatch makes decimal values invalid
 - **Bug**: `1.5` is rejected with a native tooltip "Please enter a valid value. The two nearest valid values are 1 and 2", even though the field should take decimals. Or the error appears only in some browsers.
-- **Cause**: The default `step` is 1, so non-integers are invalid unless `step="any"` or a decimal step is set [MDN-NUM](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/number). Native validation fires because `novalidate` is missing.
+- **Cause**: The default `step` is 1. Non-integers are therefore invalid unless `step="any"` or a decimal step is set [MDN-NUM](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/number). Native validation fires because `novalidate` is missing.
 - **Test**: Enter `1.5`, `0.01`, `1.0`.
 - **Spot**: `type="number"` with `min` set but no `step`.
 - **Fix**: Set `step` on purpose. Use `novalidate` plus app validation so messages are consistent and translated.
 - **Src**: [MDN-NUM](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input/number)
 
 ### FM-D12. min/max not enforced while typing, or clamped silently
-- **Bug**: `min`/`max` only stop the spinner. The user can type `99999`, and it is accepted until submit, or the server rejects it. Or the opposite: the value is clamped silently on blur (5000 becomes 1000) with no message, so the user does not notice.
+- **Bug**: `min`/`max` only stop the spinner. The user can type `99999`. It is accepted until submit, or the server rejects it. Or the opposite: the value is clamped silently on blur (5000 becomes 1000) with no message, and the user does not notice.
 - **Cause**: HTML `min`/`max` are constraint-validation only. Reka NumberField clamps on blur.
 - **Test**: Type `max+1` and Tab away. Type `max+1` and press Enter. Paste `max+1`.
 - **Spot**: Relying on `:max` with no validator. Clamping code with no user feedback.
@@ -365,7 +365,7 @@ Default test set for any numeric field with bounds `[min,max]` and step `s` [BVA
 - **Sources:** [MDN: HTML `max` attribute](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/max), [Reka UI source: NumberField `applyInputValue` clamps on blur/Enter unless `allowInvalid`](https://github.com/unovue/reka-ui/blob/v2/packages/core/src/NumberField/NumberFieldRoot.vue#L233-L241)
 
 ### FM-D13. Client bounds differ from server bounds
-- **Bug**: The UI allows 1 to 10000 Mbps, but the API allows 1 to 5000 for this port type, so the user gets a generic 400 after a valid-looking form. Or the UI is stricter than the API and blocks legitimate values.
+- **Bug**: The UI allows 1 to 10000 Mbps, but the API allows 1 to 5000 for this port type. The user gets a generic 400 after a valid-looking form. Or the UI is stricter than the API and blocks legitimate values.
 - **Cause**: Hard-coded bounds in the FE, not taken from the API, product config, or the OpenAPI spec. Bounds change per product, location, or plan.
 - **Test**: For each bound, read the OpenAPI spec or backend validation and try values on each side of both limits.
 - **Spot**: Magic numbers in a Zod schema (`.max(10000)`). Duplicated constants.
@@ -417,7 +417,7 @@ Default test set for any numeric field with bounds `[min,max]` and step `s` [BVA
 ## E. Text, length and whitespace
 
 ### FM-E1. maxlength smaller or larger than the server column
-- **Bug**: The UI allows 255 characters, the DB column is 100, and the user gets a 500, a 400, or silent truncation. Or the UI allows only 50 when the server takes 255.
+- **Bug**: The UI allows 255 characters, the DB column is 100. The user gets a 500, a 400, or silent truncation. Or the UI allows only 50 when the server takes 255.
 - **Cause**: Hard-coded `maxlength` not sourced from the API contract.
 - **Test**: Paste exactly N, N+1, and N-1 characters for each limit. Compare with the OpenAPI `maxLength`.
 - **Spot**: `maxlength="..."` literals. Zod `.max()` that differs from the spec.
@@ -430,7 +430,7 @@ See IN-C1.
 
 ### FM-E3. maxlength not enforced on programmatic or pasted input in custom components
 - **Bug**: Text set by script (autofill from a template, "duplicate", a paste handler that transforms the value) goes past the limit with no error.
-- **Cause**: The spec only flags "too long" when the value was last changed by a **user edit**, not by script [HTML-ML](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#attr-fe-maxlength). Custom rich inputs or contenteditable ignore `maxlength`.
+- **Cause**: The spec flags "too long" only when a **user edit** last changed the value. A script change does not count [HTML-ML](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#attr-fe-maxlength). Custom rich inputs or contenteditable ignore `maxlength`.
 - **Test**: Use any prefill or duplicate feature with an over-long source value. Paste into custom editors.
 - **Spot**: Relying on the `maxlength` attribute alone. Values assigned from the API into the form.
 - **Fix**: Validate length in the schema, not just with the attribute.
@@ -509,11 +509,11 @@ See IN-G1, DS-G1.
 - **Src**: [WCAG-331](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html), [SMASH-A11Y](https://www.smashingmagazine.com/2023/02/guide-accessible-form-validation/), [NNG-ERR](https://www.nngroup.com/articles/errors-forms-design-guidelines/)
 
 ### FM-F6. Vague or wrong error copy
-- **Bug**: "Invalid input", "Error", or "Field is required" with no field name, or a message that says 1 to 100 when the rule is 1 to 99. The same applies to error toasts: "Error" or a raw "Request failed with status code 500".
+- **Bug**: "Invalid input", "Error", or "Field is required" with no field name. Or a message says 1 to 100 when the rule is 1 to 99. The same applies to error toasts: "Error" or a raw "Request failed with status code 500".
 - **Cause**: Generic messages. Copy not generated from the rule.
 - **Test**: Trigger every rule and read the message.
 - **Spot**: A bare `t('error')`, `'Invalid input'` or `'Something went wrong'` message, a required message with no field name, or a toast built from `error.message` (raw "Request failed with status code 500").
-- **Fix**: Say what is wrong and how to fix it [WCAG-333](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html), [NNG-ERR](https://www.nngroup.com/articles/errors-forms-design-guidelines/). Interpolate bounds from the constants (FM-D14). In toasts, name what failed, why if known, and what to do next; hide status codes unless they help support.
+- **Fix**: Say what is wrong and how to fix it [WCAG-333](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html), [NNG-ERR](https://www.nngroup.com/articles/errors-forms-design-guidelines/). Interpolate bounds from the constants (FM-D14). In toasts, name what failed, why if known, and what to do next. Hide status codes unless they help support.
 - **Sources:** [WCAG-333](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html), [GOV.UK: Error message](https://design-system.service.gov.uk/components/error-message/), [NN/g: Error-message guidelines](https://www.nngroup.com/articles/error-message-guidelines/)
 
 ### FM-F7. Server-side errors not mapped to fields
@@ -550,13 +550,13 @@ See IN-G1, DS-G1.
 - **Bug**: Reopening the "Add" dialog shows the last session's errors and values.
 - **Cause**: Form state lives in a parent or store that outlives the dialog. `resetForm` is not called on open.
 - **Test**: Open, trigger errors, close, reopen.
-- **Spot**: `useForm()` in a parent page or store while its fields render inside a dialog component, with no `resetForm()` on open and no `:key` on the dialog body.
+- **Spot**: `useForm()` in a parent page or store while its fields render inside a dialog component. It has no `resetForm()` on open and no `:key` on the dialog body.
 - **Fix**: Mount the form inside `DialogContent` so it unmounts on close, or reset on open.
 - **Sources:** [Reka UI: Presence (unmounts content when closed)](https://reka-ui.com/docs/utilities/presence), [vee-validate: Handling forms](https://vee-validate.logaretm.com/v4/guide/composition-api/handling-forms/)
 
 ### FM-F12. The error summary is out of sync with inline errors
 - **Bug**: The summary lists errors already fixed, its links do not focus the field, or its wording differs.
-- **Spot**: An error summary list built from its own array rather than the form's `errors` map, or summary links whose `href` does not match the input `id`.
+- **Spot**: An error summary list built from its own array rather than the form's `errors` map. Or summary links whose `href` does not match the input `id`.
 - **Fix**: Derive both from the same error map. Make the links target the input `id` [GOVUK-ES](https://design-system.service.gov.uk/components/error-summary/).
 - **Src**: [GOVUK-ES](https://design-system.service.gov.uk/components/error-summary/)
 
@@ -572,13 +572,13 @@ See IN-G1, DS-G1.
 - **Bug**: Typing `abc` then `abcd` quickly shows "abc is taken" for `abcd`, because responses arrive out of order.
 - **Cause**: No cancellation or sequence check on async validators.
 - **Test**: Throttle the network and type fast.
-- **Spot**: An async validator (`.refine(async`, yup `test` with `async`, or a `watch` on the field calling an availability API) with no `AbortController`, `onCleanup`, or check that the response matches the current value.
+- **Spot**: An async validator (`.refine(async`, yup `test` with `async`, or a `watch` on the field calling an availability API). It has no `AbortController`, `onCleanup`, or check that the response matches the current value.
 - **Fix**: AbortController, or ignore stale responses (compare the request value with the current value). Or use a TanStack `useQuery` keyed on the value.
 - **Sources:** [Vue: Watchers, side effect cleanup](https://vuejs.org/guide/essentials/watchers.html#side-effect-cleanup)
 
 ### FM-F15. The page title and live region are not updated on error
 - **Bug**: Screen-reader users on a full-page form do not learn that the submit failed.
-- **Spot**: A form-level error banner or submit-failure message rendered with `v-if` and no `role="alert"` or `aria-live`, or a hand-rolled field error used in place of `FormFieldMessage`.
+- **Spot**: A form-level error banner or submit-failure message rendered with `v-if` and no `role="alert"` or `aria-live`. Or a hand-rolled field error used in place of `FormFieldMessage`.
 - **Fix**: Prefix `document.title` with "Error: " [GOVUK-VAL](https://design-system.service.gov.uk/patterns/validation/). Use a status/alert region for non-focus messages [WCAG-413](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html).
 - **Src**: [GOVUK-VAL](https://design-system.service.gov.uk/patterns/validation/), [WCAG-413](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
 
@@ -594,7 +594,7 @@ See IN-G1, DS-G1.
 - **Bug**: An edit form loads an existing record that breaks newly tightened rules (a legacy name longer than the new max). The user cannot save an unrelated change.
 - **Cause**: New stricter client rules applied to legacy data.
 - **Test**: Load records that hit legacy edge cases.
-- **Spot**: A lowered `.max()`, a new `.regex()` or a new `.refine()` on a field of an edit form that loads existing records, with no handling for saved values that break the new rule.
+- **Spot**: A lowered `.max()`, a new `.regex()` or a new `.refine()` on a field of an edit form that loads existing records. Nothing handles for saved values that break the new rule.
 - **Fix**: Decide whether unchanged fields are validated. Coordinate the rule change with the server.
 - **Sources:** [Salesforce Trailhead: Validation rules best practices (`ISCHANGED`)](https://trailhead.salesforce.com/content/learn/modules/validation-rules/implement-best-practices), [Eclipse projects.eclipse.org #311](https://gitlab.eclipse.org/eclipsefdn/it/websites/projects.eclipse.org/-/issues/311)
 
@@ -619,8 +619,8 @@ See IN-G1, DS-G1.
 - **Src**: [ROSELLI-DIS](https://adrianroselli.com/2024/02/dont-disable-form-controls.html)
 
 ### FM-G3. Stale values in hidden conditional fields are submitted
-- **Bug**: The user chooses "Private VLAN", types VLAN 100, switches to "Untagged", and VLAN 100 is still sent, so the server rejects it or misconfigures.
-- **Cause**: `v-show` hides the input but the model keeps the value. `v-if` does the same when the model is a plain `ref`/`reactive` or vee-validate runs with `keepValuesOnUnmount`; by default vee-validate drops an unmounted `useField` value.
+- **Bug**: The user chooses "Private VLAN", types VLAN 100, switches to "Untagged", and VLAN 100 is still sent. The server then rejects it or misconfigures.
+- **Cause**: `v-show` hides the input but the model keeps the value. `v-if` does the same when the model is a plain `ref`/`reactive` or vee-validate runs with `keepValuesOnUnmount`. By default, vee-validate drops an unmounted `useField` value.
 - **Test**: Fill each conditional branch, switch away, submit, and inspect the payload.
 - **Spot**: The payload is built from the whole form object. No cleanup watcher on the discriminator field.
 - **Fix**: Build the payload per branch (discriminated union) or clear dependent fields when the controlling field changes.
@@ -635,10 +635,10 @@ See IN-G1, DS-G1.
 - **Sources:** [vee-validate: Nested objects and arrays (path destruction, `keepValuesOnUnmount`)](https://vee-validate.logaretm.com/v4/guide/composition-api/nested-objects-and-arrays/)
 
 ### FM-G5. Dependent options not refreshed (a cascading select keeps an invalid child)
-- **Bug**: Change Metro from Sydney to Melbourne and the selected Data Centre is still a Sydney site, which then gets submitted.
+- **Bug**: Change Metro from Sydney to Melbourne and the selected Data Centre is still a Sydney site. The form then submits it.
 - **Cause**: The child value is not validated against the new option list.
 - **Test**: Pick a parent, pick a child, change the parent.
-- **Spot**: A child select whose `options` are computed from a parent field, with no watcher or `.refine` that clears or rejects the child value when it leaves the new option list.
+- **Spot**: A child select whose `options` are computed from a parent field. No watcher or `.refine` that clears or rejects the child value when that value leaves the new option list.
 - **Fix**: When the parent changes, clear the child if it is no longer among the options. Show the empty state.
 - **Sources:** [Vue forms guide: select](https://vuejs.org/guide/essentials/forms.html#select)
 
@@ -665,9 +665,9 @@ See IN-G1, DS-G1.
 ### FM-H1. No unsaved-changes guard on route leave or tab close
 - **Bug**: The user edits a long form, clicks a sidebar link (or closes the tab) and loses the work without warning.
 - **Cause**: There is no `onBeforeRouteLeave` and no `beforeunload` listener.
-- **Test**: Edit, then (a) click an in-app link, (b) press browser Back, (c) close the tab, (d) reload, (e) change the company/account switcher, (f) let the session time out.
-- **Spot**: A create or edit page that tracks dirty state (`meta.dirty`, `isDirty`, a save bar) but registers no `onBeforeRouteLeave` or `beforeunload`, and does not use `useSaveBarLeaveGuard`.
-- **Fix**: `onBeforeRouteLeave` with a confirm when dirty. `beforeunload` with `preventDefault()` (custom text is ignored and browsers may need user interaction first [MDN-BU](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event)).
+- **Test**: Edit, then do each of these. (a) Click an in-app link. (b) Press browser Back. (c) Close the tab. (d) Reload. (e) Change the company/account switcher. (f) Let the session time out.
+- **Spot**: A create or edit page that tracks dirty state (`meta.dirty`, `isDirty`, a save bar). It registers no `onBeforeRouteLeave` or `beforeunload`, and does not use `useSaveBarLeaveGuard`.
+- **Fix**: `onBeforeRouteLeave` with a confirm when dirty. `beforeunload` with `preventDefault()` (custom text is ignored, and browsers may need user interaction first [MDN-BU](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event)).
 - **Src**: [VR-GUARDS](https://router.vuejs.org/guide/advanced/navigation-guards.html), [MDN-BU](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event)
 
 ### FM-H2. Guard fires after a successful save (false positive)
@@ -680,7 +680,7 @@ See IN-G1, DS-G1.
 
 ### FM-H3. Dirty state false positives from normalisation
 - **Bug**: Opening and closing an untouched edit form prompts "unsaved changes".
-- **Cause**: The initial values differ in type or shape from the model: `null` versus `''`, number versus string, `undefined` keys, date object versus ISO string, array order, trimmed versus untrimmed, and defaults applied after load.
+- **Cause**: The initial values differ in type or shape from the model. The differences are `null` versus `''`, number versus string, `undefined` keys, date object versus ISO string, array order, trimmed versus untrimmed, and defaults applied after load.
 - **Test**: Open each edit form, change nothing, navigate away.
 - **Spot**: Dirty check through `JSON.stringify(a) !== JSON.stringify(b)` or reference equality. Defaults applied by a watcher after init.
 - **Fix**: Normalise both sides through the same mapper. Compare deeply on normalised values.
@@ -702,12 +702,12 @@ See IN-G1, DS-G1.
 
 ### FM-H6. Form not reset after submit (or reset wrongly)
 - **Bug**: After "Add another", the previous values remain and a duplicate is submitted. Or after save the form clears, but the user expected to keep editing.
-- **Spot**: A create dialog's `onSuccess` with no `resetForm()`, or `resetForm()` with no `values` on an edit form, so the baseline reverts to the pre-save values.
+- **Spot**: A create dialog's `onSuccess` with no `resetForm()`. Or `resetForm()` with no `values` on an edit form, so the baseline reverts to the pre-save values.
 - **Fix**: Decide per form and reset in `onSuccess` with the server response as the new baseline.
 - **Sources:** [vee-validate: Handling forms](https://vee-validate.logaretm.com/v4/guide/composition-api/handling-forms/), [TanStack Query Vue: Mutations](https://tanstack.com/query/latest/docs/framework/vue/guides/mutations)
 
 ### FM-H7. Form state lost or leaked when navigating between records of the same route
-- **Bug**: Going from `/services/1/edit` to `/services/2/edit` keeps record 1's values, because the component is reused and `setup` does not re-run.
+- **Bug**: Going from `/services/1/edit` to `/services/2/edit` keeps record 1's values. The component is reused and `setup` does not re-run.
 - **Cause**: vue-router reuses the component when only params change.
 - **Test**: Navigate between two edit routes directly (links, Back/Forward).
 - **Spot**: Form init in `setup`/`onMounted` only, with no watch on `route.params.id`. No `:key="route.fullPath"` on `<RouterView>`.
@@ -723,7 +723,7 @@ See IN-G1, DS-G1.
 - **Src**: TanStack important defaults https://tanstack.com/query/latest/docs/framework/vue/guides/important-defaults
 
 ### FM-H9. Autofocus problems
-- **Bug**: Autofocus scrolls the page past the content, opens the mobile keyboard unexpectedly, steals focus from an error summary or dialog, or never happens because the input is inside `v-if` and was not mounted yet.
+- **Bug**: Autofocus scrolls the page past the content, opens the mobile keyboard unexpectedly, or steals focus from an error summary or dialog. Or it never happens because the input is inside `v-if` and was not mounted yet.
 - **Cause**: The `autofocus` attribute only works on initial page load, not on SPA mounts. `focus()` called before `nextTick`.
 - **Test**: Open the form through in-app navigation and by direct URL. Check the focus target and scroll position.
 - **Spot**: `autofocus` on a field mounted by in-app navigation, a `v-if` block or a dialog. `el.focus()` right after setting a `v-if` flag with no `await nextTick()`.
@@ -733,7 +733,7 @@ See IN-G1, DS-G1.
 ### FM-H10. Redundant re-entry of data on multi-step forms
 - **Bug**: Going Back in a wizard clears the earlier steps, or the user must re-enter the same info (billing contact = technical contact).
 - **Cause**: Step state is held in components that unmount.
-- **Spot**: Wizard step data held in `ref`s or `useForm()` inside step components that unmount on step change (`v-if`, `<component :is>`), with no store or parent state.
+- **Spot**: Wizard step data held in `ref`s or `useForm()` inside step components that unmount on step change (`v-if`, `<component :is>`). No store or parent state holds the data.
 - **Fix**: Keep wizard state in a store or parent. Offer "same as". WCAG 3.3.7 Redundant Entry [WCAG-337](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html).
 - **Src**: [WCAG-337](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html)
 
@@ -750,7 +750,7 @@ See IN-G1, DS-G1.
 
 ### FM-I1. A wrong or silent default selection
 - **Bug**: A select pre-selects the first option (such as the first billing market or a 1 Gbps port), so users submit it without noticing. Or a radio group has no default, so `undefined` is submitted.
-- **Cause**: A native `<select>` with no placeholder option shows the first option but the model is `undefined` until change **[verify Vue sync behaviour; Vue warns in dev when the initial value matches no option]**. Defaults applied in code.
+- **Cause**: A native `<select>` with no placeholder option shows the first option. The model is `undefined` until change **[verify Vue sync behaviour; Vue warns in dev when the initial value matches no option]**. Defaults applied in code.
 - **Test**: Submit the form untouched and inspect the payload against what is displayed.
 - **Spot**: `<select v-model>` with no disabled placeholder. `options[0]` default.
 - **Fix**: An explicit placeholder ("Select…") plus a required rule, or a deliberate and visible default.
@@ -760,7 +760,7 @@ See IN-G1, DS-G1.
 - **Bug**: Once an optional select or radio has a value, the user cannot return to "none".
 - **Cause**: Radios cannot be unchecked. Reka Select has no clear option. An empty-string item is disallowed (Reka/Radix `SelectItem` rejects `value=""`).
 - **Test**: Pick a value in each optional select or radio group, then try to clear it.
-- **Spot**: A select or radio group bound to a field that is `.optional()` or `.nullable()` in the schema, with no "None" item and no clear action. A `SelectItem` with `value=""`.
+- **Spot**: A select or radio group bound to a field that is `.optional()` or `.nullable()` in the schema. It has no "None" item and no clear action. A `SelectItem` with `value=""`.
 - **Fix**: Add an explicit "None" option (non-empty sentinel mapped to `null`) or a clear button.
 - **Sources:** [MDN: input type=radio](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/radio), [Reka UI source: SelectItem throws on `value=""`](https://github.com/unovue/reka-ui/blob/v2/packages/core/src/Select/SelectItem.vue#L135-L139)
 
@@ -787,13 +787,13 @@ See NV-L2, NV-L1.
 - **Bug**: The parent checkbox shows checked when only some children are selected, or an indeterminate box is announced as "not checked". Clicking indeterminate does something surprising.
 - **Cause**: The native `indeterminate` is a DOM property (no attribute) and is lost on re-render. The state is not derived from children.
 - **Test**: Select some, all, and none of the children. Check the visual state and the screen-reader announcement ("mixed"). Click the parent from each state.
-- **Spot**: A select-all checkbox bound to `allSelected` with no `'indeterminate'` model value or `:indeterminate` binding, or an indeterminate flag held in a `ref` rather than computed from the children.
+- **Spot**: A select-all checkbox bound to `allSelected` with no `'indeterminate'` model value or `:indeterminate` binding. Or an indeterminate flag held in a `ref` rather than computed from the children.
 - **Fix**: Reka Checkbox with `'indeterminate'` model value. Derive it from the children. Clicking from mixed should select all (common convention) [APG-CHECK](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/).
 - **Src**: [APG-CHECK](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/)
 
 ### FM-I7. Selection survives a data change it should not (stale selection)
 - **Bug**: After deleting selected rows, the toolbar still says "3 selected", and a bulk action targets IDs that no longer exist.
-- **Spot**: A `selected` ref or `Set` of row IDs beside a list query, with no prune when the query data changes and no clear in the bulk action's `onSuccess`.
+- **Spot**: A `selected` ref or `Set` of row IDs beside a list query. It has no prune when the query data changes. It has no clear in the bulk action's `onSuccess`.
 - **Fix**: Prune the selection when data changes.
 - **Sources:** [TanStack Table: Row selection guide](https://tanstack.com/table/v8/docs/guide/row-selection)
 
@@ -805,7 +805,7 @@ See NV-L2, NV-L1.
 - **Src**: Vue forms guide, checkbox https://vuejs.org/guide/essentials/forms.html#checkbox
 
 ### FM-I9. Radio groups without a shared name or with duplicate ids
-- **Bug**: Arrow keys do not move between radios, two groups interfere with each other, or clicking a label selects a radio in a different instance of the component.
+- **Bug**: Arrow keys do not move between radios, two groups interfere with each other. Or clicking a label selects a radio in a different instance of the component.
 - **Cause**: Hard-coded `id`/`name` in a reusable component rendered more than once.
 - **Spot**: `id="option-a"` literals in components. Use `useId()` (Vue 3.5+) instead.
 - **Fix**: `useId()` or Reka `RadioGroup`.
@@ -816,8 +816,8 @@ See NV-L2, NV-L1.
 ## J. Dates and times
 
 ### FM-J1. UTC-midnight off-by-one day
-- **Bug**: The user picks 10 March, and it is saved or displayed as 9 March in the Americas (or 11 March in some cases).
-- **Cause**: `new Date('2024-03-10')` is parsed as **UTC** midnight, while `new Date('2024-03-10T00:00')` is local. Local getters or `toLocaleDateString` then shift the day [MDN-DATEPARSE](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Date/parse). The reverse also happens: `date.toISOString().slice(0,10)` on a local-midnight Date gives the previous day east of UTC (for example, in Australia).
+- **Bug**: The user picks 10 March. It is saved or displayed as 9 March in the Americas (or 11 March in some cases).
+- **Cause**: `new Date('2024-03-10')` is parsed as **UTC** midnight. The `new Date('2024-03-10T00:00')` form is local. Local getters or `toLocaleDateString` then shift the day [MDN-DATEPARSE](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Date/parse). The reverse also happens: `date.toISOString().slice(0,10)` on a local-midnight Date gives the previous day east of UTC (for example, in Australia).
 - **Test**: Set the OS timezone to `America/Los_Angeles`, then `Pacific/Kiritimati` (UTC+14), then `Australia/Sydney`. Pick a date, save, reload, and compare with the API value.
 - **Spot**: `new Date(yyyyMmDd)`. `.toISOString().split('T')[0]`. Date-only values stored as Date objects.
 - **Fix**: Keep date-only values as `CalendarDate` (`@internationalized/date`, which Reka DatePicker uses [REKA-DATE](https://reka-ui.com/docs/components/date-picker)) or as `YYYY-MM-DD` strings. Convert to an instant only with an explicit timezone.
@@ -841,7 +841,7 @@ See NV-L2, NV-L1.
 - **Bug**: A contract end date before its start, or a same-day start and end where the rule should forbid it.
 - **Cause**: There is no cross-field rule, or it does not re-run (FM-F3). Inclusive versus exclusive is unclear.
 - **Test**: end = start-1, start, start+1. Change start after end is set.
-- **Spot**: Start and end date fields in a schema with no object-level `.refine` comparing them, and an end picker with no `:min-value` bound to the start.
+- **Spot**: Start and end date fields in a schema with no object-level `.refine` comparing them. Also an end picker with no `:min-value` bound to the start.
 - **Fix**: A cross-field rule re-validated on both fields. Set the end picker's `min` from start (`:min-value`).
 - **Sources:** [React Stately source: reversed range is invalid ("Start date must be before end date.")](https://github.com/adobe/react-spectrum/blob/main/packages/react-stately/src/datepicker/utils.ts#L136-L144)
 
@@ -882,7 +882,7 @@ See DS-E6.
 ### FM-J10. Time inputs: 12/24h, midnight and noon edge cases
 - **Bug**: `12:00 AM` stored as noon. `24:00` accepted. Seconds dropped. The end time 00:00 treated as start-of-day instead of end-of-day.
 - **Test**: 00:00, 12:00, 12:30 AM/PM, 23:59, 24:00.
-- **Spot**: Hand-written 12h/24h conversion (`% 12`, `+ 12`, an `AM`/`PM` branch), a time regex that allows `24`, or an end time of `00:00` compared as start of day.
+- **Spot**: Hand-written 12h/24h conversion (`% 12`, `+ 12`, an `AM`/`PM` branch). A time regex that allows `24`. Or an end time of `00:00` compared as start of day.
 - **Fix**: Store 24h. Define end-of-day semantics (exclusive midnight of the next day).
 - **Sources:** [MDN: input type=time](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/time)
 
@@ -943,23 +943,23 @@ See DS-E6.
 ### FM-K7. Focus indicator removed
 - **Bug**: The user cannot see which field or button is focused.
 - **Spot**: `outline: none` with no `:focus-visible` replacement.
-- **Fix**: A visible `:focus-visible` style (WCAG 2.4.7 Focus Visible, AA; WCAG 2.2 adds 2.4.13 Focus Appearance, AAA, for indicator size and contrast, and 2.4.11 Focus Not Obscured, AA).
+- **Fix**: Use a visible `:focus-visible` style (WCAG 2.4.7 Focus Visible, AA). (WCAG 2.2 adds 2.4.13 Focus Appearance, AAA, for indicator size and contrast, and 2.4.11 Focus Not Obscured, AA).
 - **Sources:** [WCAG 2.2 SC 2.4.7 Focus Visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html), [WCAG 2.2 SC 2.4.13 Focus Appearance](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html), [WCAG 2.2 SC 2.4.11 Focus Not Obscured (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
 
 ### FM-K8. Labels not clickable or not associated
 - **Bug**: Clicking a label does not focus or toggle the control. A screen reader reads an unlabelled "edit text".
 - **Cause**: `for`/`id` missing or duplicated (FM-I9). Reka `Label` without `for` **[verify]**. A placeholder used as the label [WCAG-332](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html).
 - **Test**: Click each label. Run axe.
-- **Spot**: A bare `<label>` with no `for`, a hard-coded or duplicated `id`, or a `placeholder` standing in for a label, outside the shared form-field component.
+- **Spot**: A bare `<label>` with no `for`, a hard-coded or duplicated `id`, or a `placeholder` standing in for a label. This applies outside the shared form-field component.
 - **Fix**: Unique ids through `useId()`. Visible labels.
 - **Src**: [WCAG-332](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html)
 
 ### FM-K9. Keyboard shortcut collisions
-- **Bug**: A global shortcut (`/` to search, `?` for help, `s` to save) fires while typing in a field, which inserts nothing and jumps away. Speech-input users trigger single-character shortcuts just by dictating words.
+- **Bug**: A global shortcut (`/` to search, `?` for help, `s` to save) fires while typing in a field. It inserts nothing and jumps away. Speech-input users trigger single-character shortcuts just by dictating words.
 - **Cause**: A global `keydown` listener that does not ignore events from editable targets.
 - **Test**: Type `/`, `?`, and single letters into every text field.
 - **Spot**: `window.addEventListener('keydown')` / `onKeyStroke` with no `isEditable(e.target)` check.
-- **Fix**: Ignore events when the target is an input, textarea, select, or contenteditable, or when a modifier key is held. For single-character shortcuts, WCAG 2.1.4 needs one of: a way to turn them off, a way to remap them to include a modifier, or activation only when the relevant component has focus.
+- **Fix**: Ignore events when the target is an input, textarea, select, or contenteditable, or when a modifier key is held. For single-character shortcuts, WCAG 2.1.4 needs one of these. A way to turn them off. A way to remap them to include a modifier. Or activation only when the relevant component has focus.
 - **Sources:** [WCAG 2.2 SC 2.1.4 Character Key Shortcuts](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html)
 
 ---
@@ -999,15 +999,15 @@ See IN-D3.
 - **Sources:** [Zod API: coercion and optional](https://zod.dev/api?id=coercion), [Guru99: web application testing checklist](https://www.guru99.com/complete-web-application-testing-checklist.html)
 
 ### FM-M3. A constraint enforced on the create path but not on edit, rename, duplicate or bulk paths
-- **Bug**: A name-length rule, character rule, speed range or maximum count is enforced in the create wizard but not in the inline rename on the detail page, the "Duplicate" action or the edit dialog. Users create values that later break other screens or fail at the server.
+- **Bug**: A name-length rule, character rule, speed range or maximum count is enforced in the create wizard. It is not enforced in the inline rename on the detail page, the "Duplicate" action or the edit dialog. Users create values that later break other screens or fail at the server.
 - **Cause**: Each entry point has its own schema, or the edit path has none.
-- **Test**: Find every way to set the same attribute (create, edit, inline rename, duplicate, bulk edit, and API import) and apply the same boundary values to each.
+- **Test**: Find every way to set the same attribute (create, edit, inline rename, duplicate, bulk edit, and API import). Apply the same boundary values to each.
 - **Spot**: A new edit or rename component with a fresh inline schema rather than an import of the shared field schema.
 - **Fix**: One schema per attribute, shared across every write path.
 - **Sources:** [Whittaker: How to Break Software attacks (UAA CS 470 handout)](http://www.math.uaa.alaska.edu/~afkjm/cs470/handouts/breaking.pdf), [Hendrickson: Test Heuristics Cheat Sheet](https://web.archive.org/web/2020/http://testobsessed.com/wp-content/uploads/2011/04/testheuristicscheatsheetv1.pdf)
 
 ### FM-M4. Self-reference allowed: the same item chosen on both sides
-- **Bug**: A connection can pick the same port as A-end and B-end, a service can be moved to the company it is already in, or a resource can be made its own parent or partner. The UI allows it and the server fails with a vague error, or worse, accepts it.
+- **Bug**: A connection can pick the same port as A-end and B-end, a service can be moved to the company it is already in. Or a resource can be made its own parent or partner. The UI allows it. The server then fails with a vague error, or worse, accepts it.
 - **Cause**: Each picker validates on its own. No cross-field rule says A ≠ B, and the second picker's options don't exclude the first selection.
 - **Test**: Pick the same item in both pickers, then change the first picker to match the second.
 - **Spot**: Two pickers fed by the same query with no filter on the other's value; no `.refine` comparing them.
@@ -1015,25 +1015,25 @@ See IN-D3.
 - **Sources:** [Whittaker: How to Break Software attacks (UAA CS 470 handout)](http://www.math.uaa.alaska.edu/~afkjm/cs470/handouts/breaking.pdf)
 
 ### FM-M5. Implausible but valid values accepted with no soft confirmation
-- **Bug**: A typo such as 100000 Mbps instead of 1000, or quantity 50 instead of 5, sits within the hard limits and goes straight to an order with a very large price change. Nothing says "this is 10 times your current speed".
+- **Bug**: A typo such as 100000 Mbps instead of 1000, or quantity 50 instead of 5, is within the hard limits. It goes straight to an order with a very large price change. Nothing says "this is 10 times your current speed".
 - **Cause**: Validation has only hard bounds (FM-D12, FM-D13). There is no plausibility tier.
-- **Test**: Enter values at about 10 times and 100 times the current or typical value; raise a price by more than an order of magnitude.
+- **Test**: Enter values at about 10 times and 100 times the current or typical value. Raise a price by more than an order of magnitude.
 - **Spot**: Price-affecting fields with a schema but no warning computed from the change.
-- **Fix**: A non-blocking warning, plus a review step that shows the old and new price and asks for an explicit confirm when the change is large.
+- **Fix**: Show a non-blocking warning. Add a review step that shows the old and new price. It asks for an explicit confirm when the change is large.
 - **Sources:** [Kaner et al.: Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf), [Ministry of Testing: Test Heuristics Cheat Sheet](https://www.ministryoftesting.com/articles/test-heuristics-cheat-sheet)
 
 ### FM-M6. A field registers with an undefined `name` or path, and validation crashes in an unhandled rejection
-- **Bug**: A form on the services pages or in the quoting tool stops validating: errors never show or never clear, the submit button state is stuck, and the console logs an unhandled rejection from inside vee-validate.
+- **Bug**: A form on the services pages or in the quoting tool stops validating. Errors never show or never clear, the submit button state is stuck, and the console logs an unhandled rejection from inside vee-validate.
 - **Cause**: The stack ends in vee-validate's path normaliser (`e.split('.')`), called from `useField`'s computed path while it validates. This happens when a field component mounts before its `name` prop resolves, for example a conditional or dynamically keyed field. A related case: the `useField` value is `undefined` until seeded, so a `.trim()` in a rule throws. **[verify]**: the cause is inferred from the minified stack; check it against source.
-- **Test**: Open each form with conditional or dynamically keyed fields (edit connection, create service) on a slow network, so that fields mount before their data. Toggle the condition that adds the field. Watch the console for unhandled rejections.
+- **Test**: Open each form with conditional or dynamically keyed fields (edit connection, create service) on a slow network. Do this so that fields mount before their data. Toggle the condition that adds the field. Watch the console for unhandled rejections.
 - **Spot**: `useField(() => props.name)` or `<Field :name="dynamicName">` where the name can be `undefined` or `''`; rules that call string methods on a value that may be `undefined`.
 - **Fix**: Don't mount the field until its name is known (`v-if="name"`), give every field a stable string path, and guard rules against `undefined` values.
 - **Sources:** [vee-validate: useField API](https://vee-validate.logaretm.com/v4/api/use-field/)
 
 ### FM-M7. A zero-based JS month, or the wrong local date, is sent in an API path or query
-- **Bug**: The usage or rating view for a month shows the wrong month, or the API returns 400 "Year and month is before the service was created" just after provisioning. A bill run runs for the wrong date.
+- **Bug**: The usage or rating view for a month shows the wrong month. Or the API returns 400 "Year and month is before the service was created" just after provisioning. A bill run runs for the wrong date.
 - **Cause**: `getMonth()` is zero-based, and `new Date()` is local time. Building `/rating/{year}/{month}` or a bill-run date from them sends the wrong month or day. **[verify]**: the cause is inferred from the ticket summaries.
-- **Test**: Open the rating or usage view in January and December, on the 1st and the last day of the month, with the OS time zone set to Sydney and to Los Angeles. Check the year and month in the request URL.
+- **Test**: Open the rating or usage view in January and December, on the 1st and the last day of the month. Set the OS time zone to Sydney and to Los Angeles. Check the year and month in the request URL.
 - **Spot**: `date.getMonth()` in a URL or query string with no `+ 1`; `new Date().toISOString().slice(0, 10)` for a local date; `getFullYear()` mixed with `getUTCMonth()`.
 - **Fix**: Build API dates from `@internationalized/date` (months are one-based) or a tested helper, in the zone the API expects. Add a unit test for January, December and month-end.
 - **Sources:** [MDN: Date.prototype.getMonth (zero-based)](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getMonth)
@@ -1043,7 +1043,7 @@ See IN-D3.
 ## N. Load timing, shared state and keyboard side-effects in forms
 
 ### FM-N1. Instant-save toggles mixed with Save-button fields in one panel
-- **Bug**: In one settings panel, a switch (for example auto-renew or notifications) saves the moment it is flipped, while the text fields beside it wait for Save. The user flips the switch, edits a field, then presses Cancel and expects both to revert, but the switch change is already live. Or the user flips the switch, sees no Save button light up, and leaves unsure whether it saved.
+- **Bug**: In one settings panel, a switch (for example auto-renew or notifications) saves the moment it is flipped. The text fields beside it wait for Save. The user flips the switch, edits a field, then presses Cancel and expects both to revert. The switch change is already live. Or the user flips the switch, sees no Save button light up, and leaves unsure whether it saved.
 - **Cause**: A switch component calls a mutation on `@update:modelValue`, while the rest of the form uses a vee-validate submit.
 - **Test**: Change every control in the panel, press Cancel or navigate away, reload, and compare.
 - **Spot**: `useMutation().mutate` inside a Switch or Checkbox `@update:modelValue` that lives inside a `<form>` with its own submit.
@@ -1052,14 +1052,14 @@ See IN-D3.
 
 ### FM-N2. Form bound straight to cached or prop objects: edits leak before Save, and Cancel doesn't revert
 - **Bug**: The user edits the service name in a drawer, then presses Cancel. The list behind it already shows the new name, or shows it after the next unrelated re-render, until a refetch. Dirty tracking says "no changes", because the original and current values are the same object.
-- **Cause**: `v-model="data.value.name"` on a TanStack query result, `reactive(query.data.value)`, or a child that mutates nested fields of an object prop. Vue's docs warn that a child mutating nested properties of an object prop "allows the child component to affect parent state in a way that isn't obvious". Whether other observers re-render at once depends on vue-query's reactivity wrapping **[verify]**. NV-M6 covers only sorting in place, and FM-H4 covers missed dirty state in general, not this cause.
+- **Cause**: `v-model="data.value.name"` on a TanStack query result, `reactive(query.data.value)`, or a child that mutates nested fields of an object prop. Vue's docs warn that a child mutating nested properties of an object prop "allows the child component to affect parent state in a way that isn't obvious". Whether other observers re-render at once depends on vue-query's reactivity wrapping **[verify]**. NV-M6 covers only sorting in place. FM-H4 covers missed dirty state in general, not this cause.
 - **Test**: Edit, press Cancel, and look at the list and at other components using the same query. Edit, then trigger a refetch, before and after saving.
 - **Spot**: `v-model` on `query.data.value.*` or on `props.item.*`; `reactive(props.x)`; `initialValues: data.value` without a clone.
 - **Fix**: Clone into form state (`structuredClone`, or a copy for vee-validate `initialValues`). Write back only through the mutation, then invalidate or `setQueryData` in `onSuccess`.
 - **Sources:** [Vue docs: Props, one-way data flow](https://vuejs.org/guide/components/props.html), [Whittaker: How to Break Software attacks (UAA CS 470 handout)](http://www.math.uaa.alaska.edu/~afkjm/cs470/handouts/breaking.pdf)
 
 ### FM-N3. Initial data arriving late overwrites what the user already typed
-- **Bug**: An edit form renders enabled with empty fields while data loads. The user starts typing, the query resolves, `resetForm({ values })` runs, and their text is replaced. This sits next to FM-H8 (refetch overwrites edits) and FM-G6 (value lost when loading ends); here the very first load clobbers input that was allowed too early.
+- **Bug**: An edit form renders enabled with empty fields while data loads. The user starts typing, the query resolves, `resetForm({ values })` runs, and their text is replaced. This sits next to FM-H8 (refetch overwrites edits) and FM-G6 (value lost when loading ends). Here the very first load clobbers input that was allowed too early.
 - **Cause**: Fields are enabled before the load finishes, and a `watch(data, resetForm)` has no dirty guard.
 - **Test**: Throttle to Slow 3G, open an edit page, and type at once.
 - **Spot**: `watch(() => query.data.value, v => resetForm(...))` without `immediate` handling or a `meta.dirty` guard; fields not disabled while `isPending`.
@@ -1067,7 +1067,7 @@ See IN-D3.
 - **Sources:** [Kaner et al.: Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf)
 
 ### FM-N4. "Today" captured once at module load goes stale in a long-lived tab
-- **Bug**: An app tab left open overnight still treats yesterday as "today": the date picker allows a past start date, the "minimum term start" label is wrong, and the "Today" shortcut picks yesterday. This sits next to FM-J6 (wrong clock or zone) and DS-E8 (frozen relative time); the cause here is evaluating the date once at import or setup time.
+- **Bug**: An app tab left open overnight still treats yesterday as "today". The date picker allows a past start date, the "minimum term start" label is wrong, and the "Today" shortcut picks yesterday. This sits next to FM-J6 (wrong clock or zone) and DS-E8 (frozen relative time). The cause here is evaluating the date once at import or setup time.
 - **Cause**: `const today = today(getLocalTimeZone())` at module scope, or in `setup()` with nothing to refresh it.
 - **Test**: Open the page, move the system clock past midnight (or use a fake timer), and use the date pickers without reloading.
 - **Spot**: Module-level `new Date()`, `today()` or `now()` used as a `min` or a default.
@@ -1075,7 +1075,7 @@ See IN-D3.
 - **Sources:** [Kaner et al.: Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf), [Hendrickson: Test Heuristics Cheat Sheet](https://web.archive.org/web/2020/http://testobsessed.com/wp-content/uploads/2011/04/testheuristicscheatsheetv1.pdf)
 
 ### FM-N5. Async combobox options change under the highlight: Enter picks a different item
-- **Bug**: In a server-searched location or port picker, the user types "syd", arrows to the third result, and presses Enter just as the next response lands. The item selected is whatever is now third, not the one they saw.
+- **Bug**: In a server-searched location or port picker, the user types "syd", arrows to the third result. They press Enter just as the next response lands. The picker selects whatever is now third, not the one they saw.
 - **Cause**: The highlight is kept as an index while the options array is replaced. This differs from NV-I3, where stale results overwrite newer ones: here the results are fresh, but the highlight doesn't follow the item. Whether Reka Combobox keys its highlight by value or by index in this situation is **[verify]** against the installed version.
 - **Test**: Add 300 to 800 ms of latency with random jitter. Type, arrow down, and press Enter at the moment the list refreshes. Repeat with fast typing.
 - **Spot**: A custom highlight `ref<number>` reset or kept across `options` changes; options rebuilt with new object identities on every fetch.
@@ -1091,8 +1091,8 @@ See IN-D3.
 - **Sources:** [web.dev: Cumulative Layout Shift](https://web.dev/articles/cls), [Kaner et al.: Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf)
 
 ### FM-N7. Opening and closing a dialog repeatedly stacks global listeners
-- **Bug**: After opening and closing a drawer 10 times, one Esc closes two layers, a keyboard shortcut fires 10 times, one save shows 10 toasts, or typing gets sluggish.
-- **Cause**: `window.addEventListener` or `document.addEventListener` in `onMounted` or a `watch` with no matching removal; a `setInterval` with no clear; an event-bus subscription in a component that remounts.
+- **Bug**: After opening and closing a drawer 10 times, one Esc closes two layers, or a keyboard shortcut fires 10 times. Or one save shows 10 toasts, or typing gets sluggish.
+- **Cause**: `window.addEventListener` or `document.addEventListener` in `onMounted` or a `watch` with no matching removal. A `setInterval` with no clear. An event-bus subscription in a component that remounts.
 - **Test**: Open and close each modal and drawer 20 times, then press Esc, use shortcuts, and save once. Check DevTools > Elements > Event Listeners, or take a heap snapshot.
 - **Spot**: `addEventListener` with no removal in `onBeforeUnmount` or `onScopeDispose` (prefer `useEventListener` from VueUse); listeners added inside `watch` callbacks.
 - **Fix**: Pair every add with a remove on scope dispose, or use composables that clean up for you.
@@ -1100,18 +1100,18 @@ See IN-D3.
 
 ### FM-N8. A parent widget's keydown handler swallows Space or another key inside an editable field
 - **Bug**: The user cannot type a space in a text field that sits inside a row, card, accordion or drag handle. Pressing Space toggles, expands or selects the parent instead.
-- **Cause**: The parent's `keydown` listener calls `preventDefault()` on Space or Enter for its own activation, and the event bubbles up from the nested input. This is close to FM-K9 (shortcut collisions) and IN-A6, but the trigger is plain typing inside a composite widget.
+- **Cause**: The parent's `keydown` listener calls `preventDefault()` on Space or Enter for its own activation, and the event bubbles up from the nested input. This is close to FM-K9 (shortcut collisions) and IN-A6. Here the trigger is plain typing inside a composite widget.
 - **Test**: In every editable field nested inside a clickable or draggable container, type a sentence with spaces, press Enter, and use the arrow keys.
 - **Spot**: `@keydown.space.prevent` or `@keydown.enter.prevent` on a container that holds inputs; a handler with no check for `event.target` being editable.
 - **Fix**: In the parent handler, return early when the target is an input, textarea, select or contenteditable, or stop propagation in the field. Don't nest editable fields inside elements with their own key handling where it can be avoided.
 - **Sources:** [MDN: Event.preventDefault](https://developer.mozilla.org/en-US/docs/Web/API/Event/preventDefault), [WAI-ARIA APG: Developing a keyboard interface](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
 
 ### FM-N9. Partial failure of a bulk action is reported as all-success or all-failure
-- **Bug**: The user bulk-deletes or bulk-renews 10 items, and 2 fail. The UI says "10 items updated", or shows one generic error while 8 changes actually went through, so the user retries and hits duplicates or "not found".
+- **Bug**: The user bulk-deletes or bulk-renews 10 items, and 2 fail. The UI says "10 items updated", or shows one generic error while 8 changes actually went through. The user then retries and hits duplicates or "not found".
 - **Cause**: `Promise.all` rejects on the first failure and drops the results of the others, or the per-item results are never inspected.
 - **Test**: Mock one in N requests to fail (403, 409, 500) in a bulk action. Also try all failing and none failing.
 - **Spot**: `await Promise.all(ids.map(mutateAsync))` with one toast; no per-item result handling.
-- **Fix**: Use `Promise.allSettled`, then show a summary ("8 updated, 2 failed: …") that keeps the failed items selected for retry, and invalidate the list either way. One summary toast, not one per item (see DS-K2).
+- **Fix**: Use `Promise.allSettled`, then show a summary ("8 updated, 2 failed: …") that keeps the failed items selected for retry. Invalidate the list either way. One summary toast, not one per item (see DS-K2).
 - **Sources:** [MDN: Promise.allSettled()](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/allSettled), [Kaner et al.: Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf)
 
 ---
@@ -1123,7 +1123,7 @@ See IN-D3.
 - **Cause**: Each step is its own route with no guard that checks the earlier steps are complete.
 - **Test**: Copy the URL of a late step, open it in a new tab or after a reload, and try to continue and submit. Also try the URL of a step that a condition should skip.
 - **Spot**: Step routes with no `beforeEnter` or `beforeEach` check; a review step that reads store values without checking they exist.
-- **Fix**: A `beforeEnter` or `beforeEach` guard redirects to the first incomplete step (guard against loops), and the whole order is validated on final submit. Note that `beforeEnter` doesn't re-run on param-only changes between steps.
+- **Fix**: A `beforeEnter` or `beforeEach` guard redirects to the first incomplete step (guard against loops). Validate the whole order on final submit. Note that `beforeEnter` doesn't re-run on param-only changes between steps.
 - **Sources:** [Vue Router: Navigation guards](https://router.vuejs.org/guide/advanced/navigation-guards.html)
 
 ### FM-O2. Going back loses entered data
@@ -1147,15 +1147,15 @@ See IN-D3.
 - **Cause**: The step changes inside one component, so the router's title and focus handling never runs.
 - **Test**: Step through the wizard with a screen reader on; check the tab title at each step.
 - **Spot**: A `currentStep` ref with no `document.title` update and no focus move.
-- **Fix**: Update the title to "Step 2 of 4: Choose bandwidth – …" and the h1, and move focus to the heading **[verify]**: the focus target is common practice, not stated in the source.
+- **Fix**: Update the title to "Step 2 of 4: Choose bandwidth – …" and the h1. Move focus to the heading **[verify]**: the focus target is common practice, not stated in the source.
 - **Sources:** [W3C WAI: Multi-page forms](https://www.w3.org/WAI/tutorials/forms/multi-page/)
 
 ### FM-O5. The order summary or price is a one-time copy and goes stale after an earlier answer changes
-- **Bug**: The user goes back from Review to change the speed or term. The review or summary panel still shows the old monthly price, or the line items update but the total doesn't. This differs from DS-C5 (counts disagree): this is derived money or configuration that was copied, not computed.
+- **Bug**: The user goes back from Review to change the speed or term. The review or summary panel still shows the old monthly price, or the line items update but the total doesn't. This differs from DS-C5 (counts disagree). This is derived money or configuration that was copied, not computed.
 - **Cause**: `const total = ref(calc(props.config))` or `ref(props.price)`. Vue's docs say a ref initialised from a prop "is disconnected from future prop updates". Or the summary is written to a store on entering the step and never recomputed. Or the price query key leaves out an input the price depends on.
 - **Test**: In a wizard, go to Review, go back, change each price-affecting input, and return. Compare the summary, the line items, the API quote, and the submitted payload.
-- **Spot**: `ref(props.x)` or `ref(compute(...))` where `computed` was intended; summaries in store state written on step enter; a price `queryKey` missing one of the inputs the price depends on.
-- **Fix**: Use `computed` from a single source of truth. Put every variable the price depends on in the query key, build the review from current state, and block submit while the quote is stale (compare NV-I4 and FM-O7).
+- **Spot**: `ref(props.x)` or `ref(compute(...))` where `computed` was intended. Summaries in store state written on step enter. A price `queryKey` missing one of the inputs the price depends on.
+- **Fix**: Use `computed` from a single source of truth. Put every variable the price depends on in the query key, build the review from current state. Block submit while the quote is stale (compare NV-I4 and FM-O7).
 - **Sources:** [Vue docs: Props, one-way data flow](https://vuejs.org/guide/components/props.html), [Kaner et al.: Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf), [TanStack Query: Query keys](https://tanstack.com/query/latest/docs/framework/vue/guides/query-keys)
 
 ### FM-O6. "Change" on the review page forces the whole flow again
@@ -1167,17 +1167,17 @@ See IN-D3.
 - **Sources:** [GOV.UK Design System: Check answers](https://design-system.service.gov.uk/patterns/check-answers/)
 
 ### FM-O7. Final submit enabled before the quote for the current inputs has loaded
-- **Bug**: Order is clicked while the quote is loading, so the order goes in at an old price or with `price: undefined`. FM-A9 is Enter during a lookup.
+- **Bug**: Order is clicked while the quote is loading. The order goes in at an old price or with `price: undefined`. FM-A9 is Enter during a lookup.
 - **Cause**: A disabled or loading dependent query (`status: 'pending'`) is not reflected in the button.
 - **Test**: Throttle the network, change a price-affecting input on the last step, and click Order at once. Inspect the payload.
 - **Spot**: `:disabled="!meta.valid"` on the Order button with no check on the quote query's state; the payload reads `quote.value?.price`.
-- **Fix**: Block submit, with a reason, until the quote matches the current inputs, and send the quote id.
+- **Fix**: Block submit, with a reason, until the quote matches the current inputs. Send the quote id.
 - **Sources:** [TanStack Query: Dependent queries](https://tanstack.com/query/latest/docs/framework/vue/guides/dependent-queries)
 
 ### FM-O8. A blocking prerequisite or permission is checked only at the last step
-- **Bug**: The user configures a service across several wizard steps, then the Review or Order step says the company has no billing market for that region, an agreement is unsigned, or the request fails with 403 because the user has a read-only role. All the configuration work is wasted.
+- **Bug**: The user configures a service across several wizard steps. Then the Review or Order step says the company has no billing market for that region, or an agreement is unsigned. Or the request fails with 403 because the user has a read-only role. All the configuration work is wasted.
 - **Cause**: Eligibility and permission are checked only by the final create call or the last step's query.
 - **Test**: Use an account missing each prerequisite (no billing market, read-only role, no contract, suspended account) and start each order flow.
 - **Spot**: Permission or eligibility queries used only in the last step's component; a server 4xx on order create as the only check.
-- **Fix**: Check prerequisites and permission on wizard entry, and show the blocker before step 1 with a link to fix it. Map a 403 to "you don't have permission to …" and don't offer to sign in again, because that won't help (see RS-A4 (persona-failure-paths) and NV-Q1).
+- **Fix**: Check prerequisites and permission on wizard entry, and show the blocker before step 1 with a link to fix it. Map a 403 to "you don't have permission to …" and don't offer to sign in again. That won't help (see RS-A4 (persona-failure-paths) and NV-Q1).
 - **Sources:** [Kaner et al.: Common Software Errors](https://web.archive.org/web/2015/http://www.testingeducation.org/BBST/testdesign/kaner_common_software_errors.pdf), [MDN: 403 Forbidden](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403)

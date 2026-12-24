@@ -14,9 +14,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct GuiViewsSection {
-    /// How long one read or refresh request to the server may take before it is given up as failed.
+    /// Time limit for one read or refresh request to the server.
     pub request_timeout: Duration,
-    /// How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`.
+    /// Wait before the shell reopens a closed change stream; doubles on each failure up to `reconnect-max`.
     pub reconnect_delay: Duration,
     /// The longest wait between two attempts to open the change stream while the server is away.
     pub reconnect_max: Duration,
