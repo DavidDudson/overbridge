@@ -1,5 +1,3 @@
-//! The pane: what it draws, what a key does and when it reads `perf.json` again (the `PerfPane` of `src/perf-run.ts`).
-
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -18,7 +16,7 @@ use ob_table::{SortState, flip_direction, keep_selected, step_column};
 
 use crate::views::{Views, Window, load};
 
-/// The window the pane opens on: a day.
+// index of the day window
 const START_WINDOW: usize = 1;
 
 /// How often a pane that is not the focused tab asks obd for fresh views.
@@ -26,17 +24,14 @@ const HIDDEN_POLL_MS: i64 = 30_000;
 
 const UNREADABLE: &str = "perf.json unreadable";
 
-/// What the pane needs of the machine around it.
 pub trait Host {
-    /// Epoch milliseconds.
     fn now_ms(&self) -> i64;
-    /// Ask obd to rebuild `perf.json` (`force`: now, for the user's `r`). The error is the message to show.
+    /// Asks obd to rebuild `perf.json`; `force` means now, for the user's `r`.
     ///
     /// # Errors
     ///
-    /// Fails with the message when obd cannot be reached or could not build.
+    /// The message when obd cannot be reached or could not build.
     fn refresh(&mut self, force: bool) -> Result<(), String>;
-    /// Whether this pane's tab is the focused one.
     fn focused(&self) -> bool;
 }
 
@@ -52,14 +47,12 @@ enum View {
     Procs,
 }
 
-/// What a sessions row is: one workspace, or one repo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Grouping {
     Workspace,
     Repo,
 }
 
-/// How a sort key moves the sort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
     Next,
@@ -67,7 +60,6 @@ enum Step {
     Flip,
 }
 
-/// The `overbridge perf` pane.
 pub struct PerfPane<'a> {
     host: &'a mut dyn Host,
     file: PathBuf,
@@ -100,7 +92,6 @@ impl std::fmt::Debug for PerfPane<'_> {
 }
 
 impl<'a> PerfPane<'a> {
-    /// A pane over `<meta>/perf.json`, showing what the file holds now.
     pub fn new(meta: &Path, host: &'a mut dyn Host) -> Self {
         let file = meta.join("perf.json");
         let usage_file = meta.join("usage.json");
@@ -174,7 +165,7 @@ impl<'a> PerfPane<'a> {
         list_repos(&self.data().repos, self.repo_sort)
     }
 
-    /// What names each row of the list on screen, so the cursor stays on its row across a re-sort or a reload.
+    /// What names each row on screen, so the cursor stays on its row across a re-sort or reload.
     fn keys(&self) -> Vec<String> {
         match (self.view, self.grouping) {
             (View::Commands, _) => list_commands(&self.data().commands, CommandSource::All, None)
@@ -261,7 +252,6 @@ impl<'a> PerfPane<'a> {
         }
     }
 
-    /// The process view's cursor keys, `t` for every tree and space for the row's group.
     fn procs_key(&mut self, key: &str) {
         match key {
             "t" => self.tree = !self.tree,
@@ -279,7 +269,6 @@ impl<'a> PerfPane<'a> {
         }
     }
 
-    /// The cursor keys of the commands and denials lists.
     fn list_key(&mut self, key: &str) {
         let last = self.keys().len().saturating_sub(1);
 
@@ -292,14 +281,13 @@ impl<'a> PerfPane<'a> {
         }
     }
 
-    /// Rebuild the list and keep the cursor on the row it was on, or the nearest one left.
+    /// Keeps the cursor on its row, or the nearest one left.
     fn keep_selection(&mut self, before: &[String]) {
         let key = before.get(self.selected).cloned();
 
         self.selected = keep_selected(&self.keys(), key.as_deref(), String::clone, self.selected);
     }
 
-    /// Read `perf.json` again when the file changed.
     fn reload(&mut self) {
         self.reload_usage();
 
@@ -325,7 +313,7 @@ impl<'a> PerfPane<'a> {
         }
     }
 
-    /// Read `usage.json` again when the file changed; a bad file keeps the last sample.
+    // a bad file keeps the last sample
     fn reload_usage(&mut self) {
         let modified = std::fs::metadata(&self.usage_file)
             .and_then(|meta| meta.modified())
@@ -378,7 +366,6 @@ impl<'a> PerfPane<'a> {
         self.keep_selection(&before);
     }
 
-    /// The dashboard's scroll and table keys.
     fn dashboard_key(&mut self, key: &str, size: Size) {
         let view = self.dashboard();
         let last = dashboard_max_offset(view.lines.len(), size.height);
@@ -415,7 +402,6 @@ impl<'a> PerfPane<'a> {
         }
     }
 
-    /// The sessions list's cursor and sort keys.
     fn sessions_key(&mut self, key: &str) {
         let last = self.keys().len().saturating_sub(1);
 
@@ -440,7 +426,7 @@ impl<'a> PerfPane<'a> {
     }
 }
 
-/// How long a window is, in milliseconds; none for `all`.
+/// None for `all`.
 fn window_ms(label: &str) -> Option<i64> {
     match label {
         "1h" => Some(3_600_000),
@@ -450,7 +436,6 @@ fn window_ms(label: &str) -> Option<i64> {
     }
 }
 
-/// `sort` moved by one sort key over `columns`.
 fn moved<T>(
     sort: Option<SortState>,
     columns: &[ob_table::Column<T>],

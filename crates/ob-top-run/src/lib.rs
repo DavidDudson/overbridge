@@ -1,4 +1,4 @@
-//! The top pane on this machine: the snapshot it draws, `top run`, the pane's host and the routes that reach them.
+//! The top pane on this machine: its snapshot, `top run`, the pane's host and the routes that reach them.
 
 mod explore_panel;
 mod host;
@@ -25,6 +25,5 @@ pub use snapshot::{
 pub use top_run::{ButtonRun, Detached, Starter, run_button};
 pub use usage::{MAX_AGE_MS, Usage, fresh, parse_usage, usage_title};
 
-/// The command words this crate serves: the bare pane, `top run` and `explore panel`. A word after `top` is another command's
-/// (`refresh`, `press`, `sweep`), which `run` leaves to it.
+/// A word after `top` (`refresh`, `press`, `sweep`) is another command's; `run` leaves it to that command.
 pub const ROUTES: &[&[&str]] = &[&["top"], &["top", "run"], &["explore", "panel"]];

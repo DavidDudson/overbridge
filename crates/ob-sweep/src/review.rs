@@ -1,5 +1,4 @@
-//! Review environments (`src/review-env.ts`): a workspace per PR whose review was asked of you, with the panel's feedback prepared and held.
-//! `review_plan` is the pure rule; `review_tick` applies it through a port. Nothing here posts to GitHub.
+//! A workspace per PR whose review was asked of you, feedback prepared and held. Nothing here posts to GitHub.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::common::{PortError, is_older, is_removing};
 
-/// The reviews list is trusted while younger than this.
 pub const REVIEW_ROWS_MAX_AGE_MS: u64 = 15 * 60_000;
 
 /// The root `review-env` block.
@@ -21,45 +19,39 @@ pub struct ReviewEnvConfig {
     pub include_teams: bool,
 }
 
-/// The fields of a reviews-list row the rule reads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewRow {
-    /// The PR's `owner/name`.
     pub repo: String,
     pub number: u64,
     pub url: String,
     pub draft: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
-    /// The PR's base branch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
-    /// `direct` for a request to you, `team` for one to your team.
+    /// `direct` or `team`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
 }
 
-/// The reviews list the rule acts on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewRows {
     pub rows: Vec<ReviewRow>,
-    /// Whether `rows` holds every open request, so a PR missing from it is no longer asked of you.
+    /// Every open request is listed; only then does a missing PR mean the request is gone.
     pub complete: bool,
 }
 
-/// The key a review request goes by in `State.review_dismissed` and when matching a request to its environment.
+/// Keys `State.review_dismissed` and matches a request to its environment.
 #[must_use]
 pub fn review_key(slug: &str, pr: u64) -> String {
     format!("{}#{pr}", slug.to_lowercase())
 }
 
-/// The workspace of a review environment.
 #[must_use]
 pub fn review_ws_name(repo: &str, pr: u64) -> String {
     format!("review-{repo}-{pr}")
 }
 
-/// A new environment to open.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReviewOpen {
     pub row: ReviewRow,
@@ -76,12 +68,11 @@ pub struct ReviewRefresh {
     pub pr: u64,
 }
 
-/// What one tick should do.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ReviewPlan {
     pub open: Vec<ReviewOpen>,
     pub refresh: Vec<ReviewRefresh>,
-    /// Environments whose feedback was posted or approved and whose request is gone.
+    /// Posted or approved, and the request is gone.
     pub finish: Vec<String>,
 }
 
@@ -89,7 +80,7 @@ const fn is_done(status: &EnvStatus) -> bool {
     matches!(status, EnvStatus::Posted | EnvStatus::Approved)
 }
 
-/// What one tick should do, from the request list and the state. An environment being removed or iceboxed counts as none.
+/// An environment being removed or iceboxed counts as none.
 pub fn review_plan(
     read: &ReviewRows,
     tick: &ReviewTick<'_>,
@@ -154,9 +145,9 @@ pub fn review_plan(
         let team_only = row.group.as_deref() == Some("team") && !config.include_teams;
         if row.draft
             || dismissed.contains(&key)
-            // one with no review identity may be this PR's, from before it was recorded
+            // One with no review identity may be this PR's, from before it was recorded.
             || state.workspaces.get(&ws).is_some_and(|held| held.review.is_none())
-            // an iceboxed or leaving environment of this PR may carry a suffixed name
+            // An iceboxed or leaving environment of this PR may carry a suffixed name.
             || state.workspaces.values().any(|held| {
                 held.review
                     .as_ref()
@@ -192,7 +183,6 @@ pub fn review_plan(
     plan
 }
 
-/// What the agent in a new review environment is told.
 #[must_use]
 pub fn review_prompt(url: &str) -> String {
     format!(
@@ -203,7 +193,6 @@ pub fn review_prompt(url: &str) -> String {
     )
 }
 
-/// What a running environment's agent is told when its PR head moved.
 #[must_use]
 pub fn refresh_prompt(head: &str, pr: u64) -> String {
     let short: String = head.chars().take(8).collect();
@@ -213,63 +202,51 @@ pub fn refresh_prompt(head: &str, pr: u64) -> String {
     )
 }
 
-/// What one review tick does in the world.
 pub trait ReviewPort {
-    /// The name a new environment asking for `wanted` gets.
-    ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when no name can be picked.
+    /// No name can be picked.
     fn name(&self, wanted: &str) -> Result<String, PortError> {
         Ok(wanted.to_owned())
     }
-    /// Create the workspace on the PR's branch and start its agent with `prompt`.
+    /// Creates the workspace on the PR's branch and starts its agent with `prompt`.
     ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the workspace or its agent cannot be started, having undone what it did.
+    /// The workspace or agent cannot be started; what was done is undone.
     fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError>;
-    /// Tell a running environment's agent `prompt`.
-    ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the agent cannot be told.
+    /// The agent cannot be told.
     fn tell(&self, ws: &str, prompt: &str) -> Result<(), PortError>;
-    /// Record that `ws` is preparing feedback for PR head `head`.
-    ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the record cannot be written.
+    /// The record cannot be written.
     fn mark_preparing(&self, ws: &str, head: &str) -> Result<(), PortError>;
-    /// Start removing `ws`; the refusal, or none once it is under way.
+    /// Returns the refusal, or none once under way.
     ///
     /// # Errors
     ///
-    /// Returns [`PortError`] when the removal cannot be started.
+    /// The removal cannot be started.
     fn remove(&self, ws: &str) -> Result<Option<String>, PortError>;
-    /// The tab in view.
     fn focused(&self) -> Option<String>;
 }
 
-/// An environment a tick could not open or refresh.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReviewFailure {
     pub ws: String,
     pub error: String,
 }
 
-/// What one tick did.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ReviewReport {
     pub opened: Vec<String>,
     pub refreshed: Vec<String>,
     pub removed: Vec<String>,
     pub failed: Vec<ReviewFailure>,
-    /// Lines for the log, in order.
     pub log: Vec<String>,
 }
 
-/// What a tick reads: the config, the state, and the reviews list when it is young enough to act on.
 #[derive(Debug, Clone, Copy)]
 pub struct ReviewTick<'a> {
     pub config: &'a ReviewEnvConfig,
@@ -279,7 +256,7 @@ pub struct ReviewTick<'a> {
     pub now: u64,
 }
 
-/// One review tick: open environments for new requests, re-prepare moved PRs, remove finished ones. One failure does not stop the rest.
+/// One failure does not stop the rest.
 pub fn review_tick(
     tick: &ReviewTick<'_>,
     repo_of: impl Fn(&str) -> Option<String>,
@@ -351,7 +328,7 @@ pub fn review_tick(
     report
 }
 
-/// The reviews list when young enough to act on; a list as long as the page size may be cut off, so it never proves a request gone.
+/// A list as long as the page size may be cut off, so it never proves a request gone.
 #[must_use]
 pub fn fresh_review_rows(
     at: Option<u64>,

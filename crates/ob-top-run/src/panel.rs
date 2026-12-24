@@ -1,5 +1,3 @@
-//! What the explore panel adds to the host: its terminal button and the sync that keeps the checkout current.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -8,16 +6,16 @@ use std::time::Duration;
 use ob_explore::{Panes, toggle_terminal};
 use ob_top_cmd::{Done, Job};
 
-/// How often the chosen repo's checkout is fast-forwarded while its tab is focused.
+/// How often, in ms, the chosen repo's checkout is fast-forwarded while its tab is focused.
 pub(crate) const SYNC_MS: u64 = 300_000;
 
-/// How long a sync's message stays on the message row.
+/// How long, in ms, a sync's message stays on the message row.
 pub(crate) const MESSAGE_MS: u64 = 15_000;
 
-/// A sync that runs longer than this is killed.
+/// A sync running longer is killed.
 pub(crate) const SYNC_LIMIT: Duration = Duration::from_secs(300);
 
-/// What a sync said, as the message row shows it: empty on a quiet success.
+/// Empty on a quiet success.
 pub(crate) fn sync_message(done: std::io::Result<ob_spawn::Captured>) -> String {
     match done {
         Ok(found) if found.success => found.stderr.trim().to_owned(),
@@ -53,7 +51,7 @@ impl Syncer {
         }
     }
 
-    /// Start a sync; none when one already runs.
+    /// None when one already runs.
     pub(crate) fn start(&self) -> Option<JoinHandle<()>> {
         if self.busy.swap(true, Ordering::SeqCst) {
             return None;
@@ -83,7 +81,6 @@ impl Syncer {
     }
 }
 
-/// What the explore panel adds to the host: its terminal button and its sync.
 pub(crate) struct Panel<'a> {
     repo: String,
     terminals: Panes<'a>,
@@ -108,7 +105,6 @@ impl<'a> Panel<'a> {
         }
     }
 
-    /// The timer: collect what a sync said, and start the next one every `SYNC_MS` while the tab is focused.
     pub(crate) fn tick(&mut self, now_ms: u64, focused: bool) {
         if let Some(message) = self.sync.take() {
             self.held = Some((message, now_ms));
@@ -120,7 +116,6 @@ impl<'a> Panel<'a> {
         }
     }
 
-    /// The sync's message while it is fresh.
     pub(crate) fn message(&self, now_ms: u64) -> Option<&str> {
         self.held
             .as_ref()
@@ -128,7 +123,7 @@ impl<'a> Panel<'a> {
             .map(|(text, _)| text.as_str())
     }
 
-    /// The terminal button: show or hide the repo's terminal; the run is over at once.
+    /// Shows or hides the repo's terminal; the run is over at once.
     pub(crate) fn press(&mut self, job: &Job) {
         let failed = toggle_terminal(&self.repo, &self.terminals);
 

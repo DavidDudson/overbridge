@@ -1,5 +1,4 @@
-//! `new` over a real bare clone, fixture root and tmux server: the folder, state, trust, files, worktrees and the background tab, then what it
-//! refuses before changing anything.
+//! `new` over a real bare clone, fixture root and tmux: folder, state, trust, files, worktrees, background tab, and refusals that change nothing.
 
 mod common;
 mod exe;

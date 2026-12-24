@@ -1,4 +1,4 @@
-//! The server's state cards, kept fresh in the background (`cardsFrom`, `readCards` and `CardFeed` of `src/state-card.ts`).
+//! The server's state cards, refreshed in the background.
 
 use std::collections::BTreeMap;
 use std::io::{Error, ErrorKind, Result};
@@ -8,18 +8,17 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use ob_proto::gui::StateCard;
 use serde_json::Value;
 
-/// Reads the body of the `sidebar` view.
+/// Reads the `sidebar` view body.
 type Reader<'a> = dyn Fn() -> Result<Value> + Send + Sync + 'a;
 
-/// Tells that the cards changed, or why a read failed, once the read behind a refresh ends.
+/// Called when the read behind a refresh ends.
 type Done = Box<dyn FnOnce(Change) + Send>;
 
-/// What one read of the feed changed.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Change {
     /// The cards differ from the last read.
     pub changed: bool,
-    /// Why the read failed, when its message differs from the last failure's.
+    /// Set only when the message differs from the last failure's.
     pub fault: Option<String>,
 }
 
@@ -34,9 +33,9 @@ fn locked(inner: &Mutex<Inner>) -> MutexGuard<'_, Inner> {
     inner.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The cards of a `sidebar` view body, by workspace; a row with no card, or a malformed one, has none.
+/// Cards by workspace; a row with a missing or malformed card has none.
 ///
-/// A progress block this build cannot read is dropped, so an unusable bar never costs a workspace its headline and chips.
+/// An unreadable progress block is dropped alone, so the card keeps its headline and chips.
 #[must_use]
 pub fn cards_from(body: &Value) -> BTreeMap<String, StateCard> {
     let rows = body
@@ -62,7 +61,7 @@ pub fn cards_from(body: &Value) -> BTreeMap<String, StateCard> {
         .collect()
 }
 
-/// The cards, read in the background so a poll never waits on a child. One read runs at a time; a failed read keeps the last cards.
+/// Background reads, so a poll never waits on a child. One at a time; a failure keeps the last cards.
 pub struct CardFeed {
     read: Arc<Reader<'static>>,
     inner: Arc<Mutex<Inner>>,
@@ -75,7 +74,6 @@ impl std::fmt::Debug for CardFeed {
 }
 
 impl CardFeed {
-    /// A feed over `read`.
     #[must_use]
     pub fn new(read: Box<Reader<'static>>) -> Self {
         Self {
@@ -84,19 +82,18 @@ impl CardFeed {
         }
     }
 
-    /// The cards read so far.
     #[must_use]
     pub fn current(&self) -> BTreeMap<String, StateCard> {
         locked(&self.inner).cards.clone()
     }
 
-    /// Read once, here, unless a read is already running.
+    /// Reads on this thread, unless a read is running.
     #[must_use]
     pub fn read_once(&self) -> Change {
         Self::read_with(&self.read, &self.inner)
     }
 
-    /// Read once on a thread of its own, unless a read is already running; `done` is told what changed.
+    /// Reads on a new thread unless one is running; `done` gets the change.
     pub fn refresh(&self, done: Done) {
         let (read, inner) = (Arc::clone(&self.read), Arc::clone(&self.inner));
 
@@ -150,7 +147,7 @@ impl CardFeed {
         change
     }
 
-    /// Whether this read may run: false while another one does.
+    /// False while another read runs.
     fn claim(inner: &Mutex<Inner>) -> bool {
         let mut state = locked(inner);
         let free = !state.busy;
@@ -161,7 +158,7 @@ impl CardFeed {
     }
 }
 
-/// The real reader: `<program> view sidebar`, bounded to `limit_secs`. A view or workspace the server does not know gives no cards.
+/// Runs `<program> view sidebar`, bounded to `limit_secs`. An unknown view or workspace gives no cards.
 ///
 /// # Errors
 /// The child cannot start, runs out of time, fails, or answers something that is not a JSON object.

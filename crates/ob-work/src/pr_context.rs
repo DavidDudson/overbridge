@@ -1,7 +1,7 @@
 //! `overbridge pr context [<repo>] [--pr <n>] [--ws <name>] [--fresh] [--full] [--json]`: the PR's context bundle, read-only.
 //!
-//! The server's bundle and rate-limit gate answer when it is up (`GET /pr-context`); otherwise this process reads GitHub through a
-//! throwaway item store. The files under `<meta>/pr-context` are shared, so what it builds the server serves next.
+//! The server's bundle and rate-limit gate answer when up (`GET /pr-context`); else GitHub is read through a throwaway item store. Files under
+//! `<meta>/pr-context` are shared, so the server serves what is built here.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -113,7 +113,7 @@ struct FailingView {
     log_error: Option<String>,
 }
 
-/// What `pr context --json` prints, keys in the order the recorded output has them.
+/// What `pr context --json` prints, keys in the order the golden output has them.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct View {
@@ -591,7 +591,7 @@ mod tests {
         .unwrap_or_default()
     }
 
-    /// The recorded bundle and options for the case.
+    /// The golden bundle and options for the case.
     fn case(name: &str) -> (PrContext, RenderOptions) {
         let bundle = serde_json::from_str(&golden(&format!("pr-context-{name}.bundle.json")))
             .unwrap_or_else(|error| panic!("{name}: {error}"));

@@ -1,5 +1,3 @@
-//! `mods install`: clone or link a mod, check it, and add it to the marketplace.
-
 use std::fs;
 use std::path::Path;
 
@@ -10,7 +8,6 @@ use crate::model::{
     valid_name, write_marketplace,
 };
 
-/// Whether `source` is a git URL rather than a local folder.
 pub(crate) fn is_git_url(source: &str) -> bool {
     let schemes = ["http://", "https://", "ssh://", "git://", "file://"];
     let scp_like = || {
@@ -29,7 +26,6 @@ pub(crate) fn is_git_url(source: &str) -> bool {
     schemes.iter().any(|scheme| source.starts_with(scheme)) || scp_like()
 }
 
-/// The folder name a source installs to when no `--name` is given: its last path segment, without `.git`.
 fn default_name(source: &str) -> String {
     let trimmed = source.trim_end_matches('/');
     let after_colon = trimmed.rsplit_once(':').map_or(trimmed, |(_, rest)| rest);
@@ -38,7 +34,7 @@ fn default_name(source: &str) -> String {
     last.strip_suffix(".git").unwrap_or(last).to_owned()
 }
 
-/// Remove a mod's folder, or only the link to a linked one.
+/// A linked mod loses only the link.
 pub(crate) fn remove_folder(path: &Path) -> Res<()> {
     let removed = if is_link(path) {
         fs::remove_file(path)
@@ -53,7 +49,7 @@ pub(crate) fn remove_folder(path: &Path) -> Res<()> {
     }
 }
 
-/// Why the mod in `dir` may not load, or none.
+/// Why the mod in `dir` may not load; none when it may.
 pub(crate) fn check_mod(deps: &Deps<'_>, dir: &Path, folder: &str) -> Option<String> {
     let (Some(plugin), _) = read_manifest(dir) else {
         return Some(format!(
@@ -84,7 +80,6 @@ pub(crate) fn check_mod(deps: &Deps<'_>, dir: &Path, folder: &str) -> Option<Str
         })
 }
 
-/// Clone or link `source` to `dest`, then check it.
 fn fetch_and_check(deps: &Deps<'_>, source: &str, dest: &Path, folder: &str) -> Res<()> {
     let problem = if is_git_url(source) {
         let clone = deps.run(&["git", "clone", source, &dest.to_string_lossy()], None);
@@ -127,7 +122,6 @@ fn validate_request(deps: &Deps<'_>, source: &str, folder: &str) -> Res<()> {
     Ok(())
 }
 
-/// `mods install <git-url|path> [--name x]`.
 pub(crate) fn install(deps: &Deps<'_>, source: &str, name: Option<&str>) -> Res<()> {
     let folder = name.map_or_else(|| default_name(source), str::to_owned);
 

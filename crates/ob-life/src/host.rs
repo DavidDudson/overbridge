@@ -1,4 +1,4 @@
-//! The multiplexer a command drives: the tmux session `$OVERBRIDGE_SESSION` names, else `workspaces` (`sessionName`).
+//! The multiplexer a command drives: the tmux session `$OVERBRIDGE_SESSION` names, else `workspaces`.
 
 use ob_mux::exec::System;
 use ob_mux::tmux::{Client, Options};

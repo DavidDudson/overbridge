@@ -1,6 +1,7 @@
-//! `watch effect inbox-wake`: bring back the workspace an unread inbox event waits for. An iceboxed one is thawed when its
-//! reason lets that event through, one with no running agent is reopened on its conversation, and a running one that nothing
-//! can wake is restarted. Also the blocker events, which senders only write.
+//! `watch effect inbox-wake`: revive the workspace an unread inbox event waits for.
+//!
+//! Thaw an iceboxed one if its reason lets the event through, reopen an agentless one on its conversation,
+//! restart a running one nothing can wake. Also handles blocker events, which senders only write.
 
 use ob_fs::SystemPace;
 use ob_fs::inbox::{Once, Waiting, WakeClass, waking};

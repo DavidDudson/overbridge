@@ -1,9 +1,7 @@
-//! The task-line hints of a card: the icebox suggestion and a review environment's held findings (`idleDaysFor` of
-//! `src/icebox-suggest.ts`, `parseHeld` of `src/review-held.ts` and `reviewLine` of `src/sidebar.ts`).
+//! The task-line hints of a card: the icebox suggestion and a review environment's held findings.
 
 use serde_json::Value;
 
-/// Milliseconds in a day.
 const DAY_MS: f64 = 86_400_000.0;
 
 /// What the icebox suggestion reads of a workspace.

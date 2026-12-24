@@ -1,6 +1,4 @@
-//! The "my PRs" list's rows, from the GraphQL nodes of the full read (port of `mapPr` in `src/pr-batch.ts` and `rowOf`,
-//! `mergedRowOf` and `activityOf` in `src/prs-refresh.ts`). A row is a JSON object built key by key in the order the TypeScript row
-//! has, leaving out what is empty, so it serializes to the same bytes.
+//! "My PRs" rows from the full read's GraphQL nodes: JSON built key by key in fixed order, empties omitted (row tests compare serialized text).
 
 use serde_json::{Map, Value, json};
 

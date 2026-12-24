@@ -1,4 +1,4 @@
-//! `overbridge admin start [name] [-r repo]...` (`src/admin-cmd.ts`): the user starts an admin workspace. An agent never opens one.
+//! `overbridge admin start [name] [-r repo]...`: the user starts an admin workspace. An agent never opens one.
 
 use ob_cli::env::workspace_of;
 use ob_mux::TabFocus;

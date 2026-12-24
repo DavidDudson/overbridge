@@ -1,5 +1,3 @@
-//! The usage view: every workspace's memory and CPU now, on average and at the most over the window (`src/perf-usage.ts`).
-
 use ob_history::num::to_f64;
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, dim, fit, inverse};
@@ -8,10 +6,9 @@ use serde::Deserialize;
 use crate::fmt::{duration_ms, format_cpu, format_kb, pct, whole_percent};
 use crate::text::{ago, head, pad_end, pad_start};
 
-/// Rows of the frame besides the table: borders, header, three detail rows and the legend.
+// borders, header, three detail rows and legend
 const CHROME: usize = 7;
 
-/// A measure's average, 95th percentile and peak.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct Stat {
     pub avg: f64,
@@ -19,7 +16,6 @@ pub struct Stat {
     pub max: f64,
 }
 
-/// One workspace of `usage` in `perf.json`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct UsageRow {
     pub ws: String,
@@ -41,7 +37,6 @@ pub struct UsageRow {
     pub last_procs: i64,
 }
 
-/// One of Claude's usage limit windows, as far as the usage view reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct LimitStats {
     pub pct: Stat,
@@ -50,13 +45,12 @@ pub struct LimitStats {
     pub burn_per_hour: Option<f64>,
 }
 
-/// The newest reading of a limit window.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct LimitLast {
     pub pct: f64,
 }
 
-/// The limits over a window; a window with no samples is absent.
+/// A window with no samples is absent.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct LimitsView {
     #[serde(rename = "fiveHour")]
@@ -65,7 +59,6 @@ pub struct LimitsView {
 }
 
 impl LimitsView {
-    /// Whether the view has anything to show.
     #[must_use]
     pub const fn has_limits(&self) -> bool {
         self.five_hour.is_some() || self.weekly.is_some()
@@ -76,7 +69,6 @@ const fn float(value: f64) -> Cell {
     Cell::Float(value)
 }
 
-/// The usage view's columns: what the header cells are and how each sorts.
 pub const USAGE_COLUMNS: [Column<UsageRow>; 9] = [
     Column {
         id: "ws",
@@ -143,16 +135,14 @@ pub const USAGE_COLUMNS: [Column<UsageRow>; 9] = [
     },
 ];
 
-/// The columns `s` steps through, in order.
 pub const USAGE_PRESETS: [&str; 6] = ["mem", "cpu", "memavg", "memmax", "cpuavg", "ws"];
 
-/// The sort the view starts in: most memory now first, as `top` does.
 pub const USAGE_DEFAULT: SortState = SortState {
     column: "mem",
     desc: true,
 };
 
-/// The rows ordered by `sort` (the default when there is none); equal rows keep the order they come in.
+/// Equal rows keep input order.
 #[must_use]
 pub fn list_usage(rows: &[UsageRow], sort: Option<SortState>) -> Vec<UsageRow> {
     sort_rows(rows, &USAGE_COLUMNS, sort.or(Some(USAGE_DEFAULT)))
@@ -166,7 +156,6 @@ fn cpu_cell(percent: f64) -> String {
     pad_start(&format_cpu(percent), 5)
 }
 
-/// One table row: the workspace, then memory now / avg / p95 / max, CPU now / avg / max, and processes now.
 fn usage_line(row: &UsageRow) -> String {
     format!(
         "{} {} {} {} {}  {} {} {}  {}",
@@ -182,7 +171,6 @@ fn usage_line(row: &UsageRow) -> String {
     )
 }
 
-/// Where the usage view sits on screen and what it shows besides the rows.
 #[derive(Debug, Clone)]
 pub struct UsageFrame<'a> {
     pub selected: usize,
@@ -193,12 +181,11 @@ pub struct UsageFrame<'a> {
     pub window_ms: Option<i64>,
     pub sort: Option<SortState>,
     pub message: &'a str,
-    /// Epoch ms the ages are counted from.
+    /// Epoch ms.
     pub now: i64,
     pub limits: Option<&'a LimitsView>,
 }
 
-/// One line for the detail row: each window's percent now, peak and burn.
 fn limit_summary(view: Option<&LimitsView>) -> String {
     let Some(view) = view.filter(|view| view.has_limits()) else {
         return String::new();
@@ -258,7 +245,6 @@ fn detail(row: Option<&UsageRow>, frame: &UsageFrame<'_>) -> [String; 2] {
     ]
 }
 
-/// The usage view as screen rows; the selected row's coverage and p95 show below.
 #[must_use]
 pub fn render_usage(list: &[UsageRow], frame: &UsageFrame<'_>) -> Vec<String> {
     let sort = frame.sort;

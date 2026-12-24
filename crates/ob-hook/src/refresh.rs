@@ -1,4 +1,4 @@
-//! The top panel's cache: when it is stale and who refreshes it (`cacheStale`, `claimRefresh`, `startRefresh` of `src/agent-hook.ts`).
+//! The top panel's cache: when it is stale and who refreshes it.
 
 use std::fs;
 use std::os::unix::process::CommandExt as _;
@@ -45,7 +45,7 @@ pub(crate) fn claim(meta: &Path, ws: &str, now: u64) -> bool {
     plain_dir(&dir).and_then(|()| fs::write(&lock, "")).is_ok()
 }
 
-/// Start `top refresh --ws <ws>` with the TypeScript CLI, detached, from the home folder.
+/// Start `top refresh --ws <ws>`, detached, from the home folder.
 pub fn spawn(self_cmd: &[String], ws: &str, home: &Path) {
     let Some((program, args)) = self_cmd.split_first() else {
         return;

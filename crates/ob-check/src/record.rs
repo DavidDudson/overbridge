@@ -17,7 +17,7 @@ use ob_shellview::redact_command;
 use regress::Regex;
 use serde_json::{Map, Number, Value};
 
-/// A history file is cut to its newest half past this many bytes (`MAX_FILE_BYTES`).
+/// A history file is cut to its newest half past this many bytes.
 pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
 const PROGRAM_PATTERNS: [(&str, &str); 6] = [
@@ -73,7 +73,7 @@ fn is_assignment(word: &str) -> bool {
     is_match(&ASSIGNMENT, word)
 }
 
-/// `classifyCommand`: the coarse class of a command.
+/// The coarse class of a command.
 pub fn classify_command(command: &str) -> CommandClass {
     let name = CLASS_PATTERNS
         .iter()
@@ -91,7 +91,7 @@ pub fn classify_command(command: &str) -> CommandClass {
     }
 }
 
-/// `commandLabel`: the program and the plain words after it, at most four.
+/// The program and the plain words after it, at most four.
 #[must_use]
 pub fn command_label(command: &str) -> String {
     let all: Vec<&str> = words(command).collect();
@@ -126,7 +126,7 @@ fn runner_args<'a>(words: &[&'a str]) -> Vec<&'a str> {
     out
 }
 
-/// `commandGroup`: the task a runner runs, else the command's label.
+/// The task a runner runs, else the command's label.
 #[must_use]
 pub fn command_group(command: &str) -> String {
     let all: Vec<&str> = words(command)
@@ -163,7 +163,7 @@ pub fn command_group(command: &str) -> String {
     words(trim(command)).next().unwrap_or("?").to_owned()
 }
 
-/// Why a queued check had not started yet; declared in the order `WAIT_CAUSES` lists them, which is the key order of `waitsMs`.
+/// Why a queued check had not started yet; declaration order is the key order of `waitsMs`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum WaitCause {
     /// A ticket ahead had not started.
@@ -233,7 +233,6 @@ pub fn add_waits(lhs: &WaitsMs, right: &WaitsMs) -> WaitsMs {
         .collect()
 }
 
-/// Every ms in `w`.
 #[must_use]
 pub fn total_wait_ms(writer: &WaitsMs) -> u64 {
     writer.values().sum()
@@ -258,7 +257,7 @@ pub enum Ended {
         /// The time limit the run had, in seconds.
         limit_seconds: Option<u64>,
     },
-    /// Someone stopped it (`recordKilled`).
+    /// Someone stopped it.
     Killed,
 }
 
@@ -279,7 +278,7 @@ pub struct Run<'a> {
     pub ended: Ended,
 }
 
-/// The `check` record of `run` (`appendCheck`).
+/// The `check` record of `run`.
 pub fn build(run: &Run<'_>) -> CheckRecord {
     let me = run.ticket;
     let at = run.ended_ms.unwrap_or(run.started_ms);
@@ -346,7 +345,7 @@ fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value
     out
 }
 
-/// The JSON line of `record` with its keys in the order the TypeScript writer builds them, so both write the same bytes.
+/// The JSON line of `record`; its key order is fixed, so every writer produces the same bytes.
 #[must_use]
 pub fn line(record: &CheckRecord) -> Option<Value> {
     let Value::Object(fields) =
@@ -432,7 +431,7 @@ pub fn append_line(
     Ok(())
 }
 
-/// Append the run to its workspace's history. Best effort, as `recordCheck` is: a failure is returned for the caller to drop, and the check's exit code never depends on it.
+/// Append the run to its workspace's history. Best effort: a failure is returned for the caller to drop, and the check's exit code never depends on it.
 ///
 /// # Errors
 ///

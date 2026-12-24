@@ -1,4 +1,4 @@
-//! The list rules against what the TypeScript printed (`tests/golden/core.json`).
+//! The list rules, against `tests/golden/core.json`.
 
 #[cfg(test)]
 mod cases {

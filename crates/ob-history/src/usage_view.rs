@@ -1,4 +1,4 @@
-//! The text of `overbridge history --by usage|machine` (`src/perf-usage.ts`): the usage table, the machine summary and Claude's limits.
+//! The text of `overbridge history --by usage|machine`: the usage table, the machine summary and Claude's limits.
 //!
 //! The views are the JSON `series` builds (`usage_rows`, `machine_view`, `limits_view_at`); numbers print the way JavaScript prints them.
 
@@ -16,7 +16,7 @@ const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█
 const FIVE_HOUR_SECS: f64 = 5.0 * 3600.0;
 const WEEK_SECS: f64 = 7.0 * 86_400.0;
 
-/// `formatKb`: `1.2G`, `340M`, `12K` for a size in kB.
+/// `1.2G`, `340M`, `12K` for a size in kB.
 #[must_use]
 pub(crate) fn format_kb(kb: f64) -> String {
     if kb >= 1024.0 * 1024.0 {
@@ -28,7 +28,7 @@ pub(crate) fn format_kb(kb: f64) -> String {
     format!("{}K", js_str(round_js(kb)))
 }
 
-/// `formatCpu`: `12%` or `0.4%` for a CPU share.
+/// `12%` or `0.4%` for a CPU share.
 #[must_use]
 pub(crate) fn format_cpu(percent: f64) -> String {
     if percent >= 10.0 {
@@ -70,7 +70,6 @@ pub(crate) fn usage_line(row: &Value) -> String {
     )
 }
 
-/// `--by usage` text: the table and, for every workspace, the limits summary; one line when no sample.
 #[must_use]
 pub(crate) fn usage_text(rows: &[Value], limits: &Value, every_workspace: bool) -> String {
     if rows.is_empty() {
@@ -127,7 +126,7 @@ fn downsample(values: &[Option<f64>], cells: usize) -> Vec<Option<f64>> {
         .collect()
 }
 
-/// `sparkline`: a cell per value scaled 0..`max`, a space where there was no sample.
+/// A cell per value scaled 0..`max`, a space where there was no sample.
 #[must_use]
 pub(crate) fn sparkline(values: &[Option<f64>], max: f64, cells: usize) -> String {
     let scale = if max == 0.0 { 1.0 } else { max };
@@ -177,7 +176,7 @@ pub(crate) fn has_limits(limits: &Value) -> bool {
         .any(|kind| limits.get(kind).is_some_and(|value| !value.is_null()))
 }
 
-/// `timeLeft`: `2h10m` or `3d4h`.
+/// `2h10m` or `3d4h`.
 fn time_left(secs: f64) -> String {
     let string = secs.max(0.0).floor();
     if string >= 86_400.0 {

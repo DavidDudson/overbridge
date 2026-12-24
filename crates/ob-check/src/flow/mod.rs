@@ -1,8 +1,6 @@
-//! The plain `overbridge check [repo] -- <cmd>` flow.
+//! The plain `overbridge check [repo] -- <cmd>` flow, composed from this crate and `ob-checkq`.
 //!
-//! Composed from the pieces of this crate and `ob-checkq`.
-//!
-//! Whatever native code cannot read is a refusal (`overbridge: <message>`, exit 1), decided before anything is run.
+//! Anything unreadable is a refusal (`overbridge: <message>`, exit 1), decided before anything is run.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -91,14 +89,13 @@ fn stopped(log: &mut dyn FnMut(&str), stop: Stop) -> Exit {
     }
 }
 
-/// `runnerRefusal` of `src/runner-ban.ts`.
 fn runner_refusal(command: &str) -> Option<String> {
     runner_in(command).map(|runner| {
         format!("`{runner}` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user.")
     })
 }
 
-/// The job and test-thread caps of a run, but for the ones the caller exports.
+/// The job and test-thread caps of a run, except those the caller exports.
 fn cargo_env(jobs: Option<u64>, vars: &dyn Fn(&str) -> Option<String>) -> Vec<(String, String)> {
     let keys = [
         "CARGO_BUILD_JOBS",
@@ -258,7 +255,7 @@ fn read_state(meta: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()
 }
 
-/// `tryReview`: whether the workspace is a review environment; an unreadable state counts as one for a `review-` name.
+/// Whether the workspace is a review environment; an unreadable state counts as one for a `review-` name.
 fn is_review(meta: &Path, ws: &str) -> bool {
     read_state(meta).map_or_else(
         || ws.starts_with("review-"),
@@ -335,8 +332,7 @@ impl shell::Deps for Deps<'_> {
     }
 }
 
-/// `workspaceClass(claimContexts(...))`: the highest class of the workspace's claims. A claimed repo whose config does not load is
-/// left out, with a line in `notes`.
+/// The highest class of the workspace's claims. A claimed repo whose config does not load is left out, with a line in `notes`.
 fn class_of(
     env: &Env,
     located: &Located,
@@ -558,7 +554,7 @@ struct Stamper<'a> {
 }
 
 impl Stamper<'_> {
-    /// `currentStamp`: the inputs' stamp, else the tree (with the refs it names when the command reads any).
+    /// The inputs' stamp, else the tree (with the refs it names when the command reads any).
     fn current(&self) -> Option<String> {
         if let Some(globs) = &self.inputs {
             return worktree_inputs_stamp(&self.worktree.to_string_lossy(), globs, &GitWorktree);
@@ -757,8 +753,8 @@ const fn has_view(pred: &Parsed) -> bool {
 
 /// Run `overbridge check [repo] -- <cmd>`.
 ///
-/// `args` are the words after `check`, `vars` reads the environment, `log` gets each line
-/// for stderr (without its newline). The command's own output goes straight to this process's stdout and stderr, so `out` is not written.
+/// `args` are the words after `check`, `vars` reads the environment, `log` gets each line for
+/// stderr (without its newline). The command's own output goes straight to this process's stdout and stderr, so `out` is not written.
 pub fn run(
     env: &Env,
     args: &[String],
@@ -794,7 +790,6 @@ fn run_plain(
     )
 }
 
-/// One plain check with its io: its stdout to a file when given, and the wake of the `--changed` run it is a step of.
 pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnMut(&str)) -> Exit {
     let Io { vars, .. } = io;
     let located = match args::locate(env, parsed) {

@@ -1,4 +1,4 @@
-//! `state.json` under its lock: the twins of `requireWs` and `withState` in `src/commands.ts` and `src/state.ts`.
+//! `state.json` under its lock.
 
 use std::path::Path;
 
@@ -34,7 +34,7 @@ pub(crate) fn require_ws(ctx: &Ctx<'_>, explicit: Option<&str>) -> Result<String
     }
 }
 
-/// A copy of workspace `name`'s record, read without the lock as `readState` does.
+/// A copy of workspace `name`'s record, read without the lock.
 pub(crate) fn read_workspace(ctx: &Ctx<'_>, name: &str) -> Result<Record, Failure> {
     ob_launch::read_workspace(ctx.env, name)
 }
@@ -44,7 +44,7 @@ pub(crate) fn read_state_value(ctx: &Ctx<'_>) -> Result<Option<Value>, Failure> 
     ob_launch::read_state_value(ctx.env)
 }
 
-/// The workspace record `name` in `state`, or TypeScript's `no workspace` failure.
+/// The workspace record `name` in `state`, or the `no workspace` failure.
 pub(crate) fn workspace<'state>(
     state: &'state mut Value,
     name: &str,

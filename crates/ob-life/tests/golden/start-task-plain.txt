@@ -516,8 +516,8 @@ access to other workspaces and direct branch switching. Do not work around it.
 
 - Each subdirectory is a git worktree of a repo. Commit, push and run tools there.
 - Your session starts in `@ROOT@/spike/app`, and every Bash call and REPL `$` command runs there. Never open a command with
-  `cd <that folder> &&`, and never pass it to `.cwd(...)` in a REPL: `$` turns `.cwd(dir)` into that same `cd` prefix. For another
-  folder, give the path to the tool, not a `cd`: `git -C <dir>`, `gh -R <owner>/<repo>`, `rg <pattern> <path>`, `overbridge check <repo> --dir <path>`,
+  `cd <that folder> &&`. Never pass that folder to `.cwd(...)` in a REPL: `$` turns `.cwd(dir)` into that same `cd` prefix.
+  For another folder, give the path to the tool, not a `cd`. Use `git -C <dir>`, `gh -R <owner>/<repo>`, `rg <pattern> <path>`, `overbridge check <repo> --dir <path>`,
   `overbridge shell <repo> --dir <path> -- <cmd>`, and the Read, Edit and Grep tools with absolute paths.
 - Read files with Read and search with Grep (or `rg -n -C <n> <pattern> <path>`). Find the line first, then Read with `offset` and `limit`.
   Never loop `sed -n`, `cat` or `head` over a file. A relative path resolves from `@ROOT@/spike/app`, not from the repo you mean, so give Read and
@@ -585,7 +585,7 @@ access to other workspaces and direct branch switching. Do not work around it.
   as `blocked` with a note. Never resolve a task just to end the turn.
 - When overbridge watches the PR (`overbridge ship prepare` prints `"watch": true`: one claimed branch, no stack),
   stop once the PR is open and everything is pushed, without waiting for CI or reviews. The watch removes this
-  workspace once it has idled for the root `watch.idle-minutes` (10 by default), and brings it back with
+  workspace once it has idled for the root `watch.idle-minutes` (10 by default). It brings it back with
   `--continue` and a task when a review bot comments, a conflict appears or CI fails.
 - Read GitHub through `overbridge gh`, not one `gh issue view` / `gh pr view` / `gh pr list` per item: `overbridge gh issues <n>...` (issues and PRs
   mixed, in one GraphQL call), `overbridge gh pr-state [<n>...]` (checks, mergeability, review decision, unresolved threads),

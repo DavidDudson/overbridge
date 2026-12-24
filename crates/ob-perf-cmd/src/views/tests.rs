@@ -8,7 +8,6 @@ use super::load;
 
 const NOW: f64 = 1_760_000_000_000.5;
 
-/// A copy of `from` under `to`, every time and duration in it given a fraction.
 fn copy_fractional(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {

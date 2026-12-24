@@ -1,5 +1,3 @@
-//! The runner against a real folder tree and a fake program: what is judged again at approval, what is recorded, and the real spawn.
-
 use pretty_assertions::assert_eq;
 
 use super::testkit::{ID, NOW, clock, finished, lines, rig, store, strings, with_runner};

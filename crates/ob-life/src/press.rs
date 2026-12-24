@@ -1,8 +1,8 @@
 //! `top press <key> [--ws name]`: queue a button key for the top panel of a tab.
 //!
-//! The press is one `<ms> <key>` line appended to `<meta>/top-press/<tab>`, which the panel of that tab watches and empties.
-//! The tab is `--ws`, else the multiplexer's current tab. Unlike TypeScript, which read `top`'s options before the action, the
-//! options are read after `press`: `top --ws x press k` is not served.
+//! One `<ms> <key>` line appended to `<meta>/top-press/<tab>`, which that tab's panel watches and empties.
+//! The tab is `--ws`, else the multiplexer's current one. Options are read after `press`: `top --ws x press
+//! k` is not served.
 
 use std::io::Write as _;
 

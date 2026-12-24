@@ -1,4 +1,4 @@
-//! `Bun.stripANSI`: the escape sequences of `ansi-regex`, removed.
+//! Removes the escape sequences that the `ansi-regex` package matches.
 
 use std::sync::LazyLock;
 
@@ -12,7 +12,6 @@ static ANSI: LazyLock<Option<Regex>> = LazyLock::new(|| {
     .ok()
 });
 
-/// `text` without its ANSI escape sequences.
 pub(super) fn strip_ansi(text: &str) -> String {
     let Some(regex) = ANSI.as_ref() else {
         return text.to_owned();

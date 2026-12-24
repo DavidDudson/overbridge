@@ -1,5 +1,3 @@
-//! `propose review` against a scratch meta folder with a fake clock, daemon session list and pane opener.
-
 use std::cell::Cell;
 use std::path::Path;
 
@@ -21,7 +19,7 @@ fn seeded(meta: &Path) {
     }));
 }
 
-/// A clock that moves a minute per pause, so waits end without sleeping.
+/// Moves a minute per pause, so waits end without sleeping.
 fn run(meta: &Path, timeout: u64, pane_open: &dyn Fn() -> Option<bool>) -> (bool, bool) {
     let now = Cell::new(0_u64);
     let now_ms = || now.get();

@@ -54,6 +54,6 @@ done
 echo "gui-live: obd on $sock (root $root)" >&2
 OVERBRIDGE_ROOT="$root" OB_GUI_SOCKET="$sock" HOME="$root/home" "$gui" &
 window=$!
-# A stop of this script (the shot script does one) closes the window too, so nothing is left behind.
+# Stopping this script (the shot script does) closes the window too.
 trap 'kill "$window" 2>/dev/null || true' TERM INT
 wait "$window"

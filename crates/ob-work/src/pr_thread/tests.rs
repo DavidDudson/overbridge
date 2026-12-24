@@ -1,5 +1,5 @@
-//! `pr reply|resolve` against what the TypeScript did: `tests/golden/pr-thread/<case>.{world.json,out}` hold the answer, the `gh` calls and the audit records of
-//! `threadAction` over the replies in the world file, which this replays through a fake of the process boundary (`gh` and the claims).
+//! `pr reply|resolve` goldens: `tests/golden/pr-thread/<case>.{world.json,out}` hold the answer, `gh` calls and
+//! audit records, replayed through a fake process boundary (`gh` and claims).
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;

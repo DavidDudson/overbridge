@@ -1,5 +1,3 @@
-//! The errors view against what `src/perf-errors.ts` drew for the same rows (`tests/golden/errors.json`, recorded from the TypeScript).
-
 use ob_perf::{ERROR_COLUMNS, ErrorRow, ErrorsScreen, list_errors, render_errors};
 use ob_table::SortState;
 use pretty_assertions::assert_eq;

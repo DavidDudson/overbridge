@@ -1,5 +1,4 @@
-//! `checkout` over a real bare clone, real worktrees and a scripted `gh` on `PATH`: what git ends up on, what the state claims, and
-//! what a rival workspace or a bad word is refused with.
+//! `checkout` over a real bare clone, worktrees and a scripted `gh` on `PATH`: git's end state, state claims and refusals.
 
 mod common;
 

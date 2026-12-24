@@ -1,10 +1,11 @@
-//! `overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]`: pause a workspace (`icebox` in `src/icebox.ts`, which the watch still runs).
+//! `overbridge icebox <name> [--wait-inbox] [--prune] [--drop-worktree]`: pause a workspace.
 //!
-//! Refuses while a repo holds unsaved work, stops the workspace's running apps, its browser panels and its queued checks, writes a
-//! handoff, marks the workspace iceboxed (its claims stay) and reclaims what was asked: `--prune` deletes each repo's configured
-//! `icebox.prune` paths, `--drop-worktree` removes the worktrees and keeps the claimed branches for `thaw`. The reclaim comes last,
-//! after every step that can fail without losing anything; a failure of it still closes the tab. A config the native parser cannot
-//! judge (`ConfigError::Defer`) refuses the command before anything changes, as `config` does.
+//! Refuses while a repo holds unsaved work, stops the workspace's running apps, browser panels and queued
+//! checks, writes a handoff, marks it iceboxed (claims stay) and reclaims what was asked: `--prune` deletes
+//! each repo's configured `icebox.prune` paths, `--drop-worktree` removes the worktrees and keeps the claimed
+//! branches for `thaw`. The reclaim comes last, after every step that can fail without losing anything; a
+//! failure of it still closes the tab. A config the native parser cannot judge (`ConfigError::Defer`) refuses
+//! the command before anything changes, as `config` does.
 
 use std::path::{Path, PathBuf};
 
@@ -74,7 +75,7 @@ fn unsaved(root: &Path, ws: &str, repos: &[String], keeps_commits: bool) -> Vec<
         .collect()
 }
 
-/// Why `ws` cannot be iceboxed, as TypeScript's `refuseIcebox` says it.
+/// Why `ws` cannot be iceboxed.
 fn refuse(
     ctx: &Ctx<'_>,
     ws: &str,
@@ -117,8 +118,8 @@ fn refuse(
     }
 }
 
-/// The apps of every repo of `ws`. A repo whose config is invalid adds none, as the sidebar reads it (the problem shows on its card);
-/// one the native parser cannot judge refuses the command, since its apps might be running.
+/// The apps of every repo of `ws`. An invalid config adds none (the problem shows on its card); one the
+/// native parser cannot judge refuses the command, since its apps might be running.
 fn discover(ctx: &Ctx<'_>, ws: &str, repos: &[String]) -> Result<Vec<Found>, Failure> {
     let mut found = Vec::new();
 
@@ -139,8 +140,8 @@ fn discover(ctx: &Ctx<'_>, ws: &str, repos: &[String]) -> Result<Vec<Found>, Fai
     Ok(found)
 }
 
-/// Each claim of `ws` with its worktree's HEAD, as a handoff's State table lists them. A branch that is not text reads as JavaScript's
-/// `String` reads it (a number or a boolean as written); a claim without a branch or a PR has none.
+/// Each claim of `ws` with its worktree's HEAD, as in a handoff's State table. A number or boolean branch
+/// reads as written; a claim without a branch or a PR has none.
 pub(crate) fn rows(ctx: &Ctx<'_>, ws: &str, record: &Record, repos: &[String]) -> Vec<Row> {
     let git = Git::default();
 
@@ -178,7 +179,7 @@ fn kill_grace_ms(ctx: &Ctx<'_>) -> u64 {
         .unwrap_or(DEFAULT_KILL_GRACE_MS)
 }
 
-/// `path` without a leading `./` or trailing `/`, so a configured prune path compares equal to what git lists (`normalizePrunePath`).
+/// `path` without a leading `./` or trailing `/`, so a configured prune path compares equal to what git lists.
 fn normalize_prune_path(path: &str) -> &str {
     let mut rest = path;
 
@@ -189,7 +190,7 @@ fn normalize_prune_path(path: &str) -> &str {
     rest.trim_end_matches('/')
 }
 
-/// The error code Node names for a failed `lstat`, as `prunable` words it.
+/// The Node-style error code of a failed `lstat`, as `prunable` words it.
 fn stat_code(error: &std::io::Error) -> &'static str {
     match error.raw_os_error() {
         Some(2) => "ENOENT",
@@ -207,8 +208,8 @@ enum Prunable {
     No(String),
 }
 
-/// `path` (repo-relative) when it exists, is ignored and untracked by git, and does not leave `wt` through a symlink; else why not.
-/// A folder that cannot be resolved cannot be told from one outside the repo, and reads as outside.
+/// `path` (repo-relative) if it exists, is git-ignored and untracked and does not leave `wt` through a
+/// symlink, else why not. An unresolvable folder reads as outside the repo.
 fn prunable(wt: &Path, path: &str) -> Prunable {
     let abs = wt.join(path);
 
@@ -474,8 +475,8 @@ pub(crate) struct Freezing<'how> {
 }
 
 impl Freezing<'_> {
-    /// A workspace frozen to wait for its checks or its inbox keeps the checks running and reclaims nothing, so it has no
-    /// unsaved work to refuse.
+    /// A freeze waiting on checks or the inbox keeps checks running and reclaims nothing, so unsaved work is
+    /// not refused.
     fn for_checks(&self) -> bool {
         matches!(self.reason, "check-wait" | "inbox-wait")
             && !self.reclaim.prune
@@ -483,8 +484,10 @@ impl Freezing<'_> {
     }
 }
 
-/// Pause `ws`: refuse unsaved work, stop its apps and queued checks, write the handoff, mark it iceboxed, reclaim what was asked and close
-/// its tab. Returns the handoff path. Everything that can refuse is decided before a thing changes.
+/// Pause `ws`: refuse unsaved work, stop its apps and queued checks, write the handoff, mark it iceboxed,
+/// reclaim what was asked, close its tab.
+///
+/// Returns the handoff path. Every refusal is decided before anything changes.
 pub(crate) fn freeze(
     ctx: &mut Ctx<'_>,
     ws: &str,

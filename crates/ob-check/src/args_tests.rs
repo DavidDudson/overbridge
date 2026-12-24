@@ -244,7 +244,7 @@ fn the_first_bad_value_wins_in_the_order_of_the_cli() {
     );
 }
 
-/// The text `bun src/cli.ts check <args>` printed after `overbridge: `, recorded before the TypeScript arm was deleted.
+/// The expected text after `overbridge: `. Frozen: change only with a deliberate behaviour change.
 const PARSE_ERRORS: [(&[&str], &str); 18] = [
     (
         &["--tail", "-3", "--", "x"],

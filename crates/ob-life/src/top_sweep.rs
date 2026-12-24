@@ -1,8 +1,9 @@
-//! `overbridge top sweep` (`sweepWithServer` and `sweepMerged` of the deleted `src/merge-sweep.ts`): the merged-PR sweep over the real state, git and obd.
+//! `overbridge top sweep`: the merged-PR sweep over real state, git and obd; obd runs it every merge-sweep
+//! interval (`sweep_run.rs`).
 //!
-//! Stale top caches refresh through obd first (`POST /refresh/top/<ws>`); the sweep refreshes in this process only the ones obd could
-//! not take. It then decides every workspace with `ob_sweep::sweep_merged`, marks the ones held back by unsaved work, thaws the
-//! workspaces whose blocker merged and starts removing the ones that may go. obd runs it every merge-sweep interval (`sweep_run.rs`).
+//! Stale top caches refresh through obd first (`POST /refresh/top/<ws>`), in-process only for what obd cannot take.
+//! Then it decides every workspace with `ob_sweep::sweep_merged`, marks those held by unsaved work, thaws those
+//! whose blocker merged and starts removing those that may go.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
@@ -134,7 +135,7 @@ impl Refresh for Refresher<'_> {
         if self.served.contains(ws) {
             return;
         }
-        // a cache that cannot be read again stays as it was, as with a flaky network in TypeScript
+        // a cache that cannot be read again stays as it was
         let _kept = ob_cli::top_refresh::run(self.env, &GitCli, &["--ws", ws], &mut |_line| {});
     }
 }
@@ -228,8 +229,8 @@ fn heads_of(env: &Env, workspaces: &Record, ws: &str) -> Option<BTreeMap<String,
         .collect()
 }
 
-/// Persist the sweep's removals as each workspace's `markedForRemoval` (and drop the marks of the ones no longer removable), in one
-/// state write, before they begin; `beginRemoval` consumes a mark.
+/// Persist the removals as `markedForRemoval` (dropping marks no longer removable) in one state write before they
+/// begin; `beginRemoval` consumes a mark.
 fn apply_marks(
     ctx: &mut Ctx<'_>,
     state: &State,
@@ -320,8 +321,10 @@ fn mark_gone(ctx: &mut Ctx<'_>, ws: &str, why: &str) {
     }
 }
 
-/// Thaw each blocked workspace whose blocker merged, and surface (once) each whose blocker went without merging. One workspace's
-/// failure never stops the rest; a failed thaw is retried next pass. A PR blocker is the watch's: the sweep reads no GitHub.
+/// Thaw each workspace whose blocker merged; surface once each whose blocker went unmerged.
+///
+/// One failure never stops the rest; a failed thaw retries next pass. A PR blocker is the watch's: the sweep
+/// reads no GitHub.
 fn resolve_blocked(ctx: &mut Ctx<'_>) {
     let root = match read_state_value(ctx) {
         Ok(Some(root)) => root,
@@ -451,7 +454,7 @@ fn summary(outcome: &ob_sweep::SweepOutcome) -> String {
     )
 }
 
-/// `overbridge top sweep`: the words after `sweep`. Options are read and ignored, as TypeScript did.
+/// `overbridge top sweep`: the words after `sweep`. Options are read and ignored.
 pub(crate) fn run(
     ctx: &mut Ctx<'_>,
     session: &dyn Session,

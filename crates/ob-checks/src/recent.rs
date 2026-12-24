@@ -1,4 +1,4 @@
-//! The check runs view (`RECENT_COLUMNS`, `renderRecent` and `recentTotals` of `src/checks.ts`).
+//! The check runs view.
 
 use ob_checkq::estimate::{format_duration, format_elapsed};
 use ob_checkq::watch::{Outcome, outcome_of};
@@ -38,12 +38,12 @@ pub struct ContextCall {
 pub struct RecentCheck {
     pub ws: String,
     pub record: CheckRecord,
-    /// Where the Bash call that ran it sat in the context, when its turn's transcript was read.
+    /// Its place in the context, when its turn's transcript was read.
     #[serde(default)]
     pub ctx: Option<ContextCall>,
 }
 
-/// Identifies a finished run across re-reads, so the cursor can stay on it.
+/// Stable across re-reads, so the cursor can stay on the run.
 #[must_use]
 pub fn recent_key(row: &RecentCheck) -> String {
     format!("{}@{}", row.ws, row.record.at)
@@ -95,7 +95,7 @@ fn command_of(record: &CheckRecord) -> &str {
     record.full.as_deref().unwrap_or(&record.command)
 }
 
-/// The check runs view's columns. `ended` sorts by time, so its first press lists the newest first.
+/// `ended` sorts by time, so its first press lists the newest first.
 #[must_use]
 pub fn recent_columns() -> [Column<RecentCheck>; 8] {
     [
@@ -190,7 +190,7 @@ fn row_text(row: &RecentCheck, now: i64) -> String {
     .join(" ")
 }
 
-/// Totals for the recent view's bottom border: runs, failures, and the time spent running and waiting.
+/// The bottom border's totals.
 #[must_use]
 pub fn recent_totals(rows: &[RecentCheck]) -> String {
     let failed = rows
@@ -208,7 +208,7 @@ pub fn recent_totals(rows: &[RecentCheck]) -> String {
     )
 }
 
-/// The check runs view as screen rows: finished runs, in the order given.
+/// Finished runs, in the order given.
 #[must_use]
 pub fn render_recent(rows: &[RecentCheck], view: &ChecksView<'_>) -> Vec<String> {
     let inner = view.width.saturating_sub(4);

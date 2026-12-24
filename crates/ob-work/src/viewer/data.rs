@@ -1,5 +1,5 @@
-//! What the diff viewer shows, read from git: each claimed repo's changed files as the focused analysis sees them, and the lines
-//! to draw for them. The layout of rows is in `rows` and `step`.
+//! The diff viewer's data from git: each claimed repo's changed files as the focused analysis sees them, and their
+//! lines. Row layout is in `rows` and `step`.
 
 use std::path::{Path, PathBuf};
 
@@ -91,8 +91,8 @@ pub(super) fn same_ms(at: f64, ms: i64) -> bool {
     at.to_string() == ms.to_string()
 }
 
-/// What each claimed repo's diff compares: the merge base and the worktree, or in the turn scope the tree recorded when the last
-/// prompt began and the tree now (the pinned turn's trees when the view names one). A repo with no recorded turn start is left out.
+/// Per claimed repo, what to diff: merge base to worktree; in turn scope, the tree at the last prompt to the tree
+/// now (or the pinned turn's trees). Repos with no recorded turn start are omitted.
 pub(super) fn diff_targets(deps: &Deps<'_>, view: &DiffView) -> Vec<Target> {
     let meta = deps.meta();
     let pinned = view.at.filter(|_| view.turn).and_then(|at| {
@@ -291,9 +291,10 @@ pub(super) struct Doc {
 /// Below this many columns the two cells and the divider of a split row cannot all show, so the inline rows are used.
 const MIN_SPLIT_WIDTH: usize = 5;
 
-/// The whole diff as lines `width` columns wide. Focused: the mini diff's rows, `diff.context` lines (or the relaxed count) around each
-/// change. Full: difftastic for each file (delta or git when it is missing). The split layout shows both sides side by side, the
-/// inline one in a single column.
+/// The whole diff as lines `width` columns wide.
+///
+/// Focused: the mini diff's rows with `diff.context` lines (or the relaxed count). Full: difftastic per file
+/// (delta or git when missing). Split shows sides side by side, inline in one column.
 pub(super) fn build_doc(
     deps: &Deps<'_>,
     files: &[LoadedFile],

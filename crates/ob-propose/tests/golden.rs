@@ -1,4 +1,4 @@
-//! The model and the classifier against what the TypeScript `src/change-proposal*.ts` produced for the same inputs.
+//! The model and the classifier against golden results.
 
 use ob_propose::{
     Batch, Decision, NewProposal, Status, add, classify, decide, parse_patch, result_of, revise,

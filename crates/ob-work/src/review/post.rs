@@ -1,8 +1,8 @@
-//! `overbridge review post|approve [--ws <name>] [--dry-run] [--force] [--request-changes] [--with-comments]`: send the held feedback to
-//! GitHub as one review (`postHeld` in `src/review-post.ts`).
+//! `overbridge review post|approve [--ws <name>] [--dry-run] [--force] [--request-changes] [--with-comments]`:
+//! send held feedback to GitHub as one review.
 //!
-//! A refusal before anything is sent (not held, already sent, the PR moved on, an unknown flag) is `overbridge: <message>` and exit 1,
-//! and so is a failed send. Under an agent both commands are refused.
+//! A refusal before sending (not held, already sent, PR moved on, unknown flag) or a failed send is
+//! `overbridge: <message>`, exit 1. Both are refused under an agent.
 
 use std::convert::Infallible;
 use std::io::Write as _;
@@ -234,8 +234,7 @@ fn line_comment_refused(reply: &str) -> bool {
             .any(|word| lower.contains(word))
 }
 
-/// The held feedback for the review environment this run targets, when sending it is allowed: not sent yet (or `--force`) and the PR still at
-/// the commit the feedback was prepared for (or `--force`).
+/// The target environment's held feedback, if sendable: unsent and the PR still at its prepared commit (`--force` waives either).
 fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Result<(String, Held), String> {
     let ws = target(env, opts.ws).ok_or("name a review environment with --ws <name>")?;
     let held = match read_held(&env.meta(), &ws) {

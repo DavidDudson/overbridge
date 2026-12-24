@@ -1,7 +1,8 @@
-//! `overbridge gh`: bulk, cached GitHub reads. The command is `ob_gh::gh_command`; this module supplies what it
-//! runs on: the server's `POST /gh/read` (the shared cache), else a store of this process alone, the directory's repo
-//! and the workspace's claimed PR. Output is held until the command ends well, so a failure is worded
-//! (a usage error, an unreadable claim, GitHub unreachable) is `overbridge: <message>` on stderr and exit 1.
+//! `overbridge gh`: bulk, cached GitHub reads via `ob_gh::gh_command` over the server's `POST /gh/read` (shared
+//! cache), else a process-local store, the directory's repo and the claimed PR.
+//!
+//! Output is held until success, so a failure (usage, unreadable claim, GitHub unreachable) is only
+//! `overbridge: <message>` on stderr, exit 1.
 
 use std::path::Path;
 use std::sync::Mutex;

@@ -1,5 +1,3 @@
-//! The pure model: the batch, its transitions and the result (`src/change-proposal.ts`).
-
 use serde::Serialize;
 use thiserror::Error;
 
@@ -16,7 +14,6 @@ pub enum Status {
 }
 
 impl Status {
-    /// The word stored and shown.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -42,8 +39,8 @@ impl Status {
     }
 }
 
-/// One change waiting for the user. Fields are in the order TypeScript writes them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// Field order is the stored JSON order.
 pub struct ChangeProposal {
     pub dir: String,
     pub file: String,
@@ -91,19 +88,18 @@ impl Batch {
         }
     }
 
-    /// Nothing is left for the user or the agent to do.
     #[must_use]
+    /// Nothing is left for the user or the agent to do.
     pub fn is_done(&self) -> bool {
         !self.proposals.iter().any(ChangeProposal::is_open)
     }
 
-    /// A waiting `propose review` call has something to return: every proposal decided, or a note the agent has not seen.
+    /// A waiting `propose review` has something to return: every proposal decided, or a note the agent has not seen.
     #[must_use]
     pub fn ready_to_return(&self) -> bool {
         !self.proposals.is_empty() && (self.is_done() || !self.unreported().is_empty())
     }
 
-    /// Notes the agent has not seen yet.
     #[must_use]
     pub fn unreported(&self) -> Vec<&ChangeProposal> {
         self.proposals
@@ -130,7 +126,7 @@ impl Batch {
             .or(first)
     }
 
-    /// The notes of the changed proposals are delivered.
+    /// Marks the changed proposals' notes delivered.
     pub fn mark_reported(&mut self) {
         for proposal in &mut self.proposals {
             if proposal.status == Status::Changed {
@@ -148,7 +144,6 @@ impl Batch {
     }
 }
 
-/// The fields of a proposal being added.
 #[derive(Debug, Clone)]
 pub struct NewProposal {
     pub dir: String,
@@ -159,8 +154,8 @@ pub struct NewProposal {
     pub applied: bool,
 }
 
-/// A batch whose proposals are all decided starts over when the next one is added. The numbers carry on, since a view may still show
-/// an old one; the waiting call stays known.
+/// A fully decided batch starts over, but the numbers carry on (a view may still show an old one) and the waiting call
+/// stays known.
 #[must_use]
 pub fn add(batch: &Batch, items: Vec<NewProposal>) -> (Batch, Vec<u64>) {
     let mut base = if !batch.proposals.is_empty() && batch.is_done() {
@@ -250,7 +245,6 @@ fn map_one(
 /// The agent's revised diff for a proposal the user asked to change: pending again.
 ///
 /// # Errors
-///
 /// No such proposal, or one already decided.
 pub fn revise(batch: &Batch, id: u64, diff: &str, why: Option<&str>) -> Result<Batch, ModelError> {
     map_one(batch, id, |proposal| {
@@ -274,7 +268,7 @@ pub fn revise(batch: &Batch, id: u64, diff: &str, why: Option<&str>) -> Result<B
     })
 }
 
-/// What the user did. A failure (`error`) leaves the proposal pending.
+/// A failure (`error`) leaves the proposal pending.
 #[derive(Debug, Clone)]
 pub struct Decision {
     pub status: Status,
@@ -284,13 +278,9 @@ pub struct Decision {
     pub reported: Option<bool>,
 }
 
-/// Records `decision` on proposal `id`.
-///
-/// A proposal that is not pending is already settled: it is returned as it is, so a second decision (the GUI and the TUI
-/// answering at once) cannot undo the first and the caller reads the settled status from the batch.
+/// A settled proposal is returned as is, so a second decision (GUI and TUI at once) cannot undo the first.
 ///
 /// # Errors
-///
 /// No such proposal.
 pub fn decide(batch: &Batch, id: u64, decision: &Decision) -> Result<Batch, ModelError> {
     map_one(batch, id, |proposal| {
@@ -336,8 +326,8 @@ pub struct CommitDir {
     pub files: Vec<String>,
 }
 
-/// The structured result a `propose review` call returns, and `propose status`.
 #[derive(Debug, Serialize, PartialEq, Eq)]
+/// The result of `propose review` and `propose status`.
 pub struct Outcome {
     pub ok: bool,
     pub done: bool,

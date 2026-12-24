@@ -1,5 +1,3 @@
-//! Which PRs the watch holds and how an entry changes (`src/watch.ts`: keys, marks, enrolling, idling, retrying).
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::parse_utc;
@@ -11,13 +9,12 @@ use crate::facts::PrFacts;
 /// A failed delivery is retried after this long, so a refused checkout does not retry every tick.
 pub const WATCH_RETRY_MS: u64 = 30 * 60_000;
 
-/// The `State.watching` key of a PR.
 #[must_use]
 pub fn watch_key(slug: &str, pr: u64) -> String {
     format!("{slug}#{pr}")
 }
 
-/// The one of `keys` naming `slug#pr`, matched without case, since GitHub and a remote URL may spell the owner differently.
+/// The one of `keys` naming `slug#pr`, case-insensitive: GitHub and a remote URL may spell the owner differently.
 pub fn match_watch_key<'a>(
     keys: impl IntoIterator<Item = &'a String>,
     slug: &str,
@@ -27,7 +24,6 @@ pub fn match_watch_key<'a>(
     keys.into_iter().find(|key| key.eq_ignore_ascii_case(&want))
 }
 
-/// The `State.watching` key of `slug#pr`.
 #[must_use]
 pub fn find_watch_key(
     watching: Option<&BTreeMap<String, WatchEntry>>,
@@ -37,20 +33,17 @@ pub fn find_watch_key(
     watching.and_then(|watching| match_watch_key(watching.keys(), slug, pr).cloned())
 }
 
-/// Whether the user paused `entry` from `@prs`: no trigger fires and its workspace is not removed while idle.
+/// Whether the user paused it from `@prs`: no trigger fires and its workspace is not removed while idle.
 #[must_use]
 pub const fn is_paused(entry: &WatchEntry) -> bool {
     entry.paused.is_some()
 }
 
-/// How a PR on the `@prs` list is watched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WatchMark {
-    /// Triggers fire.
     Watching,
-    /// The user paused it.
     Paused,
-    /// Nudged as often as allowed and flagged, or the last task was not delivered.
+    /// Nudge limit reached and flagged, or the last task undelivered.
     Stuck,
 }
 
@@ -87,7 +80,7 @@ pub fn watch_marks(state: &State, rows: &[PrFacts]) -> BTreeMap<String, WatchMar
         .collect()
 }
 
-/// Pause or resume watching `slug#pr`, or let enrollment retake a PR `watch rm` opted out; returns what it did.
+/// Pauses or resumes watching `slug#pr`, or lets enrollment retake a PR `watch rm` opted out; returns what it did.
 pub fn toggle_watch(state: &mut State, slug: &str, pr: u64, now_iso: &str) -> String {
     if let Some(key) = find_watch_key(state.watching.as_ref(), slug, pr)
         && let Some(entry) = state
@@ -121,7 +114,7 @@ pub fn toggle_watch(state: &mut State, slug: &str, pr: u64, now_iso: &str) -> St
     )
 }
 
-/// Stop watching `key` in `s`; returns whether it was watched.
+/// True if it was watched.
 pub fn unwatch(state: &mut State, key: &str) -> bool {
     state
         .watching
@@ -129,8 +122,8 @@ pub fn unwatch(state: &mut State, key: &str) -> bool {
         .is_some_and(|watching| watching.remove(key).is_some())
 }
 
-/// Agent states with no turn running and nobody being asked. An unknown state is not one: a busy record goes stale while a
-/// long tool runs, so a missing state may be an agent still at work.
+/// No turn running and nobody being asked. An unknown state is not resting: a busy record goes stale during a long
+/// tool, so the agent may still be at work.
 #[must_use]
 pub const fn is_resting(state: Option<&AgentState>) -> bool {
     matches!(
@@ -139,7 +132,6 @@ pub const fn is_resting(state: Option<&AgentState>) -> bool {
     )
 }
 
-/// Whether a watched workspace whose agent last recorded something at `at_ms` (in `state`) has idled past `idle_minutes`.
 #[must_use]
 pub fn idle_expired(
     state: Option<&AgentState>,
@@ -155,35 +147,30 @@ pub fn idle_expired(
         })
 }
 
-/// What decides whether a workspace is watched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EnrollFacts<'a> {
     /// The agent's state, when its hook last recorded anything.
     pub state: Option<&'a AgentState>,
-    /// Every claimed PR is open, and none has merged.
+    /// Every claimed PR open, none merged.
     pub pr_open: bool,
 }
 
-/// A workspace is watched once its agent has stopped, everything is pushed and its PR is open. `clean` runs git, so it is read last.
+/// Watched once the agent has stopped, everything is pushed and its PR is open. `clean` runs git, so it is read last.
 pub fn should_watch(facts: EnrollFacts<'_>, clean: impl FnOnce() -> bool) -> bool {
     facts.state == Some(&AgentState::Done) && facts.pr_open && clean()
 }
 
-/// A claim with a PR.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchedClaim {
-    /// The registered repo.
     pub repo: String,
-    /// The claimed branch.
     pub branch: String,
-    /// Its PR.
     pub pr: u64,
 }
 
-/// Every claimed repo of `w` with its PR; none for a review environment or the admin workspace.
+/// Every claimed repo with its PR; none for a review environment or the admin workspace.
 #[must_use]
 pub fn watched_claims(watching: &Workspace) -> Vec<WatchedClaim> {
-    // a review environment holds someone else's PR for the user to decide on: nothing may be sent to it or close it
+    // A review environment holds someone else's PR for the user to decide: nothing may be sent to it or close it.
     if watching.review.is_some() || watching.admin.is_some() {
         return Vec::new();
     }
@@ -203,9 +190,7 @@ pub fn watched_claims(watching: &Workspace) -> Vec<WatchedClaim> {
 /// What a fresh enrollment names; the rest of the entry comes from the old one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fresh {
-    /// The registered repo.
     pub repo: String,
-    /// GitHub `owner/name`.
     pub slug: String,
     /// The watched branch.
     pub branch: String,
@@ -223,9 +208,9 @@ pub struct Fresh {
 
 /// The entry `enroll` writes: a new one, or `old` with its notice moved up.
 ///
-/// The notice moves to `read_from_iso`, when the agent's last turn
-/// started. Feedback that landed while that turn ran may not have been read, so it still fires.
-/// A turn a conflict or CI trigger started never read review comments, so it leaves the notice where it was.
+/// The notice moves to `read_from_iso`, when the agent's last turn started: feedback that landed during that turn may
+/// be unread, so it still fires. A conflict or CI turn never reads review comments, so it leaves the notice where it
+/// was.
 #[must_use]
 pub fn enroll_entry(
     old: Option<&WatchEntry>,

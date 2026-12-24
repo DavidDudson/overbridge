@@ -1,10 +1,9 @@
-//! The workspace a diff command acts on: `--ws name`, else the one the session is in, as `requireWs` of `src/commands.ts` words it.
+//! The workspace a diff command acts on: `--ws name`, else the one the session is in.
 
 use ob_cli::Env;
 use serde_json::Value;
 
-/// The workspace to act on, or what TypeScript says after `overbridge: `.
-/// Why a diff command stopped, worded as TypeScript prints it after `overbridge: `.
+/// Why a diff command stopped, as the message after `overbridge: `.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Failure(pub(crate) String);
 
@@ -32,6 +31,7 @@ impl From<crate::node_args::ArgError> for Failure {
     }
 }
 
+/// The workspace to act on.
 pub(crate) fn workspace(env: &Env, flag: Option<&str>) -> Result<String, Failure> {
     let Some(ws) = flag.or(env.name.as_deref()).filter(|ws| !ws.is_empty()) else {
         return Err("not inside a workspace. Either cd into one or pass --ws <name>".into());

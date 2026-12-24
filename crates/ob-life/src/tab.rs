@@ -1,6 +1,4 @@
-//! `overbridge tab <name> [--prompt text]`: bring a workspace's tab to the front, opening it when it has none .
-//!
-//! An iceboxed workspace is thawed instead (`thaw.rs`).
+//! `overbridge tab <name> [--prompt text]`: front a workspace's tab, opening it if none; an iceboxed one is thawed (`thaw.rs`).
 
 use ob_mux::TabFocus;
 use ob_ws::LaunchRole;
@@ -32,8 +30,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     )
 }
 
-/// Bring `ws`'s tab to the front, opening it with `prompt` (else `default_prompt`) when it has none.
-/// An open tab already has its agent, so only an explicit `prompt` is reported as not sent.
+/// Front `ws`'s tab, opening it with `prompt` (else `default_prompt`) if none. An open tab has its agent: only an explicit `prompt` is reported unsent.
 pub(crate) fn show_tab(
     ctx: &mut Ctx<'_>,
     ws: &str,

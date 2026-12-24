@@ -1,9 +1,8 @@
 //! `lsp enable [--ws <name>]` and `lsp disable [--ws <name>]`: a workspace's opt-in to language servers.
 //!
-//! The flag is `workspaces.<ws>.lsp` in `state.json` and nothing else decides whether a server may run for the workspace: the
-//! daemon refuses every query of a workspace without it and stops its servers when it goes. Enabling starts nothing; the first
-//! `lsp_*` query starts the server. The hook reads the marker file `<meta>/lsp-optin/<ws>` (a stat, no state parse), which
-//! this command writes and removes with the flag and the daemon's sweep reconciles with the state.
+//! Only `workspaces.<ws>.lsp` in `state.json` decides whether a server may run: the daemon refuses every query without it and stops the servers
+//! when it goes. Enabling starts nothing; the first `lsp_*` query does. This command writes and removes the marker `<meta>/lsp-optin/<ws>` with
+//! the flag, the daemon's sweep reconciles it with state, and the hook reads it (a stat, no state parse).
 
 use std::fs;
 

@@ -1,4 +1,4 @@
-//! The turns panel's model, pure (`src/turns.ts`): the entries of `ob_turn::timeline` as a tree of rows, the selection and its movement.
+//! The turns panel's pure model: `ob_turn::timeline` entries as a row tree, the selection and its movement.
 
 use std::collections::BTreeSet;
 

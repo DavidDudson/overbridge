@@ -1,5 +1,5 @@
-//! A `Poll` result that fills the context: the nudge after an empty Poll repeated and after a large result. `overbridge history --by calls --tool poll`
-//! counts both (`empty`, and the tokens the Polls added). The state is one small file per workspace; any file error means no advice.
+//! Advice after a repeated empty Poll or a large result. `overbridge history --by calls --tool
+//! poll` counts both (`empty`, and the tokens Polls added). One state file per workspace; any file error means no advice.
 
 use std::fs;
 use std::path::Path;

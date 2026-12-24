@@ -1,7 +1,8 @@
-//! How `cleanup` reads GitHub without waiting on every PR in turn (`src/cleanup-rounds.ts` and `cachedExec` of `src/cleanup-gather.ts`).
+//! How `cleanup` reads GitHub without waiting on each PR in turn.
 //!
-//! The scan is synchronous, so a `gh` read it lacks is recorded and answered as a failure, the recorded reads run in a pool, and the
-//! scan repeats until a pass lacks none. A PR read is kept in a file for a while, so a scan right after another costs git reads only.
+//! The scan is synchronous: a `gh` read it lacks is recorded and answered as a failure, the recorded reads
+//! run in a pool, and the scan repeats until a pass lacks none. A PR read is kept in a file for a while, so a
+//! rescan soon after costs git reads only.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -63,7 +64,7 @@ pub(crate) trait Runner: Sync {
     fn run(&self, cmd: &[&str], cwd: &Path) -> Ran;
 }
 
-/// The limits of a cleanup scan: the root `config.yml`'s `cleanup` block over these defaults (the values the TypeScript scan hard-coded).
+/// The limits of a cleanup scan: the root `config.yml`'s `cleanup` block over these defaults.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Limits {
     /// How long a `gh` read may run before it is killed and read as failed (`cleanup.gh-seconds`).
@@ -292,9 +293,10 @@ fn is_merged_read(cmd: &[&str], stdout: &str) -> bool {
     }
 }
 
-/// An `Exec` that answers a PR read from `store` while it is under `ttl`, and keeps what it reads.
+/// Answers a PR read from `store` while under `ttl`, and keeps what it reads.
 ///
-/// A failed read is never cached or served stale, except a commit GitHub does not know (never pushed), which answers 422 every time.
+/// A failed read is never cached or served stale, except a commit GitHub does not know (never pushed): a
+/// permanent 422.
 pub(crate) struct Cached<'cache> {
     pub(crate) inner: &'cache dyn Exec,
     pub(crate) store: &'cache RefCell<Store>,

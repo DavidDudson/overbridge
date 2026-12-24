@@ -1,7 +1,8 @@
-//! `overbridge mods` and `overbridge upgrade` (`src/mods.ts`, `src/mods-cmd.ts` and `src/upgrade.ts`): the user's Claude Code
-//! mods folder, and the release upgrade that repoints Claude's plugin marketplace.
+//! `overbridge mods` and `overbridge upgrade`: the user's Claude Code mods folder, and the release upgrade that
+//! repoints
+//! Claude's plugin marketplace.
 //!
-//! Every process this runs goes through [`Runner`], so the commands are tested against scripted `git`, `claude` and `pnpm`.
+//! Every process goes through [`Runner`], so tests script `git`, `claude` and `pnpm`.
 
 mod args;
 mod deps;
@@ -23,40 +24,32 @@ use crate::upgrade::Setup;
 
 pub use crate::runner::{Run, Runner, System};
 
-/// The words `ob` runs in Rust.
 pub const ROUTES: &[&[&str]] = &[&["mods"], &["upgrade"]];
 
 const USAGE: &str =
     "usage: overbridge mods install <git-url|path> [--name x] | update [name] | ls | rm <name>";
 
-/// Why an agent may not change mods.
 const AGENT_REFUSAL: &str = "mods change what every workspace Claude loads, so only the user may change them. Ask the user to run this in a terminal outside Claude";
 
-/// Where the commands read the world from.
 #[derive(Debug, Clone)]
 pub struct Ctx {
-    /// The workspaces root; its `config.yml` is the root config.
     pub root: PathBuf,
-    /// The user's home folder.
     pub home: PathBuf,
     /// `CLAUDE_CONFIG_DIR`.
     pub claude_config: Option<String>,
-    /// The overbridge package folder: the one that holds `mods/` and the plugin marketplace.
+    /// The overbridge package folder, holding `mods/` and the plugin marketplace.
     pub package: Option<PathBuf>,
-    /// Whether Claude runs this process: `CLAUDECODE` is set, or `claude` is an ancestor.
+    /// `CLAUDECODE` is set, or `claude` is an ancestor.
     pub under_claude: bool,
-    /// The program (and leading words) that runs the overbridge CLI for the checks `upgrade` ends with.
+    /// The program (and leading words) that runs the CLI for `upgrade`'s closing checks.
     pub cli: Vec<String>,
-    /// The time now, in milliseconds since the epoch.
+    /// Milliseconds since the epoch.
     pub now_ms: u64,
 }
 
-/// Where the commands print.
 #[derive(Clone, Copy)]
 pub struct Io<'io> {
-    /// One line to stdout.
     pub out: &'io dyn Fn(&str),
-    /// One line to stderr.
     pub err: &'io dyn Fn(&str),
 }
 
@@ -66,7 +59,6 @@ impl std::fmt::Debug for Io<'_> {
     }
 }
 
-/// The root config's `mods-dir` and `bundled-mods`.
 fn root_settings(ctx: &Ctx) -> Res<(PathBuf, bool)> {
     let file = ctx.root.join("config.yml");
     let layers = ob_config::load_root_layers(&file).map_err(|err| Fail(err.to_string()))?;
@@ -135,7 +127,7 @@ fn print_mods(deps: &Deps<'_>) -> Res<()> {
     Ok(())
 }
 
-/// A time stamp for a folder name: the ISO time with `:` and `.` written as `-`.
+/// ISO time with `:` and `.` written as `-`, safe in a folder name.
 fn stamp(now_ms: u64) -> String {
     ob_gh::iso_text(now_ms).replace([':', '.'], "-")
 }
@@ -170,8 +162,8 @@ fn upgrade_command(ctx: &Ctx, runner: &dyn Runner, io: &Io<'_>, rest: &[String])
     )
 }
 
-/// Run `mods` or `upgrade` (`words` start with the command): the exit code.
 #[must_use]
+/// `words` start with the command; returns the exit code.
 pub fn run(ctx: &Ctx, runner: &dyn Runner, io: &Io<'_>, words: &[String]) -> i32 {
     let done = match words.split_first() {
         Some((first, rest)) if first == "mods" => mods_command(ctx, runner, io, rest),

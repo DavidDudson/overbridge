@@ -1,8 +1,8 @@
-//! `review plan` against what the TypeScript CLI wrote over one fixture repo: `tests/golden/review-plan/cases.json`.
+//! `review plan` against the TypeScript CLI's output over one fixture repo: `tests/golden/review-plan/cases.json`.
 //!
-//! The fixture is built by the recorded `ops` (git commands and file writes, with fixed dates), so its commit ids are the recorded ones. The personas are the package
-//! in `tests/golden/review-plan/package`. The only process boundary faked is `gh`, answered with the canned PR the recording used.
-//! A case recorded with a failing code is one TypeScript words itself: this port answers nothing for it (`Exit::Code(1)`).
+//! The fixture replays recorded `ops` (git commands and file writes, fixed dates), so commit ids match. Personas:
+//! `tests/golden/review-plan/package`. Only `gh` is faked, with the recording's canned PR.
+//! A case with a failing code is worded by TypeScript; this port answers nothing for it (`Exit::Code(1)`).
 
 use std::path::Path;
 use std::process::Command;

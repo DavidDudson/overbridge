@@ -238,8 +238,10 @@ fn a_thaw_whose_branch_cannot_be_checked_out_undoes_the_worktree_and_stays_icebo
     Ok(())
 }
 
-/// Mark `w4` with `agent` and, for a `reason`, keep it iceboxed (else awake with no tab); leave one two-minute-old review
-/// event in its inbox and run the waker: the reply, whether it is iceboxed, the tabs and what `w4`'s pane was started with.
+/// Mark `w4` with `agent` and leave a two-minute-old review event, then run the waker.
+///
+/// `w4` is iceboxed for a `reason`, else awake, with no tab. Returns the reply, whether still iceboxed, the
+/// tabs, and what `w4`'s pane started with.
 fn wake_w4(
     name: &str,
     agent: &str,

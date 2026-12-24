@@ -1,7 +1,7 @@
-//! `overbridge diff panel toggle|close`: the targeted diff panel's state file and the column it opens in.
+//! `overbridge diff panel toggle|close`: the targeted diff panel's state file and column.
 //!
-//! The file is `<meta>/diff-panel/<ws>.json`, written under a `.lock` folder that is waited for as `diff focus` waits. A tab with no diff column
-//! gets the viewer overlay. A turn time that is not a whole number is a usage error here (TypeScript would keep the fraction).
+//! `<meta>/diff-panel/<ws>.json` is written under a `.lock` folder, waited for as `diff focus` waits. A tab with no diff column gets the viewer
+//! overlay. A non-integer turn time is a usage error.
 
 use std::path::Path;
 use std::time::Duration;
@@ -63,7 +63,7 @@ fn text<'a>(object: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a
     object.get(key).and_then(Value::as_str)
 }
 
-/// `parsePanel`; Err for a number TypeScript would keep as a fraction.
+/// Err for a number that is not whole.
 pub(crate) fn parse(raw: &str) -> Result<State, ()> {
     let Ok(Value::Object(object)) = serde_json::from_str::<Value>(raw) else {
         return Ok(CLOSED);
@@ -125,7 +125,7 @@ enum Stepped {
     To(State),
 }
 
-/// `panelStep`: the state after one event; none when a sequence would overflow.
+/// The state after one event; none when a sequence would overflow.
 fn step(state: &State, event: Event<'_>) -> Option<Stepped> {
     match (state, event) {
         (State::Closed { .. }, Event::Close) => Some(Stepped::Same),
@@ -149,7 +149,7 @@ fn step(state: &State, event: Event<'_>) -> Option<Stepped> {
     }
 }
 
-/// `JSON.stringify` of the state, in the key order TypeScript builds it.
+/// `JSON.stringify` of the state, keeping its key order.
 fn render(state: &State) -> String {
     let string = |value: &str| Value::from(value).to_string();
 
@@ -256,7 +256,7 @@ impl Panes for Tmux {
     }
 }
 
-/// Write the state `event` leads to; the error is what TypeScript says after `overbridge: `.
+/// Write the state `event` leads to; the error is the message after `overbridge: `.
 pub(crate) fn store(
     meta: &Path,
     ws: &str,
@@ -621,7 +621,7 @@ mod tests {
         );
     }
 
-    /// The files TypeScript wrote for the same four events (`tests/golden/diff-panel-file.txt`, one line each).
+    /// `tests/golden/diff-panel-file.txt`: the file after each of four events, one line each.
     #[test]
     fn the_file_is_what_typescript_writes() {
         let (_d, env) = world();

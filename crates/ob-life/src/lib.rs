@@ -1,7 +1,7 @@
-//! The workspace lifecycle commands as native clients: each owns its stdout, stderr and exit code.
+//! The lifecycle commands as native clients, each owning stdout, stderr and exit code.
 //!
-//! `run` answers a command or says it cannot (`None`), in which case the caller runs the TypeScript CLI with nothing
-//! printed or changed. A failure TypeScript words is worded here the same way: `overbridge: <message>` on stderr, exit 1.
+//! `run` answers a command or returns `None` with nothing printed or changed. A failure is `overbridge:
+//! <message>` on stderr, exit 1.
 
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
@@ -229,7 +229,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
     }
 }
 
-/// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
+/// Run `args` (the words from the command name on): the exit code, or `None` when this crate cannot answer them.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let session = io.mux;
@@ -258,7 +258,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         return finish(&mut ctx, done);
     }
     if let ["claude", rest @ ..] = words.as_slice() {
-        // no TypeScript `claude` is left to fall back to: an unreadable state is said, and ends the pane with a message
+        // `claude` has no fallback: an unreadable state is reported, and ends the pane with a message
         let done = claude::run(&mut ctx, rest).map_err(|fault| match fault {
             Failure::Fallback => {
                 Failure::say("could not read the workspace state to start the agent")
@@ -331,7 +331,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     finish(&mut ctx, done.map(|()| 0))
 }
 
-/// The exit code a command ended with, or none to run the TypeScript CLI; a failure is said on stderr and ends with 1.
+/// The exit code a command ended with, or none for [`Failure::Fallback`]; a failure is said on stderr and ends with 1.
 fn finish(ctx: &mut Ctx<'_>, done: Result<i32, Failure>) -> Option<i32> {
     match done {
         Ok(code) => Some(code),

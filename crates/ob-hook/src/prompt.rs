@@ -1,5 +1,5 @@
-//! What a `UserPromptSubmit` leaves besides the turn snapshot: the watch-turn marker (`src/watch-turn.ts`), the goal a prompt states
-//! (the status goal), the cleared approval-nudge memory and the prompt text kept for the Stats tab (`src/human-input.ts`).
+//! What a `UserPromptSubmit` leaves besides the turn snapshot: the watch-turn marker, the status
+//! goal, the cleared approval-nudge memory and the prompt text kept for the Stats tab.
 
 use std::fs;
 use std::io::Write as _;

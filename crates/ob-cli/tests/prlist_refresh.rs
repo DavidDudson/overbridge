@@ -1,5 +1,5 @@
-//! `overbridge prs refresh` and `reviews refresh` over the fixture in `tests/prlist`, with its fake `gh` script: the files in
-//! `tests/prlist/expected` are what the TypeScript CLI writes and sends (`test/prlist-refresh-parity.test.ts` fails when they go stale).
+//! `overbridge prs refresh` and `reviews refresh` over the fixture in `tests/prlist`, with its fake
+//! `gh` script: the files in `tests/prlist/expected` are what the commands write and send.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

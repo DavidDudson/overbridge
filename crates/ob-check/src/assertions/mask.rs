@@ -1,7 +1,6 @@
 //! Source with string, template and comment contents blanked (length and newlines kept), so scans see code only.
 //!
-//! The scan runs over bytes: every blanked range starts and ends at an ASCII delimiter, so the result stays valid UTF-8 with the
-//! same byte length.
+//! The scan runs over bytes: every blanked range starts and ends at an ASCII delimiter, so the result stays valid UTF-8 with the same byte length.
 
 /// One position on.
 const fn inc(at: usize) -> usize {

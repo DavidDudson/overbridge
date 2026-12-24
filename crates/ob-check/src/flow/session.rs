@@ -11,7 +11,6 @@ use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
 use ob_proto::history::NxStats;
 
-/// The variable that turns the Nx daemon on or off.
 const DAEMON_ENV: &str = "NX_DAEMON";
 
 /// The ticket of a check, queued now.
@@ -33,7 +32,7 @@ fn ticket_for(plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket 
 }
 
 fn append_history(meta: &Path, run: &Run<'_>) {
-    // best effort, as `recordCheck`: the exit code never depends on the history
+    // best effort: the exit code never depends on the history
     drop(record::append(&meta.join("history"), run));
 }
 

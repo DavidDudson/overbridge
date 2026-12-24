@@ -1,7 +1,7 @@
-//! GitHub rate-limit handling.
+//! GitHub rate limits: a rate-limit reply pauses every call until GitHub's reset; callers serve what they hold
+//! (stale), as retrying only lengthens the limit.
 //!
-//! A reply that reads as a rate limit pauses every call until GitHub's reset time: callers serve what they hold (stale)
-//! instead of retrying into a limit that only gets longer. Pure: the clock is injected, the reset lookup is the caller's.
+//! Pure: clock injected, reset lookup is the caller's.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -88,8 +88,8 @@ pub struct Hold {
 pub enum Observed {
     /// Not a rate limit.
     Clear,
-    /// A rate limit. `first` carries the time of the call that opened a new pause, for `apply_reset`; it is `None` when a
-    /// pause was already on, which a late failure says nothing new about.
+    /// A rate limit. `first` is the time of the call that opened a new pause, for `apply_reset`; `None` when a pause
+    /// was already on, as a late failure says nothing new.
     Limited {
         /// When the new pause began (ms since the epoch).
         first: Option<u64>,
@@ -174,9 +174,8 @@ impl RateGate {
         (!state.rest_open && self.now() < state.until_ms).then(|| Self::paused_text(&state))
     }
 
-    /// Whether a forced refresh (the user's `r`) may call GitHub now. Always, outside a pause. Inside one, the first
-    /// only: it tells whether the limit is really still on, and if it is the failure moves nothing, so holding `r`
-    /// cannot keep calling into the limit.
+    /// Whether a forced refresh (the user's `r`) may call GitHub now. In a pause only the first, to test the limit;
+    /// its failure moves nothing, so holding `r` cannot keep calling into the limit.
     #[must_use]
     pub fn allow_forced(&self) -> bool {
         let mut state = self.lock();
@@ -190,8 +189,8 @@ impl RateGate {
         true
     }
 
-    /// Look at a failure's text. A rate-limit reply pauses calls (never shortening a longer pause); the pause is the
-    /// default at first and moves to the real reset once the caller reads it and calls `apply_reset`.
+    /// A rate-limit text pauses calls (never shortening a longer pause), for the default length until the caller
+    /// reads the real reset and calls `apply_reset`.
     pub fn observe(&self, text: &str, budget: RateBudget) -> Observed {
         if !is_rate_limited(text) {
             return Observed::Clear;
@@ -230,8 +229,7 @@ impl RateGate {
         self.lock().points
     }
 
-    /// The reason to hold calls back, or `None`. Hard while paused; soft when fewer than `low_remaining` points are left
-    /// before their reset.
+    /// Reason to hold calls back: hard while paused, soft below `low_remaining` points before their reset.
     #[must_use]
     pub fn hold(&self, low_remaining: u64) -> Option<Hold> {
         let state = self.lock();

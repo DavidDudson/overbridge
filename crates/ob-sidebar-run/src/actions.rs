@@ -1,4 +1,4 @@
-//! The commands the pane's action keys run (`openArtifacts`, `review`, `freeze` and `kill` of `src/sidebar.ts`).
+//! The commands behind the pane's action keys.
 
 use std::path::Path;
 
@@ -16,11 +16,11 @@ pub struct Site<'a> {
     pub mux: &'a dyn Mux,
     pub meta: &'a Path,
     pub own: &'a str,
-    /// Where the artifacts viewer opens: the workspace's terminal folder, or the root for an orchestration tab.
+    /// The artifacts viewer's folder: the workspace's terminal folder, or the root for an orchestration tab.
     pub cwd: &'a str,
-    /// The command that runs `overbridge`, for the viewer's pane.
+    /// The command that runs `overbridge`.
     pub program: &'a [String],
-    /// Begins removing a workspace; the words it was refused with.
+    /// Begins removing a workspace; returns why it was refused.
     pub remove: &'a dyn Fn(&str) -> Option<String>,
 }
 

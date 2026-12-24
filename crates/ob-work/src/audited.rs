@@ -1,5 +1,5 @@
-//! What the audited privileged commands (`repo unlock`, `scratch-tree`) share: the audit record in the workspace's history, the
-//! check that the shell is bound to the workspace it acts for, and path resolution that never trusts a symlink.
+//! Shared by the audited commands (`repo unlock`, `scratch-tree`): the history audit record, the shell-bound
+//! workspace check, and path resolution that never trusts a symlink.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -33,7 +33,7 @@ pub(crate) fn resolve(base: &Path, part: &Path) -> PathBuf {
     out
 }
 
-/// `realPath`: the longest existing prefix resolved, the rest appended; None for a dangling symlink.
+/// The longest existing prefix resolved, the rest appended; None for a dangling symlink.
 pub(crate) fn real_path(path: &Path) -> Option<PathBuf> {
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     let mut current = path.to_path_buf();
@@ -170,8 +170,8 @@ pub(crate) fn repos_of(env: &Env, ws: &str) -> Result<Vec<String>, Failed> {
         .map_or_default(|repos| repos.keys().cloned().collect()))
 }
 
-/// The workspace an audited command acts for: the one this process is bound to. A shell in another workspace's folder is refused, and
-/// an agent outside every workspace may run only from its own workspace's scratch folder.
+/// The workspace this process is bound to. A shell in another workspace's folder is refused; an agent outside every
+/// workspace may run only from its own workspace's scratch folder.
 pub(crate) fn bound_workspace(env: &Env) -> Result<&str, Failed> {
     let Some(ws) = env.name.as_deref() else {
         return Err(Failed(
@@ -194,7 +194,7 @@ pub(crate) fn bound_workspace(env: &Env) -> Result<&str, Failed> {
     Ok(ws)
 }
 
-/// The positional words of an audited command, or the option error TypeScript's argument parser prints. After `--` every word is positional.
+/// The positional words of an audited command, or the option error. After `--` every word is positional.
 pub(crate) fn words_of<'a>(args: &[&'a str]) -> Result<Vec<&'a str>, Failed> {
     let mut words = Vec::new();
     let mut literal = false;

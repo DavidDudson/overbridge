@@ -1,5 +1,4 @@
-//! The brief an agent starts from: the workspace's `CLAUDE.md` and the orchestrator's system prompt (`src/scaffold.ts`). The text is
-//! in `brief.md` and `orchestrator.md`, where `«name»` marks what is filled in.
+//! In `brief.md` and `orchestrator.md`, `«name»` marks what is filled in.
 
 use std::path::Path;
 
@@ -9,20 +8,16 @@ use serde_json::Value as Json;
 const BRIEF: &str = include_str!("brief.md");
 const ORCHESTRATOR: &str = include_str!("orchestrator.md");
 
-/// The finish-a-turn rules when the user reviews finished work from the sidebar.
 const FINISH_LOCAL_REVIEW: &str = "- When the work is done, committed and not yet shipped, mark it with the `local_review_ready` tool and a one-line\n  summary, mark its riskiest chunks with `local_review_risk`, then end the turn. The user reviews it from the sidebar.\n  Do not ask whether to ship it.\n- When you need the user for anything else, such as a choice, a plan to approve, or how to continue, ask";
 
-/// The same rules when it does not.
 const FINISH_ASK_ONLY: &str = "- When you need the user, such as for a choice, a plan to approve, a decision to ship a PR, or how to continue, ask";
 
 const CHECK_WAKE_ON: &str = "If it cannot start within a short wait, it keeps its place in the queue, exits 75 and delivers its result to this session when it ends.\n  End your turn then. Never sleep, poll, rerun it or read its output while it waits, and never give it `run_in_background` (the guard refuses both).";
 
 const CHECK_WAKE_OFF: &str = "If it cannot start in time, it gives up with exit 75.";
 
-/// The first message of an orchestrator's agent when its tab opens.
 pub const ORCHESTRATOR_LAUNCH_PROMPT: &str = "Run `overbridge prs triage` and show me its table. If it has `pickup` rows, ask me with AskUserQuestion (multiSelect) which to pick up, then start a workspace for each one I choose, as your brief says for a PR. Silenced, claimed, watched and waiting rows need nothing. An `unregistered` row names a repo to register first. Then stop.";
 
-/// One repo of the `gh repo list` cache.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GhRepo {
     name: String,
@@ -31,7 +26,6 @@ pub struct GhRepo {
     archived: bool,
 }
 
-/// The repos in the cache file's text; none when it is not a JSON array.
 #[must_use]
 pub fn parse_gh_repos(text: &str) -> Option<Vec<GhRepo>> {
     let parsed: Json = serde_json::from_str(text).ok()?;
@@ -59,7 +53,7 @@ pub fn parse_gh_repos(text: &str) -> Option<Vec<GhRepo>> {
     )
 }
 
-/// Names compare as `localeCompare` with base sensitivity does for repo names: case apart, `_` before everything else.
+/// As `localeCompare` base sensitivity for repo names: case apart, `_` before everything else.
 fn collation_key(name: &str) -> String {
     name.chars()
         .flat_map(char::to_lowercase)
@@ -67,7 +61,7 @@ fn collation_key(name: &str) -> String {
         .collect()
 }
 
-/// The markdown table of the repos, or a hint when there is no cache yet.
+/// A hint when there is no cache yet.
 #[must_use]
 pub fn repo_table(repos: Option<&[GhRepo]>) -> String {
     let Some(repos) = repos else {
@@ -98,7 +92,7 @@ pub fn repo_table(repos: Option<&[GhRepo]>) -> String {
     lines.join("\n")
 }
 
-/// `template` with each `«name»` replaced by its value, in one pass, so a value is never read as a mark.
+/// One pass, so a value is never read as a mark.
 fn fill(template: &str, values: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
@@ -126,7 +120,6 @@ fn fill(template: &str, values: &[(&str, &str)]) -> String {
     out
 }
 
-/// The brief's section on `agent.approvals`: what to propose, and what to just edit.
 #[must_use]
 pub fn approvals_section(set: Approvals) -> String {
     const KINDS: [(&str, &str, &str); 4] = [
@@ -179,7 +172,7 @@ pub fn approvals_section(set: Approvals) -> String {
     out
 }
 
-/// The dev-shell section: only when the workspace holds several repos and some declare a dev shell.
+/// Only when there are several repos and some declare a dev shell.
 #[must_use]
 pub fn dev_shell_section(repo_count: usize, with_shell: &[&str]) -> String {
     let Some(first) = with_shell.first().filter(|_| repo_count >= 2) else {
@@ -192,26 +185,22 @@ pub fn dev_shell_section(repo_count: usize, with_shell: &[&str]) -> String {
     )
 }
 
-/// What a workspace's `CLAUDE.md` is built from.
 #[derive(Clone, Copy, Debug)]
 pub struct Brief<'brief> {
     pub workspace: &'brief str,
-    /// The workspace folder.
     pub dir: &'brief Path,
-    /// The folder the agent starts in.
     pub agent_dir: &'brief Path,
-    /// The root config's `watch.local-review`; a root config that does not load counts as on.
+    /// `watch.local-review`; a root config that does not load counts as on.
     pub local_review: bool,
-    /// The root config's `check-wake.enabled`.
+    /// `check-wake.enabled`.
     pub check_wake: bool,
     /// `dev_shell_section`, `file_link_section` and `approvals_section`, joined.
     pub sections: &'brief str,
-    /// The `gh repo list` cache file.
+    /// The `gh repo list` cache.
     pub repos_cache: &'brief Path,
     pub repos: Option<&'brief [GhRepo]>,
 }
 
-/// The workspace's `CLAUDE.md`.
 #[must_use]
 pub fn render_brief(brief: &Brief<'_>) -> String {
     let dir = brief.dir.display().to_string();
@@ -253,7 +242,6 @@ pub fn render_brief(brief: &Brief<'_>) -> String {
     )
 }
 
-/// The orchestrator's brief, appended to its system prompt.
 #[must_use]
 pub fn orchestrator_prompt(root: &Path, file_links: &str) -> String {
     fill(
@@ -265,7 +253,7 @@ pub fn orchestrator_prompt(root: &Path, file_links: &str) -> String {
     )
 }
 
-/// The root config's values that pick the brief's wording: `(local_review, check_wake)`.
+/// Returns `(local_review, check_wake)`.
 #[must_use]
 pub fn wording_from_root(root_layers: Option<&Json>) -> (bool, bool) {
     let flag = |pointer: &str, fallback: bool| {

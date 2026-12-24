@@ -1,6 +1,7 @@
-//! `overbridge stack policy [--layers <branch>:<lines>:<files>[:independent],...] [--trunk <branch>]`: the repo's
-//! resolved `stack:` rules as JSON, and with `--layers` the plan and build steps those rules call for. Skills read the
-//! numbers here instead of carrying their own. Exit 1 when the plan is refused (the depth cap with `on-depth: refuse`).
+//! `overbridge stack policy [--layers <branch>:<lines>:<files>[:independent],...] [--trunk <branch>]`: the
+//! repo's resolved `stack:` rules as JSON, plus with `--layers` their plan and build steps.
+//!
+//! Skills read the numbers here. Exit 1 when the plan is refused (depth cap with `on-depth: refuse`).
 
 use std::path::Path;
 

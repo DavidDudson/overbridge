@@ -1,4 +1,4 @@
-//! The hint that new internal errors appeared (`createErrorHintReader` of `src/error-hint.ts`): shown in the footer until the errors view has been looked at.
+//! The new-internal-errors footer hint, shown until the errors view is opened.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -6,15 +6,15 @@ use std::time::SystemTime;
 use ob_history::record::Record;
 use ob_history::store::{file_for, read_records};
 
-/// The engine errors' key in `<meta>/engine-errors`.
+/// Key in `<meta>/engine-errors`.
 const ENGINE_KEY: &str = "@engine";
-/// Errors older than this never raise the hint, seen or not.
+/// Older errors never raise the hint.
 const HINT_MAX_AGE_MS: f64 = 24.0 * 3_600_000.0;
 
 /// Epoch milliseconds.
 type Clock<'a> = dyn Fn() -> f64 + 'a;
 
-/// What the last read saw: the two files' times, and the hint they gave.
+/// The two files' times and the resulting hint.
 #[derive(Debug)]
 struct Seen {
     errors: Option<SystemTime>,
@@ -22,7 +22,6 @@ struct Seen {
     hint: Option<String>,
 }
 
-/// The hint text for `count` unseen errors; none for none.
 fn hint_text(count: f64) -> Option<String> {
     (count > 0.0).then(|| {
         let plural = if (count - 1.0).abs() < f64::EPSILON { "" } else { "s" };
@@ -37,7 +36,7 @@ fn modified(path: &Path) -> Option<SystemTime> {
         .ok()
 }
 
-/// Reads the engine-error file only when it, or the stamp of the errors view, changed.
+/// Re-reads the engine-error file only when it or the errors view stamp changed.
 pub struct ErrorHint<'a> {
     meta: PathBuf,
     now_ms: Box<Clock<'a>>,
@@ -53,7 +52,6 @@ impl std::fmt::Debug for ErrorHint<'_> {
 }
 
 impl<'a> ErrorHint<'a> {
-    /// The hint over the errors in `meta`.
     #[must_use]
     pub fn new(meta: &Path, now_ms: Box<Clock<'a>>) -> Self {
         Self {
@@ -63,7 +61,7 @@ impl<'a> ErrorHint<'a> {
         }
     }
 
-    /// The hint for the errors recorded after the last look and in the last day; none when there are none.
+    /// Counts errors from the last day recorded after the last look.
     pub fn read(&mut self) -> Option<String> {
         let folder = self.meta.join("engine-errors");
         let errors = modified(&file_for(&folder, ENGINE_KEY));

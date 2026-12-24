@@ -1,6 +1,4 @@
-//! `overbridge prs` and `overbridge reviews`: the Pull Requests pane of `ob-prs-cmd` on this machine: the list caches, the refresh,
-//! action, review and watch children, the held feedback files and the browser. The pane's keys and rows are `ob-prs-cmd`'s; this
-//! crate is only its [`Host`](ob_prs_cmd::Host).
+//! `overbridge prs` and `overbridge reviews`: the [`Host`](ob_prs_cmd::Host) of the Pull Requests pane on this machine.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -25,24 +23,20 @@ mod task;
 
 use task::Task;
 
-/// The commands this crate answers: the bare `prs` and `reviews` panes. A word after them is another command's.
 pub const ROUTES: &[&[&str]] = &[&["prs"], &["reviews"]];
 
-/// How often the pane reads the world.
 const TICK_MS: i64 = 1000;
 
-/// A child that runs longer than this is killed, as the pane's other children are.
+/// A child running longer than this is killed, as the pane's other children are.
 const REFRESH_LIMIT: Duration = Duration::from_secs(120);
 
-/// A post, dismissal or action child that runs longer than this is killed.
 const ACT_LIMIT: Duration = Duration::from_secs(120);
 
-/// A mention scan is started at most this often, in ms.
+/// A mention scan starts at most this often, in ms.
 const MENTION_REFRESH_MS: i64 = 5 * 60_000;
 
 type Refresh = Task<Result<String, Failure>>;
 
-/// The pane's host on this machine.
 pub struct Machine<'mux> {
     env: Env,
     own: Vec<String>,
@@ -107,7 +101,7 @@ impl<'mux> Machine<'mux> {
         Some(command)
     }
 
-    /// Run `words` as a child of this program: its first stdout line on success, else its last stderr line.
+    /// Returns the first stdout line on success, else the last stderr line.
     fn say(&self, what: &str, words: &[&str]) -> String {
         run_child(&self.own, what, words).unwrap_or_else(|error| format!("error: {error}"))
     }
@@ -153,7 +147,7 @@ fn now() -> i64 {
         .unwrap_or_default()
 }
 
-/// The last non-empty stderr line without its `overbridge: ` prefix, else `what` failed with the exit.
+/// Strips the `overbridge: ` prefix.
 fn child_error(what: &str, stderr: &str, exit: Option<i32>) -> String {
     stderr
         .lines()
@@ -178,7 +172,6 @@ fn first_line(text: &str) -> String {
         .to_owned()
 }
 
-/// Run `words` as a child of this program and wait for it within the limit: its first stdout line, or why it failed.
 fn run_child(own: &[String], what: &str, words: &[&str]) -> Result<String, Failure> {
     let mut command = Machine::command_of(own, words)
         .ok_or_else(|| Failure(format!("could not run overbridge {what}: no command")))?;
@@ -196,7 +189,6 @@ fn run_child(own: &[String], what: &str, words: &[&str]) -> Result<String, Failu
     }
 }
 
-/// The cached list: its time, rows that read as PRs, the reviews each carried, who `gh` was signed in as and why the last read failed.
 fn read_cache(text: &str) -> (Cache, HashMap<String, Value>, Option<String>) {
     let Ok(Value::Object(file)) = serde_json::from_str::<Value>(text) else {
         return (Cache::default(), HashMap::new(), None);
@@ -539,7 +531,7 @@ impl Decorate for Machine<'_> {
     }
 }
 
-/// Run the Pull Requests pane in this terminal, with the cursor in the reviews table when `reviews`: the exit code.
+/// `reviews` puts the cursor in the reviews table.
 pub fn run(
     env: Env,
     own: Vec<String>,

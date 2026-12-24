@@ -1,5 +1,5 @@
-//! Refuse-once for a whole read of a long Rust or TypeScript file ("refuse-once"): the first such
-//! Read is answered with the outline-first advice and does not run; the identical repeat passes.
+//! Refuse-once: the first whole Read of a long Rust or TypeScript file is answered with the
+//! outline-first advice and does not run; the identical repeat passes.
 //!
 //! It is off unless every gate holds, and any doubt means no refusal:
 //! - the nudge is on (`OVERBRIDGE_LSP_NUDGE`) and `OVERBRIDGE_NO_LSP_REFUSE` is not set;

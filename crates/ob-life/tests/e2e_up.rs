@@ -1,7 +1,7 @@
-//! `up` against a real tmux server, real git worktrees and a fixture root: it builds the session from the generated script and
-//! config, attaches to one that runs, rebuilds it with `--fresh`, refuses inside tmux and stops the processes of gone workspaces.
+//! `up` against real tmux, git worktrees and a fixture root: builds the session, attaches to a running one,
+//! rebuilds with `--fresh`, refuses inside tmux and stops gone workspaces' processes.
 //!
-//! A tmux that cannot attach (the tests have no terminal) fails the attach, so the session it built is what these read.
+//! Attach fails (no terminal), so tests read the built session.
 
 mod common;
 mod exe;

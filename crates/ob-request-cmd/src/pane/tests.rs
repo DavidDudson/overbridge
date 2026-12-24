@@ -1,5 +1,4 @@
-//! Parity: `tests/golden/requests-pane.json` holds what `requests-view.ts` drew and decided for each case (records, keys, size), recorded from the
-//! TypeScript pane before it was removed.
+//! `tests/golden/requests-pane.json` holds what the pane draws and decides for each case.
 
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};

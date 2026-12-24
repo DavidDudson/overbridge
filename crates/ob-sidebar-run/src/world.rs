@@ -1,5 +1,4 @@
-//! The world one sidebar pane lives in: its tab moves, action keys, views, bindings, poll, draw and reports in one value
-//! (`SidebarPane` of `src/sidebar.ts`).
+//! One sidebar pane's world: tab moves, action keys, views, bindings, poll, draw and reports.
 
 use ob_mux::tmux::Mux;
 use ob_sidebar::{
@@ -19,7 +18,6 @@ use crate::tabs::MuxTabs;
 use crate::throttle::Throttle;
 use crate::views::Views;
 
-/// The parts of a sidebar's world, each built from its own readers.
 pub struct Parts<'a, So, Ju, Ex> {
     pub mux: &'a dyn Mux,
     pub own: String,
@@ -42,7 +40,6 @@ impl<So, Ju, Ex> std::fmt::Debug for Parts<'_, So, Ju, Ex> {
     }
 }
 
-/// One sidebar's world: every host the pane asks of, answered by its part.
 pub struct Sidebar<'a, So, Ju, Ex> {
     parts: Parts<'a, So, Ju, Ex>,
 }
@@ -63,7 +60,7 @@ impl<'a, So, Ju, Ex> Sidebar<'a, So, Ju, Ex> {
 }
 
 impl<So, Ju, Ex> Sidebar<'_, So, Ju, Ex> {
-    /// The focused sidebar's numbering is the one the user's keys follow; an unknown focus keeps the last file.
+    /// The user's keys follow the focused sidebar's numbering; an unknown focus keeps the last file.
     fn publish_digits(&self, model: &Model<Value>) {
         if self.parts.mux.view().1.as_deref() == Some(self.parts.own.as_str()) {
             self.parts.digits.publish(&model.list);

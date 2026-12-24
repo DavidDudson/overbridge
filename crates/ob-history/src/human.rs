@@ -1,4 +1,4 @@
-//! Human involvement: prompts a person sent, their lengths, and the questions and permission prompts put to them (`src/human-stats.ts`).
+//! Human involvement: prompts a person sent, their lengths, and the questions and permission prompts put to them.
 
 use serde_json::Value;
 
@@ -7,7 +7,7 @@ use crate::num::num;
 /// Upper bounds, in characters, of the length buckets; one more bucket holds everything longer.
 const BUCKET_LIMITS: [f64; 4] = [20.0, 100.0, 500.0, 2000.0];
 
-/// `Stats`: counts and lengths only, never the text.
+/// Counts and lengths only, never the text.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Stats {
     /// Prompts a person sent, apart from the ones the watch sent.
@@ -45,7 +45,7 @@ fn bucket_of(chars: f64) -> usize {
 }
 
 impl Stats {
-    /// `addPrompt`: count one prompt. `chars` is none for a record from before lengths were kept.
+    /// Count one prompt. `chars` is none for a record without a length.
     pub(crate) fn add_prompt(&mut self, chars: Option<f64>, auto: bool) {
         if auto {
             self.auto += 1.0;
@@ -63,7 +63,7 @@ impl Stats {
         }
     }
 
-    /// `addHuman`: add `from` into this.
+    /// Add `from` into this.
     pub(crate) fn add(&mut self, from: &Self) {
         self.prompts += from.prompts;
         self.auto += from.auto;
@@ -81,7 +81,6 @@ impl Stats {
         self.permissions_declined += from.permissions_declined;
     }
 
-    /// As `JSON.stringify` writes it.
     #[must_use]
     pub(crate) fn to_json(self) -> Value {
         let mut meta = serde_json::Map::new();

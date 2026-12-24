@@ -1,7 +1,7 @@
-//! `rm <ws> --backup <digest>`: push what exists only on this machine to backup branches, then remove the workspace.
+//! `rm <ws> --backup <digest>`: pushes what exists only on this machine to backup branches, then removes the workspace.
 //!
-//! The digest is the one `GET /view/local/<ws>` listed, so what is pushed is what was seen. Nothing is removed unless every
-//! push is confirmed on the remote, and the files are read once more when the agent is gone.
+//! The digest is `GET /view/local/<ws>`'s, so what is pushed is what was seen. Nothing is removed unless every push is confirmed on the remote;
+//! files are re-read once the agent is gone.
 
 use std::path::Path;
 use std::time::Duration;

@@ -1,8 +1,7 @@
-//! Number words of `src/history-report.ts` and `src/context-stats.ts`, printed the way JavaScript prints them.
+//! Numbers are printed the way JavaScript prints them.
 
 use ob_history::num::{js_str, round_js, to_f64, to_fixed};
 
-/// `1h05m`, `4m12s`, `3.4s`, `120ms`: the shortest honest form of a duration.
 pub(crate) fn duration(ms: f64) -> String {
     if ms < 1000.0 {
         return format!("{}ms", js_str(round_js(ms)));
@@ -31,12 +30,11 @@ pub(crate) fn duration(ms: f64) -> String {
     )
 }
 
-/// `duration` of a whole number of milliseconds.
 pub(crate) fn duration_ms(ms: i64) -> String {
     duration(to_f64(ms))
 }
 
-/// `512K`, `1.9G`, `639M`: a size in kibibytes.
+/// Takes KiB.
 pub(crate) fn format_kb(kb: f64) -> String {
     if kb >= 1_048_576.0 {
         format!("{}G", to_fixed(kb / 1024.0 / 1024.0, 1))
@@ -47,7 +45,6 @@ pub(crate) fn format_kb(kb: f64) -> String {
     }
 }
 
-/// `12%` or `0.4%` for a CPU share.
 pub(crate) fn format_cpu(percent: f64) -> String {
     if percent >= 10.0 {
         format!("{}%", js_str(round_js(percent)))
@@ -56,12 +53,10 @@ pub(crate) fn format_cpu(percent: f64) -> String {
     }
 }
 
-/// `12%`: a whole percent.
 pub(crate) fn whole_percent(percent: f64) -> String {
     format!("{}%", js_str(round_js(percent)))
 }
 
-/// `12.4%`: `part` of `whole` with one decimal.
 pub(crate) fn pct(part: f64, whole: f64) -> String {
     let share = if whole > 0.0 {
         round_js(part / whole * 1000.0) / 10.0
@@ -72,7 +67,7 @@ pub(crate) fn pct(part: f64, whole: f64) -> String {
     format!("{}%", to_fixed(share, 1))
 }
 
-/// Tokens as `850`, `3.4k`, `12k`, `1.2M`; `-` when unknown.
+/// `-` when unknown.
 pub(crate) fn token_text(size: Option<i64>) -> String {
     let Some(size) = size else {
         return "-".to_owned();
@@ -91,12 +86,10 @@ pub(crate) fn token_text(size: Option<i64>) -> String {
     }
 }
 
-/// `body`, the size of a value without its sign, with the sign put back in front.
 fn signed(value: f64, body: &str, unit: &str) -> String {
     format!("{}{body}{unit}", if value < 0.0 { "-" } else { "" })
 }
 
-/// `1.2M`, `34.5k`, `812`: a token count.
 pub(crate) fn format_tokens(count: f64) -> String {
     if count >= 1e6 {
         format!("{}M", to_fixed(count / 1e6, 1))
@@ -107,7 +100,6 @@ pub(crate) fn format_tokens(count: f64) -> String {
     }
 }
 
-/// `$1.23`, `<$0.01`: a cost for display.
 pub(crate) fn format_usd(usd: f64) -> String {
     if usd > 0.0 && usd < 0.01 {
         "<$0.01".to_owned()

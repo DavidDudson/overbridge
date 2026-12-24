@@ -24,8 +24,7 @@ pub(crate) fn tell(
     Err(Failure::say(format!("could not write {workspace}'s inbox")))
 }
 
-/// `overbridge send`.
-/// `send` has no TypeScript twin to fall back to, so a state file this port cannot read is reported instead.
+/// `overbridge send`. A state file it cannot read is reported as a message.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     deliver(ctx, words).map_err(|failure| match failure {
         Failure::Fallback => Failure::say(

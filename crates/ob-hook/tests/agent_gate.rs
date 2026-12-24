@@ -1,4 +1,4 @@
-//! Two `ob-hook agent-gate` processes share one gate folder: a start either one allowed is a reservation the other counts.
+//! Two `ob-hook agent-gate` processes share one gate folder: each counts the other's reservations.
 
 use std::error::Error;
 use std::fs;

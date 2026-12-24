@@ -1,4 +1,4 @@
-//! Input steps, prompt plans and help keys against what the TypeScript did (`tests/golden/input.json`).
+//! Input steps, prompt plans and help keys, against `tests/golden/input.json`.
 
 #[cfg(test)]
 mod cases {

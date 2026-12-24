@@ -59,8 +59,8 @@ pub fn cpu_allows(cpu_percent: Option<f64>, unsettled: f64, cores: f64, percent:
         || cpu_percent.is_some_and(|ch| effective_cpu_percent(ch, unsettled, cores) < percent)
 }
 
-/// The load that runs started in the last minute add but the 1-minute average does not show yet: one core for a run
-/// that just started, less as the average catches up.
+/// The load that runs started in the last minute add but the 1-minute average does not show yet:
+/// one core for a run that just started, less as the average catches up.
 #[must_use]
 pub fn unsettled_load(running: &[&Ticket], now_ms: i64, settle_ms: u64) -> f64 {
     let settle = f64::from(u32::try_from(settle_ms).unwrap_or(u32::MAX));

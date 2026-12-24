@@ -1,5 +1,3 @@
-//! The dashboard's extra sections: stages, reclaims, denials, pull requests, cycles, queue pressure, idle claims and the slowest commands.
-
 use ob_history::num::{js_str, to_f64};
 use ob_table::mark_cell;
 use ob_termtext::{bold, dim};
@@ -14,7 +12,6 @@ use crate::denials::DENIAL_COLUMNS;
 use crate::fmt::duration;
 use crate::text::{ago, head, pad_end, pad_start};
 
-/// Every extra section, in the order the dashboard draws them.
 pub(crate) fn extra_sections(builder: &mut Builder<'_>) {
     stages_section(builder);
     tasks_section(builder);
@@ -241,7 +238,6 @@ fn idle_section(builder: &mut Builder<'_>) {
     }
 }
 
-/// Commands by their longest run, longest first.
 pub(crate) fn by_worst_run(rows: &[CommandRow]) -> Vec<CommandRow> {
     let mut commands = rows.to_vec();
 

@@ -1,8 +1,8 @@
-//! What a workspace wrote for the user besides code: plans, handoffs, review reports, PR bodies, check results and scratch notes.
+//! What a workspace wrote for the user besides code: plans, handoffs, review reports, PR bodies, check
+//! results, scratch notes.
 //!
-//! The twin of `src/artifacts.ts`. Nothing is stored for files the agent already writes somewhere (plan mode's folder,
-//! the handoff folder, the workspace's `TMPDIR`); a scan finds them. Content with no file of its own is registered into
-//! `<meta>/artifacts/<ws>/`.
+//! A scan finds files the agent already writes (plan mode's folder, the handoff folder, the workspace's
+//! `TMPDIR`), storing nothing. Content with no file of its own is registered into `<meta>/artifacts/<ws>/`.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -35,7 +35,7 @@ pub(super) enum Kind {
 }
 
 impl Kind {
-    /// In the order the TypeScript table lists them.
+    /// In listing order.
     pub(super) const ALL: [Self; 7] = [
         Self::Plan,
         Self::TestPlan,
@@ -660,7 +660,7 @@ fn slug(text: &str) -> String {
         }
     }
     let trimmed = out.trim_matches('-');
-    // the cut may end in a dash: TypeScript trims before it cuts
+    // trimmed before the cut, so the cut may end in a dash
     let cut: String = trimmed.chars().take(40).collect();
 
     if cut.is_empty() {

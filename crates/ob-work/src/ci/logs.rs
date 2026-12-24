@@ -1,4 +1,4 @@
-//! `ci logs` (`ciLogs` in `src/ci-logs-run.ts`): the failing step output of each failed check of a PR, or of one run.
+//! `ci logs`: the failing step output of each failed check of a PR, or of one run.
 
 use std::collections::HashSet;
 use std::fmt::Write as _;

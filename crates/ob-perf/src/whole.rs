@@ -3,7 +3,7 @@
 use num_traits::ToPrimitive as _;
 use serde::de::{Deserialize as _, Deserializer, Error as _};
 
-/// Any JSON number, rounded to a whole one.
+/// Rounds to a whole number.
 pub(crate) fn whole<'de, D: Deserializer<'de>>(from: D) -> Result<i64, D::Error> {
     let value = f64::deserialize(from)?;
 

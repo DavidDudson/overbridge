@@ -1,7 +1,7 @@
-//! Quantities as people write them in config: `30s`, `1h30m`, `64MiB`.
+//! Quantities as written in config (`30s`, `64MiB`).
 //!
-//! The unit is always explicit: a bare number is an error, so a reader never has to know whether a
-//! key counts seconds or milliseconds. Both types print back to the canonical text they parse from.
+//! The unit is always explicit (a bare number is an error), so no key's unit is guessed. Both types print back to the
+//! canonical text they parse from.
 
 use std::borrow::Cow;
 use std::fmt;
@@ -30,58 +30,31 @@ const SIZE_UNITS: [(&str, u64); 4] = [
 const DURATION_PATTERN: &str = "^(?:[0-9]+(?:ms|s|m|h|d))+$";
 const SIZE_PATTERN: &str = "^[0-9]+(?:B|KiB|MiB|GiB)$";
 
-/// Why a text is not a duration or a size.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum HumanError {
-    /// The text is empty.
     #[error("empty value. Write a number with a unit, such as {example}")]
-    Empty {
-        /// A valid example for the quantity.
-        example: &'static str,
-    },
-    /// A number has no unit after it.
+    Empty { example: &'static str },
     #[error("`{text}` has no unit. Write one of {units}, such as {example}")]
     MissingUnit {
-        /// The text as written.
         text: String,
-        /// The accepted units.
         units: &'static str,
-        /// A valid example for the quantity.
         example: &'static str,
     },
-    /// The unit is not one of the accepted ones.
     #[error("unknown unit `{unit}` in `{text}`. Use {units}")]
     UnknownUnit {
-        /// The text as written.
         text: String,
-        /// The unit found.
         unit: String,
-        /// The accepted units.
         units: &'static str,
     },
-    /// The text is not `<number><unit>` (repeated for durations).
     #[error("`{text}` is not a number with a unit, such as {example}")]
-    Malformed {
-        /// The text as written.
-        text: String,
-        /// A valid example for the quantity.
-        example: &'static str,
-    },
-    /// Durations list their units from largest to smallest, each once.
+    Malformed { text: String, example: &'static str },
+    /// Duration units run largest to smallest, each once.
     #[error("`{text}` lists units out of order. Write them largest first, such as 1h30m")]
-    OutOfOrder {
-        /// The text as written.
-        text: String,
-    },
-    /// The value does not fit in 64 bits.
+    OutOfOrder { text: String },
     #[error("`{text}` is too large")]
-    TooLarge {
-        /// The text as written.
-        text: String,
-    },
+    TooLarge { text: String },
 }
 
-/// How a quantity is written: its unit table, whether units may be chained, and an example.
 struct Grammar {
     units: &'static [(&'static str, u64)],
     names: &'static str,
@@ -199,7 +172,7 @@ fn write_chain(out: &mut fmt::Formatter<'_>, mut value: u64, grammar: &Grammar) 
     Ok(())
 }
 
-/// The largest unit that divides `value` exactly, so a size prints as `64MiB`, not `67108864B`.
+/// Uses the largest unit that divides exactly: `64MiB`, not `67108864B`.
 fn write_exact(out: &mut fmt::Formatter<'_>, value: u64, grammar: &Grammar) -> fmt::Result {
     let (unit, size) = grammar
         .units
@@ -211,12 +184,11 @@ fn write_exact(out: &mut fmt::Formatter<'_>, value: u64, grammar: &Grammar) -> f
     write!(out, "{}{unit}", value.checked_div(size).unwrap_or(0))
 }
 
-/// A span of time written with units: `250ms`, `30s`, `10m`, `1h30m`, `2d`. A bare number is rejected.
+/// `250ms`, `30s`, `1h30m`, `2d`; a bare number is rejected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Duration(Millis);
 
 impl Duration {
-    /// The span in milliseconds.
     #[must_use]
     pub const fn millis(self) -> Millis {
         self.0
@@ -249,12 +221,11 @@ impl fmt::Display for Duration {
     }
 }
 
-/// A size written with units: `4000B`, `256KiB`, `64MiB`, `2GiB`. A bare number is rejected.
+/// `4000B`, `256KiB`, `64MiB`, `2GiB`; a bare number is rejected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ByteSize(Bytes);
 
 impl ByteSize {
-    /// The size in bytes.
     #[must_use]
     pub const fn bytes(self) -> Bytes {
         self.0

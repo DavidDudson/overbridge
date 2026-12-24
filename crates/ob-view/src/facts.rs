@@ -1,6 +1,5 @@
-//! What the files under the meta directory say of one workspace, as `ob-state` facts.
-//!
-//! A file that is missing or misshapen says nothing, so its facts are absent and the card draws from the rest.
+//! What the meta directory files say of one workspace, as `ob-state` facts. A missing or misshapen file leaves its
+//! facts absent.
 
 use std::fs;
 use std::path::Path;
@@ -13,7 +12,7 @@ use serde::Deserialize;
 use crate::caches;
 use crate::sidebar::{AgentIn, StateIn};
 
-/// What a check ticket says; only its owner writes it, so only these fields are read.
+/// Only its owner writes a ticket, so only these fields are read.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Ticket {
@@ -64,7 +63,7 @@ fn phase_facts(meta: &Path, ws: &str) -> Option<PhaseFacts> {
     })
 }
 
-/// `ws`'s tickets in the check queue, oldest first; the ones before a queued ticket are the ones ahead of it.
+/// Oldest first; earlier ones are ahead of a queued one.
 fn check_facts(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> Vec<CheckFacts> {
     let Ok(entries) = fs::read_dir(meta.join("check-queue")) else {
         return Vec::new();
@@ -100,7 +99,7 @@ fn check_facts(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> Vec<CheckF
     mine
 }
 
-/// The first PR of the workspace's top cache, as the one derivation of what it waits for.
+/// From the first PR of the top cache.
 fn pr_facts(meta: &Path, ws: &str) -> Option<PrFacts> {
     let cache = caches::top(meta, ws).cache;
     let link = cache.links.into_iter().find(|link| link.pr.is_some())?;
@@ -165,7 +164,7 @@ pub(crate) struct Live<'a> {
     pub alive: &'a dyn Fn(u32) -> bool,
 }
 
-/// Everything the meta directory knows of `ws`.
+/// `requests` counts requests awaiting an answer.
 #[must_use]
 pub(crate) fn gather(
     meta: &Path,

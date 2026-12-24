@@ -1,5 +1,4 @@
-//! Opening a workspace's tab and checking its agent came up (`openTab`, `requireTab` and `requireAgent` of `src/tab.ts` and
-//! `src/agent-verify.ts`), which `tab` and `thaw` share.
+//! Opening a workspace's tab and checking its agent came up, which `tab` and `thaw` share.
 
 use ob_ws::LaunchRole;
 use std::cell::RefCell;
@@ -160,8 +159,8 @@ pub(crate) fn sidebar_pane_in(meta: &std::path::Path, ws: &str) -> Option<String
         .filter(|id| !id.is_empty())
 }
 
-/// `open_tab`, but a tab that never opened fails the command, naming the one that recovers it. With `resume` the agent
-/// continues its conversation.
+/// `open_tab`, failing with the recovery command if no tab opens. `resume` continues the agent's
+/// conversation.
 pub(crate) fn require_tab(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> Result<(), Failure> {
     let (ws, prompt) = (opening.ws, opening.prompt);
     let opened = open_tab(ctx, opening)?;

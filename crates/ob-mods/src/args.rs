@@ -1,8 +1,7 @@
-//! The flags of `mods`, read as Node's `parseArgs` reads them in strict mode.
+//! Flags are read as Node's strict `parseArgs` reads them.
 
 use crate::fail::{Fail, Res};
 
-/// What `mods` was given.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Parsed {
     pub(crate) name: Option<String>,
@@ -15,7 +14,6 @@ fn unknown(flag: &str) -> Fail {
     ))
 }
 
-/// Split `rest` into the `--name` value and the positional words.
 pub(crate) fn parse(rest: &[String]) -> Res<Parsed> {
     let mut parsed = Parsed::default();
     let mut words = rest.iter();

@@ -1,7 +1,7 @@
-//! `overbridge relaunch <name>` and the restart `overbridge model` asks for (`relaunch` and `switchModel` in `src/relaunch.ts`).
+//! `overbridge relaunch <name>` and `overbridge model`'s restart.
 //!
-//! Writes a handoff, stores the new launch settings and restarts the agent on `/read-handoff`: by asking its supervisor (a request
-//! file and `SIGUSR2`), else by reopening the tab.
+//! Write a handoff, store the launch settings and restart on `/read-handoff`, by asking the supervisor (a
+//! request file and `SIGUSR2`), else by reopening the tab.
 
 use crate::add::scaffold;
 use ob_fs::inbox::{claim_waiter, stranded, waiter_path};
@@ -85,7 +85,7 @@ pub(crate) fn agent_running(ctx: &Ctx<'_>, ws: &str) -> bool {
     live_launcher(ctx, ws).is_some() || has_agent_pane(ctx, ws)
 }
 
-/// Refuse a relaunch that must not happen, before anything is written. Returns the caller runs in `ws`'s own tab and its supervisor.
+/// Refuse a forbidden relaunch before any write. Returns whether the caller runs in `ws`'s own tab, and its supervisor.
 fn assert_relaunchable(
     ctx: &Ctx<'_>,
     ws: &str,
@@ -450,8 +450,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         &["prompt", "env"],
         &["no-code-mode", "chrome", "fresh", "force", "keep-launch"],
     )?;
-    // everything after the `--` terminator goes to the agent and is a positional too; a `--` given as an option's value was refused
-    // as ambiguous by the parse, so the first one left is the terminator
+    // everything after `--` goes to the agent, positionals too; the parse refused `--` as an option's value, so the first left is the terminator
     let agent_args: Vec<&str> = words
         .iter()
         .position(|word| *word == "--")

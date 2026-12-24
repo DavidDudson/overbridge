@@ -1,4 +1,4 @@
-//! Where the agent's turn came from (`recordOrigin`, `src/request-origin.ts`): `<meta>/agent/<ws>.origin.json`, mode 0600.
+//! Where the agent's turn came from: `<meta>/agent/<ws>.origin.json`, mode 0600.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -151,8 +151,8 @@ fn uuid() -> String {
     out
 }
 
-/// On a hook event: a fresh session opens a turn, a tool call that read outside text taints it. A resumed or compacted
-/// session keeps the turn it has. A prompt opens one too, tainted when the watch or another session wrote it.
+/// A fresh session opens a turn; a tool call that read outside text taints it. A resumed or
+/// compacted session keeps its turn. A prompt opens one too, tainted when the watch or another session wrote it.
 pub(crate) fn record(
     meta: &Path,
     ws: &str,

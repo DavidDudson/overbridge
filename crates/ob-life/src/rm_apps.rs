@@ -1,4 +1,4 @@
-//! Stopping what a workspace's repos run before they go (`stopApps` of `src/remove.ts` and `closeBrowsers` of `src/apps.ts`).
+//! Stopping what a workspace's repos run before they go.
 
 use std::path::Path;
 
@@ -12,8 +12,7 @@ use crate::rm_types::{RemoveError, failed, tree};
 /// The record id of a repo's browser panel; no app id starts with `@`.
 const BROWSER_RECORD_ID: &str = "@browser";
 
-/// Every app of the workspace's repos that has a spec. A repo whose config cannot be read lists none, as the panel does (it shows the
-/// problem and no apps).
+/// Apps with a spec in the workspace's repos. A repo with unreadable config lists none, as in the panel.
 fn apps_of(root: &Path, ws: &str, repos: &[String]) -> Vec<Found> {
     repos
         .iter()
@@ -65,7 +64,7 @@ pub(crate) fn close_browsers(root: &Path, ws: &str) -> Vec<String> {
         .collect()
 }
 
-/// Stop every app of `ws` (its repos `repos`, under the workspaces root `root`) that is running or starting, then its browser panels.
+/// Stop every running or starting app of `ws` (repos `repos`, workspaces root `root`), then its browser panels.
 ///
 /// # Errors
 /// [`RemoveError::Failed`] when an app's own `stop` command failed.

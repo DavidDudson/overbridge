@@ -1,6 +1,7 @@
-//! `block` against a real tmux server, real git worktrees and a fixture root: the workspace is marked with what it waits on, its handoff
-//! written and its tab closed; a block that could never thaw is refused with nothing changed. `--on-pr` reads the PR with a `gh` on the
-//! test's own `PATH`.
+//! `block` against real tmux, git worktrees and a fixture root.
+//!
+//! The workspace is marked with what it waits on, its handoff written and its tab closed; a block that could
+//! never thaw is refused with nothing changed. `--on-pr` reads the PR with a `gh` on the test's `PATH`.
 
 mod common;
 mod tmux;
@@ -162,8 +163,8 @@ fn a_block_that_would_never_thaw_is_refused() -> Res<()> {
     Ok(())
 }
 
-/// A `gh` that logs its arguments and answers every read with PR 4 of acme/app as `state`, with CI `checks` on head abc123.
-/// Returns the folder to put first on `PATH`, and the `PATH` to run with.
+/// A `gh` that logs its args and answers every read with PR 4 of acme/app as `state`, CI `checks` on head abc123. Returns its folder and the
+/// `PATH` with it first.
 fn fake_gh(state: &str, checks: &str) -> Res<(tempfile::TempDir, String)> {
     let dir = tempfile::tempdir()?;
     let reply = format!(

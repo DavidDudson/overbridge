@@ -1,5 +1,3 @@
-//! `mods ls` and `mods rm`.
-
 use crate::deps::Deps;
 use crate::fail::{Fail, Res};
 use crate::install::remove_folder;
@@ -9,21 +7,19 @@ use crate::model::{
 };
 use crate::runner::Run;
 
-/// How to repair the bundled mods' marketplace.json.
 pub(crate) const REINSTALL_HINT: &str = "Reinstall overbridge";
 
 fn first_line(run: &Run) -> String {
     run.combined().lines().next().unwrap_or_default().to_owned()
 }
 
-/// How one row reads a mod: its source label, the marketplace sources that load, and what to say when it is not among them.
 struct Look<'look> {
     source: String,
     loaded: &'look [String],
     not_loaded: &'look str,
 }
 
-/// One row; validates the mod, since a mod that fails `claude plugin validate` does not load.
+/// Validates the mod: one that fails `claude plugin validate` does not load.
 fn row(deps: &Deps<'_>, found: &Mod, look: &Look<'_>) -> String {
     let validation = deps.run(
         &["claude", "plugin", "validate", &found.dir.to_string_lossy()],
@@ -69,12 +65,11 @@ fn sources(entries: &[Entry]) -> Vec<String> {
     entries.iter().map(|entry| entry.source.clone()).collect()
 }
 
-/// The bundled marketplace's entries, or why they cannot be read.
 pub(crate) fn bundled_entries(dir: &std::path::Path) -> Res<Vec<Entry>> {
     marketplace_entries(dir, REINSTALL_HINT)
 }
 
-/// One line per bundled mod. A user mod with the same plugin name overrides it; a bad bundled marketplace is one line.
+/// A user mod with the same plugin name overrides a bundled one; a bad bundled marketplace is one line.
 fn bundled_lines(deps: &Deps<'_>, user: &[Entry]) -> Vec<String> {
     let Some(dir) = deps.bundled else {
         return Vec::new();
@@ -136,7 +131,7 @@ fn bundled_lines(deps: &Deps<'_>, user: &[Entry]) -> Vec<String> {
         .collect()
 }
 
-/// `mods ls`: one tab-separated line per mod (folder, version, source, state), the user's mods first, then the bundled ones.
+/// One tab-separated line per mod: folder, version, source, state; user mods first, then bundled.
 pub(crate) fn lines(deps: &Deps<'_>) -> Res<Vec<String>> {
     let entries = marketplace_entries(deps.dir, REBUILD_HINT)?;
     let loaded = sources(&entries);
@@ -159,7 +154,7 @@ pub(crate) fn lines(deps: &Deps<'_>) -> Res<Vec<String>> {
     Ok(own)
 }
 
-/// `mods rm <name>`: remove a mod's folder, or only the link to a linked one, and drop it from the marketplace.
+/// A linked mod loses only the link; also drops the marketplace entry.
 pub(crate) fn remove(deps: &Deps<'_>, name: &str) -> Res<()> {
     let path = deps.dir.join(name);
 

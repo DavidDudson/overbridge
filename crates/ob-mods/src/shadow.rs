@@ -1,5 +1,3 @@
-//! User mods that share a plugin name with a bundled mod, so the bundled one never loads.
-
 use std::fs;
 use std::path::Path;
 
@@ -11,10 +9,10 @@ use crate::model::{
     write_marketplace,
 };
 
-/// Where a shadowing mod folder moves to; a dot folder, so it is never read as a mod.
+/// A dot folder, so it is never read as a mod.
 const SHADOWED_DIR: &str = ".shadowed";
 
-/// How a user mod that overrides a bundled one compares with it. `Dead` and `Stale` are moved aside; `Newer` stays.
+/// `Dead` and `Stale` are moved aside; `Newer` stays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum State {
     Dead,
@@ -32,7 +30,6 @@ impl State {
     }
 }
 
-/// A user mod whose plugin name a bundled mod also has.
 #[derive(Debug, Clone)]
 pub(crate) struct Shadow {
     pub(crate) folder: String,
@@ -53,7 +50,7 @@ fn release_parts(release: &str) -> Option<[u64; 3]> {
     parts.next().is_none().then_some(found)
 }
 
-/// Whether `candidate` is a later release than `current`; a rev or `dev` on either side cannot be ordered, so is never newer.
+/// A rev or `dev` on either side cannot be ordered, so is never newer.
 pub(crate) fn is_newer_release(candidate: &str, current: &str) -> bool {
     match (release_parts(candidate), release_parts(current)) {
         (Some(left), Some(right)) => left > right,
@@ -97,7 +94,6 @@ fn judge(dir: &Path, entry: &Entry, bundled_version: Option<&str>) -> Shadow {
     }
 }
 
-/// The user's mods in `dir` that override a mod bundled in `bundled`, each judged.
 fn shadowing(dir: &Path, bundled: &Path) -> Res<Vec<Shadow>> {
     let Ok(shipped) = bundled_entries(bundled) else {
         return Ok(Vec::new());
@@ -114,7 +110,6 @@ fn shadowing(dir: &Path, bundled: &Path) -> Res<Vec<Shadow>> {
         .collect())
 }
 
-/// Take one shadowing mod out of `dir`: unlink a link, move a folder aside, drop the entry either way.
 fn set_aside(dir: &Path, folder: &str, stamp: &str) -> Res<String> {
     let path = dir.join(folder);
     let inside = valid_name(folder) && exists_or_link(&path);
@@ -142,8 +137,7 @@ fn set_aside(dir: &Path, folder: &str, stamp: &str) -> Res<String> {
     Ok(format!("moved {} to {}", path.display(), aside.display()))
 }
 
-/// Take each user mod that shadows a bundled one and is dead or not newer out of the mods marketplace, so the bundled one
-/// loads. Nothing is deleted. Returns the newer ones, which stay.
+/// Moves aside each shadowing user mod that is dead or not newer (nothing is deleted); returns the newer ones, which stay.
 pub(crate) fn remove_shadowing(deps: &Deps<'_>, bundled: &Path, stamp: &str) -> Res<Vec<Shadow>> {
     let shadows = shadowing(deps.dir, bundled)?;
 

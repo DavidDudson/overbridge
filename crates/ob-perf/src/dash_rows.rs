@@ -1,5 +1,3 @@
-//! The rows the dashboard's extra sections draw: stages, reclaims, pull requests, cycles, queue pressure and idle claims (`src/history-report.ts`).
-
 use ob_history::num::{js_str, round_js, to_fixed};
 use ob_table::{Cell, Column, Kind};
 use serde::Deserialize;
@@ -7,7 +5,6 @@ use serde::Deserialize;
 use crate::fmt::{duration, format_tokens, format_usd, pct};
 use crate::text::{head, pad_end, pad_start};
 
-/// Time, turns, tokens and checks of one lifecycle stage.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct StageTally {
@@ -27,7 +24,7 @@ pub struct StageTally {
     pub external_wait_ms: f64,
 }
 
-/// A workspace whose build and test processes the reclaimer force-stopped.
+/// Force-stopped by the reclaimer.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ReclaimRow {
@@ -42,7 +39,6 @@ pub struct ReclaimRow {
     pub last: String,
 }
 
-/// The task counts of one workspace.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct TaskRow {
@@ -55,7 +51,6 @@ pub struct TaskRow {
     pub removed: bool,
 }
 
-/// One pull request of the window: cost, turns, reruns and lifecycle times.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct PrRow {
@@ -75,7 +70,6 @@ pub struct PrRow {
     pub review_resolve_ms: Option<f64>,
 }
 
-/// A workspace's trip from creation to merge.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CycleRow {
@@ -87,7 +81,6 @@ pub struct CycleRow {
     pub total_ms: Option<f64>,
 }
 
-/// A claim with no turn in a while.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct IdleWorkspace {
@@ -96,7 +89,6 @@ pub struct IdleWorkspace {
     pub last_turn_at: Option<f64>,
 }
 
-/// Wait in the check queue by cause.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct WaitsMs {
@@ -110,7 +102,6 @@ pub struct WaitsMs {
     pub detached: f64,
 }
 
-/// The queue pressure of one hour of the day.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct HourPressure {
@@ -125,7 +116,6 @@ pub struct HourPressure {
     pub waits_ms: WaitsMs,
 }
 
-/// Check queue pressure over the window.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CheckPressure {
@@ -235,7 +225,6 @@ pub(crate) const TASK_COLUMNS: [Column<TaskRow>; 5] = [
     }),
 ];
 
-/// One line per workspace: `ws  left 3  blocked 1  AC 2/5 · 1 skipped  (removed)`.
 pub(crate) fn task_lines(rows: &[TaskRow]) -> Vec<String> {
     rows.iter()
         .map(|row| {
@@ -332,7 +321,6 @@ pub(crate) const IDLE_COLUMNS: [Column<IdleWorkspace>; 2] = [
     }),
 ];
 
-/// One line per stage: entries, wall time and its share, turns, tokens, cost, checks and the time spent waiting on others.
 pub(crate) fn stage_table_lines(stages: &[StageTally]) -> Vec<String> {
     let wall: f64 = stages.iter().map(|stage| stage.wall_ms).sum();
 
@@ -385,7 +373,6 @@ pub(crate) fn stage_table_lines(stages: &[StageTally]) -> Vec<String> {
         .collect()
 }
 
-/// One line per workspace: `ws  3 reclaims (2 cpu, 1 memory) · 2 asleep 7m · 1 reniced  last: kill nx`.
 pub(crate) fn reclaim_lines(rows: &[ReclaimRow]) -> Vec<String> {
     rows.iter()
         .map(|row| {
@@ -430,7 +417,6 @@ fn span(value: Option<f64>) -> String {
     value.map_or_else(|| "n/a".to_owned(), duration)
 }
 
-/// Plain-text lines for the PR rows.
 pub(crate) fn pr_lines(rows: &[PrRow]) -> Vec<String> {
     rows.iter()
         .map(|row| {
@@ -462,7 +448,6 @@ pub(crate) fn pr_lines(rows: &[PrRow]) -> Vec<String> {
         .collect()
 }
 
-/// Plain-text lines for the cycle rows.
 pub(crate) fn cycle_lines(rows: &[CycleRow]) -> Vec<String> {
     rows.iter()
         .map(|row| {
@@ -519,7 +504,6 @@ fn wait_cause_text(pressure: &CheckPressure) -> String {
         .join(", ")
 }
 
-/// Plain-text check queue pressure by hour.
 pub(crate) fn pressure_lines(pressure: &CheckPressure) -> Vec<String> {
     if pressure.runs <= 0.0 {
         return Vec::new();

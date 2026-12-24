@@ -1,5 +1,5 @@
-//! The work-item tracker a repo's `project-management` block names, as `cleanup` reads it: which item a branch or a workspace name stands
-//! for and whether the item is done (`src/pm/github.ts` and `src/pm/jira.ts`, read side only).
+//! Read-only view for `cleanup` of the `project-management` tracker: the item a branch or workspace name stands
+//! for and whether it is done.
 
 use std::path::{Path, PathBuf};
 

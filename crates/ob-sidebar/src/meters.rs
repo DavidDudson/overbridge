@@ -1,5 +1,4 @@
-//! What a card reads of the hook's side files: the last turn's receipt and running tooling (`readReceipt` and
-//! `readTooling` of `src/gauge.ts` and `src/agent-state.ts`).
+//! What a card reads of the hook's side files: the last turn's receipt and running tooling.
 
 use serde_json::Value;
 

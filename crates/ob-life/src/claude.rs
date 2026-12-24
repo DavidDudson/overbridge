@@ -1,8 +1,8 @@
 //! `overbridge claude <name> [--role check-wake] [-- claude args]`: the supervisor of an agent's pane.
 //!
-//! A workspace's agent runs under obd's session host when one takes it, else here: started again when it exits on its own (resuming its
-//! conversation, backing off when it keeps exiting quickly), started again on `overbridge relaunch`, and ended for good with the
-//! pane. The orchestrator's tab runs a fresh session each time one ends.
+//! A workspace's agent runs under obd's session host when it takes it, else here: restarted when it exits on its own (resuming its
+//! conversation, backing off on repeated quick exits) or on `overbridge relaunch`, and ended for good with the pane. The
+//! orchestrator's tab runs a fresh session each time one ends.
 
 use std::time::{Duration, Instant};
 
@@ -47,10 +47,7 @@ fn launch_of(
     ob_launch::launch_of(&mut ctx.site(), tab, first, inherited)
 }
 
-/// What starts the orchestration tab `tab`'s Claude with `extra`.
-///
-/// It is the launch `overbridge claude` makes, for tests and for a
-/// caller that runs it itself.
+/// The launch `overbridge claude` makes for orchestration tab `tab` with `extra`, for tests and callers that run it themselves.
 ///
 /// # Errors
 /// The root config cannot be read or a settings file cannot be written.
@@ -75,8 +72,8 @@ fn stopped(signal: Option<&str>) -> bool {
     signal.is_some_and(|name| STOP_SIGNALS.contains(&name))
 }
 
-/// The orchestrator's loop: a fresh session each time one ends, so the tab always has one. `extra` and the launch triage apply to the
-/// first session only. A closed tab or session (a hang-up or terminate signal) ends the loop.
+/// A fresh session each time one ends, so the tab always has one; `extra` and launch triage apply to the first only. A hang-up or
+/// terminate signal (closed tab or session) ends the loop.
 fn orchestrate(ctx: &mut Ctx<'_>, tab: &str, extra: &[String]) -> Result<i32, Failure> {
     let inherited = process_env();
     let mut sup = Supervisor::new().map_err(|fault| io_failure(&fault))?;
@@ -230,10 +227,11 @@ fn start(
         .map_err(|fault| NotStarted(fault.to_string()))
 }
 
-/// Wait to start again after a launch that could not start (a folder not there yet, a dev shell failing).
+/// Retry a launch that could not start (missing folder, failing dev shell) without ending the supervisor, which
+/// would close the pane and leave a tab with no agent.
 ///
-/// That must not end the supervisor and close the pane, which would leave a tab with no agent: the next try is after the longer of the
-/// backoff and [`SPAWN_RETRY`], and repeats the first launch. The streak to go on with, or the exit code when the pane closed meanwhile.
+/// Waits the longer of backoff and [`SPAWN_RETRY`], then repeats the first launch. Returns the streak to go on
+/// with, or the exit code if the pane closed meanwhile.
 fn retry_later(
     ctx: &mut Ctx<'_>,
     ws: &str,

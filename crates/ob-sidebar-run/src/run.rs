@@ -1,4 +1,4 @@
-//! `overbridge sidebar`: the pane of one tab, its readers wired to the files and the multiplexer (`createReaders` and `sidebar` of `src/sidebar.ts`).
+//! `overbridge sidebar`: the pane of one tab, wired to the files and the multiplexer.
 
 use std::cell::RefCell;
 use std::io::{IsTerminal as _, Write};
@@ -56,28 +56,24 @@ use crate::wake;
 use crate::world::{Parts, Sidebar};
 use ob_view::Silence;
 
-/// The commands this module answers.
 pub const ROUTES: &[&[&str]] = &[&["sidebar"]];
 
-/// How often the pane reads the world, in milliseconds.
 const TICK_MS: i64 = 1_000;
 
-/// How long one read of the server's cards may take, in seconds.
 const CARDS_LIMIT_SECS: u64 = 5;
 
-/// What the pane needs of the process around it.
 pub struct Io<'a> {
     pub mux: &'a dyn Mux,
-    /// The command that runs `overbridge`, for the commands the keys start.
+    /// The command that runs `overbridge`.
     pub self_command: &'a [String],
     pub version: &'a str,
-    /// The server's socket, for its change stream; none redraws on the state file and the timer only.
+    /// The server's change stream; without it, only the state file and timer redraw.
     pub events: Option<PathBuf>,
-    /// Tells the server a sidebar is open, waiting at most the given time for it; the server is started when none answers.
+    /// Pings the server within the given wait, starting it if none answers.
     pub ping: Arc<Ping>,
-    /// Goes to the next tab that needs the user, through the server's `next` action; it may block, so the pane runs it on a thread.
+    /// The server's `next` action; may block, so the pane runs it on a thread.
     pub next: Arc<dyn Fn() + Send + Sync>,
-    /// Kills a workspace, unsaved work and all; the words it was refused with.
+    /// Kills a workspace, unsaved work and all; returns why it was refused.
     pub remove: &'a dyn Fn(&str) -> Option<String>,
     pub err: &'a mut dyn Write,
 }
@@ -102,7 +98,7 @@ fn whole_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// The local zone's offset from UTC in minutes, from `date +%z`.
+/// Local offset from UTC in minutes, from `date +%z`.
 fn zone_offset_min() -> f64 {
     let text = Command::new("timeout")
         .args(["2", "date", "+%z"])
@@ -148,7 +144,7 @@ fn read_state_file(file: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// The repos a workspace holds, each with its worktree folder.
+/// Each held repo with its worktree folder.
 fn repo_trees(state: &Value, root: &Path, ws: &str) -> Vec<(String, PathBuf)> {
     state
         .get("workspaces")
@@ -184,7 +180,7 @@ fn claims_of(state: &Value, ws: &str) -> Option<Vec<Claim>> {
     )
 }
 
-/// Run `overbridge sidebar [--ws name|@tab]`: the exit code, or none for another `sidebar` command.
+/// `overbridge sidebar [--ws name|@tab]`: the exit code, or none for another `sidebar` command.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let own = match words.as_slice() {
@@ -229,10 +225,9 @@ fn register_pane(env: &Env, mux: &dyn Mux, own: &str) {
 
 type Source<'a> = StateSource<'a, RootCards<'a>>;
 
-/// How long the bare clone's HEAD may take to read.
 const BASE_LIMIT: Duration = Duration::from_secs(5);
 
-/// A repo's default branch: the registered one, else the bare clone's HEAD.
+/// The registered default branch, else the bare clone's HEAD.
 fn default_base(root: &Path, repo: &str) -> Option<String> {
     let text = std::fs::read_to_string(root.join("repos.toml")).unwrap_or_default();
 
@@ -247,7 +242,6 @@ fn default_base(root: &Path, repo: &str) -> Option<String> {
     })
 }
 
-/// The workspace listing over the files under `root`.
 fn listing(root: &Path) -> Listing<'static> {
     let stacks = root.to_path_buf();
 
@@ -262,7 +256,6 @@ fn listing(root: &Path) -> Listing<'static> {
     )
 }
 
-/// The readers of one poll, wired to the files under `meta`.
 fn polling<'a>(
     env: &Env,
     mux: &'a dyn Mux,
@@ -379,7 +372,6 @@ fn polling<'a>(
     Polling::new(source, judge, extras, Box::new(move || ids.borrow().ids()))
 }
 
-/// What the poll's source reads: the check queue and the listing of the state's workspaces.
 fn reach<'a>(meta: &Path, listing: &Rc<Listing<'a>>) -> SourceReach<'a> {
     let queue = QueueRead::new(
         meta.join("check-queue"),
@@ -401,7 +393,6 @@ fn reach<'a>(meta: &Path, listing: &Rc<Listing<'a>>) -> SourceReach<'a> {
     }
 }
 
-/// The tab badges, read from the caches and records under `meta`.
 fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
     let (cache, requests, state, meta) = (
         meta.to_path_buf(),
@@ -444,7 +435,7 @@ fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
     })
 }
 
-/// How many local reviews the user has not approved: the listed marks and the iceboxes kept for one.
+/// Unapproved local reviews: listed marks and iceboxes kept for one.
 fn waiting_reviews(state: &Value, listing: &Listing<'_>) -> usize {
     let live = listing
         .records(state)
@@ -569,7 +560,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     exit_code(io, run_pane(&mut app, &meta, events))
 }
 
-/// Run the pane on the timer and on a wake from the state file and the server's change stream; on the timer alone when the wake source cannot be made.
+/// Ticks on the timer and on wakes from the state file and change stream; timer only if the wake source fails.
 fn run_pane<P: ob_pane::Pane>(
     app: &mut P,
     meta: &Path,
@@ -584,7 +575,7 @@ fn run_pane<P: ob_pane::Pane>(
     ob_pane::run_woken(app, TICK_MS, &source)
 }
 
-/// The pane's exit code: 0 after a clean loop, else 1 with the reason on stderr.
+/// 0 after a clean loop, else 1 with the reason on stderr.
 fn exit_code<E: std::fmt::Display>(io: &mut Io<'_>, ended: Result<(), E>) -> i32 {
     match ended {
         Ok(()) => 0,
@@ -596,7 +587,7 @@ fn exit_code<E: std::fmt::Display>(io: &mut Io<'_>, ended: Result<(), E>) -> i32
     }
 }
 
-/// The ping that tells the server this sidebar is open, paced by the root config's `sidebar-run.presence`.
+/// Paced by the root config's `sidebar-run.presence`.
 fn presence(env: &Env, ping: &Arc<Ping>) -> Presence<'static> {
     let section = RootConfig::new(env.root.join("config.yml"), Box::new(now_ms))
         .section()
@@ -612,10 +603,10 @@ fn presence(env: &Env, ping: &Arc<Ping>) -> Presence<'static> {
     )
 }
 
-/// What a group view asks of the decorators: the group order of the one it names.
+/// The group order of the named decorator.
 type Lister = dyn Fn(&str) -> Vec<String>;
 
-/// The group order of the decorator a group view names, read from the root config.
+/// Reads it from the root config.
 fn group_lister(root: &Path) -> Box<Lister> {
     let config = RefCell::new(RootConfig::new(root.join("config.yml"), Box::new(now_ms)));
 
@@ -639,7 +630,7 @@ fn throttle<'a>(env: &Env, mux: &'a dyn Mux, meta: &Path, own: &str) -> Throttle
     )
 }
 
-/// `mux.hidden-poll` of the root config, in milliseconds; the default when the config is missing or does not fit the section.
+/// `mux.hidden-poll` in ms; the default when the config is missing or does not fit.
 fn hidden_poll_ms(root: &Path) -> i64 {
     std::fs::read_to_string(root.join("config.yml"))
         .ok()
@@ -649,7 +640,7 @@ fn hidden_poll_ms(root: &Path) -> i64 {
         .hidden_poll_ms()
 }
 
-/// `[sidebar] layout` of `repos.toml`; `auto` when it is missing, unreadable or names no layout.
+/// `[sidebar] layout` of `repos.toml`; `auto` when missing, unreadable or unknown.
 fn sidebar_layout(root: &Path) -> Layout {
     std::fs::read_to_string(root.join("repos.toml"))
         .ok()
@@ -664,7 +655,7 @@ fn sidebar_layout(root: &Path) -> Layout {
         .unwrap_or(Layout::Auto)
 }
 
-/// The root config's bindings, read from `file` when it changed.
+/// Re-read when `file` changes.
 fn binding_source(file: PathBuf) -> Rc<RefCell<BindingSource<'static>>> {
     Rc::new(RefCell::new(BindingSource::new(
         file,

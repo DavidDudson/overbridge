@@ -1,5 +1,3 @@
-//! The commands of this crate: `top [--ws <ws>]` (the pane), `top run <id> --repo <repo> [--ws <ws>]` and `explore panel <repo>`.
-
 use std::io::Write;
 
 use ob_cli::Env;
@@ -11,7 +9,6 @@ use crate::read::{System, workspace_scope};
 use crate::top_run::{Detached, run_button};
 use crate::{custom_button_for, explore_panel};
 
-/// Which command the words are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Command {
     Pane {
@@ -25,11 +22,10 @@ enum Command {
     Explore {
         repo: String,
     },
-    /// `top run` without what it needs.
     Usage,
 }
 
-/// The value of `--name` in `rest`, given as `--name v` or `--name=v`; none for any other word.
+/// `--name v` or `--name=v`; none for any other word.
 fn options(rest: &[String], names: &[&str]) -> Option<Vec<(String, String)>> {
     let mut found = Vec::new();
     let mut words = rest.iter();
@@ -59,7 +55,7 @@ fn pick(found: &[(String, String)], name: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// The command `args` name, or none when they are another command's (`top refresh`, `top press`, `top sweep`, `explore shell`).
+/// None for another command's words (`top refresh`, `top press`, `top sweep`, `explore shell`).
 fn parse(args: &[String]) -> Option<Command> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
@@ -104,7 +100,7 @@ fn workspace(env: &Env, named: Option<String>) -> Option<String> {
     named.or_else(|| env.name.clone())
 }
 
-/// Run `args` (`top`, `top run` or `explore panel`): the exit code, or none for another command.
+/// The exit code; none for another command.
 pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
     let command = parse(args)?;
 

@@ -1,7 +1,4 @@
-//! The files behind `GET /view/<path>`, read into the inputs of the builders.
-//!
-//! Those are `state.json`, the agent files, the turn receipts and ring, and the request store.
-//! The clock and the pid probe are injected.
+//! The files behind `GET /view/<path>`, read into the inputs of the builders; the clock and pid probe are injected.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -22,15 +19,17 @@ use crate::{
 };
 use ob_state::{Gauge, gauge_of};
 
-/// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
+/// A subagent marker older than this is a leak.
 const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
 
-/// An `action` older than this is a call whose end the hook never saw (`ACTION_MAX_MS`).
+/// An older `action` is a call whose end the hook never saw.
 const ACTION_MAX_MS: u64 = 30 * 60_000;
 
 const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
 
-/// Whether `pid` is a live, non-zombie process: `/proc` where there is one, else one `kill -0`. Pid 0 is never a process.
+/// Whether `pid` is a live process; zombies do not count.
+///
+/// `/proc` where there is one, else `kill -0`; pid 0 is never a process.
 #[must_use]
 pub fn pid_alive(pid: u32) -> bool {
     if pid == 0 {
@@ -40,7 +39,7 @@ pub fn pid_alive(pid: u32) -> bool {
     let stat = Path::new("/proc").join(pid.to_string()).join("stat");
 
     if let Ok(text) = fs::read_to_string(&stat) {
-        // the state letter follows the parenthesised command name, which may itself hold parentheses
+        // The state letter follows the parenthesised command name, which may hold parentheses.
         return text
             .rsplit_once(')')
             .and_then(|(_, rest)| rest.trim_start().chars().next())
@@ -60,7 +59,6 @@ pub fn pid_alive(pid: u32) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-/// Why a view could not be built.
 #[derive(Debug, thiserror::Error)]
 pub enum ViewError {
     #[error("no view {0}")]
@@ -71,12 +69,10 @@ pub enum ViewError {
     State(String),
 }
 
-/// The clock and process probe a read needs.
 #[derive(Clone, Copy)]
 pub struct Probe<'a> {
-    /// Epoch milliseconds.
+    /// Epoch ms.
     pub now_ms: u64,
-    /// Whether a process with this pid exists.
     pub alive: &'a dyn Fn(u32) -> bool,
 }
 
@@ -88,7 +84,6 @@ impl std::fmt::Debug for Probe<'_> {
     }
 }
 
-/// `NAME_RE` of `src/paths.ts`: a workspace name.
 fn is_name(text: &str) -> bool {
     let mut chars = text.chars();
 
@@ -98,7 +93,7 @@ fn is_name(text: &str) -> bool {
         && chars.all(|next| next.is_ascii_alphanumeric() || matches!(next, '.' | '_' | '-'))
 }
 
-/// `TOOL_NAME`: `^[\w.:-]{1,64}$`.
+/// Regex `^[\w.:-]{1,64}$`.
 fn is_tool_name(text: &str) -> bool {
     (1..=64).contains(&text.chars().count())
         && text
@@ -106,7 +101,7 @@ fn is_tool_name(text: &str) -> bool {
             .all(|next| next.is_ascii_alphanumeric() || matches!(next, '_' | '.' | ':' | '-'))
 }
 
-/// `GOAL_TEXT`: `^[A-Za-z][A-Za-z ]{0,31}$`.
+/// Regex `^[A-Za-z][A-Za-z ]{0,31}$`.
 fn is_goal(text: &str) -> bool {
     let mut chars = text.chars();
 
@@ -125,7 +120,7 @@ fn stale_ms(state: &str) -> u64 {
     }
 }
 
-/// A whole, non-negative millisecond count.
+/// Whole, non-negative.
 fn millis(raw: &Map<String, Value>, key: &str) -> Option<u64> {
     raw.get(key).and_then(Value::as_u64)
 }
@@ -155,7 +150,7 @@ fn running_subagents(meta: &Path, ws: &str, now: u64) -> usize {
         .count()
 }
 
-/// The workspace's live browser panel, from the record `overbridge browser open` wrote under the workspaces folder (the meta folder's parent).
+/// The live browser panel, from the `overbridge browser open` record under the workspaces folder (meta's parent).
 fn browser_card(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> Option<BrowserCard> {
     let (repo, record) = ob_apps::open_browser(meta.parent()?, ws, alive)?;
 
@@ -166,7 +161,7 @@ fn browser_card(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> Option<Br
     })
 }
 
-/// `readAgentDetail`: the agent file of `ws` as the sidebar shows it, none when it is missing, unreadable, unknown or stale.
+/// None when missing, unreadable, unknown or stale.
 #[must_use]
 fn agent_detail(meta: &Path, ws: &str, probe: Probe<'_>) -> Option<AgentIn> {
     let raw: Value = serde_json::from_str(
@@ -195,7 +190,7 @@ fn agent_detail(meta: &Path, ws: &str, probe: Probe<'_>) -> Option<AgentIn> {
         return None;
     }
 
-    // running subagents are Claude working; a background shell alone is not
+    // Running subagents are Claude working; a background shell alone is not.
     let state = if *known == "done" && subagents > 0 {
         "busy"
     } else if *known == "done" && live_bg > 0 {
@@ -213,7 +208,7 @@ fn agent_detail(meta: &Path, ws: &str, probe: Probe<'_>) -> Option<AgentIn> {
     .ok()
 }
 
-/// The fields of an agent record that are well formed and not stale.
+/// Only well-formed, unstale fields.
 fn fields(
     raw: &Map<String, Value>,
     state: &str,
@@ -253,7 +248,7 @@ fn fields(
     out
 }
 
-/// The history records of `ws` from the oldest turn's start on; none without turns or a file, a line that is not JSON skipped.
+/// History records from the oldest turn's start; non-JSON lines are skipped.
 fn history_since(meta: &Path, ws: &str, since: Option<u64>) -> Vec<Value> {
     let Some(since) = since else {
         return Vec::new();
@@ -323,7 +318,7 @@ fn tail_of(file: &Path, limit: u64) -> std::io::Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// `readTurn`: the last turn's receipt, the numeric keys it names.
+/// The last turn's receipt, only its numeric keys.
 fn turn_summary(meta: &Path, ws: &str) -> Option<TurnSummary> {
     let raw: Value = serde_json::from_str(
         &fs::read_to_string(meta.join("agent").join(format!("{ws}.turn.json"))).ok()?,
@@ -350,7 +345,7 @@ fn top_in(meta: &Path, ws: &str) -> Option<TopIn> {
     serde_json::from_value(json_file(&meta.join("top").join(format!("{ws}.json")))?).ok()
 }
 
-/// The context reading of `ws`, none once stale.
+/// None once stale.
 fn context_of(meta: &Path, ws: &str, now_ms: u64) -> Option<Gauge> {
     let context = json_file(&meta.join("context").join(format!("{ws}.json")))?;
     let turn = json_file(&meta.join("agent").join(format!("{ws}.turn.json")));
@@ -358,7 +353,7 @@ fn context_of(meta: &Path, ws: &str, now_ms: u64) -> Option<Gauge> {
     gauge_of(&context, turn.as_ref(), Value::from(now_ms).as_f64()?)
 }
 
-/// `readState`: a missing file is no workspaces.
+/// A missing file is no workspaces.
 fn state(meta: &Path) -> Result<Value, ViewError> {
     match fs::read_to_string(meta.join("state.json")) {
         Ok(body) => serde_json::from_str(&body).map_err(|err| ViewError::State(err.to_string())),
@@ -377,7 +372,7 @@ fn state_in(meta: &Path) -> Result<StateIn, ViewError> {
     serde_json::from_value(state(meta)?).map_err(|err| ViewError::State(err.to_string()))
 }
 
-/// The workspace's card with its progress bar; the agent being busy turns a failed current stage into a running one.
+/// A busy agent turns a failed current stage into a running one.
 struct Draw<'a> {
     look: &'a Registry,
     meta: &'a Path,
@@ -397,7 +392,6 @@ fn card_of(
     drawn
 }
 
-/// How many requests await an answer, by workspace.
 fn waiting_requests(meta: &Path, now: u64) -> BTreeMap<String, u32> {
     let mut counts = BTreeMap::new();
 
@@ -450,7 +444,7 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
     model(&requests::requests(requests::Input { rows }))
 }
 
-/// The proposal batches under `<meta>/propose`, by workspace; a file that is not a version 1 batch, or a row that does not read, is left out.
+/// `<meta>/propose`; non-version-1 batches and unreadable rows are left out.
 fn proposals_view(meta: &Path) -> Result<Value, ViewError> {
     let mut batches = BTreeMap::new();
     let entries = fs::read_dir(meta.join("propose")).map(Iterator::collect::<Vec<_>>);
@@ -479,7 +473,7 @@ fn proposals_view(meta: &Path) -> Result<Value, ViewError> {
     model(&proposals::proposals(proposals::Input { batches }))
 }
 
-/// The `review` record of `ws`, none when it is not a review environment.
+/// None when not a review environment.
 fn review_env(meta: &Path, ws: &str) -> Result<Option<held::Env>, ViewError> {
     Ok(state(meta)?
         .get("workspaces")
@@ -501,10 +495,11 @@ fn held_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     }))
 }
 
-/// The base branch of the PR a review workspace is about, as the reviews list cache names it; none for any other workspace.
+/// The base branch of the reviewed PR; none unless a review workspace.
 ///
 /// # Errors
-/// `State` for a `state.json` that does not parse.
+///
+/// `State` for an unparsable `state.json`.
 pub fn review_base(meta: &Path, ws: &str) -> Result<Option<String>, ViewError> {
     let Some(env) = review_env(meta, ws)? else {
         return Ok(None);
@@ -513,7 +508,7 @@ pub fn review_base(meta: &Path, ws: &str) -> Result<Option<String>, ViewError> {
     Ok(listed_review(meta, &env).and_then(|listed| listed.base))
 }
 
-/// The reviews list row, with the environment's own base when the PR has left the list.
+/// Falls back to the environment's base once the PR left the list.
 fn listed_review(meta: &Path, env: &held::Env) -> Option<held::Listed> {
     let listed = caches::review_row(meta, &env.slug, env.pr);
     if listed.as_ref().is_some_and(|row| row.base.is_some()) {
@@ -528,7 +523,7 @@ fn listed_review(meta: &Path, env: &held::Env) -> Option<held::Listed> {
     Some(listed)
 }
 
-/// A task row that does not read is left out rather than failing the view.
+/// Unreadable task rows are left out.
 fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     let state = state(meta)?;
     let rows = state
@@ -618,7 +613,7 @@ fn sidebar_view(
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok()),
         now: probe.now_ms,
-        // the build reading the files: obd, or the CLI for `ob view`; all crates share the workspace version
+        // obd or the `ob view` CLI; all crates share the workspace version.
         version: Some(env!("CARGO_PKG_VERSION").to_owned()),
         records: decorators
             .iter()
@@ -633,19 +628,18 @@ fn sidebar_view(
     }))
 }
 
-/// The model of `path` (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`, `tasks/<ws>`) over the files under `meta`, as `GET /view/<path>` serves it.
+/// Serves `GET /view/<path>`.
 ///
 /// # Errors
 ///
-/// `NoView` for an unknown view, a bad name or an argument a view does not take; `NoWorkspace` for a workspace not in
-/// `state.json`; `State` for a `state.json` that does not parse or a record that does not read.
+/// `NoView` for an unknown view, bad name or unwanted argument; `NoWorkspace` when not in `state.json`;
+/// `State` for an unparsable `state.json` or unreadable record.
 pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewError> {
     view_with(meta, path, probe, &Settings::default(), &|_| {
         worklist::Facts::default()
     })
 }
 
-/// What the views take from the root config: the card rows and the list's decorators.
 #[derive(Debug, Default)]
 pub struct Settings {
     pub look: Registry,
@@ -653,7 +647,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Read from the parsed `config.yml`, or null without one.
+    /// `root` is the parsed `config.yml`, null without one.
     #[must_use]
     pub fn of(root: &Value) -> Self {
         Self {
@@ -663,15 +657,12 @@ impl Settings {
     }
 }
 
-/// The card rows the root config describes.
-///
-/// A `state:` section that does not fit draws the compiled-in rows: `config show` and the section check report it, and a card must still draw.
+/// A bad `state:` section draws the compiled-in rows: `config show` reports it, and a card must still draw.
 fn look(root: &Value) -> Registry {
     StateSection::registry(root).unwrap_or_default()
 }
 
-/// The decorators of the workspaces list the root config (the parsed `config.yml`) names. An id that is not a plain file name
-/// is left out, since it names a record file.
+/// An id that is not a plain file name is left out, since it names a record file.
 fn decorators(root: &Value) -> Vec<SidebarDecorator> {
     let plain = |id: &str| {
         id.starts_with(|first: char| first.is_ascii_alphanumeric())
@@ -711,6 +702,7 @@ fn decorators(root: &Value) -> Vec<SidebarDecorator> {
 /// [`view`] with the card rows and decorators of `settings`.
 ///
 /// # Errors
+///
 /// As [`view`].
 pub fn view_with(
     meta: &Path,

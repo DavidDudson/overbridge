@@ -1,4 +1,4 @@
-//! Per-job time of the server's periodic passes, folded from the job records (`src/job-stats.ts`).
+//! Per-job time of the server's periodic passes, folded from the job records.
 
 use serde_json::{Map, Value};
 
@@ -7,7 +7,7 @@ use crate::record::JobRun;
 use crate::report::{pad_end, pad_start};
 use crate::repos::locale_compare;
 
-/// `percentile` of the review metrics: the value at the ceiling rank, none for an empty list.
+/// The value at the ceiling rank, none for an empty list.
 #[must_use]
 pub(crate) fn percentile(values: &[f64], path: f64) -> Option<f64> {
     if values.is_empty() {
@@ -103,7 +103,7 @@ pub(crate) fn rows(records: &[&JobRun], window_ms: Option<f64>) -> Vec<Row> {
     out
 }
 
-/// The rows as the JSON the TypeScript command prints.
+/// The rows as JSON.
 #[must_use]
 pub(crate) fn to_json(rows: &[Row]) -> Value {
     Value::Array(

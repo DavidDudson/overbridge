@@ -1,8 +1,9 @@
-//! `overbridge stack verify [--fix] [--below a,b]`: the check `gh stack init/link/add/push/submit` needs first.
+//! `overbridge stack verify [--fix] [--below a,b]`: the check `gh stack init/link/add/push/submit` needs
+//! first.
 //!
-//! Each lower branch of a stack is lined up with origin (a stale local copy would be force-pushed over the real one, and
-//! GitHub closes its PR), then the push is checked to drop nothing from origin. Every failure (usage, a fetch error, a
-//! catalog this cannot read, a directory outside a repo) is worded here and exits 1.
+//! Each lower branch is lined up with origin (a stale local copy would be force-pushed over the real one, and
+//! GitHub closes its PR), then the push is checked to drop nothing from origin. Every failure (usage, a fetch
+//! error, a catalog this cannot read, a directory outside a repo) is worded here and exits 1.
 
 use std::path::Path;
 
@@ -210,8 +211,8 @@ fn check_drops(git: &dyn Git, layer: &mut Layer) {
     }
 }
 
-/// Verify `below` (every branch under the head, bottom first). With `fix`, create and fast-forward moves are applied.
-/// A stop leaves the layers above it unjudged: they stack on a branch that is not right yet.
+/// Verify `below` (bottom first); `fix` applies create and fast-forward moves. A stop leaves the layers above
+/// unjudged, since they stack on a wrong branch.
 fn verify(git: &dyn Git, below: &[String], fix: bool) -> Vec<Layer> {
     let mut layers = Vec::new();
 
@@ -234,9 +235,9 @@ fn verify(git: &dyn Git, below: &[String], fix: bool) -> Vec<Layer> {
     layers
 }
 
-/// Fetch every lower branch into its tracking ref (an explicit refspec: `remote.origin.fetch` may not cover it); a branch
-/// origin does not have is simply not pushed. The first real failure, worded for the user, or none when every fetch
-/// worked or only found no such branch.
+/// Fetch every lower branch into its tracking ref by explicit refspec (`remote.origin.fetch` may not cover it).
+///
+/// Returns the first failure worded for the user, not counting a branch origin lacks (simply not pushed).
 fn fetch_lower(git: &dyn Git, below: &[String]) -> Option<String> {
     below.iter().find_map(|branch| {
         let spec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");

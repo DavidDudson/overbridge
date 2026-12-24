@@ -1,5 +1,7 @@
-//! What a later panel says about the findings of an earlier one on the same branch (`review-infer.ts`): which panel came before, which of its change
-//! requests nobody decided, and whether the lines they sit on changed since. Pure over history records and a unified diff.
+//! What a later panel says about an earlier same-branch panel's findings: which came before, which change
+//! requests are undecided and whether their lines changed.
+//!
+//! Pure over history records and a unified diff.
 
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -157,8 +159,7 @@ fn simple(unit: u16) -> u8 {
     }
 }
 
-/// Git quotes a path with special characters in C style. Reads the quoted text as JavaScript does: by UTF-16 unit, a unit of a surrogate pair giving U+FFFD
-/// alone, an octal escape past 255 wrapping to a byte.
+/// Unquote git's C-style path as JavaScript does: by UTF-16 unit, a lone surrogate unit giving U+FFFD, an octal escape past 255 wrapping to a byte.
 fn unquote(quoted: &str) -> String {
     let inner = quoted.strip_prefix('"').unwrap_or(quoted);
     let body = inner.strip_suffix('"').unwrap_or(inner);

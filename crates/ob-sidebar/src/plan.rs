@@ -1,10 +1,9 @@
-//! What a submitted prompt or a kill key asks for (`parseStart`, `killStep` of `src/sidebar.ts`).
+//! What a submitted prompt or a kill key asks for.
 
 use crate::footer::Prompt;
 
 /// Presses of the kill key within this long of the first one confirm it.
 const KILL_ARM_MS: f64 = 5_000.0;
-/// The key that kills the sidebar's workspace.
 const KILL_KEY: &str = "d";
 const FALLBACK_REPO: &str = "my-repo";
 

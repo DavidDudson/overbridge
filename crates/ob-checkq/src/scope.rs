@@ -1,5 +1,5 @@
-//! Refuse an unscoped nx, vitest or package-script run before it queues.
-//! Reads `argv` through [`ob_shellview::invocations`] and names the first call that runs every project or every test.
+//! Refuse an unscoped nx, vitest or package-script run before it queues. Reads `argv` through
+//! [`ob_shellview::invocations`] and names the first call that runs every project or every test.
 
 use std::collections::HashMap;
 use std::hash::BuildHasher;
@@ -20,7 +20,7 @@ pub enum Rule {
 }
 
 impl Rule {
-    /// The rule's name as the TypeScript `Rule` spells it.
+    /// The rule's name.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -91,7 +91,7 @@ pub static PROJECTS_FLAG: LazyLock<Regex> =
 pub static TARGETS_FLAG: LazyLock<Regex> =
     LazyLock::new(|| re(r"^(?:-t|--targets?)(?:=(.*))?$", ""));
 
-/// `words.slice(from).findIndex(w => !w.startsWith("-"))`, as an index into `words`; `words.len()` when none.
+/// The index of the first word at or after `from` that does not start with `-`; `words.len()` when none.
 fn first_positional(words: &[String], from: usize) -> usize {
     words
         .iter()
@@ -140,8 +140,8 @@ pub fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
     )
 }
 
-/// A path that names a spec file or a folder below the project root. `.` and `./` are the whole project, and a word
-/// starting with `@` or holding `:` is an nx project or target, not a path.
+/// A path that names a spec file or a folder below the project root. `.` and `./` are the whole
+/// project, and a word starting with `@` or holding `:` is an nx project or target, not a path.
 fn is_narrow_path(word: &str) -> bool {
     let no_dot = js::replace_with(&LEADING_DOT_SLASH, word, false, |_| String::new());
     let trimmed = js::replace_with(&TRAILING_SLASHES, &no_dot, false, |_| String::new());
@@ -167,8 +167,8 @@ fn include_values(args: &[String]) -> Vec<&str> {
         .collect()
 }
 
-/// An `--include` glob that picks out particular files: a file stem with no wildcard, or a literal folder path two
-/// levels deep. A glob that can match every spec or is negated is not narrow.
+/// An `--include` glob that picks out particular files: a file stem with no wildcard, or a literal
+/// folder path two levels deep. A glob that can match every spec or is negated is not narrow.
 fn is_narrow_include(glob: &str) -> bool {
     if glob.starts_with('!') {
         return false;
@@ -385,8 +385,7 @@ fn call_refusal<Source: BuildHasher>(
 
 /// Why `argv` is not scoped to the branch's changes, or `None` when it is.
 ///
-/// `inherited` is the environment the
-/// command starts with, read for `NX_SKIP_NX_CACHE`. Best effort: it reads common forms, not every shell construct.
+/// `inherited` is the environment the command starts with, read for `NX_SKIP_NX_CACHE`. Best effort: it reads common forms, not every shell construct.
 #[must_use]
 pub fn find_refusal<Source: BuildHasher>(
     argv: &[String],

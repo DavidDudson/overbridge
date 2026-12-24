@@ -1,5 +1,3 @@
-//! The generated briefs against the text the TypeScript wrote.
-
 use std::path::Path;
 
 use ob_ws::{

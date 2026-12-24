@@ -1,11 +1,10 @@
-//! Where one of my PRs stands, and the one thing to do about it (`src/pr-stage.ts`): the list sections, its Next column and
-//! the keys it offers all read this, so they agree.
+//! The list sections, Next column and keys all read this.
 
 use ob_termtext::Color;
 
 use crate::row::PrRow;
 
-/// Stages, in the order the list shows them: what needs me first.
+/// Declared in list order: what needs me first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
     Conflict,
@@ -20,7 +19,6 @@ pub enum Stage {
     Merged,
 }
 
-/// Every stage, in list order.
 pub const STAGES: [Stage; 10] = [
     Stage::Conflict,
     Stage::Failing,
@@ -34,18 +32,17 @@ pub const STAGES: [Stage; 10] = [
     Stage::Merged,
 ];
 
-/// How a stage draws: its glyph, the second glyph of a pulse, colour and section title.
 #[derive(Debug, Clone, Copy)]
 pub struct StageLook {
     pub icon: &'static str,
-    /// The second glyph of a pulse, same width as `icon`.
+    /// Second pulse glyph, same width as `icon`.
     pub alt: Option<&'static str>,
     pub color: Color,
     pub title: &'static str,
 }
 
 impl Stage {
-    /// The stage's name as the cache and the goldens spell it.
+    /// As the cache and the goldens spell it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -62,7 +59,6 @@ impl Stage {
         }
     }
 
-    /// The glyph, colour and title of the stage's section.
     #[must_use]
     pub const fn look(self) -> StageLook {
         let (icon, alt, color, title) = match self {
@@ -87,7 +83,6 @@ impl Stage {
     }
 }
 
-/// A thing the panel can do to a PR.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrAction {
     Merge,
@@ -99,7 +94,7 @@ pub enum PrAction {
 }
 
 impl PrAction {
-    /// The pane-only key for the action and its legend word.
+    /// Pane-only key and legend word.
     #[must_use]
     pub const fn key(self) -> (&'static str, &'static str) {
         match self {
@@ -112,7 +107,7 @@ impl PrAction {
         }
     }
 
-    /// The action's name as the goldens spell it.
+    /// As the goldens spell it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -126,8 +121,7 @@ impl PrAction {
     }
 }
 
-/// The first stage that applies. Merged and queued override every other state; auto-merge does not, since it cannot finish
-/// while the PR is red, conflicting or blocked.
+/// First match wins. Merged and queued override everything; auto-merge does not, since it cannot finish while red, conflicting or blocked.
 #[must_use]
 pub fn stage_of(pr: &PrRow) -> Stage {
     let decision = pr.decision.as_deref();
@@ -159,7 +153,6 @@ pub fn stage_of(pr: &PrRow) -> Stage {
     }
 }
 
-/// Why a blocked PR is blocked, in one word.
 fn blocked_label(decision: Option<&str>) -> &'static str {
     match decision {
         Some("CHANGES_REQUESTED") => "changes",
@@ -168,7 +161,6 @@ fn blocked_label(decision: Option<&str>) -> &'static str {
     }
 }
 
-/// What a PR GitHub lets merge says about its checks.
 fn clean_label(ci: Option<&str>) -> &'static str {
     match ci {
         Some("failure") => "yes CI✗",
@@ -177,7 +169,7 @@ fn clean_label(ci: Option<&str>) -> &'static str {
     }
 }
 
-/// The state-only reasons a PR cannot merge, none when GitHub's merge state is clean.
+/// The state-only reason a PR cannot merge; none when GitHub's merge state is clean.
 fn unmergeable(pr: &PrRow) -> Option<&'static str> {
     let state = pr.merge_state.as_deref();
 
@@ -198,8 +190,9 @@ fn unmergeable(pr: &PrRow) -> Option<&'static str> {
     }
 }
 
-/// Whether GitHub offers its merge button, and one word for why not. Red checks do not count against it: only a state
-/// that blocks the button does.
+/// Whether GitHub offers its merge button, and one word for why not.
+///
+/// Red checks do not count against it, only states that block the button.
 #[must_use]
 pub fn mergeability(pr: &PrRow) -> (bool, String) {
     if let Some(why) = unmergeable(pr) {
@@ -216,7 +209,6 @@ pub fn mergeability(pr: &PrRow) -> (bool, String) {
     (false, "?".to_owned())
 }
 
-/// The actions that make sense for a PR now.
 #[must_use]
 pub fn actions_of(pr: &PrRow) -> Vec<PrAction> {
     let stage = stage_of(pr);
@@ -260,8 +252,7 @@ fn changes_text(pr: &PrRow) -> String {
     )
 }
 
-/// The recommended next step: its words for the Next column, and whether taking it is mine rather than waiting on CI or a
-/// reviewer.
+/// The bool is true when the step is mine, not waiting on CI or a reviewer.
 fn next_step(pr: &PrRow) -> (String, bool) {
     let auto = PrRow::flag(pr.auto_merge) && !PrRow::flag(pr.queued) && !PrRow::flag(pr.merged);
     let step = |text: &str, mine: bool| {
@@ -295,19 +286,17 @@ fn next_step(pr: &PrRow) -> (String, bool) {
     }
 }
 
-/// The Next column's words for a PR.
 #[must_use]
 pub fn next_of(pr: &PrRow) -> String {
     next_step(pr).0
 }
 
-/// Whether the next step is mine to take.
 #[must_use]
 pub fn needs_me(pr: &PrRow) -> bool {
     next_step(pr).1
 }
 
-/// Rows grouped by stage, in list order, keeping each group's row order. Empty stages are left out.
+/// Keeps row order within a group; empty stages are left out.
 #[must_use]
 pub fn sections_of(rows: &[PrRow]) -> Vec<(Stage, Vec<PrRow>)> {
     STAGES

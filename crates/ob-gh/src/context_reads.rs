@@ -1,6 +1,8 @@
-//! The reads behind `PrContextStore` (ports of `contextDeps` and `bareGit` in `src/pr-context-run.ts`): GitHub through the item store, the
-//! bundle files, the CI log cache and git in a registered repo's bare clone. The server hands it the shared store and rate gate; a
-//! command with no server hands it a throwaway store and no gate. Where a repo's clone is stays with the caller (`bare`).
+//! The reads behind `PrContextStore`: GitHub through the item store, the bundle files, the CI log cache and git
+//! in a registered repo's bare clone.
+//!
+//! The server passes its shared store and rate gate; a serverless command a throwaway store and no gate. The
+//! caller decides where a clone is (`bare`).
 
 use std::io::Read;
 use std::path::{Path, PathBuf};

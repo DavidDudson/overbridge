@@ -1,5 +1,4 @@
-//! The PR a `pr <sub>` command reads: `[<repo>] [--pr <n>] [--ws <name>]` and the workspace's claim, shared by `pr checks`,
-//! `pr context` and `pr status`.
+//! The PR a `pr <sub>` command reads (`[<repo>] [--pr <n>] [--ws <name>]` and the claim), shared by `pr checks`, `context` and `status`.
 
 use std::path::PathBuf;
 

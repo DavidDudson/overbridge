@@ -1,5 +1,3 @@
-//! What each key does in the Tickets list, the detail and the repo prompt.
-
 use ob_proto::gui::WorkRow;
 use ob_worklist::{Ranked, SortState, rank};
 use ob_worklist_cmd::{Effect, Tickets, pick_repo, repo_prompt};

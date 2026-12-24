@@ -1,10 +1,10 @@
-//! `overbridge block <name> --on <workspace> | --on-pr <owner/name#n|PR url>`: freeze a workspace until another merges, or until a PR
-//! merges, its CI fails or it conflicts (the deleted `runBlock`, `block` and `blockOnPr` of the TypeScript CLI).
+//! `overbridge block <name> --on <workspace> | --on-pr <owner/name#n|PR url>`: freeze a workspace until another
+//! merges, or until a PR merges, fails CI or conflicts.
 //!
-//! The workspace block records the blocker's single claimed branch, whose PR the merged-PR sweep watches. The PR block reads the PR once
-//! with `gh api graphql` (the items query of `overbridge gh`, outside the server's cache) and records the failed CI or conflict already
-//! on its head as seen, so only a change wakes the workspace. A state that hand edits made odd is read as JavaScript read it: a
-//! truthy value counts, and one the TypeScript crashed on is refused in words.
+//! A workspace block records the blocker's single claimed branch, whose PR the merged-PR sweep watches. A PR block
+//! reads the PR once by `gh api graphql` (`overbridge gh`'s items query, not the server cache) and records failed
+//! CI or conflict already on its head as seen, so only a change wakes. Hand-edited state is read with JavaScript
+//! truthiness; an unreadable block shape is refused in words.
 
 use std::process::Command;
 
@@ -68,7 +68,7 @@ fn member<'value>(value: &'value Value, key: &str) -> Option<&'value Value> {
     value.as_object().and_then(|fields| fields.get(key))
 }
 
-/// The state `state.json` holds, an empty one when there is no file, as `readState` has it.
+/// The state `state.json` holds, an empty one when there is no file.
 fn state_of(ctx: &Ctx<'_>) -> Result<Value, Failure> {
     Ok(read_state_value(ctx)?.unwrap_or_else(|| json!({"version": 1, "workspaces": {}})))
 }

@@ -1,5 +1,3 @@
-//! The stack folding of the PR lists against what `src/pr-stacks.ts` produced for the same rows.
-
 use std::collections::BTreeSet;
 
 use ob_prs_cmd::{

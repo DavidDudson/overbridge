@@ -1,7 +1,9 @@
-//! `overbridge scratch-tree <repo> <rev> | ls | rm <path>`: a detached worktree of a repo this workspace claims, in the workspace's
-//! scratch folder, for before/after measurements. It touches no branch and no claim; every run, allowed or refused, is an audit
-//! record in the workspace's history. The scratch folder is trusted only as a real folder at its own place: the agent writes inside
-//! it, so a symlink there would turn every containment check into a check against wherever it points.
+//! `overbridge scratch-tree <repo> <rev> | ls | rm <path>`: a detached worktree of a claimed repo in the
+//! workspace's scratch folder, for before/after measurements.
+//!
+//! Touches no branch or claim; every run, refused too, is an audit record in history. The scratch folder is
+//! trusted only as a real folder in place: the agent writes there, so a symlink would redirect every
+//! containment check.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

@@ -1,6 +1,5 @@
-//! The request store behind `overbridge request` and the permission-prompt gate: one file per request in
-//! `<meta>/requests`, an audit log, and a digest over each request's identity so an approval binds to what was shown.
-//! The files are the ones `src/request-store.ts` reads and writes.
+//! The store behind `overbridge request` and the permission-prompt gate: one file per request in `<meta>/requests`, an
+//! audit log, and a digest over each request's identity so approval binds to what was shown.
 
 mod policy;
 mod record;

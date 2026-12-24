@@ -1,4 +1,4 @@
-//! Which workspaces get a card and in what order (`workspaceOrder` of `src/sidebar.ts`).
+//! Which workspaces get a card and in what order.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -84,7 +84,8 @@ fn section_of<S: BuildHasher>(record: &Record, watched: &HashSet<String, S>) -> 
 
 /// The workspaces with a card, in the order the sidebar lists them and numbers them.
 ///
-/// The main list comes first, then local reviews, review environments and watched ones; each group follows the multiplexer's tab `order`, tabs it does not list last in natural name order.
+/// The main list comes first, then local reviews, review environments and watched ones; each group
+/// follows the multiplexer's tab `order`, tabs it does not list last in natural name order.
 #[must_use]
 pub fn workspace_order<S: BuildHasher>(
     order: &[String],

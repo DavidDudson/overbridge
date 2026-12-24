@@ -1,5 +1,5 @@
-//! After-the-call advice for a Bash command that only reads part of a named file, or is a habit with a native answer: `src/read-nudge.ts`.
-//! Never blocks. Pure over `shell_view` text and an injected store; the store is `<meta>/read-nudge/<ws>.json`, shared with TypeScript.
+//! After-the-call advice for a Bash command that only reads part of a named file, or has a native
+//! answer. Never blocks. Pure over `shell_view` text and an injected store (`<meta>/read-nudge/<ws>.json`).
 
 use std::fs;
 use std::sync::LazyLock;
@@ -715,7 +715,7 @@ pub(crate) fn cd_advice(view: &str, cwd: &str) -> Option<String> {
     })
 }
 
-/// What the hook remembers of a workspace's recent searches: the `searches` entries, kept as read so a TypeScript writer's extra fields survive.
+/// A workspace's recent `searches` entries, kept as read so extra fields survive.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct ReadState {
     pub(crate) searches: Vec<Value>,

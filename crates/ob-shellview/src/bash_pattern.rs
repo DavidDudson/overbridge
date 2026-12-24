@@ -1,5 +1,4 @@
-//! What a Bash call is, for history, without its text: a normalised pattern, a profile of an interpreter script, the size of what a
-//! tool returned and a class for why one failed. Port of `src/bash-pattern.ts` (without `enrichCall`, the hook's record glue).
+//! What a Bash call is, for history, without its text.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -13,10 +12,9 @@ use crate::js::{
 };
 use crate::shell_view::shell_view;
 
-/// The longest pattern kept.
 pub const MAX_PATTERN: usize = 200;
 
-/// Programs whose next word is a subcommand or task, kept in the pattern: `git status`, `nx run`, `bun test`.
+/// Programs whose next word (subcommand or task) is kept in the pattern: `git status`, `nx run`.
 const SUBCOMMANDS: [&str; 23] = [
     "git",
     "gh",
@@ -43,7 +41,7 @@ const SUBCOMMANDS: [&str; 23] = [
     "mise",
 ];
 
-/// Programs whose second subcommand word is a verb worth keeping: `gh pr view`, `overbridge review plan`.
+/// Second subcommand verbs worth keeping: `gh pr view`.
 fn second_level(program: &str) -> &'static [&'static str] {
     match program {
         "gh" => &[
@@ -60,7 +58,7 @@ fn second_level(program: &str) -> &'static [&'static str] {
     }
 }
 
-/// Programs that run the command after them.
+/// They run the command after them.
 const RUNNERS: [&str; 9] = [
     "bunx", "npx", "pnpx", "xargs", "timeout", "env", "time", "nice", "sudo",
 ];
@@ -70,13 +68,13 @@ const LEAD: [&str; 9] = [
     "do", "then", "else", "elif", "if", "while", "until", "!", "{",
 ];
 
-/// Shell keywords: kept as they are, since they say what the command is.
+/// Shell keywords, kept as they are.
 const KEYWORDS: [&str; 16] = [
     "for", "while", "until", "do", "done", "if", "then", "else", "elif", "fi", "in", "case",
     "esac", "!", "{", "}",
 ];
 
-/// The only words kept after a `program:` prefix (an Nx or just target).
+/// The only words (Nx or just targets) kept after a `program:` prefix.
 const TARGETS: [&str; 12] = [
     "build",
     "test",
@@ -174,7 +172,6 @@ static FAIL_CLASSES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     .collect()
 });
 
-/// Scanner state for [`tokenize`].
 struct Tokenizer {
     chars: Vec<char>,
     index: usize,
@@ -190,7 +187,6 @@ impl Tokenizer {
         }
     }
 
-    /// Skip to the next character and add it to the word as is.
     fn push_escaped(&mut self) {
         self.index = self.index.saturating_add(1);
         self.word.extend(self.chars.get(self.index));
@@ -248,7 +244,7 @@ impl Tokenizer {
     }
 }
 
-/// Split a command into words and operators (`&&`, `||`, `;`, `|`, newline), keeping quoted text inside its word.
+/// Splits into words and operators (`&&`, `||`, `;`, `|`, newline); quoted text stays inside its word.
 #[must_use]
 pub fn tokenize(text: &str) -> Vec<String> {
     let mut state = Tokenizer {
@@ -277,7 +273,7 @@ fn assignment(word: &str) -> bool {
     is_match(&ASSIGNMENT, word)
 }
 
-/// One word of a command as the pattern keeps it: a flag by name, a placeholder for anything that is data.
+/// A flag is kept by name; anything that is data becomes a placeholder.
 pub fn collapse_word(word: &str) -> String {
     if is_match(&REDIRECT, word) {
         return ">".to_owned();
@@ -343,7 +339,7 @@ pub fn collapse_word(word: &str) -> String {
     "A".to_owned()
 }
 
-/// Collapse runs of the same placeholder: `P P P` is `P+`.
+/// `P P P` becomes `P+`.
 fn squeeze(words: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut count = 0_usize;
@@ -369,7 +365,6 @@ fn squeeze(words: &[String]) -> Vec<String> {
     out
 }
 
-/// The pattern of a Bash command and how many commands it chains and pipes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PatternResult {
     pub pattern: String,
@@ -386,7 +381,7 @@ fn collapsed(words: &[String]) -> Vec<String> {
     )
 }
 
-/// The pattern of one simple command's words. `overbridge check|shell <repo> -- cmd` carries the pattern of `cmd`.
+/// `overbridge check|shell <repo> -- cmd` carries the pattern of `cmd`.
 fn segment_pattern(words: &[String], depth: usize) -> String {
     let all_assignments = words.iter().all(|word| assignment(word));
     let mut list: Vec<String> = words
@@ -423,7 +418,6 @@ fn segment_pattern(words: &[String], depth: usize) -> String {
     program_pattern(&program, rest, depth)
 }
 
-/// Remove the leading wrapper words (`LEAD`) from `list`, keeping at least one word.
 fn take_lead(list: &mut Vec<String>) -> Vec<String> {
     let mut lead: Vec<String> = Vec::new();
 
@@ -454,7 +448,6 @@ fn keyword_pattern(list: &[String]) -> String {
     squeeze(&mapped).join(" ")
 }
 
-/// The pattern of a known program and the words after it.
 fn program_pattern(program: &str, mut rest: Vec<String>, depth: usize) -> String {
     if depth < 2 {
         let nested =
@@ -498,7 +491,7 @@ fn shell_pattern(program: &str, rest: &[String], depth: usize) -> Option<String>
     ))
 }
 
-/// A runner such as `timeout 5 cmd` carries the pattern of `cmd`.
+/// `timeout 5 cmd` carries the pattern of `cmd`.
 fn runner_pattern(program: &str, rest: &[String], depth: usize) -> Option<String> {
     if !RUNNERS.contains(&program) {
         return None;
@@ -519,7 +512,6 @@ fn runner_pattern(program: &str, rest: &[String], depth: usize) -> Option<String
     ))
 }
 
-/// Move a subcommand word (and a second-level one) from `rest` onto `out`.
 fn take_subcommands(
     program: &str,
     sub_word: Option<&str>,
@@ -542,7 +534,6 @@ fn take_subcommands(
     }
 }
 
-/// `overbridge check|shell <repo> -- cmd` carries the pattern of `cmd`.
 fn wrapped_pattern(
     program: &str,
     sub_word: Option<&str>,
@@ -630,17 +621,16 @@ fn pattern_of(text: &str, depth: usize) -> PatternResult {
     }
 }
 
-/// The normalised pattern of a Bash command, and how many commands it chains and pipes. Empty pattern when nothing readable.
+/// Empty when nothing is readable.
 #[must_use]
 pub fn bash_pattern(command: &str) -> PatternResult {
     pattern_of(command, 0)
 }
 
-/// What a script an interpreter runs does with files and modules.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScriptProfile {
     pub interp: String,
-    /// Script size in UTF-16 code units (the TS field's name is `bytes`); 0 when it is a file the command only names.
+    /// UTF-16 code units (serialised as `bytes`); 0 when the command only names the file.
     pub bytes: usize,
     pub imports: Vec<String>,
     pub reads: usize,
@@ -649,7 +639,7 @@ pub struct ScriptProfile {
     pub json: bool,
 }
 
-/// The command that actually runs: the first segment that is not a setup word, or the first command of a loop body.
+/// The first segment that is not a setup word, or the first command of a loop body.
 pub fn running_segment(command: &str) -> String {
     let mut segments: Vec<&str> = Vec::new();
     let mut last = 0;
@@ -731,7 +721,7 @@ fn imports_of(body: &str, interp: &str) -> Vec<String> {
     names
 }
 
-/// The script a command feeds an interpreter (heredoc, `-c`/`-e` snippet) and what it does, or `None` when none runs.
+/// The script a command feeds an interpreter (heredoc, `-c`/`-e`) and what it does; none when none runs.
 pub fn script_profile(command: &str) -> Option<ScriptProfile> {
     let running = running_segment(command);
     let interp = words(&running)
@@ -783,7 +773,7 @@ pub fn script_profile(command: &str) -> Option<ScriptProfile> {
     })
 }
 
-/// What a tool returned, in characters: stdout, stderr, and the lines of stdout.
+/// Sizes are in characters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct OutputSize {
     pub out: usize,
@@ -821,7 +811,6 @@ fn walk(node: &Value, depth: usize, total: &mut usize, nl: &mut usize) {
     }
 }
 
-/// The size of a tool response, or `None` when there is none to measure.
 pub fn output_size(response: Option<&Value>) -> Option<OutputSize> {
     match response? {
         Value::String(text) => Some(OutputSize {
@@ -855,7 +844,7 @@ pub fn output_size(response: Option<&Value>) -> Option<OutputSize> {
     }
 }
 
-/// Why a tool call failed, as a fixed class and its exit code: `exit 1: not found`. Never any of the message.
+/// A fixed class and exit code (`exit 1: not found`), never any of the message.
 pub fn failure_class(error: &str, interrupted: bool) -> String {
     if interrupted {
         return "interrupted".to_owned();

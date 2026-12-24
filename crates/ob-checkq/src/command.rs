@@ -1,8 +1,8 @@
 //! The chain refusal and the repo-local bin lookup.
 //!
-//! One check is one command: a shell script that chains several is refused, so each queues, runs and is timed on its
-//! own. A bare program installed in one of the repo's bin dirs runs from there, as `npx` would. Paths given to
-//! [`local_bin`] and [`with_local_bin`] are absolute POSIX paths; a relative one resolves against `/`.
+//! One check is one command: a shell script that chains several is refused, so each queues, runs
+//! and is timed on its own. A bare program installed in one of the repo's bin dirs runs from there,
+//! as `npx` would. Paths given to [`local_bin`] and [`with_local_bin`] are absolute POSIX paths; a relative one resolves against `/`.
 
 use ob_shellview::js::{is_ws, trim};
 
@@ -248,9 +248,8 @@ fn is_set_only(part: &str) -> bool {
 
 /// The commands a script chains at its top level.
 ///
-/// Chaining is `;`, `&&`, `||`, `&` or a newline. Quotes, `$(...)`, backticks, `[[ ]]`
-/// and comments never split, and a pipeline is one command. A subshell or brace group splits like the rest, since it
-/// chains as much as the top level does.
+/// Chaining is `;`, `&&`, `||`, `&` or a newline. Quotes, `$(...)`, backticks, `[[ ]]` and comments
+/// never split, and a pipeline is one command. A subshell or brace group splits like the rest, since it chains as much as the top level does.
 pub fn chained_commands(script: &str) -> Vec<String> {
     let chars: Vec<char> = script.chars().collect();
     let mut scan = Scan {
@@ -308,7 +307,7 @@ pub fn chain_refusal(argv: &[String], repo: &str) -> Option<String> {
     )
 }
 
-/// `path.resolve` for an absolute path: the components left after `.`, `..` and repeated slashes.
+/// The components of an absolute path after resolving `.`, `..` and repeated slashes.
 fn components(path: &str) -> Vec<&str> {
     let mut out = Vec::new();
 
@@ -325,7 +324,6 @@ fn components(path: &str) -> Vec<&str> {
     out
 }
 
-/// `path.relative(from, to)`.
 fn relative(from: &str, to: &str) -> String {
     let (file, item) = (components(from), components(to));
     let common = file
@@ -341,7 +339,6 @@ fn relative(from: &str, to: &str) -> String {
         .join("/")
 }
 
-/// `path.dirname`.
 fn dirname(path: &str) -> String {
     let trimmed = path.trim_end_matches('/');
 
@@ -367,7 +364,7 @@ fn dirname(path: &str) -> String {
     }
 }
 
-/// `path.join(...parts)`: the non-empty parts joined and normalised.
+/// The non-empty parts joined and normalised.
 fn join(parts: &[&str]) -> String {
     let joined = parts
         .iter()
@@ -461,7 +458,7 @@ pub fn with_local_bin(
     )
 }
 
-/// `existsSync`: the default `exists` for a real filesystem.
+/// The default `exists` for a real filesystem.
 #[must_use]
 pub fn path_exists(path: &str) -> bool {
     std::path::Path::new(path).exists()
@@ -482,7 +479,6 @@ mod tests {
         move |pred| paths.iter().any(|elem| elem == pred)
     }
 
-    /// Recorded from the reference `shellScript`.
     #[test]
     fn shell_script_matches_the_ts_cases() {
         let cases: &[(&[&str], Option<&str>)] = &[
@@ -515,7 +511,6 @@ mod tests {
         }
     }
 
-    /// Recorded from the reference `chainedCommands`.
     #[test]
     fn chained_commands_match_the_ts_cases() {
         let cases: &[(&str, &[&str])] = &[

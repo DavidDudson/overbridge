@@ -7,13 +7,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 
-/// How long a removal with no worker pid counts as in flight (`REMOVING_GRACE_MS`).
+/// How long a removal with no worker pid counts as in flight.
 const REMOVING_GRACE_MS: u64 = 30_000;
 
-/// The `kind` values of a stored proposal (`Kind` in `src/change-proposal-classify.ts`).
+/// The `kind` values of a stored proposal.
 const KINDS: [&str; 6] = ["rules", "docs", "markdown", "comments", "code", "other"];
 
-/// The `status` values of a stored proposal (`Status` in `src/change-proposal.ts`).
+/// The `status` values of a stored proposal.
 const STATUSES: [&str; 5] = ["pending", "approved", "denied", "changed", "edited"];
 
 /// What one workspace adds to each of its rows.
@@ -58,7 +58,7 @@ fn now_ms() -> u64 {
         .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0))
 }
 
-/// `isRemoving`: the worker lives, or (with no worker pid) the removal began under 30 s ago.
+/// Whether the worker lives, or (with no worker pid) the removal began under 30 s ago.
 fn removing(work: &Map<String, Value>, now: u64, alive: impl FnOnce(u64) -> bool) -> bool {
     let Some(mark) = work.get("removing").filter(|mark| truthy(mark)) else {
         return false;
@@ -107,8 +107,7 @@ fn pid_alive(pid: u64) -> bool {
         .is_some_and(|status| status.success())
 }
 
-/// The cleanup line of the workspace when its mark is live: every repo it names is still at the recorded commit and
-/// holds no PR (`markLive`, `markText`).
+/// The cleanup line of the workspace when its mark is live: every repo it names is still at the recorded commit and holds no PR.
 fn cleanup(root: &Path, ws: &str, work: &Map<String, Value>) -> Option<String> {
     let mark = work.get("cleanup")?.as_object()?;
     let heads = mark
@@ -152,8 +151,8 @@ fn is_sha(text: &str) -> bool {
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// HEAD of the worktree at `worktree` from its git files, with no process (`readHeadSha`): a detached HEAD holds the id,
-/// an attached one a ref (loose, else packed). None when anything is unreadable, which reads as moved.
+/// HEAD of the worktree at `worktree` from its git files, with no process: a detached HEAD holds
+/// the id, an attached one a ref (loose, else packed). None when anything is unreadable, which reads as moved.
 fn read_head_sha(worktree: &Path) -> Option<String> {
     let pointer = std::fs::read_to_string(worktree.join(".git")).ok()?;
     let gitdir = worktree.join(pointer.strip_prefix("gitdir:").unwrap_or(&pointer).trim());
@@ -187,7 +186,7 @@ fn read_head_sha(worktree: &Path) -> Option<String> {
         .filter(|text| is_sha(text))
 }
 
-/// `openProposals`: the stored proposals still `pending` or `changed`. A missing or odd file holds none.
+/// The stored proposals still `pending` or `changed`. A missing or odd file holds none.
 fn open_proposals(meta: &Path, ws: &str) -> u64 {
     let batch = std::fs::read_to_string(meta.join("propose").join(format!("{ws}.json")))
         .ok()
@@ -214,7 +213,7 @@ fn text<'a>(item: &'a Value, key: &str) -> Option<&'a str> {
     item.get(key).and_then(Value::as_str)
 }
 
-/// `proposalOf(v) !== undefined`: every field present with the right type, `kind` and `status` known.
+/// Every field present with the right type, `kind` and `status` known.
 fn is_proposal(item: &Value) -> bool {
     let number = |key: &str| {
         item.get(key)
@@ -231,7 +230,7 @@ fn is_proposal(item: &Value) -> bool {
         && text(item, "status").is_some_and(|status| STATUSES.contains(&status))
 }
 
-/// `iceboxLabel`: the reason of an icebox record, or the block it names.
+/// The reason of an icebox record, or the block it names.
 pub(crate) fn icebox_label(record: &Map<String, Value>) -> String {
     let blocked = record.get("blocked").filter(|blocked| truthy(blocked));
     let reason = match record.get("reason") {
@@ -250,7 +249,7 @@ pub(crate) fn icebox_label(record: &Map<String, Value>) -> String {
     }
 }
 
-/// `blockedLabel`: what a blocked workspace waits on, or that its blocker went without merging.
+/// What a blocked workspace waits on, or that its blocker went without merging.
 fn blocked_label(blocked: &Value) -> String {
     let pr_blocker = blocked.get("onPr").filter(|waits| truthy(waits));
     let waits = pr_blocker.or_else(|| blocked.get("on"));
@@ -272,7 +271,7 @@ fn blocked_label(blocked: &Value) -> String {
     format!("blocked on {}", waits.map_or_default(describe_blocker))
 }
 
-/// `describeBlocker`: `slug#pr` for a PR, `ws (repo:branch #pr)` for a workspace.
+/// `slug#pr` for a PR, `ws (repo:branch #pr)` for a workspace.
 fn describe_blocker(blocker: &Value) -> String {
     if blocker.get("ws").is_none() {
         let pr = blocker.get("pr").map_or_default(js_number);

@@ -1,4 +1,4 @@
-//! The model and the renderers against the TypeScript ones, over `tests/golden/turns/model.json` (recorded with `TZ=UTC`).
+//! The model and the renderers against `tests/golden/turns/model.json` (recorded with `TZ=UTC`).
 
 use std::collections::BTreeSet;
 

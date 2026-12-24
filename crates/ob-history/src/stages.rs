@@ -1,7 +1,7 @@
-//! Time per lifecycle stage (`src/stage-stats.ts`).
+//! Time per lifecycle stage.
 //!
-//! The `stage` records split a workspace's history into spans; each turn, check run and subagent counts against the span it
-//! started in. The turn and subagent rows come from `fold`, the part of `foldHistory` these views read.
+//! The `stage` records split a workspace's history into spans; each turn, check run and subagent counts
+//! against the span it started in.
 
 use std::collections::HashMap;
 
@@ -50,7 +50,7 @@ pub(crate) const QUESTION_TOOLS: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"]
 
 macro_rules! stats {
     ($($field:ident => $key:literal),* $(,)?) => {
-        /// What one span, or every span of one stage, cost (`StageStats`); every field is a JSON number.
+        /// What one span, or every span of one stage, cost; every field is a JSON number.
         #[derive(Debug, Clone, Copy, Default)]
         pub(crate) struct Stats {
             $(pub $field: f64,)*
@@ -97,7 +97,7 @@ stats! {
     external_wait_ms => "externalWaitMs",
 }
 
-/// One stage's tally (`StageTally`).
+/// One stage's tally.
 #[derive(Debug, Clone)]
 pub(crate) struct StageTally {
     stage: String,
@@ -131,7 +131,7 @@ pub(crate) struct Gap {
     pub end: f64,
 }
 
-/// One finished turn (`TurnRow`), with what the views read.
+/// One finished turn, with what the views read.
 #[derive(Debug)]
 pub(crate) struct Turn<'a> {
     pub start: f64,
@@ -147,7 +147,7 @@ pub(crate) struct Turn<'a> {
     pub cost_usd: Option<f64>,
 }
 
-/// One subagent run (`SubagentRow`).
+/// One subagent run.
 #[derive(Debug)]
 pub(crate) struct Sub<'a> {
     pub agent: &'a str,
@@ -355,7 +355,7 @@ impl<'a> Folder<'a> {
     }
 }
 
-/// The turns and subagent runs of `records` (`foldHistory`); the records need not be sorted.
+/// The turns and subagent runs of `records`; the records need not be sorted.
 pub(crate) fn fold<'a>(
     records: &[&'a Record],
     prices: Option<&'a Prices>,
@@ -603,7 +603,7 @@ fn span_stats<'a>(
     out
 }
 
-/// `spanStats(records, now, since, prices)` for the export: each span cut to the window, with its cost; the records need not be sorted.
+/// Each span cut to the window, with its cost, for the export; the records need not be sorted.
 pub(crate) fn export_spans<'a>(
     records: &[&'a Record],
     now: f64,
@@ -615,7 +615,7 @@ pub(crate) fn export_spans<'a>(
     span_stats(&sorted, now, since, prices)
 }
 
-/// `workspaceStages(records, now, since, prices)`: the stage tallies of one workspace; `records` is its whole history.
+/// The stage tallies of one workspace; `records` is its whole history.
 #[must_use]
 pub(crate) fn per_workspace(
     records: &[Record],
@@ -659,7 +659,6 @@ fn stage_tally(stage: &str, per_span: &[SpanStats<'_>]) -> StageTally {
     tally
 }
 
-/// `mergeTallies(lists, STAGE_ORDER)`.
 #[must_use]
 pub(crate) fn merged(lists: &[Vec<StageTally>]) -> Vec<StageTally> {
     let mut out: Vec<StageTally> = Vec::new();
@@ -687,7 +686,7 @@ pub(crate) fn merged(lists: &[Vec<StageTally>]) -> Vec<StageTally> {
     out
 }
 
-/// The tallies as the JSON array `JSON.stringify` writes.
+/// The tallies as a JSON array.
 #[must_use]
 pub(crate) fn to_json(tallies: &[StageTally]) -> Value {
     Value::Array(tallies.iter().map(StageTally::to_json).collect())

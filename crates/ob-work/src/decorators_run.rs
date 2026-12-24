@@ -1,12 +1,11 @@
-//! `overbridge decorators run <id> [--list <list>] [--token <t>]`: the detached run a sidebar or list pane starts (`src/decorators-run.ts` wrote
-//! the claim, which stays TypeScript until the sidebar moves).
+//! `overbridge decorators run <id> [--list <list>] [--token <t>]`: the detached run a sidebar or list pane starts.
 //!
-//! The contract is the README's: one run per decorator and list at a time (the lock is the `<name>.lock` folder, taken by `mkdir`,
-//! owned by a token, and taken over when its run's pid is gone or it outlived the run's limit), the command runs under `sh -c` in a
-//! process group of its own with the rows on stdin, its output is read until it exits and then for `DRAIN` more, and the rows go to
-//! `<meta>/decorators/<name>.json`, the last good rows kept after a failure. The lock is released whatever happens, but only for its own
-//! token. Differences from TypeScript: a command that cannot be started reads `could not run: <the OS error>`, and a command killed by a
-//! signal of its own exits `128 + signal`.
+//! Contract (README): one run per decorator and list (lock: `<name>.lock` folder taken by `mkdir`, owned by a
+//! token, taken over when its run's pid is gone or it outlived the run's limit); the command runs under `sh -c` in
+//! its own process group, rows on stdin; output is read until exit plus `DRAIN`; rows go to
+//! `<meta>/decorators/<name>.json`, last good rows kept on failure. The lock is always released, only for its own
+//! token. A command that cannot start reads `could not run: <the OS error>`; one killed by its own signal exits
+//! `128 + signal`.
 
 use std::fs;
 use std::io::{Read, Write as _};
@@ -121,7 +120,7 @@ pub(crate) struct Options {
     pub(crate) token: Option<String>,
 }
 
-/// The options, or None when anything else is there (`runOptions`).
+/// The options, or None when anything else is there.
 pub(crate) fn run_options(rest: &[&str]) -> Option<Options> {
     let mut list: Option<String> = None;
     let mut token: Option<String> = None;
@@ -163,7 +162,7 @@ pub(crate) fn lock_dir(env: &Env, name: &str) -> PathBuf {
     decorators_dir(env).join(format!("{name}.lock"))
 }
 
-/// `value` as JSON and a newline, by rename, readable by its owner only (`writeJsonAtomic`).
+/// `value` as JSON and a newline, by rename, readable by its owner only.
 pub(crate) fn write_json(path: &Path, value: &Value) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
@@ -239,7 +238,7 @@ fn mtime_ms(path: &Path) -> Option<f64> {
     Some(ob_fs::f64_from_u64(u64::try_from(span.as_millis()).ok()?))
 }
 
-/// Claim `name`'s run: take its lock (or a stale one over), record the claim's token as the owner and stamp the start on `key`.
+/// Claim `name`'s run: take its lock (or a stale one), record the token as owner, stamp the start on `key`.
 /// None when another run holds it.
 pub(crate) fn claim(
     env: &Env,
@@ -298,7 +297,7 @@ pub(crate) fn release(env: &Env, name: &str, token: &str) {
     drop_lock(&lock);
 }
 
-/// The sidebar's cards read back field by field (`parseInputFile`): what a decorator is handed is what this keeps.
+/// The sidebar's cards read back field by field: what a decorator is handed is what this keeps.
 fn workspaces_of(input: &Map<String, Value>) -> Option<Value> {
     let rows: Vec<Value> = input
         .get("workspaces")?
@@ -453,7 +452,7 @@ fn exit_code(status: ExitStatus) -> i32 {
         .unwrap_or(1)
 }
 
-/// The exit code of `child`: TERM to its process group once `limit` passes, KILL `grace` later, and `TIMED_OUT_CODE` for a command killed that way.
+/// `child`'s exit code: TERM to its process group after `limit`, KILL `grace` later, `TIMED_OUT_CODE` if so killed.
 pub(crate) fn wait_bounded(mut child: Child, limit: Duration, grace: Duration) -> i32 {
     let group = child.id();
     let (sender, exited) = mpsc::channel();
@@ -558,7 +557,7 @@ impl BadOutput {
     }
 }
 
-/// A decorator's stdout as rows, or why it is not (`parseDecoratorOutput`).
+/// A decorator's stdout as rows, or why it is not.
 fn parse_output(out: &str) -> Result<Map<String, Value>, BadOutput> {
     let text = js_trim(out);
 

@@ -1,4 +1,4 @@
-//! The rules of a workspace's task list. Pure: the caller stores the list and passes the time in.
+//! Pure: the caller stores the list and passes the time in.
 
 use ob_proto::Extra;
 use ob_proto::gui::{TaskAcs, TaskCounts, TaskLeft, TaskNoted, TaskStatus};
@@ -9,7 +9,6 @@ use serde_json::Value;
 #[cfg(test)]
 mod tests;
 
-/// Why a change was refused; the list is left as it was.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
     #[error("no task {0}")]
@@ -32,7 +31,6 @@ fn list(ids: &[u64]) -> String {
     format!("task {}", ids.join(", "))
 }
 
-/// A task to add.
 #[derive(Debug, Clone)]
 pub struct New<'a> {
     pub title: &'a str,
@@ -60,7 +58,6 @@ fn result_of(task: &Task) -> Option<&TaskResult> {
         .map(|resolution| &resolution.result)
 }
 
-/// Whether the task lets the ones after it start.
 fn met(task: &Task) -> bool {
     matches!(
         result_of(task),
@@ -76,7 +73,6 @@ fn waiting_on(tasks: &[Task], task: &Task) -> Vec<u64> {
         .collect()
 }
 
-/// Whether `from` depends on `target`, directly or through others.
 fn reaches(tasks: &[Task], from: u64, target: u64) -> bool {
     let mut seen = Vec::new();
     let mut queue = vec![from];
@@ -97,10 +93,8 @@ fn reaches(tasks: &[Task], from: u64, target: u64) -> bool {
     false
 }
 
-/// Append a task and answer its id.
-///
 /// # Errors
-/// An empty title, or a dependency that is not in the list.
+/// An empty title, or an unknown dependency.
 pub fn add(tasks: &mut Vec<Task>, new: &New<'_>, now: &str) -> Result<u64, Refusal> {
     let title = new.title.replace(char::is_control, " ");
     let title = title.trim();
@@ -138,7 +132,7 @@ pub fn add(tasks: &mut Vec<Task>, new: &New<'_>, now: &str) -> Result<u64, Refus
     Ok(id)
 }
 
-/// The task `source` asks for: added when there is none, reopened when it was resolved, left alone while it is open.
+/// The task `source` asks for: added when new, reopened when resolved, left alone while open.
 ///
 /// # Errors
 /// An empty title.
@@ -169,10 +163,8 @@ pub fn raise(
     Ok(id)
 }
 
-/// Make task `id` wait on task `on`.
-///
 /// # Errors
-/// An unknown id, or a dependency that would close a cycle.
+/// An unknown id, or a dependency cycle.
 pub fn dep(tasks: &mut [Task], id: u64, on: u64) -> Result<(), Refusal> {
     find(tasks, id)?;
     find(tasks, on)?;
@@ -192,10 +184,10 @@ pub fn dep(tasks: &mut [Task], id: u64, on: u64) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Start task `id`, reopening it when it was resolved.
+/// Reopens a resolved task.
 ///
 /// # Errors
-/// An unknown id, or a dependency not yet met.
+/// An unknown id, or an unmet dependency.
 pub fn start(tasks: &mut [Task], id: u64, now: &str) -> Result<(), Refusal> {
     let on = waiting_on(tasks, find(tasks, id)?);
 
@@ -209,10 +201,8 @@ pub fn start(tasks: &mut [Task], id: u64, now: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// End task `id`.
-///
 /// # Errors
-/// An unknown id, no note for anything but `done`, or `done` while a dependency is not yet met.
+/// An unknown id, no note for anything but `done`, or `done` with an unmet dependency.
 pub fn resolve(
     tasks: &mut [Task],
     id: u64,
@@ -252,7 +242,6 @@ fn noted(task: &Task) -> TaskNoted {
     }
 }
 
-/// Whether an unmet dependency of `task`, direct or through other unmet ones, is blocked.
 fn held_back(tasks: &[Task], task: &Task) -> bool {
     let mut seen = Vec::new();
     let mut queue = waiting_on(tasks, task);
@@ -273,7 +262,7 @@ fn held_back(tasks: &[Task], task: &Task) -> bool {
     false
 }
 
-/// The tasks still to work on: unresolved or failed, and not behind a blocked one.
+/// Unresolved or failed, and not behind a blocked one, directly or through unmet ones.
 #[must_use]
 pub fn open(tasks: &[Task]) -> Vec<&Task> {
     tasks
@@ -283,7 +272,6 @@ pub fn open(tasks: &[Task]) -> Vec<&Task> {
         .collect()
 }
 
-/// What `ws` still has to do.
 #[must_use]
 pub fn status(ws: &str, tasks: &[Task]) -> TaskStatus {
     let mut left = Vec::new();
@@ -319,7 +307,6 @@ pub fn status(ws: &str, tasks: &[Task]) -> TaskStatus {
     }
 }
 
-/// The counts of a status.
 #[must_use]
 pub fn counts(status: &TaskStatus) -> TaskCounts {
     let count = |len: usize| u64::try_from(len).unwrap_or(u64::MAX);
@@ -333,7 +320,7 @@ pub fn counts(status: &TaskStatus) -> TaskCounts {
     }
 }
 
-/// The counts of the task rows of a state record; none with no readable task. A row that does not read is left out.
+/// Unreadable rows are left out; None when none reads.
 #[must_use]
 pub fn counts_of(rows: &[Value]) -> Option<TaskCounts> {
     let tasks: Vec<Task> = rows
@@ -344,7 +331,7 @@ pub fn counts_of(rows: &[Value]) -> Option<TaskCounts> {
     (!tasks.is_empty()).then(|| counts(&status("", &tasks)))
 }
 
-/// `3 left · 1 blocked · AC 2/5`, without the zero parts; empty when nothing is left to say. A skipped AC is out of the total.
+/// `3 left · 1 blocked · AC 2/5` without the zero parts, empty when all are zero. A skipped AC is out of the total.
 #[must_use]
 pub fn counts_text(counts: &TaskCounts) -> String {
     let acs = counts.acs_met.saturating_add(counts.acs_open);

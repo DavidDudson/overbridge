@@ -1,5 +1,6 @@
-//! `overbridge propose`: the human approval gate for rules, docs, markdown and comment changes. An agent submits each change as a
-//! unified diff; the user steps through them and the agent gets a structured result saying what to commit.
+//! The human approval gate for rules, docs, markdown and comment changes.
+//!
+//! An agent submits unified diffs; the structured result says what to commit.
 
 mod apply;
 mod classify;

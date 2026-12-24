@@ -1,6 +1,7 @@
-//! `watch effect blockers`: thaw each workspace whose PR blocker merged or changed, and surface each whose blocker closed (`runPrBlockers` of
-//! the deleted `src/block-pr-run.ts`). Also drop each `blocked:` cleanup mark whose dependencies closed. One read per repo; one
-//! workspace's failure never stops the rest.
+//! `watch effect blockers`: thaw each workspace whose PR blocker merged or changed, surface each whose blocker
+//! closed, and drop `blocked:` cleanup marks whose dependencies closed.
+//!
+//! One read per repo; one workspace's failure never stops the rest.
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -1,5 +1,3 @@
-//! ISO times and ages as the lists draw them.
-
 use ob_prs_cmd::{age, parse_iso_ms};
 use pretty_assertions::assert_eq;
 use rstest::rstest;

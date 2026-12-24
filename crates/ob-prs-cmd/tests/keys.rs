@@ -1,5 +1,3 @@
-//! The pane's keys against the cases of `test/prs-panel.test.ts` and `splitHeight`/`moveAcross` of `src/prlist-run.ts`.
-
 use ob_prs_cmd::{
     Cursor, Nav, Pair, PrAction, PrRow, Table, WatchMark, WatchStep, action_for_key, key_step,
     move_across, split_height, watch_key_step,

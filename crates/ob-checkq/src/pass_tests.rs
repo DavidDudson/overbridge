@@ -113,7 +113,6 @@ fn failure(tree: &str, exit: i64) -> Failure {
     }
 }
 
-/// Literals from the original implementation.
 #[test]
 fn pass_key_is_the_ts_digest() {
     let cases: &[(&str, &str, &str, &str)] = &[
@@ -152,7 +151,7 @@ fn pass_key_is_the_ts_digest() {
     }
 }
 
-/// Literals from the original implementation (`**` also covers a dotdir, a non-BMP and a BMP-top path: UTF-16 order).
+/// `**` also covers a dotdir; paths order by UTF-16 units (non-BMP against BMP-top).
 #[test]
 fn inputs_stamp_is_the_ts_digest() {
     let cases: &[StampCase<'_>] = &[
@@ -289,7 +288,6 @@ fn worktree_stamp_dedupes_the_listing_and_salts_with_the_dir() {
     );
 }
 
-/// Literals from the original implementation.
 #[test]
 fn glob_matches_bun() {
     let cases: &[(&str, &str, bool)] = &[
@@ -727,7 +725,6 @@ fn a_failed_exit_is_replayed_only_when_cacheable_and_not_a_network_error() {
     assert!(!with_tail(124, "boom"));
 }
 
-/// Literals from the original implementation.
 #[test]
 fn network_failure_matches_ts() {
     let cases: &[(&str, bool)] = &[
@@ -756,7 +753,6 @@ fn network_failure_matches_ts() {
     }
 }
 
-/// Literals from the original implementation.
 #[test]
 fn replay_line_is_the_ts_text() {
     let cases: &[(i64, i64, ReplayScope, &str)] = &[
@@ -798,7 +794,6 @@ fn replay_line_is_the_ts_text() {
     }
 }
 
-/// Literals from the original implementation.
 #[test]
 fn check_kind_matches_ts() {
     let cases: &[(&str, &str)] = &[
@@ -872,7 +867,6 @@ fn the_tail_limits_are_the_ts_ones() {
     );
 }
 
-/// Literals from the original implementation.
 #[test]
 fn refs_in_matches_ts() {
     let cases: &[(&str, &[&str])] = &[
@@ -918,7 +912,6 @@ fn reads_a_ref_matches_the_ts_pattern(#[case] command: &str, #[case] expected: b
     assert_eq!(reads_a_ref(command), expected);
 }
 
-/// Literals from the original implementation.
 #[test]
 fn ref_stamp_is_the_ts_digest() {
     let cases: &[RefCase<'_>] = &[

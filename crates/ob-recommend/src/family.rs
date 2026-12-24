@@ -1,5 +1,3 @@
-//! The comment syntax of a file and the paths that take no comment.
-/// How a file marks a comment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Family {
     Slashes,
@@ -48,7 +46,6 @@ fn extension(path: &str) -> String {
     }
 }
 
-/// The comment family of `path`, none for a type with no known syntax.
 pub(crate) fn family_of(path: &str) -> Option<Family> {
     let ext = extension(path);
     let ext = ext.as_str();
@@ -63,7 +60,7 @@ pub(crate) fn family_of(path: &str) -> Option<Family> {
     .find_map(|(exts, family)| exts.contains(&ext).then_some(family))
 }
 
-/// A README, CHANGELOG or a file that is not code under a `doc` or `docs` folder.
+/// Takes no comment: a README, CHANGELOG, or non-code under a `doc` or `docs` folder.
 pub(crate) fn is_docs_path(path: &str) -> bool {
     let lower = path.to_lowercase();
     let mut segments = lower.split('/').collect::<Vec<_>>();

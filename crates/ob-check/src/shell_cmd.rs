@@ -1,8 +1,8 @@
 //! `ob shell`: run a command in a repo's dev shell.
 //!
-//! The location, the repo's config and the dev-shell invocation are the ones `check` uses; the command then runs at once, with the
-//! caller's stdin, stdout and stderr, and its exit code is ours. A command that cannot start, or a state or config this build cannot
-//! read, fails with `overbridge: <message>` and exit 1: there is no TypeScript `shell` to hand it to.
+//! The location, the repo's config and the dev-shell invocation are the ones `check` uses; the
+//! command then runs at once, with the caller's stdin, stdout and stderr, and its exit code is
+//! ours. A command that cannot start, or a state or config that cannot be read, fails with `overbridge: <message>` and exit 1.
 
 use std::io::Write as _;
 use std::process::Command;

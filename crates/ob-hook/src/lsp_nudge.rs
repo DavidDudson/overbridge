@@ -2,10 +2,9 @@
 //! Rust or TypeScript symbol, from Bash, the REPL's dollar-template form or the Grep tool) and "whole-file-read" (a whole read of a long Rust or
 //! TypeScript file, from Read or `cat`).
 //!
-//! Advice only, never a block. Off unless `OVERBRIDGE_LSP_NUDGE` is set (the root `lsp` config block replaces that switch once
-//! `ob-config`'s root file has room for it); `OVERBRIDGE_NO_LSP_NUDGE` turns it off again. Pure over the call plus a small store
-//! (`lsp_rules.rs`) of when each rule last fired, so the hook stays at its fast-path cost: no socket, no process. It points at
-//! Claude Code's built-in `LSP` tool; the obd-owned service in the design would change only the sentence the advice says.
+//! Advice only, never a block. Off unless `OVERBRIDGE_LSP_NUDGE` is set; `OVERBRIDGE_NO_LSP_NUDGE`
+//! turns it off again. Pure over the call plus a small store (`lsp_rules.rs`) of when each rule
+//! last fired, to stay on the hook's fast path: no socket, no process. It points at Claude Code's built-in `LSP` tool.
 
 use std::path::Path;
 
@@ -58,7 +57,7 @@ const FILTER_FLAGS: &[&str] = &["-g", "--glob", "-t", "--type"];
 /// The flags that carry the pattern as their value.
 const PATTERN_FLAGS: &[&str] = &["-e", "--regexp"];
 
-/// File types and extensions the language servers in the design cover.
+/// File types and extensions the language servers cover.
 const CODE_KINDS: &[&str] = &["rs", "rust", "ts", "tsx", "mts", "cts", "typescript"];
 
 /// What a search looks for and where.

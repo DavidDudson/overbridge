@@ -1,5 +1,4 @@
-//! What `review aggregate` prints and saves: the findings with their ids, the coverage table, the notes, the per-reviewer tally and the summary
-//! (`src/review-aggregate.ts` and `src/review-summary.ts`).
+//! `review aggregate`'s printed and saved output: findings with ids, coverage table, notes, per-reviewer tally, summary.
 
 use ob_shellview::js::utf16_len;
 use serde_json::{Map, Number, Value, json};

@@ -1,4 +1,4 @@
-//! What a PR lacks, as a nudge lists it (`needsOf`, `withoutMainOnly` and `needHash` of `src/nudge.ts`).
+//! What a PR lacks, as a nudge lists it.
 
 use serde::{Deserialize, Serialize};
 use sha1::{Digest as _, Sha1};

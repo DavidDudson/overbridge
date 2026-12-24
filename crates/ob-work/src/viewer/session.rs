@@ -1,5 +1,4 @@
-//! One running viewer: the state, the handlers and the frame. The terminal is behind `Term`, so a test feeds keys and
-//! reads frames.
+//! One running viewer: state, handlers, frame. The terminal is behind `Term`, so tests feed keys and read frames.
 
 use std::fmt::Write as _;
 use std::time::Duration;

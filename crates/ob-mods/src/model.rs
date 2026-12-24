@@ -1,4 +1,4 @@
-//! The mods folder: its mods, and the marketplace.json only the mods commands write.
+//! Only the mods commands write marketplace.json.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -8,18 +8,14 @@ use serde_json::Value;
 
 use crate::fail::{Fail, Res};
 
-/// A mod's plugin manifest, from the mod's folder.
 pub(crate) const MANIFEST: &str = ".claude-plugin/plugin.json";
 
 const MARKETPLACE_FILE: &str = ".claude-plugin/marketplace.json";
 
-/// The marketplace the mods folder declares.
 pub(crate) const MODS_MARKETPLACE: &str = ob_ws::MODS_MARKETPLACE;
 
-/// How to repair a mods folder's marketplace.json.
 pub(crate) const REBUILD_HINT: &str = "delete it and run 'overbridge mods update' to rebuild it";
 
-/// How a mod got into the mods folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Source {
     Git,
@@ -27,7 +23,7 @@ pub(crate) enum Source {
     Folder,
 }
 
-/// One subfolder of the mods folder; `plugin` is the name in its plugin.json, none when that is unreadable.
+/// `plugin` is none when plugin.json is unreadable.
 #[derive(Debug, Clone)]
 pub(crate) struct Mod {
     pub(crate) dir: PathBuf,
@@ -37,14 +33,13 @@ pub(crate) struct Mod {
     pub(crate) source: Source,
 }
 
-/// A plugin a marketplace.json lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Entry {
     pub(crate) name: String,
     pub(crate) source: String,
 }
 
-/// The name and version in the plugin.json of the mod at `dir`; each is none when it is missing or not text.
+/// Each is none when missing or not text.
 pub(crate) fn read_manifest(dir: &Path) -> (Option<String>, Option<String>) {
     let parsed = fs::read_to_string(dir.join(MANIFEST))
         .ok()
@@ -64,12 +59,14 @@ pub(crate) fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
-/// True for a dangling symlink too, which `exists` reports as missing.
+/// True for a dangling symlink, which `exists` reports as missing.
 pub(crate) fn exists_or_link(path: &Path) -> bool {
     is_link(path) || path.exists()
 }
 
-/// Every mod in `dir`, by folder name. A missing folder holds none; dot folders are not mods.
+/// By folder name.
+///
+/// A missing folder holds none; dot folders are not mods.
 pub(crate) fn list_mods(dir: &Path) -> Vec<Mod> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
@@ -111,7 +108,7 @@ pub(crate) fn list_mods(dir: &Path) -> Vec<Mod> {
         .collect()
 }
 
-/// The plugins marketplace.json in `dir` lists; `fix` says how to repair a bad file.
+/// `fix` says how to repair a bad file.
 pub(crate) fn marketplace_entries(dir: &Path, fix: &str) -> Res<Vec<Entry>> {
     let file = dir.join(MARKETPLACE_FILE);
     let Ok(text) = fs::read_to_string(&file) else {
@@ -158,7 +155,7 @@ struct Marketplace<'mods> {
     plugins: Vec<Row<'mods>>,
 }
 
-/// The marketplace file's text for `mods`: one plugin per mod with a named plugin.json, the first folder winning a name clash.
+/// One plugin per mod with a named plugin.json; the first folder wins a name clash.
 fn marketplace_text(mods: &[Mod]) -> Res<String> {
     let mut seen: Vec<&str> = Vec::new();
     let mut plugins = Vec::new();
@@ -188,8 +185,10 @@ fn marketplace_text(mods: &[Mod]) -> Res<String> {
         .map_err(|err| Fail::new(err.to_string()))
 }
 
-/// Rewrite marketplace.json to the folders it lists, plus `add` and minus `drop`, so it only holds mods that passed the checks.
-/// A rename keeps tabs that launch at once from reading a half-written file.
+/// Rewrites marketplace.json to the folders it lists, plus `add`, minus `drop`.
+///
+/// So only mods that passed the checks stay listed. A rename keeps tabs that launch at once from reading a half-written
+/// file.
 pub(crate) fn write_marketplace(dir: &Path, add: &[String], drop: &[String]) -> Res<()> {
     let mut keep: Vec<String> = marketplace_entries(dir, REBUILD_HINT)?
         .into_iter()
@@ -211,7 +210,7 @@ pub(crate) fn write_marketplace(dir: &Path, add: &[String], drop: &[String]) -> 
     fs::rename(&scratch, &file).map_err(|err| Fail::io(&err))
 }
 
-/// Whether `name` is a valid mod folder name: letters, digits, `.`, `_` and `-`, starting with a letter or digit.
+/// Letters, digits, `.`, `_` and `-`, starting with a letter or digit.
 pub(crate) fn valid_name(name: &str) -> bool {
     let mut chars = name.chars();
 
@@ -221,7 +220,7 @@ pub(crate) fn valid_name(name: &str) -> bool {
         && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
 }
 
-/// `path` made absolute against the working folder, with `.` and `..` folded away, as `path.resolve` does.
+/// Absolute, with `.` and `..` folded as `path.resolve` does.
 pub(crate) fn resolve(path: &str) -> PathBuf {
     let start = if Path::new(path).is_absolute() {
         PathBuf::new()

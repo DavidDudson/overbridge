@@ -1,6 +1,5 @@
-//! `agent-spawn-spec <ws>`: the launch of `ws`'s agent as the JSON the GUI's terminal runs (`GET /ws/<ws>/spawn/agent`, schema `gui-spawn`).
-//!
-//! The spec is `ob-launch`'s `spawn_spec`, which `obd` builds in its own process; this prints it.
+//! `agent-spawn-spec <ws>`: prints `ob-launch`'s `spawn_spec`, the agent launch JSON the GUI terminal runs (`GET /ws/<ws>/spawn/agent`, schema
+//! `gui-spawn`); `obd` builds it in its own process.
 
 use crate::Ctx;
 use crate::claude::process_env;

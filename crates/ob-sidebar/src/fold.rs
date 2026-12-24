@@ -15,9 +15,8 @@ pub struct Folded {
 
 /// `list` with each folded group cut to its first card and `keep`.
 ///
-/// `folds` maps a group key to the cards it had when folded; `keep` is the pane's own tab, so the list never loses its place.
-/// The first card records how many it hides. A group with more cards than when it was folded stays open, and is named in
-/// `grown`.
+/// `folds` maps a group key to the cards it had when folded; `keep` is the pane's own tab, so the
+/// list never loses its place. The first card records how many it hides. A group with more cards than when it was folded stays open, and is named in `grown`.
 #[must_use]
 pub fn fold_entries(list: &[Entry], folds: &BTreeMap<String, usize>, keep: Option<&str>) -> Folded {
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();

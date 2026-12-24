@@ -1,5 +1,4 @@
-//! A proposed comment as a one-hunk unified diff that inserts it (`src/change-proposal-comments.ts`), so the comment step of
-//! a gated comment goes through the same review as every other change.
+//! A proposed comment as a one-hunk diff, so a gated comment gets the same review as any change.
 
 use std::path::Path;
 
@@ -8,7 +7,6 @@ use crate::proposal::{MAX_PER_FILE, Row, problem_with, read_proposals, rows_of};
 
 const CONTEXT: usize = 3;
 
-/// One comment as a proposal: the file, the reason and the diff that adds it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct CommentPatch {
     pub file: String,
@@ -16,17 +14,15 @@ pub struct CommentPatch {
     pub diff: String,
 }
 
-/// The patches of a proposals file and how many proposals the per-file cap dropped.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Patches {
     pub patches: Vec<CommentPatch>,
     pub dropped: usize,
 }
 
-/// Why a proposals file gives no patches.
 #[derive(Debug, PartialEq, Eq)]
 pub enum PatchError {
-    /// Rows that cannot be comments: each problem is one line.
+    /// Rows that cannot be comments, one line per problem.
     Unusable(Vec<String>),
     /// The message the command prints after `overbridge: `.
     Failed(String),
@@ -77,11 +73,8 @@ fn patch_of(source: &str, row: &Row) -> Result<String, PatchError> {
     Ok(out.join("\n"))
 }
 
-/// The patches for the proposals in `file`, each against the source `read` gives for its file.
-///
 /// # Errors
-///
-/// A file that does not read, rows that are not usable comments, or a row `insert_comments` refuses.
+/// The file does not read, rows are not usable comments, or `insert_comments` refuses a row.
 pub fn comment_patches(
     file: &Path,
     read: &dyn Fn(&str) -> Option<String>,

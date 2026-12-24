@@ -135,8 +135,7 @@ pub(crate) const fn word(why: Cull) -> &'static str {
     }
 }
 
-/// What `rm` hands to [`cull_after_rm`]: each repo's claimed branch and the layers of its stack, read before the worktree (which holds the
-/// stack's catalog) goes.
+/// [`cull_after_rm`]'s input: each repo's claimed branch and stack layers, read before the worktree (which holds the stack's catalog) goes.
 pub(crate) fn candidates(root: &Path, claims: &[Claim]) -> Vec<(String, Vec<String>)> {
     claims
         .iter()
@@ -174,8 +173,7 @@ fn say_rm(repo: &str, report: &Report, err: &mut dyn Write) {
     }
 }
 
-/// Delete what the removed workspace left behind in each repo, by the same rules as `branches prune`. A failure only warns: the workspace is
-/// gone either way, and the next `branches prune` finds what is left.
+/// Deletes the removed workspace's leftovers by the `branches prune` rules. A failure only warns: the next `branches prune` finds what is left.
 pub(crate) fn cull_after_rm(
     plan: &Plan<'_>,
     claimed_by_others: &dyn Fn(&str) -> Result<HashSet<String>, ReadError>,

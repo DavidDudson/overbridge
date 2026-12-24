@@ -1,5 +1,7 @@
-//! The list of workspaces awaiting review: which they are and how the list is drawn. A workspace is listed when its mark names heads and
-//! every named repo is still at that commit with no PR, or when it is iceboxed for local review. The pane reads `state.json` itself.
+//! The awaiting-review list and its drawing.
+//!
+//! A workspace is listed when its mark names heads and every named repo is still at that commit with no PR, or
+//! it is iceboxed for local review. The pane reads `state.json` itself.
 
 use std::cmp::Ordering;
 use std::path::Path;

@@ -1,4 +1,4 @@
-//! Stopping what runs as a workspace before its folder goes (`stopWorkspaceAgent` and `stopLeftoverProcs` of `src/commands.ts`).
+//! Stopping what runs as a workspace before its folder goes.
 
 use std::collections::HashSet;
 use std::io::Write;
@@ -52,9 +52,10 @@ fn terminate(pids: &[u32], grace: Duration) {
     }
 }
 
-/// Close `ws`'s tab and stop its agent. Never touches the caller: not its own tab (`caller_is_ws`), and not a supervisor or agent it
-/// runs under. A launcher file left by a crash can name a reused pid, so only a process carrying this workspace's
-/// `OVERBRIDGE_NAME` is signalled.
+/// Close `ws`'s tab and stop its agent, never the caller's tab (`caller_is_ws`), supervisor or agent.
+///
+/// A crashed launcher file can name a reused pid, so only a process with this workspace's `OVERBRIDGE_NAME` is
+/// signalled.
 pub(crate) fn stop_agent(meta: &Path, ws: &str, mux: &dyn Mux, caller_is_ws: bool) {
     if !caller_is_ws && mux.in_session() && mux.tabs().iter().any(|tab| tab == ws) {
         mux.close_tab(ws);

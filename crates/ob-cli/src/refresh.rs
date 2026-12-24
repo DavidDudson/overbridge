@@ -10,7 +10,7 @@ use crate::prlist_refresh::Kind;
 pub enum Exit {
     /// The process exit code; the log lines were written.
     Code(i32),
-    /// Not answered natively and nothing was written or logged: run the TypeScript CLI with the same arguments.
+    /// Not answered here, and nothing was written or logged.
     Fallback,
 }
 
@@ -22,7 +22,7 @@ pub const CLIENT_COMMANDS: &[&[&str]] = &[
     &["reviews", "refresh"],
 ];
 
-/// The job a client command records under (`jobOfCommand` in `src/job-meter.ts`), or none for a command that records no job.
+/// The job a client command records under, or none for a command that records no job.
 ///
 /// `top` takes flags before its action, so its first positional word decides, skipping the value of `--ws`.
 #[must_use]

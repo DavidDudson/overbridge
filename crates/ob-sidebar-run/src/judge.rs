@@ -1,4 +1,4 @@
-//! What the poll judges of the cards (`Judge` of `gather`; the reaper, `createFinisher` and the state cards of `src/sidebar.ts`).
+//! What the poll judges of the cards.
 
 use std::collections::BTreeMap;
 
@@ -7,23 +7,22 @@ use ob_sidebar::{
     Entry, Finish, FinishFacts, Finisher, HostError, Judge, Progress, Reaped, progress_of_card,
 };
 
-/// Reads the server's cards, by workspace.
+/// Server cards by workspace.
 type Cards<'a> = dyn FnMut() -> Result<BTreeMap<String, StateCard>, HostError> + 'a;
-/// Reads what decides whether a stopped workspace finished; none when git cannot read it.
+/// None when git cannot read them.
 type Facts<'a> = dyn Fn(&str) -> Option<FinishFacts> + 'a;
-/// Records a workspace's stage when it moved.
+/// Records a moved stage.
 type Noted<'a> = dyn FnMut(&str, &Progress) + 'a;
 
-/// What the judge reads.
 pub struct Reads<'a> {
-    /// What obd's reaper found at its last keep tick; the sidebar only shows it.
+    /// From obd's reaper at its last keep tick; display only.
     pub reaped: Box<dyn Fn() -> Reaped + 'a>,
     pub cards: Box<Cards<'a>>,
     pub facts: Box<Facts<'a>>,
     /// Epoch milliseconds.
     pub now_ms: Box<dyn Fn() -> f64 + 'a>,
     pub noted: Box<Noted<'a>>,
-    /// Whether a tab is the Orchestrator's: the orchestration tab with an agent and no pane.
+    /// The Orchestrator's tab: the orchestration tab with an agent and no pane.
     pub orchestrator: Box<dyn Fn(&str) -> bool + 'a>,
 }
 
@@ -33,7 +32,6 @@ impl std::fmt::Debug for Reads<'_> {
     }
 }
 
-/// The poll's judgement of one root: the reaper's marks, the finisher, the server's cards and the progress bars.
 pub struct RootJudge<'a> {
     finisher: Finisher,
     reads: Reads<'a>,
