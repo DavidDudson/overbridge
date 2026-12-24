@@ -191,6 +191,19 @@ fn refusals_exit_1_before_anything_runs(#[case] args: &[&str], #[case] said: &st
     assert_eq!(file.tickets(), Vec::<String>::new());
 }
 
+/// The kind of each history record, with the outcome of a reuse.
+fn recorded(file: &Fixture) -> Vec<String> {
+    file.history()
+        .iter()
+        .map(|record| {
+            let kind = record["kind"].as_str().unwrap_or_default();
+            let outcome = record["outcome"].as_str().unwrap_or_default();
+
+            format!("{kind} {outcome}").trim_end().to_owned()
+        })
+        .collect()
+}
+
 #[test]
 fn a_check_that_passed_on_this_tree_is_not_run_again() {
     let file = Fixture::new("");
@@ -204,6 +217,7 @@ fn a_check_that_passed_on_this_tree_is_not_run_again() {
     assert!(again.said("already passed on this exact tree, not running it again"));
     assert_eq!(forced.exit, Exit::Code(0));
     assert_eq!(file.runs("reuse.sh.count"), 2);
+    assert_eq!(recorded(&file), ["check", "check-reuse reused", "check"]);
 }
 
 #[test]
@@ -234,6 +248,7 @@ fn an_unchanged_failure_is_replayed_unless_fresh() {
         replayed.log.last().map(String::as_str),
         Some("overbridge check failed [other unchanged]")
     );
+    assert_eq!(recorded(&file), ["check", "check-reuse replayed", "check"]);
     assert_eq!(fresh.exit, Exit::Code(1));
     assert_eq!(file.runs("fail.sh.count"), 2);
 }

@@ -891,8 +891,8 @@
             }
           },
           {
-            "name": "pr_screenshots",
-            "description": "Publish before/after images as the PR's screenshots artifact and put them in its body; needs pr-artifacts: true in the repo's config. Audited.",
+            "name": "pr_receipts",
+            "description": "Check a receipts manifest (the evidence a PR owes), then publish it as the PR's receipts artifact and put screenshots, recordings and benchmarks in its body; publishing needs pr-artifacts: true in the repo's config. Audited.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -900,29 +900,9 @@
                   "type": "string",
                   "description": "Repo in this workspace [string, e.g. \"app\"]"
                 },
-                "shots": {
-                  "anyOf": [
-                    {
-                      "type": "array",
-                      "items": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "number"
-                          }
-                        ]
-                      }
-                    },
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "number"
-                    }
-                  ],
-                  "description": "One per view, label=after.png or label=before.png:after.png [array of strings, or one comma-separated string, e.g. [\"Settings page=before.png:after.png\"]]"
+                "manifest": {
+                  "type": "string",
+                  "description": "Path to the receipts JSON manifest [string, e.g. \"receipts.json\"]"
                 },
                 "pr": {
                   "anyOf": [
@@ -934,11 +914,15 @@
                     }
                   ],
                   "description": "Another layer's PR number (default: the claimed PR) [number or numeric string, e.g. 7]"
+                },
+                "check": {
+                  "type": "boolean",
+                  "description": "Only report the gaps; publishes nothing [boolean, e.g. true]"
                 }
               },
               "required": [
                 "repo",
-                "shots"
+                "manifest"
               ],
               "additionalProperties": false
             },
@@ -1949,13 +1933,17 @@
           },
           {
             "name": "sync_main",
-            "description": "Merge (or rebase onto) the default branch; stops at the first conflict, never pushes.",
+            "description": "Merge (or rebase onto, per sync.strategy) the default branch; stops at the first conflict, never pushes.",
             "inputSchema": {
               "type": "object",
               "properties": {
+                "merge": {
+                  "type": "boolean",
+                  "description": "Merge, whatever sync.strategy says [boolean, e.g. true]"
+                },
                 "rebase": {
                   "type": "boolean",
-                  "description": "Rebase instead of merge [boolean, e.g. true]"
+                  "description": "Rebase, whatever sync.strategy says [boolean, e.g. true]"
                 }
               },
               "required": [],

@@ -13,6 +13,7 @@
   "expect": {
     "reply": null,
     "files": {
+      "agent/ws1.calls/t1": "{\"agent\":\"\",\"tool\":\"Bash\",\"action\":\"Bash:ls\",\"since\":<ms>}",
       "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>,\"action\":\"Bash:ls\",\"actionSince\":<ms>}",
       "agent/ws1.tooling/t1": "",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PreToolUse\",\"tool\":\"Bash\",\"id\":\"t1\",\"cls\":\"other\",\"label\":\"ls\",\"pattern\":\"ls\"}\n",

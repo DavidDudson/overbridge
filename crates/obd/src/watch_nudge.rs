@@ -1,8 +1,8 @@
 //! The nudge half of a tick.
 //!
-//! Tell each idle workspace whose PRs have needs what they are,
-//! once per need-set and cooldown, and flag the ones that stay stuck. Rules are `ob-watch`'s (`needs_of`, `decide_nudge`,
-//! `route_main_fix`, `duplicates_of`, `nudge_message`).
+//! Tell each idle workspace what its PRs need, once per need-set and cooldown, and flag the ones
+//! that stay stuck. The rules are `ob-watch`'s (`needs_of`, `decide_nudge`, `route_main_fix`,
+//! `duplicates_of`, `nudge_message`).
 
 use ob_fs::inbox::WakeClass;
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,40 +23,31 @@ use crate::watch_tick::{WatchPort, WatchRows, row_of};
 /// One layer of a stack.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StackLayer {
-    /// Its branch.
     pub branch: String,
-    /// Its PR.
     pub pr: Option<u64>,
 }
 
-/// One nudge sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Nudged {
     /// The unit's `State.nudges` key.
     pub key: String,
-    /// The workspace.
     pub ws: String,
     /// What was typed.
     pub prompt: String,
-    /// What happened.
     pub outcome: String,
 }
 
 /// A unit whose same need-set was sent `nudge-max` times.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stuck {
-    /// The unit's key.
     pub key: String,
-    /// The workspace.
     pub ws: String,
     /// What it still lacks.
     pub needs: String,
 }
 
-/// What a tick's nudges did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NudgeReport {
-    /// Nudges sent.
     pub nudged: Vec<Nudged>,
     /// Units not nagged again, flagged in @prs.
     pub stuck: Vec<Stuck>,
@@ -86,7 +77,8 @@ fn nudge_key(ws: &str, slug: &str, bottom: u64) -> String {
     format!("{ws}:{}", watch_key(slug, bottom))
 }
 
-/// Every claim of every workspace the watch may talk to, as a unit; stack layers widen it, bottom to top.
+/// One unit per claim of every workspace the watch may talk to; stack layers widen it, bottom to
+/// top.
 fn units_of(port: &impl WatchPort, state: &State) -> Vec<Unit> {
     let mut units = Vec::new();
     for (ws, item) in &state.workspaces {
@@ -122,7 +114,7 @@ fn units_of(port: &impl WatchPort, state: &State) -> Vec<Unit> {
     units
 }
 
-/// Units no other workspace's PRs cover: a duplicate holder is reported, never nudged.
+/// The units no other workspace covers; a duplicate holder is reported, never nudged.
 fn dedupe(
     port: &impl WatchPort,
     state: &State,
@@ -148,7 +140,8 @@ fn dedupe(
                 }),
             })
             .collect();
-        // one holder per workspace and repo: the same workspace holding two units of one repo is not a duplicate of itself
+        // one holder per workspace and repo: two units of one repo in one workspace are no
+        // duplicate
         for (ws, of) in duplicates_of(&holders) {
             dropped.extend(
                 mine.iter()
@@ -166,7 +159,7 @@ fn dedupe(
         .collect()
 }
 
-/// Whether the watch may act on this PR: not paused from @prs, not stopped with `watch rm`.
+/// False when paused from @prs or stopped with `watch rm`.
 fn nudgeable(state: &State, slug: &str, pr: u64) -> bool {
     let entry = find_watch_key(state.watching.as_ref(), slug, pr)
         .and_then(|key| state.watching.as_ref()?.get(&key));
@@ -174,7 +167,7 @@ fn nudgeable(state: &State, slug: &str, pr: u64) -> bool {
         && match_watch_key(state.unwatched.iter().flatten(), slug, pr).is_none()
 }
 
-/// The newest `firedAt` among the watch entries of `unit`'s PRs (ms).
+/// The newest `firedAt` (ms) among the watch entries of `unit`'s PRs.
 fn last_fired_ms(state: &State, unit: &Unit) -> u64 {
     unit.prs
         .iter()
@@ -223,20 +216,21 @@ struct Ctx<'a> {
     now_iso: String,
 }
 
-/// What one nudge tick reads besides the port: the list, the config, the workspaces a trigger already messaged and the main
-/// breaks the tick found.
+/// The list, the config, the workspaces a trigger already messaged and the main breaks the tick
+/// found.
 #[derive(Debug, Clone, Copy)]
 pub struct NudgeInput<'a> {
     pub rows: &'a WatchRows,
     pub config: &'a WatchConfig,
-    /// The workspaces a trigger already messaged this tick.
     pub sent: &'a BTreeSet<String>,
     pub tick_red: Option<&'a BTreeMap<String, MainBreak>>,
 }
 
 /// Nudge each idle workspace whose PRs have needs.
 ///
-/// One message per workspace and repo, listing every layer of a stack bottom to top. A busy, departing or just-woken workspace, an iceboxed one without `watch.nudge-thaw`, a paused or opted-out PR and a need-set sent lately are left alone.
+/// One message per workspace and repo, listing every layer of a stack bottom to top. A busy,
+/// departing or just-woken workspace, an iceboxed one without `watch.nudge-thaw`, a paused or
+/// opted-out PR and a need-set sent lately are left alone.
 pub fn nudge_tick<Param: WatchPort>(
     port: &mut Param,
     input: &NudgeInput<'_>,
@@ -300,7 +294,7 @@ pub fn nudge_tick<Param: WatchPort>(
     forget_gone(port, &state, &live);
 }
 
-/// The PRs of `user` the watch may act on, with their rows: not paused, not opted out, listed and not merged.
+/// The PRs of `user` with their rows: not paused, not opted out, listed and not merged.
 fn nudge_rows<'a>(
     state: &State,
     rows: &'a WatchRows,
@@ -332,7 +326,8 @@ fn failing_slugs_of(units: &[Unit], state: &State, rows: &WatchRows) -> Vec<Stri
     failing_slugs
 }
 
-/// One unit's layers with their needs, and the checks of its PRs that are also red on the default branch.
+/// One unit's layers with their needs, and the checks of its PRs that are also red on the default
+/// branch.
 fn plan_unit(
     unit: Unit,
     broken: &BTreeMap<String, MainBreak>,
@@ -378,8 +373,8 @@ fn plan_unit(
     }
 }
 
-/// One workspace per repo fixes a break on the default branch; the others leave it. The fixers by lower-cased repo, and the same
-/// choice by repo as the state keeps it.
+/// One workspace per repo fixes a break on the default branch; the others leave it. Returns the
+/// fixers by lower-cased repo, and the same choice by repo as the state keeps it.
 fn route_fixers(
     planned: &[Planned],
     broken: &BTreeMap<String, MainBreak>,
@@ -458,7 +453,6 @@ fn main_role(
     })
 }
 
-/// Drop the nudge record under `key`.
 fn forget_nudge(port: &mut impl WatchPort, key: &str) {
     port.update(&mut |stream| {
         if let Some(num) = stream.nudges.as_mut() {
@@ -489,15 +483,15 @@ struct Pending<'a> {
     prs: Vec<String>,
 }
 
-/// The unit's layers with the needs it is to act on: the checks only the default branch broke are not this PR's to fix, unless
-/// this is the workspace routed to fix it.
+/// Checks only the default branch broke are not this PR's to fix, unless this workspace is routed
+/// to fix it.
 fn layers_of(item: &Planned, fixer: Option<&String>, main: Option<&MainBreak>) -> Vec<NudgeLayer> {
     item.layers
         .iter()
         .map(|line| NudgeLayer {
             pr: line.pr,
             url: line.url.clone(),
-            // as in TypeScript, the layer carries no `checksCut`, so a cut check list still counts as whole here
+            // the layer carries no `checksCut`, so a cut check list still counts as whole here
             needs: if fixer == Some(&item.unit.ws) {
                 line.needs.clone()
             } else {
@@ -507,7 +501,7 @@ fn layers_of(item: &Planned, fixer: Option<&String>, main: Option<&MainBreak>) -
         .collect()
 }
 
-/// The same needs after the most nudges allowed: flagged in @prs, once, and not nudged again.
+/// The same needs past the most nudges allowed: flagged in @prs once, not nudged again.
 fn flag_stuck<Param: WatchPort>(
     port: &mut Param,
     pending: &Pending<'_>,
@@ -541,7 +535,7 @@ fn flag_stuck<Param: WatchPort>(
     }
 }
 
-/// Message the workspace and record it: the count and hash on success, the failure time on error.
+/// Records the count and hash on success, the failure time on error.
 fn send_nudge<Param: WatchPort>(
     port: &mut Param,
     pending: &Pending<'_>,
@@ -640,7 +634,8 @@ fn nudge_unit<Param: WatchPort>(
         return;
     }
 
-    // with `watch.nudge-thaw` the nudge is a task in an iceboxed one's inbox, which thaws it when its reason lets one in
+    // with `watch.nudge-thaw` the nudge is a task in an iceboxed one's inbox, which thaws it when
+    // its reason lets one in
     if unit.item.iceboxed.as_ref().is_some_and(|ice| {
         !(ctx.config.nudge.thaw && ob_watch::thaws(&ice.reason(), WakeClass::Task))
     }) {

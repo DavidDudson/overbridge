@@ -1,4 +1,4 @@
-//! Progress bar tests: ports of test/progress.test.ts, literal expectations.
+//! Progress bar tests with literal expectations.
 
 #![cfg(test)]
 

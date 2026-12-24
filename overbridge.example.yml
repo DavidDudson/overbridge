@@ -74,9 +74,12 @@ shell: direnv exec .
 # For a check outside Nx that reads only a few paths (an install, a content import): list the globs it reads and a pass
 # is reused while those files are unchanged. The key is the command as given to `overbridge check`. Prefer Nx caching in
 # Nx repos.
-# check-changed:             # how `overbridge check --changed` runs an Nx repo
+# check-changed:             # how `overbridge check --changed` runs a repo
 #   split: true               # one check per changed project and target (false: one nx run-many)
 #   test-args: [--changed, "{base}"]   # added to a test target so it runs only what the branch changed
+#   cargo:                    # a Cargo repo scopes typecheck and test to the packages the branch reaches; replace a command here, or set false to run commands.<target> as it is
+#     typecheck: cargo clippy {packages} --all-targets -- -D warnings
+#     test: cargo test {packages}
 # check-inputs:
 #   "bun install": [package.json, bun.lock]
 #   "just content-import": ["content/**", justfile]
@@ -119,6 +122,10 @@ check-queue:
 #   pr: false
 #   approve: auto
 
+# How overbridge sync-main brings a branch up to date: merge (default) or rebase. Stacks always rebase.
+# sync:
+#   strategy: rebase
+
 # How a started item's branch is named. A stale branch of the plain name (on origin, squash-merged under another PR)
 # would be checked out and swept, so by default (collision) a name that is taken but not live gets a time stamp, `<id>-<slug>-1f9x2k`.
 # Not live: no open PR, no claim, nothing ahead of the default branch that a merged PR did not take.
@@ -150,7 +157,7 @@ icebox:
 #   skip: true
 #   run: pnpm lint-staged --diff={base}...HEAD
 
-# `overbridge pr screenshots` publishes before/after images as a pull request artifact and shows them in the PR body.
+# `overbridge pr receipts` publishes a PR's evidence as a pull request artifact and shows the media in the PR body.
 # Needs the github/gh-pr-artifact gh extension and the Pull Request Artifacts preview on your account. Default false.
 # pr-artifacts: true
 

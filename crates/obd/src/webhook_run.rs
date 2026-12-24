@@ -1,8 +1,7 @@
 //! The receiver itself: a loopback listener over the pure core in [`crate::webhook`].
 //!
-//! Port of `src/webhook-run.ts`. obd starts it
-//! only when it fronts the TS server (which then does not bind the port), and it never takes the
-//! daemon down: a port it cannot bind is logged and the receiver stays off.
+//! obd starts it only when it fronts the TS server (which then does not bind the port). A port it
+//! cannot bind is logged and the receiver stays off; the daemon runs on.
 
 use std::collections::HashSet;
 use std::convert::Infallible;
@@ -519,8 +518,8 @@ impl Effects for UpstreamEffects {
 
 /// Start the receiver the daemon's config asks for.
 ///
-/// It starts when obd fronts the TS server, `watch` and
-/// `watch.webhooks` are enabled. None when any is not (the TS server then keeps the receiver), or the port cannot be bound.
+/// It starts when obd fronts the TS server and `watch` and `watch.webhooks` are enabled. None when
+/// any is not (the TS server then keeps the receiver), or the port cannot be bound.
 pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
     let upstream = cfg.upstream.as_ref()?;
     let file = cfg.root.join(ob_config::ROOT_CONFIG_FILE);

@@ -2,7 +2,7 @@
 //!
 //! A workspace that alone holds most of the machine's CPU or memory for several passes
 //! in a row loses its heavy process trees (builds, test runs, bundlers), never the agent, the multiplexer, overbridge or
-//! an orchestration tab. Ports `src/reclaim.ts`.
+//! an orchestration tab.
 
 use std::collections::BTreeMap;
 
@@ -278,7 +278,7 @@ fn hog_of(
 
 /// The streaks carried over from the last pass: none when it was too long ago to say anything about now.
 fn carried_streaks(index: &Input<'_>, gap: f64) -> BTreeMap<String, Streak> {
-    // a streak from before the server stopped, or from a long gap, says nothing about now
+    // a streak from before a server stop or long gap says nothing about now
     if index.state.at > 0.0 && gap > MAX_GAP_MS {
         return BTreeMap::new();
     }

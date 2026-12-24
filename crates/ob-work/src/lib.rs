@@ -43,7 +43,7 @@ mod phase;
 mod pr_act;
 mod pr_checks;
 mod pr_context;
-mod pr_shots;
+mod pr_receipts;
 mod pr_stage;
 mod pr_status;
 mod pr_target;
@@ -97,7 +97,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr", "status"],
     &["pr", "reply"],
     &["pr", "resolve"],
-    &["pr", "screenshots"],
+    &["pr", "receipts"],
     &["whoami"],
     &["phase"],
     &["task"],
@@ -216,8 +216,8 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["pr", sub @ ("reply" | "resolve"), rest @ ..] if !pr_thread::shadowed(env, sub) => {
             pr_thread::run(env, &GitCli, server, (sub, rest), io)
         }
-        ["pr", "screenshots", rest @ ..] if !pr_thread::shadowed(env, "screenshots") => {
-            pr_shots::run(env, &GitCli, server, rest, io)
+        ["pr", "receipts", rest @ ..] if !pr_thread::shadowed(env, "receipts") => {
+            pr_receipts::run(env, &GitCli, server, rest, io)
         }
         ["item", rest @ ..] => match rest {
             [

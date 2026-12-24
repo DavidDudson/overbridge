@@ -11,15 +11,12 @@ use crate::registry::{Class, Registry};
 /// One drawn item: a headline or a chip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Line {
-    /// The item key.
     pub key: String,
-    /// Its class.
     pub class: Class,
     /// The glyph's name in the pane icon table.
     pub glyph: String,
     /// The colour's name.
     pub color: String,
-    /// The words.
     pub text: String,
 }
 

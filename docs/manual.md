@@ -155,9 +155,9 @@ watched again. `watch.enabled: false` in the root `config.yml` turns this off.
 tick also reads every claimed PR's needs from the same @prs list (no per-PR `gh` call): a merge conflict, failing
 checks (named), unresolved bot review threads, behind the base branch, and a reviewer's block (changes requested, open
 threads from people). When the owning agent is at rest, the watch puts one message listing them in its inbox:
-`/merge-main` for conflicts and being behind, `/pickup` for bot threads, and the standing steps: check whether a
-failure is also red on the default branch (a main-wide break: say so, fix only what is yours, do not all pile on), merge
-the default branch, resolve bot comments, run checks through `overbridge check`, push, and report what is left. A stack gets one
+`/merge-main` for conflicts and for a branch GitHub needs up to date to merge, `/pickup` for bot threads, and the standing steps: check whether a
+failure is also red on the default branch (a main-wide break: say so, fix only what is yours, do not all pile on), sync
+only if needed, resolve bot comments, run checks through `overbridge check`, push, and report what is left. A stack gets one
 message to its workspace, layers listed bottom to top. A nudge never reopens a tab or recreates a workspace.
 
 The need-set is hashed per PR (the head commit is not in it). The same hash is not resent within
@@ -489,7 +489,12 @@ Skills call commands for the panel's deterministic parts and keep only the judge
 Other former hand steps are commands:
 
 - `overbridge ship prepare` prints `ship-pr`'s state as one JSON blob: branch, claim, local gh stack and its base layer, item, commits ahead of the base, PR, `dirty`, and `own` (the viewer is `ADMIN`).
-- `overbridge sync-main [--rebase]` is `merge-main`'s clean path. It refuses a dirty tree, the default branch, a detached HEAD, a merge already in progress and a stacked branch; otherwise it fetches the default branch alone and merges (or rebases, behind a `<branch>-pre-rebase-backup` ref). It stops at the first conflict, leaves it in place and lists the unmerged files, and never pushes. Exit 1 on a refusal or a conflict.
+- `overbridge sync-main [--merge | --rebase]` is `merge-main`'s clean path. With neither flag it follows `sync.strategy` in
+  `overbridge.yml` (`merge`, the default, or `rebase`; stacks always rebase). A branch that is only behind is not synced:
+  the skills sync on a conflict, a change the work needs, or GitHub's `BEHIND` merge state. It refuses a dirty tree, the default branch, a detached HEAD,
+  a merge already in progress and a stacked branch; otherwise it fetches the default branch alone and merges (or rebases,
+  behind a `<branch>-pre-rebase-backup` ref). It stops at the first conflict, leaves it in place and lists the unmerged files,
+  and never pushes. Exit 1 on a refusal or a conflict.
 - `overbridge stack verify [--fix] [--below a,b]` lines every branch below the head of a gh stack up with origin (`create`, `fast-forward` with `--fix`, `keep`, or a stop on `diverged`) and checks, by comparing patches, that a push drops no origin commit. Exit 1 when a push would not be safe.
 - Nothing waits on CI: an agent pushes, checks the PR is open and everything is pushed, then stops. The watch takes every PR it owns (each layer of a stack, each claimed branch) and brings the workspace back on a CI failure, a conflict, or a review. The `pr_checks` tool reads the checks once.
   - In every workspace and every turn, the guard denies `ci wait` (which does not exist), `gh pr checks --watch`, `gh run watch` and a `for`/`while`/`until` loop over `gh pr|api|run`.
@@ -770,7 +775,7 @@ check-inputs:
 
 Its pass is then keyed on the content of files those globs match (repo-relative; tracked and untracked, not ignored), not
 the whole tree, so edits elsewhere don't rerun it. A change to a matched file or to the globs, `--force`, or a failed run on changed inputs reruns
-it. Globs that match nothing turn reuse off, with a note. A pass is kept per worktree. The globs must cover everything the command
+it. Globs that match nothing turn reuse off, with a note. A pass is kept per worktree, so `check-inputs` gives up reuse across workspaces on the same tree. A leading `!` excludes: list every exclusion in one `!{a,b/**}` glob, since each glob adds what it matches. The globs must cover everything the command
 reads: a command whose result lives in ignored files (`node_modules`) is reused while its inputs are unchanged even if those files were
 deleted, so `--force` it then. Prefer Nx caching where the repo uses Nx.
 
@@ -839,7 +844,7 @@ defaults:
    **Everything changed, one summary.** `overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]` lists projects changed since `--base` (default `origin/<default branch>`; `nx show projects --affected`), then runs each target each changed project has as its own check (`nx run <project>:<target>`, with its own queue turn, time limit, pass cache and history record, so a timeout names the project; `nx show projects --withTarget`). A `test` target gets `--changed <base>` added.
    - `check-changed` in `overbridge.yml` sets `split` (default `true`; `false` is one `nx run-many` over all of them) and `test-args` (default `["--changed", "{base}"]`, for a runner that scopes another way).
    - Only the listed targets run (default lint, typecheck, test), so a CI-only job such as a cycle check never runs here.
-   - A repo without `nx.json` runs each of its `commands.lint`, `commands.typecheck` and `commands.test` as its own check.
+   - A repo without `nx.json` runs each of its `commands.lint`, `commands.typecheck` and `commands.test` as its own check. In a Cargo repo, `typecheck` runs `cargo clippy {packages} --all-targets -- -D warnings` and `test` runs `cargo test {packages}`, and `check-changed.cargo` replaces the command of a target or adds one (`false` turns scoping off for that target, so `commands.<target>` runs as it is), with `{packages}` replaced by `-p` for each package holding a file changed since the merge base (untracked files included) and every package that depends on one. A changed file outside every package (lockfile, `justfile`, shared schemas) runs `commands.<target>`, or the command with `--workspace` when there is none; no change skips the target.
    - Every target runs to the end despite failures.
    - It prints a table (project:target, result, Nx cache hit or miss when Nx's output says, time, queue wait), the failures grouped by file with their first lines, and the exact `overbridge check` command that reruns only what failed. It exits non-zero if anything failed: 124 when a step hit the time limit, 137 when it was killed, else 1.
    - A refused step (scope, time limit) is a failed row with the refusal text, and the other targets still run.
@@ -978,6 +983,7 @@ out; move it up if it must run.
 | `board.columns` | none | GitHub Projects v2 only: maps a `Status` column name (any case) to `todo`, `in-progress`, `blocked` or `done`. Unlisted names fall back to common ones (done, in progress, blocked), then to labels. Needs `gh auth refresh -s read:project` |
 | `loop.approve` | `ask` | `ask`: `loop-item` stops for you to approve its plan and scope. `auto`: it treats them as approved and carries on, for overnight runs; a scope `SPLIT` or `CLARIFY` still stops it. Settable in `overbridge.yml` and in the root `config.yml` under `defaults` (or per repo under `repos.<name>`) |
 | `loop.pr` | `true` | `true`: it then implements, self-reviews and opens the PR. `false`: it stops after self-review with the work committed on the branch and no PR (same as `/loop-item <id> --no-pr`; `--pr` overrides it for one run) |
+| `sync.strategy` | `merge` | `merge` or `rebase`: how `sync-main` brings a branch up to date. A rebase keeps a backup branch; `merge-main` pushes it with `--force-with-lease` without asking only when every commit on the branch is yours and nothing on origin would be lost. Stacks always rebase. |
 | `apps` | `[]` | launchable apps, see [Apps](#apps) |
 | `browser.mode` | `manual` | panel opens: `auto` when an app is ready, `manual` only on `overbridge browser open`, `off` never |
 | `browser.idle-close-minutes` | `10` | minutes a hidden browser stays alive before closing; `0` keeps it |
@@ -1004,7 +1010,7 @@ out; move it up if it must run.
 | `check-queue.priority` | the default class | class of this repo's claims when no rule matches: a name from the root `priority-classes` |
 | `check-queue.priority-rules` | none | list of `{ priority, branch?, item?, type?, label? }`; the first rule whose regexes all match the claim or work item sets the class, for the check queue and the `@work` list |
 | `pre-commit.skip` | `true` | agent commits skip the repo's pre-commit hook when `pre-commit.run` or a recognised hook replaces it, and the agent's `pre-push` runs the replacement. `false` always runs the hook. Under the root `defaults` it turns the feature off. See **Pre-commit hook** under Check queue |
-| `pr-artifacts` | `false` | `overbridge pr screenshots` may publish before/after images as a pull request artifact (GitHub public preview) |
+| `pr-artifacts` | `false` | `overbridge pr receipts` may publish a PR's evidence as a pull request artifact (GitHub public preview) |
 | `pre-commit.run` | detected | one command that runs the hook's tools over the branch's changes. `{base}` is the branch's comparison ref. Detected: `lint-staged --diff={base}...HEAD` for a hook that only runs lint-staged 12.5.0 or later, and `<INSTALL_PYTHON> -mpre_commit run --from-ref {base} --to-ref HEAD` for a pre-commit framework hook |
 | `icebox.idle-days` | none | suggest iceboxing a workspace whose claimed PRs are all drafts and idle this many days (since the latest of last commit, PR update and agent activity). The sidebar card shows `draft PRs idle <n>d · icebox?`; nothing is iceboxed automatically. Unset turns it off. Set it for every repo in the root `config.yml` under `defaults.icebox` |
 | `icebox.prune` | `[]` | repo-relative paths `overbridge icebox --prune` deletes, such as `node_modules` or `target`; only paths git ignores and does not track. No `..`, absolute paths, globs, `.git` or `.claude` |
@@ -1733,7 +1739,7 @@ Records without these fields group by label.
 
 `--by blocked` lists the Bash calls that waited rather than worked, by what they waited on: the check queue (a `check` call's queue wait, from its check record), CI (`ci wait`, `--watch`) or you (a permission prompt or question raised during the call).
 
-`--by cache` lists Nx check runs per command: tasks restored from the cache (hit), cache hits whose outputs were already in place (replay) and tasks that ran (miss), the start-up before the first task and whether the Nx daemon was on. It reads the `nx` field of check records, which `overbridge check` fills from the profile Nx writes to `NX_PROFILE`: the check sets that variable, reads the file when the run ends and removes it, and Nx adds a `Performance Profile:` line to the output. A command that runs Nx more than once records only the last run. A run records none when:
+`--by cache` lists Nx check runs per command: tasks restored from the cache (hit), cache hits whose outputs were already in place (replay) and tasks that ran (miss), the start-up before the first task and whether the Nx daemon was on. Below that, when any check was answered without running, it lists per command how often it ran, reused a pass or replayed a failure (a `check-reuse` record). The Nx table reads the `nx` field of check records, which `overbridge check` fills from the profile Nx writes to `NX_PROFILE`: the check sets that variable, reads the file when the run ends and removes it, and Nx adds a `Performance Profile:` line to the output. A command that runs Nx more than once records only the last run. A run records none when:
 
 - you set `NX_PROFILE` yourself;
 - Nx is stopped before it writes the file;
@@ -1863,9 +1869,11 @@ Four audited commands give an agent the few privileged actions it needs. Each is
   - It takes no path. It can remove only `index.lock` in the git dir of this workspace's own worktree of that repo (found from the worktree's `.git` file, checked from both ends, without running git).
   - It removes it only when it is a plain file older than 60 s and no git process holds that worktree: none has its working directory, command line or `GIT_DIR`/`GIT_INDEX_FILE`/`GIT_WORK_TREE` there. A git whose working directory cannot be read counts as holding it (macOS cannot read it, so a running git there always blocks).
   - It re-checks just before the unlink.
-- `overbridge pr screenshots <repo> <label>=[<before>:]<after>... [--pr n]` publishes images as the PR's `screenshots` [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts) and puts the uploaded images in the PR body, at the `<!-- screenshots -->` marker or over the block an earlier run wrote.
-  - It needs `pr-artifacts: true` in the repo's config, the [gh-pr-artifact](https://github.com/github/gh-pr-artifact) extension (`gh extension install github/gh-pr-artifact`) and the Pull Request Artifacts preview enabled on your GitHub account.
-  - It sends only PNG, JPEG, GIF and WebP files of at most 10 MB from this workspace or its scratch folder, at most 10 views, and only to a PR this workspace claims. A review environment is refused.
+- `overbridge pr receipts <repo> <manifest.json> [--pr n] [--check]` checks the evidence a PR owes and publishes it. The manifest lists entries of kind `screenshot`, `recording`, `perf`, `transcript` or `diagram` ([format](../plugin/skills/ship-pr/receipts.md)).
+  - It is refused while an entry has no evidence, an entry marked `changed` has no `before`, a benchmark has under three runs a side, misses a target or improves no metric, or a file looks like it holds a credential. `waived` records the user's acceptance of a gap. `--check` only reports.
+  - Publishing writes the `receipts` [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts), adds `receipts-interactive` (before/after sliders) for still-image pairs, and puts screenshots, recordings and benchmarks in the PR body at the `<!-- receipts -->` marker or over an earlier block.
+  - It needs `pr-artifacts: true` in the repo's config, the [gh-pr-artifact](https://github.com/github/gh-pr-artifact) extension and the Pull Request Artifacts preview on your account.
+  - Only files from this workspace or its scratch folder are sent, only to a PR this workspace claims. A review environment is refused.
 - `overbridge pr reply <thread-id> (--body t | --body-file f|-)` and `overbridge pr resolve <thread-id>` answer or resolve a review thread.
   - The thread must be on a PR this workspace claims (a stack's other layers included), opened by a bot, and hold only bots' comments and the signed-in user's own earlier replies. A thread a person wrote in is refused.
   - A review environment's workspace is refused outright. The history record keeps the thread and the reply's length, not its text.

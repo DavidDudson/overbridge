@@ -1,9 +1,10 @@
 //! The push channel: `GET /events` is a Server-Sent Events stream of the view keys that changed.
 //!
-//! Every change gets the next sequence number (`seq`), sent as the frame's SSE `id`. A client that reconnects with
-//! `Last-Event-ID` gets the frames it missed, or a `resync` frame and a `snapshot` (every key with the seq it last changed at)
-//! when the gap is past what the hub keeps. A client new to the stream gets the snapshot alone. A subscriber that falls behind
-//! is dropped, and the hub forgets what it kept, so that subscriber's reconnect always ends in a `resync`.
+//! Every change gets the next sequence number (`seq`), sent as the frame's SSE `id`. A client that
+//! reconnects with `Last-Event-ID` gets the frames it missed, or, past what the hub keeps, a
+//! `resync` frame and a `snapshot` (every key with the seq it last changed at). A new client gets
+//! the snapshot alone. A subscriber that falls behind is dropped and the hub forgets what it kept,
+//! so its reconnect always ends in a `resync`.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::pin::Pin;
@@ -18,12 +19,12 @@ use serde_json::json;
 use tokio::sync::mpsc;
 use tokio::time::{MissedTickBehavior, interval_at};
 
-/// A comment frame every so often: it shows a client the server is alive and lets the server notice a dead one.
+/// Heartbeats show a client the server is alive and let the server notice a dead client.
 pub const HEARTBEAT: Duration = Duration::from_secs(15);
 pub const HEARTBEAT_FRAME: &str = ": ping\n\n";
 pub const CONNECTED_FRAME: &str = ": connected\n\n";
 
-/// The first frame of every stream: the GUI schema version, before any `changed`. Same text as `helloFrame()` in `src/gui-model.ts`.
+/// The first frame of every stream: the GUI schema version, before any `changed`.
 #[must_use]
 pub fn hello_frame() -> String {
     format!("event: hello\ndata: {{\"schemaVersion\":{SCHEMA_VERSION}}}\n\n")
@@ -35,7 +36,6 @@ const BACKLOG: usize = 512;
 /// How many changes the hub keeps for a reconnecting client; a gap past this is a `resync`.
 const RING: usize = 256;
 
-/// One change as an SSE frame: `id` is its sequence number.
 #[must_use]
 pub fn changed_frame(seq: u64, key: &str) -> String {
     format!(
@@ -44,7 +44,6 @@ pub fn changed_frame(seq: u64, key: &str) -> String {
     )
 }
 
-/// The snapshot frame: the current `seq` and, for each key, the seq it last changed at.
 #[must_use]
 pub fn snapshot_frame(seq: u64, keys: &BTreeMap<String, u64>) -> String {
     format!(
@@ -53,7 +52,7 @@ pub fn snapshot_frame(seq: u64, keys: &BTreeMap<String, u64>) -> String {
     )
 }
 
-/// The frame that tells a client its view of the stream has a gap: drop what it holds and read again.
+/// Tells a client its stream has a gap: drop what it holds and read again.
 #[must_use]
 pub fn resync_frame(seq: u64) -> String {
     format!(
@@ -65,14 +64,12 @@ pub fn resync_frame(seq: u64) -> String {
 #[derive(Debug)]
 struct Hub {
     seq: u64,
-    /// The newest changes, oldest first, each with its seq.
+    /// Oldest first.
     ring: VecDeque<(u64, Bytes)>,
-    /// The seq each key last changed at.
     keys: BTreeMap<String, u64>,
     subscribers: Vec<mpsc::Sender<Bytes>>,
 }
 
-/// The subscribers of `/events`.
 #[derive(Debug)]
 pub struct Events {
     hub: Mutex<Hub>,
@@ -84,7 +81,6 @@ impl Default for Events {
     }
 }
 
-/// Send a heartbeat frame every `heartbeat` until the subscriber is gone or full.
 async fn beat_heartbeats(beat: mpsc::WeakSender<Bytes>, heartbeat: Duration) {
     let now = tokio::time::Instant::now();
     let mut tick = interval_at(now.checked_add(heartbeat).unwrap_or(now), heartbeat);
@@ -102,7 +98,8 @@ async fn beat_heartbeats(beat: mpsc::WeakSender<Bytes>, heartbeat: Duration) {
 }
 
 impl Hub {
-    /// Whether every change after `id` is still held (or `id` is current), so a client at `id` can be caught up.
+    /// Whether every change after `id` is still held (or `id` is current), so a client at `id` can
+    /// be caught up.
     fn holds_after(&self, id: u64) -> bool {
         id == self.seq
             || (id < self.seq
@@ -131,8 +128,8 @@ impl Hub {
 }
 
 impl Events {
-    /// A hub whose first change is `seq` + 1. The daemon starts it at the clock, so a client that remembers a seq from a
-    /// previous daemon is behind the first one and gets a `resync`.
+    /// A hub whose first change is `seq` + 1. The daemon starts it at the clock, so a client with a
+    /// seq from a previous daemon is behind it and gets a `resync`.
     #[must_use]
     pub const fn starting_at(seq: u64) -> Self {
         Self {
@@ -145,7 +142,7 @@ impl Events {
         }
     }
 
-    /// A hub for a daemon: seqs start at the wall clock in microseconds (about 1.8e15, inside the 2^53 a JSON number holds).
+    /// Seqs start at the wall clock in microseconds (about 1.8e15, inside JSON's exact 2^53).
     #[must_use]
     pub fn from_clock() -> Self {
         let micros = std::time::SystemTime::now()
@@ -155,8 +152,8 @@ impl Events {
         Self::starting_at(u64::try_from(micros).unwrap_or(0))
     }
 
-    /// Add a subscriber: its stream starts with the hello and connected frames, then what `last` (the client's
-    /// `Last-Event-ID`) needs to catch up, and carries a heartbeat every `heartbeat`.
+    /// Add a subscriber: its stream starts with the hello and connected frames, then what `last`
+    /// (the client's `Last-Event-ID`) needs to catch up, and carries a heartbeat every `heartbeat`.
     pub fn subscribe(&self, heartbeat: Duration, last: Option<u64>) -> EventStream {
         let (tx, rx) = mpsc::channel(BACKLOG);
         if let Ok(mut hub) = self.hub.lock() {
@@ -177,8 +174,8 @@ impl Events {
         EventStream { rx }
     }
 
-    /// Send `key` changed to every subscriber under the next seq; one whose stream is closed is dropped, and one far behind is
-    /// dropped and the hub forgets its ring, so a client that missed frames cannot be replayed a partial history.
+    /// Send `key` changed to every subscriber under the next seq. A closed stream is dropped; one
+    /// far behind is dropped and the ring forgotten, so missed frames are never replayed partially.
     pub fn publish(&self, key: &str) {
         let Ok(mut hub) = self.hub.lock() else { return };
         hub.seq = hub.seq.saturating_add(1);
@@ -204,13 +201,11 @@ impl Events {
         }
     }
 
-    /// The last seq handed out.
     #[must_use]
     pub fn seq(&self) -> u64 {
         self.hub.lock().map_or(0, |hub| hub.seq)
     }
 
-    /// How many streams are open.
     #[must_use]
     pub fn count(&self) -> usize {
         self.hub.lock().map_or(0, |mut hub| {
@@ -262,13 +257,11 @@ mod tests {
         String::from_utf8(stream.next().await.unwrap().to_vec()).unwrap()
     }
 
-    /// The hello and connected frames every stream starts with.
     async fn open(stream: &mut EventStream) {
         assert_eq!(text(stream).await, hello_frame());
         assert_eq!(text(stream).await, CONNECTED_FRAME);
     }
 
-    /// Read every frame the stream holds now.
     fn drain(stream: &mut EventStream) {
         while stream.rx.try_recv().is_ok() {}
     }

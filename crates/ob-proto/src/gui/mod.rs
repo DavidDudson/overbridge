@@ -1,9 +1,7 @@
 //! The GUI contract: the view models the server publishes and the events that say one changed.
 //!
-//! These are the Rust source of the schemas in `proto/schemas/gui-*.schema.json`. The TypeScript server builds the
-//! same shapes (`src/gui-model.ts`) and the GUI reads them; both are held to `proto/fixtures/gui`. A reader ignores
-//! fields it does not know, so a field added to a model is compatible and keeps `SCHEMA_VERSION`; renaming,
-//! removing or retyping one bumps it.
+//! Source of `proto/schemas/gui-*.schema.json`, held to `proto/fixtures/gui`. A reader ignores unknown
+//! fields, so adding one keeps `SCHEMA_VERSION`; renaming, removing or retyping one bumps it.
 
 use std::collections::BTreeMap;
 
@@ -16,7 +14,7 @@ use crate::state::{EnvStatus, TaskKind};
 pub mod perf;
 
 open_enum! {
-    /// A PR's classified state (`classifyPr` in `src/top.ts`).
+    /// A PR's classified state.
     PrStatus {
         Merged => "merged",
         Mergeable => "mergeable",
@@ -175,7 +173,7 @@ pub struct DiffNotes {
     pub relaxed_context: u32,
 }
 
-/// What an older daemon that sends no context means: the default of `diff.context`.
+/// The `diff.context` default, for a daemon that sends no context.
 const fn default_context() -> u32 {
     1
 }
