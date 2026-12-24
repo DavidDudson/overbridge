@@ -4,13 +4,13 @@
 
 Use **`TEMPLATE.md` in this skill's directory** in every repo, in place of the repo's own `PULL_REQUEST_TEMPLATE.md`, unless the repo's `CLAUDE.md` says otherwise. Read it and follow its filling rules:
 
-1. The visible items: the optional **Feature flag**, then **User-facing change**, **Functional change**, and on a performance PR **Performance** with a benchmark table that is never collapsed.
-2. Screenshots, visible, with the `<!-- screenshots -->` marker until the images exist.
-3. Collapsed blocks, each dropped when empty: **Acceptance criteria**, **Testing**, **Related items**, **Dependencies** (only when a manifest changed; `update-library` supplies its own filled template).
+1. The core: why, change bullets, **Verified**, and **Risk** or **Assumptions** when they apply.
+2. The type block, picked by the PR's type. Screenshots keep the `<!-- screenshots -->` marker until the images exist.
+3. The acceptance criteria link and the closing line.
 
-Fill **Acceptance criteria** from the criteria in `overbridge task status --json`, so the body matches the list. Take only those of the item and layer this PR covers, and leave out any that `overbridge task ls --json` shows as `obsolete`.
+Build the acceptance criteria page from the criteria in `overbridge task status --json`, so it matches the list. Take only those of the item and layer this PR covers, and leave out any that `overbridge task ls --json` shows as `obsolete`.
 
-The body summarises in `**Label:** value` lines with no `##` headings and never restates the code. Strip every `<…>` placeholder before publishing; the screenshots marker is the one exception. Tick the checkboxes that match the real changes.
+Strip every `<…>` placeholder before publishing; the screenshots marker is the one exception.
 
 # 9. Create the PR
 

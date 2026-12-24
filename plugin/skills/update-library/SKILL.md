@@ -55,7 +55,7 @@ Read `batch.md` when the arguments name several libraries or `audit-vulns` passe
 
 - **From**: the version currently installed. Read it from the manifest **and** confirm the resolved version in the lockfile: a range in the manifest is not the installed version. Read both from the default branch, not from whatever branch the workspace happens to be on (an earlier item's branch may already have bumped it): `git fetch origin`, then `git show origin/<default>:<path>/<manifest>` and the same for the lockfile. Nothing is claimed here; that happens in Phase 4 via `loop-item --tech-debt`.
 - **To**: the user's target, or latest stable (the latest-version query in `ecosystem.md`; `npm view <lib> versions --json` for the full list).
-- Note if the from→to gap crosses **multiple majors**: the changelog and breaking-change work must cover every major in between, not just the endpoints.
+- Note if the from→to range crosses **multiple majors**: the changelog and breaking-change work must cover every major in between, not just the endpoints.
 
 State both versions explicitly before continuing.
 
