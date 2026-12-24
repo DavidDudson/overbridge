@@ -25,7 +25,20 @@
       "status": "in-progress",
       "labels": [],
       "blockedBy": [],
-      "updatedAt": "2026-01-03T00:00:00Z"
+      "updatedAt": "2026-01-03T00:00:00Z",
+      "owner": "tester",
+      "pr": {
+        "number": 30,
+        "url": "https://github.com/acme/app/pull/30",
+        "state": "draft",
+        "reviewers": [
+          {
+            "login": "sam",
+            "state": "requested"
+          }
+        ],
+        "unresolved": []
+      }
     },
     {
       "repo": "app",

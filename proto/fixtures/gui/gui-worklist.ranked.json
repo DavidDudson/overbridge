@@ -30,6 +30,10 @@
         "app#10"
       ],
       "updatedAt": "2026-01-03T00:00:00Z",
+      "frees": {
+        "direct": 1,
+        "total": 1
+      },
       "rank": 2,
       "ready": true,
       "stream": 1,

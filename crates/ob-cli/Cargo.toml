@@ -19,6 +19,7 @@ ob-fs = { path = "../ob-fs" }
 ob-git = { path = "../ob-git" }
 ob-meter = { path = "../ob-meter" }
 ob-prlist = { path = "../ob-prlist" }
+ob-proto = { path = "../ob-proto" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 regress.workspace = true
