@@ -4,7 +4,7 @@ A branch that sits ahead of main for days may have been overtaken: main gained t
 moved. This mode (the old `revisit` skill) asks each such workspace's own Claude to judge, because it holds the context. The
 orchestrator reads, picks and messages. It changes nothing itself.
 
-Where it runs and `--dry-run` are as in `SKILL.md`; the orchestrator guard blocks shell loops, command substitution and file redirects: one command per step, never try to work around it.
+Where it runs and `--dry-run` are as in `SKILL.md`. The orchestrator guard blocks shell loops, command substitution and file redirects: run one command per step, and never try to work around it.
 
 ## 1. Inventory
 
@@ -12,13 +12,10 @@ Where it runs and `--dry-run` are as in `SKILL.md`; the orchestrator guard block
 overbridge ahead --json       # live workspaces whose HEAD holds commits origin/<default> lacks
 ```
 
-Each row has `ws`, `repo`, `branch`, `session` (the Claude session name, equal to the workspace name), `ahead`,
-`behind` (how far main has moved), `subjects` (newest first), `lastCommit`, `pr` (when recorded) and `dirty`.
+Each row has `ws`, `repo`, `branch`, `session`, `ahead`, `behind`, `subjects`, `lastCommit`, `pr` and `dirty`. `session` is the Claude session name, equal to the workspace name. `behind` is how far main has moved. `subjects` are newest first. `pr` is present when recorded.
 Iceboxed workspaces, detached HEADs and branches with nothing ahead are not in it.
 
-Then `ListAgents`. Match each row's `session` to a row by exact name. A session started before sessions were
-named may carry an auto name; if none matches, skip the workspace with "no session" and say
-`overbridge tab <ws>` reopens it.
+Then `ListAgents`. Match each row's `session` to a row by exact name. A session started before sessions were named may carry an auto name. If none matches, skip the workspace with "no session" and say `overbridge tab <ws>` reopens it.
 
 ## 2. Skip what needs no assessment
 

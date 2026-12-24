@@ -90,18 +90,23 @@ overbridge mods rm <name>                         # remove a mod; a linked mod's
 
 ## Config
 
-Per-repo rules go in the repo's `overbridge.yml` (see the README for every key and
-`overbridge.example.yml` for a commented copy); validate with `overbridge config check`. Settings
-that should not be committed to a repo go in `<root>/config.yml`: `defaults` sits under every repo's
-file and `repos.<name>` over one repo's file. `overbridge config show` prints the merged result. Change one
-value with `overbridge config set <key> <value> [--repo name]`, such as `overbridge config set defaults.ide zed`.
-It keeps comments, refuses unknown keys, and validates the file before it writes. Global
-settings live in `repos.toml`: `[sidebar] width = 28` sets the tab sidebar width (12 to 80).
+Put per-repo rules in the repo's `overbridge.yml`. The README lists every key, and
+`overbridge.example.yml` is a commented copy. Validate with `overbridge config check`.
+
+Put settings that should not be committed to a repo in `<root>/config.yml`. There, `defaults` sits
+under every repo's file and `repos.<name>` sits over one repo's file. `overbridge config show` prints
+the merged result.
+
+Change one value with `overbridge config set <key> <value> [--repo name]`, such as
+`overbridge config set defaults.ide zed`. It keeps comments, refuses unknown keys, and validates the
+file before it writes.
+
+Global settings live in `repos.toml`: `[sidebar] width = 28` sets the tab sidebar width (12 to 80).
 
 ## Notes
 
-- `overbridge up` attaches if the session exists; new workspaces only show after `overbridge up --fresh`
-  (that kills the session, so confirm with the user first).
+- `overbridge up` attaches if the session exists. New workspaces only show after `overbridge up --fresh`.
+  That kills the session, so confirm with the user first.
 - `overbridge rm --force` discards uncommitted work. Confirm with the user before using it.
 - Repo names: letters, digits, `-`, `_`. URL is anything `git clone` accepts.
 - One branch/PR per repo can be claimed by exactly one workspace. To move work,

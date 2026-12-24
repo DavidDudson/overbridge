@@ -1,6 +1,6 @@
 # persona-ui-input fixtures
 
-Test data for this persona's catalogues. Cite a value, string or file from here as the failing input in a finding, or try it in the running app. Strings in the tables and code blocks are byte-exact; some hold invisible characters (non-breaking space, zero-width space, byte order mark, zero-width joiner, right-to-left override), so copy them, never retype them.
+Test data for this persona's catalogues. Cite a value, string or file from here as a finding's failing input, or try it in the running app. Strings in the tables and code blocks are byte-exact; some hold invisible characters (non-breaking space, zero-width space, byte order mark, zero-width joiner, right-to-left override). Copy them, never retype them.
 
 Case ids by file: `FM-` [forms.md](forms.md), `IN-` [text-input.md](text-input.md), `DS-` [value-display.md](value-display.md), `NV-` [url-state.md](url-state.md), `UP-` [file-upload.md](file-upload.md). Rule numbers are persona-ui-input's.
 
@@ -8,7 +8,7 @@ Case ids by file: `FM-` [forms.md](forms.md), `IN-` [text-input.md](text-input.m
 
 ### Boundary values for any bounded number or length
 
-For a field with lower bound `min` and upper bound `max` (value or length), try all of these. Take the bounds from the zod/yup schema, the OpenAPI spec, and the error copy. Check that all three agree (FM-D13, FM-E1).
+For a field with bounds `min` and `max` (value or length), try all of these. Take the bounds from the zod/yup schema, the OpenAPI spec, and the error copy. Check that all three agree (FM-D13, FM-E1).
 
 | Value | Expect | Catches |
 | --- | --- | --- |
@@ -23,18 +23,18 @@ For a field with lower bound `min` and upper bound `max` (value or length), try 
 
 Other number inputs, from the forms research: `1e3, 1e309, '1,5', '1.5', '1.50', '01', '007', '+5', '--5', '5-', '.5', '5.', 'NaN', 'Infinity', 9007199254740991, 9007199254740993, 0.1+0.2 → 0.30000000000000004, 1.005, '١٢٣' (Arabic-Indic digits), '１２３' (full-width digits), paste '1 000', paste '$100'`.
 
-For lengths, run `max` and `max + 1` twice: once in ASCII and once with emoji (`👨‍👩‍👧‍👦` counts as 11 UTF-16 units), because `maxlength` and `.length` count UTF-16 code units (IN-C1).
+For lengths, run `max` and `max + 1` twice: once in ASCII and once with emoji (`👨‍👩‍👧‍👦` counts as 11 UTF-16 units). The reason is that `maxlength` and `.length` count UTF-16 code units (IN-C1).
 
 ### Per-form smoke script (about five minutes)
 
-1. Open the form untouched. There should be no errors. Tab through: the order is logical and every focus is visible.
+1. Open the form untouched. Expect no errors. Tab through: the order is logical and every focus is visible.
 2. Press Enter in the first field. Check which action fires (submit, nothing, or something wrong).
 3. Submit empty. Focus moves to the summary or the first error, and the errors are specific and announced.
 4. For each field: try whitespace-only, max+1 length (with emoji), the boundary values above, `e`/`-0`/`1,5`, and an invalid date (`31/02`).
 5. Fix one error without leaving the field. The error clears. Fix a cross-field pair from the other side.
-6. Throttle to Slow 3G and double-click Submit. There should be one request. Make the API fail with a 500, then a 422: the button re-enables and the 422 maps to the field.
+6. Throttle to Slow 3G and double-click Submit. Expect one request. Make the API fail with a 500, then a 422: the button re-enables and the 422 maps to the field.
 7. Edit, then press Esc in the dialog, click outside, press Back, click a nav link, and close the tab. Each time, the data survives or the app asks before discarding it.
-8. Save, then navigate. There should be no false "unsaved" prompt. Reopen: the form is fresh and has no stale errors.
+8. Save, then navigate. Expect no false "unsaved" prompt. Reopen: the form is fresh and has no stale errors.
 9. Change a controlling field (type, metro) and check the stale dependent values in the payload.
 10. Switch locale (en, de, ja) and timezone (Sydney, LA, Kiritimati). Re-run the number and date steps.
 
@@ -42,7 +42,7 @@ For lengths, run `max` and `max + 1` twice: once in ASCII and once with emoji (`
 
 ### Strings to paste into every text field a change touches
 
-Paste each one into every text field the diff touches. Where a character is invisible, the row names it (in brackets or in the last column). Copy the string from this file; never retype it.
+Paste each one into every text field the diff touches. A row names each invisible character (in brackets or in the last column). Copy the string from this file; never retype it.
 
 | # | Input | What it probes |
 | --- | --- | --- |
@@ -104,11 +104,11 @@ Run the date and number checks under `TZ=UTC`, `TZ=America/Los_Angeles`, `TZ=Pac
 
 Run on any list, table, search or tabbed page a change touches.
 
-1. Apply a filter, type a search term, change sort, go to page 2, and switch tab. The URL should show each piece of state the page claims to keep (NV-A1). Copy the URL.
+1. Apply a filter, type a search term, change sort, go to page 2, and switch tab. Expect the URL to show each piece of state the page claims to keep (NV-A1). Copy the URL.
 2. Refresh. Everything comes back, including the search box text (NV-I13). Paste the copied URL into a new tab: same result.
 3. Press Back once. It undoes one meaningful step (a filter or a page), not one keystroke of the search (NV-B1). Press Back until you leave the page: count the presses.
 4. Change a filter while on page 3. You land on page 1 (NV-J1). Filter to no results: the empty state says "no matches" and offers to clear, not "you have none" (NV-K1). Clear filters: the URL clears too (NV-K2).
-5. Edit the URL by hand: `page=-1`, `page=999`, `page=abc`, `sort=zzz`, `flag=false`, a repeated key (`?status=a&status=b`), a single key where an array is expected, and a search term with `# & + % / ?` and an emoji. The page sanitises or ignores each one, with no crash and no blank screen (NV-H1 to NV-H7).
+5. Edit the URL by hand: `page=-1`, `page=999`, `page=abc`, `sort=zzz`, `flag=false`, a repeated key (`?status=a&status=b`), a single key where an array is expected. Also use a search term with `# & + % / ?` and an emoji. The page sanitises or ignores each one, with no crash and no blank screen (NV-H1 to NV-H7).
 6. Open a row, scroll, press Back. You return to the same scroll position, page, and filters (NV-C1). Cmd/Ctrl-click and middle-click a row or link: it opens a new tab (NV-F1).
 7. Open a modal or drawer, press Back. It closes rather than leaving the page (NV-G1). Open a detail page in a fresh tab and use the in-app Back button: it goes somewhere sensible, not nowhere (NV-B9).
 8. Navigate from record A to record B on the same route (a related link, the breadcrumb). The data and any form switch to B (NV-D1, NV-D2).
@@ -116,7 +116,7 @@ Run on any list, table, search or tabbed page a change touches.
 
 ## File upload: the upload file set
 
-Set `LIMIT` to the documented size limit in bytes before you start (for example `LIMIT=$((10*1024*1024))` for 10 MiB, or `LIMIT=$((10*1000*1000))` for 10 MB; try both if the help text only says "10 MB").
+Before you start, set `LIMIT` to the documented size limit in bytes (for example `LIMIT=$((10*1024*1024))` for 10 MiB, or `LIMIT=$((10*1000*1000))` for 10 MB. Try both if the help text only says "10 MB").
 
 ```sh
 mkdir -p "${TMPDIR:-/tmp}/upload-fixtures" && cd "${TMPDIR:-/tmp}/upload-fixtures"
