@@ -122,7 +122,7 @@
           "properties": {
             "enabled": { "enum": [true, false, "auto"], "description": "auto (default): run it when the coderabbit CLI is installed and signed in, otherwise show a skip with the reason. true: the same, but a missing or signed-out CLI fails the reviewer. false: leave it out." },
             "flags": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Extra arguments for coderabbit review, such as --deep. overbridge sets the scope and output flags itself; --api-key is refused." },
-            "timeout-seconds": { "type": "integer", "minimum": 1, "maximum": 7200, "description": "Kill the review and show it as timed out after this long. Default 300; CodeRabbit is advisory, so the panel waits no longer." },
+            "timeout-seconds": { "type": "integer", "minimum": 1, "maximum": 7200, "description": "Kill the review and show it as timed out after this long. Default 300; CodeRabbit is advisory, so a panel does not wait longer for it." },
             "pending-seconds": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "How long a running CodeRabbit check on a PR reads as pending before it counts as absent. Nothing waits on CodeRabbit past this. Default 300." }
           }
         }

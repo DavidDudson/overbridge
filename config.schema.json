@@ -106,7 +106,7 @@
       }
     },
     "prices": {
-      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the Stats (@perf) tab and `ob stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-6` also prices a dated id of it); the longest match wins. No prices are built in because they change. Turns of an unpriced model have no cost (shown as n/a), never 0. A turn that used a token kind with no cache price is unpriced. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the Stats (@perf) tab and `ob stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-6` also prices a dated id of it); the longest match wins. No prices are built in because they change. Turns of an unpriced model have no cost (shown as n/a), never 0. A turn that used a kind of cache token whose price is left out is unpriced. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": {
         "type": "object",
@@ -555,7 +555,7 @@
       }
     },
     "check-assertions": {
-      "description": "The assertion-density gate of `overbridge check --assertions` (also run by `--changed`): fails an added or changed test with no assertion, and a lowered or removed coverage threshold; warns on a skipped test, a strong matcher swapped for a weak one and fewer assertions. Only allowed in the root config.yml, so a branch can't loosen it.",
+      "description": "The assertion-density gate of `overbridge check --assertions` (also run by `--changed`): fails a test added or changed on the branch with no assertion, and a lowered or removed coverage threshold; warns on a skipped test, a strong matcher swapped for a weak one and fewer assertions. Only allowed in the root config.yml, so a branch can't loosen it.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

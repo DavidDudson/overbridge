@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Style {
-    /// A real `gh stack`: the extension tracks, rebases and links the layers' PRs.
+    /// A real `gh stack`: the extension tracks and rebases the layers and links the PRs.
     GhStack,
     /// Plain branches, each based on the previous one, each PR targeting the previous branch. No `gh stack`.
     Branch,

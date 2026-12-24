@@ -931,7 +931,7 @@
           "description": "How a stack is built.",
           "oneOf": [
             {
-              "description": "A real `gh stack`: the extension tracks, rebases and links the layers' PRs.",
+              "description": "A real `gh stack`: the extension tracks and rebases the layers and links the PRs.",
               "type": "string",
               "const": "gh-stack"
             },
