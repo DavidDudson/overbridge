@@ -179,7 +179,14 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         Command::Select => state.toggle_selection(),
         // the pane holds the scope and the turn, so it answers these itself
         Command::SwitchScope | Command::OlderTurn | Command::NewerTurn => {}
-        Command::Copy => return Effect::Copy(state.selected_text()),
+        Command::Copy => {
+            let text = state.selected_text();
+            return if text.is_empty() {
+                Effect::None
+            } else {
+                Effect::Copy(text)
+            };
+        }
         Command::Follow => return Effect::Follow,
         Command::Edit => {
             return state

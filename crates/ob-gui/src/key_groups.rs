@@ -7,7 +7,7 @@
 use ob_gui_api::{WORKSPACE_LIST, action_commands};
 
 use crate::chords::CHORDS;
-use crate::controller::OPEN_PALETTE;
+use crate::controller::{HISTORY_KEYS, OPEN_PALETTE};
 use crate::screens::{SCREENS, key_label};
 
 /// Where keys apply.
@@ -270,6 +270,11 @@ fn list() -> Group {
                 .unwrap_or(&command.title);
             binding(action.key(), shown(action.key()), does)
         })
+        .chain(
+            HISTORY_KEYS
+                .iter()
+                .map(|(key, _, does)| binding(key, shown(key), does)),
+        )
         .collect();
 
     Group {
@@ -438,6 +443,16 @@ mod tests {
         };
 
         assert!(has(&rows(Place::List, None), "j", "Move down"));
+        assert!(has(
+            &rows(Place::List, None),
+            "h",
+            "Back through the tabs visited"
+        ));
+        assert!(has(
+            &rows(Place::List, None),
+            "l",
+            "Forward through the tabs visited"
+        ));
         assert!(has(&rows(Place::Top, None), "1-9", "Press a button"));
         assert!(has(
             &rows(Place::Diff, None),

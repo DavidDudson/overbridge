@@ -32,6 +32,12 @@ pub(crate) enum Outcome {
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
 
+/// The list's keys that walk the tabs visited, whether each goes forward, and what the shortcuts sheet says it does.
+pub(crate) const HISTORY_KEYS: [(&str, bool, &str); 2] = [
+    ("h", false, "Back through the tabs visited"),
+    ("l", true, "Forward through the tabs visited"),
+];
+
 /// The chord that arms a top panel button press: `[keys] leader`, as `OB_GUI_LEADER` names it (`ctrl-space`, `alt-x`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Leader {
@@ -95,6 +101,8 @@ pub(crate) struct Controller {
     leader: Option<Leader>,
     /// Whether the leader chord was pressed and the next key picks a button.
     awaiting_button: bool,
+    /// Whether the workspace list has the keyboard: a key a pane leaves reaches `press` too.
+    list_keyboard: bool,
 }
 
 impl Controller {
@@ -117,6 +125,7 @@ impl Controller {
             prompt: None,
             leader: None,
             awaiting_button: false,
+            list_keyboard: true,
         }
     }
 
@@ -161,6 +170,11 @@ impl Controller {
         }
 
         None
+    }
+
+    /// Says whether the workspace list has the keyboard; the history keys do nothing while it does not.
+    pub(crate) const fn set_list_keyboard(&mut self, has: bool) {
+        self.list_keyboard = has;
     }
 
     pub(crate) const fn workspaces(&self) -> &Workspaces {
@@ -294,6 +308,12 @@ impl Controller {
         let action = resolve(&WORKSPACE_LIST, &name);
         if action != Some(Action::Delete) {
             self.armed_kill = None;
+        }
+        if let Some((_, forward, _)) = HISTORY_KEYS.iter().find(|(key, _, _)| *key == name) {
+            if self.list_keyboard {
+                self.workspaces.travel(*forward);
+            }
+            return Outcome::Idle;
         }
         action.map_or(Outcome::Idle, |action| self.run(action))
     }
@@ -555,6 +575,28 @@ mod tests {
                 None
             )
         );
+    }
+
+    #[test]
+    fn h_and_l_walk_back_and_forward_through_the_tabs_visited() {
+        let mut controller = controller();
+        for name in ["enter", "j", "enter"] {
+            press(&mut controller, name, Modifiers::NONE, None);
+        }
+
+        controller.set_list_keyboard(false);
+        press(&mut controller, "h", Modifiers::NONE, None);
+        assert_eq!(controller.workspaces().focused(), Some("b"));
+        controller.set_list_keyboard(true);
+
+        for (name, expect) in [("h", "a"), ("l", "b")] {
+            assert_eq!(
+                press(&mut controller, name, Modifiers::NONE, None),
+                Outcome::Idle
+            );
+            assert_eq!(controller.workspaces().focused(), Some(expect), "{name}");
+            assert_eq!(selected(&controller), Some(expect), "{name}");
+        }
     }
 
     #[test]

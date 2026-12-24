@@ -1444,6 +1444,7 @@ impl Shell {
             return;
         };
         window.focus(&self.focus, cx);
+        self.controller.set_list_keyboard(true);
         let outcome = self
             .controller
             .press(&key_of(&keystroke), keystroke.key_char.as_deref());
@@ -1851,6 +1852,8 @@ impl Shell {
             return;
         }
         self.notice = None;
+        self.controller
+            .set_list_keyboard(self.list_has_keyboard(window));
         let outcome = self.controller.press(&key, keystroke.key_char.as_deref());
         if let Outcome::Tab(name) = outcome {
             if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab)) {
@@ -1936,13 +1939,18 @@ impl Shell {
         )
     }
 
-    /// The workspace list; it shows its cursor only while no pane, overlay or palette has the keyboard.
-    fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
-        let keyboard = self.focus.is_focused(window)
+    /// Whether the list has the keyboard: no pane, overlay (a tab is one), cover or palette does.
+    fn list_has_keyboard(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
             && !self.top_focused
             && !self.turns_focused()
             && self.overlay == Overlay::None
-            && self.cover == Cover::None;
+            && self.cover == Cover::None
+    }
+
+    /// The workspace list; it shows its cursor only while it has the keyboard.
+    fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
+        let keyboard = self.list_has_keyboard(window);
 
         workspace_list::list(
             self.controller.workspaces(),
