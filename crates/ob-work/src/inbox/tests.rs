@@ -1,0 +1,153 @@
+use std::cell::{Cell, RefCell};
+use std::time::SystemTime;
+
+use ob_fs::inbox::{Notice, push};
+use pretty_assertions::assert_eq;
+use rstest::rstest;
+
+use super::*;
+
+/// A clock that moves only when the wait pauses, doing `then` on the second pause.
+struct Fake {
+    now: Cell<SystemTime>,
+    pauses: Cell<u32>,
+    then: RefCell<Box<dyn FnMut()>>,
+}
+
+impl Fake {
+    fn new(then: impl FnMut() + 'static) -> Self {
+        Self {
+            now: Cell::new(UNIX_EPOCH),
+            pauses: Cell::new(0),
+            then: RefCell::new(Box::new(then)),
+        }
+    }
+}
+
+impl Pace for Fake {
+    fn now(&self) -> SystemTime {
+        self.now.get()
+    }
+
+    fn pause(&self, span: Duration) {
+        let now = self.now.get();
+        self.now.set(now.checked_add(span).unwrap_or(now));
+        self.pauses.set(self.pauses.get().saturating_add(1));
+        if self.pauses.get() == 2 {
+            (self.then.borrow_mut())();
+        }
+    }
+}
+
+fn say(meta: &Path, text: &str) {
+    assert!(push(meta, "w1", Notice::Info, text, &SystemPace).is_some());
+}
+
+fn mark_all_read(meta: &Path) {
+    let ids: Vec<String> = read_events(meta, "w1")
+        .into_iter()
+        .map(|event| event.id)
+        .collect();
+
+    assert!(update(meta, "w1", &SystemPace, |all| marked_read(
+        all,
+        &ids,
+        u64::MAX
+    )));
+}
+
+/// What `call` printed.
+fn printed(call: impl FnOnce(&mut Io<'_>) -> Exit) -> (Exit, String) {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = call(&mut Io {
+        now_ms: 0,
+        out: &mut out,
+        err: &mut err,
+    });
+    out.extend(err);
+
+    (exit, String::from_utf8(out).expect("utf8"))
+}
+
+fn flags(words: &[&str]) -> Flags {
+    parse(words).expect("flags")
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Arrival {
+    AlreadyUnread,
+    Later,
+    LaterAndReadElsewhere,
+    Never,
+}
+
+#[rstest]
+#[case(Arrival::AlreadyUnread, "[info] a notice from overbridge\nhello\n", 0)]
+#[case(Arrival::Later, "[info] a notice from overbridge\nhello\n", 2)]
+#[case(
+    Arrival::LaterAndReadElsewhere,
+    "[info] (read) a notice from overbridge\nhello\n",
+    2
+)]
+#[case(Arrival::Never, "inbox: nothing new after 2s\n", 4)]
+fn wait_returns_the_first_new_event_or_times_out(
+    #[case] arrival: Arrival,
+    #[case] want: &str,
+    #[case] pauses: u32,
+) {
+    let dir = tempfile::tempdir().expect("tmp");
+    let meta = dir.path().to_path_buf();
+    say(&meta, "old");
+    mark_all_read(&meta);
+    if matches!(arrival, Arrival::AlreadyUnread) {
+        say(&meta, "hello");
+    }
+    let later = meta.clone();
+    let pace = Fake::new(move || match arrival {
+        Arrival::Later => say(&later, "hello"),
+        Arrival::LaterAndReadElsewhere => {
+            say(&later, "hello");
+            mark_all_read(&later);
+        }
+        Arrival::AlreadyUnread | Arrival::Never => {}
+    });
+
+    let got = printed(|io| wait(&meta, "w1", &flags(&["--timeout", "2"]), &pace, io));
+
+    assert_eq!(
+        (got, pace.pauses.get()),
+        ((Exit::Code(0), want.to_owned()), pauses)
+    );
+    assert_eq!(unread(&read_events(&meta, "w1")), []);
+}
+
+#[test]
+fn wait_refuses_a_limit_over_540_seconds() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let pace = Fake::new(|| {});
+
+    let (exit, _) = printed(|io| wait(dir.path(), "w1", &flags(&["--timeout=541"]), &pace, io));
+
+    assert_eq!((exit, pace.pauses.get()), (Exit::Code(1), 0));
+}
+
+#[test]
+fn ls_shows_read_and_unread_events_without_marking_them() {
+    let dir = tempfile::tempdir().expect("tmp");
+    say(dir.path(), "old");
+    mark_all_read(dir.path());
+    say(dir.path(), "new");
+
+    for (words, want) in [
+        (
+            &[][..],
+            "[info] (read) a notice from overbridge\nold\n\n[info] a notice from overbridge\nnew\n",
+        ),
+        (&["--unread"][..], "[info] a notice from overbridge\nnew\n"),
+    ] {
+        let got = printed(|io| ls(dir.path(), "w1", &flags(words), io));
+
+        assert_eq!(got, (Exit::Code(0), want.to_owned()));
+    }
+    assert_eq!(unread(&read_events(dir.path(), "w1")).len(), 1);
+}

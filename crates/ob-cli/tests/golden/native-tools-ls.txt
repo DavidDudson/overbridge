@@ -82,6 +82,8 @@ mcp__overbridge__history [any]                  overbridge history
 mcp__overbridge__logs_ls [any]                  overbridge logs ls
 mcp__overbridge__inbox_read [workspace]         overbridge inbox read
 mcp__overbridge__inbox_push [workspace]         overbridge inbox push
+mcp__overbridge__inbox_ls [workspace]           overbridge inbox ls
+mcp__overbridge__inbox_wait [workspace]         overbridge inbox wait
 mcp__overbridge__logs_tail [any]                overbridge logs tail
 mcp__overbridge__logs_path [any]                overbridge logs path
 mcp__overbridge__repo_ls [any]                  overbridge repo ls
