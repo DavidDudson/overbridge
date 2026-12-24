@@ -247,9 +247,14 @@ impl Controller {
         self.workspaces.open_next_waiting();
     }
 
-    /// Focus the tab at `index` (0-based).
-    pub(crate) fn goto_tab(&mut self, index: usize) {
-        self.workspaces.focus_tab(index);
+    /// Open the workspace numbered `index` (0-based).
+    pub(crate) fn goto_workspace(&mut self, index: usize) {
+        self.workspaces.open_at(index);
+    }
+
+    /// Open the next or the previous workspace.
+    pub(crate) fn step_workspace(&mut self, forward: bool) {
+        self.workspaces.open_step(forward);
     }
 
     pub(crate) const fn palette(&self) -> Option<&Palette> {
@@ -368,8 +373,6 @@ impl Controller {
             self.workspaces.open_selected();
         } else if action == Action::New {
             self.prompt = Some(String::new());
-        } else if action == Action::Expand {
-            self.workspaces.toggle_expand();
         } else if action == Action::Quit {
             return Outcome::Quit;
         } else if action == Action::Freeze {
@@ -571,19 +574,6 @@ mod tests {
                 Outcome::Idle,
                 None
             )
-        );
-    }
-
-    #[test]
-    fn space_expands_the_selected_card() {
-        let mut controller = controller();
-        press(&mut controller, "space", Modifiers::NONE, Some(" "));
-        let open = controller.workspaces().is_expanded("a");
-        press(&mut controller, "space", Modifiers::NONE, Some(" "));
-
-        assert_eq!(
-            (open, controller.workspaces().is_expanded("a")),
-            (true, false)
         );
     }
 

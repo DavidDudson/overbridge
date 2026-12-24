@@ -6,10 +6,12 @@ item, do not switch this workspace: `overbridge start <repo> <id>` makes the ite
 a ticket, or spiked), `overbridge start <repo> <id>` re-binds it to the item instead, carrying the task
 branch's commits and uncommitted work onto the item's branch; `--here` does the same from any clean claim.
 
-The item's branch is `proposedBranch` in `item brief` (the repo's `project-management.branch` template). When that name already exists
-locally or on origin and is not live (no open PR, no claim, nothing ahead of the default branch that a merged PR did not take), it gets a
-time stamp, `<id>-<type>-<slug>-<stamp>`, so the new workspace starts from the default branch instead of a stale one. A live branch keeps
-its name. `branch.unique` in `overbridge.yml` sets this (`collision` default, `always`, `never`); `overbridge start --unique` stamps once.
+A workspace name is used once: one a workspace holds or held, or that names a branch (`x` or `task/x`), goes to no new workspace.
+`start` and the watch take `<name>-<4 hex>` (`gh-app-5-3f9a`); `new <name>` and `admin start <name>` refuse. Only a live workspace that already
+claims the item is joined. The item's branch is `proposedBranch` in `item brief` (the repo's `project-management.branch` template). A branch
+that already exists and that no workspace claims is never reused, even with an open PR: it gets a time stamp,
+`<id>-<type>-<slug>-<stamp>`. To carry on such a PR, use `overbridge checkout <repo> #<pr>`. `branch.unique` in `overbridge.yml` sets this
+(`collision` default, `always`, `never`, which refuses instead); `overbridge start --unique` stamps once.
 
 Skills follow one rule when related work comes up (`loop-item`, `update-library`, `ship-pr`):
 

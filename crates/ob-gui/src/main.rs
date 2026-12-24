@@ -57,6 +57,7 @@ mod top_view;
 mod turns_host;
 mod workbench;
 mod worker;
+mod workspace_card;
 mod workspace_list;
 
 use std::io::Write as _;

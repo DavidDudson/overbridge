@@ -71,7 +71,7 @@ fn load_chunks(daemon: Option<&Daemon>, ws: &str) -> Result<Vec<Chunk>, String> 
     }
     let daemon = daemon.ok_or_else(no_obd)?;
     let body = daemon
-        .get(&format!("/view/diff/{ws}?scope=branch"))
+        .get(&format!("/view/diff/{ws}?scope=committed"))
         .map_err(|error| error.to_string())?;
     let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
     let mut chunks = Vec::new();

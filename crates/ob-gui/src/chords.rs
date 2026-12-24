@@ -83,19 +83,28 @@ pub(crate) fn is_toggle_requests(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "r"
 }
 
+fn moves(event: &KeyDownEvent) -> Option<TabMove> {
+    tab_move(plain_alt(event), &event.keystroke.key)
+}
+
 fn is_next_tab(event: &KeyDownEvent) -> bool {
-    tab_move(plain_alt(event), &event.keystroke.key) == Some(TabMove::Step(true))
+    moves(event) == Some(TabMove::Cycle(true))
 }
 
 fn is_previous_tab(event: &KeyDownEvent) -> bool {
-    tab_move(plain_alt(event), &event.keystroke.key) == Some(TabMove::Step(false))
+    moves(event) == Some(TabMove::Cycle(false))
 }
 
-fn is_numbered_tab(event: &KeyDownEvent) -> bool {
-    matches!(
-        tab_move(plain_alt(event), &event.keystroke.key),
-        Some(TabMove::Goto(_))
-    )
+fn is_next_workspace(event: &KeyDownEvent) -> bool {
+    moves(event) == Some(TabMove::Step(true))
+}
+
+fn is_previous_workspace(event: &KeyDownEvent) -> bool {
+    moves(event) == Some(TabMove::Step(false))
+}
+
+fn is_numbered_workspace(event: &KeyDownEvent) -> bool {
+    matches!(moves(event), Some(TabMove::Goto(_)))
 }
 
 /// One chord as the shortcuts sheet lists it.
@@ -110,11 +119,17 @@ const fn chord(key: &'static str, does: &'static str, matches: fn(&KeyDownEvent)
 }
 
 /// Every chord the window takes before a terminal does.
-pub(crate) const CHORDS: [Chord; 17] = [
+pub(crate) const CHORDS: [Chord; 19] = [
     chord("alt-w", "Next waiting workspace", is_next_waiting),
     chord("alt-]", "Next tab", is_next_tab),
     chord("alt-[", "Previous tab", is_previous_tab),
-    chord("alt-1", "Tab by number, 1 to 9", is_numbered_tab),
+    chord("alt-.", "Next workspace", is_next_workspace),
+    chord("alt-,", "Previous workspace", is_previous_workspace),
+    chord(
+        "alt-1",
+        "Workspace by number, 1 to 9",
+        is_numbered_workspace,
+    ),
     chord("alt-x", "Close tab", is_close_tab),
     chord("alt-t", "Top pane", is_toggle_top),
     chord("alt-n", "Turns panel", is_toggle_turns),
@@ -130,22 +145,25 @@ pub(crate) const CHORDS: [Chord; 17] = [
     chord("alt-m", "Review statistics", is_toggle_perf),
 ];
 
-/// A tab move an Alt chord asks for.
+/// A move between tabs or workspaces an Alt chord asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TabMove {
+    Cycle(bool),
     Step(bool),
     Goto(usize),
 }
 
-/// Alt-] and Alt-. move to the next tab, Alt-[ and Alt-, to the previous, and Alt-1 to Alt-9 to the tab of that
-/// number, as the tmux bindings do.
+/// Alt-. and Alt-, move to the next and previous workspace and Alt-1 to Alt-9 to the workspace of that number, as the
+/// tmux bindings do; Alt-] and Alt-[ cycle the opened tabs.
 pub(crate) fn tab_move(alt: bool, key: &str) -> Option<TabMove> {
     if !alt {
         return None;
     }
     match key {
-        "]" | "." => Some(TabMove::Step(true)),
-        "[" | "," => Some(TabMove::Step(false)),
+        "]" => Some(TabMove::Cycle(true)),
+        "[" => Some(TabMove::Cycle(false)),
+        "." => Some(TabMove::Step(true)),
+        "," => Some(TabMove::Step(false)),
         digit => {
             let number = digit
                 .parse::<usize>()
@@ -183,11 +201,11 @@ mod tests {
     }
 
     #[test]
-    fn alt_chords_move_between_tabs_like_tmux() {
+    fn alt_chords_move_between_tabs_and_workspaces() {
         let cases = [
-            (true, "]", Some(TabMove::Step(true))),
+            (true, "]", Some(TabMove::Cycle(true))),
             (true, ".", Some(TabMove::Step(true))),
-            (true, "[", Some(TabMove::Step(false))),
+            (true, "[", Some(TabMove::Cycle(false))),
             (true, ",", Some(TabMove::Step(false))),
             (true, "1", Some(TabMove::Goto(0))),
             (true, "9", Some(TabMove::Goto(8))),

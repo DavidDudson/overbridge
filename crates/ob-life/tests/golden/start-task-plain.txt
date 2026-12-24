@@ -52,7 +52,8 @@ spike
         "app": {
           "branch": "task/spike"
         }
-      }
+      },
+      "topic": "task:app:spike"
     }
   }
 }

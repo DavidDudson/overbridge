@@ -13,7 +13,7 @@ use crate::add::{add_repo, scaffold};
 use crate::checkout::{Options, checkout};
 use crate::failure::Failure;
 use crate::layout::{agent_dir, own_command};
-use crate::new::create_workspace;
+use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
 use crate::rm::remove_workspace;
 use crate::send::tell;
@@ -73,7 +73,7 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
         ws,
         &[],
         entry.agent.as_ref().map(ob_proto::state::AgentKind::as_str),
-        None,
+        (None, Origin::Revive),
     )?;
 
     let reference = format!("#{}", entry.pr);

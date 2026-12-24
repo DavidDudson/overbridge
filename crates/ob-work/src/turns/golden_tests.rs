@@ -80,6 +80,10 @@ fn records(golden: &Value) -> Vec<Record> {
                     .sum(),
                     output: number(record, "output"),
                 },
+                "context" => RecordKind::Context {
+                    added: get(record, "added").as_i64(),
+                    after: number(record, "end"),
+                },
                 _ => RecordKind::Other,
             };
 
@@ -338,4 +342,60 @@ fn counts_past_32_bits_keep_their_share() {
         "50%",
         "percent"
     );
+}
+
+#[test]
+fn a_turn_shows_the_context_its_stop_records_added() {
+    let turn = |at| RingTurn {
+        at,
+        ended_at: Some(at + 5_000),
+        ended: true,
+        prompt: Some("fix it".to_owned()),
+        files: Vec::new(),
+    };
+    let context = |at, added| Record {
+        at,
+        kind: RecordKind::Context {
+            added: Some(added),
+            after: 0,
+        },
+    };
+    let ring = [turn(0), turn(100_000), turn(200_000), turn(300_000)];
+    let records = [
+        context(105_000, 12_400),
+        context(204_000, -80_000),
+        context(305_000, 900),
+        context(306_000, 100),
+    ];
+    let entries = entries_of(&ring, &records, 400_000);
+    let rows = rows_of(&entries, &BTreeSet::new(), &clock);
+    let view = View {
+        size: PaneSize {
+            width: 120,
+            height: 6,
+        },
+        top: 0,
+        note: None,
+    };
+    let lines = turns(&rows, &TurnsState::default(), &view, &clock);
+    let column = lines[0]
+        .split_once("ctx added")
+        .map(|(before, _)| before.chars().count());
+    // the header's bold code is four characters the plain rows lack
+    let start = column.unwrap_or(0).saturating_sub(4);
+    let cells: Vec<String> = lines[1..5]
+        .iter()
+        .map(|line| {
+            super::render::strip_sgr(line)
+                .chars()
+                .skip(start)
+                .take(9)
+                .collect::<String>()
+                .trim()
+                .to_owned()
+        })
+        .collect();
+
+    // newest first
+    assert_eq!(cells, ["+1k", "−80k", "+12k", "—"]);
 }

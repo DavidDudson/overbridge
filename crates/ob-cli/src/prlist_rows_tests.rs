@@ -117,11 +117,17 @@ fn a_team_review_names_the_team_and_a_direct_one_does_not() {
     let reply = r#"{"data":{"search":{"nodes":[
       {"number":1,"title":"t","url":"u","isDraft":false,"updatedAt":"2026-01-01T00:00:00Z","repository":{"nameWithOwner":"a/b"},"author":null,
        "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"Team","slug":"core","organization":{"login":"Acme"}}}]},
-       "reviewThreads":{"nodes":[]},"commits":{"nodes":[]}},
+       "reviewThreads":{"nodes":[
+         {"isResolved":false,"comments":{"nodes":[{"author":{"login":"bob","__typename":"User"}}]}},
+         {"isResolved":false,"comments":{"nodes":[{"author":{"login":"ci","__typename":"Bot"}}]}},
+         {"isResolved":true,"comments":{"nodes":[{"author":{"login":"sue","__typename":"User"}}]}}]},"commits":{"nodes":[]}},
       {"number":2,"title":"t","url":"v","isDraft":true,"updatedAt":"2026-01-01T00:00:00Z","repository":{"nameWithOwner":"a/b"},
        "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"User","login":"Me"}}]},"commits":null},
       {"__typename":"Issue"}]}}}"#;
     let rows = rows_from_reviews(reply, "me").unwrap();
+    assert_eq!(rows[0]["humanThreads"], json!(1));
+    assert_eq!(rows[0]["botThreads"], json!(1));
+
     let groups: Vec<_> = rows
         .iter()
         .map(|result| (result["group"].clone(), result.get("via").cloned()))

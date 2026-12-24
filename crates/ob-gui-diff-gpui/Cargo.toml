@@ -15,6 +15,7 @@ ob-diff = { path = "../ob-diff" }
 ob-diffview = { path = "../ob-diffview" }
 ob-gui-api = { path = "../ob-gui-api" }
 ob-gui-diff = { path = "../ob-gui-diff" }
+ob-action = { path = "../ob-action" }
 tree-sitter = "0.27.3"
 tree-sitter-highlight = "0.27.3"
 tree-sitter-json = "0.24.8"

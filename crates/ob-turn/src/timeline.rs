@@ -7,9 +7,6 @@ use serde_json::Value;
 
 use crate::category::{Category, Counted, Facts, classify};
 
-/// How long after a turn's stop its usage and context records may land.
-const STOP_LAG_MS: u64 = 10_000;
-
 /// A file a turn changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TurnFile {
@@ -129,14 +126,10 @@ pub fn dominant_repo(files: &[TurnFile]) -> Option<String> {
         .map(|(repo, _)| (*repo).to_owned())
 }
 
-/// The turn a record written at `at` belongs to: the one whose stop it follows (within `STOP_LAG_MS`), else the one running then.
+/// The turn a record written at `at` belongs to: the last one started by then. The hook stamps its records before it
+/// writes the turn's end, so the previous turn's end says nothing about who owns them.
 fn turn_of(ring: &[RingTurn], at: u64) -> Option<usize> {
-    ring.iter()
-        .rposition(|turn| {
-            turn.ended_at
-                .is_some_and(|ended| ended <= at && at <= ended.saturating_add(STOP_LAG_MS))
-        })
-        .or_else(|| ring.iter().rposition(|turn| turn.at <= at))
+    ring.iter().rposition(|turn| turn.at <= at)
 }
 
 /// What the records a Stop writes say about one turn.
@@ -414,5 +407,25 @@ not json
                 (1_000, Some(42), Some(102)),
             ]
         );
+    }
+
+    #[test]
+    fn a_stop_record_belongs_to_the_turn_it_closes_not_the_one_just_before() {
+        let turn = |at, ended_at| RingTurn {
+            at,
+            ended_at: Some(ended_at),
+            ended: true,
+            prompt: None,
+            files: Vec::new(),
+        };
+        // the hook stamps its records before the turn's end is written, here 2s after the previous turn's
+        let ring = [turn(0, 100_000), turn(102_000, 106_000)];
+        let records = parse_records(r#"{"kind":"context","at":105000,"added":700,"end":900}"#, 0);
+        let added: Vec<Option<i64>> = entries_of(&ring, &records, 200_000)
+            .iter()
+            .map(|entry| entry.context_added)
+            .collect();
+
+        assert_eq!(added, [Some(700), None]);
     }
 }

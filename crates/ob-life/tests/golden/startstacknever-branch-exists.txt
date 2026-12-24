@@ -1,7 +1,5 @@
 exit 1
-adding app to gh-app-5
-removed gh-app-5
-overbridge: app 5-fix-the-thing (or its stack or issue) is claimed by workspace w9
+overbridge: branch 5-fix-the-thing already exists; branch.unique is never, so a stack cannot use it
 --- state
 {
   "version": 1,
@@ -43,16 +41,6 @@ overbridge: app 5-fix-the-thing (or its stack or issue) is claimed by workspace 
         "at": "<at>"
       },
       "zeroComments": true
-    },
-    "w9": {
-      "created": "<at>",
-      "repos": {
-        "app": {}
-      }
     }
   }
-}
---- file claude-config/.claude.json
-{
-  "projects": {}
 }

@@ -47,7 +47,8 @@ gh-app-5-stack
     },
     "gh-app-5-stack": {
       "created": "<at>",
-      "repos": {}
+      "repos": {},
+      "topic": "stack:app:5,6"
     }
   }
 }

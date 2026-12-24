@@ -1,0 +1,69 @@
+{
+  "kind": "reviews",
+  "at": 1760000000000,
+  "rows": [
+    {
+      "repo": "acme/app",
+      "number": 7,
+      "title": "feat: x",
+      "url": "https://example.test/app/pull/7",
+      "author": "dev",
+      "draft": false,
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "head": "bbb",
+      "group": "direct",
+      "ci": "success",
+      "mergeable": "MERGEABLE",
+      "humanThreads": 2,
+      "botThreads": 1,
+      "bots": [
+        {
+          "name": "Copilot",
+          "state": "reviewed"
+        },
+        {
+          "name": "CodeRabbit",
+          "state": "limited",
+          "detail": "59m"
+        }
+      ],
+      "review": {
+        "ws": "review-7",
+        "status": "ready",
+        "head": "aaa",
+        "at": "2026-01-03T00:00:00Z",
+        "kept": 1,
+        "held": 2
+      }
+    },
+    {
+      "repo": "acme/app",
+      "number": 8,
+      "title": "feat: x",
+      "url": "https://example.test/app/pull/8",
+      "author": "dev",
+      "draft": false,
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "group": "team",
+      "via": "acme/core, acme/infra",
+      "silenced": true
+    },
+    {
+      "repo": "acme/app",
+      "number": 9,
+      "title": "feat: x",
+      "url": "https://example.test/app/pull/9",
+      "author": "dev",
+      "draft": false,
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "group": "direct",
+      "review": {
+        "ws": "review-9",
+        "status": "preparing",
+        "head": "ccc",
+        "kept": 0,
+        "held": 0
+      }
+    }
+  ]
+}

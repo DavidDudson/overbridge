@@ -53,6 +53,7 @@ spike
           "branch": "task/spike"
         }
       },
+      "topic": "task:app:spike",
       "zeroComments": false
     }
   }
