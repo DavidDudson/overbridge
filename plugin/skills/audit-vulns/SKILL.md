@@ -117,7 +117,7 @@ Then **stop and ask** which items to go ahead with (AskUserQuestion, multi-selec
 
 For each approved item:
 
-1. File it with `overbridge item create --tech-debt --title "<title>" --body-file -`. The body is `update-library`'s `TEMPLATE.md` (batch form for the batch item) filled from this audit: packages, versions, routes, advisories fixed. Leave the changelog and breaking-change sections for `update-library` to complete. Run the humanizer pass first if the `humanizer` skill is installed, and read the body back after (`gh issue view` / `jira issue view`).
+1. File it with `overbridge item create --tech-debt --title "<title>" --body-file -`. The body is `update-library`'s `TEMPLATE.md` (batch form for the batch item) filled from this audit: packages, versions, routes, advisories fixed. Leave the changelog and breaking-change sections for `update-library` to complete. Write it by the `writing` skill, and read the body back after (`gh issue view` / `jira issue view`).
 2. Report every item id as a link.
 
 Then run the **first** item in this workspace: invoke `update-library` with its id. That skips item creation and goes through `loop-item`, plan approval included.
@@ -137,8 +137,6 @@ The rest can't run here: a workspace holds one branch per repo, and once item 1 
 - Stop for approval after the report. Never file items or edit files before it.
 - Link every alert, PR and item you name.
 
-## Humanizer pass
+## Published text
 
-`ext: prose`: use `ext.prose` from `skill begin` if present (passes over the text you publish).
-
-If the `humanizer` skill is installed, run it over every item body this skill writes and publish the result rather than your draft. After the write, read the body back and confirm what landed matches what you sent. The chat report is exempt.
+Write every item body by the `writing` skill (`../writing/SKILL.md`). After the write, read the body back and confirm what landed matches what you sent.

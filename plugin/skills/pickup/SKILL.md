@@ -270,6 +270,5 @@ Skip this step when nothing maps cleanly.
 
 `ext: prose`: use `ext.prose` from `skill begin` if present (passes over the replies you post).
 
-Run the `humanizer` skill over any PR description you rewrite. Bot replies, commit messages and code
-comments are exempt. After writing, read the text back from the API and confirm what landed matches
+Write any PR description you rewrite by the `writing` skill (`../writing/SKILL.md`). After writing, read the text back from the API and confirm what landed matches
 what you sent.

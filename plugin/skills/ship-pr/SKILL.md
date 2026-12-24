@@ -154,8 +154,6 @@ The steps above own the rest (panel before push, drafts, template, gaps in chat 
 - Don't commit a screenshot, paste an empty or `null` attachment URL into a body, or drive an SSO or MFA login yourself.
 - The final summary names every check known to be failing, or says CI is left to the watch.
 
-## Humanizer pass
+## PR text
 
-`ext: prose` (passes over the text you publish).
-
-If the `humanizer` skill is installed, run it over the title and description of every PR you write or edit, and publish the result, not your draft. After the write, read the text back from the API and confirm it matches what you sent. Commit messages and code comments are exempt.
+Write the title and description of every PR you write or edit by the `writing` skill (`../writing/SKILL.md`). After the write, read the text back from the API and confirm it matches what you sent.
