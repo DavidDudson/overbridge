@@ -2,8 +2,8 @@
 //! finishes its workspace, and a blocker that vanished is surfaced once. Caches are fresh, so no sweep reads GitHub.
 
 mod common;
+mod exe;
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use common::{Ran, Res, World, drive, world};
@@ -106,8 +106,7 @@ fn merged_w1(world: &World) -> Res<()> {
 
 fn sweep(world: &World) -> Res<Ran> {
     let own = world.root.join("fake-ob");
-    std::fs::write(&own, "#!/bin/sh\nexit 0\n")?;
-    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755))?;
+    exe::write(&own, "#!/bin/sh\nexit 0\n")?;
     let own = own.to_string_lossy().into_owned();
     let mux = Client::new(NoTmux, Options::default());
 

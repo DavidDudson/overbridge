@@ -58,6 +58,19 @@ impl Timer {
         out
     }
 
+    /// Move `ms` of the stage `from` into the stage `to`, at most what `from` holds, so stages never nest.
+    pub fn carve(&mut self, from: &str, to: &str, ms: f64) {
+        let Some((_, total)) = self.stages.iter_mut().find(|(stage, _)| stage == from) else {
+            return;
+        };
+        let part = ms.min(*total);
+
+        if part > 0.0 {
+            *total -= part;
+            self.stages.push((to.to_owned(), part));
+        }
+    }
+
     /// The record of a `hook` run that ends now, at `at` ms since the epoch.
     #[must_use]
     pub fn finish(&self, at: u64) -> Value {
@@ -151,6 +164,21 @@ mod tests {
             record["stages"].as_object().unwrap().len(),
             1,
             "a stage that runs twice is one entry"
+        );
+    }
+
+    #[test]
+    fn carving_moves_time_between_stages_without_adding_any() {
+        let mut timer = Timer::start();
+
+        timer.stages.push(("gate".to_owned(), 30.0));
+        timer.carve("gate", "wait", 20.0);
+        timer.carve("gate", "wait", 0.0);
+        timer.carve("absent", "wait", 5.0);
+
+        assert_eq!(
+            timer.stages,
+            [("gate".to_owned(), 10.0), ("wait".to_owned(), 20.0)]
         );
     }
 
