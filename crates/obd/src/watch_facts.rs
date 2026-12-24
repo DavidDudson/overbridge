@@ -156,7 +156,8 @@ fn is_top_cache(opts: &Map<String, Value>) -> bool {
         && opts.get("at").is_some_and(Value::is_number)
 }
 
-/// The workspace's claimed PRs, from its top cache file.
+/// The `cache` fact (`prsOpen`, `merged`, `title`) from the workspace's top cache file, filtered
+/// by its claims.
 ///
 /// A missing, unreadable or misshapen file is the empty cache. `merged` and `prsOpen` are dropped
 /// once a claim in `state` moved off the branch the cache was built for. A cache with no

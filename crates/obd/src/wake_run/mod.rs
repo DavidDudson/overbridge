@@ -58,6 +58,7 @@ pub(crate) trait WakeWorld {
     /// A detached run of `check` for `ws` is alive.
     fn live(&self, ws: &str, check: &Check) -> bool;
     fn agent(&self, ws: &str) -> AgentView;
+    /// The workspace's agent pane is open.
     fn pane_open(&self, ws: &str) -> bool;
     fn focused(&self) -> Option<String>;
     fn in_session(&self) -> bool;
@@ -411,7 +412,7 @@ fn wake_one(
     }
 }
 
-/// One failure never stops the next workspace.
+/// Each workspace with a wake file; one failure never stops the next.
 pub(crate) fn wake_tick(
     tick: &Tick<'_>,
     world: &dyn WakeWorld,

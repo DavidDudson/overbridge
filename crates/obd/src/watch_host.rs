@@ -1,8 +1,8 @@
 //! What the watch tick reads from the host for one workspace.
 //!
-//! That is whether every claimed worktree holds nothing unsaved (`gitClean`, with `isDirty`,
-//! `hasUnpushed`, `hasStash`), and the multiplexer facts of `watchFacts` (`inSession`, `focused`,
-//! `hasAgentPane`). Git runs through `ob_mux::Exec`, so tests see the command lines without a repo.
+//! That is whether every claimed worktree holds nothing unsaved (`git_clean`), and the multiplexer
+//! facts (`MuxFacts`: `in_session`, `focused`, `has_agent_pane`). Git runs through `ob_mux::Exec`,
+//! so tests see the command lines without a repo.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -118,7 +118,7 @@ fn has_stash(exec: &dyn Exec, wt: &Path, branch: Option<&str>) -> bool {
     })
 }
 
-/// `gitClean`: no claimed repo holds uncommitted changes, unpushed commits or a stash.
+/// No claimed repo holds uncommitted changes, unpushed commits or a stash.
 ///
 /// A claim whose worktree is missing has nothing to lose. Checks run in the TS order and stop at
 /// the first unsaved repo.
@@ -142,8 +142,8 @@ pub(crate) struct MuxFacts {
 }
 
 impl MuxFacts {
-    /// `hasAgentPane`: true outside a session, where panes cannot be read; else `ws` has a tab with
-    /// a live `<ws> · claude` pane (`findPane`).
+    /// True outside a session, where panes cannot be read; else `ws` has a tab with a live
+    /// `<ws> · claude` pane.
     #[must_use]
     pub(crate) fn has_agent_pane(&self, ws: &str) -> bool {
         let title = format!("{ws} · claude");

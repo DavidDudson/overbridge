@@ -36,7 +36,7 @@ fn report_dir(root: &Path, ws: &str) -> PathBuf {
         .join("check-wake")
 }
 
-/// A 0600 file under a 0700 folder; returns its path.
+/// Writes the results of `batches` to a 0600 file under a 0700 folder; returns its path.
 pub(crate) fn write_report(root: &Path, ws: &str, batches: &[Batch]) -> Result<String, Refusal> {
     let dir = report_dir(root, ws);
 

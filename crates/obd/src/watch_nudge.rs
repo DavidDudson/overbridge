@@ -55,7 +55,7 @@ pub struct NudgeReport {
     pub duplicates: Vec<(String, String)>,
 }
 
-/// A stack bottom to top, or its one PR.
+/// A workspace's PRs in one repo (a stack, bottom to top, or its one PR).
 struct Unit {
     ws: String,
     item: Workspace,
@@ -114,7 +114,7 @@ fn units_of(port: &impl WatchPort, state: &State) -> Vec<Unit> {
     units
 }
 
-/// A duplicate holder is reported, never nudged.
+/// The units no other workspace covers; a duplicate holder is reported, never nudged.
 fn dedupe(
     port: &impl WatchPort,
     state: &State,
@@ -294,7 +294,7 @@ pub fn nudge_tick<Param: WatchPort>(
     forget_gone(port, &state, &live);
 }
 
-/// Not paused, not opted out, listed and not merged.
+/// The PRs of `user` with their rows: not paused, not opted out, listed and not merged.
 fn nudge_rows<'a>(
     state: &State,
     rows: &'a WatchRows,
@@ -311,7 +311,7 @@ fn nudge_rows<'a>(
         .collect()
 }
 
-/// Each once, in the order the units list them.
+/// The repos with a PR whose checks failed, each once, in the order the units list them.
 fn failing_slugs_of(units: &[Unit], state: &State, rows: &WatchRows) -> Vec<String> {
     let mut failing_slugs: Vec<String> = Vec::new();
     for user in units {
@@ -501,7 +501,7 @@ fn layers_of(item: &Planned, fixer: Option<&String>, main: Option<&MainBreak>) -
         .collect()
 }
 
-/// Past the most nudges allowed: flagged in @prs once, and not nudged again.
+/// The same needs past the most nudges allowed: flagged in @prs once, not nudged again.
 fn flag_stuck<Param: WatchPort>(
     port: &mut Param,
     pending: &Pending<'_>,

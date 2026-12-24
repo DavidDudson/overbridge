@@ -97,7 +97,8 @@ impl ViewHandle {
     }
 }
 
-/// Matches `/view/<name>[/<arg>]`, or the spawn spec of `/ws/<ws>/spawn/agent`.
+/// Matches `/view/<name>[/<arg>]` for a view built here, or the spawn spec of
+/// `/ws/<ws>/spawn/agent`.
 #[must_use]
 pub(crate) fn view_of(path: &str) -> Option<&str> {
     if spawn_run::named(path).is_some() {
@@ -156,8 +157,8 @@ fn with_settings(root: &Path, meta: &Path, rest: &str, model: &mut Value) {
     }
 }
 
-/// How far the take-over of held agents is; a failed read, or a take-over of no agent, leaves the
-/// reply as is.
+/// Adds how far the take-over of held agents is to a `sidebar` reply; a failed read, or a take-over
+/// of no agent, leaves it as is.
 pub(crate) fn with_restore(reply: Reply, restore: &Restore) -> Reply {
     if reply.status != 200 || restore.total == 0 {
         return reply;

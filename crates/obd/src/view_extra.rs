@@ -22,7 +22,7 @@ use crate::files::pid_alive;
 pub(crate) const PERF_MAX_AGE_MS: u64 = 30_000;
 /// A removal with no pid counts as running this long.
 const REMOVING_GRACE_MS: u64 = 30_000;
-/// 0 covers all days.
+/// Long enough to cover all days of findings.
 const ALL_DAYS: &str = "36500";
 /// Used when `perf.json` names no `perf.idle-days`.
 const DEFAULT_IDLE_DAYS: u64 = 7;
