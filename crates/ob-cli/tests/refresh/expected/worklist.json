@@ -15,7 +15,8 @@
         "app#4"
       ],
       "updatedAt": "2026-01-02T00:00:00Z",
-      "parent": "app#9"
+      "parent": "app#9",
+      "level": "subtask"
     },
     {
       "repo": "app",
@@ -25,7 +26,8 @@
       "status": "in-progress",
       "labels": [],
       "blockedBy": [],
-      "updatedAt": "2026-01-03T00:00:00Z"
+      "updatedAt": "2026-01-03T00:00:00Z",
+      "level": "task"
     },
     {
       "repo": "app",
@@ -35,7 +37,8 @@
       "status": "done",
       "labels": [],
       "blockedBy": [],
-      "updatedAt": "2026-01-04T00:00:00Z"
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "level": "task"
     },
     {
       "repo": "app",
@@ -47,7 +50,8 @@
         "In Progress"
       ],
       "blockedBy": [],
-      "updatedAt": "2026-01-05T00:00:00Z"
+      "updatedAt": "2026-01-05T00:00:00Z",
+      "level": "task"
     },
     {
       "repo": "lib",
@@ -57,7 +61,8 @@
       "status": "todo",
       "labels": [],
       "blockedBy": [],
-      "updatedAt": "2026-01-02T00:00:00Z"
+      "updatedAt": "2026-01-02T00:00:00Z",
+      "level": "task"
     },
     {
       "repo": "board",
@@ -100,6 +105,7 @@
       ],
       "updatedAt": "2026-02-01T00:00:00.000+0000",
       "parent": "ENG-1",
+      "level": "subtask",
       "epic": "ENG-0",
       "epicTitle": "The epic \"E\"",
       "priority": 1,
@@ -121,6 +127,7 @@
       "blockedBy": [],
       "updatedAt": "2026-02-01T00:00:00.000+0000",
       "parent": "ENG-0",
+      "level": "task",
       "epic": "ENG-0",
       "epicTitle": "The epic \"E\"",
       "type": "Task"
@@ -139,6 +146,7 @@
       "blockedBy": [],
       "updatedAt": "2026-02-01T00:00:00.000+0000",
       "parent": "ENG-99",
+      "level": "task",
       "priority": 1,
       "type": "Task"
     },

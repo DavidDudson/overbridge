@@ -40,6 +40,41 @@ open_enum! {
 }
 
 open_enum! {
+    /// A work item's place in the initiative, epic, task, subtask hierarchy.
+    WorkLevel {
+        Initiative => "initiative",
+        Epic => "epic",
+        Task => "task",
+        Subtask => "subtask",
+    }
+}
+
+open_enum! {
+    /// What a work row was joined with.
+    WorkLinkKind {
+        Issue => "issue",
+        Pr => "pr",
+    }
+}
+
+/// A GitHub issue or PR that is the same ticket as a row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkLink {
+    pub kind: WorkLinkKind,
+    pub id: String,
+    pub url: String,
+}
+
+/// A "blocked by" link read from a description and confirmed by nobody.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkGuess {
+    /// The key of the row guessed to block.
+    pub id: String,
+    /// The words of the description the guess rests on.
+    pub quote: String,
+}
+
+open_enum! {
     /// A request's state, as the requests inbox sees it.
     RequestStatus {
         Pending => "pending",
@@ -570,6 +605,18 @@ pub struct WorkRow {
     pub epic: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub epic_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<WorkLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative_title: Option<String>,
+    /// The GitHub issues and PRs joined into this row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<WorkLink>,
+    /// Guessed blockers; they never change the ranking.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guesses: Vec<WorkGuess>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]

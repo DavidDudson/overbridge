@@ -179,6 +179,7 @@ impl Inner {
                     rows: Vec::new(),
                     notes: vec![note],
                     failed: repos,
+                    pulls: Vec::new(),
                 }
             }
         }

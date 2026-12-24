@@ -38,6 +38,22 @@
       "parent": "app#1",
       "epic": "app#1",
       "epicTitle": "epic",
+      "level": "task",
+      "initiative": "3",
+      "initiativeTitle": "Payouts",
+      "links": [
+        {
+          "kind": "pr",
+          "id": "app#9",
+          "url": "https://example.test/9"
+        }
+      ],
+      "guesses": [
+        {
+          "id": "app#4",
+          "quote": "after #4"
+        }
+      ],
       "priority": 0,
       "type": "Story",
       "updatedAt": "2026-01-05T00:00:00Z",

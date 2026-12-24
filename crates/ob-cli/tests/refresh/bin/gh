@@ -5,6 +5,12 @@ case "$1 $2" in
   echo tester
   ;;
 "api graphql")
+  case "$*" in
+    *":issue(number:"*)
+      echo '{"data":{"repository":{}}}'
+      exit 0
+      ;;
+  esac
   name=
   after=
   for a in "$@"; do
@@ -19,6 +25,9 @@ case "$1 $2" in
     exit 1
   fi
   cat "$f"
+  ;;
+"pr list")
+  echo '[]'
   ;;
 "project item-list")
   f="$replies/project-$5-$3.json"

@@ -36,6 +36,7 @@ pub mod top_refresh;
 pub mod worklist;
 pub mod worklist_board;
 pub mod worklist_jira;
+mod worklist_join;
 pub mod worklist_refresh;
 pub mod worklist_values;
 

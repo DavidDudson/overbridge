@@ -14,9 +14,10 @@ use crate::git::Git;
 use crate::refresh::Exit;
 use crate::worklist_board::{
     Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, github_rows, is_word_char,
-    key_of, parse_project, project_rows,
+    key_of, parse_project, project_rows, pull_rows,
 };
 use crate::worklist_jira::jira_rows;
+use crate::worklist_join::join_rows;
 use crate::worklist_values::Values;
 
 /// A repo's `project-management` block, as the resolved config holds it.
@@ -55,6 +56,8 @@ enum Source {
         repos: Vec<String>,
         filter: Option<String>,
         site: Option<String>,
+        /// The GitHub repos whose PRs may name its tickets: (repo, `owner/name`).
+        slugs: Vec<(String, String)>,
     },
 }
 
@@ -167,6 +170,12 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
 
     for ((project, filter, site), group) in groups {
         sources.push(Source::Jira {
+            slugs: group
+                .iter()
+                .filter_map(|(result, _)| {
+                    slug_from_url(&result.url).map(|slug| (result.repo.clone(), slug))
+                })
+                .collect(),
             project,
             repos: group
                 .iter()
@@ -208,6 +217,8 @@ pub struct Read {
     pub notes: Vec<String>,
     /// The repos whose read failed: their last good rows stay in the cache.
     pub failed: Vec<String>,
+    /// The open PRs read beside a ticket system's rows.
+    pub pulls: Vec<Value>,
 }
 
 /// One read of a [`Plan`]: a GitHub board or a Jira project. The server caches each read by its [`Board::key`].
@@ -298,10 +309,14 @@ pub fn finish_reads(
         read.rows.extend(part.rows);
         read.notes.extend(part.notes);
         read.failed.extend(part.failed);
+        read.pulls.extend(part.pulls);
     }
     let meta = env.meta();
     let previous = previous_rows(&meta.join("worklist.json"));
-    let rows = keep_last_good(previous, read.rows, &read.failed);
+    let rows = join_rows(
+        keep_last_good(previous, read.rows, &read.failed),
+        &read.pulls,
+    );
     let count = rows.len();
     let mut notes = plan_notes.to_vec();
 
@@ -331,30 +346,46 @@ fn read_source(ctx: &Ctx<'_>, state: &Source) -> Read {
             repos,
             filter,
             site,
+            ..
         } => jira_rows(ctx, project, repos, filter.as_deref(), site.as_deref()),
     };
 
     match rows {
-        Ok(rows) => Read {
-            rows,
-            ..Read::default()
-        },
+        Ok(rows) => {
+            let mut read = Read {
+                rows,
+                ..Read::default()
+            };
+
+            if let Source::Jira { slugs, .. } = state {
+                for (repo, slug) in slugs {
+                    match pull_rows(ctx, slug, repo) {
+                        Ok(pulls) => read.pulls.extend(pulls),
+                        Err(fail) => read.notes.push(format!("{repo}: {}", why(&fail))),
+                    }
+                }
+            }
+
+            read
+        }
         Err(fail) => Read {
             rows: Vec::new(),
-            notes: vec![format!(
-                "{}: {}",
-                state.name(),
-                match &fail {
-                    Fail::Failed(why) => why.lines().next().unwrap_or(""),
-                    // TypeScript's note is the JavaScript engine's text for the shape; this one names the cause
-                    Fail::Unsupported => UNREADABLE_REPLY,
-                }
-            )],
+            notes: vec![format!("{}: {}", state.name(), why(&fail))],
             failed: match state {
                 Source::Github { repo, .. } => vec![repo.clone()],
                 Source::Jira { repos, .. } => repos.clone(),
             },
+            pulls: Vec::new(),
         },
+    }
+}
+
+/// The line a note gives for a failed read.
+fn why(fail: &Fail) -> &str {
+    match fail {
+        Fail::Failed(why) => why.lines().next().unwrap_or(""),
+        // TypeScript's note is the JavaScript engine's text for the shape; this one names the cause
+        Fail::Unsupported => UNREADABLE_REPLY,
     }
 }
 
@@ -385,9 +416,20 @@ fn is_work_row(value: &Value) -> bool {
         && listed("blockedBy")
         && listed("labels")
         && optional("repos", &strings)
-        && ["parent", "epic", "epicTitle", "type"]
+        && [
+            "parent",
+            "epic",
+            "epicTitle",
+            "level",
+            "initiative",
+            "initiativeTitle",
+            "type",
+        ]
+        .iter()
+        .all(|key_k| optional(key_k, &Value::is_string))
+        && ["links", "guesses"]
             .iter()
-            .all(|key_k| optional(key_k, &Value::is_string))
+            .all(|key_k| optional(key_k, &Value::is_array))
         && optional("priority", &Value::is_number)
 }
 
@@ -745,6 +787,7 @@ mod tests {
         assert_eq!(
             sources,
             vec![Source::Jira {
+                slugs: Vec::new(),
                 project: "ENG".to_owned(),
                 repos: vec!["a".to_owned(), "b".to_owned()],
                 filter: None,
@@ -776,6 +819,7 @@ mod tests {
             project: None,
         };
         let jira = Source::Jira {
+            slugs: Vec::new(),
             project: "ENG".to_owned(),
             repos: vec![],
             filter: None,

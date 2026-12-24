@@ -36,9 +36,17 @@ fn is_work_row(row: &Value) -> bool {
             .iter()
             .all(|key| row.get(key).is_some_and(strings))
         && optional(row, "repos", strings)
-        && ["parent", "epic", "epicTitle", "type"]
-            .iter()
-            .all(|key| optional(row, key, Value::is_string))
+        && [
+            "parent",
+            "epic",
+            "epicTitle",
+            "level",
+            "initiative",
+            "initiativeTitle",
+            "type",
+        ]
+        .iter()
+        .all(|key| optional(row, key, Value::is_string))
         && optional(row, "priority", Value::is_number)
 }
 
