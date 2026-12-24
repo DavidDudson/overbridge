@@ -2185,9 +2185,54 @@ impl Render for Shell {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestAppContext;
+    use ob_gui_api::Workspaces;
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[gpui::test]
+    fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let reborrowed = &*window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("ctrl-k");
+        cx.run_until_parked();
+        assert!(shell.read_with(cx, |shell, _| shell.palette.is_some()));
+
+        cx.simulate_input("keyboard shortcuts");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.cover),
+            Cover::Shortcuts
+        );
+    }
 
     #[test]
     fn a_question_mark_is_text_only_while_a_field_has_the_keyboard() {
