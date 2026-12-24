@@ -64,4 +64,4 @@ overbridge item create --title "<slice title>" --body-file - --parent <id> <<'EO
 EOF
 ```
 
-Add `--label` as the repo's convention asks. Run the humanizer pass over every body before filing it.
+Add `--label` as the repo's convention asks. Write every body by the `writing` skill (`../writing/SKILL.md`).

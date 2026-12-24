@@ -16,7 +16,7 @@ Keep it tight: this is framing, not the implementation. The detailed plan happen
 - A `task/` claim with no PR, or no claim: file the item and run it here. Step 4 re-binds a `task/` workspace to the item, so nothing is left filed with nowhere to work.
 - A claim with an open PR, or local work: the item runs in its own workspace. File it, then give `overbridge start <repo> <id>` instead of continuing here. If the item stacks on this PR (it builds on it), run it here as a new layer with `gh stack add` instead (step 4). Ask once only when it could go either way.
 
-**File it.** `ext: create-item`: use `ext.create-item` from `skill begin` if present (how to file the item). Run the humanizer pass over the body first, if the `humanizer` skill is installed.
+**File it.** `ext: create-item`: use `ext.create-item` from `skill begin` if present (how to file the item). Write it by the `writing` skill (`../writing/SKILL.md`).
 
 ```sh
 overbridge item create --tech-debt --title "<title>" --body-file - <<'EOF'
