@@ -1827,6 +1827,7 @@ impl Shell {
         workspace_list::list(
             self.controller.workspaces(),
             keyboard,
+            self.controller.peek(keyboard),
             &self.theme,
             &list_pointer(cx),
         )

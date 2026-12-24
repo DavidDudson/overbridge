@@ -83,6 +83,8 @@ pub(crate) struct Controller {
     states: States,
     /// The card under the pointer as it was when the pointer came, so it keeps its place until the pointer leaves.
     held: Option<Card>,
+    /// The last key moved the cursor, so the card under it shows its hover card.
+    peeking: bool,
     commands: Vec<Command>,
     /// The focused workspace's top-panel buttons, as the server last told them.
     buttons: Vec<Command>,
@@ -111,6 +113,7 @@ impl Controller {
             latest: Vec::new(),
             states: States::default(),
             held: None,
+            peeking: false,
             commands,
             buttons: Vec::new(),
             palette: None,
@@ -183,13 +186,13 @@ impl Controller {
         }
     }
 
-    /// The pointer came onto the card of `ws` (`over`) or left it. Returns whether the list changed.
+    /// The pointer came onto the card of `ws` (`over`) or left it. Returns whether the window has to be drawn again.
     pub(crate) fn hover(&mut self, ws: &str, over: bool) -> bool {
         let holding = self.held.as_ref().is_some_and(|held| held.ws == ws);
         if over == holding {
             return false;
         }
-        let before = self.workspaces.clone();
+        self.peeking = false;
 
         if over {
             self.held = self
@@ -203,7 +206,20 @@ impl Controller {
         }
         self.arrange();
 
-        before != self.workspaces
+        true
+    }
+
+    /// The workspace whose hover card shows: the one under the pointer, else the one the cursor was just moved to while
+    /// the list has the `keyboard`.
+    pub(crate) fn peek(&self, keyboard: bool) -> Option<&str> {
+        self.held
+            .as_ref()
+            .or_else(|| {
+                self.workspaces
+                    .selected()
+                    .filter(|_| keyboard && self.peeking)
+            })
+            .map(|card| card.ws.as_str())
     }
 
     /// Opens or folds `block`, as a click on its head does.
@@ -374,6 +390,7 @@ impl Controller {
     }
 
     fn run(&mut self, action: Action) -> Outcome {
+        self.peeking = action.step().is_some();
         if let Some(step) = action.step() {
             self.workspaces.select(step);
             return Outcome::Idle;
@@ -690,13 +707,31 @@ mod tests {
         let after = [("a", "burning-tokens"), ("b", "waiting-for-input")];
         controller.apply_sidebar(&read(&before))?;
 
-        assert_eq!(controller.hover("b", true), false);
+        assert_eq!(controller.hover("b", true), true);
+        assert_eq!(controller.peek(false), Some("b"));
         controller.apply_sidebar(&read(&after))?;
         assert_eq!(placed(&controller), before);
 
         assert_eq!(controller.hover("b", false), true);
         assert_eq!(placed(&controller), [after[1], after[0]]);
         Ok(())
+    }
+
+    #[test]
+    fn the_hover_card_follows_the_cursor_only_after_a_move_and_with_the_keyboard() {
+        let mut controller = controller();
+        let at_start = controller.peek(true).map(str::to_owned);
+        press(&mut controller, "j", Modifiers::NONE, None);
+        let moved = (
+            controller.peek(true).map(str::to_owned),
+            controller.peek(false).map(str::to_owned),
+        );
+        press(&mut controller, "enter", Modifiers::NONE, None);
+
+        assert_eq!(
+            (at_start, moved, controller.peek(true)),
+            (None, (Some("b".to_owned()), None), None)
+        );
     }
 
     #[test]

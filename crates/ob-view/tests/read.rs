@@ -81,8 +81,31 @@ fn sidebar_world(meta: &Path) -> Res {
         put(meta, &format!("context/{ws}.json"), &file)?;
     }
     put(meta, "limits.json", field(&input, "limits")?)?;
+    put(
+        meta,
+        "prlist-prs.json",
+        &json!({"at": NOW, "rows": field(&input, "checks")?}),
+    )?;
+    put(
+        meta,
+        "inbox/ws1.json",
+        &json!({"events": [{"id": "a"}, {"id": "b", "readAtMs": 1}, {"id": "c"}]}),
+    )?;
+    put_history(meta)
+}
 
-    Ok(())
+/// Oldest first: only the calls that started count, so the finished one and the torn line are left out.
+fn put_history(meta: &Path) -> Res {
+    let lines = [
+        r#"{"kind":"claude","at":1,"event":"PreToolUse","tool":"Edit"}"#,
+        r#"{"kind":"claude","at":2,"event":"PreToolUse","tool":"Bash","label":"cargo clippy"}"#,
+        r#"{"kind":"claude","at":3,"event":"PostToolUse","tool":"Bash","label":"cargo clippy"}"#,
+        r#"{"kind":"claude","at":4,"event":"PreTo"#,
+    ];
+    let dir = meta.join("history");
+
+    fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+    fs::write(dir.join("ws1.jsonl"), lines.join("\n")).map_err(|err| err.to_string())
 }
 
 #[test]

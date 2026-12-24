@@ -455,6 +455,7 @@ fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
                 closed: false,
             }),
             errors,
+            ..Face::default()
         },
         block: Some(group.block().label().to_owned()),
         tasks: None,

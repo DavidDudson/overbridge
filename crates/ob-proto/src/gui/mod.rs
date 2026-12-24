@@ -220,6 +220,12 @@ pub struct RepoClaim {
     pub branch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<u64>,
+    /// The PR's check rollup, such as `success` or `failure`; absent when the PR list does not know it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci: Option<String>,
+    /// The names of the failing checks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failing: Vec<String>,
 }
 
 /// One drawn item of a workspace's state card: its headline or a chip.
@@ -314,6 +320,15 @@ pub struct TaskCounts {
     pub acs_open: u64,
 }
 
+/// One tool call an agent made, newest first in a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RecentTool {
+    pub tool: String,
+    /// The program and subcommand of a shell call, or the skill; absent for other tools.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
@@ -351,6 +366,16 @@ pub struct SidebarRow {
     /// The workspace's task counts; absent with no task list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks: Option<TaskCounts>,
+    /// Inbox events nobody has read; zero is left out.
+    #[serde(
+        default,
+        rename = "inboxUnread",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub inbox_unread: Option<u64>,
+    /// The last few tool calls, newest first.
+    #[serde(default, rename = "recentTools", skip_serializing_if = "Vec::is_empty")]
+    pub recent_tools: Vec<RecentTool>,
 }
 
 /// One usage-limit window.

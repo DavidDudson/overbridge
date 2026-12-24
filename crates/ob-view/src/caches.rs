@@ -12,6 +12,7 @@ use ob_proto::gui::{WorkRow, Worklist};
 use serde_json::Value;
 
 use crate::held::Listed;
+use crate::sidebar::CheckIn;
 use crate::top::{Cache, Input as TopInput};
 use crate::{Ordered, Silence, prs, worklist};
 
@@ -106,6 +107,13 @@ pub(crate) fn review_row(meta: &Path, slug: &str, pr: u64) -> Option<Listed> {
         .unwrap_or(0);
 
     Some(listed)
+}
+
+/// The checks of your PR list; none when it does not read.
+pub(crate) fn sidebar_checks(meta: &Path) -> Vec<CheckIn> {
+    read_json(&meta.join("prlist-prs.json"))
+        .as_ref()
+        .map_or_else(Vec::new, rows_of::<CheckIn>)
 }
 
 /// `<meta>/prlist-<kind>.json`; no rows when it does not read.

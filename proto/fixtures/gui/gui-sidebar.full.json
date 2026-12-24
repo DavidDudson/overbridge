@@ -19,7 +19,11 @@
         {
           "repo": "app",
           "branch": "feat/1-x",
-          "pr": 7
+          "pr": 7,
+          "ci": "failure",
+          "failing": [
+            "lint"
+          ]
         },
         {
           "repo": "lib"
@@ -45,7 +49,17 @@
         "acsMet": 0,
         "acsSkipped": 0,
         "acsOpen": 1
-      }
+      },
+      "inboxUnread": 2,
+      "recentTools": [
+        {
+          "tool": "Bash",
+          "label": "cargo clippy"
+        },
+        {
+          "tool": "Edit"
+        }
+      ]
     },
     {
       "ws": "ws2",

@@ -148,6 +148,25 @@
       ],
       "type": "object"
     },
+    "RecentTool": {
+      "description": "One tool call an agent made, newest first in a list.",
+      "properties": {
+        "label": {
+          "description": "The program and subcommand of a shell call, or the skill; absent for other tools.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool"
+      ],
+      "type": "object"
+    },
     "RepoClaim": {
       "description": "One repo a workspace has claimed.",
       "properties": {
@@ -156,6 +175,20 @@
             "string",
             "null"
           ]
+        },
+        "ci": {
+          "description": "The PR's check rollup, such as `success` or `failure`; absent when the PR list does not know it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "failing": {
+          "description": "The names of the failing checks.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "pr": {
           "format": "uint64",
@@ -204,6 +237,15 @@
         "iceboxed": {
           "type": "boolean"
         },
+        "inboxUnread": {
+          "description": "Inbox events nobody has read; zero is left out.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "item": {
           "description": "The work item's id, such as `#12` or `ENG-12`.",
           "type": [
@@ -220,6 +262,13 @@
               "type": "null"
             }
           ]
+        },
+        "recentTools": {
+          "description": "The last few tool calls, newest first.",
+          "items": {
+            "$ref": "#/$defs/RecentTool"
+          },
+          "type": "array"
         },
         "repos": {
           "items": {

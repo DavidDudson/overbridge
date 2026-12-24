@@ -2,7 +2,10 @@
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, InteractiveElement as _, StatefulInteractiveElement as _, Window};
+use gpui::{
+    AnyElement, App, InteractiveElement as _, StatefulInteractiveElement as _, Window, anchored,
+    deferred, relative,
+};
 use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
@@ -11,6 +14,7 @@ use ob_gui_api::{Row, Theme, Token, Workspaces};
 use crate::controls::ringed_field;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
+use crate::overlays::hover_card::{HoverLook, hover_card};
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, badges, block_name};
 use crate::state_plate::PlateState;
@@ -154,11 +158,21 @@ pub(crate) fn ring(head: impl IntoElement, ringed: bool, theme: &Theme) -> gpui:
     ringed_field(head, ringed.then(|| ink(theme, Token::Focus).into()))
 }
 
+/// `floating` to the right of the card it is in, drawn over the rest of the window and kept inside it.
+fn beside(floating: AnyElement) -> gpui::Div {
+    div()
+        .absolute()
+        .top_0()
+        .left(relative(1.0))
+        .child(deferred(anchored().snap_to_window().child(floating)))
+}
+
 /// A scrolling column of the blocks of `workspaces` and the cards of the open ones. The cursor is drawn only while the
 /// list has the keyboard.
 pub(crate) fn list(
     workspaces: &Workspaces,
     keyboard: bool,
+    peek: Option<&str>,
     theme: &Theme,
     pointer: &Pointer,
 ) -> impl IntoElement {
@@ -197,12 +211,16 @@ pub(crate) fn list(
                 let look = CardLook::of(card);
                 let hover = Rc::clone(&pointer.hover);
                 let name = card.ws.clone();
+                let shown = (peek == Some(card.ws.as_str()))
+                    .then(|| beside(hover_card(HoverLook::of(card), theme)));
 
                 div()
                     .id(SharedString::from(format!("card-{}", card.ws)))
+                    .relative()
                     .on_hover(move |over, window, cx| hover(&name, *over, window, cx))
                     .flex_none()
                     .child(workspace_card::card(&card.ws, look, marks, theme))
+                    .children(shown)
                     .into_any_element()
             }
         })

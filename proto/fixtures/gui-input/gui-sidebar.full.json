@@ -64,6 +64,18 @@
       "priorityIcon": "P"
     }
   },
+  "inbox": {
+    "ws1": 2
+  },
+  "tools": {
+    "ws1": [
+      { "tool": "Bash", "label": "cargo clippy" },
+      { "tool": "Edit" }
+    ]
+  },
+  "checks": [
+    { "repo": "app", "number": 7, "ci": "failure", "failing": ["lint"] }
+  ],
   "contexts": {
     "ws1": {
       "pct": 62,

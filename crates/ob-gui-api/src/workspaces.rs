@@ -54,6 +54,8 @@ pub struct Claim {
     pub branch: Option<String>,
     pub pr: Option<u64>,
     pub ci: Option<Ci>,
+    /// The names of the failing checks.
+    pub failing: Vec<String>,
 }
 
 /// The check-queue class of a workspace's claims.
@@ -82,6 +84,14 @@ pub struct Progress {
     pub closed: bool,
 }
 
+/// What the last turn did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LastTurn {
+    /// Absent while the turn runs.
+    pub ms: Option<u64>,
+    pub edits: u64,
+}
+
 /// What a card says of its workspace beyond the claims; each part is absent when the server does not know it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Face {
@@ -97,6 +107,11 @@ pub struct Face {
     pub progress: Option<Progress>,
     /// Tool errors in the last turn.
     pub errors: u64,
+    pub turn: Option<LastTurn>,
+    /// Unread inbox events.
+    pub inbox: u64,
+    /// The last few tool calls, newest first, one line each.
+    pub tools: Vec<String>,
 }
 
 /// One workspace card of the sidebar.
