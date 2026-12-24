@@ -12,7 +12,7 @@ use ob_proto::gui::{
 use ob_state::{
     Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::Ordered;
@@ -118,8 +118,18 @@ pub struct DecorRowIn {
 /// What the sidebar reads of a decorator's record.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct DecorRecordIn {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "readable_rows")]
     pub rows: BTreeMap<String, DecorRowIn>,
+}
+
+/// The rows that read; a bad one is dropped rather than losing the record.
+fn readable_rows<'de, D: Deserializer<'de>>(
+    from: D,
+) -> Result<BTreeMap<String, DecorRowIn>, D::Error> {
+    Ok(BTreeMap::<String, Value>::deserialize(from)?
+        .into_iter()
+        .filter_map(|(ws, row)| Some((ws, serde_json::from_value(row).ok()?)))
+        .collect())
 }
 
 /// The inputs of `GET /view/sidebar`: the state and, per workspace, its agent file, last turn receipt, top cache and
