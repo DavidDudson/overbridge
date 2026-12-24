@@ -11,6 +11,8 @@ use crate::fonts::Typeset as _;
 
 const PANE_SEGMENTS: u8 = 16;
 const CARD_SEGMENTS: u8 = 10;
+/// A counted gauge with more than this shares segments.
+const MOST_SEGMENTS: u8 = 24;
 /// The gauge turns to the attention colour above this share of the total.
 const HOT_ABOVE_PERCENT: u8 = 70;
 
@@ -64,6 +66,15 @@ impl ContextGauge {
             outline: theme.color(Token::Edge).hex(),
             words: theme.color(words).hex(),
         }
+    }
+
+    /// A count that fills up rather than runs out: one segment for each of `total`, never in the attention colour.
+    pub(crate) fn count(mut self, theme: &Theme) -> Self {
+        self.segments =
+            u8::try_from(self.total).map_or(MOST_SEGMENTS, |all| all.min(MOST_SEGMENTS));
+        self.fill = theme.color(Token::Ink).hex();
+        self.words = theme.color(Token::InkMuted).hex();
+        self
     }
 
     /// The shorter gauge of a card.

@@ -49,7 +49,7 @@ Review added/changed lines, but **read across files to verify them**: this lane'
 ## Out of lane: do NOT report
 
 - Correctness of shell, jq, Python or other code inside fenced blocks → `code-review`.
-- Prose quality, tone, AI-writing tells → the `humanizer` skill, not a review finding.
+- Prose quality, tone, AI-writing tells → the `writing` skill, not a review finding.
 - Whether a skill's *policy* is right (such as "always open drafts"). Only whether it is followable and consistent.
 - Secrets in committed files → `persona-security`.
 - PR size: `overbridge review plan` reports it; not a finding.
