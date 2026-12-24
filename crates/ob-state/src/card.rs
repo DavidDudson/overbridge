@@ -147,9 +147,21 @@ fn pending_items(state: &State) -> Vec<Item> {
         .collect()
 }
 
-/// A failure is its own item while nobody works on it, and a running one while the agent does.
+/// Whether something is under way for the workspace: the agent, its background shells, a local check or CI.
+const fn under_way(state: &State) -> bool {
+    matches!(state.agent, Agent::Working { .. } | Agent::Background)
+        || matches!(
+            state.phase,
+            Phase::Check {
+                run: CheckRun::Queued { .. } | CheckRun::Running { .. }
+            }
+        )
+        || matches!(state.ci, Ci::Queued | Ci::Running { .. })
+}
+
+/// A failure is its own item only while the workspace is at rest, and a running one while something is under way.
 fn failure_items(state: &State) -> Vec<Item> {
-    let fixing = matches!(state.agent, Agent::Working { .. });
+    let fixing = under_way(state);
     let pick = |own: &'static str, demoted: &'static str| if fixing { demoted } else { own };
     let mut items = Vec::new();
 
@@ -168,7 +180,7 @@ fn failure_items(state: &State) -> Vec<Item> {
     if let Phase::Check {
         run: CheckRun::Failed { group },
     } = &state.phase
-        && fixing
+        && matches!(state.agent, Agent::Working { .. })
     {
         items.push(with_detail("fixing.check", group.clone()));
     }
@@ -310,15 +322,13 @@ pub fn card(state: &State, registry: &Registry) -> Card {
         .collect();
     lines.sort_by_key(|(class, rank, _)| (*class, *rank));
 
-    // blocked on a check, the agent fixes nothing yet: the check leads over a demoted failure
-    let blocked = matches!(&state.agent, Agent::Working { action } if check_name(action.as_deref()).is_some());
-    if blocked
-        && lines
-            .first()
-            .is_some_and(|(_, _, line)| line.key.starts_with("fixing."))
-        && let Some(at) = lines
-            .iter()
-            .position(|(_, _, line)| matches!(line.key.as_str(), "run.check" | "wait.check"))
+    // nobody is fixing yet: what is being waited on leads over a demoted failure
+    if lines
+        .first()
+        .is_some_and(|(_, _, line)| line.key.starts_with("fixing."))
+        && let Some(at) = lines.iter().position(|(_, _, line)| {
+            matches!(line.key.as_str(), "run.check" | "wait.check" | "wait.ci")
+        })
     {
         let check = lines.remove(at);
         lines.insert(0, check);
