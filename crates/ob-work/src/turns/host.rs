@@ -498,3 +498,37 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
 
     Exit::Code(0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fresh_shared_view_says_whether_the_tab_is_focused() {
+        let root = tempfile::tempdir().unwrap();
+        let meta = root.path().join(".overbridge");
+        std::fs::create_dir_all(&meta).unwrap();
+        let env = Env::from_vars(
+            |key| (key == "OVERBRIDGE_ROOT").then(|| root.path().display().to_string()),
+            root.path().to_path_buf(),
+        )
+        .unwrap();
+        let host = System {
+            env: &env,
+            ws: "ws1",
+        };
+
+        for (view, focused) in [
+            (r#"{"order":[],"atMs":9999999999999,"focused":"ws1"}"#, true),
+            (
+                r#"{"order":[],"atMs":9999999999999,"focused":"ws2"}"#,
+                false,
+            ),
+            (r#"{"order":[],"atMs":9999999999999}"#, true),
+        ] {
+            std::fs::write(meta.join("mux-view.json"), view).unwrap();
+
+            assert_eq!(host.focused(), focused, "{view}");
+        }
+    }
+}
