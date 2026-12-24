@@ -48,7 +48,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__pr_status` | `overbridge pr status` | `?repo`, `?pr`, `?fresh` | any |
 | `mcp__overbridge__pr_reply` | `overbridge pr reply` | `thread`, `?body` | workspace |
 | `mcp__overbridge__pr_resolve` | `overbridge pr resolve` | `thread` | workspace |
-| `mcp__overbridge__pr_screenshots` | `overbridge pr screenshots` | `repo`, `shots`, `?pr` | workspace |
+| `mcp__overbridge__pr_receipts` | `overbridge pr receipts` | `repo`, `manifest`, `?pr`, `?check` | workspace |
 | `mcp__overbridge__item_view` | `overbridge item view` | `id` | any |
 | `mcp__overbridge__item_brief` | `overbridge item brief` | `id`, `?fresh` | any |
 | `mcp__overbridge__item_from_branch` | `overbridge item from-branch` | `?branch` | any |

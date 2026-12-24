@@ -1,6 +1,6 @@
 # PR body template
 
-Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE.md`, unless the repo's `CLAUDE.md` says otherwise. Two visible items, the screenshots, then at most four collapsed blocks. Everything is `**Label:** value` lines, not headed sections. The body is a summary: the reviewer has the diff for the how.
+Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE.md`, unless the repo's `CLAUDE.md` says otherwise. Two visible items, the receipts, then at most four collapsed blocks. Everything is `**Label:** value` lines, not headed sections. The body is a summary: the reviewer has the diff for the how.
 
 ## Body
 
@@ -13,17 +13,7 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 **Functional change:** <Yes | No>
 - <what changes, one bullet per change | refactor / tests / tooling / docs>
 
-**Performance:** <data size, the action timed and where it ends, runs per side, and the build on each side>
-
-| Metric | Target | Before (median) | Before runs | After (median) | After runs |
-| --- | --- | --- | --- | --- | --- |
-| <metric> | <the item's number, or None> | <value> | <run 1 / run 2 / run 3> | <value> | <run 1 / run 2 / run 3> |
-
-<one or two sentences: whether the targets were met, and if not, where the time goes>
-
-| Before | After |
-| --- | --- |
-| ![<what it shows>](<url>) | ![<what it shows>](<url>) |
+<!-- receipts -->
 
 <details>
 <summary>Acceptance criteria: <N> ACs</summary>
@@ -80,7 +70,7 @@ Closing keywords go on a line of their own at the very end of the body (`Closes 
 - **Write for the reviewer.** Every line tells the person reviewing the PR what changed, where to look, and what proves it. No first person ("I", "we", "my"), no account of how the work was done, and nothing addressed to the author.
 - **Summarise, don't restate the code.** No technical summary, file list or walkthrough of the diff. A reviewer reads the diff for that.
 - **`**Label:** value` lines, not sections.** No `##` headings in the body. Lines in the same group end in `<br>` so GitHub keeps them on separate lines without spacing them out; groups are separated by a blank line.
-- Every line should change a reviewer's decision, or it goes. Drop any label, and any collapsed block, that would be empty. The two optional visible labels (**Feature flag**, **Performance**) appear only when they apply.
+- Every line should change a reviewer's decision, or it goes. Drop any label, and any collapsed block, that would be empty. The optional **Feature flag** label appears only when it applies.
 - **Never name a personal tool, skill, agent or review panel in the body.** Write the outcome ("covered by `Foo.spec.ts`"), never the route ("per the X skill", "the panel found").
 - Collapsed blocks: keep a blank line after `<summary>` and before `</details>`, or GitHub won't render the markdown inside. The `<summary>` carries the headline so a reader gets it without expanding.
 - Strip every placeholder and `<…>` before publishing. Never leave an instruction comment in the body.
@@ -96,19 +86,11 @@ Always present, in this order. The change items are `Yes`/`No`, each with bullet
 - **Functional change:** `Yes` or `No`, then one bullet per behaviour change in plain words a product manager would follow ("admins can edit a user from the list"). `No` gets one bullet naming the kind of change ("refactor of the pricing composables").
 - **No gaps section.** Test gaps are closed with tests before the PR opens, and every gap is listed in the chat before the push (`SKILL.md` step 3). The body never lists a gap, never raises one with reviewers, and never mentions manual testing.
 
-### Performance (visible, performance PRs only)
+### Receipts
 
-- **When:** the PR is performance work: a `perf` commit or PR type, an item whose ACs set a time, count or size target, or a parent about speed. Leave it out on any other PR.
-- **Never collapse it.** The benchmark is the evidence for a performance change, so a reviewer must see it without expanding anything. Keep it out of the Testing and Acceptance criteria blocks; those can point to it ("see Performance").
-- **What to measure:** one row per metric the item sets a target for, plus the metrics that explain the result. **Target** is the item's number for that metric, or `None`.
-- **How to measure:** the same data, the same steps and the same kind of build on both sides, medians of at least three runs. A dev build can't be compared with a production build. Name the test data by its size, never by the customer.
-- **Missed target:** say so in the sentence under the table. It is a behavioural gap for the chat gap report.
-- **Not measured yet:** keep the label and write `Not measured yet: <reason>` in place of the table. Each unmeasured target is a behavioural gap for the chat gap report.
-
-### Screenshots
-
-- Images from the visual-evidence step, visible, straight under the visible items. Before/after table when existing UI changed; a single image with its route or story URL otherwise.
-- No images → omit it. The reason goes in the chat summary to the user, not the body.
+- The `<!-- receipts -->` marker, straight under the visible items. `overbridge pr receipts` fills it with screenshots, recordings and benchmark tables (`receipts.md`). Never write that block by hand.
+- No manifest → omit the marker. The reason goes in the chat summary to the user, not the body.
+- Performance targets and verdicts stay in the published table, outside every collapsed block; other blocks point to it ("see Receipts").
 
 ### Acceptance criteria (collapsed)
 

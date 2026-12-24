@@ -12,7 +12,7 @@ Commit, review, push, open a PR with the shared body template and hand it to the
 
 ## Extensions
 
-At each step marked `ext: <phase>`, run `overbridge skill begin ship-pr --phase commit,screenshots,pr-body,post-pr,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause.
+At each step marked `ext: <phase>`, run `overbridge skill begin ship-pr --phase commit,receipts,pr-body,post-pr,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause.
 
 ## Run to completion
 
@@ -64,7 +64,7 @@ Read `check.md` now. Every run.
 
 If there are uncommitted changes:
 
-- Stage explicit file names, not `git add -A`; leave out secrets, build output and screenshots.
+- Stage explicit file names, not `git add -A`; leave out secrets, build output and captured receipts.
 - Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default): subject ≤ 50 chars (the guard refuses over 72), body explains why, `Refs <id>` when there is an item. End it with the session's attribution lines, if any.
 - Commit without asking (on a repo you do not own, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend. When `preCommit` is set, your commits skip that hook, step 5a runs its tools, and the push runs them again only if the commit changed.
 
@@ -93,15 +93,19 @@ Only when `preCommit` is set (step 1). After the panel's fixes and step 4a's com
 
 After 5a's commits, right before the push, when the repo defines `lint`, `typecheck` or `test` (an Nx repo, or `commands` in `overbridge.yml`), run `overbridge check <repo> --changed --base <the PR's base ref>`. It runs each changed project and target as its own small check, so none hits the time limit; it never runs CI-only jobs. Fix every failure, commit, rerun only what failed (the summary prints the command). Exit 124 or 137 means a step was stopped, not that it passed: rerun that step alone or split it further. Skip it only when the user says so.
 
+## 5c. Receipts
+
+Read `receipts.md` now. Every run. Capture what the change owes and run its `--check`; a gap there is a behavioural gap.
+
 ## 6. Push
 
-Post the gap report (step 3) first. With a behavioural gap still open, do not push.
+Post the gap report (step 3, plus any receipt gap) first. With a behavioural gap still open, do not push.
 
 Plain branch: `git push -u origin HEAD`. Stacked branch: run `overbridge stack verify` (`stacked.md` → Line up the lower branches) first, then `gh stack push`. If a PR already exists for the branch, pushing updated it; skip creation.
 
-## 7. Visual evidence (best-effort)
+## 7. Publish receipts
 
-Read `visual.md` now. Only when the diff has a visual surface; otherwise skip and say why in the summary.
+After the PR exists (step 9), publish the manifest as `receipts.md` says.
 
 ## 8-9. Fill the PR body, create the PR
 
@@ -151,7 +155,7 @@ The steps above own the rest (panel before push, drafts, template, gaps in chat 
 - Don't name a personal skill, agent or review tool in a PR body or title; describe outcomes, not tooling. Don't mention manual testing.
 - Write the body for the reviewer, about the change, not the process: what changed, why, where to look and what proves it, in the fewest words. No first person, author checklist or narrated investigation ("I first thought", "turned out to be", "worth flagging"). Don't revise a claim in place: publish the correct one and delete the wrong one, and after review feedback or a red build rewrite the affected section as though it were always correct. Cut anything that would not change a reviewer's decision (verbatim changelogs, which local check caught what, how the work went).
 - Don't add or keep a spike doc, decision record, ADR, architecture note or migration note in the diff; `just lint` rejects new files under `docs/`. Put the outcome in the issue or epic and the binding rule in `.agents/rules`.
-- Don't commit a screenshot, paste an empty or `null` attachment URL into a body, or drive an SSO or MFA login yourself.
+- Don't commit a captured receipt, paste an empty or `null` attachment URL into a body, or drive an SSO or MFA login yourself.
 - The final summary names every check known to be failing, or says CI is left to the watch.
 
 ## Humanizer pass

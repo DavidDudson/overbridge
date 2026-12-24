@@ -1,0 +1,199 @@
+use rstest::rstest;
+use std::cell::RefCell;
+
+use super::manifest::Receipt;
+use super::*;
+use crate::pr_thread::Held;
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
+
+/// A `gh` that uploads: it answers each step and keeps the calls and the first document.
+#[derive(Default)]
+struct Fake {
+    calls: RefCell<Vec<String>>,
+}
+
+impl Host for Fake {
+    fn gh(&self, args: &[&str]) -> GhOut {
+        self.calls.borrow_mut().push(args.join(" "));
+        let stdout = match args {
+            ["pr-artifact", "list", ..] => r#"[{"name":"receipts","number":3}]"#,
+            ["pr-artifact", "view", ..] => {
+                r#"{"body":"<!-- receipts-inline:start -->\nshown\n<!-- receipts-inline:end -->\nmore","url":"https://github.test/art/3"}"#
+            }
+            ["api", _, "--jq", ..] => "intro\n<!-- receipts -->\n",
+            _ => "",
+        };
+
+        GhOut {
+            ok: true,
+            code: Some(0),
+            stdout: stdout.to_owned(),
+            stderr: String::new(),
+        }
+    }
+
+    fn held(&self, _ws: &str) -> Result<Vec<Held>, Refusal> {
+        Ok(vec![Held {
+            slug: "acme/app".to_owned(),
+            prs: BTreeSet::from([7]),
+            branches: BTreeSet::new(),
+        }])
+    }
+
+    fn is_review(&self, _ws: &str) -> bool {
+        false
+    }
+
+    fn refresh(&self, _slug: &str, _pr: u64) -> String {
+        "refreshed".to_owned()
+    }
+}
+
+fn world(config: &str, manifest: &str) -> (tempfile::TempDir, Env) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root: PathBuf = dir.path().canonicalize().expect("root");
+    let app = root.join("w/app");
+
+    std::fs::create_dir_all(&app).expect("worktree");
+    std::fs::create_dir_all(root.join(".overbridge")).expect("meta");
+    std::fs::write(
+        root.join("repos.toml"),
+        "[repos.app]\nurl = \"git@github.com:acme/app.git\"\n",
+    )
+    .expect("repos");
+    std::fs::write(
+        root.join(".overbridge/state.json"),
+        r#"{"workspaces":{"w":{"repos":{"app":{"branch":"b","pr":7}}}}}"#,
+    )
+    .expect("state");
+    std::fs::write(app.join("overbridge.yml"), config).expect("config");
+    std::fs::write(app.join("r.json"), manifest).expect("manifest");
+    std::fs::write(app.join("a.png"), PNG).expect("after");
+    std::fs::write(app.join("b.png"), PNG).expect("before");
+    std::fs::write(app.join("out.txt"), "token ghp_abc").expect("secret");
+    std::fs::write(root.join("outside.png"), PNG).expect("outside");
+    let env = Env {
+        cwd: app,
+        name: Some("w".to_owned()),
+        root,
+    };
+
+    (dir, env)
+}
+
+fn call(config: &str, manifest: &str, args: &[&str]) -> (Exit, String, Vec<String>) {
+    let (_dir, env) = world(config, manifest);
+    let host = Fake::default();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut io = Io {
+        now_ms: 0,
+        out: &mut out,
+        err: &mut err,
+    };
+    let exit = execute(&env, &host, "w", args, &mut io);
+
+    (
+        exit,
+        String::from_utf8(err).expect("utf8"),
+        host.calls.into_inner(),
+    )
+}
+
+fn one(entry: &str) -> String {
+    format!(r#"{{"receipts":[{{"id":"A","title":"Login",{entry}}}]}}"#)
+}
+
+#[test]
+fn publishes_the_report_and_the_slider_then_fills_the_marker() {
+    let manifest = one(r#""kind":"screenshot","changed":true,"before":"b.png","after":"a.png""#);
+    let (exit, err, calls) = call("pr-artifacts: true\n", &manifest, &["app", "r.json"]);
+
+    assert_eq!(exit, Exit::Code(0), "{err}");
+    assert!(calls[0].starts_with("pr-artifact publish 7 -R acme/app --name receipts --body-file"));
+    assert_eq!(calls[0].matches("--attach").count(), 2);
+    assert!(calls[3].contains("--name receipts-interactive"));
+    assert_eq!(
+        calls.last().expect("patch"),
+        "api -X PATCH repos/acme/app/pulls/7 -f body=intro\n<!-- receipts:start -->\nshown\n\n[Receipts](https://github.test/art/3)\n<!-- receipts:end -->"
+    );
+}
+
+#[rstest]
+#[case::planned(r#""kind":"screenshot""#, "has no `after` file")]
+#[case::no_before(
+    r#""kind":"screenshot","changed":true,"after":"a.png""#,
+    "no `before` file"
+)]
+#[case::few_runs(
+    r#""kind":"perf","setup":"s","metrics":[{"name":"load","unit":"ms","better":"lower","before":[9,9],"after":[1,1]}]"#,
+    "at least 3 runs"
+)]
+#[case::missed_target(
+    r#""kind":"perf","setup":"s","metrics":[{"name":"load","unit":"ms","better":"lower","target":2,"before":[9,9,9],"after":[3,3,3]}]"#,
+    "misses its target"
+)]
+#[case::no_gain(
+    r#""kind":"perf","setup":"s","metrics":[{"name":"rate","unit":"rps","better":"higher","before":[9,9,9],"after":[3,3,3]}]"#,
+    "no metric improved"
+)]
+#[case::outside(
+    r#""kind":"screenshot","after":"../../../outside.png""#,
+    "must be inside"
+)]
+#[case::secret(r#""kind":"transcript","after":"out.txt""#, "credential")]
+#[case::still_recording(r#""kind":"recording","after":"a.png""#, "a GIF or a video")]
+fn check_reports_weak_evidence_without_calling_gh(#[case] entry: &str, #[case] why: &str) {
+    let (exit, err, calls) = call("version: 1\n", &one(entry), &["app", "r.json", "--check"]);
+
+    assert_eq!(exit, Exit::Code(1));
+    assert!(err.contains(why), "{err}");
+    assert_eq!(calls, Vec::<String>::new());
+}
+
+#[rstest]
+#[case::off("version: 1\n", &["app", "r.json"], "pr-artifacts")]
+#[case::unclaimed_pr("pr-artifacts: true\n", &["app", "r.json", "--pr", "8"], "does not claim acme/app#8")]
+#[case::unclaimed_repo("pr-artifacts: true\n", &["lib", "r.json"], "does not claim lib")]
+#[case::gap("pr-artifacts: true\n", &["app", "r.json"], "receipt gap")]
+fn refuses_before_calling_gh(#[case] config: &str, #[case] args: &[&str], #[case] why: &str) {
+    let (exit, err, calls) = call(config, &one(r#""kind":"screenshot""#), args);
+
+    assert_eq!(exit, Exit::Code(1));
+    assert!(err.contains(why), "{err}");
+    assert_eq!(calls, Vec::<String>::new());
+}
+
+#[test]
+fn a_benchmark_renders_medians_change_and_chart() {
+    let receipt: Receipt = serde_json::from_str(
+        r#"{"id":"P","title":"Load","kind":"perf","setup":"10k rows","metrics":[{"name":"load","unit":"ms","better":"lower","before":[210,200,190],"after":[100,90,110]}]}"#,
+    )
+    .expect("receipt");
+    let document = markdown(&[Section {
+        title: &receipt.title,
+        kind: receipt.kind,
+        evidence: Evidence::Perf {
+            setup: "10k rows",
+            metrics: &receipt.metrics,
+        },
+    }]);
+
+    assert!(
+        document.contains(
+            "| load (ms) | None | 200 | 210 / 200 / 190 | 100 | 100 / 90 / 110 | -50.0% (better) |"
+        ),
+        "{document}"
+    );
+    assert!(document.contains("bar [200, 100]"), "{document}");
+}
+
+#[test]
+fn a_second_run_replaces_the_first_block() {
+    let first = spliced("top", "one", "u");
+
+    assert_eq!(
+        spliced(&format!("{first}\nbottom"), "two", "u"),
+        "top\n\n<!-- receipts:start -->\ntwo\n\n[Receipts](u)\n<!-- receipts:end -->\nbottom"
+    );
+}

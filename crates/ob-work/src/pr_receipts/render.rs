@@ -1,0 +1,225 @@
+//! The documents made from a manifest, and where the inline part goes in a PR body. Pure: files arrive resolved and read.
+
+use super::manifest::{Better, Kind, Metric, median};
+
+const MARKER: &str = "<!-- receipts -->";
+const START: &str = "<!-- receipts:start -->";
+const END: &str = "<!-- receipts:end -->";
+/// Around the part of the artifact that the PR body repeats.
+const INLINE_START: &str = "<!-- receipts-inline:start -->";
+const INLINE_END: &str = "<!-- receipts-inline:end -->";
+
+/// An image or video, by path.
+#[derive(Debug)]
+pub(super) struct Media {
+    pub path: String,
+    pub video: bool,
+}
+
+#[derive(Debug)]
+pub(super) enum Evidence<'doc> {
+    Media {
+        before: Option<Media>,
+        after: Media,
+    },
+    Perf {
+        setup: &'doc str,
+        metrics: &'doc [Metric],
+    },
+    /// The contents of the files.
+    Text {
+        before: Option<String>,
+        after: String,
+    },
+}
+
+#[derive(Debug)]
+pub(super) struct Section<'doc> {
+    pub title: &'doc str,
+    pub kind: Kind,
+    pub evidence: Evidence<'doc>,
+}
+
+fn media(title: &str, before: Option<&Media>, after: &Media) -> String {
+    let image = |when: &str, path: &str| format!("![{title}{when}]({path})");
+    let Some(before) = before else {
+        return image("", &after.path);
+    };
+    let (old, new) = (image(" before", &before.path), image(" after", &after.path));
+
+    // GitHub does not play a video inside a table cell.
+    if before.video || after.video {
+        format!("Before:\n\n{old}\n\nAfter:\n\n{new}")
+    } else {
+        format!("| Before | After |\n| --- | --- |\n| {old} | {new} |")
+    }
+}
+
+fn number(value: f64) -> String {
+    let text = format!("{value:.2}");
+
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+fn runs(values: &[f64]) -> String {
+    values
+        .iter()
+        .map(|value| number(*value))
+        .collect::<Vec<_>>()
+        .join(" / ")
+}
+
+fn change(before: f64, after: f64, better: Better) -> String {
+    if before == 0.0 {
+        return "n/a".to_owned();
+    }
+    let percent = (after - before) / before.abs() * 100.0;
+    let good = match better {
+        Better::Lower => percent < 0.0,
+        Better::Higher => percent > 0.0,
+    };
+    let verdict = if percent == 0.0 {
+        "same"
+    } else if good {
+        "better"
+    } else {
+        "worse"
+    };
+
+    format!("{percent:+.1}% ({verdict})")
+}
+
+fn row(metric: &Metric) -> String {
+    let before = median(&metric.before).unwrap_or_default();
+    let after = median(&metric.after).unwrap_or_default();
+    let target = metric.target.map_or_else(|| "None".to_owned(), number);
+
+    format!(
+        "| {} ({}) | {target} | {} | {} | {} | {} | {} |",
+        metric.name,
+        metric.unit,
+        number(before),
+        runs(&metric.before),
+        number(after),
+        runs(&metric.after),
+        change(before, after, metric.better),
+    )
+}
+
+fn chart(metric: &Metric) -> String {
+    let before = median(&metric.before).unwrap_or_default();
+    let after = median(&metric.after).unwrap_or_default();
+    let top = before.max(after) * 1.1;
+
+    format!(
+        "```mermaid\nxychart-beta\n  title \"{} ({})\"\n  x-axis [before, after]\n  y-axis 0 --> {}\n  bar [{}, {}]\n```",
+        metric.name,
+        metric.unit,
+        number(top),
+        number(before),
+        number(after),
+    )
+}
+
+fn perf(setup: &str, metrics: &[Metric]) -> String {
+    let rows = metrics.iter().map(row).collect::<Vec<_>>().join("\n");
+    let charts = metrics.iter().map(chart).collect::<Vec<_>>().join("\n\n");
+
+    format!(
+        "{setup}\n\n| Metric | Target | Before (median) | Before runs | After (median) | After runs | Change |\n| --- | --- | --- | --- | --- | --- | --- |\n{rows}\n\n{charts}"
+    )
+}
+
+/// A fence longer than any run of backticks in `text`.
+fn fenced(text: &str, language: &str) -> String {
+    let longest = text
+        .split(|ch| ch != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or_default();
+    let fence = "`".repeat(longest.saturating_add(1).max(3));
+
+    format!("{fence}{language}\n{}\n{fence}", text.trim_end())
+}
+
+fn text(kind: Kind, before: Option<&str>, after: &str) -> String {
+    let language = if kind == Kind::Diagram {
+        "mermaid"
+    } else {
+        "text"
+    };
+    let after = fenced(after, language);
+
+    before.map_or_else(
+        || after.clone(),
+        |before| {
+            format!(
+                "Before:\n\n{}\n\nAfter:\n\n{after}",
+                fenced(before, language)
+            )
+        },
+    )
+}
+
+fn section(item: &Section<'_>) -> String {
+    let body = match &item.evidence {
+        Evidence::Media { before, after } => media(item.title, before.as_ref(), after),
+        Evidence::Perf { setup, metrics } => perf(setup, metrics),
+        Evidence::Text { before, after } => text(item.kind, before.as_deref(), after),
+    };
+
+    format!("**{}**\n\n{body}", item.title)
+}
+
+/// The `receipts` artifact: what the PR body repeats between markers, then the rest.
+pub(super) fn markdown(sections: &[Section<'_>]) -> String {
+    let part = |inline: bool| {
+        sections
+            .iter()
+            .filter(|item| item.kind.inline() == inline)
+            .map(section)
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    };
+
+    format!(
+        "{INLINE_START}\n{}\n{INLINE_END}\n\n{}",
+        part(true),
+        part(false)
+    )
+    .trim_end()
+    .to_owned()
+}
+
+/// The inline part of the published artifact.
+pub(super) fn inline_part(document: &str) -> Option<&str> {
+    let (_, rest) = document.split_once(INLINE_START)?;
+    let (inline, _) = rest.split_once(INLINE_END)?;
+
+    Some(inline.trim())
+}
+
+/// `body` with the receipts in it: over an earlier run's block, else at the template's marker, else at the end.
+pub(super) fn spliced(body: &str, inline: &str, url: &str) -> String {
+    let shown = if inline.is_empty() {
+        String::new()
+    } else {
+        format!("{inline}\n\n")
+    };
+    let block = format!("{START}\n{shown}[Receipts]({url})\n{END}");
+    let earlier = body.split_once(START).and_then(|(head, rest)| {
+        let (_, tail) = rest.split_once(END)?;
+
+        Some(format!("{head}{block}{tail}"))
+    });
+
+    earlier.unwrap_or_else(|| {
+        if body.contains(MARKER) {
+            body.replacen(MARKER, &block, 1)
+        } else if body.is_empty() {
+            block
+        } else {
+            format!("{body}\n\n{block}")
+        }
+    })
+}
