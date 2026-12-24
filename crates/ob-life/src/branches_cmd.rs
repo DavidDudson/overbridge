@@ -1,7 +1,7 @@
 //! `overbridge branches prune [--repo <name>] [--dry-run] [--auto]` and `overbridge branches prune --remote [--repo <name>] [--delete] [--keep <glob>]... [--grace-days <n>]`.
 //!
-//! `--auto` is what the server's sweep runs: it does nothing unless `life.branches` is enabled and its interval has passed, and its first run
-//! only reports when `dry-run-first` is set. Each run of a repo also runs `git worktree prune` and `git remote prune origin`.
+//! `--auto` (the server's sweep) does nothing unless `life.branches` is enabled and its interval passed; with `dry-run-first`, the first
+//! run only reports. Each repo run also runs `git worktree prune` and `git remote prune origin`.
 
 use std::path::Path;
 use std::time::Duration;

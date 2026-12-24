@@ -1,4 +1,7 @@
-//! Golden replay of the full PR list read over `tests/fixtures/prlist.json` and `prlist-read.json` (the source of truth, edited by hand; compared as serialized text so key order counts), plus the read's calls and retries with a scripted GitHub.
+//! Golden replay of the full PR list read, plus its calls and retries with a scripted GitHub.
+//!
+//! `tests/fixtures/prlist.json` and `prlist-read.json` are the hand-edited source of truth; serialized text is
+//! compared, so key order counts.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -123,7 +126,7 @@ async fn my_prs_are_read_as_the_typescript_code_reads_them() {
         assert_eq!(search.len(), 1, "{name}: one search");
         assert_eq!(search[0].0, case["searchQuery"].as_str().unwrap(), "{name}");
         assert_eq!(search[0].1, case["searchVars"], "{name}");
-        // a retry runs inside its own call here and after the wave's first calls in TypeScript, so only the set of calls is compared
+        // a retry runs inside its own call, but the fixture lists it after the wave's first calls: compare only the set of calls
         let mut want: Vec<String> = case["calls"]
             .as_array()
             .unwrap()

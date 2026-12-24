@@ -1,4 +1,4 @@
-//! Going to tabs through the multiplexer (`visitTab`, `clickTab`, `travelTab` and `switchTab` of `src/sidebar.ts`).
+//! Tab moves through the multiplexer.
 
 use std::collections::HashSet;
 use std::fs;
@@ -28,7 +28,7 @@ impl std::fmt::Debug for MuxTabs<'_> {
 }
 
 impl MuxTabs<'_> {
-    /// The pane id this tab's sidebar recorded, so a switch lands on it.
+    /// The pane this tab's sidebar recorded, so a switch lands on it.
     fn sidebar_pane(&self, tab: &str) -> Option<String> {
         let text = fs::read_to_string(self.meta.join("sidebars").join(tab)).ok()?;
         let id = text.trim();

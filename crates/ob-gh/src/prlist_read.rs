@@ -1,6 +1,7 @@
-//! The PR list's full read: one search for the open PRs' ids and
-//! the recent merges, then the details `PRS_PER_CALL` PRs at a time, `PARALLEL_CALLS` calls at once, in search order. The reviews
-//! list is in `review_rows.rs`. Both go through [`GraphQl`], so a test injects the transport.
+//! The PR list's full read: one search for open PR ids and recent merges, then details `PRS_PER_CALL` PRs at a
+//! time, `PARALLEL_CALLS` calls at once, in search order.
+//!
+//! Reviews: `review_rows.rs`. Both use [`GraphQl`], so tests inject the transport.
 
 use std::future::poll_fn;
 use std::pin::Pin;
@@ -81,7 +82,7 @@ pub struct Search {
     pub merged: Vec<Value>,
 }
 
-/// The open PRs' ids and the recent merges' rows from the search reply. A reply with no `data.search.nodes` is a failure of the whole call.
+/// The open PRs' ids and recent merges' rows. A reply with no `data.search.nodes` fails the whole call.
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no search results.
@@ -110,7 +111,7 @@ pub(crate) fn search_from_reply(reply: &Value) -> Result<Search, ReplyError> {
     Ok(Search { ids, merged })
 }
 
-/// Rows from a detail reply. A reply with no `data.nodes` is a failure of the whole call.
+/// Rows from a detail reply. A reply with no `data.nodes` fails the whole call.
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no pull requests.
@@ -167,10 +168,8 @@ async fn join_all<Output, F: Future<Output = Output>>(futures: Vec<F>) -> Vec<Ou
     slots.into_iter().filter_map(|(_, out)| out).collect()
 }
 
-/// Read up to `page_size` PRs of the list.
-///
-/// One search for the ids, then the details `PRS_PER_CALL` at a time,
-/// `PARALLEL_CALLS` calls at once, in search order, then the recent merges. `now` is the clock for the merged window.
+/// Read up to `page_size` PRs: a search for ids, details `PRS_PER_CALL` at a time, `PARALLEL_CALLS` calls at once, in search order,
+/// then recent merges. `now` is the clock for the merged window.
 ///
 /// # Errors
 /// The failure of the search, or of a detail call twice, as text.
@@ -204,8 +203,7 @@ pub async fn read_my_prs<Gql: GraphQl>(
     Ok(rows)
 }
 
-/// The full read of a list as `PrListDeps::read_full` needs it: the rows of `req.kind`, each one's first sighting carried over
-/// from `req.old_rows`. The CI gates are applied separately, by `gate_rows`.
+/// `PrListDeps::read_full`'s read: the `req.kind` rows, first sightings carried over from `req.old_rows`; `gate_rows` applies CI gates.
 ///
 /// # Errors
 /// The failure of a search, as text; the reviews list also fails with no login.

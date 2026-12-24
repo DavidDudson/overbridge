@@ -1,5 +1,5 @@
-//! Reviewer persona guards: the frontmatter of a persona skill says when it has work, so `review plan` can pick the panel from the changed
-//! files and lines. Pure: text in, verdict out. A glob or expression it cannot judge makes the whole plan defer.
+//! Persona skill frontmatter guards, so `review plan` picks the panel from changed files and lines. Pure. An unjudgeable glob or expression
+//! defers the whole plan.
 
 use std::collections::BTreeMap;
 
@@ -200,7 +200,7 @@ pub(super) fn whole(value: &Value) -> Option<u64> {
     })
 }
 
-/// A guard and a message for each value that is not what its key takes, in the order TypeScript reports them.
+/// A guard and a message for each value that is not what its key takes, in report order.
 pub(super) fn parse_guard(front: &BTreeMap<String, String>) -> (Guard, Vec<String>) {
     let mut reader = Reader {
         front,

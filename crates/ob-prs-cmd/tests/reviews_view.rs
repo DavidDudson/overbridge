@@ -1,5 +1,3 @@
-//! The reviews table against what `src/reviews-view.ts` drew for the same rows and sizes.
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use ob_decor::{Badge, ListDecor, RowDecor};

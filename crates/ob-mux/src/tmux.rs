@@ -1,4 +1,4 @@
-//! The tmux backend: `-F` formats for every value, window ids for every target (`tmuxMux` in `src/mux.ts`).
+//! The tmux backend: `-F` formats for every value, window ids for every target.
 
 use ob_shellview::shell_quote;
 
@@ -6,7 +6,7 @@ use crate::exec::{Exec, Outcome};
 use crate::layout::{TabFocus, TabSpec, tab_fill, tab_open};
 use crate::widths::{self, PaneBox, ResizeStep, active_is_stale, plan_heights};
 
-/// A pane as the multiplexer lists it. `id` is what `focus_pane` and `close_pane` take back.
+/// `id` is what `focus_pane` and `close_pane` take back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MuxPane {
     pub id: String,
@@ -23,7 +23,6 @@ pub enum Direction {
 }
 
 impl Direction {
-    /// tmux `split-window` flags for each direction a pane can open in.
     const fn flags(self) -> &'static [&'static str] {
         match self {
             Self::Down => &["-v"],
@@ -35,16 +34,15 @@ impl Direction {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewPane {
-    /// The pane the new one opens beside.
     pub anchor: String,
     pub direction: Direction,
     pub title: String,
     pub cwd: String,
     /// Empty: the multiplexer's default shell.
     pub command: Vec<String>,
-    /// Open as an overlay on top of the tab (a tmux popup) instead of a split.
+    /// A tmux popup instead of a split.
     pub floating: bool,
-    /// The new pane's share of the split, such as `75%`; unset splits evenly.
+    /// Such as `75%`; unset splits evenly.
     pub size: Option<String>,
 }
 
@@ -80,72 +78,63 @@ impl MuxResult {
     }
 }
 
-/// Everything overbridge asks of the terminal multiplexer. Names are exact tab names; the backend does its own quoting
-/// and parsing, so no other module knows tmux's command line or its output format.
+/// Names are exact tab names; the backend does its own quoting and parsing, so no other module knows tmux's command
+/// line or output format.
 pub trait Mux {
-    /// Whether this process runs inside the multiplexer's session.
     fn in_session(&self) -> bool;
-    /// The session's name, so two sessions never share a history.
+    /// So two sessions never share a history.
     fn session_name(&self) -> &str;
-    /// This process's own pane id, as `list_panes` reports it.
     fn own_pane_id(&self) -> Option<&str>;
-    /// Tab names in the multiplexer's order; empty when it cannot say.
+    /// Empty when the multiplexer cannot say.
     fn tabs(&self) -> Vec<String>;
-    /// The focused tab; none when it cannot say.
+    /// None when the multiplexer cannot say.
     fn current_tab(&self) -> Option<String>;
-    /// Tab order and focused tab from one multiplexer call, for the shared view every pane polls.
     fn view(&self) -> (Vec<String>, Option<String>);
-    /// Focus the tab `name`, and `pane` in it when given, in one step so the screen repaints once.
+    /// One step, so the screen repaints once.
     fn go_to_tab(&self, name: &str, pane: Option<&str>) -> MuxResult;
-    /// Close the tab named `name`, whichever tab has focus.
+    /// Closes it whichever tab has focus.
     fn close_tab(&self, name: &str) -> bool;
-    /// Move the tab named `name` to position `index` (0-based), shifting the tabs between.
+    /// `index` is 0-based.
     fn move_tab(&self, name: &str, index: usize);
     fn list_panes(&self) -> Vec<MuxPane>;
     fn focus_pane(&self, id: &str) -> bool;
     fn close_pane(&self, id: &str) -> bool;
-    /// Replace what pane `id` runs with `command`, keeping the pane, its title and its place.
+    /// Keeps the pane, its title and its place.
     fn respawn_pane(&self, id: &str, command: &[String]) -> bool;
-    /// Record the content rows pane `id` wants.
     fn set_pane_rows(&self, id: &str, rows: u32) -> bool;
     fn new_pane(&self, req: &NewPane) -> bool;
     fn session_exists(&self, name: &str) -> bool;
-    /// Whether the CLI reaches session `name` and it is running.
     fn session_running(&self, name: &str) -> bool;
     fn kill_session(&self, name: &str);
-    /// The command that attaches to `name`.
     fn attach_command(&self, name: &str) -> Vec<String>;
-    /// The command that creates the session `name` from the generated `layout` file and attaches to it.
+    /// Creates the session from the generated `layout` file and attaches to it.
     fn create_command(&self, name: &str, layout: &str) -> Vec<String>;
 }
 
-/// Opening a workspace's tab and keeping the layout's widths and heights, apart from `Mux` so each trait stays small.
+/// Apart from `Mux` so each trait stays small.
 pub trait TabLayout {
-    /// Open `spec` as a new tab of the session and fill its panes, in one spawn for the fill and the focus.
     fn open_tab(&self, spec: &TabSpec, focus: TabFocus) -> MuxResult;
-    /// Bring every tab's widths and panel heights back to the layout, pass by pass until tmux has applied them.
+    /// Brings every tab's widths and panel heights back to the layout, pass by pass until tmux has applied them.
     fn fit_widths(&self);
-    /// Set the panels' heights to the rows they asked for; false with no attached client.
+    /// Sets panel heights to the rows they asked for; false with no attached client.
     fn fit_heights(&self) -> bool;
-    /// Run `cmd` (an attach or create command) on the user's terminal until it ends: its exit code.
+    /// Runs `cmd` (attach or create) on the user's terminal until it ends; returns its exit code.
     fn attach(&self, cmd: &[String]) -> i32;
 }
 
-/// Between the fields of one `-F` row; pane titles contain spaces and dots, so a space would not do.
+// pane titles contain spaces and dots
 const SEP: &str = "|||";
 
 const CLIENT_WIDTH_FORMAT: &str = "#{client_width}";
 
-/// Pause between `fit_widths` passes, so tmux has applied a resize before the widths are read again.
+/// So tmux has applied a resize before widths are read again.
 pub const FIT_PAUSE_MS: u64 = 150;
 
-/// The most passes `fit_widths` makes.
 pub const FIT_MAX_PASSES: usize = 8;
 
 #[derive(Debug, Clone, Default)]
 pub struct Options {
     pub session: String,
-    /// Whether `TMUX` is set in this process's environment.
     pub in_session: bool,
     /// `TMUX_PANE`.
     pub own_pane: Option<String>,
@@ -175,7 +164,7 @@ pub(crate) fn quote_all(command: &[String]) -> String {
         .join(" ")
 }
 
-/// Joins tmux commands into one argv with `;` between them, so one process runs them all and stops at the first failure.
+/// One process, which stops at the first failure.
 fn chain(cmds: &[Vec<String>]) -> Vec<String> {
     cmds.iter()
         .enumerate()
@@ -215,7 +204,7 @@ impl<Runner: Exec> Client<Runner> {
         }
     }
 
-    /// Replace the pause between `fit_widths` passes; tests pass one that never sleeps.
+    /// Tests pass a pause that never sleeps.
     #[must_use]
     pub fn with_pause(mut self, pause: impl Fn(u64) + 'static) -> Self {
         self.pause = Box::new(pause);
@@ -266,7 +255,7 @@ impl<Runner: Exec> Client<Runner> {
         self.window_rows().unwrap_or_default()
     }
 
-    /// Windows are addressed by id: a name starting with `@` (an orchestration tab) reads as a window id even after `=`.
+    /// By id: a name starting with `@` reads as a window id even after `=`.
     fn window_id(&self, name: &str) -> Option<String> {
         self.windows()
             .into_iter()
@@ -274,7 +263,7 @@ impl<Runner: Exec> Client<Runner> {
             .map(|window| window.id)
     }
 
-    /// The attached client's width and every pane of the session; none with no client yet (its attach runs the fit again).
+    /// None with no client yet (its attach runs the fit again).
     fn read_boxes(&self) -> Option<(i64, Vec<PaneBox>)> {
         let output = self.tmux(&[
             "list-clients",
@@ -344,7 +333,7 @@ impl<Runner: Exec> Client<Runner> {
         Some((client_width, boxes))
     }
 
-    /// One call for the steps; one that fails (a pane that just closed) ends the chain, so the rest run one by one.
+    /// A failing step (a pane just closed) ends the chain, so the rest then run one by one.
     fn apply_steps(&self, steps: &[ResizeStep]) {
         let resizes: Vec<Vec<String>> = steps
             .iter()
@@ -385,7 +374,7 @@ impl<Runner: Exec> TabLayout for Client<Runner> {
         let id = opened.stdout.trim().to_owned();
         let mut fill = tab_fill(&id, spec);
 
-        // the whole fill (and the focus) is one tmux call: a process per split, title and border costs a spawn each
+        // one tmux call: a process per split, title and border costs a spawn each
         if focus == TabFocus::Foreground {
             fill.push(strings(&["select-window", "-t", &id]));
         }
@@ -627,7 +616,7 @@ impl<Runner: Exec> Mux for Client<Runner> {
         self.tmux(&["has-session", "-t", &format!("={name}")]).ok
     }
 
-    /// `has-session` also fails with no server running, which means the session is not running either.
+    // `has-session` also fails with no server, which also means not running
     fn session_running(&self, name: &str) -> bool {
         self.session_exists(name)
     }
@@ -670,7 +659,6 @@ mod tests {
     use std::collections::VecDeque;
     use std::rc::Rc;
 
-    /// Records every call and answers from a queue (the default answer is success with no output).
     #[derive(Clone, Default)]
     struct Fake {
         calls: Rc<RefCell<Vec<Vec<String>>>>,

@@ -1,4 +1,4 @@
-//! What each Bash call waited on rather than worked on: the check queue, CI and the user (`src/blocked-stats.ts`).
+//! What each Bash call waited on rather than worked on: the check queue, CI and the user.
 
 use std::collections::HashMap;
 
@@ -241,7 +241,7 @@ fn tallies(calls: &[Blocked]) -> Vec<Tally> {
     out
 }
 
-/// The tallies as the JSON the TypeScript command prints.
+/// The tallies as JSON.
 #[must_use]
 pub(crate) fn to_json(calls: &[Blocked]) -> Value {
     Value::Array(

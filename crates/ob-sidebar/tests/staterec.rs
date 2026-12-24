@@ -1,4 +1,4 @@
-//! Why a state record cannot be trusted, against the TypeScript (`tests/golden/staterec.json`).
+//! Why a state record cannot be trusted, against `tests/golden/staterec.json`.
 
 #[cfg(test)]
 mod cases {

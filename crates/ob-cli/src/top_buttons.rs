@@ -1,4 +1,4 @@
-//! The configured buttons' `status` output for `top refresh`: `refreshButtons` in `src/top.ts`.
+//! The configured buttons' `status` output for `top refresh`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -77,7 +77,7 @@ fn view_file(meta: &Path, ws: &str, repo: &str, pr: u64) -> PathBuf {
         .join(format!("{repo}.pr{pr}.json"))
 }
 
-/// `writePrViewFile`: the view the buttons read, or a stale one removed. A failed write only costs the buttons the file.
+/// The view the buttons read, or a stale one removed. A failed write only costs the buttons the file.
 fn write_view_file(ask: &Ask<'_>, view: Option<&Json>) {
     let Some(pr) = ask.claim.pr else { return };
     let file = view_file(ask.meta, ask.ws, &ask.claim.repo, pr);
@@ -100,7 +100,7 @@ fn sha1_hex(text: &str) -> String {
         .concat()
 }
 
-/// `buttonRunKey`: what a repo's buttons see.
+/// What a repo's buttons see.
 fn run_key(claim: &Claim, view: Option<&Json>, specs: &[Spec]) -> String {
     let text = |value: Option<&str>| value.map_or(Json::Null, |word| Json::Str(word.to_owned()));
     let rows = specs.iter().map(|spec| {
@@ -135,7 +135,6 @@ fn js_trim(text: &str) -> &str {
     })
 }
 
-/// `parseButtonStatus`.
 fn parse_status(out: &str) -> Json {
     let trimmed = js_trim(out);
 
@@ -171,7 +170,7 @@ fn parse_status(out: &str) -> Json {
     })
 }
 
-/// `refreshButtons`: the `status` commands' output, run now or kept from the last cache.
+/// The `status` commands' output, run now or kept from the last cache.
 pub(crate) fn refresh(ask: &Ask<'_>) -> Option<Refreshed> {
     let view = ask
         .view

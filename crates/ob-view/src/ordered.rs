@@ -1,11 +1,10 @@
-//! A JSON object read as a list, so the order of its keys survives.
+//! A JSON object read as a list, so key order survives.
 
 use std::fmt;
 use std::marker::PhantomData;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 
-/// The entries of a JSON object in the order the file lists them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ordered<Elem>(Vec<(String, Elem)>);
 
@@ -16,12 +15,10 @@ impl<Elem> Default for Ordered<Elem> {
 }
 
 impl<Elem> Ordered<Elem> {
-    /// The entries, first listed first.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Elem)> {
         self.0.iter().map(|(key, value)| (key.as_str(), value))
     }
 
-    /// Whether the object had no keys.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.0.is_empty()

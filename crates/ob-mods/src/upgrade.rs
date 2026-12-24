@@ -11,13 +11,11 @@ use crate::fail::{Fail, Res};
 use crate::runner::Run;
 use crate::shadow::remove_shadowing;
 
-/// The npm package overbridge is published as.
 const PACKAGE_NAME: &str = "@daviddudson/overbridge";
 
-/// What the command prints for a wrong call.
 pub(crate) const USAGE: &str = "usage: overbridge upgrade [<version>]";
 
-/// pnpm's words for a registry it could not reach, which on a private registry usually means the VPN is off.
+/// pnpm's words for a registry it could not reach; on a private one this usually means the VPN is off.
 const UNREACHABLE: [&str; 6] = [
     "ERR_SOCKET_TIMEOUT",
     "FetchError",
@@ -27,7 +25,6 @@ const UNREACHABLE: [&str; 6] = [
     "EAI_AGAIN",
 ];
 
-/// What `upgrade` runs and where.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Setup<'setup> {
     /// The working folder for the new CLI's checks.
@@ -35,13 +32,13 @@ pub(crate) struct Setup<'setup> {
     pub(crate) root_config: &'setup Path,
     /// The program (and leading words) that runs the overbridge CLI for the closing checks.
     pub(crate) cli: &'setup [String],
-    /// Why this process may not change the user's mods, or none.
+    /// Why this process may not change the user's mods.
     pub(crate) mods_refusal: Option<&'setup str>,
     /// The package folder this process runs from, to warn when PATH runs another install.
     pub(crate) running: Option<&'setup Path>,
-    /// The time stamp that names a mod folder moved aside.
+    /// Names a mod folder moved aside.
     pub(crate) stamp: &'setup str,
-    /// The root config's `bundled-mods`.
+    /// From the root config's `bundled-mods`.
     pub(crate) bundled_enabled: bool,
 }
 
@@ -51,7 +48,6 @@ struct Install {
     real: PathBuf,
 }
 
-/// A marketplace Claude knows.
 struct Known {
     name: String,
     source: String,
@@ -64,7 +60,7 @@ fn last_line(text: &str) -> &str {
     text.trim().lines().last().unwrap_or_default().trim()
 }
 
-/// The error text for a failed command; a registry pnpm could not reach says to connect the VPN rather than retry.
+/// For an unreachable registry the error says to connect the VPN rather than retry.
 fn command_failure(cmd: &[&str], run: &Run) -> String {
     let text = run.combined();
     let first = UNREACHABLE
@@ -82,7 +78,6 @@ fn command_failure(cmd: &[&str], run: &Run) -> String {
     }
 }
 
-/// Run `cmd` and return its stdout, or the failure.
 fn stdout_of(deps: &Deps<'_>, cmd: &[&str]) -> Res<String> {
     let run = deps.run(cmd, None);
 
@@ -100,7 +95,7 @@ fn installed_version(dir: &Path) -> Option<String> {
     parsed.get("version")?.as_str().map(str::to_owned)
 }
 
-/// pnpm 10 links the package at `<root>/<name>`; pnpm 11+ gives each global package its own `<root>/<install>/node_modules/<name>`.
+/// pnpm 10 links `<root>/<name>`; pnpm 11+ uses `<root>/<install>/node_modules/<name>`.
 fn install_candidates(global_root: &Path) -> Vec<PathBuf> {
     let mut isolated: Vec<PathBuf> = fs::read_dir(global_root)
         .into_iter()
@@ -125,7 +120,7 @@ fn install_candidates(global_root: &Path) -> Vec<PathBuf> {
     all
 }
 
-/// Semantic-version order: the numbers first, then a release before its pre-releases, then the pre-release words.
+/// Semver order: numbers, then a release before its pre-releases, then pre-release words.
 fn semver_order(left: &str, right: &str) -> Ordering {
     let split = |text: &str| -> (Vec<u64>, Option<String>) {
         let (core, pre) = text
@@ -191,7 +186,6 @@ fn known_marketplaces(stdout: &str) -> Vec<Known> {
         .collect()
 }
 
-/// The marketplace the package at `pkg` ships: its name and plugins, or why it cannot be read.
 fn read_marketplace(pkg: &Path) -> Res<(String, Vec<(String, String)>)> {
     let file = pkg.join(".claude-plugin/marketplace.json");
     let fail = |why: String| Fail(format!("{why}. Reinstall overbridge."));
@@ -235,7 +229,7 @@ fn read_marketplace(pkg: &Path) -> Res<(String, Vec<(String, String)>)> {
     ))
 }
 
-/// Add `pkg` as a marketplace; when that fails after `previous` was removed, add `previous` back so Claude keeps working plugins.
+/// On failure after `previous` was removed, adds it back so Claude keeps working plugins.
 fn add_marketplace(deps: &Deps<'_>, pkg: &Path, previous: Option<&Known>) -> Res<()> {
     let target = pkg.to_string_lossy();
     let cmd = ["claude", "plugin", "marketplace", "add", target.as_ref()];
@@ -266,7 +260,6 @@ fn add_marketplace(deps: &Deps<'_>, pkg: &Path, previous: Option<&Known>) -> Res
     Err(Fail(format!("{}{after}", command_failure(&cmd, &added))))
 }
 
-/// Point the plugin marketplace at the install in `pkg`, then install and update every plugin in it.
 fn repoint_plugins(deps: &Deps<'_>, pkg: &Path) -> Res<()> {
     let (name, plugins) = read_marketplace(pkg)?;
     let known = known_marketplaces(&stdout_of(
@@ -341,7 +334,6 @@ fn is_version(text: &str) -> bool {
         })
 }
 
-/// The version to install: the one asked for, else the registry's latest.
 fn target_version(deps: &Deps<'_>, requested: Option<&str>) -> Res<String> {
     if let Some(asked) = requested {
         let bare = asked.strip_prefix('v').unwrap_or(asked);
@@ -366,7 +358,6 @@ fn target_version(deps: &Deps<'_>, requested: Option<&str>) -> Res<String> {
     }
 }
 
-/// Take the user mods that shadow a bundled mod out of the way, or say why not.
 fn clear_shadowing(deps: &Deps<'_>, setup: &Setup<'_>, pkg: &Path) -> Res<()> {
     if !setup.bundled_enabled {
         return Ok(());
@@ -388,7 +379,7 @@ fn clear_shadowing(deps: &Deps<'_>, setup: &Setup<'_>, pkg: &Path) -> Res<()> {
     Ok(())
 }
 
-/// Install the target release unless it is the only one installed already.
+/// Skips when the target is the only install.
 fn install_release(deps: &Deps<'_>, target: &str, previous: &[Install]) -> Res<()> {
     let before = previous.first().map(|found| found.version.as_str());
 
@@ -445,7 +436,6 @@ fn chosen_install<'found>(
         })
 }
 
-/// Run the closing checks with the overbridge CLI: the mods list and the root config.
 fn closing_checks(deps: &Deps<'_>, setup: &Setup<'_>) -> bool {
     let root_config = setup.root_config.to_string_lossy();
     let checks: [Vec<&str>; 2] = [
@@ -480,7 +470,7 @@ fn closing_checks(deps: &Deps<'_>, setup: &Setup<'_>) -> bool {
         .all(|passed| *passed)
 }
 
-/// `upgrade [version]`: the exit code.
+/// Returns the exit code.
 pub(crate) fn upgrade(deps: &Deps<'_>, setup: &Setup<'_>, requested: Option<&str>) -> Res<i32> {
     let root_text = stdout_of(deps, &["pnpm", "root", "-g"])?;
     let global_root = PathBuf::from(last_line(&root_text));

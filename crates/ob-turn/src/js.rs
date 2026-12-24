@@ -1,9 +1,9 @@
-//! The corners of JavaScript string and number handling the ported code leans on.
+//! JavaScript string and number semantics.
 
 use ob_units::Count;
 use serde_json::{Map, Number, Value};
 
-/// A character `\s` matches in JavaScript (and `String.prototype.trim` strips).
+/// JavaScript's `\s`, which `trim` also strips.
 pub(crate) const fn is_js_space(ch: char) -> bool {
     matches!(
         ch,
@@ -46,12 +46,11 @@ pub(crate) fn squeeze(text: &str) -> String {
     js_trim(&out).to_owned()
 }
 
-/// `s.length`: UTF-16 code units.
 pub(crate) fn len16(text: &str) -> usize {
     text.chars().map(char::len_utf16).sum()
 }
 
-/// `s.slice(0, n)`. A surrogate pair the cut would split is dropped whole (a Rust string cannot hold half of one).
+/// `s.slice(0, n)` in UTF-16 units; a split surrogate pair is dropped whole.
 pub(crate) fn head16(text: &str, name: usize) -> String {
     let mut used = 0_usize;
     let mut out = String::new();
@@ -68,7 +67,7 @@ pub(crate) fn head16(text: &str, name: usize) -> String {
     out
 }
 
-/// `s.slice(-n)`, with the same rule for a split pair.
+/// `s.slice(-n)`, same split-pair rule.
 pub(crate) fn tail16(text: &str, name: usize) -> String {
     let total = len16(text);
 
@@ -90,9 +89,9 @@ pub(crate) fn tail16(text: &str, name: usize) -> String {
     out
 }
 
-/// A JSON number the way JavaScript would print the value: whole numbers without a fraction.
+/// Printed as JavaScript would: whole numbers without a fraction.
 pub(crate) fn num(name: f64) -> Value {
-    // a double prints its whole part in full, so a whole number reads back as the integer it is
+    // A double prints its whole part in full, so a whole number reads back as an integer.
     if let Ok(whole) = format!("{name}").parse::<i64>()
         && !(whole == 0 && name.is_sign_negative())
     {
@@ -102,17 +101,16 @@ pub(crate) fn num(name: f64) -> Value {
     }
 }
 
-/// Epoch milliseconds as a double, as JavaScript holds them; a time before the epoch is 0.
+/// Before the epoch is 0.
 pub(crate) fn ms_float(millis: i64) -> f64 {
     Count::from(u64::try_from(millis).unwrap_or(0)).to_float()
 }
 
-/// A length as a double.
 pub(crate) fn len_float(len: usize) -> f64 {
     Count::from(u64::try_from(len).unwrap_or(u64::MAX)).to_float()
 }
 
-/// `numberField`: a finite number.
+/// Finite numbers only.
 pub(crate) fn num_field(opts: &Map<String, Value>, key: &str) -> Option<f64> {
     opts.get(key).and_then(Value::as_f64)
 }
@@ -128,7 +126,7 @@ pub(crate) fn obj_field<'a>(
     opts.get(key).and_then(Value::as_object)
 }
 
-/// Atomic write: a temp file beside the target, then a rename.
+/// Atomic: temp file beside the target, then rename.
 pub(crate) fn write_atomic(
     file: &std::path::Path,
     bytes: &[u8],

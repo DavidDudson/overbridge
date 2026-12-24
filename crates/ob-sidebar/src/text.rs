@@ -1,5 +1,4 @@
-//! The words of a card: durations, wrapping, the agent's status line and the row that carries decorator badges
-//! (`durationText`, `wrapText`, `stateText`, `statusFor` and `badgedRow` of `src/sidebar.ts`).
+//! The words of a card: durations, wrapping, the agent's status line and the row that carries decorator badges.
 
 use ob_proto::agent::AgentState;
 use ob_proto::gui::StateCard;
@@ -14,7 +13,7 @@ use crate::num::whole;
 const REVIEW_KEY: &str = "R";
 /// Narrowest text a status row keeps when a gauge shares it.
 pub(crate) const MIN_STATUS_COLS: usize = 8;
-/// Narrowest cut of the badges (`MIN_BADGE_COLS`).
+/// Narrowest cut of the badges.
 const MIN_BADGE_COLS: usize = 6;
 const MINUTE_MS: f64 = 60_000.0;
 
@@ -62,7 +61,7 @@ impl StatusLine {
     }
 }
 
-/// The glyphs of a bar without colour (`barText`).
+/// The glyphs of a bar without colour.
 #[must_use]
 pub fn bar_text(cells: &[BarCell]) -> String {
     cells.iter().map(|cell| cell.glyph.as_str()).collect()
@@ -141,7 +140,7 @@ const fn base_text(state: &AgentState) -> (&'static str, Color) {
     }
 }
 
-/// The section and step the status line names for a stage (`SECTION_STEP`).
+/// The section and step the status line names for a stage.
 fn section_step(stage: &str) -> Option<(&'static str, &'static str)> {
     Some(match stage {
         "plan" => ("plan", "design"),
@@ -299,7 +298,7 @@ fn color_named(name: &str) -> Color {
     Color::from_name(name).unwrap_or(Color::Grey)
 }
 
-/// The words of a card's status line: its headline, then its chips. A working card keeps what it is doing, and a card of an agent with a clock keeps the clock.
+/// The headline, then chips. A working card keeps what it is doing; an agent with a clock keeps it.
 fn card_text(card: &StateCard, entry: &Entry, now: f64) -> StatusLine {
     let agent = entry.state.as_ref().map(|_| state_text(entry, now));
     let working = if card.headline.key == "run.working" {
@@ -321,8 +320,8 @@ fn card_text(card: &StateCard, entry: &Entry, now: f64) -> StatusLine {
     line
 }
 
-/// `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`. Task
-/// counts follow the words as `words · counts - task`, ahead of the title so that a narrow card trims the title first.
+/// `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time
+/// words - task`. Task counts follow the words as `words · counts - task`, ahead of the title so that a narrow card trims the title first.
 fn with_task(line: StatusLine, entry: &Entry) -> StatusLine {
     let task = non_empty(entry.task.as_ref()).unwrap_or("");
     let counts = non_empty(entry.tasks.as_ref());
@@ -378,7 +377,7 @@ fn is_busy_or_attention(state: Option<&AgentState>) -> bool {
     state == Some(&AgentState::Busy) || is_attention(state)
 }
 
-/// The status line of an entry that is flagged: unreadable, cleanup failed, kept by the sweep, unsaved work, a local review, a cleanup or icebox suggestion, a raised class waiting on a restart.
+/// The status line of a flagged entry; none otherwise.
 fn flagged_status(entry: &Entry) -> Option<StatusLine> {
     let state = entry.state.as_ref();
 
@@ -434,7 +433,11 @@ fn flagged_status(entry: &Entry) -> Option<StatusLine> {
     None
 }
 
-/// An entry's status line, by priority: unreadable, cleanup failed, kept by the sweep, unsaved work, an icebox suggestion (unless the agent wants you), a raised class waiting on a restart (unless the agent is working or wants you), then `claude status - task status`.
+/// The card's status line.
+///
+/// By priority: unreadable, cleanup failed, kept by the sweep, unsaved work, icebox suggestion
+/// (unless the agent wants you), raised class waiting on a restart (unless the agent works or wants you), then `claude status - task status`.
+/// `flagged_status` has the full order.
 #[must_use]
 pub fn status_for(entry: &Entry, now: f64) -> Option<StatusLine> {
     if let Some(flagged) = flagged_status(entry) {

@@ -1,4 +1,4 @@
-//! Removing an orphan: a workspace folder state does not list (`removeOrphan` of `src/commands.ts`).
+//! Removing an orphan: a workspace folder state does not list.
 
 use std::io::Write;
 
@@ -9,9 +9,10 @@ use crate::rm_folder::{Folder, remove_folder, untrust_claude};
 use crate::rm_stop::{report_leftover, stop_leftover};
 use crate::rm_types::{Plan, RemoveError, failed};
 
-/// Remove the orphan `plan.ws`: its registered worktrees are removed from their bare repos and pruned, then the folder goes.
-/// Without `force` it refuses when a worktree holds uncommitted changes or commits on no remote branch, or the folder holds files
-/// that are neither a worktree nor generated.
+/// Remove orphan `plan.ws`: remove and prune its worktrees from their bare repos, then delete the folder.
+///
+/// Without `force`, refuses uncommitted changes, commits on no remote branch, or files neither worktree nor
+/// generated.
 pub(crate) fn remove_orphan(
     plan: &Plan<'_>,
     specs: &[RepoSpec],

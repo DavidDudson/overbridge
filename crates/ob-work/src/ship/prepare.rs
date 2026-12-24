@@ -1,6 +1,6 @@
-//! `overbridge ship prepare` (`src/ship-prepare.ts`): what ship-pr's first two steps gather with a dozen commands, as one JSON document. Read-only.
+//! `overbridge ship prepare`: what ship-pr's first two steps gather, as one read-only JSON document.
 //!
-//! The reads sit behind [`Run`], [`Lookup`] and [`Plain`] so the shaping is pure and tested against the document the TypeScript printed.
+//! Reads sit behind [`Run`], [`Lookup`] and [`Plain`] so shaping is pure and golden-tested.
 
 use std::cell::RefCell;
 
@@ -160,7 +160,7 @@ fn stack_base(branch: &str, stack: Option<&[String]>) -> Option<String> {
     layers.get(at.saturating_sub(1)).cloned()
 }
 
-/// The document, keys in the order the TypeScript printed them.
+/// The document, its keys in the order the goldens hold.
 pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Value {
     let errors: RefCell<Vec<String>> = RefCell::new(Vec::new());
     let git = |args: &[&str]| {

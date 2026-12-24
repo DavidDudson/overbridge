@@ -1,7 +1,7 @@
 //! `overbridge status [--all] [--json]`, from the state file and git.
 //!
-//! Every failure is worded here: an unknown flag as Node's `parseArgs` words it, a state file or record of an odd shape as
-//! `state.json: <what is wrong>`. A workspace name outside ASCII letters, digits and `-_.` sorts by byte weight.
+//! An unknown flag is worded as Node's `parseArgs` words it, a state file or record of an odd shape
+//! as `state.json: <what is wrong>`. A workspace name outside ASCII letters, digits and `-_.` sorts by byte weight.
 
 use std::collections::HashMap;
 use std::panic::AssertUnwindSafe;
@@ -25,7 +25,7 @@ pub(crate) struct Flags {
     pub json: bool,
 }
 
-/// Why `status` printed nothing: each variant words itself as the TypeScript command did.
+/// Why `status` printed nothing.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum StatusError {
     #[error(
@@ -299,7 +299,7 @@ fn odd(what: &str) -> StatusError {
 /// HEAD and the changed files of each worktree.
 type Reads = HashMap<PathBuf, (String, Vec<String>)>;
 
-/// The worktree of every repo claim of `names`, in order; a record of an odd shape adds none (the row pass sends it to TypeScript).
+/// The worktree of every repo claim of `names`, in order; a record of an odd shape adds none (the row pass fails it).
 fn worktrees(env: &Env, names: &[&str], workspaces: &Map<String, Value>) -> Vec<PathBuf> {
     names
         .iter()
@@ -324,7 +324,7 @@ fn read_worktrees(git: &dyn Git, paths: &[PathBuf]) -> Reads {
             let index = next.fetch_add(1, Ordering::Relaxed);
             let Some(wt) = paths.get(index) else { break };
 
-            // a read that panics leaves its worktree out, and the row pass then hands `status` to TypeScript
+            // a read that panics leaves its worktree out, and the row pass then fails `status`
             if let Ok(read) =
                 std::panic::catch_unwind(AssertUnwindSafe(|| (git.head(wt), git.changed(wt))))
             {

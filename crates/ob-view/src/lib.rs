@@ -1,11 +1,5 @@
-//! GUI view-model builders. Each is a pure function from the data the server already holds (the shapes the TypeScript
-//! `readState`, `readTopCache` and `readWorklist` return) to a model of `ob_proto::gui`, the twin of `src/gui-model.ts`.
-//! No file, clock or socket is touched here: a caller reads, parses into the input types and calls a builder.
-//!
-//! Object key order in the inputs is the order the TypeScript side lists in (`Object.entries`), so a map that the
-//! output keeps in order is read as [`Ordered`], never as a sorted map.
+//! Builders are pure: a caller reads files into input types. Key order matters, so maps kept in order are [`Ordered`].
 
-// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 pub mod apps;

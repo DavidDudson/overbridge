@@ -1,6 +1,5 @@
-//! POSIX path text as Node's `path` module reads it: the policy compares strings, never the file system.
+//! POSIX path text as Node's `path` module reads it: strings only, never the file system.
 
-/// `path.basename`: the last segment, without trailing slashes.
 pub(crate) fn basename(path: &str) -> &str {
     path.trim_end_matches('/')
         .rsplit('/')
@@ -8,7 +7,7 @@ pub(crate) fn basename(path: &str) -> &str {
         .unwrap_or_default()
 }
 
-/// `path.normalize` of an absolute path: `.` and empty segments dropped, `..` popping one, none above the root.
+/// As `path.normalize`: `..` pops one, none above the root.
 fn normalize_absolute(path: &str) -> String {
     let mut kept: Vec<&str> = Vec::new();
 
@@ -68,7 +67,7 @@ pub(crate) fn resolve(cwd: &str, path: &str) -> String {
     }
 }
 
-/// Whether `path` is `dir` or inside it.
+/// Also true when `path` is `dir`.
 #[must_use]
 pub fn within(path: &str, dir: &str) -> bool {
     path == dir

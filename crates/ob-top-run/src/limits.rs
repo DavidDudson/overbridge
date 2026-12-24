@@ -1,5 +1,3 @@
-//! The root config the pane reads, kept until its file changes, and the time limits it sets for the pane's children and git reads.
-
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -7,30 +5,25 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ob_config::{RootLayers, load_root_layers};
 use ob_top_cmd::Failure;
 
-/// The config is read again when it is older than this, in ms, though its file looks unchanged.
+/// In ms; the config is reread after this even if its file looks unchanged.
 const RELOAD_MS: u64 = 30_000;
 
-/// `timeouts.refresh-seconds` unless the root config sets it.
+/// Default for `timeouts.refresh-seconds`.
 const CHILD_SECONDS: u64 = 180;
 
-/// `timeouts.git-seconds` unless the root config sets it.
+/// Default for `timeouts.git-seconds`.
 const GIT_SECONDS: u64 = 30;
 
-/// The clock of a cache, in ms.
 type Clock<'a> = Box<dyn Fn() -> u64 + 'a>;
 
-/// A file's modification time, none when it cannot be read.
+/// None when the file cannot be read.
 type Stat<'a> = Box<dyn Fn(&Path) -> Option<SystemTime> + 'a>;
 
-/// What the root config reads as.
 pub(crate) type Layers = Result<RootLayers, Failure>;
 
-/// How long the pane lets its children and git reads run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Limits {
-    /// A press or refresh child.
     pub child: Duration,
-    /// A git read.
     pub git: Duration,
 }
 
@@ -44,7 +37,7 @@ impl Default for Limits {
 }
 
 impl Limits {
-    /// The limits `layers` set; the defaults when the config is broken or leaves one out.
+    /// Defaults when the config is broken or leaves one out.
     pub(crate) fn of(layers: &Layers) -> Self {
         let seconds = |kind: &str, default: Duration| {
             layers
@@ -62,7 +55,6 @@ impl Limits {
         }
     }
 
-    /// The limits of the root config at `file`.
     pub(crate) fn load(file: &Path) -> Self {
         Self::of(&load(file))
     }
@@ -78,7 +70,7 @@ struct Kept {
     layers: Rc<Layers>,
 }
 
-/// The root config of one file: read again when the file's modification time moves or the read is 30 s old.
+/// Reread when the mtime moves or the read is 30 s old.
 pub(crate) struct RootCache<'a> {
     file: PathBuf,
     now_ms: Clock<'a>,
@@ -96,7 +88,6 @@ impl std::fmt::Debug for RootCache<'_> {
 }
 
 impl<'a> RootCache<'a> {
-    /// The cache of the config at `file`, from this machine's clock and files.
     pub(crate) fn new(file: PathBuf) -> Self {
         Self::with(
             file,
@@ -116,7 +107,6 @@ impl<'a> RootCache<'a> {
         )
     }
 
-    /// The cache with its clock, `stat` and reader given.
     pub(crate) fn with(
         file: PathBuf,
         now_ms: Clock<'a>,
@@ -132,7 +122,6 @@ impl<'a> RootCache<'a> {
         }
     }
 
-    /// The config as of now.
     pub(crate) fn layers(&mut self) -> Rc<Layers> {
         let now = (self.now_ms)();
         let stamp = (self.stat)(&self.file);
@@ -154,7 +143,6 @@ impl<'a> RootCache<'a> {
         layers
     }
 
-    /// The limits of the config as of now.
     pub(crate) fn limits(&mut self) -> Limits {
         Limits::of(&self.layers())
     }

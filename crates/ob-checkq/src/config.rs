@@ -1,8 +1,7 @@
 //! The `checkq:` config section: the check queue's cache, output, history and scope tunables.
 //!
-//! Every default is the constant it replaces, written as a literal. The constants stay where they are
-//! until a consumer reads this section; `defaults_are_the_old_constants` pins both to the same values.
-//! Existing `check-queue:` keys (parallelism, waits, stalls) keep their block and are not repeated here.
+//! Each default is a literal equal to the constant it replaces; `defaults_are_the_old_constants`
+//! pins both until a consumer reads this section. Existing `check-queue:` keys (parallelism, waits, stalls) keep their block and are not repeated here.
 
 use ob_section::{Reload, Scope, Section};
 use ob_units::{ByteSize, Bytes, Duration, Millis};

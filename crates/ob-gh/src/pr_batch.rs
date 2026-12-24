@@ -1,8 +1,7 @@
-//! The PR batch's query and replies (port of `buildBatchQuery`, `mapPr`, `parseBatch`, `isSettled` and `ttlFor` in `src/pr-batch.ts`).
+//! The PR batch's query and replies: one GraphQL call per repo reads every PR asked for.
 //!
-//! One GraphQL call per repo reads every PR a caller asks for. A reply is kept per PR as the JSON view `GET /pr-checks` serves (the
-//! keys `gh pr view --json` would print, in the order the TS server builds them) and whether the PR is settled, which decides how
-//! long the repo's reply is served.
+//! Each PR is kept as the JSON view `GET /pr-checks` serves (`gh pr view --json` keys, fixed order) and whether
+//! it is settled, which sets how long the reply is served.
 
 use std::collections::BTreeMap;
 
@@ -267,8 +266,7 @@ pub(crate) fn view_json(node: &Value) -> Value {
     Value::Object(out)
 }
 
-/// Waiting on nothing the panel shows changing soon: closed or merged, or open with checks all done, its mergeability known and no
-/// bot review running.
+/// Nothing the panel shows changes soon: closed or merged, or open with checks done, mergeability known and no bot review running.
 #[must_use]
 pub fn settled(node: &Value) -> bool {
     if str_of(node, "state") != Some("OPEN") {

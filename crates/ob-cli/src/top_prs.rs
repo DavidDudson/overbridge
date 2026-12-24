@@ -1,10 +1,7 @@
-//! The claimed pull requests of `top refresh`: the PR half of `refreshTop` in `src/top.ts`.
+//! The claimed pull requests of `top refresh`, with the REST merge check.
 //!
-//! It ports `readPrs`, `prLink`, `prProgressFacts`, `classifyPr`, `countPr`, `countStackPeers` and `keepMissedRows`, and
-//! the REST merge check of `src/merge-rest.ts`.
-//!
-//! Every read is a time-limited `gh` call run in the repo's worktree, through the injected [`Gh`]. A PR that cannot be read, or
-//! a reply this cannot print back as JavaScript does, leaves the command to the caller as `None`.
+//! Every read is a time-limited `gh` call run in the repo's worktree, through the injected [`Gh`].
+//! A PR that cannot be read, or a reply this cannot print back as JavaScript does, leaves the command to the caller as `None`.
 
 use std::path::Path;
 use std::time::Duration;
@@ -18,10 +15,10 @@ use crate::prlist_status::{
 };
 use crate::top_json::{Json, Unserved};
 
-/// `RUN_TIMEOUT_MS` in `src/util.ts`.
+/// The limit on one `gh` call.
 const GH_LIMIT: Duration = Duration::from_mins(15);
 
-/// How long a REST merge check that found no merge stands before the next one (`REST_MERGE_CHECK_MS`).
+/// How long a REST merge check that found no merge stands before the next one.
 pub(crate) const REST_CHECK_MS: i64 = 300_000;
 
 const VIEW_FIELDS: &str = "url,title,isDraft,updatedAt,state,headRefOid,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,reviewRequests,latestReviews,comments,labels,author";
@@ -84,7 +81,7 @@ pub(crate) struct Gathered {
     pub merged_heads: Vec<(String, String)>,
     pub stack_unmerged: usize,
     pub unread: usize,
-    /** Each claimed PR's view as the buttons see it: the reply, plus the thread counts `prLink` adds to it. */
+    /** Each claimed PR's view as the buttons see it: the reply, plus its thread counts. */
     pub views: Vec<(String, Option<Value>)>,
 }
 
@@ -105,7 +102,7 @@ fn layers_of(reader: &Reader<'_>, claim: &Claim) -> Vec<(String, Option<u64>)> {
     })
 }
 
-/// `exec`: the trimmed stdout of a command that succeeded and printed something.
+/// The trimmed stdout of a command that succeeded and printed something.
 fn exec(reader: &Reader<'_>, cmd: &[String], dir: &Path) -> Option<String> {
     reader
         .gh
@@ -135,7 +132,7 @@ fn text<'a>(view: &'a Value, key: &str) -> Option<&'a str> {
     view.get(key).and_then(Value::as_str)
 }
 
-/// `c.status !== undefined && c.status !== "COMPLETED"`: a key that is present, even as null, counts.
+/// A `status` key that is present, even as null, counts unless it is `COMPLETED`.
 fn check_pending(check: &Value) -> bool {
     PENDING.contains(&text(check, "state").unwrap_or_default())
         || check
@@ -199,7 +196,6 @@ fn check_passed(check: &Value) -> bool {
         || text(check, "state") == Some("SUCCESS")
 }
 
-/// `classifyPr`.
 fn classify(view: &Value) -> &'static str {
     let state = text(view, "state");
 
@@ -237,7 +233,7 @@ fn classify(view: &Value) -> &'static str {
     }
 }
 
-/// `Date.parse` of an ISO stamp, in milliseconds; none for text JavaScript would not read.
+/// An ISO stamp in milliseconds; none for text JavaScript's `Date.parse` would not read.
 fn date_ms(text_value: &str) -> Option<i64> {
     let stamp: jiff::Timestamp = text_value.parse().ok()?;
 
@@ -257,7 +253,7 @@ fn author_of(node: &Value) -> Author {
     }
 }
 
-/// What `reviewerStatuses` reads of a `gh pr view --json` reply.
+/// The reviewer-status view of a `gh pr view --json` reply.
 fn reviewer_view(view: &Value, copilot_threads: u64, rabbit_threads: u64) -> View {
     let list = |key: &str| {
         view.get(key)
@@ -309,7 +305,7 @@ fn reviewer_view(view: &Value, copilot_threads: u64, rabbit_threads: u64) -> Vie
     }
 }
 
-/// `threadsCommand`: the `gh api graphql` call listing a PR's review threads; none when `url` is not a GitHub PR URL.
+/// The `gh api graphql` call listing a PR's review threads; none when `url` is not a GitHub PR URL.
 fn threads_command(url: &str) -> Option<Vec<String>> {
     const HOST: &str = "github.com/";
 
@@ -345,16 +341,16 @@ fn threads_command(url: &str) -> Option<Vec<String>> {
     None
 }
 
-/// What `parseThreads` makes of the threads reply: Copilot's and `CodeRabbit`'s open threads, and people's when the list was not cut short.
+/// Copilot's and `CodeRabbit`'s open threads, and people's when the list was not cut short.
 struct ThreadCounts {
     copilot: u64,
     rabbit: u64,
     human: Option<u64>,
-    /** `countUnresolved`: each bot with an open thread, in the order its first one appears. */
+    /** Each bot with an open thread, in the order its first one appears. */
     unresolved: Vec<(&'static str, u64)>,
 }
 
-/// What `prLink` made of the PR's threads.
+/// What [`pr_link`] made of the PR's threads.
 enum Asked {
     /** The URL is not a GitHub PR's, so no query ran. */
     No,
@@ -458,7 +454,7 @@ fn old_pr<'a>(old: &Previous<'a>, repo: &str, number: u64) -> Option<&'a Json> {
     })
 }
 
-/// `prProgressFacts`: the progress bar's PR facts, in the order TypeScript sets them.
+/// The progress bar's PR facts, in cache key order.
 fn progress_facts(
     view: &Value,
     status: &str,
@@ -522,7 +518,7 @@ struct At<'a> {
     stack: &'a [u64],
 }
 
-/// `prLink`: one PR's row, with the thread counts read for it and its place in the stack.
+/// One PR's row, with the thread counts read for it and its place in the stack.
 fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Option<(Json, Asked)> {
     let url = url_of(view)?;
     let asked = threads_command(url).map_or(Asked::No, |cmd| {
@@ -585,7 +581,7 @@ fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Optio
     Some((row, asked))
 }
 
-/// The view `prLink` leaves behind: the reply with the thread counts it read set on it.
+/// The reply with the thread counts read for it set on it.
 fn counted(view: &Value, asked: &Asked) -> Value {
     let mut out = view.clone();
     let Value::Object(fields) = &mut out else {
@@ -659,7 +655,7 @@ impl Views<'_> {
     }
 }
 
-/// `readPrs` for one claim; none when a reply cannot be printed back as JavaScript does.
+/// One claim's PRs; none when a reply cannot be printed back as JavaScript does.
 fn read_claim(reader: &Reader<'_>, gathered: &mut Gathered, claim: &Claim) -> Option<()> {
     let claimed = claim.pr?;
     let dir = reader.root.join(reader.ws).join(&claim.repo);
@@ -754,7 +750,7 @@ fn read_rows(
     Ok(left)
 }
 
-/// `countStackPeers`: a stack is finished only when every other layer has a PR and it merged.
+/// A stack is finished only when every other layer has a PR and it merged.
 fn count_peers(
     gathered: &mut Gathered,
     layers: &[(String, Option<u64>)],
@@ -783,7 +779,6 @@ fn count_peers(
     }
 }
 
-/// `countPr`.
 fn count_pr(gathered: &mut Gathered, claim: &Claim, view: Option<&Value>) {
     let state = view.and_then(|row| text(row, "state"));
 
@@ -828,7 +823,7 @@ fn count_pr(gathered: &mut Gathered, claim: &Claim, view: Option<&Value>) {
     }
 }
 
-/// `keepMissedRows`: the rows the last read had, while they were built for this branch and PR.
+/// The rows the last read had, while they were built for this branch and PR.
 fn keep_missed_rows(reader: &Reader<'_>, gathered: &mut Gathered, claim: &Claim) {
     gathered.unread = gathered.unread.saturating_add(1);
     let built_for = reader
@@ -869,7 +864,7 @@ pub(crate) fn gather(reader: &Reader<'_>) -> Option<Gathered> {
     Some(gathered)
 }
 
-/// `restMergedHeads`: each claimed repo's merged PR head through REST, which spends the core budget, not GraphQL's; none unless every claimed PR merged.
+/// Each claimed repo's merged PR head through REST, which spends the core budget, not GraphQL's; none unless every claimed PR merged.
 pub(crate) fn rest_merged(reader: &Reader<'_>) -> Option<Vec<(String, String)>> {
     let claimed: Vec<&Claim> = reader
         .claims
@@ -912,7 +907,7 @@ pub(crate) fn rest_merged(reader: &Reader<'_>) -> Option<Vec<(String, String)>> 
     Some(heads)
 }
 
-/// `mergedHead` of `restPrCommand`'s reply.
+/// The merged head in a REST PR reply.
 fn merged_head(reader: &Reader<'_>, dir: &Path, number: u64) -> Option<String> {
     let cmd: Vec<String> = [
         "gh".to_owned(),

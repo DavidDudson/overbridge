@@ -1,7 +1,4 @@
 //! The Tickets list's model, with no terminal and no I/O.
-//!
-//! `rank` orders the cached rows, `filter` narrows and describes them, `table` and `columns` sort them and mark the header,
-//! and `look` picks each row's glyph. The pane that draws and drives them is `ob-worklist-cmd`.
 
 mod columns;
 mod filter;

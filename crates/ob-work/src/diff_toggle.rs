@@ -1,6 +1,7 @@
-//! `overbridge diff --toggle scope|mode|context`: flip one switch of the view a following `diff` opens on. The file is `<meta>/diff-view/<ws>.json`: `scope`, `mode`, `relaxed` and the pinned turn `at`.
+//! `overbridge diff --toggle scope|mode|context`: flips one switch of the view the next `diff` opens on, kept
+//! in `<meta>/diff-view/<ws>.json` (`scope`, `mode`, `relaxed`, pinned turn `at`).
 //!
-//! The words of the command are read by `diff_show`; this is the flip and its file.
+//! `diff_show` parses the command.
 
 use std::path::Path;
 
@@ -48,7 +49,7 @@ fn render(view: &View) -> String {
     )
 }
 
-/// Flip `switch` in the view `ws` holds, writing it back; the error is what TypeScript says after `overbridge: `.
+/// Flip `switch` in the view `ws` holds, writing it back; the error is the message after `overbridge: `.
 fn flip(meta: &Path, ws: &str, switch: &str) -> Result<(), Failure> {
     let dir = meta.join("diff-view");
     let file = dir.join(format!("{ws}.json"));
@@ -82,7 +83,7 @@ fn flip(meta: &Path, ws: &str, switch: &str) -> Result<(), Failure> {
     .map_err(|failure| Failure(format!("{}: {failure}", file.display())))
 }
 
-/// `diff --toggle <switch>`: flip `switch` (scope, mode or context) in the view of `ws`; the error is what TypeScript says after `overbridge: `.
+/// Flips `switch` (scope, mode or context) in `ws`'s view; the error is the message after `overbridge: `.
 pub(crate) fn toggle(meta: &Path, ws: &str, switch: &str) -> Result<(), Failure> {
     match switch {
         "scope" | "mode" | "context" => flip(meta, ws, switch),

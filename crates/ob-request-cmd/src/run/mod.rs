@@ -1,6 +1,7 @@
-//! The trusted runner: runs a stored request's argv with no shell, a scrubbed environment, a validated folder, a timeout and capped, redacted
-//! output. It runs in the process of whoever approved (src/request-run.ts), judges the request again at run time and trusts nothing in the file
-//! but what its digest covers.
+//! Runs a stored argv with no shell, a scrubbed env, a validated folder, a timeout and capped, redacted output, in the
+//! approver's process.
+//!
+//! It judges the request again at run time and trusts only what the digest covers.
 
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -22,7 +23,6 @@ use crate::store::{
     Finished, Limits, Record, Status, add_grant, argv_key_of, audit, read_request, transition,
 };
 
-/// The environment of a request's process.
 pub(crate) type RequestEnv = BTreeMap<String, String>;
 
 #[cfg(test)]
@@ -30,12 +30,10 @@ pub(crate) mod testkit;
 #[cfg(test)]
 mod tests;
 
-/// How a request was approved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Decision {
     Once,
     Workspace,
-    /// The root config's `request.allow` lists this argv.
     Allowed,
 }
 
@@ -49,10 +47,8 @@ impl Decision {
     }
 }
 
-/// What to spawn.
 #[derive(Debug)]
 pub(crate) struct ExecInput {
-    /// The real file to run.
     pub(crate) program: String,
     /// What it is called as: a multi-call binary dispatches on it.
     pub(crate) name: String,
@@ -63,7 +59,6 @@ pub(crate) struct ExecInput {
     pub(crate) output_bytes: usize,
 }
 
-/// The facts a run reads and the two things a test replaces: the spawn and the repository's own git config keys.
 pub(crate) struct RunCtx<'a> {
     pub(crate) root: &'a str,
     pub(crate) meta: &'a Path,
@@ -71,19 +66,17 @@ pub(crate) struct RunCtx<'a> {
     pub(crate) env: &'a dyn Fn(&str) -> Option<String>,
     /// Resolves symlinks.
     pub(crate) real: &'a dyn Fn(&str) -> String,
-    /// Variable names the root config lets through the scrub (request.env).
+    /// Variable names the root config's `request.env` lets through the scrub.
     pub(crate) pass_env: &'a [String],
     pub(crate) output_bytes: usize,
     pub(crate) grant_ms: i64,
-    /// The folder the command was run from, symlinks resolved.
+    /// Symlinks resolved.
     pub(crate) cwd: &'a str,
-    /// What the store caps.
     pub(crate) limits: Limits,
-    /// The longest a command may run, in seconds (`request.timeoutSeconds`).
+    /// `request.timeoutSeconds`.
     pub(crate) timeout_seconds: i64,
-    /// Commands the root config lets run with no one to ask (`request.allow`).
+    /// `request.allow`: commands that run with no one to ask.
     pub(crate) allow: &'a [Vec<String>],
-    /// A new request id.
     pub(crate) new_id: &'a dyn Fn() -> String,
     pub(crate) exec: &'a dyn Fn(&ExecInput) -> Finished,
     pub(crate) config_keys: &'a dyn Fn(&str, &str, &RequestEnv) -> Vec<String>,
@@ -99,7 +92,7 @@ fn is_file(path: &str) -> bool {
         && rustix::fs::access(path, rustix::fs::Access::EXEC_OK).is_ok()
 }
 
-/// PATH entries that are absolute and outside the workspaces.
+/// Absolute PATH entries outside the workspaces.
 pub(crate) fn safe_path(path: Option<&str>, root: &str) -> Vec<String> {
     path.unwrap_or_default()
         .split(':')
@@ -108,7 +101,7 @@ pub(crate) fn safe_path(path: Option<&str>, root: &str) -> Vec<String> {
         .collect()
 }
 
-/// The real file name runs: an absolute path, or the first executable on dirs. A relative path with a slash never resolves.
+/// A relative path with a slash never resolves.
 pub(crate) fn resolve_program(
     name: &str,
     dirs: &[String],
@@ -128,7 +121,7 @@ const KEEP: [&str; 7] = [
     "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
 ];
 
-/// Git settings that run a program, forced off through `GIT_CONFIG_*` so the repository's own config cannot set them.
+/// Forced off through `GIT_CONFIG_*` so the repository's config cannot set programs to run.
 const GIT_HARDENING: [(&str, &str); 12] = [
     ("core.fsmonitor", "false"),
     ("core.hooksPath", "/dev/null"),
@@ -144,7 +137,7 @@ const GIT_HARDENING: [(&str, &str); 12] = [
     ("sequence.editor", "true"),
 ];
 
-/// The environment a request runs in: a few identity variables, a PATH without workspace folders, and nothing else the approver's shell holds.
+/// Only a few identity variables and a PATH without workspace folders survive.
 pub(crate) fn scrubbed_env(ctx: &RunCtx<'_>, ws: &str) -> RequestEnv {
     let mut out = RequestEnv::new();
 
@@ -185,7 +178,6 @@ pub(crate) fn scrubbed_env(ctx: &RunCtx<'_>, ws: &str) -> RequestEnv {
     out
 }
 
-/// The policy's view of workspace `ws` and its folder `cwd`.
 fn with_policy<Out>(
     (ws, cwd): (&str, &str),
     ctx: &RunCtx<'_>,
@@ -208,7 +200,7 @@ fn with_policy<Out>(
     })
 }
 
-/// The verdict on an argv the way it is judged at submit and at run time.
+/// Used both at submit and at run time.
 pub(crate) fn judge(
     (ws, cwd): (&str, &str),
     argv: &[String],
@@ -220,7 +212,6 @@ pub(crate) fn judge(
     })
 }
 
-/// What a request may do now.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Plan {
     Run { program: String },
@@ -234,7 +225,7 @@ fn deny(reason: impl Into<String>) -> Plan {
     }
 }
 
-/// Repository config keys that run a program under an ordinary git status, diff, add or fetch: the agent can write them.
+/// Keys that run a program under ordinary git status, diff, add or fetch; the agent can write them.
 static GIT_RUNNING_KEY: LazyLock<Option<Regex>> = LazyLock::new(|| {
     let any = r"[^\n\r\x{2028}\x{2029}]";
     let word = |text: &str| text.split('.').map(nocase).collect::<Vec<_>>().join(r"\.");
@@ -280,7 +271,6 @@ static GIT_RUNNING_KEY: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(&format!(r"^(?:{pattern})\z")).ok()
 });
 
-/// The names of the repository's own config keys, from git itself.
 pub(crate) fn local_config_keys(git: &str, cwd: &str, env: &RequestEnv) -> Vec<String> {
     ["--local", "--worktree"]
         .iter()
@@ -314,7 +304,6 @@ fn is_workspace_name(name: &str) -> bool {
         && letters.all(|rest| rest.is_ascii_alphanumeric() || matches!(rest, '.' | '_' | '-'))
 }
 
-/// Everything that must still hold when a request is about to run: the workspace, a folder inside it, a program that exists and the deny list.
 pub(crate) fn preflight(record: &Record, ctx: &RunCtx<'_>) -> Plan {
     if !is_workspace_name(&record.ws) {
         return deny("the workspace name is not valid");
@@ -350,7 +339,7 @@ pub(crate) fn preflight(record: &Record, ctx: &RunCtx<'_>) -> Plan {
     }
 }
 
-/// A git whose own repository config sets a key that runs a program is stopped for the user to look at first.
+/// Stops for the user when the repository config sets a key that runs a program.
 fn git_config_plan(record: &Record, ctx: &RunCtx<'_>, program: String) -> Plan {
     if Path::new(&program)
         .file_name()
@@ -377,10 +366,10 @@ fn git_config_plan(record: &Record, ctx: &RunCtx<'_>, program: String) -> Plan {
     )
 }
 
-/// How long output may still arrive after the command exits.
+/// How long output may still arrive after exit.
 const DRAIN_GRACE: Duration = Duration::from_secs(2);
 
-/// Bytes read past the cap, so redaction sees a secret that straddles it.
+/// Read past the cap, so redaction sees a secret that straddles it.
 const OVERLAP_BYTES: usize = 512;
 
 #[derive(Default)]
@@ -423,7 +412,6 @@ fn spawn_drain(
     });
 }
 
-/// The name of a signal a request's process died of.
 fn signal_name(signal: i32) -> Option<&'static str> {
     const NAMES: [&str; 15] = [
         "SIGHUP", "SIGINT", "SIGQUIT", "SIGILL", "SIGTRAP", "SIGABRT", "SIGBUS", "SIGFPE",
@@ -457,7 +445,7 @@ fn failed_to_start(err: &std::io::Error) -> Finished {
     }
 }
 
-/// Spawn the program with no shell in its own process group; kill the group on timeout and when the command exits.
+/// Runs in its own process group, killed on timeout and when the command exits.
 pub(crate) fn execute(input: &ExecInput) -> Finished {
     let started = Instant::now();
     let spawned = Command::new(&input.program)
@@ -500,7 +488,7 @@ pub(crate) fn execute(input: &ExecInput) -> Finished {
     )
 }
 
-/// Wait for the child; at the limit kill its whole group and reap it. The second value says the limit was hit.
+/// At the limit kills the group and reaps it; the bool says the limit was hit.
 fn wait_or_kill(
     child: &mut std::process::Child,
     started: Instant,
@@ -521,7 +509,7 @@ fn wait_or_kill(
     }
 }
 
-/// The result: redact the whole capture, then cut, so a secret that straddles the cap does not leave as a prefix.
+/// Redacts before cutting, so a secret straddling the cap leaves no prefix.
 fn finish(
     bytes: &[u8],
     truncated: bool,
@@ -550,7 +538,6 @@ fn finish(
     }
 }
 
-/// Why a request did not run, or the record after it did.
 pub(crate) type Outcome = Result<Record, String>;
 
 fn event<'a>(record: &'a Record, what: &'static str, decision: Option<Decision>) -> Event<'a> {
@@ -563,7 +550,7 @@ fn event<'a>(record: &'a Record, what: &'static str, decision: Option<Decision>)
     }
 }
 
-/// The request stopped before it ran: marked refused (or manual for a sudo), audited and in history.
+/// Marks it refused, or manual for a sudo.
 fn stop(
     record: &Record,
     (manual, reason): (bool, &str),
@@ -601,7 +588,6 @@ fn stop(
     Err(reason.to_owned())
 }
 
-/// Run a pending request now under decision: judge it again, mark it running, execute, record the result.
 pub(crate) fn run_now(
     record: &Record,
     decision: Decision,
@@ -656,7 +642,7 @@ pub(crate) fn run_now(
     settle(&running, &result, decision, ctx, now)
 }
 
-/// The first cap UTF-16 units of the text, cut at a character.
+/// Cuts at a character, counting UTF-16 units.
 fn cut_chars(text: &str, cap: usize) -> String {
     let mut used = 0_usize;
 
@@ -669,7 +655,6 @@ fn cut_chars(text: &str, cap: usize) -> String {
         .collect()
 }
 
-/// Record how the run ended: the request file, the audit line and the history.
 fn settle(
     running: &Record,
     result: &Finished,
@@ -711,7 +696,7 @@ fn settle(
     done.ok_or_else(|| "the request vanished while it ran".to_owned())
 }
 
-/// A routed permission prompt is allowed once: nothing runs here, the waiting hook reads the decision. No standing grant.
+/// Allowed once: nothing runs here, the waiting hook reads the decision. No standing grant.
 fn allow_prompt(record: &Record, scope: Decision, ctx: &RunCtx<'_>, now: i64) -> Outcome {
     if scope == Decision::Workspace {
         return Err("a permission prompt can only be allowed once".to_owned());
@@ -738,8 +723,10 @@ fn allow_prompt(record: &Record, scope: Decision, ctx: &RunCtx<'_>, now: i64) ->
     Ok(done)
 }
 
-/// The user's approval. digest is what they were shown: if the file no longer matches it, nothing runs. A tainted request is approved once only: a
-/// standing grant would let injected text repeat. Judged again here, so a changed deny list or a swapped folder cannot ride an old click.
+/// `digest` is what the user saw: a changed file runs nothing. A tainted request is approved once only, so injected
+/// text cannot repeat it.
+///
+/// Judged again, so a changed deny list or swapped folder cannot ride an old click.
 pub(crate) fn approve(
     id: &str,
     scope: Decision,

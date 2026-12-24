@@ -1,4 +1,4 @@
-//! The prompt editing against the recorded result for a chunk of input (`tests/golden/prompt.json`).
+//! Prompt editing for a chunk of input, against `tests/golden/prompt.json`.
 
 #[cfg(test)]
 mod cases {

@@ -1,5 +1,4 @@
-//! Opening a turn in the editor, pure: which folder, which file to land on, and the commands for each editor,
-//! ending in its diff view when it has one that takes two files.
+//! Pure: the folder, file and per-editor commands for opening a turn, ending in the editor's two-file diff view if it has one.
 
 use std::path::{Path, PathBuf};
 
@@ -30,8 +29,7 @@ pub fn folder_for(turn: &TurnEntry, ws_dir: &Path) -> (PathBuf, Option<String>) 
     )
 }
 
-/// The file to land on: the picked one, else the turn's biggest change in the folder's repo (any repo when the folder holds all of
-/// them). `exists` filters out files the turn deleted.
+/// The picked file, else the turn's biggest change in the folder's repo (any repo if the folder holds all). `exists` drops files the turn deleted.
 #[must_use]
 pub fn landing_for<'turn>(
     turn: &'turn TurnEntry,
@@ -48,9 +46,9 @@ pub fn landing_for<'turn>(
         .find(|file| repo.is_none_or(|wanted| file.repo == wanted) && exists(file))
 }
 
-/// The commands to open `dir`, landing on `file`, then showing the diff against `old` (the file as the turn found it) when it is given.
+/// Commands to open `dir` on `file`, then diff it against `old` (the file as the turn found it) if given.
 ///
-/// Each waits for the one before it, so the folder is open before its diff is asked for.
+/// Each waits for the one before, so the folder is open before its diff is asked for.
 #[must_use]
 pub fn launches_for(
     editor: &Editor,

@@ -1,5 +1,6 @@
 //! The sidebar's hotkey help groups: its own keys, each pane's keys and the order they list in. The
-//! tables mirror the shared key table and each pane's keyset; `tests/help_keys.rs` checks every pane against the frozen listing in `tests/golden/help_keys.json`.
+//! tables mirror the shared key table and each pane's keyset; `tests/help_keys.rs` checks every
+//! pane against the frozen listing in `tests/golden/help_keys.json`.
 
 use std::collections::BTreeMap;
 
@@ -22,7 +23,6 @@ fn group(title: &str, entries: Pairs) -> HelpGroup {
     }
 }
 
-/// Listed keys and what they do.
 type Pairs = &'static [(&'static str, &'static str)];
 
 const NAVIGATE: Pairs = &[
@@ -162,7 +162,6 @@ const FROZEN: Pairs = &[
     ("q", "quit"),
 ];
 
-/// The sidebar's own keys, grouped by what they act on.
 const SIDEBAR: [(&str, Pairs); 4] = [
     ("Navigate", NAVIGATE),
     ("Workspace", WORKSPACE),
@@ -230,8 +229,8 @@ fn sidebar_groups(group_key: bool) -> Vec<HelpGroup> {
         .collect()
 }
 
-/// The groups to list for the tab whose pane is `pane`: that pane's own first (with its sub-views), then the sidebar's keys,
-/// then the other panes; a workspace tab has no pane, so the sidebar's keys lead.
+/// The groups to list for the tab whose pane is `pane`: that pane's own first (with its sub-views),
+/// then the sidebar's keys, then the other panes; a workspace tab has no pane, so the sidebar's keys lead.
 #[must_use]
 pub fn help_groups(
     pane: Option<&str>,

@@ -1,4 +1,4 @@
-//! Usage, machine and limits views (`src/usage-series.ts`, `src/usage-stats.ts`, the working-hours part of `src/working-hours.ts`).
+//! Usage, machine and limits views.
 
 use std::cmp::Ordering;
 use std::fs;
@@ -12,7 +12,7 @@ use crate::record::{LimitPoint, LimitSample, MachineSample, Record, UsageSample}
 use crate::store;
 
 /// The store key of the machine's series.
-/// `left * right` as its own rounding step: the TypeScript multiplies and adds with a rounding each, and a fused multiply-add would change the last bit.
+/// `left * right` rounded as its own step: a fused multiply-add would change the last bit of the output.
 fn product(left: f64, right: f64) -> f64 {
     left * right
 }
@@ -30,7 +30,7 @@ const PRESSURE_PSI_CPU: f64 = 50.0;
 const PRESSURE_PSI_IO: f64 = 50.0;
 const PRESSURE_MEM_PERCENT: f64 = 90.0;
 
-/// Every workspace's samples, the machine's and Claude's limits (`readSeries`).
+/// Every workspace's samples, the machine's and Claude's limits.
 #[derive(Debug, Clone, Default)]
 pub struct Series {
     /// Each workspace's samples, keys in sorted file order.
@@ -130,12 +130,12 @@ impl Timed for LimitSample {
     }
 }
 
-/// `Math.round`.
+/// Rounds halves up, as JavaScript `Math.round` does.
 fn js_round(elem: f64) -> f64 {
     (elem + 0.5).floor()
 }
 
-/// `round(n, places)` of `usage-series.ts`.
+/// `count` rounded to `places` decimals.
 fn round_to(count: f64, places: i32) -> f64 {
     let scale = 10_f64.powi(places);
     js_round(count * scale) / scale
@@ -310,7 +310,7 @@ fn obj(pairs: Vec<(&str, Value)>) -> Value {
     Value::Object(meta)
 }
 
-/// `localeCompare` for workspace names: punctuation, then digits, then letters ignoring case; on a tie lower case first.
+/// Orders workspace names as `localeCompare` does: punctuation, then digits, then letters ignoring case; on a tie lower case first.
 fn locale_cmp(lhs: &str, second: &str) -> Ordering {
     const PUNCT: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
     let primary = |ch: char| -> (u8, u32) {
@@ -333,7 +333,7 @@ fn locale_cmp(lhs: &str, second: &str) -> Ordering {
         })
 }
 
-/// `usageRows(series, from, to, gapMs)` as a JSON array: a row per workspace with samples in [from, to], the most memory first.
+/// A JSON row per workspace with samples in [from, to], the most memory first.
 #[must_use]
 pub fn usage_rows(series: &Series, from: f64, to: f64, gap_ms: f64) -> Value {
     let mut rows: Vec<(f64, &str, Value)> = Vec::new();
@@ -388,7 +388,7 @@ fn pressured(row: &MachineSample) -> bool {
         || row.psi_io.unwrap_or(0.0) >= PRESSURE_PSI_IO
 }
 
-/// `machineView`: none before the first sample.
+/// None before the first sample.
 #[must_use]
 pub fn machine_view(series: &Series, from: f64, to: f64, gap_ms: f64) -> Option<Value> {
     let idx = in_window(&series.machine, |_| true, from, to);
@@ -473,7 +473,7 @@ struct Span {
     end_min: f64,
 }
 
-/// `WorkingHours` as the deps file passes it.
+/// Working hours as the deps file passes them.
 #[derive(Deserialize)]
 struct Hours {
     days: Vec<String>,
@@ -538,7 +538,7 @@ fn working_seconds(hours: &Hours, from_ms: f64, to_ms: f64, offset_min: f64) -> 
     total_ms / 1000.0
 }
 
-/// `windowProgress`: (elapsed, left) seconds of a limit window, in working time when `hours` is given.
+/// (elapsed, left) seconds of a limit window, in working time when `hours` is given.
 fn window_progress(
     resets_at: f64,
     window_secs: f64,
@@ -556,10 +556,11 @@ fn window_progress(
     })
 }
 
-/// `windowProgress`: (elapsed, left) seconds of a limit window at `now_secs`.
+/// (elapsed, left) seconds of a limit window at `now_secs`.
 ///
-/// They are in working time when `working_hours` (the deps file's
-/// object, days taken in the zone `offset_min` minutes from UTC) is given, else wall time.
+/// They are in working time when `working_hours` (the deps file's object, days taken in the zone
+/// `offset_min` minutes
+/// from UTC) is given, else wall time.
 #[must_use]
 pub fn window_secs(
     resets_at: f64,
@@ -572,7 +573,7 @@ pub fn window_secs(
     window_progress(resets_at, window_secs, now_secs, hours.as_ref(), offset_min)
 }
 
-/// `windowProgress(..).leftSecs`: seconds of a limit window left at `now_secs`.
+/// Seconds of a limit window left at `now_secs`.
 #[must_use]
 pub fn left_secs(
     resets_at: f64,
@@ -612,7 +613,7 @@ struct Zone<'a> {
     offset_min: f64,
 }
 
-/// `foldLimit`: one window of the limits samples in [from, to]; none when none carries it.
+/// One window of the limits samples in [from, to]; none when none carries it.
 fn fold_limit(
     records: &[LimitSample],
     which: Which,
@@ -693,7 +694,7 @@ fn fold_limit(
     Some(Value::Object(stats))
 }
 
-/// `foldLimit(series.limits, window, from, to, gapMs)` of the export: the five-hour window, or the weekly one.
+/// The five-hour window, or the weekly one, for the export.
 pub(crate) fn export_limit(
     series: &Series,
     weekly: bool,
@@ -713,7 +714,7 @@ pub(crate) fn export_limit(
     fold_limit(&series.limits, which, (from, to), gap_ms, zone)
 }
 
-/// `limitsView` (always present, as the TypeScript builds it); `working_hours` is the deps file's object, taken in UTC.
+/// The limits view, always present; `working_hours` is the deps file's object, taken in UTC.
 #[must_use]
 pub fn limits_view(
     series: &Series,

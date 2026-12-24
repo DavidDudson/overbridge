@@ -1,5 +1,3 @@
-//! The commands view against what `src/perf-views.ts` drew for the same rows (`tests/golden/commands.json`, recorded from the TypeScript).
-
 use ob_perf::{
     COMMAND_COLUMNS, CommandRow, CommandSource, FilterNote, ListCursor, ViewFrame, list_commands,
     render_commands,

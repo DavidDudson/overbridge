@@ -1,4 +1,4 @@
-//! What each edit changed, for the diff buttons: `recordEdit` of `src/edit-patches.ts`, into `<meta>/diff-panel/<ws>.edits.jsonl`.
+//! What each edit changed, for the diff buttons, in `<meta>/diff-panel/<ws>.edits.jsonl`.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -18,7 +18,7 @@ fn number(value: &Value, key: &str) -> Option<i64> {
     value.get(key)?.as_i64()
 }
 
-/// `patchText`: the hunks of a `structuredPatch` as unified diff text, or `None` when there is nothing to show.
+/// A `structuredPatch`'s hunks as unified diff text; `None` when there is nothing to show.
 fn patch_text(rel: &str, created: bool, hunks: &[Value], content: Option<&str>) -> Option<String> {
     let mut body: Vec<String> = Vec::new();
 
@@ -70,7 +70,7 @@ fn patch_text(rel: &str, created: bool, hunks: &[Value], content: Option<&str>) 
     Some(out.join("\n"))
 }
 
-/// `path` relative to `base` the way `path.relative` gives it when `path` is inside; else `path` without its leading slashes.
+/// `path` relative to `base` when inside it; else `path` without its leading slashes.
 fn relative_or_stripped(base: &Path, path: &Path) -> String {
     path.strip_prefix(base).map_or_else(
         |_| path.to_string_lossy().trim_start_matches('/').to_owned(),

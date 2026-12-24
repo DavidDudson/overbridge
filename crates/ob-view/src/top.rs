@@ -1,5 +1,3 @@
-//! `topModel` of `src/gui-model.ts`.
-
 use std::collections::BTreeMap;
 
 use ob_proto::gui::{StateCard, Top, TopButton, TopLink};
@@ -19,8 +17,8 @@ pub struct ButtonIn {
     pub color: Option<String>,
 }
 
-/// What `refreshTop` stores (`TopCache`), less what the GUI does not show. A link's PR may carry more than the model
-/// names (the worktree it acts in, its reviewers); those fields are read past.
+/// What `refreshTop` stores (`TopCache`), less what the GUI does not show; fields the model does not name (worktree,
+/// reviewers) are ignored.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Cache {
     pub at: u64,
@@ -37,7 +35,7 @@ pub struct Cache {
     pub buttons: Ordered<ButtonIn>,
     #[serde(default)]
     pub message: Option<String>,
-    /// The PRs of the workspace that have merged; the progress bar reads only whether there are any.
+    /// The progress bar reads only whether there are any.
     #[serde(default)]
     pub merged: BTreeMap<String, Value>,
 }
@@ -51,7 +49,7 @@ pub struct Input {
     pub state: Option<StateCard>,
 }
 
-/// The top panel of workspace `ws`: its links, then its buttons in the order the cache lists them.
+/// Links, then buttons in the order the cache lists them.
 #[must_use]
 pub fn top(input: Input) -> Top {
     let Input { ws, cache, state } = input;

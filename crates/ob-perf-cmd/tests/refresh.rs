@@ -1,5 +1,3 @@
-//! What the pane says about a `/refresh/perf` reply.
-
 use pretty_assertions::assert_eq;
 
 #[test]

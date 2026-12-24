@@ -1,8 +1,7 @@
-//! `overbridge review hold <dir> [--summary <text>]`: keep the panel's aggregated findings for the user to post, and mark the review environment ready.
-//! Posts nothing (`reviewHold` in `src/review-run.ts`).
+//! `overbridge review hold <dir> [--summary <text>]`: keep the panel's aggregated findings for the user to
+//! post, and mark the review environment ready. Posts nothing.
 //!
-//! TypeScript holds whatever `aggregate.json` says, dropping a missing field from the file. This port holds only complete findings of a known tier
-//! with whole line numbers, and leaves the rest, and every failure, to the TypeScript CLI.
+//! An incomplete finding, unknown tier, non-whole line number or any other failure answers `Exit::Fallback`.
 
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};

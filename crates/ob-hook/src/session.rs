@@ -1,5 +1,4 @@
-//! The markers of a session's lifetime: the automatic-compaction marker (`markCompact` in `src/agent-hook.ts`), the running subagents
-//! (`src/agent-state.ts`) and what a subagent cost (`recordHistory` for `SubagentStop`).
+//! Session lifetime markers: automatic compaction, running subagents and what a subagent cost.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -34,7 +33,7 @@ fn sub_dir(meta: &Path, ws: &str) -> PathBuf {
     meta.join("agent").join(format!("{ws}.sub"))
 }
 
-/// Note that subagent `id` started for `ws`; the marker holds its type, for the usage view's tree.
+/// Mark subagent `id` as started for `ws`; the marker holds its type, for the usage view's tree.
 pub(crate) fn mark_subagent(meta: &Path, ws: &str, id: &str, kind: &str) -> std::io::Result<()> {
     let dir = sub_dir(meta, ws);
 
@@ -56,7 +55,7 @@ pub(crate) fn clear_subagents(meta: &Path, ws: &str) {
     drop(fs::remove_dir_all(sub_dir(meta, ws)));
 }
 
-/// What a subagent cost, read from its own transcript when it stopped.
+/// A stopped subagent's cost, read from its own transcript.
 pub(crate) fn subagent_record(
     transcript: &str,
     id: &str,

@@ -1,4 +1,4 @@
-//! `watch effect prs`: refresh the @prs list through obd when the watch is on (the refresh half of `preTick` in `src/watch-effect.ts`).
+//! `watch effect prs`: refresh the @prs list through obd when the watch is on.
 
 use serde_json::Value;
 

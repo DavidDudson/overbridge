@@ -1,9 +1,9 @@
-//! `overbridge up [--fresh]` starts (or attaches to) the tmux session; `overbridge up <name>` adds one workspace's tab from
-//! inside it (`up` in `src/commands.ts` and `runUp` in `src/main.ts`, both removed with this port).
+//! `overbridge up [--fresh]` starts or attaches to the tmux session; `overbridge up <name>` adds one workspace's tab
+//! from inside it.
 //!
-//! A bare `up` opens the GUI instead when `[gui] default` says so and it can run. Otherwise it scaffolds every workspace that
-//! gets a tab, writes the layout script and the server config, stops the processes of gone workspaces, and runs the tmux
-//! command that attaches to the session (creating it from the script, or rebuilding it with `--fresh`).
+//! A bare `up` opens the GUI when `[gui] default` says so and it can run. Else it scaffolds every workspace that
+//! gets a tab, writes the layout script and server config, stops processes of gone workspaces and attaches
+//! (creating the session from the script, or rebuilding it with `--fresh`).
 
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
@@ -136,8 +136,7 @@ fn reap(ctx: &mut Ctx<'_>) {
     }
 }
 
-/// One line per launch in `launch.log`, so a session that vanished and came back shows when it was relaunched and by what.
-/// A failed write never stops the launch.
+/// Log each launch to `launch.log`, to show when and by what a session was relaunched. A failed write never stops it.
 fn record_launch(ctx: &Ctx<'_>, session: &str, action: &str) {
     let line = format!(
         "{} tmux {session} {action} pid={} ppid={}\n",
@@ -235,7 +234,7 @@ fn start(ctx: &mut Ctx<'_>, fresh: bool) -> Result<i32, Failure> {
     Ok(ctx.tabs.attach(&command))
 }
 
-/// `overbridge up`: the exit code. TypeScript has no `up` to fall back to, so what this port cannot read is a message.
+/// `overbridge up`: the exit code. There is no fallback, so input this command cannot read is a message.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
     up(ctx, words).map_err(|failure| match failure {
         Failure::Fallback => Failure::say(

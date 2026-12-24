@@ -1,6 +1,6 @@
 # Rules every persona shares
 
-Each `persona-*` skill adds its own guard, scope commands, rules, severity tiers, `category` and JSON line to these. A `mob-review` run points the subagent here with an absolute path (`<MOB>/persona-common.md`, see `spawn.md`); a persona run on its own reads it through the link in its `SKILL.md`.
+Each `persona-*` skill adds its own guard, scope commands, rules, severity tiers, `category` and JSON line to these.
 
 ## Scope
 
@@ -14,6 +14,6 @@ Verify every finding against the changed lines. No speculation. Call `ReportFind
 - `category`: the persona's own. `file`/`line`: the changed line. `failure_scenario`: the concrete failure and the fix.
 - Zero findings is a valid result: call with an empty array.
 
-**Code references.** Code you cite that is not a changed line of this diff must be a markdown link to that line on the default branch. The format and how to get the line numbers are in [code-references.md](code-references.md); skip it when the caller's prompt already gave them.
+**Code references.** Code you cite that is not a changed line of this diff must be a markdown link to that line on the default branch. [code-references.md](code-references.md) has the format and how to get the line numbers; skip it when the caller's prompt already gave them.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only the persona's JSON line, in the shape its `SKILL.md` shows, with `detail` and `suggestion` in place of `failure_scenario`.
+**When `mob-review` (or any caller) asks for JSON:** do not call `ReportFindings`. Return only the persona's JSON line, in the shape its `SKILL.md` shows, with `detail` and `suggestion` in place of `failure_scenario`.

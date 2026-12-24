@@ -1,7 +1,5 @@
-//! The write side of the provider: file an item and replace an item's body.
-//!
-//! Each call is one `gh` or `jira` command, worded as the TypeScript provider worded it, so a recorded table of
-//! commands is the whole contract.
+//! The provider's write side: file an item, replace an item's body. Each call is one `gh` or `jira` command, so a
+//! command table is the whole contract.
 
 use super::{Kind, Provider, Ran, Refusal, WorkItem, is_digits};
 
@@ -195,8 +193,8 @@ impl Provider<'_> {
         })
     }
 
-    /// File a tech-debt item where `project-management.tech-debt` says: tagged with the label of a `label:<name>` value,
-    /// else under that parent item; unset files it with no parent.
+    /// File a tech-debt item per `project-management.tech-debt`: a `label:<name>` value tags it, else it goes
+    /// under that parent item; unset means no parent.
     pub(crate) fn create_tech_debt_item(&self, item: &NewItem) -> Result<WorkItem, Refusal> {
         let debt = self
             .settings

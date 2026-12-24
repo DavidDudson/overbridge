@@ -1,7 +1,5 @@
-//! The tabs in the order the sidebar lists and numbers them: the twin of `entries` in `src/sidebar.ts`.
-//!
-//! The orchestration tabs come first, then every workspace that has a tab, in the multiplexer's tab order within its
-//! section: the main list, local review, review environments, then watched ones.
+//! Tabs in sidebar listing and numbering order: orchestration tabs, then workspaces with a tab, in multiplexer tab
+//! order within each section: main, local review, review environments, watched.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -17,7 +15,7 @@ use crate::heads::read_head_sha;
 use crate::layout::ORCHESTRATION;
 use crate::state::{js_key_order, mapping_or_empty, read_state_value};
 
-/// How long a removal with no worker pid counts as in flight (`REMOVING_GRACE_MS`).
+/// How long a removal with no worker pid counts as in flight.
 const REMOVING_GRACE_MS: u64 = 30_000;
 
 /// The longest `ps` may take to answer whether a worker lives.

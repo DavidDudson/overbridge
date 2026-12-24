@@ -1,7 +1,6 @@
-//! The one bounded wait for a child process.
+//! The one bounded wait for a child process, as `std` has no timed wait.
 //!
-//! `std` has no timed wait, so every caller used to hand-roll a `try_wait` poll. Callers keep their own pipe readers: start
-//! them before the wait and join them after, since a kill closes the pipes and ends the readers.
+//! Callers start their pipe readers before the wait and join them after: a kill closes the pipes and ends them.
 
 mod agent_env;
 
@@ -13,16 +12,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// How often a waiting child is polled.
 const POLL: Duration = Duration::from_millis(5);
 
-/// Wait one poll interval. `std` has no timed child wait, so the loop parks with a timeout and re-checks.
 fn pause() {
     thread::park_timeout(POLL);
 }
 
-/// The exit status of `child`, waiting at most `limit`. Past the limit, or when the child cannot be polled, it is killed and
-/// reaped and the answer is `None`.
+/// Past `limit`, or if it cannot be polled, the child is killed and reaped and this is None.
 pub fn wait_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
     let start = Instant::now();
     loop {
@@ -42,8 +38,8 @@ pub fn wait_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
 /// How often a child that may run for minutes is asked whether to stop.
 const STOP_POLL: Duration = Duration::from_millis(50);
 
-/// Run `command` with no stdin and both outputs captured, killed as soon as `stop` is set. A killed child's status carries
-/// the signal.
+/// Run `command` with no stdin and both outputs captured, killed as soon as `stop` is set. A killed child's status
+/// carries the signal.
 ///
 /// # Errors
 /// The program could not start or be waited on.
@@ -74,7 +70,7 @@ pub fn output_unless(command: &mut Command, stop: &AtomicBool) -> std::io::Resul
     })
 }
 
-/// What a captured child printed, trimmed.
+/// Output is trimmed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Captured {
     pub success: bool,
@@ -82,7 +78,7 @@ pub struct Captured {
     pub stderr: String,
 }
 
-/// Read a pipe to its end on a thread of its own, so a full pipe never stalls the child.
+/// On its own thread, so a full pipe never stalls the child.
 fn drain<Pipe: Read + Send + 'static>(pipe: Option<Pipe>) -> thread::JoinHandle<Vec<u8>> {
     thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -101,10 +97,10 @@ fn text(reader: thread::JoinHandle<Vec<u8>>) -> String {
         .to_owned()
 }
 
-/// Run `command` with no stdin and both outputs captured, killed past `limit`.
+/// Runs with no stdin and both outputs captured.
 ///
 /// # Errors
-/// The program could not start, or ran past the limit (`ErrorKind::TimedOut`).
+/// The program could not start, or ran past `limit` (`ErrorKind::TimedOut`).
 pub fn capture(command: &mut Command, limit: Duration) -> std::io::Result<Captured> {
     let program = command.get_program().to_string_lossy().into_owned();
     let mut child = command

@@ -1,8 +1,8 @@
-//! `overbridge item view|from-branch|branch|assigned|create|edit|close`: read a work item from the repo's tracker.
+//! `overbridge item view|from-branch|branch|assigned|create|edit|close`: read a work item from the repo's
+//! `project-management` tracker via [`pm::Cli`] (`gh` or `jira`).
 //!
-//! The tracker is the repo's `project-management` block; `gh` or `jira` is asked through [`pm::Cli`]. Every failure is worded
-//! here as `overbridge: <message>` with exit 1. Flags follow Node's strict `parseArgs` over the options `item` declares, so
-//! a flag that another `item` action takes (such as `--done`) is accepted and ignored.
+//! Every failure is `overbridge: <message>`, exit 1. Flags follow Node's strict `parseArgs` over all of
+//! `item`'s options, so another action's flag (such as `--done`) is accepted and ignored.
 
 mod brief;
 mod brief_run;

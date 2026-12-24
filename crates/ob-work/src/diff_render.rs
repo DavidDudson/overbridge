@@ -1,5 +1,5 @@
-//! The full mode of a diff: one repo's `git diff` drawn by difftastic, else delta, else git's own colours (`renderRepo` of `src/panes.ts`).
-//! The viewer and `overbridge diff --full` both draw through it.
+//! Full diff mode: a repo's `git diff` via difftastic, else delta, else git colours, for the viewer and
+//! `overbridge diff --full`.
 
 use std::path::Path;
 use std::time::Duration;

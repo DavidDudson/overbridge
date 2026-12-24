@@ -1,4 +1,4 @@
-//! The progress a card carries (`progressOfCard` of `src/state-card.ts`).
+//! The progress a card carries.
 
 use ob_proto::gui::StateCard;
 use ob_state::Stage;

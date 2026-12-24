@@ -1,4 +1,4 @@
-//! What one input does to the list (`targetFor`, `stepFor`, `entryAt`, `commitDigit` of `src/sidebar.ts`).
+//! What one input does to the list.
 
 use serde::Deserialize;
 
@@ -10,7 +10,6 @@ use crate::scroll::{pinned_count, pinned_rows_for};
 /// The hint starts after the border's corner and dash; a space pads it on each side.
 const HINT_START_COL: usize = 2;
 const HINT_PAD: usize = 2;
-/// The key that shows or hides the help panel.
 const HELP_KEY: &str = "?";
 
 /// Rows an Orchestration frame spends on its two borders.
@@ -37,8 +36,8 @@ pub enum Travel {
     Forward,
 }
 
-/// The list as the input sees it: the scroll offset, each entry's row height, the rows of the workspaces frame, and how many
-/// entries are pinned (the Orchestration frame's).
+/// The list as the input sees it: the scroll offset, each entry's row height, the rows of the
+/// workspaces frame, and how many entries are pinned (the Orchestration frame's).
 #[derive(Debug, Clone, Copy)]
 pub struct ListLayout<'a> {
     pub offset: usize,
@@ -194,8 +193,9 @@ fn digit_step(digit: u8, current: i64, layout: &ListLayout<'_>, pending: &str) -
 
 /// Like `target_for`, plus ←/`h` and →/`l` for the history and one- or two-digit workspace numbers.
 ///
-/// Numbers count the workspaces only. A digit is held in `pending` only when a two-digit number could start with it; a second digit then picks that workspace,
-/// falling back to the held digit's own when the number is past the end. Any other input drops a held digit.
+/// Numbers count the workspaces only. A digit is held in `pending` only when a two-digit number
+/// could start with it; a second digit then picks that workspace, falling back to the held digit's
+/// own when the number is past the end. Any other input drops a held digit.
 #[must_use]
 pub fn step_for(input: &Input, current: i64, layout: &ListLayout<'_>, pending: &str) -> Step {
     if let Input::Key { key } = input {
@@ -230,8 +230,7 @@ pub fn step_for(input: &Input, current: i64, layout: &ListLayout<'_>, pending: &
 
 /// The tab a digit held by `own`'s sidebar goes to once the wait runs out.
 ///
-/// None when `focused` (the tab the multiplexer has focused
-/// now) is another one, so leaving the tab some other way drops the digit instead of pulling you back.
+/// None when `focused` (the tab the multiplexer has focused now) is another one, so leaving the tab some other way drops the digit instead of pulling you back.
 #[must_use]
 pub fn commit_digit(
     pending: &str,

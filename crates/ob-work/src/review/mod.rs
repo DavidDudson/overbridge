@@ -1,4 +1,4 @@
-//! `overbridge review status|show|toggle`: the panel's reviewer outputs and the feedback held for the user (`src/review-cmd.ts`, `src/review-run.ts`).
+//! `overbridge review status|show|toggle`: the panel's reviewer outputs and the feedback held for the user.
 //!
 //! A refusal is `overbridge: <message>` on stderr and exit 1; a command line that fits no subcommand prints the usage.
 
@@ -265,8 +265,10 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     run_as(env, args, io, &crate::audited::is_agent)
 }
 
-/// `run` with the agent check injected. Changing held feedback is the user's: under an agent `toggle`, `post` and `approve` are refused
-/// (an agent can clear `CLAUDECODE`, but not the `claude` process it runs under).
+/// `run` with the agent check injected.
+///
+/// Held feedback is the user's: under an agent `toggle`, `post` and `approve` are refused (an agent can clear
+/// `CLAUDECODE`, but not the `claude` process it runs under).
 fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> bool) -> Exit {
     match args {
         ["status", rest @ ..] => status::run(rest, io),

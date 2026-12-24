@@ -1,5 +1,4 @@
-//! `overbridge pr status`: the decision-ready view of a PR's context bundle. Pure: the bundle and a few
-//! local facts in, one compact object out, with the one next step to take. It costs no GitHub call of its own.
+//! `overbridge pr status`: a PR context bundle plus local facts in, one compact object with the next step out. Pure; no GitHub call of its own.
 
 use ob_prlist::is_rabbit_check;
 use regex::Regex;

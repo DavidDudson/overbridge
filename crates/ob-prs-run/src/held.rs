@@ -1,5 +1,3 @@
-//! The held review feedback of a review environment (`<meta>/review-held/<ws>.json`), as `src/review-held.ts` reads and writes it.
-
 use std::path::{Path, PathBuf};
 
 use ob_prs_cmd::Held;
@@ -27,7 +25,7 @@ pub(crate) fn read(meta: &Path, ws: &str) -> Option<Held> {
     (!held.slug.is_empty() && held.pr != 0).then_some(held)
 }
 
-/// Replace the held file, atomically and readable by the user only: two-space JSON and a newline.
+/// Replaces the held file: atomic, user-only, two-space JSON with a newline.
 pub(crate) fn write(meta: &Path, ws: &str, held: &Held) -> bool {
     let Ok(body) = serde_json::to_string_pretty(held) else {
         return false;

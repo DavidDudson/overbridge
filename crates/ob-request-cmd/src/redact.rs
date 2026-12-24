@@ -1,19 +1,17 @@
-//! Output of a requested command, made safe to store and hand back to the agent (src/request-redact.ts).
+//! A requested command's output, made safe to store and hand back to the agent.
 //!
-//! The patterns are the TypeScript ones with JavaScript's meaning kept: a word character, a word boundary and the case folding of the i flag
-//! are ASCII, and a space is the JavaScript set (no U+0085, with U+FEFF), so a letter outside ASCII never counts as a word or folds onto one.
+//! Patterns have JavaScript meaning: word, boundary and i-folding are ASCII, and space is the JavaScript set (no
+//! U+0085, with U+FEFF).
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// The characters JavaScript's space class matches, as the inside of a character class.
+/// JavaScript's space class, as the inside of a character class.
 const SPACE: &str = r"\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
 
-/// An ASCII word boundary.
 const EDGE: &str = r"(?-u:\b)";
 
-/// The word matching either case of each ASCII letter.
 pub(crate) fn nocase(word: &str) -> String {
     word.chars()
         .map(|letter| {
@@ -34,12 +32,12 @@ fn compile(pattern: &str) -> Option<Regex> {
     Regex::new(pattern).ok()
 }
 
-/// The value after a secret's name: a quoted string, or a run up to a space, quote, comma or semicolon.
+/// A quoted string, or a run up to a space, quote, comma or semicolon.
 fn value_pattern() -> String {
     format!(r#""[^"]*"|'[^']*'|[^{SPACE}'",;]+"#)
 }
 
-/// A name that says the value is a secret, then the separator and the value; the replacement keeps the name and separator.
+/// The replacement keeps the name and separator.
 fn named_secret() -> Option<Regex> {
     let words = [
         nocase("token"),
@@ -58,11 +56,9 @@ fn named_secret() -> Option<Regex> {
     ))
 }
 
-/// Every pattern the redaction applies.
 struct Patterns {
     ansi: Regex,
     control: Regex,
-    /// Each secret shape and what replaces it.
     secrets: Vec<(Regex, &'static str)>,
 }
 
@@ -116,11 +112,13 @@ fn build_patterns() -> Option<Patterns> {
 
 static PATTERNS: LazyLock<Option<Patterns>> = LazyLock::new(build_patterns);
 
-/// What stands in for output when a pattern did not compile: nothing leaves unredacted.
+/// Nothing leaves unredacted when a pattern does not compile.
 const WITHHELD: &str = "[output withheld: the redaction patterns did not load]";
 
-/// The text with terminal escapes and control characters removed and what looks like a secret blanked: private keys, well-known token shapes, URL
-/// credentials, Authorization and Bearer values and the value after a name that says token, secret, password, key or credential. Best effort, by pattern.
+/// Best effort, by pattern.
+///
+/// Strips terminal escapes and controls; blanks private keys, known token shapes, URL credentials, Authorization and
+/// Bearer values, and values named token, secret, password, key or credential.
 pub(crate) fn redact_output(text: &str) -> String {
     let Some(patterns) = PATTERNS.as_ref() else {
         return WITHHELD.to_owned();
@@ -142,7 +140,7 @@ mod tests {
 
     use super::redact_output;
 
-    /// What the TypeScript redaction printed for 88 inputs, among them the letters outside ASCII that JavaScript's patterns never fold or count.
+    /// Includes non-ASCII letters that JavaScript's patterns never fold or count.
     #[test]
     fn every_recorded_text_is_redacted_as_typescript_redacted_it() {
         let golden =

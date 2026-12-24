@@ -1,8 +1,9 @@
-//! `overbridge review coderabbit <dir>`: run the `CodeRabbit` CLI over the diff `review plan` scoped and write `<dir>/coderabbit-cli.json` for `review aggregate`
-//! Whatever happens the file is written: a missing CLI, no login, a rate limit, a timeout or a crash each leave a result whose
-//! status and reason the coverage table shows, never an empty clean one.
+//! `overbridge review coderabbit <dir>`: run the `CodeRabbit` CLI over `review plan`'s diff, writing
+//! `<dir>/coderabbit-cli.json` for `review aggregate`.
 //!
-//! A plan the folder lacks or a config that cannot be read is a failure before the CLI starts: `overbridge: <message>`, exit 1.
+//! The file is always written: a missing CLI, no login, rate limit, timeout or crash leaves a status and reason
+//! for the coverage table, never an empty clean result. A missing plan or unreadable config fails before the
+//! CLI starts: `overbridge: <message>`, exit 1.
 
 use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt as _;

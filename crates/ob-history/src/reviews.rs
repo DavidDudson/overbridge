@@ -1,4 +1,4 @@
-//! Mob-review panels (`src/review-enrich.ts`, `src/review-metrics.ts`).
+//! Mob-review panels.
 
 use std::collections::HashMap;
 
@@ -25,7 +25,7 @@ fn text(string: &str) -> Value {
     Value::String(string.to_owned())
 }
 
-/// One subagent run of `foldHistory`: when it stopped (and started), what it used and cost.
+/// One subagent run: when it stopped (and started), what it used and cost.
 struct Agent {
     start: Option<f64>,
     end: f64,
@@ -33,7 +33,7 @@ struct Agent {
     cost: Option<f64>,
 }
 
-/// `foldHistory(..).subagents`: one row per agent, from its `subagent` usage record and its start and stop hooks.
+/// One row per agent, from its `subagent` usage record and its start and stop hooks.
 fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
     let mut relevant: Vec<&Record> = records
         .iter()
@@ -137,7 +137,7 @@ impl<'a> Context<'a> {
         }
     }
 
-    /// `triggerFrom`: the newest of `ship-pr`, `review-pr` or `mob-review` before the panel; the first two win over the last.
+    /// The newest of `ship-pr`, `review-pr` or `mob-review` before the panel; the first two win over the last.
     fn trigger(&self, at: f64) -> Option<&'static str> {
         let mut named: Vec<(f64, &str)> = self
             .skills
@@ -173,7 +173,7 @@ struct Tally<'a> {
     queue: Option<f64>,
 }
 
-/// A panel as `enrichReview` leaves it.
+/// A panel after enrichment.
 struct Enriched<'a> {
     trigger: Option<&'a str>,
     started_at: Option<f64>,
@@ -407,7 +407,7 @@ fn reviewer(time: &Tally<'_>, latest: &HashMap<&str, &str>) -> Value {
     Value::Object(meta)
 }
 
-/// One top-level key of the record as `enrichReview` leaves it; none for a key the typed record does not hold.
+/// One top-level key of the enriched record; none for a key the typed record does not hold.
 fn field(key: &str, rec: &Review, err: &Enriched<'_>, reviewers: &[Value]) -> Option<Value> {
     let str_of = |val: &Option<String>| val.as_deref().map(text);
     let flag = |val: Option<bool>| val.map(Value::Bool);
@@ -451,7 +451,7 @@ fn field(key: &str, rec: &Review, err: &Enriched<'_>, reviewers: &[Value]) -> Op
     }
 }
 
-/// `enrichReview(r, all)`, and with `apply` `applyOutcomes(.., all)` too, as the JSON of the record.
+/// The record's JSON, enriched, with outcomes applied too when `apply`.
 fn record_json(rec: &Review, ctx: &Context<'_>, apply: bool) -> Value {
     let err = enrich(rec, ctx);
     let mut latest: HashMap<&str, &str> = HashMap::new();
@@ -499,8 +499,8 @@ struct Candidate<'a> {
 
 /// The newest panels of the window, as the JSON array of `WindowView.reviews`.
 ///
-/// These are `latestPanels` over `panelsOf(ws, all records, prices)`
-/// of each workspace in `within` (index-aligned with `all`), kept when at or after `since`, newest first, at most `REVIEW_CACHE_PANELS`.
+/// The panels of each workspace in `within` (index-aligned with `all`, enriched from all its records), kept when
+/// at or after `since`, newest first, at most `REVIEW_CACHE_PANELS`.
 #[must_use]
 pub(crate) fn latest(
     within: &[WsRecords<'_>],
@@ -563,7 +563,7 @@ pub(crate) fn latest(
     Value::Array(out)
 }
 
-/// Every panel at or after `since` as `reviewRecords` reads them.
+/// Every panel at or after `since`.
 ///
 /// Each workspace's records from 45 minutes before `since` give the
 /// enrichment its context, and each review record in the window is enriched; every status is kept (the report counts reused marks).
@@ -593,7 +593,7 @@ pub(crate) fn panels_since(
     out
 }
 
-/// `enrichReview(r, records, prices)` of each review record of `records`, in their order, as the record's JSON.
+/// Each review record of `records` enriched, in order, as the record's JSON.
 pub(crate) fn enriched(records: &[&Record], prices: Option<&Prices>) -> Vec<Value> {
     let ctx = Context::new(records, prices);
     records
@@ -608,7 +608,7 @@ pub(crate) fn enriched(records: &[&Record], prices: Option<&Prices>) -> Vec<Valu
         .collect()
 }
 
-/// `panelsOf(ws, records, prices)`: each review record enriched, with the outcomes recorded since.
+/// Each review record enriched, with the outcomes recorded since.
 pub(crate) fn panels_of(
     ws: &str,
     records: &[&Record],

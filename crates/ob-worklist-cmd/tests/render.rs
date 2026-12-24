@@ -1,5 +1,3 @@
-//! The list and detail rows against what the TypeScript pane drew for the same tickets (recorded with the model's rows).
-
 use std::collections::HashSet;
 
 use ob_decor::{Badge, ListDecor, RowDecor};
@@ -80,7 +78,6 @@ fn sort_of(value: &Value) -> Option<SortState> {
     })
 }
 
-/// The decorators' rows and columns a case was drawn with; none when it had none.
 fn decor_of(value: &Value) -> Option<ListDecor> {
     let columns = value.get("columns")?;
     let rows = value.get("rows")?.as_object()?;

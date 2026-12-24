@@ -34,7 +34,7 @@ fn repos_table(env: &Env) -> Option<toml::Table> {
         .ok()
 }
 
-/// The registered repo whose remote is GitHub `slug` (case-insensitive), if any: `repoBySlug`.
+/// The registered repo whose remote is GitHub `slug` (case-insensitive), if any.
 pub(crate) fn repo_by_slug(env: &Env, slug: &str) -> Option<String> {
     let want = slug.to_lowercase();
 

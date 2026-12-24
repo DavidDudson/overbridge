@@ -1,20 +1,20 @@
 # Compile-time and dependency budget, read by `cargo xtask budget` (`just rust-budget`).
 # Raising a number or an allow-list entry is a reviewed diff: say why in the PR.
 #
-# The crate count and the proc-macro list block now (they are exact, so they never flake on a shared runner).
-# Wall time stays report-only (`time-mode`) until 2026-12-29, two weeks of CI numbers; then `time-mode = "block"`
-# in its own PR, with `max-check-seconds` set from the CI runs. Baseline measured 2026-12-15 on a local 16-thread machine.
+# The crate count and the proc-macro list block (they are exact, so they never flake on a shared runner).
+# Wall time is report-only (`time-mode`) until 2026-12-29, for two weeks of CI numbers; then set `time-mode = "block"`
+# in its own PR, with `max-check-seconds` set from the CI runs.
 mode = "block"
 time-mode = "report"
 
-# Unique `name version` crates in `cargo tree` for x86_64-unknown-linux-gnu, workspace members
-# left out. Measured 263 on main at 2026-12-15 (255 before the ob-pty, ob-turn and guard crates landed); the cap leaves room for a few small crates, not a framework.
-# 273: measured 273 on main at 2026-12-22 after the dependency bumps (sha2 0.11, syn 3, toml 1) pulled in new versions.
-# 275: the gix 0.90 bump (#1962) adds two crates and swaps the maybe-async proc-macro for gix-macros.
+# Unique `name version` crates in `cargo tree` for x86_64-unknown-linux-gnu, workspace members left out.
+# The cap leaves room for a few small crates, not a framework.
+# Measured: 263 (255 before ob-pty, ob-turn and guard) on 2026-12-15; 273 on 2026-12-22 (sha2 0.11, syn 3, toml 1).
+# 275: gix 0.90 (#1962) adds two crates and swaps maybe-async for gix-macros.
 max-unique-crates = 275
 
-# Clean `cargo check --workspace --all-targets`: median of the runs, in seconds. Measured 7.9 s locally
-# (a CI runner is slower: the report-only weeks decide the final number).
+# Clean `cargo check --workspace --all-targets`: median of the runs, in seconds (7.9 s on a local 16-thread machine,
+# 2026-12-15; a CI runner is slower).
 max-check-seconds = 30
 tolerance-percent = 50
 
@@ -37,22 +37,23 @@ proc-macro-allow = [
   "zerovec-derive",
 ]
 
-# The GUI crates, budgeted apart: a toolkit adds hundreds of crates and dozens of proc-macros (#1084), and
-# counting them against the caps above would either block the GUI or spend the headroom the server and the CLI
-# rely on. Crates listed here leave the core count, the core proc-macro list and the timed check; their own graph
-# is capped below. A GUI crate (the shell, a pane crate) is added to `crates` in the PR that creates it.
+# The GUI crates are budgeted apart because a toolkit adds hundreds of crates and dozens of proc-macros (#1084). Crates
+# listed here leave the core count, the core proc-macro list and the timed check; their own graph is capped below. Add a
+# GUI crate (the shell, a pane crate) to `crates` in the PR that creates it.
 [gui]
-# ob-terminal (alacritty_terminal without its serde feature, serde_json without preserve_order) adds nothing GPUI does not already pull in beyond a few crates; measured 451 of 460 unique crates with it.
+# ob-terminal (alacritty_terminal without its serde feature, serde_json without preserve_order) adds only a few crates
+# beyond GPUI.
 crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui", "ob-gui-diff-gpui"]
-# Measured with the window scaffold alone: 441 crates and 37 proc-macros (GPUI with its wgpu, font, Wayland/X11 and portal stack).
+# Measured: 441 crates and 37 proc-macros for the window scaffold (GPUI with its wgpu, font, Wayland/X11 and portal
+# stack); 451 of 460 with ob-terminal.
 # The cap leaves room for the pane crates, which add little beyond what GPUI already pulls in.
-# 462: +6 for the diff pane's syntax colours (#1077): tree-sitter, tree-sitter-highlight, tree-sitter-language,
-# streaming-iterator and the rust and json grammars.
-# 526: gpui-component 1.1.0 (#1941) with its base, assets and macro crates and what they pull in (html5ever, ropey,
-# lsp-types, notify, rust-i18n and others). Its five proc-macros: gpui-component-macros, gpui-pre-macros,
-# rust-i18n-macro, enum-iterator-derive and paste.
-# 545: gpui's test-support for ob-gui's window tests (#1950), dev-only: proptest, criterion and what they pull in.
-# Its one proc-macro is proptest-macro.
+# 462: +6 for diff syntax colours (#1077): tree-sitter, -highlight, -language, streaming-iterator, rust and json
+# grammars.
+# 526: gpui-component 1.1.0 (#1941) with its base, assets and macro crates (html5ever, ropey, lsp-types, notify,
+# rust-i18n and others); proc-macros gpui-component-macros, gpui-pre-macros, rust-i18n-macro, enum-iterator-derive and
+# paste.
+# 545 (#1950). The cap includes gpui's test-support for ob-gui's window tests (dev-only: proptest, criterion and theirs;
+# one proc-macro, proptest-macro).
 max-unique-crates = 545
 proc-macro-allow = [
   "async-recursion",

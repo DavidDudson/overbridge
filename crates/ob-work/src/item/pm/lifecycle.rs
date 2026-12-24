@@ -1,5 +1,4 @@
-//! The provider's lifecycle calls: has an item closed, which item is its parent, close it, comment on it, and find an item
-//! by a phrase in its body. Each is one `gh` or `jira` command, worded as the TypeScript provider worded it.
+//! Provider lifecycle calls (closed?, parent, close, comment, find by body phrase), each one `gh` or `jira` command.
 
 use serde_json::Value;
 

@@ -1,5 +1,3 @@
-//! Terminal text: widths, clipping and frames.
-
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -13,19 +11,16 @@ pub(crate) const ENTER_SCREEN: &str =
 pub(crate) const LEAVE_SCREEN: &str =
     "\u{1b}[?1002l\u{1b}[?1000l\u{1b}[?1006l\u{1b}[?25h\u{1b}[?1049l";
 
-/// `text` in bold.
 #[must_use]
 pub(crate) fn bold(text: &str) -> String {
     format!("{BOLD}{text}{RESET}")
 }
 
-/// `text` dimmed.
 #[must_use]
 pub(crate) fn dim(text: &str) -> String {
     format!("{DIM}{text}{RESET}")
 }
 
-/// `text` in the SGR colour `code`.
 #[must_use]
 pub(crate) fn colorize(text: &str, code: &str) -> String {
     format!("{ESC}[{code}m{text}{RESET}")
@@ -41,7 +36,7 @@ const fn is_private_use(code: u32) -> bool {
     (code >= 0xe000 && code <= 0xf8ff) || code >= 0xf0000
 }
 
-/// Columns one character takes: 2 for emoji, 0 for variation selectors and joiners, else 1.
+/// 2 for emoji, 0 for variation selectors and joiners, else 1.
 fn char_width(letter: char) -> usize {
     let code = u32::from(letter);
 
@@ -56,7 +51,6 @@ fn char_width(letter: char) -> usize {
     }
 }
 
-/// Terminal columns `text` takes (no escape sequences).
 #[must_use]
 pub(crate) fn text_width(text: &str) -> usize {
     text.chars().map(char_width).sum()
@@ -66,7 +60,7 @@ const fn is_control(code: u32) -> bool {
     code <= 0x1f || (code >= 0x7f && code <= 0x9f)
 }
 
-/// A control character other than tab and newline, or a bidi or line-separator character that reorders or breaks a line.
+/// Control characters other than tab and newline, and bidi or line-separator characters, which reorder or break a line.
 #[must_use]
 pub(crate) fn is_unsafe(letter: char) -> bool {
     let code = u32::from(letter);
@@ -77,7 +71,9 @@ pub(crate) fn is_unsafe(letter: char) -> bool {
         || (0x2066..=0x2069).contains(&code)
 }
 
-/// `text` with every control character but tab shown as a dot: text from the agent must not move the cursor, hide itself or recolour the screen.
+/// Shows every control character but tab as a dot.
+///
+/// Agent text must not move the cursor, hide itself or recolour the screen.
 #[must_use]
 pub(crate) fn safe(text: &str) -> String {
     text.chars()
@@ -117,7 +113,7 @@ static SGR_PARTS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     .collect()
 });
 
-/// The length of the colour sequence that starts `text` (which begins with the escape), none when it is not an allowed one.
+/// Length of the colour sequence starting `text`; none when it is not an allowed one.
 fn sgr_len(text: &str) -> Option<usize> {
     let body = text.strip_prefix(ESC)?.strip_prefix('[')?;
     let mut used = 0_usize;
@@ -144,7 +140,9 @@ fn sgr_len(text: &str) -> Option<usize> {
     }
 }
 
-/// `text` cut to `width` visible columns, colour sequences kept whole and not counted; a colour set before the cut is reset. Everything else unsafe is dropped.
+/// Cuts to `width` visible columns.
+///
+/// Colour sequences are kept whole and not counted, one set before the cut is reset, other unsafe input is dropped.
 #[must_use]
 pub(crate) fn clip_ansi(text: &str, width: usize) -> String {
     let mut out = String::new();
@@ -191,7 +189,7 @@ pub(crate) fn clip_ansi(text: &str, width: usize) -> String {
 
 static SGR_SEQ: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new("\u{1b}\\[[0-9;]*m").ok());
 
-/// `row` padded with blanks to `width` columns, so it overwrites everything an earlier, longer row left on its line.
+/// Padded so it overwrites a longer previous row.
 fn pad_row(row: &str, width: usize) -> String {
     let plain = SGR_SEQ.as_ref().map_or_else(
         || row.to_owned(),
@@ -208,7 +206,6 @@ fn pad_row(row: &str, width: usize) -> String {
     format!("{row}{reset}{}", " ".repeat(short))
 }
 
-/// Draw `rows` top-down in a `height`-row screen, every row padded to the full width and rows past the end blanked.
 #[must_use]
 pub(crate) fn frame(rows: &[String], height: usize, width: usize) -> String {
     (0..height)

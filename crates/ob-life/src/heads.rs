@@ -1,4 +1,4 @@
-//! HEAD of a worktree read from its git files, with no process: the twin of `readHeadSha` in `src/cleanup-mark.ts`.
+//! HEAD of a worktree read from its git files, with no process.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,8 +16,7 @@ fn resolve(base: &Path, target: &str) -> PathBuf {
     base.join(target)
 }
 
-/// HEAD's commit id of the worktree at `worktree`: a detached HEAD holds the id, an attached one a ref (loose, else
-/// packed). None when anything is unreadable, which reads as stale.
+/// The `worktree`'s HEAD commit id, detached or via its ref (loose, else packed). None if anything is unreadable, which reads as stale.
 pub(crate) fn read_head_sha(worktree: &Path) -> Option<String> {
     let pointer = fs::read_to_string(worktree.join(".git")).ok()?;
     let gitdir = resolve(

@@ -1,6 +1,4 @@
-//! Per-process job cost counters: the Rust twin of `src/job-meter.ts`. A spawn path calls `count_child` (and `count_gh` for a
-//! `gh` call); a job reads `JobUse::now` before and after and takes the difference. `mark_failed` flags the running job as failed
-//! though it exits 0 (a refresh that kept its cached rows).
+//! Per-process job cost counters: a spawn path counts, a job reads `JobUse::now` before and after and takes the difference.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -10,17 +8,14 @@ static CHILDREN: AtomicU64 = AtomicU64::new(0);
 static GH: AtomicU64 = AtomicU64::new(0);
 static FAILED: AtomicBool = AtomicBool::new(false);
 
-/// Count one child process this process started.
 pub fn count_child() {
     CHILDREN.fetch_add(1, Ordering::Relaxed);
 }
 
-/// Count one `gh` call (a spawn of `gh`).
 pub fn count_gh() {
     GH.fetch_add(1, Ordering::Relaxed);
 }
 
-/// Count a spawn of `program`: a child, and a `gh` call when it is `gh`.
 pub fn count_spawn(program: &str) {
     count_child();
 
@@ -29,23 +24,21 @@ pub fn count_spawn(program: &str) {
     }
 }
 
-/// Mark the running job failed although it exits 0.
+/// For a job that exits 0 but failed, as a refresh that kept cached rows.
 pub fn mark_failed() {
     FAILED.store(true, Ordering::Relaxed);
 }
 
-/// Forget an earlier `mark_failed`; a job calls it as it starts.
+/// A job calls it as it starts.
 pub fn clear_failed() {
     FAILED.store(false, Ordering::Relaxed);
 }
 
-/// Whether `mark_failed` was called since `clear_failed`.
 #[must_use]
 pub fn failed() -> bool {
     FAILED.load(Ordering::Relaxed)
 }
 
-/// What a process has used so far; the difference of two readings is what a job cost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct JobUse {
     pub cpu_ms: u64,
@@ -54,7 +47,6 @@ pub struct JobUse {
 }
 
 impl JobUse {
-    /// This reading less an earlier one.
     #[must_use]
     pub const fn since(self, earlier: Self) -> Self {
         Self {
@@ -64,7 +56,6 @@ impl JobUse {
         }
     }
 
-    /// The reading now: this process's cpu time and the children and `gh` calls counted so far.
     #[must_use]
     pub fn now() -> Self {
         let cpu = clock_gettime(ClockId::ProcessCPUTime);
@@ -95,7 +86,7 @@ mod tests {
         assert_eq!(now.since(before), expected);
     }
 
-    /// One test, because the counters are process-wide: no other test here counts, so the deltas are exact.
+    /// One test, because the counters are process-wide and the deltas must be exact.
     #[test]
     fn a_spawn_counts_a_child_and_a_gh_call_only_for_gh() {
         let delta = |program: &str| {

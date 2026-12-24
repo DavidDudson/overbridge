@@ -1,8 +1,8 @@
-//! `pr [repo] [--ws name]`: record the pull request of each claimed branch (`recordPr` in `src/commands.ts`).
+//! `pr [repo] [--ws name]`: record each claimed branch's pull request.
 //!
-//! A claim follows HEAD between layers of one gh-stack stack, takes the PR number `gh pr view` finds (or none), and a
-//! found PR clears the workspace's cleanup and local-review marks. The post-pr hooks run after the lock is released, so a
-//! hook may call overbridge itself.
+//! A claim follows HEAD between layers of one gh-stack stack, takes the PR number `gh pr view` finds (or none); a
+//! found PR clears the cleanup and local-review marks. Post-pr hooks run after the lock is released, so they may
+//! call overbridge.
 
 use std::collections::BTreeSet;
 use std::io::Read as _;
@@ -171,7 +171,7 @@ struct Rivals<'rivals> {
 }
 
 impl Rivals<'_> {
-    /// `claimOwner`: another workspace whose claim, widened to its worktree head and stacks, overlaps `head`'s cover.
+    /// Another workspace whose claim, widened to its worktree head and stacks, overlaps `head`'s cover.
     fn owner(&self, head: &str) -> Result<Option<String>, Failure> {
         let wanted = cover(self.stacks, &[Some(head)], &[]);
 
@@ -265,7 +265,7 @@ fn follow(
     }))
 }
 
-/// `chain`: `(main) <- a <- b`.
+/// The stack as `(main) <- a <- b`.
 pub(crate) fn chain(stack: &Stack) -> String {
     let mut parts = vec![format!("({})", stack.trunk)];
     parts.extend(stack.layers.iter().map(|layer| layer.branch.clone()));

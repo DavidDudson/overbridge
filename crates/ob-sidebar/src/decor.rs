@@ -1,5 +1,4 @@
-//! What the root config's decorators add to a card (`decorInput`, `withDecor` of `src/sidebar.ts`; `decorOf`, `decorError` of
-//! `src/decorators.ts`). Running them and reading their records is the pane's; these rules take the records as data.
+//! What the root config's decorators add to a card. The pane runs them and reads their records; these rules take the records as data.
 
 use std::collections::BTreeMap;
 

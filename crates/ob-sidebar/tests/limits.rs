@@ -1,4 +1,4 @@
-//! The limit rows against the recorded output (`tests/golden/limits.json`, under a zone five hours east of UTC).
+//! The limit rows against `tests/golden/limits.json`, under a zone five hours east of UTC.
 
 #[cfg(test)]
 mod cases {

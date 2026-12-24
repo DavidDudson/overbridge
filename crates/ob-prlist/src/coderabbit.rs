@@ -1,99 +1,80 @@
-//! One reading of what `CodeRabbit` did on a PR, shared by every consumer so none of them waits on it.
-//!
-//! `CodeRabbit` is advisory: whatever state this returns, nothing may gate on it. The states only say what to show and whether
-//! to ask it for a review. The strings matched are the ones `CodeRabbit` writes (see `tests/fixtures/coderabbit.json`, recorded
-//! from real PRs and its status-check docs).
+//! `CodeRabbit` is advisory: nothing may gate on these states. The matched strings are recorded in
+//! `tests/fixtures/coderabbit.json`.
 
 use std::sync::LazyLock;
 
 use jiff::{SignedDuration, Timestamp};
 use regex::Regex;
 
-/// The marker in the comment `CodeRabbit` posts when the repo is out of reviews.
 const RATE_LIMIT_MARKER: &str = "rate limited by coderabbit.ai";
-/// The marker in the comment `CodeRabbit` posts when a review failed.
 const FAILURE_MARKER: &str = "failure by coderabbit.ai";
-/// The words of `CodeRabbit`'s pause notice (its status check title is `Review paused`).
+/// `CodeRabbit`'s pause notice; its status check title is `Review paused`.
 const PAUSED_WORDS: [&str; 2] = ["review paused", "reviews paused"];
 
-/// How long a started `CodeRabbit` check stays pending before it reads as absent.
+/// A started check pending longer than this reads as absent.
 pub const DEFAULT_PENDING: SignedDuration = SignedDuration::from_secs(300);
 
-/// A comment `CodeRabbit` wrote.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RabbitComment<'text> {
-    /// Its body.
     pub body: &'text str,
-    /// When it was written (ISO).
     pub created_at: &'text str,
 }
 
-/// A review `CodeRabbit` submitted.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RabbitReview<'text> {
-    /// `CHANGES_REQUESTED` was its state.
+    /// Its state was `CHANGES_REQUESTED`.
     pub changes_requested: bool,
-    /// When it was submitted (ISO).
     pub submitted_at: &'text str,
 }
 
-/// The `CodeRabbit` check run or commit status of the head commit.
+/// The check run or commit status of the head commit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RabbitCheck<'text> {
-    /// Check run status (`COMPLETED`, `IN_PROGRESS`, ...), empty for a commit status.
+    /// Empty for a commit status.
     pub status: &'text str,
-    /// Check run conclusion (`SUCCESS`, `NEUTRAL`, `SKIPPED`, ...).
+    /// Check run conclusion.
     pub conclusion: &'text str,
-    /// Commit status state (`PENDING`, `SUCCESS`, ...).
+    /// Commit status state.
     pub state: &'text str,
-    /// When the run started (ISO), empty when unknown.
     pub started_at: &'text str,
 }
 
-/// Everything on a PR that `CodeRabbit` wrote or set.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RabbitSignals<'text> {
-    /// Its comments, oldest first.
+    /// Oldest first.
     pub comments: &'text [RabbitComment<'text>],
-    /// Its reviews, oldest first.
+    /// Oldest first.
     pub reviews: &'text [RabbitReview<'text>],
-    /// Its check on the head commit.
     pub check: Option<RabbitCheck<'text>>,
 }
 
-/// What `CodeRabbit` has done on a PR.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CodeRabbitState {
-    /// It reviewed (or its check passed).
-    Reviewed {
-        /// Its latest review asked for changes.
-        changes_requested: bool,
-    },
-    /// Its check started and is still inside the pending window.
+    /// It reviewed, or its check passed.
+    Reviewed { changes_requested: bool },
+    /// Still inside the pending window.
     Pending,
-    /// The repo is out of free reviews; `wait` is the text of "available in ...", when it gave one.
     RateLimited {
-        /// How long until the next review, as `CodeRabbit` wrote it.
+        /// The text of "available in ...", when it gave one.
         wait: Option<String>,
     },
-    /// It skipped the review (a draft, no files, too many files).
+    /// A draft, no files or too many files.
     Skipped,
     /// Its reviews are paused on this PR.
     Paused,
     /// The review failed or was cancelled.
     Failed,
-    /// It has not shown up, or its check stayed pending past the window.
+    /// It never showed up, or stayed pending past the window.
     Absent,
 }
 
 impl CodeRabbitState {
-    /// Whether asking for a review can work: only when it has not answered at all.
+    /// Only when it has not answered at all.
     #[must_use]
     pub const fn can_request_review(&self) -> bool {
         matches!(self, Self::Absent)
     }
 
-    /// Whether the repo is out of reviews.
     #[must_use]
     pub const fn is_exhausted(&self) -> bool {
         matches!(self, Self::RateLimited { .. })
@@ -121,7 +102,6 @@ fn latest_with<'text>(
         .rfind(|comment| comment.body.to_ascii_lowercase().contains(needle))
 }
 
-/// The text after `available in` in a rate-limit comment.
 fn limit_wait(body: &str) -> Option<String> {
     static WAIT: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r"(?i)available in\s+([^*\n.]+?)\.?\s*\*\*").ok());
@@ -158,7 +138,7 @@ fn from_check(
     }
 }
 
-/// What `CodeRabbit` has done, read at `now`. A check still running after `pending_for` reads as [`CodeRabbitState::Absent`].
+/// A check still running after `pending_for` reads as [`CodeRabbitState::Absent`].
 #[must_use]
 pub fn classify(
     signals: &RabbitSignals<'_>,

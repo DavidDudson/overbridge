@@ -1,6 +1,4 @@
-//! The pure half of `cleanup`: what one workspace's facts say to do with it (`src/cleanup-scan.ts`).
-//!
-//! Nothing here removes anything; the `cleanup` skill asks the user and runs `overbridge rm`.
+//! The pure half of `cleanup`: what to do with a workspace given its facts. It removes nothing; the skill asks the user and runs `overbridge rm`.
 
 use serde_json::{Map, Value, json};
 
@@ -365,7 +363,7 @@ impl Finding {
         }
     }
 
-    /// The finding as `JSON.stringify` wrote it: the facts' keys in the order they were read, then the verdict.
+    /// The finding as `JSON.stringify` writes it: the facts' keys in the order they were read, then the verdict.
     pub(crate) fn to_json(&self) -> Value {
         let facts = &self.facts;
         let mut out = Map::new();

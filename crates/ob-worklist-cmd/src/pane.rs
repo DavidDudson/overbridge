@@ -1,5 +1,6 @@
-//! The Tickets pane on a terminal: the list, detail and repo prompt over [`Tickets`]. Everything it
-//! reads or runs goes through [`Host`], so the tests need no files, children or clock.
+//! The Tickets pane on a terminal: list, detail and repo prompt over [`Tickets`].
+//!
+//! Everything it reads or runs goes through [`Host`], so tests need no files, children or clock.
 
 use std::collections::HashSet;
 
@@ -13,10 +14,9 @@ use ob_worklist::{Class, FROZEN_CHROME, FrozenRow, FrozenView, Ranked, rank, ren
 
 use crate::{Effect, ListView, Tickets, render_detail, render_list};
 
-/// How long a list stays fresh before the pane asks for a refresh.
+/// A list older than this gets a refresh.
 pub const REFRESH_MS: i64 = 60_000;
 
-/// The cached list as the pane reads it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Cache {
     /// When the list was written, in ms; 0 for none.
@@ -24,11 +24,11 @@ pub struct Cache {
     pub rows: Vec<WorkRow>,
     /// One line per repo or project that could not be read.
     pub notes: Vec<String>,
-    /// The links of the silenced tickets.
+    /// Links of the silenced tickets.
     pub silenced: HashSet<String>,
 }
 
-/// Why a refresh or a start failed, as the pane shows it after `error: `.
+/// The pane shows it after `error: `.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure(pub String);
 
@@ -38,85 +38,67 @@ impl std::fmt::Display for Failure {
     }
 }
 
-/// What the pane reads of the world.
 pub trait Source {
-    /// Read the cache again.
     fn read(&mut self) -> Cache;
-    /// The priority class of a row from its repos' config, or none.
+    /// From its repos' config, or none.
     fn class_of(&self, row: &WorkRow) -> Option<Class>;
-    /// The clock, in ms.
     fn now_ms(&mut self) -> i64;
-    /// The iceboxed workspaces, oldest first.
+    /// Oldest first.
     ///
     /// # Errors
-    ///
-    /// Why the state could not be read, shown over the last good rows.
+    /// The state cannot be read; shown over the last good rows.
     fn frozen(&mut self) -> Result<Vec<FrozenRow>, Failure>;
 }
 
-/// The refresh of the cache, which runs beside the pane.
 pub trait Refresher {
-    /// Start a refresh in the background; `force` skips the server's window.
+    /// `force` skips the server's window.
     fn begin_refresh(&mut self, force: bool);
-    /// The finished refresh's outcome, once it has one.
+    /// None until it finishes.
     fn poll_refresh(&mut self) -> Option<Result<(), Failure>>;
 }
 
-/// What a key can ask the machine to do.
 pub trait Actions {
-    /// Open a link in the browser.
     fn open(&mut self, url: &str);
-    /// Start the item in the repo's workspace.
-    ///
     /// # Errors
-    ///
     /// The failure to show on the pane's message line.
     fn start(&mut self, repo: &str, id: &str) -> Result<(), Failure>;
-    /// Silence or unsilence a ticket: the message to show.
+    /// Returns the message to show.
     fn silence(&mut self, url: &str, key: &str) -> String;
-    /// Thaw a workspace.
-    ///
     /// # Errors
-    ///
     /// The failure to show on the frozen view's message line.
     fn thaw(&mut self, ws: &str) -> Result<(), Failure>;
 }
 
-/// The root config's bindings and the runs they start.
 pub trait Bound {
-    /// The pane's bindings and why they did not load; `reload` re-reads the config when its file changed.
+    /// The pane's bindings and why they did not load; `reload` re-reads a changed config file.
     fn bindings(&mut self, reload: bool) -> (Vec<KeyBinding>, Option<String>);
-    /// What a binding acts on for `row`: the ticket, and the workspace holding it when one does.
+    /// The ticket, and the workspace holding it if any.
     fn target(&mut self, row: &WorkRow) -> BindingTarget;
-    /// Carry out `binding`: a `run` in the background, a `send` at once. `input` is the prompt's text.
+    /// A `run` goes in the background, a `send` at once; `input` is the prompt's text.
     fn begin(&mut self, binding: &KeyBinding, target: &BindingTarget, input: Option<&str>);
-    /// The outcome of the run `begin` started, once it has one.
+    /// None until it finishes.
     fn poll_binding(&mut self) -> Option<Outcome>;
 }
 
-/// What the decorators of the Tickets list said, and the first failed decorator's line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Decorated {
     pub decor: ListDecor,
+    /// The first failed decorator's line.
     pub error: Option<String>,
 }
 
-/// The decorators of the Tickets list.
 pub trait Decorate {
-    /// One decorate turn over every ticket: start the runs that are due and read the records as they are now. None when no
-    /// decorator names the list, so a pane without any gathers and runs nothing.
+    /// Starts the due runs and reads the records. None when no decorator names the list, so nothing is gathered or run.
     fn decorate(&mut self, list: &[Ranked]) -> Option<Decorated>;
 }
 
-/// Everything the pane needs from the world.
 pub trait Host: Source + Refresher + Actions + Bound + Decorate {}
 
 impl<All: Source + Refresher + Actions + Bound + Decorate> Host for All {}
 
-/// How often the frozen view reads the state again, so ages move and a missed change is caught.
+/// So ages move and a missed change is caught.
 const FROZEN_REFRESH_MS: i64 = 30_000;
 
-/// A ticket as a binding names it: its link, else its key.
 fn row_id(item: &Ranked) -> String {
     if item.row.url.is_empty() {
         item.key.clone()
@@ -125,7 +107,7 @@ fn row_id(item: &Ranked) -> String {
     }
 }
 
-/// What waits for [`Pane::work`], which runs after the screen says why it waits.
+/// Runs in [`Pane::work`], after the screen says why it waits.
 #[derive(Debug)]
 enum Pending {
     Start {
@@ -136,7 +118,6 @@ enum Pending {
     Thaw(String),
 }
 
-/// The frozen view: the workspaces iceboxed, the cursor on one, the last thaw's outcome.
 #[derive(Debug, Default)]
 struct Frozen {
     rows: Vec<FrozenRow>,
@@ -147,7 +128,6 @@ struct Frozen {
     read_ms: i64,
 }
 
-/// The Tickets pane.
 #[derive(Debug)]
 pub struct Worklist<H: Host> {
     host: H,
@@ -188,13 +168,11 @@ impl<H: Host> Worklist<H> {
         pane
     }
 
-    /// The host, for a caller that wants to read what it did.
     #[must_use]
     pub const fn host(&self) -> &H {
         &self.host
     }
 
-    /// The host, mutably.
     pub const fn host_mut(&mut self) -> &mut H {
         &mut self.host
     }
@@ -284,7 +262,6 @@ impl<H: Host> Worklist<H> {
         }
     }
 
-    /// Show what a binding key or prompt did; start the run a step asks for.
     fn step(&mut self, step: Step) {
         match step {
             Step::Pass | Step::Prompt => {}
@@ -336,7 +313,7 @@ impl<H: Host> Worklist<H> {
         self.reload();
     }
 
-    /// Read the state again, keeping the last good rows when it fails and the cursor on the same workspace.
+    /// Keeps the last good rows on failure, and the cursor on the same workspace.
     fn reload_frozen(&mut self) {
         let read = self.host.frozen();
         let now = self.host.now_ms();
@@ -460,7 +437,7 @@ impl<H: Host> Pane for Worklist<H> {
         let message = if state.typing {
             &typed
         } else if prompt.is_empty() {
-            // a decorator that failed says so where the legend is, unless the pane has something of its own to say
+            // the pane's own message wins over a failed decorator's
             if state.message.is_empty() {
                 &decor_error
             } else {

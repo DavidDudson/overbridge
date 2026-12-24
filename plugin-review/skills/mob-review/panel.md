@@ -1,6 +1,6 @@
 ## The panel
 
-Built-in personas are sibling skills (`persona-<name>`). Repo-local personas live in the repo (Step 2). A persona runs only when selected (Step 2) **and** its guard matches the diff. The guards below are the human description: `overbridge review plan` applies them from each persona's `guard-*` frontmatter, so change both together (`overbridge skills lint` checks the row exists).
+Built-in personas are sibling skills (`persona-<name>`). Repo-local personas live in the repo (Step 2). A persona runs only when selected (Step 2) **and** its guard matches the diff. The guards below describe each persona's `guard-*` frontmatter, which `overbridge review plan` applies; change both together (`overbridge skills lint` checks the row exists).
 
 | Persona skill | Reviews | Guard (runs only if…) |
 |---|---|---|
@@ -20,18 +20,18 @@ Built-in personas are sibling skills (`persona-<name>`). Repo-local personas liv
 | `persona-rust-best-practice` | Rust judgement rules no lint checks: public API shape, error-type boundaries, ownership and lock smells, async cancellation safety, unsafe contracts, module and crate boundaries, naming | a `.rs` file's **changed lines** touch a public item, error type, trait/impl, shared or locked state, `async`/spawn/`select!`, `Drop`, `unsafe` or a module boundary, or a `Cargo.toml` adds a dependency, feature or member (skip test-only diffs). Judge the hunks |
 | `persona-<local>` | whatever the repo's own persona, or one from `persona-dirs`, says | per its own guard |
 | addendum (`extends: <name>`) | house rules for `<name>`'s lane, read by `<name>`'s reviewer | rides with `<name>`; its own guard keys widen when `<name>` runs. Never spawned alone |
-| `coderabbit-cli` (the CodeRabbit CLI, not a persona or a subagent) | whatever CodeRabbit's own review finds, run locally over the same diff: `overbridge review coderabbit <SCRATCH>` (Step 3) | `review.coderabbit.enabled` is not `false` and `review.exclude` does not list it. `auto` skips with a reason when the CLI is missing or signed out; `true` fails instead. An explicit `review.personas` list leaves it out unless it names `coderabbit-cli` |
+| `coderabbit-cli` (the CodeRabbit CLI, not a persona or a subagent) | CodeRabbit's own review findings, run locally over the same diff: `overbridge review coderabbit <SCRATCH>` (Step 3) | `review.coderabbit.enabled` is not `false` and `review.exclude` does not list it. `auto` skips with a reason when the CLI is missing or signed out; `true` fails instead. An explicit `review.personas` list leaves it out unless it names `coderabbit-cli` |
 | `code-review` (built-in skill, not a persona) | general correctness bugs: logic errors, broken edge cases, wrong conditions, crashes | always (any non-empty diff), at `medium` effort. See Step 3 |
 
-Whether the PR should be split is not a persona: `overbridge review plan` reports `size` (Step 1).
+PR splitting is not a persona: `overbridge review plan` reports `size` (Step 1).
 
 ## Step 2: Select the panel
 
 `ext: panel`: use `ext.panel` from `skill begin` if present (extra reviewers or personas to run).
 
-`overbridge review plan` already resolved it: `review.personas` (unset means every built-in plus every local persona), repo-local personas from `review.local-dir` (`<name>/SKILL.md` or `<name>.md`; one with a built-in's name replaces it), `review.exclude`, then each persona's guard, which lives in its own frontmatter (`guard-*` keys, see `crates/ob-work/src/review/persona.rs`); the table above is the human description of the same guards. Launch exactly `personas`. Each entry has the `path` of its skill, its `model`, whether it is `judge`, and any `addenda` (Step 3 hands them to its reviewer).
+`overbridge review plan` already resolved it: `review.personas` (unset means every built-in plus every local persona), repo-local personas from `review.local-dir` (`<name>/SKILL.md` or `<name>.md`; one with a built-in's name replaces it), `review.exclude`, then each persona's guard, which lives in its own frontmatter (`guard-*` keys, see `crates/ob-work/src/review/persona.rs`). Launch exactly `personas`. Each entry has the `path` of its skill, its `model`, whether it is `judge`, and any `addenda` (Step 3 hands them to its reviewer).
 
-A `judge` persona's guard asks for a judgement the command cannot make (the changed lines must "touch a failure path", say) or has none (a local persona with no guard keys). Look at the hunks for it in `diff.patch` (grep, not a full read): when it plainly has no work, skip it and say `skipped (no <topic> in the hunks)`. In doubt, launch it; it self-guards.
+A `judge` persona's guard asks for a judgement the command cannot make (the changed lines must "touch a failure path", say) or has none (a local persona with no guard keys). Check its hunks in `diff.patch` (grep, not a full read): when it plainly has no work, skip it and say `skipped (no <topic> in the hunks)`. In doubt, launch it; it self-guards.
 
 Add the extra personas an `ext: panel` extension names. `skipped` lists the rest, each with its reason, for the final table; `panel` says whether config or the guards alone chose the panel.
 

@@ -1,8 +1,8 @@
-//! `rm <name> --background-finish`: the worker that finishes a removal `begin_removal` started (`finishRemoval` of `src/remove.ts`).
+//! `rm <name> --background-finish`: the worker that finishes a removal `begin_removal` started.
 //!
-//! It waits for the removed tab to close, checks from the network that the workspace is still cleanable (a kill skips that), stops its apps,
-//! keeps its links for the stats and removes it. On any failure the workspace comes back, with the error on its card and its tab reopened.
-//! Either way the outcome goes in the cleanup log the sidebar lists.
+//! It waits for the tab to close, checks from the network that the workspace is still cleanable (a kill skips
+//! that), stops its apps, keeps its links for stats and removes it. A failure restores the workspace, error on
+//! its card and tab reopened. Every outcome goes in the sidebar's cleanup log.
 
 use ob_ws::LaunchRole;
 use std::time::{Duration, Instant};
@@ -49,7 +49,7 @@ fn read_record(env: &Env, ws: &str) -> Result<Record, RemoveError> {
         .ok_or_else(|| failed(format!("no workspace '{ws}'")))
 }
 
-/// Re-read `ws` from the network and fail when it is no longer cleanable (`recheckCleanable`).
+/// Re-read `ws` from the network and fail when it is no longer cleanable.
 fn recheck_cleanable(ctx: &mut Ctx<'_>, ws: &str, git_limit: Duration) -> Result<(), RemoveError> {
     let record = read_record(ctx.env, ws)?;
     let claims = claims_of(ws, &record)?;
@@ -140,7 +140,7 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
     Ok(())
 }
 
-/// Bring `ws` back after a failed removal: no longer removing, the error on its card, its tab reopened (`restore`).
+/// Bring `ws` back after a failed removal: no longer removing, the error on its card, its tab reopened.
 fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
     let meta = ctx.env.meta();
     let kept = update_state(&meta, |state| {
@@ -191,8 +191,7 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
     if opened.is_ok_and(|result| result.ok) {
         return;
     }
-    // best effort: a failure here must not mask the removal error already recorded. This runs in a detached worker whose log nobody
-    // reads, so the recovery command goes on the card with the error
+    // best effort, so the recorded removal error is not masked; nobody reads this detached worker's log, so the card gets the recovery command
     let hint = format!("{ws} has no tab; open it with: {}", tab_command(ws, None));
 
     log(ctx, &hint);

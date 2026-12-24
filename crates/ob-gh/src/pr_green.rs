@@ -1,8 +1,8 @@
 //! When each PR's CI first went green.
 //!
-//! The PR batch already reads every claimed PR's checks, so it notes the moment here with no new call: the newest check's
-//! `completedAt` once every check on the head commit has passed (the observation time when GitHub gave none). Only the
-//! first green is kept. The file maps `owner/name#number` to an ISO time; the stats export reads it.
+//! Noted from the PR batch's checks, with no new call: the newest `completedAt` once all head-commit checks pass
+//! (observation time when GitHub gave none). Only the first green is kept, in a file of `owner/name#number` to
+//! ISO time that the stats export reads.
 
 use std::path::Path;
 
@@ -15,7 +15,7 @@ use crate::time::{iso_text, parse_utc};
 /// The file's name under the meta dir.
 pub const GREEN_FILE: &str = "pr-green.json";
 
-/// The ISO time `view`'s checks all went green, or none while any is pending, failed or there are none; `observed` (ms)
+/// ISO time `view`'s checks all went green; none while any is pending or failed, or there are none. `observed` (ms)
 /// stands in for a missing completion time.
 #[must_use]
 pub(crate) fn green_at(view: &Value, observed: u64) -> Option<String> {
@@ -55,9 +55,8 @@ pub(crate) fn read_greens(file: &Path) -> Map<String, Value> {
         .collect()
 }
 
-/// Notes the PRs of `repo` (a batch reply, by number) that are green and have no first-green time yet.
-///
-/// Writes only when one is new. Best effort: a failure to write is not an error of the batch. Returns how many were added.
+/// Notes `repo`'s green PRs (batch reply, by number) with no first-green time, writing only when one is new. A write
+/// failure is not a batch error. Returns how many were added.
 pub fn record_greens<'a>(
     file: &Path,
     repo: &str,

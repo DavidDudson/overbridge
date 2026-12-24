@@ -1,6 +1,3 @@
-//! What each key of the review pane does to the tree and the batch (`src/change-proposal-act.ts`). Everything that touches the world
-//! is injected, so the tests run it with a fake git, editor and agent pane.
-
 use std::path::Path;
 
 use ob_propose::{
@@ -10,16 +7,15 @@ use ob_propose::{
 
 use crate::ui::Action;
 
-/// The world a decision reaches.
 pub struct ActDeps<'deps> {
     pub meta: &'deps Path,
     pub ws: &'deps str,
-    /// Runs the diff against the repo; the error message, or none.
+    /// Applies the diff; returns the error message.
     pub apply: &'deps dyn Fn(&Path, &str, ApplyMode) -> Option<String>,
-    /// Opens the editor at the line and waits; the error message, or none. The pane's screen is given up while it runs.
+    /// Opens the editor at the line and waits; returns the error message. The pane gives up the screen while it runs.
     pub edit: &'deps dyn Fn(&Path, u64) -> Option<String>,
     pub alive: &'deps dyn Fn(u32) -> bool,
-    /// Sends the text to the workspace agent; false when it could not.
+    /// False when it could not.
     pub type_text: &'deps dyn Fn(&str) -> bool,
 }
 
@@ -63,7 +59,7 @@ fn current(batch: &Batch, id: u64, rev: u64) -> Option<&ChangeProposal> {
     })
 }
 
-/// Records `decision`; a proposal the agent revised meanwhile is left alone and `undo` takes the applied diff back out.
+/// A proposal revised meanwhile is left alone and `undo` takes the applied diff back out.
 fn set(
     deps: &ActDeps<'_>,
     proposal: &ChangeProposal,
@@ -88,7 +84,7 @@ fn set(
     stored.ok()
 }
 
-/// Applies the diff unless the tree already holds it, and says how to take back what this call applied.
+/// Skips a diff the tree already holds; returns how to take back what this call applied.
 fn apply_once(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Result<Option<ApplyMode>, String> {
     if proposal.applied {
         return Ok(None);
@@ -156,7 +152,7 @@ fn change(deps: &ActDeps<'_>, proposal: &ChangeProposal, note: &str) -> Option<B
     let waiting = read_batch(deps.meta, deps.ws)
         .waiter
         .is_some_and(|pid| (deps.alive)(pid));
-    // a waiting review call returns the note itself; otherwise it is sent to the agent, and only then is it delivered
+    // a waiting review call returns the note itself; otherwise it is delivered only once sent to the agent
     let sent = !waiting && (deps.type_text)(&revise_message(proposal.id, &proposal.file, note));
     let decision = Decision {
         status: Status::Changed,
@@ -169,7 +165,7 @@ fn change(deps: &ActDeps<'_>, proposal: &ChangeProposal, note: &str) -> Option<B
     set(deps, proposal, &decision, None)
 }
 
-/// Applies `action` to proposal `id` as it stands at revision `rev`; a proposal the agent revised meanwhile is left alone.
+/// A proposal revised past `rev` is left alone.
 #[must_use]
 pub fn act(deps: &ActDeps<'_>, id: u64, rev: u64, action: &Action) -> Option<Batch> {
     let batch = read_batch(deps.meta, deps.ws);

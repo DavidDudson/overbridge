@@ -1,5 +1,4 @@
-//! What this machine knows about the cached worklist rows: each one's priority class from its repos' check-queue rules,
-//! and whether the user silenced it. The Tickets pane and `GET /view/worklist` rank over the same answer.
+//! Local facts per cached worklist row (priority class from check-queue rules, silenced); the Tickets pane and `GET /view/worklist` rank on it.
 
 use ob_cli::Env;
 use ob_cli::git::Git;

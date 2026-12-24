@@ -1,6 +1,8 @@
-//! `overbridge local-review-pane`: the @local-review tab. It lists the workspaces whose agent marked their work ready, and reviews one
-//! chunk by chunk. `list` and `step` are pure and replay `tests/golden/local-review.json`, `pane` is the controller over a `Host`,
-//! `session` the loop over a terminal.
+//! `overbridge local-review-pane`: the @local-review tab, listing workspaces marked ready and reviewing them
+//! chunk by chunk.
+//!
+//! `list` and `step` are pure and replay `tests/golden/local-review.json`; `pane` is the controller over a
+//! `Host`, `session` the terminal loop.
 mod list;
 mod pane;
 mod session;

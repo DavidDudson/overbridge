@@ -1,5 +1,3 @@
-//! What every removal path shares: the orchestration-tab skip, the removing check and the port error.
-
 use ob_gh::parse_utc;
 use ob_proto::state::Workspace;
 use thiserror::Error;
@@ -9,8 +7,9 @@ pub const REMOVING_GRACE_MS: u64 = 30_000;
 
 pub use ob_proc::tree::is_orchestration_tab;
 
-/// Whether `w` is being removed in the background right now. A mark whose worker died (no live pid once the grace period is
-/// over) no longer counts, so a killed worker never hides a workspace for good.
+/// Whether `w` is being removed in the background now.
+///
+/// Past the grace period a mark with no live worker pid does not count, so a killed worker never hides a workspace.
 pub fn is_removing(workspace: &Workspace, now: u64, alive: impl FnOnce(u64) -> bool) -> bool {
     let Some(removing) = &workspace.removing else {
         return false;
@@ -21,19 +20,20 @@ pub fn is_removing(workspace: &Workspace, now: u64, alive: impl FnOnce(u64) -> b
     parse_utc(&removing.since).is_some_and(|since| now.saturating_sub(since) < REMOVING_GRACE_MS)
 }
 
-/// Whether a value read at `at` is stale at `now` for `max_age_ms`: older than that, or stamped further ahead than that.
+/// Stale when older than `max_age_ms`.
+///
+/// Also stale when stamped more than `max_age_ms` ahead of `now`.
 #[must_use]
 pub const fn is_older(at: u64, now: u64, max_age_ms: u64) -> bool {
     now.saturating_sub(at) > max_age_ms || at.saturating_sub(now) > max_age_ms
 }
 
-/// A port check failed (git, GitHub or state could not be read); the rule keeps the workspace and reports why.
+/// A port check failed (git, GitHub or state unreadable); the rule keeps the workspace and reports why.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("{0}")]
 pub struct PortError(String);
 
 impl PortError {
-    /// A failure with the message the user sees.
     pub fn new(message: impl Into<String>) -> Self {
         Self(message.into())
     }

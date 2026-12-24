@@ -1,6 +1,5 @@
-//! `overbridge review stats`: every reviewer's panels over the last `--days`, then the findings the panels recorded (`reviewStatsText` of `src/review-run.ts`).
-//!
-//! An option this command does not take (an unknown flag, a missing value, a word) prints the usage.
+//! `overbridge review stats`: every reviewer's panels over the last `--days`, then the recorded findings.
+//! An unknown flag, missing value or stray word prints the usage.
 
 use ob_cli::Env;
 use ob_history::views::ReviewWindow;
@@ -11,7 +10,7 @@ use crate::{Exit, Io};
 /// The window `review stats` reads when `--days` is not given.
 const DEFAULT_DAYS: f64 = 30.0;
 
-/// What `findings stats` prints for a window with nothing in it: the report then ends here, as TypeScript's does.
+/// What `findings stats` prints for a window with nothing in it: the report then ends here.
 const NO_FINDINGS: &str = "No review findings recorded in the last";
 
 #[derive(Default)]

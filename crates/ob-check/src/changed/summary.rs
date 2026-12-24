@@ -1,12 +1,11 @@
-//! The one summary `overbridge check --changed` prints: a table of every target that ran, the failures grouped by file, and the
-//! command that reruns only what failed. The goldens in `tests/changed/cases.json` pin its text.
+//! The one summary `overbridge check --changed` prints: a table of every target that ran, the
+//! failures grouped by file, and the command that reruns only what failed. The goldens in `tests/changed/cases.json` pin its text.
 
 use std::cmp::Ordering;
 use std::sync::LazyLock;
 
 use regress::Regex;
 
-/// How a target ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Outcome {
     Pass,
@@ -70,7 +69,6 @@ pub(crate) struct Failure {
     pub(crate) lines: Vec<String>,
 }
 
-/// What the summary is built from.
 #[derive(Debug, Clone)]
 pub(crate) struct SummaryInput<'run> {
     pub(crate) repo: &'run str,
@@ -82,7 +80,6 @@ pub(crate) struct SummaryInput<'run> {
     pub(crate) total_ms: Option<i64>,
 }
 
-/// The text to print and the exit code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Summary {
     pub(crate) text: String,
@@ -96,7 +93,7 @@ const FAILURE_LINES: usize = 3;
 /// Files whose failures are listed before "and n more".
 const FAILURE_FILES: usize = 15;
 
-/// JavaScript's `String.prototype.trim` set.
+/// The characters JavaScript's `String.prototype.trim` removes.
 const fn is_js_space(ch: char) -> bool {
     (ch.is_whitespace() && ch != '\u{85}') || ch == '\u{feff}'
 }
@@ -105,7 +102,7 @@ pub(crate) fn js_trim(text: &str) -> &str {
     text.trim_matches(is_js_space)
 }
 
-/// `Number#toFixed(1)`: an exact tie goes up, as JavaScript rounds it.
+/// One decimal place; an exact tie rounds up.
 fn one_decimal(value: f64) -> String {
     let quarters = value * 4.0;
     let tie = quarters.fract().abs() < f64::EPSILON && (quarters.abs() % 2.0) > 0.5;
@@ -117,7 +114,7 @@ fn one_decimal(value: f64) -> String {
     }
 }
 
-/// `formatMs`: milliseconds under a second, seconds under a minute, else minutes and seconds.
+/// Milliseconds under a second, seconds under a minute, else minutes and seconds.
 pub(crate) fn format_ms(ms: Option<i64>) -> String {
     let Some(ms) = ms else {
         return "-".to_owned();
@@ -137,7 +134,7 @@ pub(crate) fn format_ms(ms: Option<i64>) -> String {
     format!("{minutes}m{seconds:02}s")
 }
 
-/// The width `String#length` gives.
+/// Length in UTF-16 units.
 fn width(text: &str) -> usize {
     text.encode_utf16().count()
 }
@@ -193,7 +190,7 @@ fn weight(ch: char) -> (u8, u32) {
     (3, ch.to_lowercase().next().map_or(0, u32::from))
 }
 
-/// `localeCompare` for the names of projects and targets: letters ignore case first, then lower case sorts before upper.
+/// Root-collation order for project and target names: letters ignore case first, then lower case sorts before upper.
 pub(crate) fn locale_cmp(left: &str, right: &str) -> Ordering {
     let primary = |text: &str| text.chars().map(weight).collect::<Vec<_>>();
 
@@ -235,7 +232,6 @@ fn rows_table(rows: &[&Row]) -> Vec<String> {
     table(&["target", "result", "cache", "time", "queued"], &body)
 }
 
-/// The count line under the table.
 fn count_line(rows: &[&Row], total_ms: Option<i64>) -> String {
     let bad = rows.iter().filter(|row| row.outcome.failed()).count();
     let waiting = rows
@@ -361,7 +357,6 @@ pub(crate) const fn outcome_of_exit(code: i32) -> Outcome {
     }
 }
 
-/// What `parse_nx_run` reads from the output of `nx run-many --output-style=static`.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct NxRun {
     pub(crate) rows: Vec<Row>,
@@ -519,7 +514,7 @@ pub(crate) fn parse_nx_run(output: &str) -> NxRun {
     scan.finish()
 }
 
-/// `groups.set(file, groups.get(file) ?? [])` of an insertion-ordered map.
+/// Add `file` to the insertion-ordered groups unless present.
 fn touch(groups: &mut Vec<(String, Vec<String>)>, file: &str) {
     if !groups.iter().any(|(name, _)| name == file) {
         groups.push((file.to_owned(), Vec::new()));
@@ -565,7 +560,8 @@ fn group_lines(
     file
 }
 
-/// Failed tasks' output grouped by file: a `path:line` reference starts or extends that file's group, a bare path line starts one that the lines below belong to. Output with no file reference lands under the task name.
+/// Failed tasks' output grouped by file: a `path:line` reference starts or extends that file's
+/// group, a bare path line starts one that the lines below belong to. Output with no file reference lands under the task name.
 pub(crate) fn failures_by_file(run: &NxRun) -> Vec<Failure> {
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
 

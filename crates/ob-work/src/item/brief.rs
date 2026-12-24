@@ -1,6 +1,7 @@
 //! `overbridge item brief <id>`: one read of an item, its PRs, claim and branch.
 //!
-//! Pure over [`Facts`], what the process reads (GitHub through the server or a store of its own, local branches, claims). A failed step ends with `{ok:false, step, error, done, next}` and exit 1.
+//! Pure over [`Facts`] (GitHub via the server or an own store, local branches, claims). A failed step ends
+//! with `{ok:false, step, error, done, next}` and exit 1.
 
 use ob_gh::{GhItem, GhReply, GhRequest, ItemKind, Need, search_text};
 use serde_json::{Value, json};

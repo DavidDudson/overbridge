@@ -1,6 +1,7 @@
-//! `overbridge inbox ls [--unread] [--json] | wait [--timeout <seconds>] [--json] | read [--peek] [--json] | push --category <c> --summary <text> [--body <text>] [--id <id>]`: the workspace inbox.
+//! The workspace inbox, in `ob_fs::inbox`'s file.
 //!
-//! The file is `ob_fs::inbox`'s.
+//! `overbridge inbox ls [--unread] [--json] | wait [--timeout <seconds>] [--json] | read [--peek] [--json] |
+//! push --category <c> --summary <text> [--body <text>] [--id <id>]`.
 
 #[cfg(test)]
 mod tests;
@@ -194,8 +195,8 @@ fn ls(meta: &Path, ws: &str, flags: &Flags, io: &mut Io<'_>) -> Exit {
     Exit::Code(0)
 }
 
-/// What is unread now, else the first events stored from here on. An event another reader has already marked read
-/// still counts, since the hook's own waiter runs during a turn.
+/// Unread now, else the next events stored, including ones already marked read: the hook's waiter runs
+/// mid-turn.
 fn wait(meta: &Path, ws: &str, flags: &Flags, pace: &impl Pace, io: &mut Io<'_>) -> Exit {
     let limit = match flags.timeout.as_deref().map(str::parse::<u64>) {
         None => WAIT_DEFAULT_S,

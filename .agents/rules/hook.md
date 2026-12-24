@@ -20,7 +20,7 @@ paths:
 
 - Dispatch `git-hook` first in `crates/ob/src/main.rs`, before any other command loads, so a git hook starts fast.
 - Add a newly recognised hook to `detect_run` in `crates/ob-ws/src/precommit.rs` with a test case.
-- Make a hook script run the repo's own hook when overbridge is gone, and give each script its own folder so a hook under another root never loops.
+- Make a hook script run the repo's own hook when overbridge is gone. Give each script its own folder so a hook under another root never loops.
 
 - Keep hook latency records in `<meta>/hook-timing/<ws>.jsonl`, never in the Claude history, so volume does not shorten it.
 - Add a new hook stage with `timer.run("<name>", ...)`. Never nest stages: `dominantStage` sums them.
@@ -32,7 +32,7 @@ paths:
 - Do not add imports to files the hook loads without reading the hook's load list.
 - A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
 - `backtickedData` refuses a message flag whose double-quoted value holds a backtick pair. Steer to `--body-file`, `-F` or single quotes.
-- Scan every shell word that holds a `/` for a foreign path, not only rooted ones, and fail closed on a relative path after a `cd` the guard cannot resolve.
+- Scan every shell word that holds a `/` for a foreign path, not only rooted ones. Fail closed on a relative path after a `cd` the guard cannot resolve.
 - Refuse `git rebase` and rebasing `git pull` against a shared checkout (any path under the root outside the workspace and its scratch folder). `read-paths` never relaxes this. `crates/ob-guard/tests/no_shared_rebase.rs` fails when overbridge's own sources add a `git rebase` other than `sync-main --rebase`.
 - Keep the guard's Bash rules in `BASH_RULES` and advice in `native.rs` over `proto/native-tools.json`. A dropped advice must still yield when a later rule blocks.
 - Keep `guard apply|reject` and `admin` user-only in `BASH_RULES`.
@@ -52,7 +52,7 @@ paths:
 - A new nudge gets its own `OVERBRIDGE_NO_*` switch through `Env::is_off(Nudge)`.
 - Every hook-side network call has a time limit (`POST /gh/invalidate` 800 ms). The guard answers after 20 s (`GUARD_DEADLINE_MS`): a read-only tool proceeds with a note, anything else is blocked.
 - A guard payload that is not a JSON object blocks.
-- Hold a `Stop` on open tasks (`hold.rs`, `ob_task::open`) at most three times per chain, also while `stop_hook_active` is true. Let it through while a check, background shell or subagent is out, in plan mode, on a live `localReview` or `cleanup` mark (`mark_live`), under `OVERBRIDGE_NO_TASK_HOLD`, and when the count cannot be written.
+- Hold a `Stop` on open tasks (`hold.rs`, `ob_task::open`) at most three times per chain, also while `stop_hook_active` is true. Let it through while a check, background shell or subagent is out, in plan mode, on a live `localReview` or `cleanup` mark (`mark_live`), or under `OVERBRIDGE_NO_TASK_HOLD`. Also let it through when the count cannot be written.
 - The other blocks that end `Stop` (`take_compact_restart`, `asked_in_text`) apply only when `stop_hook_active` is false. `asked_in_text` also needs `OVERBRIDGE_NAME`; keep its regexes in `crates/ob-hook/src/stop.rs`.
 - Secrets in typed text are blanked by `redact_output` before `<meta>/human-input` is written (0600). Never store prompt text anywhere else. `AskUserQuestion` wording is blanked the same way before `<meta>/asks` is written (`asks.rs`).
 - Run the `guard hook` tests with `OVERBRIDGE_HOOK_BIN` or `target/debug/ob-hook`; `just lint-config` builds it.
@@ -65,7 +65,7 @@ paths:
 - Cap each check's threads with `check-queue.threads`, keep the nx daemon off and share one nx cache per repo (`checkEnv`).
 
 - Block a turn that ends on a plain-text question once with `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`.
-- While a card waits on `AskUserQuestion`, only that tool's own `PostToolUse`, a new prompt or a turn end may leave `waiting`: a script's or subagent's other calls finish while the question is open.
+- While a card waits on `AskUserQuestion`, only that tool's own `PostToolUse`, a new prompt or a turn end may leave `waiting`. A script's or subagent's other calls finish while the question is open.
 
 - Keep `missing_path.rs` pure over an injected path reader.
 - Record only the cause in the failure record (`error: not found (relative)`), never the path. A `gone` path under the scratch folder or a build-output folder records `gone (scratch)` or `gone (generated)`.

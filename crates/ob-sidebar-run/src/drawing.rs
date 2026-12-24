@@ -1,4 +1,4 @@
-//! How a draw looks and what the world reports back (`viewFor`, the sort, group and help of a draw in `src/sidebar.ts`).
+//! How a draw looks and what the world reports back.
 
 use ob_sidebar::{
     BoundKeys, CardView, Expanded, HelpGroup, HelpOptions, Pace, ToolCall, help_groups,
@@ -7,17 +7,16 @@ use ob_sidebar::{
 use crate::app::Looks;
 use crate::views::Views;
 
-/// The clock, in epoch milliseconds.
+/// Epoch milliseconds.
 type Clock<'a> = dyn Fn() -> f64 + 'a;
-/// The last tool calls of a workspace's agent; none when they could not be read.
+/// None when the calls could not be read.
 type Calls<'a> = dyn Fn(&str) -> Option<Vec<ToolCall>> + 'a;
-/// The keys the root config's bindings add, and why a block would not load.
+/// The bindings' keys, and why a block did not load.
 type Bound<'a> = dyn Fn() -> (BoundKeys, Option<String>) + 'a;
 
-/// What a draw reads beyond the views.
 pub struct Reads<'a> {
     pub now_ms: Box<Clock<'a>>,
-    /// The local zone's offset from UTC in minutes.
+    /// Local offset from UTC in minutes.
     pub offset_min: Box<Clock<'a>>,
     pub tool_calls: Box<Calls<'a>>,
     pub bound: Box<Bound<'a>>,
@@ -29,11 +28,10 @@ impl std::fmt::Debug for Reads<'_> {
     }
 }
 
-/// How the draws of one pane look.
 pub struct Drawing<'a> {
     reads: Reads<'a>,
     version: String,
-    /// The pane this tab shows, whose keys the help lists first; none for a workspace tab.
+    /// This tab's pane, whose keys the help lists first; none for a workspace tab.
     pane: Option<String>,
     own: String,
     pace: Pace,
@@ -61,7 +59,6 @@ impl<'a> Drawing<'a> {
         }
     }
 
-    /// This pane with how its cards move, and why a setting was not taken.
     #[must_use]
     pub fn with_pace(mut self, pace: Pace, fault: Option<String>) -> Self {
         self.pace = pace;
@@ -76,7 +73,7 @@ impl<'a> Drawing<'a> {
         (self.reads.now_ms)()
     }
 
-    /// How the cards are drawn, with this pane's own card in full when `expanded`.
+    /// `expanded` draws this pane's own card in full.
     #[must_use]
     pub fn view(&self, views: &Views, expanded: bool) -> CardView {
         let now = self.now_ms();
@@ -92,7 +89,6 @@ impl<'a> Drawing<'a> {
         }
     }
 
-    /// The sort, group view and version of a draw `width` columns wide.
     #[must_use]
     pub fn looks(&self, views: &Views, width: usize) -> Looks {
         // the layout key and the card view read the width this draw has

@@ -7,9 +7,7 @@ use serde_json::Value;
 
 use crate::num::whole;
 
-/// The five-hour window.
 const FIVE_HOUR_SECS: f64 = 5.0 * 3600.0;
-/// The weekly window.
 const WEEK_SECS: f64 = 7.0 * 86_400.0;
 const HOURGLASS: &str = "\u{f051f}";
 const CALENDAR: &str = "\u{f00ed}";
@@ -81,7 +79,8 @@ impl Window<'_> {
         }
     }
 
-    /// Green below 75% projected usage at reset, yellow below 100%, red at or above (or 90% used). Early in a window (under 10% elapsed) the projection is noise, so raw usage stands in.
+    /// Green below 75% projected usage at reset, yellow below 100%, red at or above (or 90% used).
+    /// Under 10% of the window elapsed, raw usage stands in for the projection.
     fn color(&self, limit: Limit, now_secs: f64) -> Color {
         let (elapsed, left) = self.progress(limit, now_secs);
         let total = elapsed + left;
@@ -119,7 +118,7 @@ impl Window<'_> {
     }
 }
 
-/// The two limit rows, each fitted to `width`; `now` is epoch milliseconds. The five-hour window always keeps wall time: it opens at the first message, so it falls inside use.
+/// `now` is epoch ms. The five-hour window always keeps wall time: it opens at the first message, so it falls inside use.
 #[must_use]
 pub fn limit_rows(
     limits: Option<&Limits>,

@@ -1,7 +1,6 @@
-//! The project-management provider's read side (`src/pm/github.ts` and `src/pm/jira.ts`): an item's title and link, the open
-//! items assigned to the user and a branch name for an item, through the `gh` and `jira` CLIs.
+//! The project-management read side: an item's title and link, the user's open assigned items and an item's branch name, via `gh` and `jira`.
 //!
-//! The CLIs sit behind [`Cli`] so tests answer from a table and the process boundary stays in [`Proc`].
+//! The CLIs sit behind [`Cli`] so tests answer from a table; the process boundary is [`Proc`].
 
 use std::cell::OnceCell;
 use std::io::Read;

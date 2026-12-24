@@ -1,4 +1,4 @@
-//! What one poll makes of a card (`withFinish`, `withCounts`, `withWaitingGlyph` and the merge in `gather` of `src/sidebar.ts`).
+//! What one poll makes of a card.
 
 use ob_proto::gui::StateCard;
 
@@ -41,12 +41,12 @@ pub struct Facts<'a> {
     pub unsaved: bool,
 }
 
-/// `entry` with its finish verdict and the glyph it gives: stalled, watched at rest, else the agent state's own. Work left
-/// is no stall while checks are pending or a local review waits.
+/// `entry` with its finish verdict and the glyph it gives: stalled, watched at rest, else the agent
+/// state's own. Work left is no stall while checks are pending or a local review waits.
 #[must_use]
 pub fn with_finish(mut judged: Entry, finish: Option<Finish>) -> Entry {
     let watching = judged.section == Section::Watching;
-    // work waiting for a local review is meant to be unpushed, so it is no stall either
+    // work waiting for a local review is meant to be unpushed
     let expected = judged.checks.is_some() || judged.section == Section::LocalReview;
     let finish = finish.filter(|found| !(expected && *found == Finish::Stalled));
     let stalled =
@@ -158,8 +158,8 @@ fn ask_kinds(wanting: &[&Entry]) -> Vec<(String, u64)> {
     kinds
 }
 
-/// The Orchestrator's card with its watched and needs-you counts. `orchestrator` says whether a tab is the Orchestrator's, the
-/// orchestration tab with an agent and no pane.
+/// The Orchestrator's card with its watched and needs-you counts. `orchestrator` says whether a tab
+/// is the Orchestrator's, the orchestration tab with an agent and no pane.
 #[must_use]
 pub fn with_counts(list: &[Entry], orchestrator: impl Fn(&str) -> bool) -> Vec<Entry> {
     let watching = list

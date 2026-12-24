@@ -1,5 +1,4 @@
-//! Each rule has an ok fixture that passes and a bad fixture that fails with `path:line rule-id message`.
-//! The expected text is written out literally.
+//! Each rule has a passing ok fixture and a failing bad one; the expected text is written out literally.
 
 use std::fs;
 use std::path::{Path, PathBuf};

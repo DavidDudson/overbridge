@@ -1,4 +1,4 @@
-//! The `[sidebar]` table of `repos.toml` as the pane reads it once at start (`sidebarMotion` of `src/config.ts`).
+//! The `[sidebar]` table of `repos.toml`, read once at start.
 
 use ob_sidebar::{Motion, Pace};
 
@@ -8,7 +8,7 @@ const BAD_FRAME: &str =
 
 /// `[sidebar] motion` and `frame-ms` of the `repos.toml` in `text`, and why a value was not taken.
 ///
-/// A bad value must not end the pane: it runs still. A file that is missing or does not parse gives the defaults, as the layout
+/// A bad value must not end the pane: it runs still. A missing or unparsable file gives the defaults, as the layout
 /// setting does.
 #[must_use]
 pub fn pace_of(text: Option<&str>) -> (Pace, Option<String>) {

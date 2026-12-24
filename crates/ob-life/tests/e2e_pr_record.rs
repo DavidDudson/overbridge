@@ -1,6 +1,6 @@
-//! `pr [repo]` over worlds built from `golden/pr-record/*.world.json`, compared with what the removed TypeScript `recordPr` printed and left in `state.json`.
+//! `pr [repo]` over `golden/pr-record/*.world.json` worlds, compared with each world's recorded output and `state.json`.
 //!
-//! `gh` is a script on `PATH` that answers `pr view <branch> --json number` from the world's table: the process boundary.
+//! The process boundary is a `gh` script on `PATH` answering `pr view <branch> --json number` from the world's table.
 
 mod common;
 mod exe;

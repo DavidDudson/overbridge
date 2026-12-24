@@ -176,8 +176,8 @@ pub(crate) struct Wanted<'ask> {
     pub same: &'ask dyn Fn(&str) -> bool,
 }
 
-/// Whether the live workspace `record` already has the claim `wanted`: that branch, or one of the same work in a workspace made
-/// for its topic, which may also be still building it.
+/// Whether live workspace `record` already has claim `wanted`: that branch, or same-work in a topic workspace,
+/// which may still be building it.
 pub(crate) fn holds_claim(record: &Map<String, Value>, wanted: Wanted<'_>, now_ms: u64) -> bool {
     if is_removing(record, now_ms) {
         return false;

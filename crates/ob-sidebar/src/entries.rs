@@ -1,4 +1,4 @@
-//! The sidebar's card list (`entries`, `orchestrationEntry` and `withReceipt` of `src/sidebar.ts`).
+//! The sidebar's card list.
 
 use ob_proto::agent::AgentState;
 use serde_json::Value;
