@@ -60,7 +60,7 @@ const fn is_control(code: u32) -> bool {
     code <= 0x1f || (code >= 0x7f && code <= 0x9f)
 }
 
-/// Also bidi and line-separator characters, which reorder or break a line.
+/// Control characters other than tab and newline, and bidi or line-separator characters, which reorder or break a line.
 #[must_use]
 pub(crate) fn is_unsafe(letter: char) -> bool {
     let code = u32::from(letter);
@@ -71,6 +71,8 @@ pub(crate) fn is_unsafe(letter: char) -> bool {
         || (0x2066..=0x2069).contains(&code)
 }
 
+/// Shows every control character but tab as a dot.
+///
 /// Agent text must not move the cursor, hide itself or recolour the screen.
 #[must_use]
 pub(crate) fn safe(text: &str) -> String {
@@ -111,6 +113,7 @@ static SGR_PARTS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     .collect()
 });
 
+/// Length of the colour sequence starting `text`; none when it is not an allowed one.
 fn sgr_len(text: &str) -> Option<usize> {
     let body = text.strip_prefix(ESC)?.strip_prefix('[')?;
     let mut used = 0_usize;
@@ -137,7 +140,9 @@ fn sgr_len(text: &str) -> Option<usize> {
     }
 }
 
-/// Colour sequences are not counted, a colour set before the cut is reset, other unsafe input is dropped.
+/// Cuts to `width` visible columns.
+///
+/// Colour sequences are kept whole and not counted, one set before the cut is reset, other unsafe input is dropped.
 #[must_use]
 pub(crate) fn clip_ansi(text: &str, width: usize) -> String {
     let mut out = String::new();

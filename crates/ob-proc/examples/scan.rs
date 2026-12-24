@@ -1,3 +1,4 @@
+//! Times one `/proc` scan and the pure planners over the golden machine.
 //! `cargo run --release -p ob-proc --example scan`
 
 use std::collections::HashSet;

@@ -1,8 +1,9 @@
 const PROMPT: &str = include_str!("admin_prompt.md");
 
+/// Starts every admin workspace's name, so the tab says what it is.
 const ADMIN_PREFIX: &str = "admin-";
 
-/// Adds `admin-` unless already there.
+/// `admin-<name>`, unless `name` already starts with `admin-`.
 #[must_use]
 pub fn admin_name(name: &str) -> String {
     if name.starts_with(ADMIN_PREFIX) {

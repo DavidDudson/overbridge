@@ -60,7 +60,7 @@ pub fn deref_newtype(files: &[source::File]) -> Vec<Violation> {
     out
 }
 
-/// Core types are values: return a new one.
+/// Inherent `&mut self` methods. Core types are values: return a new one.
 #[must_use]
 pub fn mut_self(file: &source::File) -> Vec<Violation> {
     struct Finder<'a>(&'a source::File, Vec<Violation>);

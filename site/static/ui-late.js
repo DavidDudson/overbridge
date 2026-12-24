@@ -1,4 +1,4 @@
-// Theme button, copy buttons and docs search.
+// Theme button, copy buttons and docs search. Plain JavaScript, no build step.
 (function () {
   var order = [null, "phosphor", "daylight", "contrast"];
   var names = { auto: "auto", phosphor: "Phosphor", daylight: "Daylight", contrast: "High contrast" };

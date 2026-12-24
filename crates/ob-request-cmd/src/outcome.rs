@@ -1,19 +1,19 @@
-//! The command's own output and exit code once it ran, else a bracketed note.
+//! What an agent is told of a request: the command's own output and exit code once it ran, else a bracketed note.
 
 use crate::reply::{Facts, Reply, reply, reply_owned};
 use crate::store::{Record, Status, read_request};
 use crate::view::short_id;
 
-/// Besides the command's own exit code.
+/// Exit codes an agent can branch on, besides the command's own.
 pub(crate) const EXIT_PENDING: i32 = 75;
 pub(crate) const EXIT_EXPIRED: i32 = 76;
 pub(crate) const EXIT_REFUSED: i32 = 77;
 
-/// Without `--wait`.
+/// Seconds an agent waits for the user without `--wait`.
 pub(crate) const DEFAULT_WAIT_SECONDS: i64 = 100;
 const POLL_MS: i64 = 500;
 
-/// None when the request vanished.
+/// Polls until the request settles or `seconds` pass; none when it vanished.
 pub(crate) fn wait_for(facts: &Facts<'_>, id: &str, seconds: i64) -> Option<Record> {
     let until = (facts.now)().saturating_add(seconds.saturating_mul(1000));
 

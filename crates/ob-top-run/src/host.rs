@@ -1,3 +1,6 @@
+//! The top pane's host on this machine. Every child is an `ob` command, which forwards to the daemon when one hosts the
+//! action.
+
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -14,19 +17,22 @@ use crate::snapshot::Scope;
 use crate::task::Task;
 use crate::top_run::without_via_ob;
 
+/// The server's cache rebuild: none when no server answers, else how it went.
 pub type Serve = Arc<dyn Fn(&str, bool) -> Option<Result<(), String>> + Send + Sync>;
 
-/// Returns a message when it said something.
+/// Begins removing a workspace and leaves its tab; returns a message when it said something.
 pub type Remove<'a> = &'a dyn Fn(&str) -> Option<String>;
 
-/// In ms.
+/// How often a focused pane rebuilds the cache, in ms.
 const REFRESH_MS: u64 = 60_000;
 
-/// In ms.
+/// How often a hidden tab's pane still reads, in ms.
 const HIDDEN_POLL_MS: i64 = 30_000;
 
+/// The wait after a failed height fit before the next is sent.
 const FIT_RETRY: Duration = Duration::from_secs(5);
 
+/// The command that stands in for one that is not installed.
 const ALT_COMMANDS: &[(&str, &str)] = &[("zed", "zeditor")];
 
 pub(crate) fn now_ms() -> u64 {
@@ -51,6 +57,7 @@ pub(crate) struct Parts<'a> {
 }
 
 #[derive(Debug, Default)]
+/// Height fits sent to the multiplexer: one in flight, remembered once one took.
 struct Fit {
     flight: Option<(Task<bool>, usize)>,
     took: Option<usize>,
@@ -153,7 +160,7 @@ fn run_own(
     ob_spawn::capture(&mut command, limit)
 }
 
-/// GitHub ssh or https only.
+/// `owner/name` of a GitHub remote URL (ssh or https); none for any other host.
 pub(crate) fn owner_repo(url: &str) -> Option<String> {
     let rest = url.split_once("github.com")?.1;
     let rest = rest.strip_prefix(':').or_else(|| rest.strip_prefix('/'))?;
@@ -178,7 +185,7 @@ fn slug_of_dir(dir: &str, limit: Duration) -> Option<String> {
     got.success.then(|| owner_repo(got.stdout.trim())).flatten()
 }
 
-/// `slug` names the GitHub repo of a checkout.
+/// The `ob` words that carry out `job` for `ws`; `slug` names the GitHub repo of a checkout.
 fn words_for(
     job: &Job,
     snap: &Snapshot,

@@ -13,6 +13,7 @@ use crate::text::js_trim;
 /// A recommendation, not a documentation pass.
 pub(crate) const MAX_PER_FILE: usize = 3;
 
+/// `line` is none when the file gave a number that is not whole.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Proposal {
     pub(crate) file: String,
@@ -76,6 +77,7 @@ fn proposal_of(item: &Value) -> Option<Proposal> {
     })
 }
 
+/// A JSON array of `{file, line, text, why}`; the error is the message the command prints.
 pub(crate) fn read_proposals(path: &Path) -> Result<Vec<Proposal>, Failure> {
     let shown = path.display();
     let raw = std::fs::read_to_string(path)
@@ -172,7 +174,7 @@ pub(crate) struct Capped {
     pub(crate) dropped: usize,
 }
 
-/// Keeps the given order; numbered from 1.
+/// The first `max` proposals of each file, in the order given, numbered from 1.
 pub(crate) fn rows_of(proposals: Vec<Proposal>, max: usize) -> Capped {
     let total = proposals.len();
     let mut per_file: BTreeMap<String, usize> = BTreeMap::new();

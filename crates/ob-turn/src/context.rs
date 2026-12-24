@@ -1,6 +1,9 @@
-//! Context size is what a call read (fresh, cached and cache-written input).
+//! Where a turn's context growth came from, read from Claude's transcript.
 //!
-//! A call's `added` is the next call's size minus its own, the model's output and the loads (harness additions, size estimated from text), shared by result size across parallel calls.
+//! Context size is what a call read (fresh, cached and cache-written input). A tool call's `before` is the size of the
+//! call that asked for it, `after` that of the next call, which has its result. `added` is the growth minus the model's
+//! own output and the loads (context the harness pulled in beside a result, size estimated from its text), shared by
+//! result size across parallel calls.
 
 use std::collections::HashMap;
 
@@ -255,7 +258,7 @@ fn loads_of(att: &Map<String, Value>, home: Option<&str>) -> Vec<Load> {
     }
 }
 
-/// By result size, or evenly when no result had a size.
+/// One call's part of the growth: by result size, or evenly when no result had a size.
 fn share(growth: f64, weight: f64, total: f64, n_tools: f64) -> f64 {
     let part = if total > 0.0 {
         (growth * weight) / total
@@ -413,9 +416,11 @@ fn context_line(line: &str) -> Option<Map<String, Value>> {
     Some(raw)
 }
 
-/// A message is written several times per id, so the last usage counts and tool calls join.
+/// Folds transcript text (JSONL) into one turn's context. A streamed message is written several times per id, so the
+/// last usage counts and its tool calls join.
 ///
-/// Subagent, synthetic and no-usage (REPL) lines are not calls; their tools go to the call before. `None` without a main-thread call. `prev` is the previous turn's end size; `home` shortens to `~`.
+/// Subagent, synthetic and no-usage (REPL) lines are not calls; their tools go to the call before. `None` without a
+/// main-thread call. `prev` is the previous turn's end size; `home` shortens to `~`.
 pub fn parse(text: &str, prev: Option<f64>, home: Option<&str>) -> Option<Turn> {
     let mut fold = ContextFold::default();
 

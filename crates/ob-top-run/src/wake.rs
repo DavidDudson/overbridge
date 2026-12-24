@@ -7,10 +7,10 @@ use ob_feed::link::{Backoff, Settings, follow};
 use ob_feed::{Feed, Update};
 use ob_pane::Waker;
 
-/// So a burst of changes is one read.
+/// Least time between two wakes, so a burst of changes is one read.
 const GAP: Duration = Duration::from_millis(100);
 
-/// Three of the daemon's 15 s heartbeats.
+/// Silence after which the stream counts as broken: three of the daemon's 15 s heartbeats.
 const STREAM_IDLE: Duration = Duration::from_secs(45);
 
 /// First-failure and cap delays.

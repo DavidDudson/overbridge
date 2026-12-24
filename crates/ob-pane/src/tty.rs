@@ -19,7 +19,8 @@ pub struct Size {
     pub width: usize,
 }
 
-/// Wakes that arrive before the loop reads them make one tick.
+/// Asks for a tick from outside the loop without waiting out the interval. Wakes that arrive before the loop reads them
+/// make one tick.
 #[derive(Debug, Clone)]
 pub struct Waker {
     tx: Arc<UnixStream>,
@@ -75,6 +76,7 @@ pub enum Flow {
 }
 
 pub trait Pane {
+    /// Each row is at most `size.width` columns.
     fn render(&self, size: Size) -> Vec<String>;
     fn on_input(&mut self, input: &Input, size: Size) -> Flow;
     fn work(&mut self);
@@ -83,7 +85,7 @@ pub trait Pane {
     fn woken(&mut self) {
         self.tick();
     }
-    /// Checked after each timer tick and wake.
+    /// Whether the pane closed itself (e.g. a key pressed from outside it); checked after each timer tick and wake.
     fn done(&self) -> bool {
         false
     }
@@ -224,7 +226,8 @@ fn handle<P: Pane>(pane: &mut P, last: &mut String, bytes: &[u8]) -> Flow {
     Flow::Stay
 }
 
-/// Returns at once, with an error, when there is no terminal.
+/// Runs until the pane quits or the terminal goes, reading the world every `tick_ms`. Returns at once, with an error,
+/// when there is no terminal.
 ///
 /// # Errors
 /// The terminal cannot be put in raw mode.

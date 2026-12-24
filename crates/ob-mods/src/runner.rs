@@ -2,6 +2,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+/// A longer command is killed.
 const LIMIT: Duration = Duration::from_mins(15);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +33,7 @@ impl Run {
 }
 
 pub trait Runner {
-    /// A program that cannot start is a failed run, not an error.
+    /// `cmd` is the program first. A program that cannot start is a failed run, not an error.
     fn run(&self, cmd: &[String], cwd: Option<&Path>) -> Run;
 }
 

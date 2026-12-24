@@ -1,4 +1,6 @@
-//! Missing or misshapen files say nothing, field by field.
+//! A workspace progress bar.
+//!
+//! Missing or misshapen files say nothing, field by field, so the bar draws from the rest.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -201,7 +203,8 @@ fn model(progress: &Progress) -> StateProgress {
     }
 }
 
-/// The least advanced claimed PR, else pre-PR work; a merged cache is done. `busy` turns a failed current cell into a running one.
+/// The least advanced claimed PR, else pre-PR work; a merged cache is done. `busy` turns a failed current cell into a
+/// running one.
 #[must_use]
 pub(crate) fn of(meta: &Path, ws: &str, busy: bool) -> StateProgress {
     let cache = caches::top(meta, ws).cache;

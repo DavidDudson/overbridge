@@ -26,17 +26,18 @@ pub(crate) fn reply_owned(code: i32, lines: &[String]) -> Reply {
 
 pub(crate) struct Facts<'a> {
     pub(crate) meta: &'a Path,
+    /// The workspace this process is bound to, if any.
     pub(crate) ws: Option<&'a str>,
     pub(crate) now: &'a dyn Fn() -> i64,
-    /// Milliseconds.
+    /// Waits this many milliseconds.
     pub(crate) sleep: &'a dyn Fn(i64),
     /// `request.enabled`.
     pub(crate) enabled: bool,
-    /// `CLAUDECODE` or a `claude` ancestor; user commands refuse then.
+    /// An agent runs this process (`CLAUDECODE` or a `claude` ancestor); user commands refuse then.
     pub(crate) under_agent: bool,
     /// Like an agent, an admin workspace never decides requests.
     pub(crate) admin: bool,
-    /// None when no one is at a terminal, and then no request can be decided.
+    /// Asks at the terminal; true on `y`. None when no one is at a terminal, and then no request can be decided.
     pub(crate) confirm: Option<&'a dyn Fn(&str) -> bool>,
     pub(crate) runner: &'a crate::run::RunCtx<'a>,
 }

@@ -41,7 +41,10 @@ fn young_hint(line: &str, now: u64) -> bool {
     repo && at.is_some_and(|at| now.saturating_sub(at) <= HINT_MAX_AGE_MS)
 }
 
-/// The live file is renamed first, so no hint is lost or read twice; the taken file stays until [`drop_hints`].
+/// Counts the young hints, including those left from an earlier take.
+///
+/// The live file is renamed first, so a hint appended meanwhile lands in a fresh file and none is lost or read twice;
+/// the taken file stays until [`drop_hints`].
 #[must_use]
 pub fn take_hints(meta: &Path, now: u64) -> usize {
     let live = hints_path(meta);
@@ -58,6 +61,7 @@ pub fn take_hints(meta: &Path, now: u64) -> usize {
     })
 }
 
+/// Call once the read the hints asked for is written.
 pub fn drop_hints(meta: &Path) {
     let _gone = std::fs::remove_file(taken_path(meta)).is_ok();
 }

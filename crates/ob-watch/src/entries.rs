@@ -6,7 +6,7 @@ use ob_proto::state::{AgentKind, AgentLaunch, State, WatchEntry, Workspace};
 
 use crate::facts::PrFacts;
 
-/// So a refused checkout does not retry every tick.
+/// A failed delivery is retried after this long, so a refused checkout does not retry every tick.
 pub const WATCH_RETRY_MS: u64 = 30 * 60_000;
 
 #[must_use]
@@ -14,7 +14,7 @@ pub fn watch_key(slug: &str, pr: u64) -> String {
     format!("{slug}#{pr}")
 }
 
-/// Case-insensitive: GitHub and a remote URL may spell the owner differently.
+/// The one of `keys` naming `slug#pr`, case-insensitive: GitHub and a remote URL may spell the owner differently.
 pub fn match_watch_key<'a>(
     keys: impl IntoIterator<Item = &'a String>,
     slug: &str,
@@ -33,7 +33,7 @@ pub fn find_watch_key(
     watching.and_then(|watching| match_watch_key(watching.keys(), slug, pr).cloned())
 }
 
-/// No trigger fires and the idle workspace is kept.
+/// Whether the user paused it from `@prs`: no trigger fires and its workspace is not removed while idle.
 #[must_use]
 pub const fn is_paused(entry: &WatchEntry) -> bool {
     entry.paused.is_some()
@@ -47,7 +47,7 @@ pub enum WatchMark {
     Stuck,
 }
 
-/// By URL.
+/// Each watched row's mark, by URL.
 #[must_use]
 pub fn watch_marks(state: &State, rows: &[PrFacts]) -> BTreeMap<String, WatchMark> {
     rows.iter()
@@ -80,7 +80,7 @@ pub fn watch_marks(state: &State, rows: &[PrFacts]) -> BTreeMap<String, WatchMar
         .collect()
 }
 
-/// Also lets enrollment retake a PR `watch rm` opted out.
+/// Pauses or resumes watching `slug#pr`, or lets enrollment retake a PR `watch rm` opted out; returns what it did.
 pub fn toggle_watch(state: &mut State, slug: &str, pr: u64, now_iso: &str) -> String {
     if let Some(key) = find_watch_key(state.watching.as_ref(), slug, pr)
         && let Some(entry) = state
@@ -122,7 +122,8 @@ pub fn unwatch(state: &mut State, key: &str) -> bool {
         .is_some_and(|watching| watching.remove(key).is_some())
 }
 
-/// An unknown state is not resting: a busy record goes stale during a long tool.
+/// No turn running and nobody being asked. An unknown state is not resting: a busy record goes stale during a long
+/// tool, so the agent may still be at work.
 #[must_use]
 pub const fn is_resting(state: Option<&AgentState>) -> bool {
     matches!(
@@ -148,13 +149,13 @@ pub fn idle_expired(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EnrollFacts<'a> {
-    /// When its hook last recorded anything.
+    /// The agent's state, when its hook last recorded anything.
     pub state: Option<&'a AgentState>,
     /// Every claimed PR open, none merged.
     pub pr_open: bool,
 }
 
-/// `clean` runs git, so it is read last.
+/// Watched once the agent has stopped, everything is pushed and its PR is open. `clean` runs git, so it is read last.
 pub fn should_watch(facts: EnrollFacts<'_>, clean: impl FnOnce() -> bool) -> bool {
     facts.state == Some(&AgentState::Done) && facts.pr_open && clean()
 }
@@ -166,7 +167,7 @@ pub struct WatchedClaim {
     pub pr: u64,
 }
 
-/// None for a review environment or admin.
+/// Every claimed repo with its PR; none for a review environment or the admin workspace.
 #[must_use]
 pub fn watched_claims(watching: &Workspace) -> Vec<WatchedClaim> {
     // A review environment holds someone else's PR for the user to decide: nothing may be sent to it or close it.
@@ -186,6 +187,7 @@ pub fn watched_claims(watching: &Workspace) -> Vec<WatchedClaim> {
         .collect()
 }
 
+/// What a fresh enrollment names; the rest of the entry comes from the old one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fresh {
     pub repo: String,

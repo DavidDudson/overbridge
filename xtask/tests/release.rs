@@ -67,7 +67,7 @@ fn a_malformed_last_tag_is_refused(#[case] tag: &str) -> Result<(), std::io::Err
     Ok(())
 }
 
-/// A manifest at or behind the tag changes nothing.
+/// A manifest ahead of the last tag is the next release whatever the commits ask; at or behind it changes nothing.
 #[rstest]
 #[case::jump_over_fix("2.0.0", "fix: a\0", "2.0.0\n")]
 #[case::jump_over_feat("2.0.0", "feat: a\0", "2.0.0\n")]

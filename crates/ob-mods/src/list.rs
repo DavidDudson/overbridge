@@ -69,7 +69,7 @@ pub(crate) fn bundled_entries(dir: &std::path::Path) -> Res<Vec<Entry>> {
     marketplace_entries(dir, REINSTALL_HINT)
 }
 
-/// A user mod with the same plugin name overrides a bundled one.
+/// A user mod with the same plugin name overrides a bundled one; a bad bundled marketplace is one line.
 fn bundled_lines(deps: &Deps<'_>, user: &[Entry]) -> Vec<String> {
     let Some(dir) = deps.bundled else {
         return Vec::new();
@@ -131,7 +131,7 @@ fn bundled_lines(deps: &Deps<'_>, user: &[Entry]) -> Vec<String> {
         .collect()
 }
 
-/// Tab-separated: folder, version, source, state; user mods first, then bundled.
+/// One tab-separated line per mod: folder, version, source, state; user mods first, then bundled.
 pub(crate) fn lines(deps: &Deps<'_>) -> Res<Vec<String>> {
     let entries = marketplace_entries(deps.dir, REBUILD_HINT)?;
     let loaded = sources(&entries);

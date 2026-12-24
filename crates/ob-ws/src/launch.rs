@@ -9,7 +9,7 @@ pub const CODE_MODE_ENV: &str = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE";
 
 pub const CHROME_ARG: &str = "--chrome";
 
-/// As a model name, clears the workspace's model.
+/// As a model name, clears the workspace's model, so the agent starts on the root config's or its own default.
 pub const DEFAULT_MODEL: &str = "default";
 
 /// overbridge sets these; a launch setting may not, or the agent could bind to another workspace.
@@ -158,7 +158,7 @@ pub fn launch_from_flags(flags: &LaunchFlags) -> Result<AgentLaunch, EnvFault> {
     Ok(launch_of(env, args))
 }
 
-/// Unless the launching shell already sets it.
+/// Env that turns Code Mode on, unless the launching shell already sets it.
 #[must_use]
 pub fn code_mode_default(inherited: Option<&str>) -> (String, String) {
     (
@@ -214,6 +214,8 @@ pub enum ModelVerdict {
 
 const UNRECOGNIZED_MODEL: &str = "unrecognized_model";
 
+/// Each distinct id once, in order.
+///
 /// `unrecognized_model` in the output rejects; any other failed run is unknown.
 pub fn probe_models(
     ids: &[String],
@@ -323,6 +325,7 @@ pub enum LaunchRole {
 }
 
 impl LaunchRole {
+    /// The `overbridge claude` words that ask for this role; none for the default.
     #[must_use]
     pub const fn words(self) -> &'static [&'static str] {
         match self {

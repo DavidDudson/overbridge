@@ -3,7 +3,7 @@ use ob_termtext::{Color, bold, colorize, fit, text_width};
 const ESC: char = '\u{1b}';
 const RESET: &str = "\u{1b}[0m";
 
-/// Includes mouse reporting.
+/// The alternate screen, no cursor, and mouse reporting on.
 pub const ENTER_SCREEN: &str = "\u{1b}[?1049h\u{1b}[?25l\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1006h";
 
 pub const LEAVE_SCREEN: &str = "\u{1b}[?1002l\u{1b}[?1000l\u{1b}[?1006l\u{1b}[?25h\u{1b}[?1049l";
@@ -43,6 +43,8 @@ fn plain(row: &str) -> String {
     out
 }
 
+/// Pads `row` to `width` so it overwrites a longer earlier row; a full row is unchanged.
+///
 /// The pad follows a colour reset, so a style left open does not tint it.
 fn pad_row(row: &str, width: usize) -> String {
     let short = width.saturating_sub(text_width(&plain(row)));
@@ -56,6 +58,8 @@ fn pad_row(row: &str, width: usize) -> String {
     format!("{row}{reset}{}", " ".repeat(short))
 }
 
+/// Takes styled rows of at most `width` columns.
+///
 /// Rows are padded to `width` and rows past the end blanked, so nothing of the previous frame stays.
 #[must_use]
 pub fn frame(rows: &[String], height: usize, width: usize) -> String {
@@ -80,6 +84,7 @@ fn rule(count: usize) -> String {
 }
 
 #[must_use]
+/// `width` is the full pane width.
 pub fn box_top(title: &str, width: usize) -> String {
     let label = if title.is_empty() {
         String::new()
@@ -125,6 +130,7 @@ pub fn box_bottom(width: usize, label: &str, color: Color) -> String {
 }
 
 #[must_use]
+/// `content` is already styled and fitted to `width - 4`.
 pub fn box_row(content: &str) -> String {
     format!("{} {content} {}", edge("│"), edge("│"))
 }

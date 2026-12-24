@@ -1,3 +1,4 @@
+//! `tests/golden/world` is a stored request folder and `tests/golden/cases.json` the commands run against a copy of it.
 //! The clock is fixed, so a wait only moves a fake clock.
 
 use std::cell::Cell;

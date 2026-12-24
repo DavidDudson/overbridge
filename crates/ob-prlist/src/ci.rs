@@ -1,7 +1,11 @@
+//! `CodeRabbit` is advisory: its running, failed or cancelled check never makes a PR pending or red.
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckOutcome {
+    /// Queued or in progress.
     Running,
     Failed,
+    /// Anything else.
     Passed,
 }
 
@@ -11,12 +15,14 @@ pub struct CheckFact<'text> {
     pub outcome: CheckOutcome,
 }
 
-/// Covers both a check and a status.
+/// Whether a check or status is `CodeRabbit`'s.
 #[must_use]
 pub fn is_rabbit_check(name: &str) -> bool {
     name.to_ascii_lowercase().contains("coderabbit")
 }
 
+/// GitHub's rollup state, recomputed without `CodeRabbit`'s checks when not yet green.
+///
 /// A rollup that is green, or has no `CodeRabbit` context, keeps GitHub's answer.
 #[must_use]
 pub fn ci_ignoring_rabbit(rollup: Option<&str>, facts: &[CheckFact<'_>]) -> &'static str {

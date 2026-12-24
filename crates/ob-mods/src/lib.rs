@@ -1,3 +1,7 @@
+//! `overbridge mods` and `overbridge upgrade`: the user's Claude Code mods folder, and the release upgrade that
+//! repoints
+//! Claude's plugin marketplace.
+//!
 //! Every process goes through [`Runner`], so tests script `git`, `claude` and `pnpm`.
 
 mod args;
@@ -31,9 +35,13 @@ const AGENT_REFUSAL: &str = "mods change what every workspace Claude loads, so o
 pub struct Ctx {
     pub root: PathBuf,
     pub home: PathBuf,
+    /// `CLAUDE_CONFIG_DIR`.
     pub claude_config: Option<String>,
+    /// The overbridge package folder, holding `mods/` and the plugin marketplace.
     pub package: Option<PathBuf>,
+    /// `CLAUDECODE` is set, or `claude` is an ancestor.
     pub under_claude: bool,
+    /// The program (and leading words) that runs the CLI for `upgrade`'s closing checks.
     pub cli: Vec<String>,
     /// Milliseconds since the epoch.
     pub now_ms: u64,
@@ -155,6 +163,7 @@ fn upgrade_command(ctx: &Ctx, runner: &dyn Runner, io: &Io<'_>, rest: &[String])
 }
 
 #[must_use]
+/// `words` start with the command; returns the exit code.
 pub fn run(ctx: &Ctx, runner: &dyn Runner, io: &Io<'_>, words: &[String]) -> i32 {
     let done = match words.split_first() {
         Some((first, rest)) if first == "mods" => mods_command(ctx, runner, io, rest),

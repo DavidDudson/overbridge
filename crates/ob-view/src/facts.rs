@@ -1,4 +1,5 @@
-//! A missing or misshapen file leaves its facts absent.
+//! What the meta directory files say of one workspace, as `ob-state` facts. A missing or misshapen file leaves its
+//! facts absent.
 
 use std::fs;
 use std::path::Path;

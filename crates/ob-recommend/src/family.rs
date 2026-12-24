@@ -60,6 +60,7 @@ pub(crate) fn family_of(path: &str) -> Option<Family> {
     .find_map(|(exts, family)| exts.contains(&ext).then_some(family))
 }
 
+/// Takes no comment: a README, CHANGELOG, or non-code under a `doc` or `docs` folder.
 pub(crate) fn is_docs_path(path: &str) -> bool {
     let lower = path.to_lowercase();
     let mut segments = lower.split('/').collect::<Vec<_>>();

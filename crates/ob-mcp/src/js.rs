@@ -1,3 +1,5 @@
+//! JavaScript string and number rules, so replies match the TypeScript server's byte for byte.
+
 /// ECMAScript `\s`: unlike `char::is_whitespace`, it lacks U+0085 and has U+FEFF.
 #[must_use]
 pub const fn is_space(ch: char) -> bool {
@@ -26,7 +28,7 @@ pub fn utf16_len(text: &str) -> usize {
     text.chars().map(char::len_utf16).sum()
 }
 
-/// A cut through a surrogate pair drops the whole character.
+/// `s.slice(0, units)` in UTF-16 units. A cut through a surrogate pair drops the whole character.
 #[must_use]
 pub fn utf16_prefix(text: &str, units: usize) -> &str {
     let mut used = 0_usize;

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-/// So a press made while no panel ran never fires later.
+/// An older press is dropped, so one made while no panel ran never fires later.
 pub(crate) const PRESS_MAX_AGE_MS: u64 = 3_000;
 
 // the panel's button keys, plus `r` and `o`

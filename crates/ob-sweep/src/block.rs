@@ -3,10 +3,11 @@ use ob_proto::state::{CleanupCause, CleanupOutcome, CleanupRecord, WorkspaceBloc
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlockerVerdict {
+    /// The blocker is still open.
     Wait,
     /// The blocker's PRs merged: thaw.
     Merged,
-    /// Nothing says it merged: surface it, thaw nothing.
+    /// The blocker is gone and nothing says it merged: surface it, thaw nothing.
     Gone,
 }
 
@@ -14,8 +15,9 @@ pub enum BlockerVerdict {
 pub struct BlockerFacts<'facts> {
     /// Still in state.
     pub present: bool,
-    /// All claimed PRs, from its top cache.
+    /// Its claimed PRs have all merged (its top cache).
     pub merged: bool,
+    /// Finished removals, newest last.
     pub cleanups: &'facts [CleanupRecord],
     /// ISO; removals before it belong to an older workspace of that name.
     pub since: &'facts str,
@@ -40,7 +42,8 @@ pub fn blocker_verdict(name: &str, facts: &BlockerFacts<'_>) -> BlockerDecision 
         };
     }
     let since = parse_utc(facts.since);
-    // A record from before the block belongs to an older workspace of that name; an unreadable `since` keeps every record.
+    // A record from before the block belongs to an older workspace of that name; an unreadable `since` keeps every
+    // record.
     let removal = facts.cleanups.iter().rev().find(|record| {
         record.ws == name
             && record.outcome == CleanupOutcome::Removed

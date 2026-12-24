@@ -81,6 +81,7 @@ static HUNK: LazyLock<Pattern> =
 static HUNK_SIDES: LazyLock<Pattern> =
     LazyLock::new(|| Pattern::new(r"^@@ -(\d+(?:,\d+)?) \+(\d+(?:,\d+)?) @@(.*)$"));
 
+/// `line` is the number in the new file for a context or added line, in the old file for a removed one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PatchLine {
     pub sign: String,
@@ -93,7 +94,7 @@ pub struct ParsedPatch {
     pub file: String,
     pub created: bool,
     pub lines: Vec<PatchLine>,
-    /// In the new file.
+    /// First changed line in the new file: where an editor lands.
     #[serde(rename = "firstChange")]
     pub first_change: u64,
 }
@@ -292,7 +293,7 @@ fn reversed(diff: &str) -> String {
         .join("\n")
 }
 
-/// Blank lines do not count.
+/// Whether every non-blank line the diff adds or removes is a comment.
 fn only_comments(file: &str, parsed: &ParsedPatch, diff: &str) -> bool {
     let kept = |sign: &str| -> Vec<u64> {
         parsed

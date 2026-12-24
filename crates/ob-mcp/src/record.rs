@@ -4,6 +4,8 @@ use std::time::Instant;
 
 use crate::server::{Exec, Ran};
 
+/// Times the wrapped `Exec` and records one `call` row per tool call: the CLI words (never their values), exit code and
+/// duration.
 #[derive(Debug)]
 pub(crate) struct Recorded {
     inner: Box<dyn Exec>,

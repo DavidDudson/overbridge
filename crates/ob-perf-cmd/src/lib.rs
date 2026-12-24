@@ -1,6 +1,6 @@
-//! `overbridge perf`.
+//! `overbridge perf`: the @perf Stats pane.
 //!
-//! the @perf Stats pane. It reads `<meta>/perf.json`, which obd writes, and draws it with the views of `ob-perf`. Views, switched
+//! It reads `<meta>/perf.json`, which obd writes, and draws it with the views of `ob-perf`. Views, switched
 //! with `v`: dashboard, sessions, commands, denials, usage, machine, errors, procs. The hooks, timeouts, findings, human and
 //! review views of `ob-perf` are not mounted: their rows are not in `perf.json`.
 
@@ -16,6 +16,8 @@ pub const ROUTES: &[&[&str]] = &[&["perf"]];
 
 pub const TICK_MS: i64 = 5_000;
 
+/// Reads a `POST /refresh/perf` reply.
+///
 /// A failed rebuild can also come on a 200 or 202 that carries the last `error`.
 ///
 /// # Errors

@@ -1,4 +1,5 @@
-//! Pure: no I/O, no async, no other overbridge crate. The frozen corpus in `proto/fixtures/shellview` pins every output.
+//! Pure: no I/O, no async, no other overbridge crate. The frozen corpus in `proto/fixtures/shellview` pins every
+//! output.
 
 mod bash_pattern;
 #[doc(hidden)]

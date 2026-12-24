@@ -1,4 +1,7 @@
-//! The unit is always explicit (a bare number is an error). Both types print back to the canonical text they parse from.
+//! Quantities as written in config (`30s`, `64MiB`).
+//!
+//! The unit is always explicit (a bare number is an error), so no key's unit is guessed. Both types print back to the
+//! canonical text they parse from.
 
 use std::borrow::Cow;
 use std::fmt;
@@ -45,6 +48,7 @@ pub enum HumanError {
     },
     #[error("`{text}` is not a number with a unit, such as {example}")]
     Malformed { text: String, example: &'static str },
+    /// Duration units run largest to smallest, each once.
     #[error("`{text}` lists units out of order; write them largest first, such as 1h30m")]
     OutOfOrder { text: String },
     #[error("`{text}` is too large")]

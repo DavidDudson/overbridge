@@ -41,7 +41,7 @@ pub fn cell(text: &str, width: usize) -> String {
     format!("{text}{}", spaces(width.saturating_sub(text_width(text))))
 }
 
-/// A cut ends in an ellipsis.
+/// Cuts or pads to exactly `width` columns; a cut ends in an ellipsis.
 #[must_use]
 pub fn fit(text: &str, width: usize) -> String {
     if width == 0 {
@@ -106,7 +106,7 @@ const fn is_control_code(code: u32) -> bool {
     code <= 0x1f || (code >= 0x7f && code <= 0x9f)
 }
 
-/// So API text cannot move the cursor or spoof a row.
+/// Strips control characters, so API text cannot move the cursor or spoof a row.
 #[must_use]
 pub fn strip_control(text: &str) -> String {
     text.chars()
@@ -114,10 +114,12 @@ pub fn strip_control(text: &str) -> String {
         .collect()
 }
 
-/// Bidi marks, which reorder or break a line.
+/// Bidi marks.
 const BIDI_MARKS: [u32; 3] = [0x61c, 0x200e, 0x200f];
 const LINE_SEPARATORS: [u32; 2] = [0x2028, 0x2029];
 
+/// A control character other than tab and newline, or a bidi or line-separator character that reorders or breaks a
+/// line.
 #[must_use]
 pub fn is_unsafe_code(letter: char) -> bool {
     let code = u32::from(letter);

@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 use crate::Failure;
 
+/// `arch/arch.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Arch {
     /// A crate may depend only on strictly lower layers.

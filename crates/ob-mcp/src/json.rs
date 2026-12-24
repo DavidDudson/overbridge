@@ -1,5 +1,6 @@
-//! Keys keep arrival order and numbers and strings are written as `JSON.stringify` does; `serde_json::Value` would change the wire bytes.
+//! A JSON value whose keys keep arrival order; numbers and strings are written as `JSON.stringify` does.
 //!
+//! `serde_json::Value` sorts its keys, which would change the wire bytes.
 //! A duplicate key reads as `JSON.parse` does: last value, first position.
 
 use std::fmt;

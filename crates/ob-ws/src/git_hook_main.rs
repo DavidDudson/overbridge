@@ -65,7 +65,7 @@ impl GitHookHost for Process {
     }
 }
 
-/// None when either of the first two folders is hidden.
+/// The second folder under `root`; none when either of the first two is hidden.
 fn repo_of(root: &Path, dir: &Path) -> Option<String> {
     let mut names = dir
         .strip_prefix(root)
@@ -83,7 +83,7 @@ fn repo_of(root: &Path, dir: &Path) -> Option<String> {
     (!ws.starts_with('.') && !repo.starts_with('.')).then(|| repo.to_owned())
 }
 
-/// `root` is the workspaces root, `own` the command that runs overbridge.
+/// Returns the exit code git sees. `root` is the workspaces root, `own` the command that runs overbridge.
 #[must_use]
 pub fn git_hook_main(args: &[String], root: std::path::PathBuf, own: Vec<String>) -> i32 {
     let site = GitHookSite {

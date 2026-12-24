@@ -1,4 +1,5 @@
-//! History keeps one `usage` record per turn.
+//! Token usage from Claude's transcripts. The hook reads the lines a turn appended; history keeps one `usage` record
+//! per turn.
 
 use std::collections::HashMap;
 use std::fs;
@@ -9,7 +10,8 @@ use serde_json::{Map, Value};
 
 use crate::js::{num, num_field, obj_field, str_field, write_atomic};
 
-/// A transcript this small with no saved offset is a new session, read whole; a larger one is skipped as earlier history.
+/// A transcript this small with no saved offset is a new session, read whole; a larger one is skipped as earlier
+/// history.
 pub const FRESH_TRANSCRIPT_BYTES: u64 = 256 * 1024;
 
 /// Per Stop, the newest part.
@@ -77,6 +79,7 @@ pub struct CompactionNote {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Usage {
     pub totals: TokenTotals,
+    /// Calls by model name, in the order models first appear.
     pub models: Vec<(String, f64)>,
     pub last_context: f64,
     pub peak_context: f64,
@@ -306,6 +309,8 @@ fn tally_call(total: &mut Usage, by_model: &mut Vec<(String, TokenTotals)>, call
     total.peak_context = total.peak_context.max(total.last_context);
 }
 
+/// Folds transcript text (JSONL) into usage.
+///
 /// A message is written several times per id, so the last line counts. Synthetic and non-assistant lines are skipped.
 /// `None` when nothing carries usage.
 #[must_use]
@@ -358,7 +363,7 @@ pub fn offset_file(meta: &Path, ws: &str) -> PathBuf {
     meta.join("usage").join(format!("{name}.json"))
 }
 
-/// `carry` is the context size the previous turn ended on.
+/// Transcript lines read since the last call; `carry` is the context size the previous turn ended on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Taken {
     pub text: String,
@@ -383,9 +388,10 @@ fn saved_offset(file: &Path) -> Option<Map<String, Value>> {
     }
 }
 
-/// Moves the offset.
+/// The lines appended since the last call for `ws`; the offset moves past them.
 ///
-/// A new or shrunk transcript is read whole only when small, else skipped to its end. Reads at most `MAX_READ_BYTES` (newest), whole lines only. `Ok(None)` when nothing or unreadable.
+/// A transcript new to `ws` or shorter than the offset (rewritten) is read from the start only when small, else skipped
+/// to its end. Reads at most `MAX_READ_BYTES` (newest), whole lines only. `Ok(None)` when nothing or unreadable.
 ///
 /// # Errors
 ///
@@ -465,6 +471,8 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
     }))
 }
 
+/// The usage in the lines `take_transcript` returns.
+///
 /// # Errors
 ///
 /// Those of [`take_transcript`].
@@ -472,7 +480,8 @@ pub fn take(meta: &Path, ws: &str, transcript: &str) -> io::Result<Option<Usage>
     Ok(take_transcript(meta, ws, transcript)?.and_then(|tail| parse(&tail.text)))
 }
 
-/// No-op before the first read of a transcript.
+/// Saves the size a turn ended on, which the next `take_transcript` returns as `carry`; no-op before the first read of
+/// a transcript.
 ///
 /// # Errors
 ///

@@ -10,6 +10,7 @@ fn status_of(item: &Ranked) -> Value {
     serde_json::to_value(&item.row.status).unwrap_or(Value::Null)
 }
 
+/// What a decorator reads on stdin.
 pub(crate) fn tickets_input(list: &[Ranked]) -> Value {
     let tickets: Vec<Value> = list
         .iter()
@@ -78,7 +79,7 @@ pub(crate) fn tickets_key(list: &[Ranked]) -> String {
     })
 }
 
-/// The error line reads `decorator <id>: <error>`.
+/// The error is the first failed decorator's line, `decorator <id>: <error>`.
 pub(crate) fn decorated(records: &[(String, Option<Value>)]) -> Decorated {
     let parsed: Vec<(&str, Option<Record>)> = records
         .iter()

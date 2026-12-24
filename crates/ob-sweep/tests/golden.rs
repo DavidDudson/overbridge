@@ -1,4 +1,4 @@
-//! Edit the cases by hand when the rule changes.
+//! Cases are in `proto/fixtures/sweep/cases.json`, the source of truth; edit them by hand when the rule changes.
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;

@@ -1,4 +1,4 @@
-//! Only targets are kept, never arguments.
+//! What a tool call reaches for. Only targets are kept, never arguments.
 
 use serde_json::Value;
 
@@ -30,7 +30,9 @@ impl Ctx<'_> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Access {
     pub(crate) kind: Kind,
+    /// A `host` or `host:port` (also on this machine), normalised path, program name or tool name.
     pub(crate) target: String,
+    /// For a Bash call.
     pub(crate) program: Option<String>,
 }
 
@@ -394,7 +396,7 @@ fn fs_path(input: &Value, key: &str, ctx: &Ctx<'_>) -> Option<Access> {
     normalise_path(&joined, ctx.home).map(|path| Access::new(Kind::Fs, path, None))
 }
 
-/// A call that only uses overbridge's own tools reaches nothing.
+/// `input` is a hook payload. A call that only uses overbridge's own tools reaches nothing.
 #[must_use]
 pub(crate) fn accesses(input: &Value, ctx: &Ctx<'_>) -> Vec<Access> {
     let tool = input.get("tool_name").and_then(Value::as_str).unwrap_or("");

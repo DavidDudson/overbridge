@@ -6,6 +6,7 @@ use thiserror::Error;
 
 use crate::Count;
 
+/// A finite fraction, 0.0 to 1.0 inclusive.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Ratio(f64);
 

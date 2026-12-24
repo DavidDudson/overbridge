@@ -1,4 +1,5 @@
-//! The tool table is `proto/mcp-tools.json`, edited by hand; the server must produce the `proto/fixtures/mcp` transcripts.
+//! The overbridge MCP stdio server. The tool table is `proto/mcp-tools.json`, edited by hand; the server must produce
+//! the `proto/fixtures/mcp` transcripts.
 
 pub mod app;
 pub mod args;

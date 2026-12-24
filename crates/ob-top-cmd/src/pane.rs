@@ -10,13 +10,14 @@ use crate::host::{Done, Due, Host, Job};
 use crate::layout::{Frame, hit, layout_top, render_top, top_rows_needed};
 use crate::model::{AppStatus, PrTarget, Snapshot};
 
-/// In ms.
+/// The pane timer's interval, in ms.
 pub const POLL_MS: i64 = 2_000;
 
 const MIN_ROWS: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exit {
+    /// The back button: the caller shows its own view next.
     Back,
     Quit,
 }
@@ -30,21 +31,21 @@ pub struct TopPane<H: Host> {
     snap: Snapshot,
     cursor: usize,
     note: Option<String>,
-    /// In ms.
+    /// When Cleanup was first pressed, in ms.
     armed_at: Option<u64>,
-    /// By PR number.
+    /// When Merge was first pressed, by PR number.
     merge_armed: BTreeMap<u64, u64>,
     // a PR action's answer repaints, so a reload now would put old state over the optimistic paint
     holds_reload: bool,
     pane_pressing: bool,
-    /// The message to show once the rebuild ends; empty for none.
+    /// Set while a rebuild runs: the message to show once it ends, empty for none.
     refreshing: Option<String>,
     last_reload: u64,
     last_refresh: u64,
     wanted_rows: Option<usize>,
     size: Cell<Option<Size>>,
     exit: Exit,
-    /// The loop reads it through [`TermPane::done`].
+    /// A key from outside the pane asked to close it; the loop reads it through [`TermPane::done`].
     leaving: Option<Exit>,
 }
 
@@ -125,7 +126,7 @@ impl<H: Host> TopPane<H> {
         self.cursor = self.cursor.min(count.saturating_sub(1));
     }
 
-    /// `keep` is a message to leave on the message row afterwards.
+    /// `keep` is a message (an action's result) to leave on the message row afterwards.
     fn refresh(&mut self, keep: Option<String>, force: bool) {
         self.last_refresh = self.host.now_ms();
 

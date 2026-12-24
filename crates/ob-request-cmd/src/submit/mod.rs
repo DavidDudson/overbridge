@@ -1,4 +1,5 @@
-//! Runs at once only if the user already allowed exactly this argv, else waits for the user.
+//! An agent asks for one command it may not run itself: the argv is judged, stored, run at once only if the user
+//! already allowed exactly it, else the agent waits for the user.
 
 use std::path::Path;
 
@@ -122,7 +123,8 @@ const OPTIONS: [Opt; 5] = [
     },
 ];
 
-/// Without `--`, the argv is everything before the first flag. The error is the parser's message.
+/// `-- argv...` ends the flags. Without `--`, the argv is everything before the first flag. The error is the parser's
+/// message.
 pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, CommandError> {
     let dashes = args.iter().position(|arg| arg == "--");
     let first_flag = args.iter().position(|arg| {

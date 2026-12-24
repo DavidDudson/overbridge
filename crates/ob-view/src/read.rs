@@ -1,4 +1,4 @@
-//! The clock and pid probe are injected.
+//! The files behind `GET /view/<path>`, read into the inputs of the builders; the clock and pid probe are injected.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -27,7 +27,9 @@ const ACTION_MAX_MS: u64 = 30 * 60_000;
 
 const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
 
-/// Zombies do not count. `/proc` where there is one, else `kill -0`; pid 0 is never a process.
+/// Whether `pid` is a live process; zombies do not count.
+///
+/// `/proc` where there is one, else `kill -0`; pid 0 is never a process.
 #[must_use]
 pub fn pid_alive(pid: u32) -> bool {
     if pid == 0 {
@@ -148,7 +150,7 @@ fn running_subagents(meta: &Path, ws: &str, now: u64) -> usize {
         .count()
 }
 
-/// From the `overbridge browser open` record under the workspaces folder (meta's parent).
+/// The live browser panel, from the `overbridge browser open` record under the workspaces folder (meta's parent).
 fn browser_card(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> Option<BrowserCard> {
     let (repo, record) = ob_apps::open_browser(meta.parent()?, ws, alive)?;
 
@@ -246,7 +248,7 @@ fn fields(
     out
 }
 
-/// From the oldest turn's start; non-JSON lines are skipped.
+/// History records from the oldest turn's start; non-JSON lines are skipped.
 fn history_since(meta: &Path, ws: &str, since: Option<u64>) -> Vec<Value> {
     let Some(since) = since else {
         return Vec::new();
@@ -316,7 +318,7 @@ fn tail_of(file: &Path, limit: u64) -> std::io::Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Only its numeric keys.
+/// The last turn's receipt, only its numeric keys.
 fn turn_summary(meta: &Path, ws: &str) -> Option<TurnSummary> {
     let raw: Value = serde_json::from_str(
         &fs::read_to_string(meta.join("agent").join(format!("{ws}.turn.json"))).ok()?,
@@ -493,7 +495,7 @@ fn held_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     }))
 }
 
-/// None unless a review workspace.
+/// The base branch of the reviewed PR; none unless a review workspace.
 ///
 /// # Errors
 ///
@@ -645,7 +647,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Null without a `config.yml`.
+    /// `root` is the parsed `config.yml`, null without one.
     #[must_use]
     pub fn of(root: &Value) -> Self {
         Self {
@@ -697,6 +699,8 @@ fn decorators(root: &Value) -> Vec<SidebarDecorator> {
         .collect()
 }
 
+/// [`view`] with the card rows and decorators of `settings`.
+///
 /// # Errors
 ///
 /// As [`view`].

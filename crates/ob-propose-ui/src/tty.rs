@@ -12,12 +12,13 @@ use crate::input::{Input, decode};
 use crate::text::{ENTER_SCREEN, LEAVE_SCREEN, frame};
 use crate::ui::{Action, Room, UiState, body_height, body_of, current_of, screen, settle, step};
 
+/// How often the pane looks for a revision the agent sent.
 const POLL_MS: i64 = 400;
 
 pub struct Pane<'pane> {
     pub meta: &'pane std::path::Path,
     pub ws: &'pane str,
-    /// The error says why it did not.
+    /// Asks the daemon to decide the proposal at its revision; the error says why it did not.
     pub remote: &'pane dyn Fn(u64, u64, &Action) -> Result<(), DecideError>,
 }
 
@@ -172,7 +173,8 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
             // every decision is the daemon's; with no daemon the proposal stays pending
             let decided = (pane.remote)(proposal.id, proposal.rev, &next.action);
 
-            // the pane opens the editor as it owns this terminal; an unanswered request may still have applied, so the batch decides
+            // the daemon applied the diff; the pane only opens the editor, as it owns this terminal
+            // an unanswered request may still have applied, so the batch decides
             let applied = decided.is_ok()
                 || read_batch(pane.meta, pane.ws)
                     .proposals

@@ -162,7 +162,9 @@ pub fn review_title(ws: &str) -> String {
     format!("{} (propose)", pane_title(ws, "diff"))
 }
 
-/// `open` is the daemon's word that the session runs. Returns an error message.
+/// Shows the review pane in `ws`'s tab in place of the diff. An error message when it could not; none when it is open.
+///
+/// `open` is the daemon's word that the review pane's session already runs.
 #[must_use]
 pub fn show_review(
     ws: &str,

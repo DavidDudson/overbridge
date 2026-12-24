@@ -33,7 +33,7 @@ pub(crate) struct List {
     pub(crate) selected: usize,
     pub(crate) offset: Cell<usize>,
     pub(crate) message: String,
-    /// Outlives the refresh that follows, until the next key.
+    /// What the last action said; it outlives the refresh that follows, until the next key.
     pub(crate) note: String,
     pub(crate) busy: bool,
     pub(crate) started_ms: i64,
@@ -61,6 +61,7 @@ impl List {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What the pane does once its run has ended.
 pub(crate) enum After {
     /// The change shows in the list only after a full read.
     Refresh,
@@ -68,6 +69,7 @@ pub(crate) enum After {
 }
 
 #[derive(Debug)]
+/// Waits for `Pane::work`, which runs after the screen says why it waits.
 pub(crate) struct Send {
     pub(crate) ws: String,
     pub(crate) event: ReviewEvent,
@@ -92,6 +94,7 @@ pub(crate) enum Act {
     Sort,
 }
 
+/// None when `table` does not support the key's action.
 pub(crate) fn act_of(table: Table, key: &str) -> Option<Act> {
     let shared = match key {
         "j" | "down" => Act::Move(Nav::Down),

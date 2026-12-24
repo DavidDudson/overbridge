@@ -25,12 +25,14 @@ pub enum Verdict {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Forwarded {
-    /// No daemon, or one without the action route: the pane decides here. A daemon that has the route but refuses is final.
+    /// No daemon, or one without the action route: the pane decides here. A daemon that has the route but refuses is
+    /// final.
     Unreachable,
     /// A refusal, or an answer that never came, is final and never retried here.
     Answered(Result<(), String>),
 }
 
+/// Takes `(id, digest, verdict)` and sends it to the daemon as the holder of its human token.
 pub type Forward<'forward> = &'forward dyn Fn(&str, &str, Verdict) -> Forwarded;
 
 const REFRESH_MS: i64 = 1_000;
@@ -490,7 +492,8 @@ impl Pane for Inbox<'_> {
 
         let asked = step(&mut self.model, key);
 
-        // a confirmation is a separate, read step: keys pasted after the one that armed it are dropped, so "Ay" cannot approve
+        // a confirmation is a separate, read step: keys pasted after the one that armed it are dropped, so "Ay" cannot
+        // approve
         if !armed && self.model.pending.is_some() {
             return Flow::DropRest;
         }

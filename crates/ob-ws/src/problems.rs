@@ -1,4 +1,4 @@
-//! Checked before the workspace exists.
+//! What would leave a new tab's agent without the overbridge skills, checked before the workspace exists.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,8 +12,10 @@ const MARKETPLACE_FILE: &str = ".claude-plugin/marketplace.json";
 /// Each has a `skills/` folder.
 const PLUGIN_FOLDERS: [&str; 2] = ["plugin", "plugin-review"];
 
+/// Skills the overbridge skills build on.
 const REQUIRED_SKILLS: [&str; 1] = ["gh-stack"];
 
+/// Each message carries its fix.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PluginProblems {
     pub errors: Vec<String>,
@@ -93,7 +95,7 @@ fn read_marketplace(root: &Path) -> Result<(String, Vec<(String, String)>), Unre
     Ok((name.to_owned(), entries))
 }
 
-/// Leaves out `overridden` names.
+/// Bundled mod folders the package's marketplace lists but does not hold, leaving out `overridden` names.
 #[must_use]
 pub fn bundled_mod_problems(dir: &Path, overridden: &[&str]) -> Vec<String> {
     match marketplace_entries(dir, REINSTALL_HINT) {
@@ -113,7 +115,8 @@ pub fn bundled_mod_problems(dir: &Path, overridden: &[&str]) -> Vec<String> {
     }
 }
 
-/// A missing bundle is an error; a same-named marketplace from elsewhere a warning, as its skills may not match. `bundled` holds bundled-mod warnings.
+/// A missing bundle is an error; a same-named marketplace from elsewhere a warning, as its skills may not match.
+/// `bundled` holds bundled-mod warnings.
 #[must_use]
 pub fn plugin_problems(
     root: &Path,
@@ -203,7 +206,8 @@ pub fn required_skill_problems(dirs: &[PathBuf]) -> Vec<String> {
         .collect()
 }
 
-/// Catches a package with symlinked skill files (Claude's plugin cache copy drops them) and empty installed skill folders.
+/// Catches a package with symlinked skill files (Claude's plugin cache copy drops them) and empty installed skill
+/// folders.
 ///
 /// `dirs` is `skill_dirs`, whose first entry is the user's own.
 #[must_use]

@@ -25,6 +25,7 @@ pub(crate) fn dir(meta: &Path) -> std::path::PathBuf {
 pub(crate) struct Filter {
     pub ws: Option<String>,
     pub kind: Option<String>,
+    /// Only events this recent, in hours.
     pub hours: Option<f64>,
 }
 
@@ -96,7 +97,7 @@ pub(crate) struct Row {
     pub last: u64,
 }
 
-/// Most frequent first, then by target.
+/// Groups by class, target, verdict and rule; most frequent first, then by target.
 #[must_use]
 pub(crate) fn fold(events: &[Value]) -> Vec<Row> {
     let mut map: BTreeMap<(String, String, String, String), Row> = BTreeMap::new();
@@ -186,7 +187,8 @@ pub(crate) fn summary_text(rows: &[Row], now: u64) -> String {
     out
 }
 
-/// For the user to review, never applied.
+/// `rules:` entries that would allow the most frequent would-prompt targets (`min` or more), for the user to review;
+/// never applied.
 #[must_use]
 pub(crate) fn suggest_text(rows: &[Row], min: usize) -> String {
     let mut out = String::new();

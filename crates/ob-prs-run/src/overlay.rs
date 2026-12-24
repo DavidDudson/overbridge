@@ -24,7 +24,7 @@ fn terminal_dir(env: &Env, ws: &str) -> String {
         .into_owned()
 }
 
-/// Falls back to the tab's agent pane. Returns the error message.
+/// Opens over this pane, else over the tab's agent pane. Returns the error message.
 pub(crate) fn open(env: &Env, own: &[String], mux: &dyn Mux, ws: &str) -> String {
     let agent = format!("{ws} \u{b7} claude");
     let anchor = mux.own_pane_id().map(str::to_owned).or_else(|| {

@@ -1,4 +1,4 @@
-//! Same rules as the CLI sum.
+//! `task status` as a view, with the same rules the CLI sums the list with.
 
 use ob_proto::gui::TaskStatus;
 use ob_proto::state::Task;

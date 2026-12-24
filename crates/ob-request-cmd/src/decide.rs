@@ -74,7 +74,7 @@ fn confirmed(
     Ok((found, workspace))
 }
 
-/// `--workspace` also runs it again for the workspace while no outside text is in play.
+/// Runs the request as shown once; `--workspace` also lets the workspace run it again while no outside text is in play.
 pub(crate) fn approve(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
     let ending = |workspace: bool| {
         if workspace {
@@ -103,7 +103,9 @@ fn approved(id: &str, scope: Decision, digest: &str, facts: &Facts<'_>) -> Reply
     }
 }
 
-/// The daemon's half of an approval confirmed in a frontend; the digest means a request changed since runs nothing.
+/// `approve-shown <id> <digest> [--workspace]`: the daemon's half of an approval confirmed in a frontend.
+///
+/// The digest means a request changed since runs nothing.
 ///
 /// Refused under an agent like `approve`.
 pub(crate) fn approve_shown(args: &[String], facts: &Facts<'_>) -> Reply {
@@ -116,7 +118,7 @@ pub(crate) fn approve_shown(args: &[String], facts: &Facts<'_>) -> Reply {
     }
 }
 
-/// For a person who confirmed in a frontend.
+/// `deny-shown <id> <digest>`: `deny` for a person who confirmed in a frontend.
 pub(crate) fn deny_shown_command(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
     let [id, digest] = args else {
         return reply(1, &[USER_USAGE]);

@@ -30,6 +30,8 @@ struct Dependency {
     path: Option<String>,
 }
 
+/// Workspace crates and their internal dependencies, from `cargo metadata --no-deps`.
+///
 /// # Errors
 /// `json` is not valid `cargo metadata` output.
 pub fn parse_metadata(json: &str, root: &Path) -> Result<Vec<CrateInfo>, Failure> {
@@ -178,7 +180,7 @@ fn scan(root: &Path) -> Result<Scanned, Failure> {
     Ok(scanned)
 }
 
-/// Sorted by path and line.
+/// Runs every rule over the workspace at `root`; sorted by path and line.
 ///
 /// # Errors
 /// `cargo metadata`, the config or a source file cannot be read or parsed.
@@ -223,7 +225,8 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, Failure> {
     Ok(found)
 }
 
-/// Informational; nothing here fails the build.
+/// Each crate's layer and workspace dependencies, for `cargo xtask arch --report`. Informational; nothing here fails
+/// the build.
 ///
 /// # Errors
 /// `cargo metadata`, the config or a source file cannot be read or parsed.

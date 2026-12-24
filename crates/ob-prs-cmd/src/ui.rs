@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use ob_decor::ListDecor;
 
+/// Triggers fire, the user paused it, or its nudges are flagged (`Stuck`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WatchMark {
     Watching,
@@ -11,7 +12,7 @@ pub enum WatchMark {
     Stuck,
 }
 
-/// The part of `WatchEntry` the list shows.
+/// The part of `WatchEntry` the list shows; times are ISO.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WatchEntry {
     pub since: String,
@@ -23,6 +24,7 @@ pub struct WatchEntry {
     pub fired_for: Option<String>,
 }
 
+/// Marks by URL, the last run, and each watched row's entry in list order.
 #[derive(Debug, Clone, Default)]
 pub struct Watch {
     pub marks: HashMap<String, WatchMark>,
@@ -53,11 +55,12 @@ pub struct ViewState<'view> {
     pub width: usize,
     pub message: &'view str,
     pub now_ms: i64,
-    /// By URL.
+    /// URLs of the rows silenced now.
     pub silenced: &'view HashSet<String>,
     pub watch: Option<&'view Watch>,
+    /// The workspace behind each row's PR, by URL.
     pub workspaces: &'view HashMap<String, WsCell>,
-    /// A legend fragment.
+    /// The root config's bindings for the pane, as a legend fragment.
     pub bound: &'view str,
     pub decor: Option<&'view ListDecor>,
 }

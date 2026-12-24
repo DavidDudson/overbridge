@@ -1,5 +1,5 @@
 //! Run from the repo root: `cargo run --release -p ob-turn --example snapshot -- <worktree> [runs]`.
-//! Times the git CLI sequence against `worktree_tree` seeded from HEAD and from a copy of the index.
+//! Prints p50 and p95 of the git CLI sequence against `worktree_tree` seeded from HEAD and from a copy of the index.
 
 use std::io::Write as _;
 use std::path::Path;

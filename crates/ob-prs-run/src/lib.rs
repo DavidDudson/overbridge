@@ -27,12 +27,12 @@ pub const ROUTES: &[&[&str]] = &[&["prs"], &["reviews"]];
 
 const TICK_MS: i64 = 1000;
 
-/// Matches the pane's other children.
+/// A child running longer than this is killed, as the pane's other children are.
 const REFRESH_LIMIT: Duration = Duration::from_secs(120);
 
 const ACT_LIMIT: Duration = Duration::from_secs(120);
 
-/// Milliseconds.
+/// A mention scan starts at most this often, in ms.
 const MENTION_REFRESH_MS: i64 = 5 * 60_000;
 
 type Refresh = Task<Result<String, Failure>>;

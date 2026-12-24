@@ -6,10 +6,12 @@ use syn::{ImplItem, ItemFn, ItemImpl};
 use crate::Violation;
 use crate::source::{self, is_pub, line_of, type_name};
 
+/// A type with `TryFrom` or `FromStr` also has `pub fn new`.
 pub const FALLIBLE_NEW: &str = "fallible-new";
+/// A free `parse_*`, `to_*` or `from_*` function.
 pub const CONVERSION_FN: &str = "conversion-fn";
 
-/// The fallible set is crate-wide.
+/// Runs both rules over one crate's files; the fallible set is crate-wide.
 #[must_use]
 pub fn check(files: &[source::File]) -> Vec<Violation> {
     let mut fallible = Collect(BTreeSet::new());

@@ -55,13 +55,13 @@ pub struct MachineFrame<'a> {
     pub width: usize,
     pub window_label: &'a str,
     pub message: &'a str,
-    /// Epoch ms.
+    /// Epoch ms the ages are counted from.
     pub now: i64,
-    /// Already formatted.
+    /// Usage-limit lines under the summary, already formatted.
     pub limit_lines: &'a [String],
 }
 
-/// Each cell is its group's mean; `None` when the group has none.
+/// At most `cells` values, each its group's mean; `None` when the group has none.
 fn downsample(values: &[Option<f64>], cells: usize) -> Vec<Option<f64>> {
     if values.len() <= cells {
         return values.to_vec();
@@ -203,6 +203,7 @@ fn machine_lines(view: &MachineView, cells: usize, now: i64) -> Vec<String> {
 }
 
 #[must_use]
+/// `view` is `None` before the first sample.
 pub fn render_machine(view: Option<&MachineView>, frame: &MachineFrame<'_>) -> Vec<String> {
     let inner = frame.width.saturating_sub(4);
     let body = frame.height.saturating_sub(4).max(1);

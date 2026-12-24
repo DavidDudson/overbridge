@@ -51,7 +51,7 @@ fn read_tree(root: &Path) -> io::Result<Tree> {
     })
 }
 
-/// For the release workflow.
+/// `version-get`: the source version, for the release workflow.
 pub(crate) fn get(root: &Path, out: &mut impl Write) -> io::Result<ExitCode> {
     let text = std::fs::read_to_string(root.join("Cargo.toml"))?;
 
@@ -64,7 +64,8 @@ pub(crate) fn get(root: &Path, out: &mut impl Write) -> io::Result<ExitCode> {
     }
 }
 
-/// `version-check [--root <dir>] [<binary>...]`
+/// `version-check [--root <dir>] [<binary>...]`: the declared versions agree and each binary reports the source
+/// version.
 pub(crate) fn check(
     rest: &[String],
     default_root: &Path,
@@ -100,7 +101,7 @@ pub(crate) fn check(
     })
 }
 
-/// `version-set <X.Y.Z> [--root <dir>]`
+/// `version-set <X.Y.Z> [--root <dir>]`: writes the root manifest, lock file and any plugin JSON version.
 pub(crate) fn set(
     rest: &[String],
     default_root: &Path,

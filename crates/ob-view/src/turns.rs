@@ -1,4 +1,4 @@
-//! As the TUI turns pane reads it.
+//! The turns view: the ring joined with history by `ob_turn::timeline`, as the TUI turns pane reads it.
 
 use ob_proto::gui::{CategoryTotal, ToolCalls, Turn, TurnCategory, TurnChecks, TurnFile, Turns};
 use ob_turn::category::{Category, totals};
@@ -21,6 +21,7 @@ pub struct RingTurnIn {
     pub files: Option<Vec<TurnFile>>,
 }
 
+/// `GET /view/turns/<ws>`; `ring` is oldest first.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub ws: String,
@@ -91,7 +92,7 @@ fn turn_of(item: RingTurnIn, entry: TurnEntry) -> Turn {
     }
 }
 
-/// Oldest first.
+/// Oldest first, with totals per category.
 #[must_use]
 pub fn turns(input: Input) -> Turns {
     let ring: Vec<RingTurn> = input.ring.iter().map(ring_turn).collect();

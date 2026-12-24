@@ -1,6 +1,7 @@
-//! What an agent may never ask the user to run.
+//! What an agent may never ask the user to run: the argv deny list and the path rules.
 //!
-//! A request runs with no shell; this second line after the user's click holds what the approval screen cannot show (a script's
+//! A request runs with no shell; this second line after the user's click holds what the approval screen cannot show (a
+//! script's
 //! contents, what a wrapper launches, a config key that runs a program). Pure, so the config parser can use it.
 
 mod paths;
@@ -12,7 +13,7 @@ const ARGV_MAX_ITEMS: usize = 64;
 /// UTF-16 units, as JavaScript counts.
 pub const ARGV_ITEM_MAX: usize = 4096;
 const ARGV_TOTAL_MAX: usize = 32768;
-/// UTF-16 units.
+/// The longest reason an agent may give, in UTF-16 units.
 pub const WHY_MAX: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,7 +42,8 @@ const fn js_space(letter: char) -> bool {
     }
 }
 
-/// None when valid: a non-empty list of bounded strings with no NUL, whose program is a plain word.
+/// Why `argv` is malformed; `None` when it is a non-empty list of bounded strings with no NUL, whose program is a plain
+/// word.
 #[must_use]
 pub fn argv_problem(argv: &[String]) -> Option<String> {
     let Some(program) = argv.first() else {
@@ -79,7 +81,7 @@ pub fn argv_problem(argv: &[String]) -> Option<String> {
 
 const PRIVILEGE: [&str; 6] = ["sudo", "sudoedit", "doas", "su", "pkexec", "run0"];
 
-/// Compared lower case, with a version suffix and `.exe` dropped.
+/// Program names by why they never run, whoever asks. Compared lower case, with a version suffix and `.exe` dropped.
 const PROGRAMS: [(&str, &str); 10] = [
     (
         "sh bash zsh dash ksh mksh fish csh tcsh ash rbash busybox nu pwsh elvish xonsh yash posh",
@@ -123,7 +125,7 @@ const PROGRAMS: [(&str, &str); 10] = [
     ),
 ];
 
-/// Also without a trailing version: `python3.12` gives `python`.
+/// The lower-cased base name, then the same without a trailing version: `python3.12` gives `python`.
 fn program_names(program: &str) -> [String; 2] {
     let lowered = basename(program).to_lowercase();
     let plain = lowered.strip_suffix(".exe").unwrap_or(&lowered).to_owned();
@@ -151,7 +153,7 @@ fn program_reason(program: &str) -> Option<&'static str> {
         .map(|(_names, why)| *why)
 }
 
-/// Also getopt abbreviations (at least `--` plus 2 letters), without a value.
+/// `--name` or a getopt abbreviation of it (at least `--` plus 2 letters), without a value.
 fn abbrev(arg: &str, name: &str) -> bool {
     let Some(rest) = arg.strip_prefix("--") else {
         return false;
@@ -502,7 +504,7 @@ pub struct PolicyCtx<'ctx> {
     pub root: &'ctx str,
     pub meta: &'ctx str,
     pub ws_dir: &'ctx str,
-    /// The one place under the meta dir it may name.
+    /// The workspace's scratch folder, the one place under the meta dir it may name.
     pub tmp: &'ctx str,
     pub cwd: &'ctx str,
     pub real: &'ctx dyn Fn(&str) -> String,
@@ -574,6 +576,7 @@ const ETC_PROTECTED: [&str; 5] = [
 const COMPONENT_PROTECTED: [&str; 4] = [".claude", ".agents", ".ssh", ".gnupg"];
 const GIT_GUARDED: [&str; 3] = ["config", "config.worktree", "hooks"];
 
+/// Configuration, secret and key file names.
 fn basename_protected(name: &str) -> bool {
     let line_end = |letter: char| matches!(letter, '\n' | '\r' | '\u{2028}' | '\u{2029}');
     let dotted =
@@ -642,7 +645,7 @@ fn name_reason(abs: &str, parts: &[&str]) -> Option<String> {
         .then(|| format!("{abs} is repository configuration or hooks, which run programs"))
 }
 
-/// `abs` is absolute with symlinks resolved.
+/// Why `abs` (absolute, symlinks resolved) is off limits to a request that is not the user's own.
 #[must_use]
 pub fn protected_reason(abs: &str, ctx: &PolicyCtx<'_>) -> Option<String> {
     let in_tmp = within(abs, ctx.tmp);
@@ -660,7 +663,7 @@ pub fn protected_reason(abs: &str, ctx: &PolicyCtx<'_>) -> Option<String> {
         .then(|| format!("{abs} is outside the workspace"))
 }
 
-/// Includes `--opt=value` and `-ovalue` tails.
+/// `arg` itself, the value of `--opt=value` and the tail of `-ovalue`.
 fn candidates(arg: &str) -> Vec<String> {
     let mut out = vec![arg.to_owned()];
     let equals = if arg.starts_with('-') {
@@ -732,7 +735,8 @@ fn candidate_reason(found: &str, ctx: &PolicyCtx<'_>) -> Option<String> {
         .find_map(|path| protected_reason(path, ctx))
 }
 
-/// Judged by the name given and by the real file it resolves to; a program under the overbridge root is agent-written, so never runs.
+/// The program is judged by the name given and by the real file it resolves to; a program under the overbridge root is
+/// agent-written, so never runs.
 #[must_use]
 pub fn classify(argv: &[String], ctx: &PolicyCtx<'_>) -> Verdict {
     let program = program_verdict(argv);

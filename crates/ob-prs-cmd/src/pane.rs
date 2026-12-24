@@ -547,6 +547,7 @@ impl<H: Host> PrPane<H> {
         Flow::Stay
     }
 
+    /// `Some(true)` when the key armed a confirmation, `None` when it was not a confirmation or panel key.
     fn confirm_key(&mut self, key: &str, chosen: Option<&PrRow>) -> Option<bool> {
         if self.focus != Table::Prs && self.confirming.is_none() {
             return None;

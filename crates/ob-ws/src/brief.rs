@@ -194,6 +194,7 @@ pub struct Brief<'brief> {
     pub local_review: bool,
     /// `check-wake.enabled`.
     pub check_wake: bool,
+    /// `dev_shell_section`, `file_link_section` and `approvals_section`, joined.
     pub sections: &'brief str,
     /// The `gh repo list` cache.
     pub repos_cache: &'brief Path,

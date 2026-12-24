@@ -1,3 +1,5 @@
+//! The proposals view: the user's view of agent changes waiting on a decision.
+//!
 //! Carries the revision a decision binds to, so the user decides on what was shown.
 
 use std::collections::BTreeMap;
@@ -26,12 +28,12 @@ pub struct Input {
     pub batches: BTreeMap<String, Vec<Stored>>,
 }
 
-/// Pending, or sent back with a change.
+/// Waits on the user: pending, or sent back with a change.
 fn open(status: &str) -> bool {
     matches!(status, "pending" | "changed")
 }
 
-/// By workspace name, then number.
+/// The open proposals, by workspace name, then number.
 #[must_use]
 pub fn proposals(input: Input) -> Proposals {
     let mut rows: Vec<ProposalRow> = input

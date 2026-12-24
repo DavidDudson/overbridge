@@ -10,6 +10,7 @@ use crate::common::{PortError, is_older, is_removing};
 
 pub const REVIEW_ROWS_MAX_AGE_MS: u64 = 15 * 60_000;
 
+/// The root `review-env` block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewEnvConfig {
@@ -36,7 +37,7 @@ pub struct ReviewRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewRows {
     pub rows: Vec<ReviewRow>,
-    /// Only then does a missing PR mean the request is gone.
+    /// Every open request is listed; only then does a missing PR mean the request is gone.
     pub complete: bool,
 }
 
@@ -58,6 +59,7 @@ pub struct ReviewOpen {
     pub ws: String,
 }
 
+/// An environment whose PR head moved since the feedback was prepared.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReviewRefresh {
     pub ws: String,
@@ -207,6 +209,8 @@ pub trait ReviewPort {
     fn name(&self, wanted: &str) -> Result<String, PortError> {
         Ok(wanted.to_owned())
     }
+    /// Creates the workspace on the PR's branch and starts its agent with `prompt`.
+    ///
     /// # Errors
     ///
     /// The workspace or agent cannot be started; what was done is undone.

@@ -19,9 +19,10 @@ pub const ROUTES: &[&[&str]] = &[&["worklist"]];
 
 const TICK_MS: i64 = 1000;
 
-/// Matches the pane's other children.
+/// A refresh running longer is killed, as the pane's other children are.
 const REFRESH_LIMIT: Duration = Duration::from_secs(120);
 
+/// A start running longer is killed.
 const START_LIMIT: Duration = Duration::from_secs(120);
 
 mod bound;
@@ -103,7 +104,7 @@ fn now() -> i64 {
         .unwrap_or_default()
 }
 
-/// Strips the `overbridge: ` prefix.
+/// The last non-empty stderr line without its `overbridge: ` prefix, else `what` failed with the exit.
 fn child_error(what: &str, stderr: &str, exit: Option<i32>) -> String {
     stderr
         .lines()

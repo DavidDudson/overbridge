@@ -169,7 +169,7 @@ fn clean_label(ci: Option<&str>) -> &'static str {
     }
 }
 
-/// None when GitHub's merge state is clean.
+/// The state-only reason a PR cannot merge; none when GitHub's merge state is clean.
 fn unmergeable(pr: &PrRow) -> Option<&'static str> {
     let state = pr.merge_state.as_deref();
 
@@ -190,7 +190,9 @@ fn unmergeable(pr: &PrRow) -> Option<&'static str> {
     }
 }
 
-/// Red checks do not count against the merge button, only states that block it. Returns one word for why not.
+/// Whether GitHub offers its merge button, and one word for why not.
+///
+/// Red checks do not count against it, only states that block the button.
 #[must_use]
 pub fn mergeability(pr: &PrRow) -> (bool, String) {
     if let Some(why) = unmergeable(pr) {

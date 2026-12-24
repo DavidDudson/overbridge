@@ -1,4 +1,4 @@
-//! Each parser returns `None` for text it cannot read.
+//! Pure parsers for `/proc` files and `ps` lines. Each returns `None` for text it cannot read.
 
 use std::collections::BTreeMap;
 
@@ -19,14 +19,14 @@ fn token(text: &str) -> Option<(&str, &str)> {
     Some(text.split_at(end))
 }
 
-/// As `path.basename` gives it.
+/// The last path segment, as `path.basename` gives it.
 #[must_use]
 pub fn basename(path: &str) -> &str {
     let trimmed = path.trim_end_matches('/');
     trimmed.rsplit('/').next().unwrap_or("")
 }
 
-/// Fields after `comm)`: state, ppid, pgrp, ...
+/// The space-split fields after `comm)` in `/proc/<pid>/stat`: state, ppid, pgrp, ...
 pub(crate) fn stat_fields(stat: &str) -> Option<(&str, Vec<&str>)> {
     let open = stat.find('(')?;
     let close = stat.rfind(')')?;
@@ -38,7 +38,7 @@ pub(crate) fn stat_fields(stat: &str) -> Option<(&str, Vec<&str>)> {
     Some((comm, rest.split(' ').collect()))
 }
 
-/// comm may hold spaces and parens, so cut at the last `)`.
+/// `/proc/<pid>/stat`: comm may hold spaces and parens, so cut at the last `)`.
 #[must_use]
 pub fn proc_stat(pid: u32, stat: &str) -> Option<Proc> {
     let (comm, rest) = stat_fields(stat)?;
@@ -78,7 +78,7 @@ fn seconds_field(text: &str) -> Option<f64> {
     if valid { text.parse().ok() } else { None }
 }
 
-/// `ps -o time=`: `[[dd-]hh:]mm:ss` on Linux, `mm:ss.cc` on macOS.
+/// CPU time as `ps -o time=` prints it: `[[dd-]hh:]mm:ss` on Linux, `mm:ss.cc` on macOS.
 #[must_use]
 pub fn cpu_time(text: &str) -> Option<f64> {
     let text = text.trim();
@@ -104,6 +104,7 @@ pub fn cpu_time(text: &str) -> Option<f64> {
     ))
 }
 
+/// One line of `ps -A -o pgid=,stat=,time=`.
 #[must_use]
 pub fn group_line(line: &str) -> Option<GroupProc> {
     let mut words = line.split_whitespace();
@@ -178,7 +179,7 @@ pub fn env_value<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     tail.get(..end)
 }
 
-/// The environment macOS appends starts at the first upper-case `NAME=` word.
+/// `text` cut before the environment macOS appends, which starts at the first upper-case `NAME=` word.
 #[must_use]
 pub fn without_env(text: &str) -> String {
     let at = text
@@ -285,7 +286,7 @@ pub fn env_proc_stat(pid: u32, stat: &str, env: Option<String>) -> Option<EnvPro
     })
 }
 
-/// The first NUL-separated entry starting `name=`.
+/// The value of `name` in a NUL-separated `environ`, from the first entry starting `name=`.
 #[must_use]
 pub fn environ_value(environ: &[u8], name: &str) -> Option<String> {
     let prefix = format!("{name}=");
@@ -301,7 +302,7 @@ pub struct ProcFiles<'a> {
     pub cmdline: &'a [u8],
     pub environ: Option<&'a [u8]>,
     pub uptime_seconds: f64,
-    /// KiB: 4 on x86-64; 4, 16 or 64 on aarch64.
+    /// Memory page size in KiB: 4 on x86-64; 4, 16 or 64 on aarch64.
     pub page_kb: u64,
 }
 
@@ -354,6 +355,7 @@ pub fn proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Option<Proc
     })
 }
 
+/// From `stat`: pgrp is index 2, utime and stime indexes 11 and 12.
 #[must_use]
 pub fn group_stat(stat: &str) -> Option<GroupProc> {
     let (_, fields) = stat_fields(stat)?;

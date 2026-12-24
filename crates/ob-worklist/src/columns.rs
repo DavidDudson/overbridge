@@ -100,6 +100,7 @@ fn priority_cell(item: &Ranked) -> Cell {
     )
 }
 
+/// One per printed column, in screen order, so `<`/`>` step left and right.
 pub const WORK_COLUMNS: [Column<Ranked>; 6] = [
     Column {
         id: "rank",
@@ -145,6 +146,7 @@ pub const WORK_COLUMNS: [Column<Ranked>; 6] = [
     },
 ];
 
+/// The printed columns and the priority sort, which `<`/`>` skip.
 pub const SORT_COLUMNS: [Column<Ranked>; 7] = [
     WORK_COLUMNS[0],
     WORK_COLUMNS[1],
@@ -163,9 +165,13 @@ pub const SORT_COLUMNS: [Column<Ranked>; 7] = [
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortKey {
+    /// `s`
     Preset,
+    /// `>`
     Next,
+    /// `<`
     Prev,
+    /// `S`
     Flip,
 }
 

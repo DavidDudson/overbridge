@@ -1,3 +1,6 @@
+//! The Claude plugin settings a workspace loads with `--settings`: the overbridge plugins, the user's mods and the mods
+//! bundled with overbridge.
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -5,11 +8,13 @@ use serde_json::{Map, Value as Json, json};
 
 const MARKETPLACE_FILE: &str = ".claude-plugin/marketplace.json";
 
-/// Mods are enabled as `<name>@overbridge-mods`.
+/// The marketplace the user's mods folder declares; mods are enabled as `<name>@overbridge-mods`.
 pub const MODS_MARKETPLACE: &str = "overbridge-mods";
 
+/// The marketplace the package's own `mods/` folder declares.
 pub const BUNDLED_MODS_MARKETPLACE: &str = "overbridge-bundled-mods";
 
+/// Marketplace and enable settings as Claude reads them; empty when no marketplace is named.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PluginSettings {
     marketplaces: Map<String, Json>,
@@ -94,7 +99,7 @@ const REBUILD_HINT: &str = "delete it and run 'overbridge mods update' to rebuil
 
 pub(crate) const REINSTALL_HINT: &str = "reinstall overbridge";
 
-/// None when there is no marketplace.json.
+/// The `(name, source)` of each plugin in `dir`'s marketplace.json; none when there is no such file.
 pub(crate) fn marketplace_entries(
     dir: &Path,
     fix: &'static str,
@@ -228,11 +233,11 @@ pub fn bundled_mods_settings(
 pub struct PluginSources<'src> {
     pub package: &'src Path,
     pub mods: &'src Path,
-    /// The root config's `bundled-mods`.
+    /// Whether the package's bundled mods load (the root config's `bundled-mods`).
     pub bundled: bool,
 }
 
-/// The user's mods override bundled ones.
+/// The overbridge plugins, the user's mods, then the bundled mods the user did not override.
 #[must_use]
 pub fn workspace_plugin_settings(
     sources: &PluginSources<'_>,

@@ -1,3 +1,6 @@
+//! The turn's trees: each repo worktree is written as a tree on `UserPromptSubmit` and again on `Stop`, which closes
+//! the turn.
+//!
 //! Trees hold tracked and untracked files, not ignored ones, via a throwaway index so the repo's own is never touched.
 use std::fs;
 use std::io;
@@ -15,10 +18,10 @@ use crate::ring::{
     self, EndExtra, MAX_TURN_FILES, Trees, TurnFile, end_turn, prompt_title, start_turn,
 };
 
-/// The hook holds the prompt meanwhile: no repo starts once it is spent.
+/// The hook holds the prompt meanwhile, so repos together get about this long: no repo starts once it is spent.
 pub const SNAPSHOT_BUDGET: Duration = Duration::from_secs(15);
 
-/// Per call.
+/// Each git call's limit.
 pub const GIT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Any value disables turn snapshots.
@@ -26,9 +29,11 @@ pub const NO_SNAPSHOT_ENV: &str = "OVERBRIDGE_NO_TURN_SNAPSHOT";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Seed {
-    /// No cached stat data, so `add -A` hashes every tracked file.
+    /// `git read-tree HEAD`: no cached stat data, so `add -A` hashes every tracked file.
     Head,
-    /// Its stat data lets `add -A` skip unchanged files; an unreadable copy falls back to `Head`.
+    /// A copy of the worktree's index: its stat data lets `add -A` skip unchanged files, for the same tree. An
+    /// unreadable
+    /// copy falls back to `Head`.
     #[default]
     Index,
 }
@@ -117,7 +122,7 @@ fn tree_of(dir: &Path, tmp: &Path, seed: Seed, timeout: Duration) -> Option<Stri
     run_trim(dir, &["write-tree"], Some(&index), timeout).filter(|text| !text.is_empty())
 }
 
-/// Includes untracked files; `None` when git fails.
+/// The tree of `dir`'s worktree now, untracked files included; `None` when git fails.
 #[must_use]
 pub fn worktree_tree(dir: &Path, options: &Options) -> Option<String> {
     let tmp = tempfile::Builder::new()
@@ -229,6 +234,8 @@ fn remove(file: &Path) -> io::Result<()> {
     }
 }
 
+/// Records each repo's tree as the newest turn's end, so its panel diffs exactly start to end.
+///
 /// # Errors
 ///
 /// The ring or a cached diff cannot be written.
@@ -351,7 +358,7 @@ pub fn turn_files(ws_dir: &Path, start: &Trees, end: &Trees, timeout: Duration) 
     out
 }
 
-/// So the turn panel moves between turns without running git.
+/// Keeps the raw diffs for the viewer, so the turn panel moves between turns without running git.
 fn precompute_diffs(meta: &Path, ws_dir: &Path, start: &Trees, end: &Trees, timeout: Duration) {
     for (repo, base, target) in changed(start, end) {
         let args = focused_diff_args(MIN_CONTEXT, &base, Some(&target));
@@ -363,7 +370,7 @@ fn precompute_diffs(meta: &Path, ws_dir: &Path, start: &Trees, end: &Trees, time
     }
 }
 
-/// `<meta>/turn/<ws>.json`.
+/// The turn start in `<meta>/turn/<ws>.json`; `None` when none was taken.
 #[must_use]
 pub fn read_start(meta: &Path, ws: &str) -> Option<(f64, Trees)> {
     let Value::Object(raw) =

@@ -1,4 +1,5 @@
-//! Held findings are toggled, then confirmed before anything is sent. `step_checklist` is pure.
+//! The post checklist of a review request: held findings are toggled, then confirmed before anything is sent.
+//! `step_checklist` is pure.
 
 use ob_termtext::{
     Color, bold, box_bottom, box_row, box_top, colorize, dim, fit, inverse, strip_control,
@@ -24,6 +25,7 @@ pub struct HeldFinding {
     pub summary: String,
     pub detail: String,
     pub suggestion: String,
+    /// Whether the post sends it.
     pub keep: bool,
 }
 
@@ -36,6 +38,7 @@ pub struct Held {
     pub head: String,
     /// ISO.
     pub at: String,
+    /// The panel's overall take, posted as the review's top-level comment.
     pub summary: String,
     pub findings: Vec<HeldFinding>,
 }

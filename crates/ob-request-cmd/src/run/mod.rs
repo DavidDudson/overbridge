@@ -1,4 +1,5 @@
-//! Runs a stored argv with no shell, a scrubbed env, a validated folder, a timeout and capped, redacted output, in the approver's process.
+//! Runs a stored argv with no shell, a scrubbed env, a validated folder, a timeout and capped, redacted output, in the
+//! approver's process.
 //!
 //! It judges the request again at run time and trusts only what the digest covers.
 
@@ -49,7 +50,7 @@ impl Decision {
 #[derive(Debug)]
 pub(crate) struct ExecInput {
     pub(crate) program: String,
-    /// A multi-call binary dispatches on it.
+    /// What it is called as: a multi-call binary dispatches on it.
     pub(crate) name: String,
     pub(crate) args: Vec<String>,
     pub(crate) cwd: String,
@@ -63,6 +64,7 @@ pub(crate) struct RunCtx<'a> {
     pub(crate) meta: &'a Path,
     pub(crate) home: &'a str,
     pub(crate) env: &'a dyn Fn(&str) -> Option<String>,
+    /// Resolves symlinks.
     pub(crate) real: &'a dyn Fn(&str) -> String,
     /// Variable names the root config's `request.env` lets through the scrub.
     pub(crate) pass_env: &'a [String],
@@ -721,7 +723,8 @@ fn allow_prompt(record: &Record, scope: Decision, ctx: &RunCtx<'_>, now: i64) ->
     Ok(done)
 }
 
-/// `digest` is what the user saw: a changed file runs nothing. A tainted request is approved once only, so injected text cannot repeat it.
+/// `digest` is what the user saw: a changed file runs nothing. A tainted request is approved once only, so injected
+/// text cannot repeat it.
 ///
 /// Judged again, so a changed deny list or swapped folder cannot ride an old click.
 pub(crate) fn approve(

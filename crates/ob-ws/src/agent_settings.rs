@@ -10,8 +10,10 @@ const MCP_SERVER: &str = "overbridge";
 /// The guard's `guard.browser-mcp` rule names its tools `mcp__chrome-devtools__*`.
 const BROWSER_MCP_SERVER: &str = "chrome-devtools";
 
+/// Plan-mode plans, relative to the agent's start folder.
 pub const PLANS_DIR: &str = ".overbridge-plans";
 
+/// Asked every time in an admin workspace.
 const ADMIN_ASK: [&str; 6] = [
     "Edit",
     "Write",
@@ -50,6 +52,7 @@ const STATE_EVENTS: [&str; 8] = [
     "SessionEnd",
 ];
 
+/// Includes the commands the skills run that auto mode would otherwise block.
 fn allowed_commands() -> Vec<String> {
     let mut out = vec![
         "Bash(overbridge:*)".to_owned(),
@@ -259,7 +262,9 @@ pub fn plugins_settings_file(plugins: &PluginSettings) -> String {
     pretty(&plugins.to_json())
 }
 
-/// No server when `ob` is not installed; `browser` adds the `DevTools` server for the workspace's browser panel.
+/// The `--mcp-config` JSON for `ob mcp`; `browser` adds `ob browser mcp` for the workspace's browser panel.
+///
+/// No server when `ob` is not installed.
 #[must_use]
 pub fn mcp_config(bin: Option<&str>, browser: bool) -> String {
     let servers = bin.map_or_else(

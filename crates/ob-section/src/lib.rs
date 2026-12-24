@@ -1,6 +1,7 @@
 //! The config section contract. See `docs/config-sections.md`.
 //!
-//! A crate implements [`Section`] for one struct; `ob-config` combines the [`SectionInfo`]s without knowing them.
+//! A crate with tunables implements [`Section`] for one struct and reads it with [`Section::load`]; `ob-config`
+//! combines the [`SectionInfo`]s without knowing them.
 
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
@@ -19,7 +20,7 @@ pub enum Reload {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
-    /// The section can loosen safety, so a repo file never sets it.
+    /// Only the root `config.yml`: the section can loosen safety, so a repo file never sets it.
     Root,
     /// Root `config.yml` (top level, `owners`, `repos`) and a repo's `overbridge.yml`.
     Repo,
@@ -44,16 +45,17 @@ impl SectionError {
 
 /// `Default` holds every default, as literals.
 ///
-/// Derive `Serialize`, `Deserialize`, `JsonSchema` with `#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]`.
+/// Derive `Serialize`, `Deserialize`, `JsonSchema` with `#[serde(rename_all = "kebab-case", deny_unknown_fields,
+/// default)]`.
 pub trait Section: Default + Serialize + DeserializeOwned + JsonSchema {
-    /// The crate name without `ob-` (`obd` stays `obd`).
+    /// The top-level config key: the crate name without `ob-` (`obd` stays `obd`).
     const NAME: &'static str;
     const RELOAD: Reload;
     const SCOPE: Scope;
     /// Whether `OVERBRIDGE_<SECTION>_<KEY>` may override its scalar keys.
     const ENV: bool = false;
 
-    /// The default when absent or null.
+    /// This section from the effective config (the merged mapping holding `<NAME>:`); the default when absent or null.
     ///
     /// # Errors
     /// An unknown key, a wrong type or a bad unit.
@@ -132,7 +134,7 @@ impl SectionInfo {
         (self.schema)()
     }
 
-    /// Kebab-case keys.
+    /// Every key at its compiled default, as JSON with kebab-case keys.
     #[must_use]
     pub fn defaults(&self) -> Value {
         (self.defaults)()

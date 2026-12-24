@@ -6,7 +6,7 @@ use thiserror::Error;
 
 use crate::Count;
 
-/// 0 to 100 inclusive.
+/// A whole percentage, 0 to 100 inclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Percent(u8);
 
@@ -19,7 +19,7 @@ pub enum PercentError {
 }
 
 impl Percent {
-    /// Rounded down; None when `whole` is zero or `part` exceeds it.
+    /// `part` of `whole`, rounded down; None when `whole` is zero or `part` exceeds it.
     #[must_use]
     pub fn of(part: Count, whole: Count) -> Option<Self> {
         let (part, whole) = (u128::from(u64::from(part)), u128::from(u64::from(whole)));

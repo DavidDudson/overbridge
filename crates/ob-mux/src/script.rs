@@ -1,7 +1,7 @@
 use crate::layout::{TabSpec, tab_fill};
 use crate::tmux::{quote_all, strings};
 
-// terminal control bytes: taking one would break every pane
+// Ctrl letters that are terminal control bytes: taking one would break every pane
 const CONTROL_LETTERS: [&str; 8] = ["c", "d", "z", "h", "i", "j", "l", "m"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +75,8 @@ fn open(session: &str, tab: &TabSpec, first: bool) -> Vec<String> {
     command
 }
 
+/// The tmux script for a fresh session: the first tab creates it and is selected last.
+///
 /// Windows are addressed by index, which `base-index 0` makes the tab position.
 #[must_use]
 pub fn render(session: &str, tabs: &[TabSpec]) -> String {

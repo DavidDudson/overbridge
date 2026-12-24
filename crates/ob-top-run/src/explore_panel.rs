@@ -1,4 +1,4 @@
-//! The sync keeps the @explore checkout current while its tab is focused.
+//! `explore panel <repo>`: the sync keeps the @explore checkout current while its tab is focused.
 
 use ob_cli::Env;
 use ob_explore::{EXPLORE_TAB, Panes, explore_dir};

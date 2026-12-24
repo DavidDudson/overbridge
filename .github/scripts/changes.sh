@@ -2,7 +2,8 @@
 # Decide which CI areas a change touches. Reads changed paths on stdin, one per line, and prints
 # `key=value` lines for $GITHUB_OUTPUT: rust, nix, gui (the GUI crates, their bench and what builds them), site (the docs site and what builds it).
 #
-# CI_FULL=true (pushes to main, an unreadable diff) turns every area on, as does an empty path list (an unreadable diff).
+# CI_FULL=true (pushes to main, an unreadable diff) turns every area on.
+# So does an empty path list: the diff could not be read.
 # docs-only changes turn every area off; the lint jobs always run.
 set -euo pipefail
 

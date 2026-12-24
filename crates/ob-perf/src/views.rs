@@ -31,6 +31,7 @@ pub struct Window {
     pub errors: Vec<ErrorRow>,
 }
 
+/// `<meta>/perf.json`, computed by obd.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Views {

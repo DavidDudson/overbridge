@@ -24,6 +24,8 @@ const fn single(letter: char) -> Option<&'static str> {
     }
 }
 
+/// An SGR mouse report at the start of `rest`: its length, and the click when it is a plain left press (no wheel,
+/// motion or other-button bits).
 fn mouse(rest: &str) -> Option<(usize, Option<Input>)> {
     let body = rest.strip_prefix("\u{1b}[<")?;
     let end = body.find(['M', 'm'])?;

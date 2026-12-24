@@ -1,4 +1,8 @@
-//! The task and digest are one line. Only bot thread text is quoted: human words and CI log text never ride in an automated prompt.
+//! The digest the watch puts in an agent's task: what the cached PR context bundle holds about the trigger, kept short
+//! so the round trips it saves are not spent on a long prompt.
+//!
+//! The task and digest are one line. Only bot thread text is quoted: human words and CI log text never ride in an
+//! automated prompt (a failing check is named; `pr_context` has its tail).
 
 use ob_gh::PrContext;
 
@@ -61,7 +65,7 @@ fn more(shown: usize, total: usize) -> String {
     }
 }
 
-/// Ends at whitespace after `.`, `!` or `?`.
+/// The text before the first whitespace that follows `.`, `!` or `?`.
 fn first_sentence(text: &str) -> &str {
     let mut prev = None;
     for (index, ch) in text.char_indices() {
@@ -160,7 +164,7 @@ fn conflict_part(context: &PrContext, age_ms: u64) -> String {
     )
 }
 
-/// None when there is nothing to say.
+/// None when there is nothing to say. It names the bundle's age, so a stale read shows, and how to get the rest.
 #[must_use]
 pub fn digest_of(src: DigestSource<'_>, wants: Wants) -> Option<String> {
     let context = src.bundle;

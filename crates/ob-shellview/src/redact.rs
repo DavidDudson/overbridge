@@ -121,13 +121,14 @@ fn expand(to: &str, msg: &Match, text: &str) -> String {
     out
 }
 
-/// At most 500 characters. The key of an estimate is built from this text.
+/// A command line for history, whole, with secret-looking text blanked; at most 500 characters. The key of an estimate
+/// is built from this text.
 #[must_use]
 pub fn redact_command(command: &str) -> String {
     redact(&REDACTIONS, command)
 }
 
-/// At most 500 characters.
+/// A log message with secret-looking text blanked; at most 500 characters.
 #[must_use]
 pub fn redact_message(message: &str) -> String {
     redact(&MESSAGE_REDACTIONS, message)

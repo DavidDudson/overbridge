@@ -71,6 +71,7 @@ pub struct UsageSnapshot {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcRow {
     pub key: String,
+    /// Space expands or collapses it.
     pub group: String,
     pub depth: usize,
     pub text: String,
@@ -257,6 +258,7 @@ fn tree_rows(group: &UsageGroup) -> Vec<ProcRow> {
     rows
 }
 
+/// A group's tree is open when `tree` is on or the group is in `expanded`, not both.
 #[must_use]
 pub fn proc_rows(
     snapshot: Option<&UsageSnapshot>,

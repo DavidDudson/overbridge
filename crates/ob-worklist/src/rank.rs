@@ -26,7 +26,7 @@ pub struct Ranked {
 /// Sorts after every labelled priority.
 const NO_PRIORITY: u8 = 9;
 
-/// Its `repos`, else its own repo.
+/// The repos a row can be started in: its `repos`, else its own repo.
 #[must_use]
 pub fn row_repos(row: &WorkRow) -> Vec<&str> {
     row.repos.as_ref().map_or_else(
@@ -105,7 +105,7 @@ fn label_priority(label: &str) -> Option<u8> {
     }
 }
 
-/// From `p0`..`p3` or `priority: high|medium|low`; the most urgent wins.
+/// From `p0`..`p3` or `priority: high|medium|low`: the most urgent label's, else none.
 fn priority_of(labels: &[String]) -> u8 {
     labels
         .iter()
@@ -234,7 +234,8 @@ fn order(first: &Scored, second: &Scored) -> Ordering {
         .then_with(|| utf16_cmp(&first.key, &second.key))
 }
 
-/// Counts direct and indirect waiters. A done row neither waits nor passes it on; a cycle counts each row once, never itself.
+/// What waits on each open row that blocks another, by its key. Counts direct and indirect waiters. A done row neither
+/// waits nor passes waiting on; a blocker cycle counts each row once, never itself.
 #[must_use]
 pub fn frees(rows: &[WorkRow]) -> HashMap<String, Frees> {
     let mut waiting: HashMap<&str, Vec<String>> = HashMap::new();
@@ -278,8 +279,8 @@ pub fn frees(rows: &[WorkRow]) -> HashMap<String, Frees> {
         .collect()
 }
 
-/// First differing rule decides: ready, priority field else label, class from `class_of`, more open items unblocked,
-/// parent in progress, least recently updated, `repo#id`.
+/// The open rows in pick-up order. The first differing rule decides: ready, priority field else label, class from
+/// `class_of`, more open items unblocked, parent in progress, least recently updated, `repo#id`.
 #[must_use]
 pub fn rank(rows: &[WorkRow], class_of: &dyn Fn(&WorkRow) -> Option<Class>) -> Vec<Ranked> {
     let by_key: HashMap<String, &WorkRow> = rows.iter().map(|row| (key_of(row), row)).collect();

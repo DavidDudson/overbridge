@@ -37,7 +37,7 @@ pub fn describe_blocker(blocker: &PrBlocker) -> String {
     format!("{}#{}", blocker.slug, blocker.pr)
 }
 
-/// As `Blocked.seen` records them.
+/// The head with failed CI and the head with a conflict, as `Blocked.seen` records them.
 #[must_use]
 pub fn seen_of(item: &GhItem) -> BlockSeen {
     let head = item.head_sha.clone().unwrap_or_default();
@@ -188,6 +188,7 @@ pub fn pr_changed_prompt(blocker: &PrBlocker, changes: &[&str]) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BlockEffect {
     None,
+    /// Thaw with this task.
     Thaw(String),
     Gone(String),
 }

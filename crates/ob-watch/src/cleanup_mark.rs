@@ -1,4 +1,4 @@
-//! A mark is dropped once everything it names has closed.
+//! A `blocked:` cleanup mark is dropped once everything it names has closed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,8 +10,8 @@ const PREFIX: &str = "blocked:";
 const LEADS: [&str; 3] = ["depends on", "waits on", "waiting on"];
 const SEPARATORS: [&str; 4] = [", and", ",", "and", "&"];
 
-/// Only a reason that says nothing but its waits is re-checked (`blocked:`, optional lead, `#n` list, optional parenthetical,
-/// `still open`); else empty.
+/// Only a reason that says nothing but its waits is re-checked (`blocked:`, optional lead, `#n` list, optional
+/// parenthetical, `still open`); else empty, as it may name a blocker this cannot read.
 #[must_use]
 pub fn mark_waits(reason: &str) -> Vec<u64> {
     refs_of(reason).unwrap_or_default()
@@ -80,7 +80,9 @@ pub struct MarkWait<'a> {
     pub numbers: Vec<u64>,
 }
 
-/// Marks must name exactly one GitHub repo. Skips admin, review, iceboxed and removing workspaces.
+/// The mark's repos must name exactly one GitHub repo (`slug_of`).
+///
+/// Skips admin, review, iceboxed and removing workspaces.
 pub fn marks_waiting(
     state: &State,
     slug_of: impl Fn(&str) -> Option<String>,
@@ -117,7 +119,7 @@ pub fn marks_waiting(
         .collect()
 }
 
-/// Only when every number was read closed or merged.
+/// Why each mark is stale, only when every number it names was read closed or merged.
 #[must_use]
 pub fn stale_marks(waits: &[MarkWait<'_>], reads: &BlockReads) -> BTreeMap<String, String> {
     waits

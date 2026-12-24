@@ -10,6 +10,7 @@ pub enum TabFocus {
     Background,
 }
 
+/// One pane of a tab; other code finds it by `name`, its title.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaneSpec {
     pub name: String,
@@ -22,6 +23,8 @@ pub struct PaneSpec {
     pub percent: Option<u32>,
 }
 
+/// Sidebar down the left; beside it the optional top panel over the main pane. A workspace tab also opens `side` (the
+/// diff, right of main) and `turns` (above main).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TabSpec {
     pub name: String,
@@ -70,7 +73,7 @@ fn titled(win: &str, pane: &PaneSpec) -> Vec<TmuxCommand> {
     }
 }
 
-/// `win` is an id or index, never a name.
+/// Fills the window `win` after `tab_open`; `win` is an id or index, never a name.
 #[must_use]
 pub fn tab_fill(win: &str, tab: &TabSpec) -> Vec<TmuxCommand> {
     let mut out = vec![title(win, &tab.main)];

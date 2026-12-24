@@ -1,4 +1,5 @@
-//! `CodeRabbit` is advisory: nothing may gate on these states. The matched strings are recorded in `tests/fixtures/coderabbit.json`.
+//! `CodeRabbit` is advisory: nothing may gate on these states. The matched strings are recorded in
+//! `tests/fixtures/coderabbit.json`.
 
 use std::sync::LazyLock;
 
@@ -7,6 +8,7 @@ use regex::Regex;
 
 const RATE_LIMIT_MARKER: &str = "rate limited by coderabbit.ai";
 const FAILURE_MARKER: &str = "failure by coderabbit.ai";
+/// `CodeRabbit`'s pause notice; its status check title is `Review paused`.
 const PAUSED_WORDS: [&str; 2] = ["review paused", "reviews paused"];
 
 /// A started check pending longer than this reads as absent.
@@ -20,11 +22,12 @@ pub struct RabbitComment<'text> {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RabbitReview<'text> {
-    /// `CHANGES_REQUESTED`
+    /// Its state was `CHANGES_REQUESTED`.
     pub changes_requested: bool,
     pub submitted_at: &'text str,
 }
 
+/// The check run or commit status of the head commit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RabbitCheck<'text> {
     /// Empty for a commit status.
@@ -38,19 +41,21 @@ pub struct RabbitCheck<'text> {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RabbitSignals<'text> {
+    /// Oldest first.
     pub comments: &'text [RabbitComment<'text>],
+    /// Oldest first.
     pub reviews: &'text [RabbitReview<'text>],
     pub check: Option<RabbitCheck<'text>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CodeRabbitState {
-    Reviewed {
-        changes_requested: bool,
-    },
+    /// It reviewed, or its check passed.
+    Reviewed { changes_requested: bool },
     /// Still inside the pending window.
     Pending,
     RateLimited {
+        /// The text of "available in ...", when it gave one.
         wait: Option<String>,
     },
     /// A draft, no files or too many files.

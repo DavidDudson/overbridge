@@ -1,4 +1,6 @@
-//! `comment-recommend table|apply` for the `comment_recommend_*` tools. No CLI subcommand: the MCP server calls `run`; replies are JSON lines.
+//! `comment-recommend table|apply` for the `comment_recommend_*` tools: reads proposed comments from a JSON file, caps
+//! them per file, prints the numbered table and inserts the chosen ones. No CLI subcommand: the MCP server calls `run`;
+//! replies are JSON lines.
 
 mod failure;
 mod family;

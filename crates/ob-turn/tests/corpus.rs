@@ -1,4 +1,4 @@
-//! Edit the corpus by hand.
+//! Replays `proto/fixtures/turn/corpus.json`: every case must produce the same value. Edit the corpus by hand.
 
 use std::fs;
 use std::path::Path;

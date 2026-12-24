@@ -138,7 +138,7 @@ fn command_of(prompt: &str) -> Option<&str> {
         })
 }
 
-/// A slash command wins over a watch task.
+/// A slash command wins over a watch task (failed CI).
 fn goal_category(prompt: &str) -> Option<Category> {
     command_of(prompt)
         .and_then(command_category)

@@ -14,6 +14,7 @@ pub enum Effect {
     Quit,
     /// `v`
     ShowFrozen,
+    /// `r`: reload the bindings and read every board again.
     Refresh,
     Open(String),
     Start {
@@ -26,6 +27,7 @@ pub enum Effect {
         url: String,
         key: String,
     },
+    /// A key the pane does not bind: the root config's bindings may.
     Bind {
         key: String,
         chosen: Option<String>,

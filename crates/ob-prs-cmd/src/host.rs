@@ -13,7 +13,7 @@ use crate::ui::{Watch, WsCell};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Cache {
-    /// Ms; 0 for none.
+    /// When the list was written, in ms; 0 for none.
     pub at: i64,
     pub rows: Vec<PrRow>,
     pub error: Option<String>,
@@ -54,6 +54,7 @@ pub trait Refresher {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Job {
     Act(PrAction, Box<PrRow>),
+    /// `overbridge watch <verb> <ref>`.
     Watch(Vec<String>),
 }
 
@@ -61,7 +62,7 @@ pub trait Actions {
     fn begin(&mut self, job: &Job);
     fn poll(&mut self) -> Option<Outcome>;
     fn open(&mut self, url: &str);
-    /// Silences or unsilences the rows together.
+    /// Silences or unsilences the rows together; returns the message to show.
     fn silence(&mut self, rows: &[PrRow]) -> String;
 }
 

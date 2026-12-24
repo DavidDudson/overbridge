@@ -160,7 +160,7 @@ impl Runs {
         self.done = Some(send(host, binding, target, text));
     }
 
-    /// So a second binding or the pane quitting leaves no orphan.
+    /// Kills a run still going and drops its stderr file, so a second binding or the pane quitting leaves no orphan.
     fn stop(&mut self) {
         if let Some(mut found) = self.running.take() {
             kill_group(&mut found.child);

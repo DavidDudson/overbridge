@@ -1,3 +1,7 @@
+//! One record per access that would prompt or block.
+//!
+//! Targets only; no arguments, no prompt text.
+
 use serde_json::{Map, Value, json};
 
 use crate::access::{Ctx, accesses};
@@ -8,6 +12,7 @@ use crate::judge::{Verdict, judge};
 pub struct Call<'a> {
     pub ctx: Ctx<'a>,
     pub agent: &'a str,
+    /// Epoch ms.
     pub now: u64,
 }
 
@@ -17,7 +22,7 @@ fn put(record: &mut Map<String, Value>, key: &str, value: Option<&str>) {
     }
 }
 
-/// Allowed accesses are kept only with `log-allowed`.
+/// Records for the hook payload `input`, in access order; allowed ones are kept only with `log-allowed`.
 #[must_use]
 pub fn events(cfg: &SandboxSection, call: &Call<'_>, input: &Value) -> Vec<Value> {
     let str_of = |key: &str| input.get(key).and_then(Value::as_str);

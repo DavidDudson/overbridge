@@ -26,7 +26,7 @@ pub struct EnvProc {
     pub comm: String,
     pub state: String,
     pub nice: i32,
-    /// Unset when the variable is absent or the environment unreadable.
+    /// One variable it started with. Unset when the variable is absent or the environment unreadable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<String>,
 }
@@ -45,6 +45,7 @@ pub struct ProcInfo {
     pub rss_kb: u64,
     pub elapsed_seconds: f64,
     #[serde(default)]
+    /// The requested variables the process has, by name.
     pub env: BTreeMap<String, String>,
     /// Only when asked for and readable; never on macOS.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -54,4 +55,5 @@ pub struct ProcInfo {
     pub proc_state: Option<(String, i32)>,
 }
 
+/// What `list_proc_info` reads by default: the root, workspace and tab a process belongs to.
 pub const PROC_ENV_NAMES: [&str; 3] = ["OVERBRIDGE_ROOT", "OVERBRIDGE_NAME", "OVERBRIDGE_TAB"];

@@ -2,6 +2,7 @@ use serde_json::Value as Json;
 
 const GITHUB_LINK: &str = "https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line}";
 
+/// The resolved `ide` key: `ide: zed` or `ide: { name, link?, github? }`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ide {
     link: Option<String>,
@@ -9,7 +10,7 @@ pub struct Ide {
 }
 
 impl Ide {
-    /// None for a name that is no editor.
+    /// A bare name takes its default link with the GitHub link on; none for a name that is no editor.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         let link = match name {
@@ -53,7 +54,7 @@ fn fill(template: &str, values: &[(&str, &str)]) -> String {
     out
 }
 
-/// Empty when `ide` is unset or has neither link.
+/// The brief's "File references" section; empty when `ide` is unset or has neither link.
 #[must_use]
 pub fn file_link_section(ide: Option<&Ide>) -> String {
     let Some(ide) = ide else {

@@ -56,7 +56,7 @@ pub struct ButtonSpec {
 pub struct AppRead {
     pub id: String,
     pub label: String,
-    /// With its `{port}` unfilled.
+    /// The `ready: http:` url, with its `{port}` unfilled.
     pub ready_url: Option<String>,
     pub available: bool,
     pub status: AppStatus,

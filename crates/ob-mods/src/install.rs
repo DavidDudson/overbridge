@@ -49,7 +49,7 @@ pub(crate) fn remove_folder(path: &Path) -> Res<()> {
     }
 }
 
-/// None when the mod may load.
+/// Why the mod in `dir` may not load; none when it may.
 pub(crate) fn check_mod(deps: &Deps<'_>, dir: &Path, folder: &str) -> Option<String> {
     let (Some(plugin), _) = read_manifest(dir) else {
         return Some(format!(

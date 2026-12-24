@@ -1,4 +1,6 @@
-//! Everything it reads or runs goes through [`Host`].
+//! The Tickets pane on a terminal: list, detail and repo prompt over [`Tickets`].
+//!
+//! Everything it reads or runs goes through [`Host`], so tests need no files, children or clock.
 
 use std::collections::HashSet;
 
@@ -17,13 +19,16 @@ pub const REFRESH_MS: i64 = 60_000;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Cache {
+    /// When the list was written, in ms; 0 for none.
     pub at: i64,
     pub rows: Vec<WorkRow>,
-    /// 0 for none.
+    /// One line per repo or project that could not be read.
     pub notes: Vec<String>,
+    /// Links of the silenced tickets.
     pub silenced: HashSet<String>,
 }
 
+/// The pane shows it after `error: `.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure(pub String);
 
@@ -35,6 +40,7 @@ impl std::fmt::Display for Failure {
 
 pub trait Source {
     fn read(&mut self) -> Cache;
+    /// From its repos' config, or none.
     fn class_of(&self, row: &WorkRow) -> Option<Class>;
     fn now_ms(&mut self) -> i64;
     /// Oldest first.
@@ -64,7 +70,7 @@ pub trait Actions {
 }
 
 pub trait Bound {
-    /// Also why they did not load; `reload` re-reads a changed config file.
+    /// The pane's bindings and why they did not load; `reload` re-reads a changed config file.
     fn bindings(&mut self, reload: bool) -> (Vec<KeyBinding>, Option<String>);
     /// The ticket, and the workspace holding it if any.
     fn target(&mut self, row: &WorkRow) -> BindingTarget;
@@ -77,11 +83,12 @@ pub trait Bound {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Decorated {
     pub decor: ListDecor,
+    /// The first failed decorator's line.
     pub error: Option<String>,
 }
 
 pub trait Decorate {
-    /// None when no decorator names the list, so nothing is gathered or run.
+    /// Starts the due runs and reads the records. None when no decorator names the list, so nothing is gathered or run.
     fn decorate(&mut self, list: &[Ranked]) -> Option<Decorated>;
 }
 
@@ -306,6 +313,7 @@ impl<H: Host> Worklist<H> {
         self.reload();
     }
 
+    /// Keeps the last good rows on failure, and the cursor on the same workspace.
     fn reload_frozen(&mut self) {
         let read = self.host.frozen();
         let now = self.host.now_ms();

@@ -97,7 +97,9 @@ pub fn is_jira_key(key: &str) -> bool {
         && chars.all(|found| found.is_ascii_uppercase() || found.is_ascii_digit() || found == '_')
 }
 
-/// Empty without a provider, with unusable settings or no item. `pm` is the `projectManagement` block.
+/// The work item id in `branch`; empty without a provider, with unusable settings or no item.
+///
+/// `pm` is the `projectManagement` block.
 #[must_use]
 pub fn item_id_of(pm: Option<&Json>, branch: Option<&str>) -> String {
     let (Some(pm), Some(branch)) = (pm, branch.filter(|name| !name.is_empty())) else {

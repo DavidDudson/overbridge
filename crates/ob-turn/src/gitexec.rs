@@ -5,7 +5,8 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-/// `None` when it cannot run, fails or exceeds `timeout`. `index` becomes `GIT_INDEX_FILE`.
+/// Stdout of `git -C dir args` on exit 0; `None` when it cannot run, fails or exceeds `timeout`. `index` becomes
+/// `GIT_INDEX_FILE`.
 pub(crate) fn run(
     dir: &Path,
     args: &[&str],

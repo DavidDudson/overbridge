@@ -1,11 +1,15 @@
 use std::fmt;
 
+/// Printed as `path:line rule-id message`, so editors and `rg` can follow it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Violation {
+    /// Relative to the repo root.
     pub path: String,
     /// 1-based.
     pub line: usize,
+    /// Stable rule id.
     pub rule: &'static str,
+    /// What is wrong and how to fix it.
     pub message: String,
 }
 

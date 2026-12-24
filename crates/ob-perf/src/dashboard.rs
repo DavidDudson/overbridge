@@ -50,6 +50,7 @@ pub struct Tokens {
     pub sidechain_calls: f64,
 }
 
+/// Over the turns that could be priced.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Cost {
@@ -81,6 +82,7 @@ pub struct Subagents {
     pub cost: Cost,
 }
 
+/// What the turns that invoked a skill spent.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct SkillCost {
@@ -223,7 +225,7 @@ fn counted(count: f64, word: &str) -> String {
     )
 }
 
-/// Notes unpriced turns; `n/a` when no turn had a price.
+/// `$1.23`, noting unpriced turns; `n/a` when no turn had a price.
 pub(crate) fn cost_label(cost: &Cost) -> String {
     if cost.priced <= 0.0 {
         "n/a".to_owned()
@@ -242,7 +244,7 @@ pub(crate) fn context_tokens(tokens: &Tokens) -> f64 {
     tokens.input + tokens.cache_create + tokens.cache_read
 }
 
-/// Percent; none when nothing was read.
+/// The share of the context read from the cache, in percent; none when nothing was read.
 pub(crate) fn hit_pct(tokens: &Tokens) -> Option<f64> {
     let all = context_tokens(tokens);
 
@@ -402,6 +404,7 @@ pub(crate) fn by_group_ms(summary: &Summary) -> Vec<NamedGroup> {
     groups
 }
 
+/// Most runs first; equal runs by time.
 pub(crate) fn by_runs(summary: &Summary) -> Vec<Named> {
     let mut skills = by_ms(&summary.skills);
 
@@ -688,6 +691,7 @@ fn skills_section(builder: &mut Builder<'_>, summary: &Summary) {
     }
 }
 
+/// The dashboard as lines (colour aside) and its sortable tables.
 #[must_use]
 pub fn dashboard_view(
     summary: &Summary,

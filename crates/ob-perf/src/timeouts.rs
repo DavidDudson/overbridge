@@ -27,7 +27,7 @@ pub struct TimeoutRow {
     pub stopped: i64,
     #[serde(rename = "hitPct")]
     pub hit_pct: i64,
-    /// Seconds.
+    /// The longest time limit a run had, in seconds.
     #[serde(rename = "limitS")]
     pub limit_s: Option<f64>,
     #[serde(rename = "slowestPassMs")]

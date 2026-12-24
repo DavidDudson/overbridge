@@ -7,8 +7,8 @@ use crate::ps;
 
 const PS_FIELDS: &str = "pid=,ppid=,stat=,comm=";
 
-// cmdline and environ only change across `exec`, which changes `comm` unless the name is shared; key is (pid, start time, comm)
-// because environ is most of a scan's cost
+// Cached because environ is most of a scan's cost: a long-lived pid is read once. Keyed by (pid, start time, comm):
+// cmdline and environ only change across `exec`, which changes `comm` unless the name is shared.
 #[derive(Debug)]
 struct Seen {
     start: String,
@@ -309,6 +309,8 @@ impl ProcFs {
     }
 }
 
+/// The process reader: `/proc` when there is one, else `ps`.
+///
 /// The `/proc` path reads synchronously in async methods (about 1 ms a scan); a small runtime can use `spawn_blocking`.
 #[derive(Debug, Clone)]
 pub struct Procs<Runner: ps::Runner = ps::System> {

@@ -1,3 +1,6 @@
+//! `overbridge propose`: how an agent submits rules, docs, markdown and comment changes for the user to approve. JSON
+//! out; exit 1 on a refusal.
+
 use std::path::{Component, Path, PathBuf};
 
 use ob_comments::prose_kind;
@@ -472,7 +475,7 @@ fn status(env: &Env<'_>) -> Reply {
     )
 }
 
-/// Keeps the next id: a reused id would get the first decision's answer back.
+/// Empties the batch but keeps its next id: a reused id would get the first decision's answer back.
 fn clear(env: &Env<'_>) -> Reply {
     let cleared = update_batch::<String>(env.meta, env.ws, |mut batch| {
         if !batch.is_done() {
@@ -492,7 +495,8 @@ fn clear(env: &Env<'_>) -> Reply {
     }
 }
 
-/// Refuses a change that is already applied, as only the user decides that.
+/// Removes one open proposal and leaves every file alone, so it refuses a change that is already applied: only the user
+/// decides that.
 fn withdraw(env: &Env<'_>, args: &[String]) -> Reply {
     let id = match args {
         [word] => word.parse::<u64>().ok(),

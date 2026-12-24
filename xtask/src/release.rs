@@ -1,9 +1,12 @@
-//! Stdin is `git log --format=%B%x00 <last-tag>..HEAD`: each NUL ends one message. `fix` and `perf` release a patch, `feat` a
+//! `cargo xtask release-next <last-tag>`: the next release version, from the conventional commits on stdin.
+//!
+//! Stdin is `git log --format=%B%x00 <last-tag>..HEAD`: each NUL ends one message. `fix` and `perf` release a patch,
+//! `feat` a
 //! minor, a `!` or a `BREAKING CHANGE:` line a major.
 
 use thiserror::Error;
 
-/// Not `vX.Y.Z`.
+/// The tag the next version is counted from is not `vX.Y.Z`.
 #[derive(Debug, Error)]
 #[error("release: {0:?} is not a vX.Y.Z tag")]
 pub(crate) struct BadTag(String);
@@ -16,7 +19,7 @@ enum Bump {
     Major,
 }
 
-/// `feat(scope)!: x` gives `feat` and true.
+/// The subject's type and whether it carries a `!`: `feat(scope)!: x` gives `feat` and true.
 fn parse_subject(subject: &str) -> Option<(&str, bool)> {
     let (head, _) = subject.split_once(':')?;
     let (head, bang) = head
@@ -65,7 +68,8 @@ fn parse_version(tag: &str) -> Result<[u64; 3], BadTag> {
     Ok(version)
 }
 
-/// Without the `v`; `None` when no commit since `last_tag` releases. A `manifest` version ahead of `last_tag` (a deliberate jump or
+/// The next version without the `v`; `None` when no commit since `last_tag` releases. A `manifest` (root `Cargo.toml`)
+/// version ahead of `last_tag` (a deliberate jump or
 /// an unfinished release) wins over the commits.
 ///
 /// # Errors

@@ -1,3 +1,5 @@
+//! A workspace's work that exists only on this machine, for the view and the pre-removal backup.
+//!
 //! One tree per repo, from a throwaway index, feeds lists, counts, digest and backup commits.
 //!
 //! A failed git read blocks the repo; it never reads as clean.
@@ -43,7 +45,7 @@ pub struct LocalClaim {
     pub base: Option<String>,
 }
 
-/// `None` when git could not say.
+/// The commit and tree it was read from are `None` when git could not say.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
     pub work: RepoLocalWork,

@@ -33,7 +33,7 @@ pub struct DashboardExtra<'a> {
     pub reclaims: &'a [ReclaimRow],
     pub denials: &'a [DenialRow],
     pub commands: &'a [CommandRow],
-    /// Epoch ms.
+    /// Epoch ms the denials' "last seen" ages count back from.
     pub now: i64,
 }
 

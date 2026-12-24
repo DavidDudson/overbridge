@@ -40,6 +40,7 @@ impl Status {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// Field order is the stored JSON order.
 pub struct ChangeProposal {
     pub dir: String,
     pub file: String,
@@ -88,11 +89,12 @@ impl Batch {
     }
 
     #[must_use]
+    /// Nothing is left for the user or the agent to do.
     pub fn is_done(&self) -> bool {
         !self.proposals.iter().any(ChangeProposal::is_open)
     }
 
-    /// Every proposal decided, or a note the agent has not seen.
+    /// A waiting `propose review` has something to return: every proposal decided, or a note the agent has not seen.
     #[must_use]
     pub fn ready_to_return(&self) -> bool {
         !self.proposals.is_empty() && (self.is_done() || !self.unreported().is_empty())
@@ -108,7 +110,7 @@ impl Batch {
             .collect()
     }
 
-    /// Wraps round to the first.
+    /// The first pending proposal after `after`, wrapping round to the first.
     #[must_use]
     pub fn next_pending(&self, after: u64) -> Option<&ChangeProposal> {
         let mut pending = self
@@ -124,6 +126,7 @@ impl Batch {
             .or(first)
     }
 
+    /// Marks the changed proposals' notes delivered.
     pub fn mark_reported(&mut self) {
         for proposal in &mut self.proposals {
             if proposal.status == Status::Changed {
@@ -151,7 +154,8 @@ pub struct NewProposal {
     pub applied: bool,
 }
 
-/// A fully decided batch starts over, but the numbers carry on (a view may still show an old one) and the waiting call stays known.
+/// A fully decided batch starts over, but the numbers carry on (a view may still show an old one) and the waiting call
+/// stays known.
 #[must_use]
 pub fn add(batch: &Batch, items: Vec<NewProposal>) -> (Batch, Vec<u64>) {
     let mut base = if !batch.proposals.is_empty() && batch.is_done() {
@@ -238,6 +242,8 @@ fn map_one(
     })
 }
 
+/// The agent's revised diff for a proposal the user asked to change: pending again.
+///
 /// # Errors
 /// No such proposal, or one already decided.
 pub fn revise(batch: &Batch, id: u64, diff: &str, why: Option<&str>) -> Result<Batch, ModelError> {
@@ -262,6 +268,7 @@ pub fn revise(batch: &Batch, id: u64, diff: &str, why: Option<&str>) -> Result<B
     })
 }
 
+/// A failure (`error`) leaves the proposal pending.
 #[derive(Debug, Clone)]
 pub struct Decision {
     pub status: Status,
@@ -320,6 +327,7 @@ pub struct CommitDir {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+/// The result of `propose review` and `propose status`.
 pub struct Outcome {
     pub ok: bool,
     pub done: bool,

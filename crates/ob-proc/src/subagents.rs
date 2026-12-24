@@ -13,7 +13,10 @@ fn is_tool_name(text: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | ':' | '-'))
 }
 
-/// Oldest first, ignoring leaked markers; a vanished marker or unreadable directory is skipped.
+/// Running subagents from their marker files in `dir` (written by the
+/// `SubagentStart`/`SubagentStop` hooks), oldest first.
+///
+/// Leaked markers, vanished ones and an unreadable directory are skipped.
 #[must_use]
 pub fn list(dir: &Path, now_ms: f64) -> Vec<SubagentNode> {
     let Ok(entries) = std::fs::read_dir(dir) else {

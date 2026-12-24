@@ -15,17 +15,21 @@ const FIT_HOOKS: [&str; 7] = [
 
 const BORDER_FORMAT: &str = "╭─ #[bold]#{pane_title}#[nobold] ─╮";
 
+/// The key table the leader chord enters.
 const TABLE: &str = "overbridge";
 
+/// How many tabs `Alt+<digit>` reaches.
 const DIGIT_TABS: u32 = 9;
 
-// mouse-aware apps get the wheel; alternate-screen apps (diff pager) get arrows, three lines a notch; others scroll in copy mode
+// mouse-aware apps get the wheel; alternate-screen apps (diff pager) get arrows, three lines a notch; others scroll in
+// copy mode
 fn wheel_binding(direction: &str, copy: &str) -> String {
     format!(
         "bind -n Wheel{direction}Pane if -F -t = \"#{{||:#{{mouse_any_flag}},#{{pane_in_mode}}}}\" \"send-keys -M\" \"if -F -t = '#{{alternate_on}}' 'send-keys -N 3 {direction}' '{copy}'\""
     )
 }
 
+/// tmux's name for the leader: `C-Space`, `M-x`.
 fn leader_key(leader: &Leader) -> String {
     format!(
         "{}-{}",
@@ -38,6 +42,7 @@ fn leader_key(leader: &Leader) -> String {
     )
 }
 
+/// The chord enters the `overbridge` key table, where each of `press_keys` runs `top press`.
 fn leader_lines(command: &str, leader: &Leader, press_keys: &str) -> Vec<String> {
     let mut lines = vec![format!(
         "bind -n {} switch-client -T {TABLE}",
@@ -55,8 +60,12 @@ fn leader_lines(command: &str, leader: &Leader, press_keys: &str) -> Vec<String>
     lines
 }
 
-/// No key is taken from apps, so Shift+Enter and Ctrl+Enter reach Claude.
+/// The server config: no prefix or status bar, mouse on, extended keys forwarded, truecolour.
 ///
+/// The only bindings are the root-table Alt keys and the leader chord, so Shift+Enter and Ctrl+Enter reach Claude;
+/// pane titles are left to overbridge.
+///
+/// The Alt keys run the CLI's `go` and `next`; `own` is the program that runs overbridge.
 /// `include` (resolved `tmux-conf`) is sourced last and quietly, so user lines override and a missing file is no error.
 /// `base-index 0` is set again after it: layout addresses tabs from 0.
 #[must_use]

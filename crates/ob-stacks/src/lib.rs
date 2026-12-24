@@ -1,3 +1,5 @@
+//! gh-stack catalogs and the claims over them.
+//!
 //! A catalog that cannot be read is an error, so a claim never fails open.
 
 use std::collections::BTreeSet;
@@ -42,15 +44,17 @@ pub struct Layer {
     pub pr: Option<u64>,
 }
 
+/// Layers are bottom first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stack {
+    /// The stack's PR number.
     pub number: Option<u64>,
     pub trunk: String,
     pub layers: Vec<Layer>,
 }
 
 impl Stack {
-    /// `number` and a layer's `pr` appear only when set.
+    /// The `status --json` shape: `number` and a layer's `pr` appear only when set.
     #[must_use]
     pub fn to_json(&self) -> Value {
         let mut stack = serde_json::Map::new();
@@ -96,7 +100,7 @@ impl Cover {
 static ISSUE_BRANCH: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"^[a-z]+/([0-9]+)-[a-z]").ok());
 
-/// From a `<type>/<n>-<slug>` branch.
+/// The issue a `<type>/<n>-<slug>` branch works on.
 #[must_use]
 pub fn issue_of(branch: &str) -> Option<u64> {
     ISSUE_BRANCH
@@ -108,7 +112,7 @@ pub fn issue_of(branch: &str) -> Option<u64> {
         .ok()
 }
 
-/// In name order, then the shared one.
+/// Each live worktree's `gh-stack` catalog in name order, then the shared one.
 ///
 /// A gone worktree folder is left out, an unreadable `gitdir` keeps it; only a missing `worktrees` folder means none.
 fn catalog_paths(bare: &Path) -> Result<Vec<PathBuf>, StackError> {
@@ -213,11 +217,11 @@ fn parse_layer(second: &Value) -> Result<Layer, StackError> {
     Ok(Layer { branch, pr })
 }
 
-/// So a tick does not repeat the log line.
+/// Bad worktree catalogs already logged, so a tick does not repeat the line.
 static LOGGED_BAD: LazyLock<Mutex<BTreeSet<String>>> =
     LazyLock::new(|| Mutex::new(BTreeSet::new()));
 
-/// An unreadable one is skipped and logged once.
+/// An unreadable worktree catalog is skipped and logged once.
 fn read_worktree_catalog(path: &Path) -> Vec<Stack> {
     read_catalog(path).unwrap_or_else(|err| {
         let line = format!("skipped gh-stack catalog {}: {err}", path.display());
@@ -231,7 +235,8 @@ fn read_worktree_catalog(path: &Path) -> Vec<Stack> {
     })
 }
 
-/// A stack listed twice counts once (first wins). A bad shared catalog always errors; worktree catalogs go through `worktree`.
+/// A stack listed twice counts once (first wins). A bad shared catalog always errors; worktree catalogs go through
+/// `worktree`.
 fn stacks_in(
     bare: &Path,
     worktree: fn(&Path) -> Result<Vec<Stack>, StackError>,
@@ -261,7 +266,7 @@ fn stacks_in(
         .collect())
 }
 
-/// Any unreadable catalog is an error.
+/// Every stack of `bare`; any unreadable catalog is an error.
 ///
 /// # Errors
 /// A catalog or folder cannot be read or is not shaped as gh-stack writes it.
@@ -304,7 +309,7 @@ pub fn containing<'a>(stacks: &'a [Stack], branch: &str) -> Option<&'a Stack> {
         .find(|text_s| text_s.layers.iter().any(|left| left.branch == branch))
 }
 
-/// Multi-layer stacks only; empty when in none or the catalogs cannot be read.
+/// The branches of `branch`'s stack, multi-layer stacks only; empty when in none or the catalogs cannot be read.
 #[must_use]
 pub fn stack_branches(root: &Path, repo: &str, branch: &str) -> Vec<String> {
     let Ok(stacks) = display_stacks(root, repo) else {
@@ -319,7 +324,8 @@ pub fn stack_branches(root: &Path, repo: &str, branch: &str) -> Vec<String> {
     }
 }
 
-/// Widened to every layer of any stack touched. None, an empty branch and PR 0 add nothing.
+/// The branches, PRs and issues of `branches`/`prs`, widened to every layer of any stack touched. None, an empty branch
+/// and PR 0 add nothing.
 #[must_use]
 pub fn cover(stacks: &[Stack], branches: &[Option<&str>], prs: &[Option<u64>]) -> Cover {
     let mut ch = Cover::default();
@@ -417,7 +423,7 @@ pub fn holder_of(
     })
 }
 
-/// Uses each claimant's real worktree head.
+/// [`holder_of`] over the repo's catalogs, using each claimant's real worktree head.
 ///
 /// # Errors
 /// A catalog that cannot be read.

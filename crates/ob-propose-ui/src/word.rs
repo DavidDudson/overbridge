@@ -1,3 +1,5 @@
+//! Word-level marks inside a changed line, between a removed line and the added line that replaced it.
+
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -16,7 +18,7 @@ pub(crate) struct WordPair {
     pub new: Vec<Seg>,
 }
 
-/// Longer lines are shown whole: the comparison is quadratic.
+/// Lines of more words than this are shown whole: the comparison is quadratic.
 const MAX_WORDS: usize = 300;
 
 static TOKEN: LazyLock<Option<Regex>> =
@@ -32,6 +34,7 @@ fn tokens(text: &str) -> Vec<&str> {
     })
 }
 
+/// Marks tokens outside `kept` as changed, merges neighbours and folds a blank between two changes into them.
 fn to_segs(parts: &[&str], kept: &[bool]) -> Vec<Seg> {
     let mut marks: Vec<(String, bool)> = parts
         .iter()
@@ -123,6 +126,7 @@ fn keep(flags: &mut [bool], index: usize) {
     }
 }
 
+/// The tokens of each list the common subsequence keeps, and the count of non-blank characters they share.
 fn walk(old: &[&str], new: &[&str]) -> (Vec<bool>, Vec<bool>, usize) {
     let width = new.len().saturating_add(1);
     let table = lcs_table(old, new);
@@ -163,7 +167,7 @@ fn walk(old: &[&str], new: &[&str]) -> (Vec<bool>, Vec<bool>, usize) {
     (kept_old, kept_new, shared)
 }
 
-/// None when the lines are too long or too unlike to read as an edit.
+/// The shared and changed words; none when the lines are too long or too unlike to read as an edit.
 #[must_use]
 pub(crate) fn word_segments(before: &str, after: &str) -> Option<WordPair> {
     let old = tokens(before);

@@ -35,13 +35,13 @@ impl Scope<'_> {
 }
 
 pub(crate) trait Cargo {
-    /// For `TREE_TARGET`.
+    /// `cargo tree` over `scope` for `TREE_TARGET`.
     fn tree(&self, scope: Scope<'_>) -> Result<String, BudgetError>;
-    /// Into an empty target directory.
+    /// Wall time of one `cargo check` of `scope` into an empty target directory.
     fn clean_check(&self, scope: Scope<'_>) -> Result<Duration, BudgetError>;
 }
 
-/// Clean checks time the core only.
+/// Measures the core tree, and the GUI tree when `gui` lists crates; `time` adds `runs` clean checks of the core.
 pub(crate) fn measure(
     cargo: &impl Cargo,
     gui: &BTreeSet<String>,

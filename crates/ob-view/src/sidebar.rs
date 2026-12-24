@@ -224,7 +224,7 @@ fn agent_file(agent: Option<&AgentIn>) -> agent::File {
     }
 }
 
-/// Ranked by `ob_state::rank_of`.
+/// Group key and wait start, ranked by `ob_state::rank_of`.
 fn grouping(
     card: Option<&StateCard>,
     agent: &agent::File,

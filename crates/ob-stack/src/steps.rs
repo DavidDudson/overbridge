@@ -7,24 +7,15 @@ use crate::plan::Plan;
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum Step {
     /// `git branch <name> <base>`
-    CreateBranch {
-        name: String,
-        base: String,
-    },
-    GhStackLayer {
-        name: String,
-    },
+    CreateBranch { name: String, base: String },
+    /// `gh stack init` on the first layer's branch, `gh stack add` for a later one.
+    GhStackLayer { name: String },
     /// `gh stack submit`
     GhStackSubmit,
-    /// Opens or retargets.
-    OpenPr {
-        branch: String,
-        base: String,
-    },
+    /// Opens or retargets a PR.
+    OpenPr { branch: String, base: String },
     /// Merge or rebase the default branch in: the stackless way to take its conflicts.
-    SyncTrunk {
-        branch: String,
-    },
+    SyncTrunk { branch: String },
 }
 
 /// Siblings and layers `style` does not stack are cut from `trunk`, the rest from their parent's branch.

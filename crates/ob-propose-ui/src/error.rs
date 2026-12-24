@@ -6,7 +6,7 @@ pub enum DecideError {
     NoToken,
     #[error("the daemon is not reachable")]
     Unreachable,
-    /// The daemon may have applied the decision.
+    /// No trustworthy answer: the daemon may have applied the decision.
     #[error("{0}")]
     Indeterminate(String),
     #[error("{0}")]

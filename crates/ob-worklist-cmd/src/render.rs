@@ -14,6 +14,7 @@ use ob_worklist::{
     status_glyph,
 };
 
+/// The keys of `Keyset.worklist` the pane names.
 const LIST_LEGEND: &str = "j/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   r refresh   q quit";
 
 const DETAIL_LEGEND: &str = "n start in a workspace   o open in browser   esc back   q quit";
@@ -21,6 +22,7 @@ const DETAIL_LEGEND: &str = "n start in a workspace   o open in browser   esc ba
 /// Top border, header, reasons, legend, bottom border.
 pub(crate) const CHROME: usize = 5;
 
+/// Top border, legend, bottom border.
 const DETAIL_CHROME: usize = 3;
 
 const EPIC_WIDTH: usize = 24;
@@ -31,6 +33,7 @@ const ROW_PREFIX_WIDTH: usize = 35;
 /// The epic column never leaves the title narrower.
 const MIN_TITLE_WIDTH: usize = 20;
 
+/// Columns the frame's sides and padding take from a row.
 const SIDES: usize = 4;
 
 /// Longer item keys are cut.
@@ -46,10 +49,11 @@ pub struct ListView<'a> {
     pub height: usize,
     pub width: usize,
     pub message: &'a str,
-    /// The list shown is the last good one.
+    /// What the last refresh failed with; the list shown is the last good one.
     pub notes: &'a [String],
     pub filter: &'a str,
     pub now_ms: i64,
+    /// Links of the silenced tickets.
     pub silenced: &'a HashSet<String>,
     /// Appended to the pane's own legend.
     pub bound: &'a str,

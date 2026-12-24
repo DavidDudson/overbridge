@@ -1,4 +1,4 @@
-//! Edited by hand in `proto/mcp-tools.json` and embedded.
+//! The tool table, edited by hand in `proto/mcp-tools.json` and embedded, so both servers list the same tools.
 
 use std::collections::HashMap;
 
@@ -77,6 +77,7 @@ pub struct Spec {
     pub cancellable: bool,
 }
 
+/// A fact about a failed call that the CLI's own message lacks.
 #[derive(Debug)]
 pub struct Hint {
     pub tool: String,

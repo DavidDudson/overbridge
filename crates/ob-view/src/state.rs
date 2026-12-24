@@ -11,6 +11,8 @@ fn line(drawn: Line) -> StateLine {
     }
 }
 
+/// `at` is epoch ms.
+///
 /// Refusals are dropped: they matter to a replay, not a card.
 #[must_use]
 pub(crate) fn card(facts: &Facts, at: u64, look: &Registry) -> StateCard {

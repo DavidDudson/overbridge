@@ -1,3 +1,5 @@
+//! `upgrade`: install a release with pnpm, point Claude's plugin marketplace at it and check the result.
+
 use std::cmp::Ordering;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,7 +15,7 @@ const PACKAGE_NAME: &str = "@daviddudson/overbridge";
 
 pub(crate) const USAGE: &str = "usage: overbridge upgrade [<version>]";
 
-/// On a private registry these usually mean the VPN is off.
+/// pnpm's words for a registry it could not reach; on a private one this usually means the VPN is off.
 const UNREACHABLE: [&str; 6] = [
     "ERR_SOCKET_TIMEOUT",
     "FetchError",
@@ -25,11 +27,14 @@ const UNREACHABLE: [&str; 6] = [
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Setup<'setup> {
+    /// The working folder for the new CLI's checks.
     pub(crate) root: &'setup Path,
     pub(crate) root_config: &'setup Path,
+    /// The program (and leading words) that runs the overbridge CLI for the closing checks.
     pub(crate) cli: &'setup [String],
     /// Why this process may not change the user's mods.
     pub(crate) mods_refusal: Option<&'setup str>,
+    /// The package folder this process runs from, to warn when PATH runs another install.
     pub(crate) running: Option<&'setup Path>,
     /// Names a mod folder moved aside.
     pub(crate) stamp: &'setup str,
@@ -55,7 +60,7 @@ fn last_line(text: &str) -> &str {
     text.trim().lines().last().unwrap_or_default().trim()
 }
 
-/// An unreachable registry says to connect the VPN rather than retry.
+/// For an unreachable registry the error says to connect the VPN rather than retry.
 fn command_failure(cmd: &[&str], run: &Run) -> String {
     let text = run.combined();
     let first = UNREACHABLE
@@ -395,7 +400,7 @@ fn install_release(deps: &Deps<'_>, target: &str, previous: &[Install]) -> Res<(
     Ok(())
 }
 
-/// Prefers the install this run added.
+/// The install at the target version, the one this run added when there is one.
 fn chosen_install<'found>(
     installs: &'found [Install],
     previous: &[Install],

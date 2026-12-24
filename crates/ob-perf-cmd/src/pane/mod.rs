@@ -19,13 +19,14 @@ use crate::views::{Views, Window, load};
 // index of the day window
 const START_WINDOW: usize = 1;
 
+/// How often a pane that is not the focused tab asks obd for fresh views.
 const HIDDEN_POLL_MS: i64 = 30_000;
 
 const UNREADABLE: &str = "perf.json unreadable";
 
 pub trait Host {
     fn now_ms(&self) -> i64;
-    /// `force` is the user's `r`.
+    /// Asks obd to rebuild `perf.json`; `force` means now, for the user's `r`.
     ///
     /// # Errors
     ///
@@ -74,7 +75,7 @@ pub struct PerfPane<'a> {
     view: View,
     grouping: Grouping,
     selected: usize,
-    /// The draw moves it to keep the cursor on screen.
+    /// The first row shown; the draw moves it to keep the cursor on screen.
     offset: Cell<usize>,
     scroll: usize,
     workspace_sort: Option<SortState>,
@@ -164,7 +165,7 @@ impl<'a> PerfPane<'a> {
         list_repos(&self.data().repos, self.repo_sort)
     }
 
-    /// Keeps the cursor on its row across a re-sort or reload.
+    /// What names each row on screen, so the cursor stays on its row across a re-sort or reload.
     fn keys(&self) -> Vec<String> {
         match (self.view, self.grouping) {
             (View::Commands, _) => list_commands(&self.data().commands, CommandSource::All, None)
@@ -280,6 +281,7 @@ impl<'a> PerfPane<'a> {
         }
     }
 
+    /// Keeps the cursor on its row, or the nearest one left.
     fn keep_selection(&mut self, before: &[String]) {
         let key = before.get(self.selected).cloned();
 
@@ -424,6 +426,7 @@ impl<'a> PerfPane<'a> {
     }
 }
 
+/// None for `all`.
 fn window_ms(label: &str) -> Option<i64> {
     match label {
         "1h" => Some(3_600_000),

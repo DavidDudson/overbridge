@@ -1,3 +1,5 @@
+//! One JSON file per request in `<meta>/requests`, plus the workspace grants.
+//!
 //! Changes take a `mkdir` lock; a request is read only when every field checks out and its digest matches.
 
 use std::fs;
@@ -231,7 +233,7 @@ fn parse_finished(raw: &Map<String, Value>) -> Option<Finished> {
     })
 }
 
-/// The digest must still match.
+/// Every field is checked, and the digest must still match what the file authorises.
 pub(crate) fn parse_record(raw: &Value) -> Option<Record> {
     let raw = raw.as_object()?;
 
@@ -475,7 +477,7 @@ pub(crate) fn locked<Out>(
     Ok(out)
 }
 
-/// Replaces an earlier grant for the same.
+/// Adds a grant, replacing an earlier one for the same workspace, argv and folder.
 pub(crate) fn add_grant(
     meta: &Path,
     (ws, argv_key, cwd): (&str, &str, &str),
@@ -540,7 +542,7 @@ pub(crate) struct NewRequest<'a> {
     pub(crate) manual: bool,
 }
 
-/// Control runs become one space; trimmed and cut to `max` UTF-16 units.
+/// Each run of control characters becomes one space; trimmed and cut to `max` UTF-16 units.
 fn clean_text(text: &str, max: usize) -> String {
     let mut out = String::new();
     let mut in_run = false;
@@ -676,7 +678,9 @@ fn new_file(id: &str, new: &NewRequest<'_>, limits: &Limits, now: i64) -> Map<St
     file
 }
 
-/// Refused past `max_pending`, `max_per_hour`, or for an argv anyone denied within the hour; removes finished requests older than a day.
+/// Refused past `max_pending` or `max_per_hour` for the workspace, or for an argv anyone denied within the hour.
+///
+/// Also removes finished requests older than a day.
 pub(crate) fn create_request(
     meta: &Path,
     new: &NewRequest<'_>,
@@ -781,6 +785,8 @@ pub(crate) fn audit(meta: &Path, event: &str, record: &Record, now: i64, extra: 
     audit_line(meta, (event, &record.id, &record.ws), now, &fields);
 }
 
+/// Moves a request from one of `from` to a new state with `patch`.
+///
 /// None when gone, in another state, or pending past expiry (then recorded as expired).
 ///
 /// Check and write share the lock, so two deciders cannot both win.

@@ -64,6 +64,8 @@ pub(crate) fn exists_or_link(path: &Path) -> bool {
     is_link(path) || path.exists()
 }
 
+/// By folder name.
+///
 /// A missing folder holds none; dot folders are not mods.
 pub(crate) fn list_mods(dir: &Path) -> Vec<Mod> {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -153,7 +155,7 @@ struct Marketplace<'mods> {
     plugins: Vec<Row<'mods>>,
 }
 
-/// The first folder wins a plugin name clash.
+/// One plugin per mod with a named plugin.json; the first folder wins a name clash.
 fn marketplace_text(mods: &[Mod]) -> Res<String> {
     let mut seen: Vec<&str> = Vec::new();
     let mut plugins = Vec::new();
@@ -183,9 +185,10 @@ fn marketplace_text(mods: &[Mod]) -> Res<String> {
         .map_err(|err| Fail::new(err.to_string()))
 }
 
-/// Only mods that passed the checks stay listed.
+/// Rewrites marketplace.json to the folders it lists, plus `add`, minus `drop`.
 ///
-/// A rename keeps tabs that launch at once from reading a half-written file.
+/// So only mods that passed the checks stay listed. A rename keeps tabs that launch at once from reading a half-written
+/// file.
 pub(crate) fn write_marketplace(dir: &Path, add: &[String], drop: &[String]) -> Res<()> {
     let mut keep: Vec<String> = marketplace_entries(dir, REBUILD_HINT)?
         .into_iter()

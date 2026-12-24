@@ -6,7 +6,7 @@ use serde::Deserialize;
 use crate::frame::{ListCursor, VIEW_CHROME, ViewFrame, filler_rows, selectable_rows};
 use crate::text::{pad_end, pad_start};
 
-// the distribution line adds one
+// the shared view frame plus the distribution line
 const HUMAN_CHROME: usize = VIEW_CHROME + 1;
 
 const LEGEND: &str = "j/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window";
@@ -25,7 +25,7 @@ pub struct HumanInput {
     /// The whole prompt's length; `text` may be cut.
     pub chars: i64,
     pub text: String,
-    /// Epoch ms.
+    /// Epoch ms the workspace's work merged.
     pub merged: Option<i64>,
 }
 
@@ -39,6 +39,7 @@ pub struct HumanStats {
     pub chars: i64,
     #[serde(rename = "maxChars")]
     pub max_chars: i64,
+    /// Measured prompts per length bucket.
     #[serde(default)]
     pub buckets: [i64; 5],
     #[serde(rename = "questionsAsked")]
@@ -395,6 +396,8 @@ fn preview_rows(picked: Option<&HumanInput>, inner: usize) -> Vec<String> {
         .collect()
 }
 
+/// The selected prompt's full text, cut to three lines, shows below.
+///
 /// `offset_minutes` is east of UTC.
 #[must_use]
 pub fn render_human(

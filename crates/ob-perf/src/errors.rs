@@ -1,3 +1,5 @@
+//! The errors view: internal errors the engine caught or crashed on, one row per fingerprint.
+
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, dim, fit, inverse, plural};
 use serde::Deserialize;
@@ -103,7 +105,7 @@ pub struct ErrorsScreen<'a> {
     pub window_label: &'a str,
     pub sort: Option<SortState>,
     pub message: &'a str,
-    /// Epoch ms.
+    /// Epoch ms the ages count from.
     pub now: i64,
 }
 
@@ -234,6 +236,7 @@ fn detail_lines(row: Option<&ErrorRow>, now: i64) -> [String; 3] {
 
 const HINT: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window; overbridge logs tail for the lines";
 
+/// The selected row's workspaces, build and stack show below.
 #[must_use]
 pub fn render_errors(list: &[ErrorRow], screen: &ErrorsScreen<'_>) -> Vec<String> {
     let inner = screen.width.saturating_sub(4);

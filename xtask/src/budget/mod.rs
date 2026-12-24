@@ -1,4 +1,7 @@
-//! `cargo xtask budget`: compares clean `cargo check` median time, unique crates and proc-macro crates with `arch/budget.toml`.
+//! `cargo xtask budget`: compares clean `cargo check` median time, unique crates and proc-macro crates with
+//! `arch/budget.toml`.
+//!
+//! `eval` is the pure comparison; `shell` is the only part that spawns cargo.
 
 mod eval;
 mod model;

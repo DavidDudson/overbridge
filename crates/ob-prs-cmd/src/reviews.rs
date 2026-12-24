@@ -1,4 +1,6 @@
-//! Direct requests sit above team requests. Pure.
+//! The reviews table of the Pull Requests tab.
+//!
+//! Direct requests sit above team requests, each under its own header. Pure, so the goldens pin it.
 
 use ob_decor::{FieldColumn, field_columns, painted_tail, plain_cell, title_cell};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, colorize, dim, fit, inverse};
@@ -11,7 +13,7 @@ use crate::stacks::{prs_in, stack_prefix, with_layers, without_layers};
 use crate::time::{age, parse_iso_ms};
 use crate::ui::ViewState;
 
-/// Top border, header, legend and bottom border.
+/// Rows besides the PR rows: top border, header, legend and bottom border.
 pub const CHROME: usize = 4;
 
 const MIN_TITLE: usize = 16;
@@ -69,7 +71,7 @@ fn group_of(row: &PrRow) -> Option<Group> {
     }
 }
 
-/// Order is kept; an expanded stack's layers stay in their bottom PR's table.
+/// The rows split into the two tables: order is kept; an expanded stack's layers stay in their bottom PR's table.
 #[must_use]
 pub fn split(rows: &[PrRow]) -> (Vec<PrRow>, Vec<PrRow>) {
     let leads = without_layers(rows);
@@ -86,7 +88,7 @@ pub fn split(rows: &[PrRow]) -> (Vec<PrRow>, Vec<PrRow>) {
     (of(Group::Direct), of(Group::Team))
 }
 
-/// Direct before team.
+/// Cursor order: the direct table, then the team table.
 #[must_use]
 pub fn order(rows: &[PrRow]) -> Vec<PrRow> {
     let (direct, team) = split(rows);
@@ -94,7 +96,7 @@ pub fn order(rows: &[PrRow]) -> Vec<PrRow> {
     direct.into_iter().chain(team).collect()
 }
 
-/// A header only before a table that has rows.
+/// The rows as screen lines, with a header only before a table that has rows.
 #[must_use]
 pub fn lines_of(rows: &[PrRow]) -> Vec<Line<Group>> {
     let (direct, team) = split(rows);
@@ -120,7 +122,7 @@ pub fn lines_of(rows: &[PrRow]) -> Vec<Line<Group>> {
     out
 }
 
-/// Keeps the row's header visible too.
+/// The line offset that keeps row `selected` and its header in `body` lines.
 #[must_use]
 pub fn scroll(rows: &[PrRow], selected: usize, offset: usize, body: usize) -> usize {
     scroll_lines(&lines_of(rows), selected, offset, body)
@@ -131,7 +133,7 @@ pub fn line_count(rows: &[PrRow]) -> usize {
     lines_of(rows).len()
 }
 
-/// A preparing review, a conflict, running checks or a reviewing bot.
+/// Whether anything on screen moves: a preparing review, a conflict, running checks or a reviewing bot.
 #[must_use]
 pub fn animated(rows: &[PrRow]) -> bool {
     rows.iter().any(|row| {
@@ -200,7 +202,7 @@ fn used(columns: &[Column]) -> usize {
     })
 }
 
-/// Leaves the title at least `MIN_TITLE`.
+/// The columns that fit in `inner` while leaving the title at least `MIN_TITLE`.
 fn columns_for(inner: usize) -> Vec<Column> {
     let mut columns = COLUMNS.to_vec();
 
@@ -480,6 +482,7 @@ fn footer(state: &State<'_>, inner: usize) -> String {
     }
 }
 
+/// `rows` are in cursor order.
 #[must_use]
 pub fn render(rows: &[PrRow], state: &State<'_>) -> Vec<String> {
     let ui = &state.view;

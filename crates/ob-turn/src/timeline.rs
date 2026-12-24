@@ -26,6 +26,7 @@ pub struct RingTurn {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordKind {
+    /// A tool call about to run; `label` names a Bash program or skill.
     Tool {
         tool: String,
         label: Option<String>,

@@ -1,4 +1,7 @@
 //! What the PR list refreshes share, free of any HTTP client or async runtime.
+//!
+//! A gate pattern is handed back as text: the caller compiles it with the regex engine whose matching it must equal
+//! (`regress` for JavaScript, `regex` where an engine's difference is accepted).
 
 mod ci;
 mod coderabbit;

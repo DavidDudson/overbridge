@@ -8,6 +8,7 @@ use ob_proto::state::EnvStatus;
 use serde::Deserialize;
 use serde_json::Value;
 
+/// The workspace's `review` record in `state.json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Env {
     pub slug: String,
@@ -97,7 +98,7 @@ fn read_after(listed: &Listed, held_at: &str) -> bool {
     parse_iso(held_at).is_some_and(|held_ms| read_ms > held_ms)
 }
 
-/// The list wins unless older than the hold.
+/// The newest head known and whether it is past the held one. The list wins unless older than the hold.
 fn moved(
     env: &Env,
     held: &HeldFindings,

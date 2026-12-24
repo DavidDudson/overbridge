@@ -1,3 +1,5 @@
+//! The notification probe: a conditional `GET /notifications` saying whether anything moved on the PRs you follow.
+//!
 //! A 304 costs no GraphQL points (REST budget). Callers do a full read on every outcome that is not a clear answer.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,7 +26,7 @@ pub const DEFAULT_POLL_SECONDS: u64 = 60;
 pub struct NotifState {
     pub etag: Option<String>,
     pub last_modified: Option<String>,
-    /// Milliseconds since epoch, from `X-Poll-Interval`.
+    /// No call before this (ms since epoch), from `X-Poll-Interval`.
     pub next_at: u64,
     /// No call before this after a failure, so a token without the scope costs no call per refresh.
     pub retry_at: u64,
@@ -93,7 +95,7 @@ fn pr_key(repo: &str, subject_url: &str) -> Option<String> {
 static PR_URL: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"github\.com/([^/]+/[^/]+)/pull/([0-9]+)").ok());
 
-/// Lower-cased.
+/// The lower-cased `slug#number` of each PR url.
 #[must_use]
 pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
     let Some(re) = PR_URL.as_ref() else {
@@ -181,7 +183,7 @@ pub fn judge_notifs(
     })
 }
 
-/// Also needs a real probe within `reconcile_ms`.
+/// The cached rows may stand: the feed is quiet and a real probe ran within `reconcile_ms`.
 #[must_use]
 pub const fn is_quiet(
     answer: &NotifAnswer,
@@ -262,7 +264,7 @@ pub fn write_notif_state(meta: &Path, state: &NotifState) -> std::io::Result<()>
     write_private(&path, format!("{text}\n").as_bytes())
 }
 
-/// Created 0600, so the file never exists with wider bits.
+/// Writes through a temp file created 0600 and a rename, so the file never exists with wider bits.
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
     let written = std::fs::OpenOptions::new()

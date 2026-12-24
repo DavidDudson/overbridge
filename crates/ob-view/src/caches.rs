@@ -83,7 +83,7 @@ pub(crate) fn worklist(meta: &Path) -> worklist::Input {
     }
 }
 
-/// With the time the list was read.
+/// The review list's row, with the time the list was read.
 pub(crate) fn review_row(meta: &Path, slug: &str, pr: u64) -> Option<Listed> {
     let raw = read_json(&meta.join("prlist-reviews.json"))?;
     let row = raw.get("rows")?.as_array()?.iter().find(|row| {

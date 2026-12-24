@@ -33,6 +33,7 @@ impl SortMode {
     }
 }
 
+/// What a PR needs, worst first.
 fn health_rank(row: &PrRow) -> u8 {
     let decision = row.decision.as_deref();
 
@@ -100,7 +101,7 @@ fn numbers(ours: &[char], theirs: &[char]) -> (usize, usize, Ordering) {
     )
 }
 
-/// Lower case first.
+/// Lower case first; equal for any pair that is not one letter in two cases.
 fn case_of(mine: char, other: char) -> Ordering {
     if mine == other || primary(mine) != primary(other) {
         Ordering::Equal

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::common::{PortError, is_orchestration_tab};
 
+/// How long one sidebar trusts a git check of an ended workspace, or waits after a failure, before retrying.
 pub const GIT_RECHECK_MS: u64 = 10_000;
 
 /// A failed answer is that workspace's fault only.
@@ -16,7 +17,7 @@ pub trait ReapPort {
     ///
     /// Git cannot be read.
     fn git_clean(&self, ws: &str) -> Result<bool, PortError>;
-    /// Returns the refusal, or none once under way.
+    /// Starts removing `ws`; returns the refusal, or none once under way.
     ///
     /// # Errors
     ///
@@ -109,6 +110,7 @@ impl Reaper {
         Ok(true)
     }
 
+    /// One at a time: a failure is reported for that workspace alone.
     pub fn reap(
         &mut self,
         candidates: &[ReapCandidate],

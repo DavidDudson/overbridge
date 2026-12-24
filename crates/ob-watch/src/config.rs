@@ -3,8 +3,9 @@ use serde_json::Value;
 
 #[derive(Debug, Clone, Copy)]
 pub struct NudgeConfig {
+    /// Idle workspaces with needs are nudged.
     pub enabled: bool,
-    /// Before the same need-set is resent.
+    /// Minutes before the same need-set is resent.
     pub cooldown_minutes: u64,
     /// Sends of one need-set before the PR is flagged.
     pub max: u64,
@@ -17,6 +18,7 @@ pub struct WatchConfig {
     pub enabled: bool,
     /// Idle minutes before a watched workspace is removed.
     pub idle_minutes: u64,
+    /// Logins whose reviews and comments are feedback.
     pub bots: Vec<Regex>,
     pub nudge: NudgeConfig,
     /// Hours a draft waits after its last push.

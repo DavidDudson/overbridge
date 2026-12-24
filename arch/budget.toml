@@ -9,9 +9,12 @@ time-mode = "report"
 
 # Unique `name version` crates in `cargo tree` for x86_64-unknown-linux-gnu, workspace members left out.
 # The cap leaves room for a few small crates, not a framework.
+# Measured: 263 (255 before ob-pty, ob-turn and guard) on 2026-12-15; 273 on 2026-12-22 (sha2 0.11, syn 3, toml 1).
+# 275: gix 0.90 (#1962) adds two crates and swaps maybe-async for gix-macros.
 max-unique-crates = 275
 
-# Clean `cargo check --workspace --all-targets`: median of the runs, in seconds (7.9 s locally; a CI runner is slower).
+# Clean `cargo check --workspace --all-targets`: median of the runs, in seconds (7.9 s on a local 16-thread machine,
+# 2026-12-15; a CI runner is slower).
 max-check-seconds = 30
 tolerance-percent = 50
 
@@ -34,13 +37,23 @@ proc-macro-allow = [
   "zerovec-derive",
 ]
 
-# The GUI crates are budgeted apart because a toolkit adds hundreds of crates and dozens of proc-macros. Crates listed here
-# leave the core count, the core proc-macro list and the timed check; their own graph is capped below.
-# Add a GUI crate (the shell, a pane crate) to `crates` in the PR that creates it.
+# The GUI crates are budgeted apart because a toolkit adds hundreds of crates and dozens of proc-macros (#1084). Crates
+# listed here leave the core count, the core proc-macro list and the timed check; their own graph is capped below. Add a
+# GUI crate (the shell, a pane crate) to `crates` in the PR that creates it.
 [gui]
-# ob-terminal (alacritty_terminal without its serde feature, serde_json without preserve_order) adds only a few crates beyond GPUI.
+# ob-terminal (alacritty_terminal without its serde feature, serde_json without preserve_order) adds only a few crates
+# beyond GPUI.
 crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui", "ob-gui-diff-gpui"]
-# The cap includes gpui's test-support for ob-gui's window tests (dev-only; one proc-macro, proptest-macro).
+# Measured: 441 crates and 37 proc-macros for the window scaffold (GPUI with its wgpu, font, Wayland/X11 and portal
+# stack); 451 of 460 with ob-terminal.
+# The cap leaves room for the pane crates, which add little beyond what GPUI already pulls in.
+# 462: +6 for diff syntax colours (#1077): tree-sitter, -highlight, -language, streaming-iterator, rust and json
+# grammars.
+# 526: gpui-component 1.1.0 (#1941) with its base, assets and macro crates (html5ever, ropey, lsp-types, notify,
+# rust-i18n and others); proc-macros gpui-component-macros, gpui-pre-macros, rust-i18n-macro, enum-iterator-derive and
+# paste.
+# 545 (#1950). The cap includes gpui's test-support for ob-gui's window tests (dev-only: proptest, criterion and theirs;
+# one proc-macro, proptest-macro).
 max-unique-crates = 545
 proc-macro-allow = [
   "async-recursion",

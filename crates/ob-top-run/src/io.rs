@@ -15,6 +15,7 @@ pub struct RunIo<'a> {
     pub serve: Serve,
     pub remove: Remove<'a>,
     pub cleanable: &'a dyn Fn(&str) -> bool,
+    /// Stdin and stdout are a terminal.
     pub terminal: bool,
     pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
@@ -26,7 +27,7 @@ impl std::fmt::Debug for RunIo<'_> {
     }
 }
 
-/// The change stream wakes it between timer ticks.
+/// Runs the pane until it closes. The change stream wakes it between timer ticks.
 pub(crate) fn drive<H: Host>(
     pane: &mut TopPane<H>,
     wake_on: Option<(PathBuf, String)>,

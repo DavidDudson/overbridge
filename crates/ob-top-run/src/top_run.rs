@@ -1,3 +1,5 @@
+//! `top run <id> --repo <repo> [--ws <ws>]`: runs a configured button's `run` command, as the panel would.
+
 use ob_top_cmd::Failure;
 
 use crate::snapshot::CustomButton;
@@ -17,7 +19,7 @@ pub(crate) fn without_via_ob(command: &mut std::process::Command) {
     command.env_remove(VIA_OB);
 }
 
-/// `env` is on top of ours.
+/// Starts `command` detached in `dir`, with `env` on top of ours.
 pub trait Starter {
     /// # Errors
     ///

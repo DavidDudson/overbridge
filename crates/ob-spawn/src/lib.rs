@@ -1,4 +1,6 @@
-//! `std` has no timed wait. Callers start their pipe readers before the wait and join them after: a kill closes the pipes and ends them.
+//! The one bounded wait for a child process, as `std` has no timed wait.
+//!
+//! Callers start their pipe readers before the wait and join them after: a kill closes the pipes and ends them.
 
 mod agent_env;
 
@@ -36,8 +38,8 @@ pub fn wait_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
 /// How often a child that may run for minutes is asked whether to stop.
 const STOP_POLL: Duration = Duration::from_millis(50);
 
-/// Run `command` with no stdin and both outputs captured, killed as soon as `stop` is set. A killed child's status carries
-/// the signal.
+/// Run `command` with no stdin and both outputs captured, killed as soon as `stop` is set. A killed child's status
+/// carries the signal.
 ///
 /// # Errors
 /// The program could not start or be waited on.
@@ -68,6 +70,7 @@ pub fn output_unless(command: &mut Command, stop: &AtomicBool) -> std::io::Resul
     })
 }
 
+/// Output is trimmed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Captured {
     pub success: bool,
@@ -94,7 +97,7 @@ fn text(reader: thread::JoinHandle<Vec<u8>>) -> String {
         .to_owned()
 }
 
-/// No stdin.
+/// Runs with no stdin and both outputs captured.
 ///
 /// # Errors
 /// The program could not start, or ran past `limit` (`ErrorKind::TimedOut`).

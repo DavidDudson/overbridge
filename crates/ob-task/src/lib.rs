@@ -132,7 +132,7 @@ pub fn add(tasks: &mut Vec<Task>, new: &New<'_>, now: &str) -> Result<u64, Refus
     Ok(id)
 }
 
-/// Added when new, reopened when resolved, left alone while open.
+/// The task `source` asks for: added when new, reopened when resolved, left alone while open.
 ///
 /// # Errors
 /// An empty title.
@@ -331,7 +331,7 @@ pub fn counts_of(rows: &[Value]) -> Option<TaskCounts> {
     (!tasks.is_empty()).then(|| counts(&status("", &tasks)))
 }
 
-/// Zero parts are omitted. A skipped AC is out of the total.
+/// `3 left · 1 blocked · AC 2/5` without the zero parts, empty when all are zero. A skipped AC is out of the total.
 #[must_use]
 pub fn counts_text(counts: &TaskCounts) -> String {
     let acs = counts.acs_met.saturating_add(counts.acs_open);

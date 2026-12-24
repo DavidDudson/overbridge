@@ -43,7 +43,7 @@ const fn health(item: &Ranked) -> Glyph {
     }
 }
 
-/// Spins while in progress.
+/// Glyph and colour of a ticket; one in progress spins, so the list shows what is moving.
 #[must_use]
 pub fn status_glyph(item: &Ranked, now_ms: i64) -> Glyph {
     let look = health(item);
@@ -58,7 +58,7 @@ pub fn status_glyph(item: &Ranked, now_ms: i64) -> Glyph {
     }
 }
 
-/// Then the pane redraws on a short tick.
+/// Whether any ticket moves, so the pane redraws on a short tick.
 #[must_use]
 pub fn work_animated(items: &[Ranked]) -> bool {
     items

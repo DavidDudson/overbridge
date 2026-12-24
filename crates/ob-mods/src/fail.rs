@@ -1,3 +1,4 @@
+/// A message for the user; the command exits 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Fail(pub(crate) String);
 

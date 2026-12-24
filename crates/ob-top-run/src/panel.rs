@@ -6,12 +6,13 @@ use std::time::Duration;
 use ob_explore::{Panes, toggle_terminal};
 use ob_top_cmd::{Done, Job};
 
-/// Fast-forward interval while the tab is focused, in ms.
+/// How often, in ms, the chosen repo's checkout is fast-forwarded while its tab is focused.
 pub(crate) const SYNC_MS: u64 = 300_000;
 
-/// In ms.
+/// How long, in ms, a sync's message stays on the message row.
 pub(crate) const MESSAGE_MS: u64 = 15_000;
 
+/// A sync running longer is killed.
 pub(crate) const SYNC_LIMIT: Duration = Duration::from_secs(300);
 
 /// Empty on a quiet success.
@@ -34,6 +35,7 @@ pub(crate) fn sync_message(done: std::io::Result<ob_spawn::Captured>) -> String 
     }
 }
 
+/// Runs `explore sync <repo>` in a child, at most one at a time: a request while one runs is dropped.
 pub(crate) struct Syncer {
     run: Arc<dyn Fn() -> String + Send + Sync>,
     busy: Arc<AtomicBool>,
@@ -73,6 +75,7 @@ impl Syncer {
         }))
     }
 
+    /// What the last finished sync said, once.
     pub(crate) fn take(&self) -> Option<String> {
         self.said.lock().ok().and_then(|mut slot| slot.take())
     }
@@ -120,7 +123,7 @@ impl<'a> Panel<'a> {
             .map(|(text, _)| text.as_str())
     }
 
-    /// The run is over at once.
+    /// Shows or hides the repo's terminal; the run is over at once.
     pub(crate) fn press(&mut self, job: &Job) {
         let failed = toggle_terminal(&self.repo, &self.terminals);
 

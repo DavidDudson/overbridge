@@ -15,6 +15,7 @@ pub enum Cell {
     Text(String),
 }
 
+/// A row with no value sorts last in either direction.
 #[derive(Debug)]
 pub struct Column<T> {
     pub id: &'static str,
@@ -33,6 +34,7 @@ impl<T> Clone for Column<T> {
 
 impl<T> Copy for Column<T> {}
 
+/// A view with none shows its default order and no marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SortState {
     pub column: &'static str,
@@ -42,7 +44,7 @@ pub struct SortState {
 /// ICU root-collation order; punctuation sorts before digits and letters.
 const PUNCTUATION: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 
-/// Latin-1 accented lowercase only.
+/// The unaccented letter of a Latin-1 accented lowercase letter; any other character is its own base.
 const fn base(letter: char) -> char {
     match letter {
         'à'..='å' => 'a',
@@ -84,8 +86,8 @@ fn primary(letter: char) -> (u8, u32) {
     }
 }
 
-/// As JS `localeCompare`: punctuation, digits, letters ignoring case, lowercase before capital. Exact for ASCII and Latin-1
-/// (accents only break ties); others compare by lowercase code point.
+/// As JS `localeCompare`: punctuation, digits, letters ignoring case, lowercase before capital. Exact for ASCII and
+/// Latin-1 (accents only break ties); others compare by lowercase code point.
 pub fn locale_cmp(first: &str, second: &str) -> Ordering {
     first
         .chars()
@@ -135,7 +137,8 @@ fn order(desc: bool, first: Option<&Cell>, second: Option<&Cell>) -> Ordering {
     }
 }
 
-/// `rows` come in default order, which equal or missing values keep in both directions; no state or unknown column returns it.
+/// `rows` come in default order, which equal or missing values keep in both directions; no state or unknown column
+/// returns it.
 #[must_use]
 pub fn sort_rows<T: Clone>(rows: &[T], columns: &[Column<T>], state: Option<SortState>) -> Vec<T> {
     let Some((column, desc)) = state.and_then(|sort| {
@@ -161,7 +164,7 @@ const fn start_of<T>(column: &Column<T>) -> SortState {
     }
 }
 
-/// Wraps; from no sort, the first or last column.
+/// The sort one column right (`forward`) or left, wrapping; from no sort, the first or last column.
 #[must_use]
 pub fn step_column<T>(
     state: Option<SortState>,
@@ -181,7 +184,7 @@ pub fn step_column<T>(
     columns.get(next).map(start_of)
 }
 
-/// From no sort, flips the first column's natural direction.
+/// The same column the other way round; from no sort, the first column's natural direction flipped.
 #[must_use]
 pub fn flip_direction<T>(state: Option<SortState>, columns: &[Column<T>]) -> Option<SortState> {
     state
@@ -197,7 +200,8 @@ pub fn flip_direction<T>(state: Option<SortState>, columns: &[Column<T>]) -> Opt
         })
 }
 
-/// `presets` are column ids, each in natural direction; the first when the current is not one.
+/// The next of `presets` (column ids) after the current column, in its natural direction; the first when the current is
+/// not one.
 #[must_use]
 pub fn cycle_preset<T>(
     state: Option<SortState>,
@@ -216,7 +220,8 @@ pub fn cycle_preset<T>(
 const ASC_MARK: char = '▲';
 const DESC_MARK: char = '▼';
 
-/// The marker uses the padding, so widths hold: after a left-aligned label, before a right-aligned one. `last` is the row's last column.
+/// The marker uses the padding, so widths hold: after a left-aligned label, before a right-aligned one. `last` is the
+/// row's last column.
 #[must_use]
 pub fn mark_cell(
     cell: &str,
@@ -276,7 +281,8 @@ pub fn sort_title<T>(state: Option<SortState>, columns: &[Column<T>]) -> String 
         })
 }
 
-/// `fallback` is clamped into the list.
+/// The index of the row `key` names, else `fallback` clamped into the list: the cursor stays on its row across a
+/// re-sort.
 #[must_use]
 pub fn keep_selected<T>(
     rows: &[T],

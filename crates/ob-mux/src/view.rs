@@ -1,4 +1,5 @@
-//! Every sidebar and top panel reads one file instead of polling its own tmux client.
+//! Every sidebar and top panel reads one file instead of polling its own tmux client; one reader per `VIEW_MAX_AGE_MS`
+//! refreshes it.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -41,7 +42,7 @@ fn read_cached(dir: &Path) -> Option<View> {
     serde_json::from_str(&std::fs::read_to_string(path(dir)).ok()?).ok()
 }
 
-/// Touches the lock so other panes skip this round.
+/// True when this caller should refresh; touches the lock so other panes skip this round.
 fn claim_refresh(dir: &Path, now_ms: i64) -> std::io::Result<bool> {
     let lock = lock_path(dir);
 
@@ -76,7 +77,8 @@ fn refresh(dir: &Path, mux: &dyn Mux, now_ms: i64) -> std::io::Result<View> {
     Ok(view)
 }
 
-/// An unreadable folder reads as an empty view.
+/// The shared view, refreshed when stale unless another pane is doing it. Never fails: an unreadable folder reads as an
+/// empty view.
 pub fn read(dir: &Path, mux: &dyn Mux, now_ms: i64) -> View {
     let cached = read_cached(dir);
 
@@ -100,6 +102,8 @@ pub fn is_focused(tab: &str, view: &View) -> bool {
     view.focused.as_deref().is_none_or(|focused| focused == tab)
 }
 
+/// Whether a poll tick does its full work: always on the focused tab, on a hidden one only every `hidden_poll_ms`
+/// (`mux.hidden-poll`).
 #[must_use]
 pub fn should_poll(
     tab: &str,

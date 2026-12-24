@@ -4,6 +4,7 @@
 use ob_proto::gui::{RequestRow, Requests};
 use serde::Deserialize;
 
+/// Requests waiting on the user (pending, or a command to run by hand), oldest first; the reader chooses them.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub rows: Vec<RequestRow>,

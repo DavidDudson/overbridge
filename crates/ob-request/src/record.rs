@@ -86,9 +86,9 @@ pub struct Record {
     pub status: Status,
     pub digest: String,
     pub kind: Option<Kind>,
-    /// `startedAt`
+    /// `startedAt`, set once a runner has it.
     pub started_at: Option<u64>,
-    /// `decidedAt`
+    /// `decidedAt`, set once the user has decided.
     pub decided_at: Option<u64>,
 }
 

@@ -37,6 +37,7 @@ fn verdict(rule: &str, verdict: Verdict, reason: &str) -> Judgement {
     }
 }
 
+/// `*` matches any run of characters; everything else matches itself.
 fn glob(pattern: &str, text: &str) -> bool {
     let mut parts = pattern.split('*');
     let Some(first) = parts.next() else {
@@ -68,7 +69,7 @@ fn expand(pattern: &str, home: &str) -> String {
     )
 }
 
-/// Covers the whole target, its host without the port, or (path) a folder above it.
+/// Whether `pattern` covers the whole target, its host without the port, or (for a path) a folder above it.
 fn covers(kind: Kind, pattern: &str, target: &str, home: &str) -> bool {
     match kind {
         Kind::Fs => {

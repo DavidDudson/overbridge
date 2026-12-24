@@ -12,9 +12,9 @@ use crate::policy::{WHY_MAX, js_trim};
 use crate::record::{Identity, Kind, Record, Status, argv_key, digest_of, hex};
 
 const HOUR_MS: u64 = 3_600_000;
-/// Removed when a new request is stored.
+/// Finished requests older than this are removed when a new one is stored.
 const KEEP_MS: u64 = 24 * HOUR_MS;
-/// Applies to every workspace.
+/// How long a denied argv stays blocked, for every workspace.
 const BLOCK_MS: u64 = HOUR_MS;
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 const LOCK_STALE: Duration = Duration::from_secs(10);

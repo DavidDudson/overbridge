@@ -1,4 +1,6 @@
-//! Start and end are git trees, so a diff never changes: the hook writes it at turn stop and the viewer reads it back.
+//! A turn's start and end are git trees, so a diff never changes.
+//!
+//! The hook writes it at turn stop and the viewer reads it back.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -79,7 +81,7 @@ pub fn write_cached_diff(meta: &Path, base: &str, target: &str, context: u32, te
     let _written = dir.is_ok() && ob_fs::write_atomic_mode(&file, text.as_bytes(), 0o600).is_ok();
 }
 
-/// By last write time.
+/// Drops diffs last written more than `max_age` before `now`.
 pub fn prune_diff_cache(meta: &Path, now: SystemTime, max_age: Duration) {
     let Ok(entries) = fs::read_dir(turn_diff_dir(meta)) else {
         return;

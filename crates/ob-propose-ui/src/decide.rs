@@ -1,8 +1,10 @@
-//! One review-pane decision without a terminal.
+//! `propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]`: one review-pane decision without a
+//! terminal.
 //!
 //! The daemon runs this as the `proposal.decide` action, so apply, batch write and revise message happen in one place.
 //!
-//! It fails on a proposal revised or decided meanwhile, so two approvers cannot apply a diff twice. `edit` opens no editor.
+//! It fails on a proposal revised or decided meanwhile, so two approvers cannot apply a diff twice. `edit` applies the
+//! diff and marks the proposal edited; the pane opens the editor.
 
 use ob_propose::{Status, lock_decisions};
 
@@ -33,6 +35,8 @@ fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {
     Ok((number(id)?, number(rev)?, action))
 }
 
+/// Returns the word for what the proposal became.
+///
 /// # Errors
 /// Not a decision, the proposal changed or was decided, or the apply failed.
 pub fn decide(deps: &ActDeps<'_>, words: &[String]) -> Result<String, String> {

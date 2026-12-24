@@ -12,8 +12,9 @@ pub enum ApplyMode {
     Revert,
     CheckApply,
     CheckRevert,
+    /// Applies only where every context line matches.
     Exact,
-    /// Every context line included.
+    /// Whether the tree already holds the change, every context line included.
     Held,
 }
 
@@ -68,7 +69,9 @@ fn attempt(dir: &Path, patch: &Path, mode: ApplyMode, context: &[&str]) -> Resul
     }
 }
 
-/// Returns git's error. Comments a line apart carry each other's lines as context, so a refusal is retried with one line of context.
+/// Runs the diff against the repo at `dir`; returns git's error, or none when it went through.
+///
+/// Comments a line apart carry each other's lines as context, so a refusal is retried with one line of context.
 #[must_use]
 pub fn apply_diff(dir: &Path, diff: &str, mode: ApplyMode) -> Option<String> {
     let Ok(scratch) = tempfile::tempdir() else {

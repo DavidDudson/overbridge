@@ -1,9 +1,9 @@
 use crate::color::{Color, bold, colorize};
 use crate::width::{fit, text_width};
 
-/// The corners, the rule beside the label and its padding.
+/// Columns the title or label cannot use: the corners, the rule beside it and its padding.
 const LABEL_MARGIN: usize = 6;
-/// The corners and the label's lead.
+/// Columns the rule shares with the corners and the label's lead.
 const RULE_MARGIN: usize = 3;
 
 fn edge(text: &str) -> String {
@@ -49,7 +49,7 @@ pub fn box_divider(width: usize) -> String {
     edge(&format!("├{}┤", rule(width.saturating_sub(2))))
 }
 
-/// The default message colour is yellow.
+/// Callers use yellow for a message by default.
 #[must_use]
 pub fn box_bottom(width: usize, label: &str, color: Color) -> String {
     if label.is_empty() {
@@ -71,6 +71,7 @@ pub fn box_bottom(width: usize, label: &str, color: Color) -> String {
     )
 }
 
+/// `content` must already be styled and fitted to `width - 4`.
 #[must_use]
 pub fn box_row(content: &str) -> String {
     format!("{} {content} {}", edge("│"), edge("│"))

@@ -25,13 +25,18 @@ impl Pane {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Link(String),
-    Editor { cmd: Vec<String>, dir: String },
+    Editor {
+        cmd: Vec<String>,
+        dir: String,
+    },
+    /// Index into the snapshot's apps.
     App(usize),
     Pane(Pane),
     Ready(PrTarget),
     Merge(PrTarget),
     Cleanup,
     Back,
+    /// Index into the snapshot's configured buttons.
     Custom(usize),
 }
 
@@ -57,13 +62,13 @@ impl Action {
 pub struct Button {
     pub label: String,
     pub action: Action,
-    /// Pressed while the panel is focused.
+    /// Pressed while the panel is focused; shown in the button.
     pub key: Option<char>,
     pub color: Option<Color>,
     pub side: Side,
     /// The PR row it belongs to: the PR first, its actions at the right.
     pub pr_row: Option<usize>,
-    /// 0 at the top.
+    /// The work item level it links to, 0 at the top.
     pub item_row: Option<usize>,
 }
 
@@ -88,7 +93,7 @@ pub enum PrChange {
     Merge { pr: PrTarget },
 }
 
-/// Applies to the PR, or every PR of its stack.
+/// `snap` as it should look after `change`: the PR, or every PR of its stack, flipped to draft or ready, or merged.
 #[must_use]
 pub fn apply_optimistic(snap: &Snapshot, change: &PrChange) -> Snapshot {
     let target = match change {
@@ -387,7 +392,8 @@ fn launcher_buttons(snap: &Snapshot) -> Vec<Button> {
     out
 }
 
-/// `y` ready/draft and `m` merge on the first PR row, `1` to `9` apps, `e` editor, `t` `D` panes, `C` Cleanup, `b` back. Links keep
+/// `y` ready/draft and `m` merge on the first PR row, `1` to `9` apps, `e` editor, `t` `D` panes, `C` Cleanup, `b`
+/// back. Links keep
 /// their key.
 fn key_of(button: &Button, apps: &mut usize) -> Option<char> {
     let first_row = button.pr_row == Some(0);
@@ -412,7 +418,8 @@ fn key_of(button: &Button, apps: &mut usize) -> Option<char> {
     }
 }
 
-/// Left: work item and PR links, then Cleanup when the workspace can be wiped. Right: apps, editor, terminal and diff toggles.
+/// Left: work item and PR links, then Cleanup when the workspace can be wiped. Right: apps, editor, terminal and diff
+/// toggles.
 /// Apps ruled out by `when:` are left out.
 #[must_use]
 pub fn buttons(snap: &Snapshot) -> Vec<Button> {

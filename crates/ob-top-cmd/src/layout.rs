@@ -326,6 +326,8 @@ fn content_rows(all: &[Button], area: &Area, rules: &[Rule], height: usize) -> V
         .collect()
 }
 
+/// One row per work item level, one per PR, then the launchers, padded to `height` rows.
+///
 /// Pure, so resizing is calling it again.
 #[must_use]
 pub fn layout_top(snap: &Snapshot, width: usize, height: usize) -> Frame {

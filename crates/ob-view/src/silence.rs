@@ -21,7 +21,7 @@ pub struct Silence {
 }
 
 impl Silence {
-    /// An unreadable file silences nothing.
+    /// `silenced.json` and `mentions.json`; an unreadable file silences nothing.
     #[must_use]
     pub const fn new(store: Value, mentions: Value) -> Self {
         Self { store, mentions }
@@ -53,7 +53,7 @@ impl Silence {
         }))
     }
 
-    /// Silenced with no mention since.
+    /// Silenced with no mention of the user since.
     #[must_use]
     pub fn is_silenced(&self, row: &Value) -> bool {
         let text = |key: &str| row.get(key).and_then(Value::as_str);

@@ -1,6 +1,8 @@
-//! An agent's git runs every hook through `<scratch>/git-hooks` (`core.hooksPath`, only in the agent env), which forwards to the repo's own.
+//! An agent's git runs every hook through `<scratch>/git-hooks` (`core.hooksPath`, only in the agent env), which
+//! forwards to the repo's own.
 //!
-//! `git-hook` skips a pre-commit hook that `pre-commit` in `overbridge.yml` replaces.
+//! Also the scratch folder env. `overbridge git-hook` skips a pre-commit hook that `pre-commit` in `overbridge.yml`
+//! replaces.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -11,7 +13,7 @@ use crate::precommit::pre_commit_replacement;
 
 pub type Env = BTreeMap<String, String>;
 
-/// Trimmed stdout; none when git fails.
+/// Runs `git -C <dir> <args>` with the given env: trimmed stdout, none when git fails.
 pub type GitIn<'run> = &'run dyn Fn(&Env, &Path, &[&str]) -> Option<String>;
 
 #[derive(Debug, Clone, Copy)]
@@ -22,7 +24,8 @@ pub struct GitSite<'site> {
     pub own: &'site [String],
 }
 
-/// The client-side hooks husky installs; `reference-transaction` and `post-index-change` fire on every ref and index update, so are left out.
+/// The client-side hooks husky installs. Server-side hooks never run in a worktree; `reference-transaction` and
+/// `post-index-change` fire on every ref and index update. Both kinds are left out.
 const GIT_HOOKS: [&str; 14] = [
     "applypatch-msg",
     "pre-applypatch",
@@ -68,6 +71,8 @@ fn ensure_private(dir: &Path) -> std::io::Result<()> {
         .create(dir)
 }
 
+/// Points temp files at the workspace's scratch folder, created when missing.
+///
 /// # Errors
 /// The folder cannot be created.
 pub fn scratch_env(root: &Path, ws: &str) -> std::io::Result<Env> {
@@ -141,7 +146,8 @@ fn hooks_path_env(env: &Env, dir: &str) -> Env {
     ])
 }
 
-/// So the repo's own hook, and the git it runs, see the repo's config.
+/// Makes each `core.hooksPath` entry pointing at `dir` inert, so the repo's own hook, and the git it runs, see the
+/// repo's config.
 pub(crate) fn without_hooks_path(env: &Env, dir: &str) -> Env {
     let mut clean = env.clone();
 
@@ -212,6 +218,8 @@ fn ensure_git_hooks(dir: &Path, own: &[String]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Sends the agent's git hooks through its hooks folder.
+///
 /// None when no repo has a pre-commit hook to replace, so `pre-commit.skip: false` leaves git alone.
 ///
 /// # Errors

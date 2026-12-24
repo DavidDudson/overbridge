@@ -1,4 +1,7 @@
-//! Patterns have JavaScript meaning: word, boundary and i-folding are ASCII, and space is the JavaScript set (no U+0085, with U+FEFF).
+//! A requested command's output, made safe to store and hand back to the agent.
+//!
+//! Patterns have JavaScript meaning: word, boundary and i-folding are ASCII, and space is the JavaScript set (no
+//! U+0085, with U+FEFF).
 
 use std::sync::LazyLock;
 
@@ -112,7 +115,10 @@ static PATTERNS: LazyLock<Option<Patterns>> = LazyLock::new(build_patterns);
 /// Nothing leaves unredacted when a pattern does not compile.
 const WITHHELD: &str = "[output withheld: the redaction patterns did not load]";
 
-/// Best effort, by pattern: strips terminal escapes and controls and blanks secrets.
+/// Best effort, by pattern.
+///
+/// Strips terminal escapes and controls; blanks private keys, known token shapes, URL credentials, Authorization and
+/// Bearer values, and values named token, secret, password, key or credential.
 pub(crate) fn redact_output(text: &str) -> String {
     let Some(patterns) = PATTERNS.as_ref() else {
         return WITHHELD.to_owned();

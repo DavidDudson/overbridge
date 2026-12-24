@@ -1,3 +1,5 @@
+//! After a tab opened or a pane restarted, make sure the agent really runs.
+//!
 //! Process and clock are injected, so the loop is tested without waiting.
 
 /// A burst of starts under load is slow, not broken.
@@ -9,6 +11,7 @@ const POLL_MS: u64 = 500;
 
 #[derive(Clone, Copy)]
 pub struct Watch<'watch> {
+    /// Whether the agent's supervisor and process are both running.
     pub up: &'watch dyn Fn() -> bool,
     pub now: &'watch dyn Fn() -> u64,
     pub sleep: &'watch dyn Fn(u64),
@@ -55,7 +58,7 @@ impl std::fmt::Debug for Recovery<'_> {
     }
 }
 
-/// A tab with only the top bar looks like a working workspace.
+/// The agent never started though its tab is open: a tab with only the top bar looks like a working workspace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotStarted {
     ws: String,

@@ -6,6 +6,7 @@ use crate::reply::USAGE;
 use crate::store::StoreError;
 
 #[derive(Debug, thiserror::Error)]
+/// Printed as `overbridge: <message>` with exit 1.
 pub(crate) enum CommandError {
     #[error(transparent)]
     Args(#[from] ArgError),
@@ -26,7 +27,7 @@ pub(crate) enum CommandError {
         min: i64,
         text: String,
     },
-    /// A count must be a whole number of seconds.
+    /// `status` or `wait` with no id or more than one, or a count that is not a whole number of seconds.
     #[error("{USAGE}", USAGE = USAGE)]
     Usage,
     /// Worded as `ob config` prints it.

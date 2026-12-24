@@ -1,4 +1,5 @@
-//! Read from `<meta>/usage.json`.
+//! The usage part of a top panel title: workspace CPU, memory, processes and subagents, then the server's, from
+//! `<meta>/usage.json`.
 
 use serde_json::Value;
 

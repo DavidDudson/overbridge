@@ -1,7 +1,12 @@
-//! A refusal is `overbridge: <message>` on stderr with exit 1; a config error is worded as `ob config root` words it, a bad flag as `util.parseArgs` does.
+//! `overbridge request`: an agent asks for a command it may not run itself, the user decides, and the result comes
+//! back.
+//!
+//! A refusal is `overbridge: <message>` on stderr with exit 1; a config error is worded as `ob config root` words it, a
+//! bad flag as `util.parseArgs` does.
 
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 use std::io::{IsTerminal as _, Write};
 use std::path::Path;
 
@@ -68,7 +73,7 @@ fn is_admin(meta: &Path, ws: Option<&str>) -> bool {
     })
 }
 
-/// None when the folder is hidden.
+/// The first folder of `dir` under `root`; none when it is hidden.
 fn folder_workspace(root: &Path, dir: &Path) -> Option<String> {
     let rel = dir.strip_prefix(root).ok()?;
     let first = rel.components().next()?.as_os_str().to_str()?.to_owned();
@@ -103,7 +108,7 @@ fn setting(config: &serde_json::Value, key: &str, default: i64) -> i64 {
         .unwrap_or(default)
 }
 
-/// Only `y` agrees.
+/// Shows `question` and reads one line: only `y` agrees.
 fn ask(question: &str) -> bool {
     let mut out = std::io::stdout();
 
@@ -116,6 +121,7 @@ fn ask(question: &str) -> bool {
     answer.trim().eq_ignore_ascii_case("y")
 }
 
+/// Runs `overbridge request <words>`; returns the exit code.
 pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> i32 {
     match run_words(env, words, io) {
         Ok(code) => code,

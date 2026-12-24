@@ -1,3 +1,5 @@
+//! What the top pane reads of the world and what a press can ask the machine to do.
+//!
 //! The pane holds no file, child or clock of its own, so its tests need none.
 
 use crate::buttons::Pane;
@@ -15,17 +17,21 @@ impl std::fmt::Display for Failure {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Due {
     Idle,
+    /// Read the cache again.
     Reload,
+    /// Rebuild the cache, then read it.
     Refresh,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Job {
+    /// Start the app at this index of the snapshot.
     Start(usize),
     Stop(usize),
+    /// Run the configured button at this index of the snapshot.
     Run(usize),
     Pane(Pane),
-    /// `ready` false turns the PR (or stack) back to draft.
+    /// Turn the PR (or its stack) ready for review (`ready`), or back to draft.
     Ready {
         pr: PrTarget,
         ready: bool,
@@ -45,8 +51,9 @@ pub trait Source {
     fn now_ms(&self) -> u64;
     /// A hidden tab reads rarely and never refreshes.
     fn due(&mut self, last_reload: u64, last_refresh: u64) -> Due;
-    /// From outside the pane (the leader chord), oldest first.
+    /// Keys pressed from outside the pane (the leader chord), oldest first.
     fn presses(&mut self) -> Vec<String>;
+    /// The app's log path and its last line, for the message row.
     fn last_log(&mut self, app: &App) -> String;
 }
 
@@ -59,12 +66,13 @@ pub trait Refresher {
 pub trait Actions {
     /// # Errors
     ///
-    /// Why it could not start.
+    /// Why it could not start, as the message row shows it.
     fn begin(&mut self, job: &Job, snap: &Snapshot) -> Result<(), Failure>;
     fn poll(&mut self) -> Option<Done>;
     fn open(&mut self, url: &str);
     /// False when it is not installed.
     fn spawn(&mut self, cmd: &[String]) -> bool;
+    /// Begins removing the workspace; a message when it said something.
     fn remove(&mut self) -> Option<String>;
 }
 

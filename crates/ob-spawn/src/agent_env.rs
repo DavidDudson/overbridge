@@ -1,7 +1,7 @@
 //! The parent-session markers an agent must not inherit.
 //!
-//! An agent inheriting them acts as a child session: no transcript, and it may talk to the parent's socket. Every agent, session
-//! host and server spawn drops them via [`scrub_command`]; what overbridge sets after wins.
+//! An agent inheriting them acts as a child session: no transcript, and it may talk to the parent's socket. Every
+//! agent, session host and server spawn drops them via [`scrub_command`]; what overbridge sets after wins.
 
 use std::collections::BTreeMap;
 use std::process::Command;
@@ -20,7 +20,8 @@ const MARKERS: &[&str] = &[
     "CLAUDE_CODE_MESSAGING_TOKEN",
 ];
 
-/// Auth, provider and config variables and overbridge's own (`CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`) are not markers.
+/// Auth, provider and config variables (`CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CONFIG_DIR`) and overbridge's own
+/// (`CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`) are not markers.
 #[must_use]
 pub fn is_session_marker(name: &str) -> bool {
     MARKERS.contains(&name)
@@ -28,7 +29,7 @@ pub fn is_session_marker(name: &str) -> bool {
         || name.starts_with("CLAUDE_CODE_CHILD_")
 }
 
-/// Returns the names dropped.
+/// Drops the markers from `env`; returns the names dropped.
 pub fn scrub_env(env: &mut BTreeMap<String, String>) -> Vec<String> {
     let gone: Vec<String> = env
         .keys()
@@ -43,7 +44,8 @@ pub fn scrub_env(env: &mut BTreeMap<String, String>) -> Vec<String> {
     gone
 }
 
-/// Call before any `env`/`envs` that sets a marker on purpose.
+/// Removes the markers this process holds from what `command` starts with. Call before any `env`/`envs` that sets one
+/// on purpose.
 pub fn scrub_command(command: &mut Command) -> &mut Command {
     for (name, _value) in std::env::vars_os() {
         if name.to_str().is_some_and(is_session_marker) {

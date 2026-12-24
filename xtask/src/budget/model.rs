@@ -23,7 +23,9 @@ pub(crate) enum BudgetError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Mode {
+    /// Print the numbers and breaches, exit 0.
     Report,
+    /// Exit 1 on a breach.
     Block,
 }
 
@@ -35,7 +37,7 @@ pub(crate) struct Budget {
     /// Report-only until CI numbers set the cap: wall time is noisy on shared runners.
     #[serde(default = "report")]
     pub(crate) time_mode: Mode,
-    /// `name version` pairs, workspace members left out.
+    /// Unique `name version` crates, workspace members left out.
     pub(crate) max_unique_crates: usize,
     /// Before the tolerance.
     pub(crate) max_check_seconds: u64,
@@ -47,11 +49,12 @@ pub(crate) struct Budget {
     pub(crate) gui: GuiBudget,
 }
 
-/// Listed crates leave the core count, proc-macro list and timed check; their whole graph counts against these. Empty: no GUI
-/// crate.
+/// Listed crates leave the core count, proc-macro list and timed check; their whole graph counts against these. Empty:
+/// no GUI crate.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) struct GuiBudget {
+    /// Workspace members that depend on the toolkit.
     #[serde(default)]
     pub(crate) crates: BTreeSet<String>,
     /// `name version` pairs, workspace members left out.
@@ -92,6 +95,7 @@ impl CheckTimes {
     }
 }
 
+/// Unique crates outside the workspace and the proc-macros among them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Graph {
     pub(crate) unique_crates: usize,

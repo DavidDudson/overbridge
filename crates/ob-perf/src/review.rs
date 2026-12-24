@@ -59,6 +59,7 @@ pub struct ReviewerRow {
     pub useful_per_usd: Option<f64>,
     #[serde(rename = "costUsd")]
     pub cost_usd: Option<f64>,
+    /// `never-finds` or `only-duplicates`.
     pub verdict: Option<String>,
 }
 
@@ -242,8 +243,10 @@ pub const RUN_COLUMNS: [Column<RunRow>; 10] = [
     column("wall", "wall", Kind::Number, |row| maybe(row.wall_ms)),
 ];
 
+/// The columns `s` steps through for reviewers.
 pub const REVIEWER_PRESETS: [&str; 5] = ["use/min", "runs", "found", "p95", "cost"];
 
+/// The columns `s` steps through for panels.
 pub const RUN_PRESETS: [&str; 5] = ["ago", "found", "kept", "fixed", "wall"];
 
 pub const REVIEWER_DEFAULT: SortState = SortState {
@@ -256,7 +259,7 @@ pub const RUN_DEFAULT: SortState = SortState {
     desc: true,
 };
 
-/// Equal rows go by name.
+/// Ordered by `sort` (the default when none); equal rows go by name.
 #[must_use]
 pub fn list_reviewers(rows: &[ReviewerRow], sort: Option<SortState>) -> Vec<ReviewerRow> {
     let mut named = rows.to_vec();
@@ -497,7 +500,7 @@ fn run_detail(run: Option<&RunRow>, inner: usize) -> Vec<String> {
     ]
 }
 
-/// `now` is epoch ms.
+/// The selected row's detail (a reviewer's verdict or a panel's findings) shows below. `now` is epoch ms.
 #[must_use]
 pub fn render_review(
     list: ReviewList<'_>,

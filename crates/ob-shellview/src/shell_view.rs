@@ -226,7 +226,7 @@ fn blank(span: &str) -> String {
     format!("\"{}\"", kept.join(" "))
 }
 
-/// Message flags: `-m`, `--body`, `--title`...
+/// The first message flag (`-m`, `--body`, `--title`...) whose double-quoted value holds a backtick pair.
 pub fn backticked_data(cmd: &str) -> Option<String> {
     let stripped = strip_heredocs(cmd);
 
@@ -275,7 +275,8 @@ fn group_all<'a>(found: &regress::Match, text: &'a str) -> &'a str {
     text.get(found.range()).unwrap_or("")
 }
 
-/// As written; None for an option-only `cd` or a target that expands.
+/// The folder a leading `cd` in one simple command moves to, as written; none for no `cd`, an option-only one or a
+/// target that expands.
 pub fn cd_target(piece: &str) -> Option<String> {
     let found = CD.find(piece)?;
     let raw = group(&found, piece, 1)?;
@@ -291,7 +292,8 @@ pub fn cd_target(piece: &str) -> Option<String> {
     }
 }
 
-/// E.g. `cd "$(pwd)/.."`, `cd ../*`, `cd -`: what follows runs somewhere unknown.
+/// Whether `piece` is a `cd` whose folder the guard cannot name (`cd "$(pwd)/.."`, `cd ../*`, `cd -`): what follows
+/// runs somewhere unknown.
 #[must_use]
 pub fn cd_unresolved(piece: &str) -> bool {
     CD.find(piece).is_some() && cd_target(piece).is_none()

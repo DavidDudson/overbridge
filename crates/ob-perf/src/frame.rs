@@ -44,7 +44,7 @@ pub(crate) fn selectable_rows(lines: &[String], cursor: ListCursor, inner: usize
         .collect()
 }
 
-/// The first filler row carries `empty_note` when the list has no rows.
+/// Blank rows after `shown` up to `body`. The first filler row carries `empty_note` when the list has no rows.
 pub(crate) fn filler_rows(
     shown: usize,
     body: usize,
@@ -61,7 +61,7 @@ pub(crate) fn filler_rows(
         .collect()
 }
 
-/// One decimal, as JavaScript prints it (`50`, `37.5`).
+/// `part` of `whole` as a percentage with one decimal, as JavaScript prints it (`50`, `37.5`).
 pub(crate) fn percent(part: i64, whole: i64) -> String {
     if whole <= 0 {
         return "0".to_owned();

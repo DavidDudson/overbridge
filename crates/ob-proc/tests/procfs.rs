@@ -43,7 +43,7 @@ impl Stat<'_> {
     }
 }
 
-// six hours
+// Six hours: a marker this old is a leaked one.
 const LEAK_MS: f64 = 21_600_000.0;
 
 /// As /proc writes cmdline and environ.

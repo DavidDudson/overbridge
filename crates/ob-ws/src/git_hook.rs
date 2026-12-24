@@ -1,4 +1,8 @@
-//! A pre-commit hook replaced by `overbridge.yml` is skipped; `pre-push` runs the replacement (`overbridge check --pre-commit`) first, so no push leaves without it.
+//! `overbridge git-hook --dir <folder> <hook>`: an agent's git runs every hook through its workspace's hooks folder
+//! (`core.hooksPath`, set only in the agent's env), which forwards each to the repo's own hook.
+//!
+//! A pre-commit hook that `pre-commit` in `overbridge.yml` replaces is skipped; `pre-push` runs the replacement
+//! (`overbridge check --pre-commit`) first, so no push leaves without it.
 
 use std::path::{Path, PathBuf};
 
@@ -13,21 +17,23 @@ const USAGE: &str = "usage: overbridge git-hook --dir <folder> <hook> [args...] 
 pub(crate) struct GitHookSite {
     pub env: Env,
     pub cwd: PathBuf,
-    /// `OVERBRIDGE_NAME` is set.
+    /// An agent runs this git (`OVERBRIDGE_NAME` is set).
     pub in_workspace: bool,
+    /// The command that runs overbridge again.
     pub own: Vec<String>,
 }
 
 pub(crate) trait GitHookHost {
     /// Trimmed stdout; none when git fails.
     fn git(&self, env: &Env, cwd: &Path, args: &[&str]) -> Option<String>;
-    /// None when the config does not load.
+    /// `pre-commit.skip` and `pre-commit.run` of the repo at `top`; none when its config does not load.
     fn pre_commit(&self, top: &Path) -> Option<(bool, Option<String>)>;
-    /// With exactly `env`, on this process's stdio.
+    /// Runs with exactly `env`, on this process's stdio; returns the exit code.
     fn run(&self, cmd: &[String], cwd: &Path, env: &Env) -> i32;
     fn say(&self, line: &str);
 }
 
+/// Returns the exit code git sees.
 pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHookHost) -> i32 {
     let [flag, ours, hook, rest @ ..] = args else {
         host.say(USAGE);
@@ -88,7 +94,7 @@ pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHo
     host.run(&cmd, &site.cwd, &env)
 }
 
-/// A failure, or files it changed, stops the push.
+/// Runs the replacement before a push; a failure, or files it changed, stops the push.
 fn check_before_push(
     site: &GitHookSite,
     host: &dyn GitHookHost,

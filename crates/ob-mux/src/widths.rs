@@ -17,6 +17,7 @@ pub struct PaneBox {
     pub active: Option<bool>,
     pub window_height: Option<i64>,
     pub height: Option<i64>,
+    /// `@rows`.
     pub want_rows: Option<i64>,
 }
 
@@ -26,7 +27,7 @@ pub enum ResizeStep {
     Height { id: String, height: i64 },
 }
 
-/// Its size is still settling.
+/// True when the shown window is not yet the client's width, so its size is still settling.
 #[must_use]
 pub fn active_is_stale(panes: &[PaneBox], client_width: i64) -> bool {
     panes
@@ -60,7 +61,9 @@ fn by_window(panes: &[PaneBox]) -> Vec<Vec<&PaneBox>> {
     groups.into_iter().map(|(_, group)| group).collect()
 }
 
-/// Leaves alone a window with no sidebar, or not yet as wide as `client_width` when given.
+/// The resizes that fix each window's widths, sidebar first.
+///
+/// Leaves alone a window with no sidebar, or of another width than `client_width` when given.
 #[must_use]
 pub fn plan(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
     let mut steps = Vec::new();

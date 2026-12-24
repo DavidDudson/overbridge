@@ -1,3 +1,5 @@
+//! What the machine says about the rows: silence, watch, the workspace behind each PR and each review environment.
+
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
@@ -67,7 +69,7 @@ pub(crate) fn watch_of(state: &State, rows: &[PrRow]) -> Watch {
     }
 }
 
-/// Falls back to name order, orchestration tabs left out, when the focused sidebar published none.
+/// The hotkey numbers the focused sidebar published; else name order, orchestration tabs left out.
 fn numbers(env: &Env, state: &State) -> HashMap<String, u64> {
     let published: Option<HashMap<String, u64>> =
         std::fs::read_to_string(env.meta().join("sidebar-digits.json"))
@@ -125,7 +127,7 @@ impl Lookup<'_> {
     }
 }
 
-/// The claiming one, else the one a watch entry names (asleep when removed).
+/// The workspace of each row's PR, by link: the claiming one, else the one a watch entry names (asleep when removed).
 pub(crate) fn workspaces_of(
     env: &Env,
     state: &State,
@@ -142,6 +144,7 @@ pub(crate) fn workspaces_of(
         .cloned()
         .unwrap_or_default();
     let claims = ob_work::pr_claims(env, &raw, &watching, now_ms);
+    // milliseconds as the agent files count them
     let lookup = Lookup {
         env,
         numbers: numbers(env, state),

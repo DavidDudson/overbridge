@@ -100,7 +100,7 @@ fn workspace(env: &Env, named: Option<String>) -> Option<String> {
     named.or_else(|| env.name.clone())
 }
 
-/// None for another command.
+/// The exit code; none for another command.
 pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
     let command = parse(args)?;
 

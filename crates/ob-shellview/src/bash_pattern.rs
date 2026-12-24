@@ -14,7 +14,7 @@ use crate::shell_view::shell_view;
 
 pub const MAX_PATTERN: usize = 200;
 
-/// Their subcommand is kept in the pattern.
+/// Programs whose next word (subcommand or task) is kept in the pattern: `git status`, `nx run`.
 const SUBCOMMANDS: [&str; 23] = [
     "git",
     "gh",
@@ -63,18 +63,18 @@ const RUNNERS: [&str; 9] = [
     "bunx", "npx", "pnpx", "xargs", "timeout", "env", "time", "nice", "sudo",
 ];
 
-/// The command after these is the one that runs.
+/// Words that open a clause of a compound command; the command after them is the one that runs.
 const LEAD: [&str; 9] = [
     "do", "then", "else", "elif", "if", "while", "until", "!", "{",
 ];
 
-/// Kept as they are.
+/// Shell keywords, kept as they are.
 const KEYWORDS: [&str; 16] = [
     "for", "while", "until", "do", "done", "if", "then", "else", "elif", "fi", "in", "case",
     "esac", "!", "{", "}",
 ];
 
-/// The only words kept after a `program:` prefix.
+/// The only words (Nx or just targets) kept after a `program:` prefix.
 const TARGETS: [&str; 12] = [
     "build",
     "test",
@@ -244,7 +244,7 @@ impl Tokenizer {
     }
 }
 
-/// Quoted text stays inside its word.
+/// Splits into words and operators (`&&`, `||`, `;`, `|`, newline); quoted text stays inside its word.
 #[must_use]
 pub fn tokenize(text: &str) -> Vec<String> {
     let mut state = Tokenizer {
@@ -273,7 +273,7 @@ fn assignment(word: &str) -> bool {
     is_match(&ASSIGNMENT, word)
 }
 
-/// Anything that is data becomes a placeholder.
+/// A flag is kept by name; anything that is data becomes a placeholder.
 pub fn collapse_word(word: &str) -> String {
     if is_match(&REDIRECT, word) {
         return ">".to_owned();
@@ -721,7 +721,7 @@ fn imports_of(body: &str, interp: &str) -> Vec<String> {
     names
 }
 
-/// Scripts fed by heredoc or `-c`/`-e`.
+/// The script a command feeds an interpreter (heredoc, `-c`/`-e`) and what it does; none when none runs.
 pub fn script_profile(command: &str) -> Option<ScriptProfile> {
     let running = running_segment(command);
     let interp = words(&running)

@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ob_config::{RootLayers, load_root_layers};
 use ob_top_cmd::Failure;
 
-/// In ms; reread even though the file looks unchanged.
+/// In ms; the config is reread after this even if its file looks unchanged.
 const RELOAD_MS: u64 = 30_000;
 
 /// Default for `timeouts.refresh-seconds`.

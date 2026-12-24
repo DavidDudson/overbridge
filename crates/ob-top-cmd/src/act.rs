@@ -5,17 +5,20 @@ use crate::model::{AppStatus, PrTarget, Snapshot};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Act {
     Open(String),
+    /// Launched detached.
     Spawn(Vec<String>),
+    /// Index into the snapshot's apps.
     Start(usize),
     Stop(usize),
     Pane(Pane),
     Cleanup,
-    /// `ready` false turns the PR (or stack) back to draft.
+    /// Turn the PR (or its stack) ready for review (`ready`), or back to draft.
     Ready {
         pr: PrTarget,
         ready: bool,
     },
     Merge(PrTarget),
+    /// Index into the snapshot's configured buttons.
     Run(usize),
     Back,
 }
@@ -66,7 +69,7 @@ pub fn activate(button: &Button, snap: &Snapshot) -> Option<Act> {
     }
 }
 
-/// An app button's URL, only while it runs.
+/// What `o` opens: an app button's URL, only while the app runs.
 #[must_use]
 pub fn open_target(button: &Button, snap: &Snapshot) -> Option<String> {
     let Action::App(at) = &button.action else {

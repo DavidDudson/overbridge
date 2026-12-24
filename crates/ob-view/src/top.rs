@@ -8,6 +8,7 @@ use serde_json::Value;
 use crate::Ordered;
 use crate::sidebar::{named, priority};
 
+/// What a button's `status` command last printed.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ButtonIn {
     #[serde(default)]
@@ -16,7 +17,8 @@ pub struct ButtonIn {
     pub color: Option<String>,
 }
 
-/// Fields the model does not name (worktree, reviewers) are ignored.
+/// What `refreshTop` stores (`TopCache`), less what the GUI does not show; fields the model does not name (worktree,
+/// reviewers) are ignored.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Cache {
     pub at: u64,
@@ -38,6 +40,7 @@ pub struct Cache {
     pub merged: BTreeMap<String, Value>,
 }
 
+/// The inputs of `GET /view/top/<ws>`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub ws: String,
@@ -46,6 +49,7 @@ pub struct Input {
     pub state: Option<StateCard>,
 }
 
+/// Links, then buttons in the order the cache lists them.
 #[must_use]
 pub fn top(input: Input) -> Top {
     let Input { ws, cache, state } = input;

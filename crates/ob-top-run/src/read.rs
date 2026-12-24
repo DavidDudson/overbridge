@@ -15,7 +15,7 @@ use crate::snapshot::{
 };
 use crate::usage::{fresh, parse_usage, usage_title};
 
-/// Supplied by the front: the check lives above this crate.
+/// Whether a workspace can be wiped now. Supplied by the front: the check lives above this crate.
 pub type Cleanable<'cleanable> = &'cleanable dyn Fn(&str) -> bool;
 
 pub struct System<'sys> {
@@ -42,7 +42,7 @@ fn json_file(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-/// Empty when the file is missing, unreadable or not what the panes accept.
+/// The top cache of `ws`: empty when the file is missing, unreadable or not what the panes accept.
 #[must_use]
 pub fn read_cache(meta: &Path, ws: &str) -> Cache {
     let Some(raw) = json_file(&meta.join("top").join(format!("{ws}.json"))) else {
@@ -74,7 +74,7 @@ pub fn read_cache(meta: &Path, ws: &str) -> Cache {
     }
 }
 
-/// Claims are in state order.
+/// The workspace folder and each claimed repo's checkout and claim, in state order.
 #[must_use]
 pub fn workspace_scope(env: &Env, ws: &str) -> Scope {
     let state = json_file(&env.meta().join("state.json"));
@@ -169,7 +169,7 @@ impl<'sys> System<'sys> {
         self.root.borrow_mut().limits()
     }
 
-    /// None when the server is switched off.
+    /// The server's usage line for `ws`'s title; none when the server is switched off.
     fn usage(&self, ws: &str) -> Option<String> {
         if std::env::var_os("OVERBRIDGE_NO_SERVER").is_some_and(|set| !set.is_empty()) {
             return None;

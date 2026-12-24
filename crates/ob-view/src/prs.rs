@@ -1,10 +1,11 @@
-//! With the silences and review environments the TUI table shows.
+//! The GUI PR lists, with the silences and review environments the TUI table shows.
 
 use ob_proto::gui::{PrReviewEnv, PrRow, Prs};
 use serde::Deserialize;
 
 use crate::Silence;
 
+/// The inputs of `GET /view/prs/<kind>`; row fields beyond the model are ignored.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub kind: String,

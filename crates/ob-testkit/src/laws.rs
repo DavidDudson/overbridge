@@ -26,6 +26,8 @@ pub enum LawViolation {
     NotStable { ty: &'static str, input: Box<str> },
 }
 
+/// Every canonical input parses, displays as itself and parses back equal.
+///
 /// # Errors
 /// An input is rejected, displays differently, or parses back unequal.
 pub fn fromstr_display_roundtrip<T>(canonical: &[&str]) -> Result<(), LawViolation>
@@ -58,6 +60,8 @@ where
     Ok(())
 }
 
+/// Each `(text, accepted)` row parses or fails as it says.
+///
 /// # Errors
 /// A row's outcome differs from its `accepted` flag.
 pub fn fromstr_table<T>(rows: &[(&str, bool)]) -> Result<(), LawViolation>
@@ -87,6 +91,8 @@ where
     Ok(())
 }
 
+/// Each `(raw, accepted)` row converts or fails as it says.
+///
 /// # Errors
 /// A row's outcome differs from its `accepted` flag.
 pub fn tryfrom_table<T, R>(rows: &[(R, bool)]) -> Result<(), LawViolation>

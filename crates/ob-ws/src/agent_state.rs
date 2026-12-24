@@ -4,14 +4,14 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::Value;
 
-/// An older marker is a leak.
+/// A running-subagent marker older than this is a leak.
 const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
 
 const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
 
 const AT_REST: [&str; 4] = ["empty", "idle", "done", "end"];
 
-/// `busy` drops after 10 minutes, `end` never, the rest after a day.
+/// A recorded state older than this is dropped: `busy` after 10 minutes, `end` never, the rest after a day.
 fn stale_ms(state: &str) -> f64 {
     match state {
         "busy" => 600_000.0,
@@ -30,7 +30,10 @@ pub fn at_rest(state: Option<&str>) -> bool {
     state.is_none_or(|word| AT_REST.contains(&word))
 }
 
-/// A record too old to show still counts by its word, so a long idle agent is at rest and a stale `busy` is not; no record means no turn ran.
+/// Whether no turn is in progress, for work that waits for one to end.
+///
+/// A record too old to show still counts by its word, so a long idle agent is at rest and a stale `busy` is not; no
+/// record means no turn ran.
 #[must_use]
 pub fn turn_over(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool) -> bool {
     if let Some(state) = agent_state(meta, ws, now, alive) {
@@ -61,7 +64,7 @@ fn mtime_ms(path: &Path) -> Option<f64> {
     Some(since.as_secs_f64() * 1000.0)
 }
 
-/// A missing dir or unreadable marker counts none.
+/// Markers of `ws` younger than `SUBAGENT_MAX_MS`; a missing dir or unreadable marker counts none.
 fn running_subagents(meta: &Path, ws: &str, now: f64) -> usize {
     let Ok(dir) = fs::read_dir(meta.join("agent").join(format!("{ws}.sub"))) else {
         return 0;
@@ -79,9 +82,10 @@ pub struct AgentDetail {
     pub agents: usize,
 }
 
-/// None when absent, unreadable or stale (`busy` lives while a subagent runs). `done` reads as `bg` while a subagent or background shell lives.
+/// The recorded state and agent count; none when absent, unreadable or stale (`busy` lives while a subagent runs).
 ///
-/// A `bg` pid outside `1..=u32::MAX` or not whole counts as dead.
+/// `done` reads as `bg` while a subagent or background shell lives. A `bg` pid outside `1..=u32::MAX` or not whole
+/// counts as dead.
 #[must_use]
 pub fn agent_detail(
     meta: &Path,

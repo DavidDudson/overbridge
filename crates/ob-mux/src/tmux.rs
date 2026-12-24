@@ -1,3 +1,5 @@
+//! The tmux backend: `-F` formats for every value, window ids for every target.
+
 use ob_shellview::shell_quote;
 
 use crate::exec::{Exec, Outcome};
@@ -76,6 +78,8 @@ impl MuxResult {
     }
 }
 
+/// Names are exact tab names; the backend does its own quoting and parsing, so no other module knows tmux's command
+/// line or output format.
 pub trait Mux {
     fn in_session(&self) -> bool;
     /// So two sessions never share a history.
@@ -88,12 +92,14 @@ pub trait Mux {
     fn view(&self) -> (Vec<String>, Option<String>);
     /// One step, so the screen repaints once.
     fn go_to_tab(&self, name: &str, pane: Option<&str>) -> MuxResult;
+    /// Closes it whichever tab has focus.
     fn close_tab(&self, name: &str) -> bool;
     /// `index` is 0-based.
     fn move_tab(&self, name: &str, index: usize);
     fn list_panes(&self) -> Vec<MuxPane>;
     fn focus_pane(&self, id: &str) -> bool;
     fn close_pane(&self, id: &str) -> bool;
+    /// Keeps the pane, its title and its place.
     fn respawn_pane(&self, id: &str, command: &[String]) -> bool;
     fn set_pane_rows(&self, id: &str, rows: u32) -> bool;
     fn new_pane(&self, req: &NewPane) -> bool;
@@ -101,16 +107,18 @@ pub trait Mux {
     fn session_running(&self, name: &str) -> bool;
     fn kill_session(&self, name: &str);
     fn attach_command(&self, name: &str) -> Vec<String>;
+    /// Creates the session from the generated `layout` file and attaches to it.
     fn create_command(&self, name: &str, layout: &str) -> Vec<String>;
 }
 
 /// Apart from `Mux` so each trait stays small.
 pub trait TabLayout {
     fn open_tab(&self, spec: &TabSpec, focus: TabFocus) -> MuxResult;
+    /// Brings every tab's widths and panel heights back to the layout, pass by pass until tmux has applied them.
     fn fit_widths(&self);
-    /// False with no attached client.
+    /// Sets panel heights to the rows they asked for; false with no attached client.
     fn fit_heights(&self) -> bool;
-    /// Exit code.
+    /// Runs `cmd` (attach or create) on the user's terminal until it ends; returns its exit code.
     fn attach(&self, cmd: &[String]) -> i32;
 }
 
@@ -128,7 +136,9 @@ pub const FIT_MAX_PASSES: usize = 8;
 pub struct Options {
     pub session: String,
     pub in_session: bool,
+    /// `TMUX_PANE`.
     pub own_pane: Option<String>,
+    /// The tmux config `create_command` starts the server with.
     pub conf: Option<String>,
 }
 

@@ -10,9 +10,9 @@ use crate::ui::Action;
 pub struct ActDeps<'deps> {
     pub meta: &'deps Path,
     pub ws: &'deps str,
-    /// Returns the error message.
+    /// Applies the diff; returns the error message.
     pub apply: &'deps dyn Fn(&Path, &str, ApplyMode) -> Option<String>,
-    /// Returns the error message; the pane gives up the screen while it runs.
+    /// Opens the editor at the line and waits; returns the error message. The pane gives up the screen while it runs.
     pub edit: &'deps dyn Fn(&Path, u64) -> Option<String>,
     pub alive: &'deps dyn Fn(u32) -> bool,
     /// False when it could not.

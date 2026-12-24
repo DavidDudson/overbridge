@@ -1,4 +1,5 @@
-//! Pure.
+//! The Pull Requests table: my PRs in sections by stage, each with what to do next. Pure, so the recorded goldens pin
+//! it.
 
 use ob_decor::{
     FieldColumn, field_cells, field_columns, field_header, painted_tail, plain_cell, title_cell,
@@ -13,7 +14,7 @@ use crate::stage::{PrAction, Stage, mergeability, needs_me, next_of, sections_of
 use crate::time::age;
 use crate::ui::{ViewState, Watch, WatchEntry, WatchMark, WsCell};
 
-/// Top border, header, legend, bottom border and detail line.
+/// Rows the frame uses besides PR rows: top border, header, legend, bottom border and detail line.
 pub const PRS_CHROME: usize = 5;
 
 const NEXT_WIDTH: usize = 20;
@@ -30,6 +31,7 @@ const ALERT_ICON: &str = "\u{f0028}";
 const MUTED_ICON: &str = "\u{f009b}";
 const WORKING: [&str; 3] = ["busy", "bg", "waiting"];
 
+/// One screen line: a section header, or the PR at index `Row` of the ordered rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Line<H> {
     Header { head: H, count: usize },
@@ -73,7 +75,7 @@ pub fn order(rows: &[PrRow]) -> Vec<PrRow> {
         .collect()
 }
 
-/// Keeps the section header on screen when the selected row leads it.
+/// The line offset that keeps row `selected`, and its section header when it leads one, within `body` lines.
 #[must_use]
 pub fn scroll_lines<H: PartialEq>(
     lines: &[Line<H>],
@@ -108,7 +110,7 @@ pub fn scroll(rows: &[PrRow], selected: usize, offset: usize, body: usize) -> us
     scroll_lines(&lines_of(rows), selected, offset, body)
 }
 
-/// A conflict pulses.
+/// Whether anything on screen moves: a conflict pulses.
 #[must_use]
 pub fn animated(rows: &[PrRow]) -> bool {
     rows.iter().any(is_conflict)
@@ -224,7 +226,7 @@ fn doing_of(fired_for: Option<&str>) -> &'static str {
     }
 }
 
-/// E.g. `2 resolving conflicts, 1 fixing CI`.
+/// Watched workspaces at work on a trigger, counted by activity: `2 resolving conflicts, 1 fixing CI`.
 fn watch_activity(watch: &Watch, workspaces: &std::collections::HashMap<String, WsCell>) -> String {
     let mut counts: Vec<(&'static str, usize)> = Vec::new();
 
@@ -391,6 +393,7 @@ fn ws_text(found: Option<&WsCell>) -> String {
 
 struct Layout {
     inner: usize,
+    /// Columns the merge and workspace cells take, gaps included.
     optional: usize,
     show_merge: bool,
     show_ws: bool,
@@ -620,6 +623,7 @@ fn bottom_row(rows: &[PrRow], ui: &ViewState<'_>) -> String {
     )
 }
 
+/// `rows` must be in cursor order.
 #[must_use]
 pub fn render(rows: &[PrRow], ui: &ViewState<'_>) -> Vec<String> {
     let layout = layout_of(ui);

@@ -39,9 +39,10 @@ pub struct Cursor {
     pub selected: usize,
 }
 
-/// Both fit: the PRs take what they need.
+/// The lines of `total` each table gets, top first.
 ///
-/// Else a table needing under half keeps its need, or they split evenly. A pane too short for both frames shows only `focus`.
+/// Both fit: the PRs take what they need and the reviews the rest. Else a table needing under half keeps its need and
+/// the other takes what is left, or they split evenly. A pane too short for both frames shows only `focus`.
 #[must_use]
 pub const fn split_height(total: usize, need: Pair, min: Pair, focus: Table) -> (usize, usize) {
     if total < min.prs.saturating_add(min.reviews) {
@@ -162,7 +163,8 @@ pub fn action_for_key(key: &str, row: Option<&PrRow>) -> Option<PrAction> {
         .find(|action| action.key().0 == key)
 }
 
-/// A merge needs `y` or enter and acts on the row as the list then holds it, so a moved or stage-changed PR is left alone.
+/// A merge needs `y` or enter and acts on the row as the list then holds it, so a moved or stage-changed PR is left
+/// alone.
 #[must_use]
 pub fn key_step(
     pending: Option<&Pending>,
@@ -234,7 +236,11 @@ pub fn key_step(
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WatchStep {
-    Run { args: Vec<String>, progress: String },
+    /// `overbridge watch` arguments and the progress to show meanwhile.
+    Run {
+        args: Vec<String>,
+        progress: String,
+    },
     Message(String),
 }
 

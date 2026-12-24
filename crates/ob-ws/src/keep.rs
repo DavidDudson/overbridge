@@ -46,7 +46,8 @@ pub fn placement(panes: &[MuxPane], ws: &str) -> Option<(String, Direction)> {
         .or_else(|| find_pane(panes, ws, "top").map(|top| (top.id.clone(), Direction::Down)))
 }
 
-/// None unless the sidebar pane is listed (a failed multiplexer query lists none, so nothing opens), Claude is down and the cooldown passed.
+/// None unless the sidebar pane is listed (a failed multiplexer query lists none, so nothing opens), Claude is down and
+/// the cooldown passed.
 #[must_use]
 pub fn plan_reopen(
     panes: &[MuxPane],
@@ -78,7 +79,7 @@ pub fn plan_reopen(
     })
 }
 
-/// With a prompt it starts on it (continuing when asked), else it continues.
+/// `overbridge claude <ws> -- ...`: with a prompt it starts on it (continuing when asked), else it continues.
 #[must_use]
 pub fn agent_command(
     own: &[String],
@@ -117,7 +118,9 @@ pub struct Reopen<'reopen> {
     pub conversation: Conversation,
 }
 
-/// Returns whether a pane was opened.
+/// Brings Claude back into the tab when `plan_reopen` says so; returns whether a pane was opened.
+///
+/// `last_opened_ms` is when this process last opened one.
 pub fn ensure_agent_pane(
     mux: &dyn Mux,
     reopen: &Reopen<'_>,

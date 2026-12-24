@@ -135,6 +135,8 @@ fn collapse_node_modules(word: &str) -> String {
     out
 }
 
+/// A long executable path becomes its name.
+///
 /// Control characters are dropped, since a terminal would run them.
 #[must_use]
 pub fn short_label(command: &str) -> String {
@@ -300,7 +302,7 @@ fn root_hosts(procs: &[ProcInfo], by_pid: &ByPid<'_>, root: &str) -> HashSet<u32
         .collect()
 }
 
-/// Strays and gone workspaces come first, as they need action.
+/// Groups go by kind, then CPU; strays and gone workspaces come first, as they need action.
 #[must_use]
 pub fn snapshot(input: &Input<'_>) -> Snapshot {
     let by_pid = by_pid_of(input.procs);

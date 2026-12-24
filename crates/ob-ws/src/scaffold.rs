@@ -60,6 +60,8 @@ fn text_at<'json>(json: &'json Json, pointer: &str) -> Option<&'json str> {
     json.pointer(pointer).and_then(Json::as_str)
 }
 
+/// Package plugins, the user's mods, then bundled mods the user did not override.
+///
 /// A root config that does not load skips the user's mods with a warning; bundled ones stay.
 fn workspace_plugins(
     site: &ScaffoldSite<'_>,
@@ -227,8 +229,9 @@ fn write_claude_settings(
     Ok(())
 }
 
-/// Also written outside settings.json because Claude ignores a project's marketplaces in an untrusted folder.
+/// Writes the plugin settings a workspace Claude loads with `--settings`; returns their path.
 ///
+/// They are also outside settings.json because Claude ignores a project's marketplaces in an untrusted folder.
 /// Temp file and rename, as every tab's Claude launches at once.
 ///
 /// # Errors
@@ -249,7 +252,10 @@ pub fn scaffold_plugins(
     Ok(file)
 }
 
-/// Holds the hooks and guard (which applies the orchestrator's allow list via `OVERBRIDGE_TAB`); in the meta folder so no folder launch picks them up. Idempotent.
+/// Writes the settings an orchestration tab's Claude loads with `--settings`; returns their path.
+///
+/// They hold the hooks and guard (which applies the orchestrator's allow list via `OVERBRIDGE_TAB`), in the meta folder
+/// so no Claude starting in a folder picks them up. Idempotent.
 ///
 /// # Errors
 /// A file or folder cannot be written.

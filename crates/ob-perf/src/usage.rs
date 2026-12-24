@@ -50,6 +50,7 @@ pub struct LimitLast {
     pub pct: f64,
 }
 
+/// A window with no samples is absent.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct LimitsView {
     #[serde(rename = "fiveHour")]

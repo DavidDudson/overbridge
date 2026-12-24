@@ -22,8 +22,9 @@ pub struct Patches {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum PatchError {
-    /// One line per problem.
+    /// Rows that cannot be comments, one line per problem.
     Unusable(Vec<String>),
+    /// The message the command prints after `overbridge: `.
     Failed(String),
 }
 

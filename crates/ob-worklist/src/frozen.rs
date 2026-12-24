@@ -1,3 +1,5 @@
+//! The frozen view of the Tickets tab: every iceboxed workspace, ticketed or not; `z` thaws the selected one.
+
 use std::cmp::Ordering;
 use std::str::FromStr as _;
 
@@ -9,16 +11,17 @@ use ob_table::locale_cmp;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FrozenRow {
     pub ws: String,
-    /// ISO.
+    /// When it was iceboxed (ISO).
     pub since: String,
-    /// `repo:branch`, plus PR number.
+    /// `repo:branch` per claim, plus its PR number if it has one.
     pub claims: Vec<String>,
-    /// By `icebox --drop-worktree`.
+    /// Whether `icebox --drop-worktree` gave back its worktrees.
     pub dropped: bool,
+    /// `frozen`, `paused`, or what it waits on.
     pub why: String,
 }
 
-/// As `localeCompare` with `numeric: true`.
+/// Runs of digits compare as numbers, as `localeCompare` with `numeric: true`.
 fn natural_cmp(first: &str, second: &str) -> Ordering {
     let mut left = first.chars().peekable();
     let mut right = second.chars().peekable();
@@ -67,7 +70,7 @@ fn describe_pr(slug: &str, number: u64) -> String {
     format!("{slug}#{number}")
 }
 
-/// Also says when the blocker went without merging; None when the record names neither.
+/// What a blocked workspace waits on, or that its blocker went without merging; None when the record names neither.
 fn blocked_label(blocked: &Blocked) -> Option<String> {
     if let Some(pr) = &blocked.on_pr {
         let named = describe_pr(&pr.slug, pr.pr);
@@ -155,7 +158,7 @@ pub fn frozen_rows(state: &State) -> Vec<FrozenRow> {
     rows
 }
 
-/// `5m`, `3h`, `2d`; "" when unreadable or ahead of `now_ms`.
+/// How long ago `iso` was: `5m`, `3h`, `2d`; "" when unreadable or ahead of `now_ms`.
 #[must_use]
 pub fn age(iso: &str, now_ms: i64) -> String {
     let Some(then) = jiff::Timestamp::from_str(iso)

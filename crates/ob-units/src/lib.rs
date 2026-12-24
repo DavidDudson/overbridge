@@ -1,7 +1,8 @@
-//! Quantities as types.
+//! Quantities as types: bytes are `Bytes` and milliseconds `Millis`, not `u64`.
 //!
-//! The only crate allowed raw arithmetic: every operator saturates or returns `Option`. Fields are private and there is no
-//! `Deref`; lossless conversions are `From`, fallible ones `TryFrom` or `FromStr` with a specific error.
+//! The only crate allowed raw integer and float arithmetic: every operator saturates or returns `Option`, so callers
+//! never overflow or divide by zero. Fields are private and there is no `Deref`; lossless conversions are `From`,
+//! fallible ones `TryFrom` or `FromStr` with a specific error.
 
 mod human;
 mod percent;

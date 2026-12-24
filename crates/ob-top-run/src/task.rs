@@ -18,7 +18,7 @@ impl<Answer: Send + 'static> Task<Answer> {
         Self { answer }
     }
 
-    /// `lost` when the thread ended without answering.
+    /// The answer once there is one; `lost` when the thread ended without answering.
     pub(crate) fn poll(&self, lost: impl FnOnce() -> Answer) -> Option<Answer> {
         match self.answer.try_recv() {
             Ok(answer) => Some(answer),

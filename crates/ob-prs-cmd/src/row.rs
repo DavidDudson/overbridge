@@ -1,3 +1,5 @@
+//! The PR row as the `@prs` list caches it.
+
 use serde::Deserialize;
 
 /// Set when the list is folded, never cached.
@@ -8,17 +10,19 @@ pub struct StackMark {
     pub key: String,
     /// 0 for the bottom PR.
     pub depth: usize,
-    /// Bottom first.
+    /// Place among the stack's layers, bottom first.
     pub position: usize,
+    /// PRs in the stack.
     pub size: usize,
     pub expanded: bool,
-    /// Last of its siblings.
+    /// Last of its siblings, so its tree glyph closes the branch.
     pub last: bool,
     /// Set while folded; keys act on the bottom row, never the summary.
     #[serde(default)]
     pub layers: Option<Vec<PrRow>>,
 }
 
+/// An automated reviewer's state on a PR (Copilot, `CodeRabbit`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Bot {
     pub name: String,
@@ -53,8 +57,9 @@ pub struct PrRow {
     pub human_threads: Option<u64>,
     /// Unresolved, opened by bots.
     pub bot_threads: Option<u64>,
-    /// So an action applies only to the commit it was asked for.
+    /// The PR's head commit, so an action applies only to the commit it was asked for.
     pub head: Option<String>,
+    /// The PR's head branch.
     pub branch: Option<String>,
     /// Another PR's head branch when stacked.
     pub base: Option<String>,
@@ -62,6 +67,7 @@ pub struct PrRow {
     pub cross_repo: Option<bool>,
     /// Requested and not yet answered.
     pub review_requested: Option<bool>,
+    /// In GitHub's merge queue.
     pub queued: Option<bool>,
     pub auto_merge: Option<bool>,
     /// A repo gate blocks the merge.
@@ -71,13 +77,14 @@ pub struct PrRow {
     pub ci: Option<String>,
     /// Failed check names on the head commit.
     pub failing: Option<Vec<String>>,
+    /// GitHub's `reviewDecision`.
     pub decision: Option<String>,
     pub bots: Option<Vec<Bot>>,
     /// Reviews list: asked of me or of my team.
     pub group: Option<String>,
     /// Reviews list: `org/core, org/infra`.
     pub via: Option<String>,
-    /// Reviews list only.
+    /// Reviews list: the review environment opened for this PR.
     pub review: Option<ReviewEnv>,
     pub stack: Option<StackMark>,
 }

@@ -9,9 +9,10 @@ use crate::table::{Spec, Table};
 /// Answered when the client names none.
 pub const PROTOCOL_VERSION: &str = "2024-11-05";
 
-/// Longer replies are cut, so one call cannot flood the context.
+/// Longer replies are cut with a note, so one call cannot flood the context.
 pub const MAX_REPLY: usize = 30_000;
 
+/// Claude's tool names are `mcp__overbridge__<tool>`.
 pub const SERVER_NAME: &str = "overbridge";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +37,7 @@ pub struct Ran {
     pub stderr: String,
 }
 
+/// Runs the CLI with `argv`, in a child process or in this one.
 pub trait Exec: Send + Sync + fmt::Debug {
     fn run(&self, argv: &[String]) -> Ran;
 
@@ -45,11 +47,13 @@ pub trait Exec: Send + Sync + fmt::Debug {
     }
 }
 
+/// Saves a reply too long to send whole, and says where.
 pub trait Spill: Send + Sync + fmt::Debug {
     fn save(&self, tool: &str, text: &str) -> Option<String>;
 }
 
 #[derive(Debug, Clone, PartialEq)]
+/// `id` is none for a notification.
 pub struct Request {
     pub id: Option<Json>,
     pub method: Option<String>,
@@ -114,6 +118,7 @@ fn looks_json(text: &str) -> bool {
     text.starts_with(['[', '{'])
 }
 
+/// A JSON reply is compacted; anything else trimmed.
 fn normalize(stdout: &str) -> String {
     let text = js::trim(stdout);
 
@@ -124,7 +129,7 @@ fn normalize(stdout: &str) -> String {
     Json::parse(text).map_or_else(|_| String::from(text), |value| value.stringify())
 }
 
-/// `save` is asked for a place holding the whole reply.
+/// Cuts at `MAX_REPLY` with a note; `save` is asked for a place holding the whole reply.
 fn cut(out: &str, save: impl FnOnce() -> Option<String>) -> String {
     let len = js::utf16_len(out);
 
@@ -326,6 +331,7 @@ impl Server {
     }
 
     #[must_use]
+    /// None for a notification.
     pub fn handle(&self, who: Who, req: &Request) -> Option<Json> {
         self.handle_until(who, req, None)
     }

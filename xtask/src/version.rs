@@ -1,7 +1,8 @@
-//! `[workspace.package]` is the one version source.
+//! `cargo xtask version-check` and `version-set`: `[workspace.package]` in the root `Cargo.toml` is the one version
+//! source.
 //!
-//! Crates inherit it, `Cargo.lock` repeats it, `flake.nix` reads it, and a plugin JSON `version` must equal it. Protocol, schema
-//! and mod versions are independent and not read here.
+//! Crates inherit it, `Cargo.lock` repeats it, `flake.nix` reads it, and plugin JSON files carry no version of their
+//! own (a `version` key there must equal it). Protocol, schema and mod versions are independent and not read here.
 
 pub(crate) struct Tree {
     pub root: String,

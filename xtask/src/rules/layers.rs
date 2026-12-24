@@ -17,7 +17,7 @@ pub struct CrateInfo {
     pub deps: Vec<String>,
 }
 
-/// `manifest_text` locates the dependency line.
+/// Every edge must go to a strictly lower layer; `manifest_text` locates the dependency line.
 #[must_use]
 pub fn check(
     crates: &[CrateInfo],

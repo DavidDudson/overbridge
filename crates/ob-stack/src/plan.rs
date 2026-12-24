@@ -6,16 +6,19 @@ use crate::policy::Policy;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
     pub branch: String,
+    /// Changed lines, added plus removed.
     pub lines: u32,
     pub files: u32,
+    /// Can land without the layers before it.
     pub independent: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Pr {
-    /// Squashed into this one, as commits.
+    /// The branch the PR is opened from.
     pub branch: String,
+    /// Branches squashed into this one, as commits.
     pub absorbed: Vec<String>,
     pub lines: u32,
     pub files: u32,
@@ -29,8 +32,11 @@ pub struct Pr {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Plan {
+    /// Bottom first.
     pub prs: Vec<Pr>,
+    /// Why the plan differs from the layers given.
     pub notes: Vec<String>,
+    /// Set when the stack would pass `max-depth` and `on-depth` is `refuse`.
     pub refused: Option<String>,
 }
 
@@ -95,7 +101,7 @@ fn chained(policy: &Policy, prs: &[Pr], at: usize) -> bool {
         && (at == 0 || !(policy.siblings && prs.get(at).is_some_and(|pr| pr.independent)))
 }
 
-/// Returns why when `on-depth` refuses.
+/// Squashes layers past `max-depth` into the top allowed one; returns why when `on-depth` refuses.
 fn cap_depth(policy: &Policy, prs: &mut Vec<Pr>, notes: &mut Vec<String>) -> Option<String> {
     let chain: Vec<usize> = (0..prs.len())
         .filter(|&at| chained(policy, prs, at))
@@ -173,6 +179,7 @@ fn flag_splits(policy: &Policy, prs: &mut [Pr], notes: &mut Vec<String>) {
     }
 }
 
+/// `changes` are bottom first.
 #[must_use]
 pub fn plan(policy: &Policy, changes: &[Change]) -> Plan {
     let mut notes = Vec::new();

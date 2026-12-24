@@ -28,6 +28,7 @@ impl CommandSource {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct CommandRow {
+    /// `bash` (Claude's Bash tool) or `check` (`overbridge check`).
     pub source: String,
     /// `bun test` for Bash, the group for a check run.
     pub label: String,
@@ -43,9 +44,9 @@ pub struct CommandRow {
     /// Always 0 for Bash.
     #[serde(rename = "queuedMs", deserialize_with = "crate::whole::whole")]
     pub queued_ms: i64,
-    /// Check runs only.
+    /// Whole command lines, check runs only.
     pub fulls: Vec<String>,
-    /// Summed over the `ctx_n` runs whose turn was read.
+    /// Context the runs added, summed over the `ctx_n` runs whose turn was read.
     pub ctx: i64,
     #[serde(rename = "ctxN")]
     pub ctx_n: i64,

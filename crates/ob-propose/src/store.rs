@@ -1,4 +1,5 @@
-//! `<meta>/propose/<ws>.json`. The agent and the review pane both write it, so every change is a read-modify-write under
+//! `<meta>/propose/<ws>.json`. The agent and the review pane both write it, so every change is a read-modify-write
+//! under
 //! `ob_fs::StateLock`, written by atomic rename.
 
 use std::fs;
@@ -88,7 +89,8 @@ pub enum UpdateError<E> {
     Refused(E),
 }
 
-/// Held across read, apply and record so two never apply the same proposal; not the batch's lock, so the agent can still write.
+/// Held across read, apply and record so two never apply the same proposal; not the batch's lock, so the agent can
+/// still write.
 ///
 /// # Errors
 /// Another decision holds it past the wait.
@@ -99,7 +101,7 @@ pub fn lock_decisions(meta: &Path, ws: &str) -> Result<StateLock, String> {
         .map_err(|held| format!("another decision is running ({held})"))
 }
 
-/// A refusal writes nothing.
+/// Applies `change` to the stored batch, writes and returns the result. A refusal writes nothing.
 ///
 /// # Errors
 /// The lock stays held past its wait, a file does not write, or `change` refuses.

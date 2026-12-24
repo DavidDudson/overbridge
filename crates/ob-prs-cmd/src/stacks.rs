@@ -132,7 +132,8 @@ fn total(layers: &[PrRow], field: fn(&PrRow) -> Option<u64>) -> u64 {
     layers.iter().filter_map(field).sum()
 }
 
-/// Takes the worst CI, any conflict or change request, all threads and failed checks, newest update. None for no layers.
+/// The bottom PR with every layer folded in: the worst CI, any conflict or change request, all threads and failed
+/// checks, the newest update. None for no layers.
 #[must_use]
 pub fn summary_of(layers: &[PrRow]) -> Option<PrRow> {
     let (bottom, rest) = layers.split_first()?;

@@ -7,10 +7,11 @@ use crate::config::{Intensity, OnDepth, StackSection, Style};
 #[serde(rename_all = "kebab-case")]
 pub struct Policy {
     pub style: Style,
+    /// 0 is unlimited.
     pub max_depth: u32,
     pub on_depth: OnDepth,
     pub intensity: Intensity,
-    /// At most this many changed lines stays one PR.
+    /// At most this many changed lines stays one PR with several commits.
     pub single_pr_lines: u32,
     pub target_lines: u32,
     /// Below this, a layer merges into a neighbour.
@@ -22,6 +23,7 @@ pub struct Policy {
     pub siblings: bool,
 }
 
+/// Returns single-pr, target, min and max lines, max files, siblings.
 const fn preset(level: Intensity) -> (u32, u32, u32, u32, u32, bool) {
     match level {
         Intensity::Off => (0, 0, 0, 0, 0, false),

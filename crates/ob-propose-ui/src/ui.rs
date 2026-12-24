@@ -68,7 +68,7 @@ pub(crate) fn current_of<'batch>(
         .find(|proposal| Some(proposal.id) == state.current && proposal.status == Status::Pending)
 }
 
-/// Also moves on when the current one was revised away, resetting the scroll.
+/// Moves to the next pending proposal when the current one is gone (decided or revised away), resetting the scroll.
 #[must_use]
 pub(crate) fn settle(state: UiState, batch: &Batch) -> UiState {
     if current_of(&state, batch).is_some() {
@@ -278,7 +278,7 @@ fn color_diff_line(line: &str) -> String {
     }
 }
 
-/// Only when the pair reads as an edit.
+/// Swaps in word-marked lines only when the pair reads as an edit.
 fn mark_pair(out: &mut [String], lines: &[String], old_at: usize, new_at: usize) {
     let old_line = lines.get(old_at).and_then(|line| line.get(1..));
     let new_line = lines.get(new_at).and_then(|line| line.get(1..));

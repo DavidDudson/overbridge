@@ -45,6 +45,8 @@ pub struct Report {
     pub detail: String,
 }
 
+/// `<repo_dir>/overbridge.yml` with the root layers applied.
+///
 /// A registered repo's remote owner picks its `owners` layer.
 ///
 /// # Errors
@@ -116,7 +118,10 @@ impl std::fmt::Debug for Sinks<'_> {
     }
 }
 
-/// Each runs with `sh -c`, stdout to stderr, stopping at the first failure. An unreadable config skips the hooks with a log line.
+/// Runs the `hooks.<name>` commands for `ctx.repo` in the site's worktree.
+///
+/// Each runs with `sh -c`, stdout to stderr, stopping at the first failure. An unreadable config skips the hooks with a
+/// log line.
 pub fn run(site: &Site<'_>, hook: Hook, ctx: &HookContext<'_>, sinks: &mut Sinks<'_>) -> Report {
     let Site {
         root,

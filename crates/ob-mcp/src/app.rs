@@ -38,6 +38,8 @@ fn marker_path(meta: &Path, key: &str) -> PathBuf {
     meta.join("agent").join(format!("{key}.mcp"))
 }
 
+/// Records that this session's tool server (`pid`) is up.
+///
 /// The guard bans the CLI in Bash only while a marker names a live server.
 ///
 /// # Errors
@@ -60,6 +62,7 @@ pub fn clear_marker(meta: &Path, key: &str, pid: u32) {
         .is_some_and(|value| value.get("pid") == Some(&Json::Num(f64::from(pid))));
 
     if mine {
+        // already gone is fine
         let _removed = fs::remove_file(path);
     }
 }

@@ -1,4 +1,5 @@
-//! A call is served only when every argv word is understood and it succeeds; otherwise the child runs, so error text stays the CLI's.
+//! A call is served in process only when every argv word is understood and it succeeds; otherwise the child runs, so
+//! error text stays the CLI's.
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -9,6 +10,7 @@ use ob_config::Approvals;
 use crate::js;
 use crate::server::{Exec, Ran};
 
+/// Commands served in process, comma separated; empty serves none.
 pub const NATIVE_VAR: &str = "OVERBRIDGE_MCP_NATIVE";
 
 /// Used when `OVERBRIDGE_MCP_NATIVE` is unset.
@@ -71,7 +73,8 @@ impl InProcess {
         }
     }
 
-    /// Never run by a child; approval need comes from the workspace's scaffold marker, as the agent hook reads it.
+    /// `comment-recommend` is never run by a child; approval need comes from the workspace's scaffold marker, as the
+    /// agent hook reads it.
     fn recommend(&self, argv: &[String]) -> Ran {
         let Some(env) = self.env.as_ref() else {
             return Ran {

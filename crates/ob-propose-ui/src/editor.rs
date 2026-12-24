@@ -3,7 +3,10 @@
 use std::path::Path;
 use std::process::Command;
 
-/// Order: `OVERBRIDGE_IDE`, `VISUAL`, `EDITOR`. A terminal editor takes `+line`, a graphical one its own `--wait`.
+/// The command that opens `abs` at `line` and waits until the user is done; none when no editor is set.
+///
+/// Order: `OVERBRIDGE_IDE` (the top panel button's editor), `VISUAL`, `EDITOR`. A terminal editor takes `+line`, a
+/// graphical one its own `--wait`.
 #[must_use]
 pub(crate) fn editor_command(
     get: &dyn Fn(&str) -> Option<String>,
@@ -58,7 +61,7 @@ pub(crate) fn editor_command(
     Some(command)
 }
 
-/// The caller has handed the terminal over.
+/// Returns an error message when there is no editor or it failed. The caller has handed the terminal over.
 #[must_use]
 pub(crate) fn open_editor(abs: &Path, line: u64) -> Option<String> {
     let get = |key: &str| std::env::var(key).ok();

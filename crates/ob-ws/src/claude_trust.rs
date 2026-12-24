@@ -1,4 +1,5 @@
-//! Sets `hasTrustDialogAccepted` in `.claude.json`, so a session started there skips the trust prompt.
+//! Sets `hasTrustDialogAccepted` in the folder's entry of `projects` in `.claude.json`, so a session started there
+//! skips the trust prompt.
 
 use std::fs;
 use std::io;
@@ -15,6 +16,7 @@ pub enum ClaudeTrustError {
     #[error(
         "refusing to change Claude trust for {path}: it is not a workspace folder under {root}"
     )]
+    /// Not strictly below the root: overbridge only trusts folders it creates.
     NotOwned { path: String, root: String },
     #[error("{file}: {source}")]
     Io {
@@ -34,7 +36,8 @@ fn write_atomic(file: &Path, text: &str) -> io::Result<()> {
     fs::rename(&tmp, file)
 }
 
-/// Resolves the deepest existing ancestor; none for a dangling symlink, where a write lands unknown.
+/// `path` with symlinks resolved, though it may not exist yet: the deepest existing ancestor is resolved and the
+/// missing tail re-appended. None for a dangling symlink, where a write would land unknown.
 fn real_path(path: &Path) -> Option<PathBuf> {
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     let mut cur = path.to_path_buf();
@@ -102,6 +105,8 @@ fn update_projects(
     write_atomic(config_file, &pretty(&Json::Object(out))).map_err(io_fault)
 }
 
+/// Marks workspace folder `dir` trusted.
+///
 /// # Errors
 /// `dir` is not below `root` or the config cannot be written.
 pub fn claude_trust(
@@ -125,7 +130,7 @@ pub fn claude_trust(
     })
 }
 
-/// Also drops the folder's entry once empty.
+/// Drops the trust overbridge recorded for `dir`, and the folder's entry once empty.
 ///
 /// # Errors
 /// `dir` is not below `root` or the config cannot be written.

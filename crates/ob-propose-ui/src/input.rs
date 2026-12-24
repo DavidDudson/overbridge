@@ -2,8 +2,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+/// Clicks and drags are dropped: the review pane has no use for them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Input {
+    /// A named key (`up`, `enter`, `ctrl-c`) or one typed character.
     Key(String),
     /// Negative scrolls up.
     Wheel(i32),

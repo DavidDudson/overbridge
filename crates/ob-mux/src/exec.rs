@@ -36,13 +36,15 @@ impl Outcome {
 pub trait Exec {
     fn run(&self, cmd: &[String]) -> Outcome;
 
-    /// Exit code; without a terminal a failure is 1.
+    /// Runs on the user's terminal until it ends and returns the exit code; without a terminal a failure is 1.
     fn attach(&self, cmd: &[String]) -> i32 {
         i32::from(!self.run(cmd).ok)
     }
 }
 
-/// A missing binary or a timeout reads as a failed call.
+/// Runs a child with a time limit.
+///
+/// A missing binary or a timeout reads as a failed call, the same as running outside a session.
 #[derive(Debug, Clone, Copy)]
 pub struct System {
     pub timeout: Duration,
