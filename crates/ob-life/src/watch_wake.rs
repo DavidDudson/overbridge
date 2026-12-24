@@ -168,7 +168,8 @@ fn wake_watched(ctx: &mut Ctx<'_>, slug: &str, pr: u64, row: &PrFacts) -> Result
             branch: entry.branch.clone(),
         });
     let prompt = task_for(ctx, &triggers, row, layer.as_ref());
-    let outcome = deliver(ctx, &entry, &prompt)?;
+    let causes = ob_watch::causes_of_triggers(&triggers, &entry.slug, entry.pr);
+    let outcome = deliver(ctx, &entry, &prompt, &causes)?;
     let now_iso = iso_text(ctx.now_ms);
 
     with_state_file(ctx, |current| {

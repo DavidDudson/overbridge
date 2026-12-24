@@ -3,12 +3,10 @@
 use std::path::Path;
 
 use ob_cli::Env;
-use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json_then};
+use ob_fs::SystemPace;
 use ob_gh::iso_text;
-use ob_history::store::file_for;
-use ob_proto::Extra;
-use ob_proto::gui::{TaskCounts, TaskStatus};
-use ob_proto::history::{HistoryRecord, TasksRecord};
+use ob_inbox::{change_tasks, tasks_of};
+use ob_proto::gui::TaskStatus;
 use ob_proto::state::{Task, TaskKind, TaskResult};
 use ob_task::New;
 use serde::de::DeserializeOwned;
@@ -144,15 +142,6 @@ fn parse(args: &[&str]) -> Result<Ask, String> {
     Ok(Ask::Change(change))
 }
 
-fn tasks_of(record: &Value) -> Result<Vec<Task>, String> {
-    record.get("tasks").map_or_else(
-        || Ok(Vec::new()),
-        |tasks| {
-            serde_json::from_value(tasks.clone()).map_err(|err| format!("state.json tasks: {err}"))
-        },
-    )
-}
-
 /// Apply `change` and answer what to print: the new id for `add`.
 fn apply(
     tasks: &mut Vec<Task>,
@@ -179,61 +168,12 @@ fn apply(
     Ok(None)
 }
 
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-struct Why(String);
-
-/// Keep the new counts in the history of `ws`. The change is already made, so a failed append is dropped. A plain append:
-/// cutting a full file here could drop a line another writer adds at the same time.
-fn keep_counts(meta: &Path, ws: &str, counts: TaskCounts, at: u64) {
-    let line = HistoryRecord::Tasks(Box::new(TasksRecord {
-        at,
-        counts,
-        extra: Extra::new(),
-    }));
-
-    drop(ob_fs::append(
-        &file_for(&meta.join("history"), ws),
-        &[&line],
-    ));
-}
-
 /// One locked read, change and write of the record of `ws`; a refusal writes nothing.
-/// Counts that moved are recorded under the same lock, so history keeps the order of the changes.
 fn update(meta: &Path, ws: &str, change: &Change, at: u64) -> Result<Option<u64>, String> {
     let now = iso_text(at);
-    let done = update_json_then(
-        &meta.join("state.json"),
-        (&meta.join("state.lock"), LockPolicy::default()),
-        &SystemPace,
-        || json!({"version": 1, "workspaces": {}}),
-        (
-            |state: &mut Value| {
-                let record = state
-                    .get_mut("workspaces")
-                    .and_then(|all| all.get_mut(ws))
-                    .and_then(Value::as_object_mut)
-                    .ok_or_else(|| Why(format!("no workspace '{ws}'")))?;
-                let mut tasks = tasks_of(&Value::Object(record.clone())).map_err(Why)?;
-                let before = ob_task::counts(&ob_task::status(ws, &tasks));
-                let id = apply(&mut tasks, change, &now).map_err(|why| Why(why.to_string()))?;
-                let after = ob_task::counts(&ob_task::status(ws, &tasks));
-                let tasks = serde_json::to_value(tasks).map_err(|err| Why(err.to_string()))?;
-                record.insert("tasks".to_owned(), tasks);
 
-                Ok::<_, Why>((id, (after != before).then_some(after)))
-            },
-            |(_, moved): &(Option<u64>, Option<TaskCounts>)| {
-                if let Some(counts) = moved {
-                    keep_counts(meta, ws, *counts, at);
-                }
-            },
-        ),
-    );
-
-    done.map(|(id, _)| id).map_err(|err| match err {
-        UpdateError::Aborted(Why(why)) => why,
-        UpdateError::Fs(fault) => format!("state.json: {fault}"),
+    change_tasks(meta, ws, &SystemPace, at, |tasks| {
+        apply(tasks, change, &now).map_err(|why| why.to_string())
     })
 }
 

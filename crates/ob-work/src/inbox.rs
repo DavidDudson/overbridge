@@ -6,7 +6,8 @@ use std::path::Path;
 
 use ob_cli::Env;
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Event, read as read_events, update};
+use ob_fs::inbox::{Event, holds, read as read_events, update};
+use ob_inbox::{Raise, kind_of, raise};
 use serde_json::json;
 
 use crate::phase::in_state;
@@ -195,6 +196,18 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
         return refuse(io, USAGE);
     };
     let priority = event.priority();
+    let fresh = !holds(meta, ws, &event.id);
+    let asked = kind_of(&category).map(|kind| Raise {
+        source: event.id.clone(),
+        kind,
+        title: event.summary.clone(),
+    });
+
+    if let Some(asked) = asked.filter(|_| fresh)
+        && !raise(meta, ws, &[asked], &SystemPace)
+    {
+        return refuse(io, "could not write the task list; try again");
+    }
     let stored = update(meta, ws, &SystemPace, |mut all| {
         if all.iter().all(|known| known.id != event.id) {
             all.push(event);

@@ -7,6 +7,7 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 mod blocker;
+mod cause;
 mod cleanup_mark;
 mod config;
 mod digest;
@@ -25,6 +26,7 @@ pub use blocker::{
     describe_blocker, parse_pr_blocker, pr_block_refusal, pr_block_verdict, pr_blocked,
     pr_blocked_next, pr_changed_prompt, pr_merged_prompt, seen_of,
 };
+pub use cause::{Cause, CauseKind, causes_of_layers, causes_of_triggers};
 pub use cleanup_mark::{MarkWait, mark_waits, marks_waiting, stale_marks};
 pub use config::{NudgeConfig, WatchConfig};
 pub use digest::{DigestSource, age_text, digest_of};

@@ -1,0 +1,26 @@
+[package]
+name = "ob-inbox"
+description = "Events that reach a workspace's inbox and the tasks they open"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-fs = { path = "../ob-fs" }
+ob-gh = { path = "../ob-gh" }
+ob-history = { path = "../ob-history" }
+ob-proto = { path = "../ob-proto" }
+ob-task = { path = "../ob-task" }
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,226 @@
+//! What reaches a workspace's inbox and the task each event opens.
+//!
+//! The event goes to `ob_fs::inbox`; the task goes to the workspace's `state.json` record. The two locks are never held
+//! together.
+
+use std::path::Path;
+use std::time::SystemTime;
+
+use ob_fs::inbox::{self, Notice, Once};
+use ob_fs::{LockPolicy, Pace, UpdateError, update_json_then};
+use ob_gh::iso_text;
+use ob_history::store::file_for;
+use ob_proto::Extra;
+use ob_proto::gui::TaskCounts;
+use ob_proto::history::{HistoryRecord, TasksRecord};
+use ob_proto::state::{Task, TaskKind};
+use ob_task::New;
+use serde_json::{Value, json};
+
+#[cfg(test)]
+mod tests;
+
+/// A title is one line of at most this many characters.
+const TITLE_MAX: usize = 80;
+
+/// One task an event asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Raise {
+    /// Events with the same source share one task.
+    pub source: String,
+    pub kind: TaskKind,
+    pub title: String,
+}
+
+/// The task kind an event of `category` opens; none for one that asks for no action.
+#[must_use]
+pub fn kind_of(category: &str) -> Option<TaskKind> {
+    match category {
+        "conflict" => Some(TaskKind::Conflict),
+        "ci-failure" => Some(TaskKind::Ci),
+        "review-feedback" | "message" => Some(TaskKind::Ack),
+        "next-stack" => Some(TaskKind::Impl),
+        _ => None,
+    }
+}
+
+#[derive(Debug)]
+struct Why(String);
+
+impl std::fmt::Display for Why {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Why {}
+
+/// The task list of a workspace record.
+///
+/// # Errors
+/// The list is not of the shape this build reads.
+pub fn tasks_of(record: &Value) -> Result<Vec<Task>, String> {
+    record.get("tasks").map_or_else(
+        || Ok(Vec::new()),
+        |tasks| {
+            serde_json::from_value(tasks.clone()).map_err(|err| format!("state.json tasks: {err}"))
+        },
+    )
+}
+
+/// Keep the new counts in the history of `ws`. The change is already made, so a failed append is dropped. A plain append:
+/// cutting a full file here could drop a line another writer adds at the same time.
+fn keep_counts(meta: &Path, ws: &str, counts: TaskCounts, at: u64) {
+    let line = HistoryRecord::Tasks(Box::new(TasksRecord {
+        at,
+        counts,
+        extra: Extra::new(),
+    }));
+
+    drop(ob_fs::append(
+        &file_for(&meta.join("history"), ws),
+        &[&line],
+    ));
+}
+
+/// One locked read, change and write of the task list of `ws`; a refusal writes nothing. Counts that moved are recorded
+/// under the same lock as of `at`, so history keeps the order of the changes.
+///
+/// # Errors
+/// There is no such workspace, `change` refused, or the state file was not written.
+pub fn change_tasks<Out>(
+    meta: &Path,
+    ws: &str,
+    pace: &impl Pace,
+    at: u64,
+    change: impl FnOnce(&mut Vec<Task>) -> Result<Out, String>,
+) -> Result<Out, String> {
+    let done = update_json_then(
+        &meta.join("state.json"),
+        (&meta.join("state.lock"), LockPolicy::default()),
+        pace,
+        || json!({"version": 1, "workspaces": {}}),
+        (
+            |state: &mut Value| {
+                let record = state
+                    .get_mut("workspaces")
+                    .and_then(|all| all.get_mut(ws))
+                    .filter(|record| record.is_object())
+                    .ok_or_else(|| Why(format!("no workspace '{ws}'")))?;
+                let mut tasks = tasks_of(record).map_err(Why)?;
+                let before = ob_task::counts(&ob_task::status(ws, &tasks));
+                let out = change(&mut tasks).map_err(Why)?;
+                let after = ob_task::counts(&ob_task::status(ws, &tasks));
+                let tasks = serde_json::to_value(tasks).map_err(|err| Why(err.to_string()))?;
+
+                if let Some(record) = record.as_object_mut() {
+                    record.insert("tasks".to_owned(), tasks);
+                }
+
+                Ok::<_, Why>((out, (after != before).then_some(after)))
+            },
+            |(_, moved): &(Out, Option<TaskCounts>)| {
+                if let Some(counts) = moved {
+                    keep_counts(meta, ws, *counts, at);
+                }
+            },
+        ),
+    );
+
+    done.map(|(out, _)| out).map_err(|err| match err {
+        UpdateError::Aborted(Why(why)) => why,
+        UpdateError::Fs(fault) => format!("state.json: {fault}"),
+    })
+}
+
+/// Whether `ws` has a record to hold tasks; an orchestration tab has an inbox and none.
+fn has_record(meta: &Path, ws: &str) -> bool {
+    std::fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .is_some_and(|state| {
+            state
+                .get("workspaces")
+                .and_then(|all| all.get(ws))
+                .is_some()
+        })
+}
+
+fn title_of(text: &str) -> String {
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("an inbox event");
+
+    line.chars().take(TITLE_MAX).collect()
+}
+
+/// Open or reopen the tasks `asked` of `ws`; false when the state file was not written.
+#[must_use]
+pub fn raise(meta: &Path, ws: &str, asked: &[Raise], pace: &impl Pace) -> bool {
+    if asked.is_empty() || !has_record(meta, ws) {
+        return true;
+    }
+    let ms = pace
+        .now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or(0);
+    let now = iso_text(ms);
+
+    change_tasks(meta, ws, pace, ms, |tasks| {
+        for one in asked {
+            let title = title_of(&one.title);
+            let new = New {
+                title: &title,
+                kind: one.kind.clone(),
+                after: &[],
+            };
+            ob_task::raise(tasks, &one.source, &new, &now).map_err(|why| why.to_string())?;
+        }
+
+        Ok(())
+    })
+    .is_ok()
+}
+
+/// Put a notice in the inbox of `ws` and open the task it asks for. A watch task opens none here: its causes do.
+#[must_use]
+pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
+    let Some(id) = inbox::push(meta, ws, notice, body, pace) else {
+        return false;
+    };
+    let title = match notice {
+        Notice::Message => format!("answer: {}", title_of(body)),
+        Notice::Proposal => format!("change your proposal: {}", title_of(body)),
+        Notice::Task | Notice::Conflict | Notice::Ci | Notice::Info => return true,
+    };
+    let asked = Raise {
+        source: id,
+        kind: TaskKind::Ack,
+        title,
+    };
+
+    raise(meta, ws, &[asked], pace)
+}
+
+/// Add `once` unless the inbox holds its id, opening the task of its category first so a retry loses neither.
+#[must_use]
+pub fn push_once(meta: &Path, ws: &str, once: &Once<'_>, pace: &impl Pace) -> bool {
+    if !inbox::holds(meta, ws, once.id)
+        && let Some(kind) = kind_of(once.category)
+    {
+        let asked = Raise {
+            source: once.id.to_owned(),
+            kind,
+            title: once.summary.to_owned(),
+        };
+        if !raise(meta, ws, &[asked], pace) {
+            return false;
+        }
+    }
+
+    inbox::push_once(meta, ws, once, pace)
+}

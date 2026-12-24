@@ -4,14 +4,17 @@
 
 use std::path::Path;
 
-use ob_checkq::wake::{self, Batch, Check, Pending};
+use ob_checkq::wake::{self, Batch, Check, Outcome, Pending};
 use ob_checkq::wake_tick::{
     self as rules, Facts, GIVE_UP_AFTER_MS, GIVE_UP_ATTEMPTS, Queued, REFUSED_RETRY_MAX_MS, Seat,
     Step,
 };
 use ob_fs::SystemPace;
 use ob_fs::inbox::{self, Event};
+use ob_inbox::{Raise, raise};
+use ob_proto::state::TaskKind;
 use ob_proto::state::{State, Workspace};
+use ob_shellview::redact_command;
 
 /// The `check-wake` block of the root config.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,6 +175,32 @@ fn without(meta: &Path, ws: &str, ready: &[Batch]) {
     }));
 }
 
+/// The tasks the checks that ran and did not pass ask for.
+fn failed_checks(ready: &[Batch]) -> Vec<Raise> {
+    ready
+        .iter()
+        .flat_map(|batch| &batch.entries)
+        .filter(|entry| {
+            entry.result.as_ref().is_some_and(|result| {
+                matches!(
+                    result.outcome,
+                    Outcome::Failed | Outcome::TimedOut | Outcome::Stalled
+                )
+            })
+        })
+        .map(|entry| {
+            let command = redact_command(&entry.check.command);
+            let repo = &entry.check.repo;
+
+            Raise {
+                source: format!("check:{repo}:{command}"),
+                kind: TaskKind::Ci,
+                title: format!("fix the failed check in {repo}: {command}"),
+            }
+        })
+        .collect()
+}
+
 /// What one delivery is about.
 struct Job<'a> {
     tick: &'a Tick<'a>,
@@ -195,6 +224,11 @@ fn deliver_results(
         pane_open,
     } = job;
     let path = acts.report(ws, ready);
+    // tasks first, and once: a retry finds the event and leaves a task the agent resolved alone
+    if !inbox::holds(tick.meta, ws, id) && !raise(tick.meta, ws, &failed_checks(ready), &SystemPace)
+    {
+        return Err(Refusal::from("the task list was not written".to_owned()));
+    }
     let stored = inbox::update(tick.meta, ws, &SystemPace, |events| {
         let mut next = events;
         if !next.iter().any(|event| event.id == *id) {

@@ -9,11 +9,12 @@ use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::inbox_wake;
 use crate::send::tell;
 use crate::state::read_workspace;
-use crate::watch_deliver::{deliver, deliver_to};
+use crate::watch_deliver::{deliver, deliver_to, notice_of, raise_causes};
 use crate::watch_fault::{EffectError, remove_because, said};
 use crate::{Ctx, Session};
 use ob_fs::inbox::Notice;
 use ob_proto::state::WatchEntry;
+use ob_watch::Cause;
 
 /// The effects served here; any other kind is left to the next implementation.
 const KINDS: &[&str] = &[
@@ -36,6 +37,17 @@ fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, Effect
         .ok_or_else(|| EffectError(format!("the effect needs `{name}`")))
 }
 
+/// The reasons of a watch message; none from an older server.
+fn causes(input: &Value) -> Result<Vec<Cause>, EffectError> {
+    input.get("causes").map_or_else(
+        || Ok(Vec::new()),
+        |found| {
+            serde_json::from_value(found.clone())
+                .map_err(|fault| EffectError(format!("the effect needs causes: {fault}")))
+        },
+    )
+}
+
 /// Begin the removal of `ws`: the refusal when there is one, else null.
 fn remove(ctx: &Ctx<'_>, session: &dyn Session, ws: &str) -> Value {
     remove_because(ctx, session, ws, "watching").map_or(Value::Null, Value::String)
@@ -53,7 +65,7 @@ fn effect(
             serde_json::from_value(input.get("entry").cloned().unwrap_or(Value::Null))
                 .map_err(|fault| EffectError(format!("the effect needs a watch entry: {fault}")))?;
 
-        return deliver(ctx, &entry, field(input, "prompt")?)
+        return deliver(ctx, &entry, field(input, "prompt")?, &causes(input)?)
             .map(Value::String)
             .map_err(said);
     }
@@ -84,7 +96,7 @@ fn effect(
                 .map(Value::Bool)
                 .map_err(said)
         }
-        "wake-deliver" => deliver_to(ctx, ws, LaunchRole::CheckWake, field(input, "prompt")?)
+        "wake-deliver" => deliver_to(ctx, ws, LaunchRole::CheckWake, field(input, "prompt")?, &[])
             .map(Value::String)
             .map_err(said),
         "wake-icebox" => {
@@ -108,9 +120,12 @@ fn effect(
         }
         "nudge" => {
             let record = read_workspace(ctx, ws).map_err(said)?;
+            let causes = causes(input)?;
+
+            raise_causes(ctx, ws, &causes).map_err(said)?;
             // a nudge reaches an iceboxed workspace only with `watch.nudge-thaw`, and must count as a task to thaw it
             let notice = if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
-                Notice::Task
+                notice_of(&causes)
             } else {
                 Notice::Info
             };
