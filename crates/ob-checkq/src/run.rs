@@ -569,7 +569,7 @@ pub fn reap_message(item: &Ticket) -> String {
 
 /// A workspace's check would not die after `SIGKILL`.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("could not stop {alive} for {ws}; kill it, then retry")]
+#[error("could not stop {alive} for {ws}. Kill it, then retry")]
 pub struct StopError {
     /// The workspace whose checks were being stopped.
     pub ws: String,

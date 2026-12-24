@@ -100,7 +100,7 @@ fn reason_fault(
             shown_or_empty(object.get("reason"))
         )),
         Some("ignored") if js::utf16_len(note) < IGNORED_NOTE_MIN => Some(format!(
-            "{id}: ignored is the last resort; the note must say (at least {IGNORED_NOTE_MIN} characters) why no more specific reason fits, or pick one that does"
+            "{id}: ignored is the last resort. In the note (at least {IGNORED_NOTE_MIN} characters), say why no more specific reason fits, or pick one that does."
         )),
         Some(_) => None,
     }

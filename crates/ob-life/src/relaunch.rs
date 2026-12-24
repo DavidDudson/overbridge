@@ -148,7 +148,7 @@ fn assert_relaunchable(
 
         if cannot_wait && !turn_over(&meta, ws, now, &|pid| pid_alive(pid.into())) {
             return Err(Failure::say(format!(
-                "{ws}'s agent is in a turn and its supervisor cannot wait for it; run this again when the turn ends"
+                "{ws}'s agent is in a turn and its supervisor cannot wait for it; rerun when the turn ends"
             )));
         }
 

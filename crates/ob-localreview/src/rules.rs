@@ -150,7 +150,7 @@ pub(crate) fn parse_risk(
 
     if existing >= RISKS_MAX {
         return Err(format!(
-            "this review already has {existing} risk marks, the most it takes; mark only the chunks that matter most"
+            "this review already has {existing} risk marks, the maximum. Mark only the most important chunks."
         )
         .into());
     }

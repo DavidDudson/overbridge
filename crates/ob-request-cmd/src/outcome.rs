@@ -96,13 +96,13 @@ pub(crate) fn outcome_reply(record: &Record, now: i64) -> Reply {
         Status::Denied => reply(
             EXIT_REFUSED,
             &[&format!(
-                "[request {id}: the user denied it; do not ask again, and do not look for another way to run it]"
+                "[request {id}: the user denied it. Do not ask again. Do not look for another way to run it.]"
             )],
         ),
         Status::Expired => reply(
             EXIT_EXPIRED,
             &[&format!(
-                "[request {id}: expired with no decision; ask the user in chat if it is still needed]"
+                "[request {id}: expired with no decision. If it is still needed, ask the user in chat.]"
             )],
         ),
         Status::Refused => reply(
@@ -122,7 +122,7 @@ pub(crate) fn outcome_reply(record: &Record, now: i64) -> Reply {
             reply(
                 EXIT_REFUSED,
                 &[&format!(
-                    "[request {id}: a sudo command never runs from a request. The user can run it themselves from a terminal: {}]",
+                    "[request {id}: a sudo command never runs from a request. The user can run it in a terminal: {}]",
                     quoted.join(" ")
                 )],
             )

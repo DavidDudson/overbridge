@@ -235,7 +235,7 @@ fn a_pr_block_records_the_pr_and_what_already_fails_on_it_and_closes_the_tab() -
         json!({"onPr": {"slug": "acme/app", "pr": 4}, "seen": {"ci": "abc123"}})
     );
     assert!(
-        text.contains("You are blocked on acme/app#4; overbridge's watch thaws you when it merges, or when its CI fails or it conflicts."),
+        text.contains("You are blocked on acme/app#4. overbridge's watch thaws you when it merges, fails CI or conflicts."),
         "{text}"
     );
     assert!(
@@ -289,7 +289,7 @@ fn a_pr_block_with_nothing_to_wait_for_is_refused_and_leaves_the_tab_open() -> R
         (off.code, off.err.as_str()),
         (
             1,
-            "overbridge: the watch is off (`watch.enabled` in the root config.yml), so nothing would read the PR or thaw the workspace; turn it on, or wait on the PR by hand"
+            "overbridge: the watch is off (`watch.enabled` in the root config.yml), so nothing would read the PR or thaw the workspace. Turn it on, or wait on the PR by hand"
         )
     );
     assert_eq!(

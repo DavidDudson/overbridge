@@ -108,7 +108,7 @@ pub fn holder_argv(this: &[String], launch: &Launch<'_>) -> Vec<String> {
 #[must_use]
 pub fn detached_message(command: &str) -> String {
     format!(
-        "overbridge check: this check keeps its place in the queue and runs detached once its turn comes; run the same command again, with no file changed, to get its result (it waits for the run, or replays it once done): {command}"
+        "overbridge check: this check keeps its place in the queue and runs detached on its turn. To get its result, change no file and run the same command again. It waits for the run, or replays a finished one: {command}"
     )
 }
 

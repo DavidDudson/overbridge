@@ -277,7 +277,7 @@ pub(crate) fn require_plugins(ctx: &mut Ctx<'_>, agent: &str) -> Result<(), Fail
 
     if !errors.is_empty() {
         return Err(Failure::say(format!(
-            "the new tab's {agent} would not have the overbridge skills, so a command such as /loop-item would be unknown:\n{}",
+            "the new tab's {agent} would lack the overbridge skills, so commands such as /loop-item would be unknown:\n{}",
             errors.join("\n")
         )));
     }

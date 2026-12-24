@@ -90,7 +90,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
     let words = match (on, changed) {
         (true, true) => {
-            "opted in: a server starts on the first lsp_* query, only while lsp.enabled is true in the root config"
+            "opted in: a server starts on the first lsp_* query, only if lsp.enabled is true in the root config"
         }
         (true, false) => "already opted in",
         (false, true) => "opted out: the daemon stops its servers on its next sweep",

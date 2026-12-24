@@ -143,7 +143,7 @@ fn judge(git: &dyn Git, branch: &str, fix: bool) -> Layer {
             // the count tells a rewrite that kept every patch (drops 0) from one that lost work
             layer.drops = drop_count(git, branch).unwrap_or(0);
             layer.stop = Some(format!(
-                "{branch} and origin/{branch} have diverged ({} origin commits have no equal patch locally): ask which side is right",
+                "{branch} and origin/{branch} have diverged ({} origin commits have no equal patch locally). Ask which side is right",
                 layer.drops
             ));
         }
@@ -579,7 +579,7 @@ mod tests {
         assert_eq!(
             layer.stop.as_deref(),
             Some(
-                "lower and origin/lower have diverged (1 origin commits have no equal patch locally): ask which side is right"
+                "lower and origin/lower have diverged (1 origin commits have no equal patch locally). Ask which side is right"
             )
         );
     }

@@ -155,7 +155,7 @@ pub(crate) fn act(host: &dyn Host, req: &Request<'_>, record: Record<'_>) -> Res
         ));
     }
     if host.is_review(req.ws) {
-        return Err(refused(record, id, "this is a review environment: nothing is posted to GitHub from here; hold the feedback and the user posts it".to_owned()));
+        return Err(refused(record, id, "this is a review environment: nothing is posted to GitHub from here. Hold the feedback. The user posts it".to_owned()));
     }
     let text = reply_text(req.op, req.body).map_err(|Refusal(why)| refused(record, id, why))?;
     let thread = read_thread(host, id).map_err(|Refusal(why)| refused(record, id, why))?;

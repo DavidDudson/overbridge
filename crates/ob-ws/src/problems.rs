@@ -166,7 +166,7 @@ pub fn plugin_problems(
             .unwrap_or(&market.source);
 
         warnings.push(format!(
-            "Claude has a '{}' marketplace from {from}, not this install ({here}), so its skills may not match. Remove it with `claude plugin marketplace remove {}`.",
+            "Claude has a '{}' marketplace from {from}, not this install ({here}). Its skills can differ. Remove it with `claude plugin marketplace remove {}`.",
             market.name, market.name
         ));
     }
@@ -382,7 +382,7 @@ mod tests {
         let want: Vec<String> = origin
             .map(|from| {
                 format!(
-                    "Claude has a 'overbridge' marketplace {from}, not this install ({here}), so its skills may not match. Remove it with `claude plugin marketplace remove overbridge`."
+                    "Claude has a 'overbridge' marketplace {from}, not this install ({here}). Its skills can differ. Remove it with `claude plugin marketplace remove overbridge`."
                 )
             })
             .into_iter()
@@ -412,7 +412,7 @@ mod tests {
             got.warnings,
             [
                 format!(
-                    "Claude has a 'overbridge' marketplace from owner/repo, not this install ({here}), so its skills may not match. Remove it with `claude plugin marketplace remove overbridge`."
+                    "Claude has a 'overbridge' marketplace from owner/repo, not this install ({here}). Its skills can differ. Remove it with `claude plugin marketplace remove overbridge`."
                 ),
                 "bundled one".to_owned(),
                 "bundled two".to_owned(),

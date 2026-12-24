@@ -256,7 +256,7 @@ fn a_sudo_command_is_stored_for_the_user_and_never_run() {
 
     assert_eq!(
         reply,
-        Some((77, "[request 0e1bb590: a sudo command never runs from a request. The user can run it themselves from a terminal: \"sudo\" \"ls\"]".to_owned()))
+        Some((77, "[request 0e1bb590: a sudo command never runs from a request. The user can run it in a terminal: \"sudo\" \"ls\"]".to_owned()))
     );
     assert_eq!(
         (stored.status, rig.calls.borrow().len()),

@@ -245,7 +245,7 @@ fn refused(env: &Env<'_>, word: &str) -> Option<Reply> {
         Reply::said(
             REFUSED,
             &format!(
-                "overbridge guard {word}: applying and rejecting rule changes is the user's: run it from a terminal outside Claude, in no admin workspace"
+                "overbridge guard {word}: only the user applies or rejects a rule change. Run it from a terminal outside Claude, not in an admin workspace"
             ),
         )
     })

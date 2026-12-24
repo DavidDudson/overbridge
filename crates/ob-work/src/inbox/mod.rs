@@ -319,7 +319,7 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
     });
 
     if !stored {
-        return refuse(io, "the inbox is locked; try again");
+        return refuse(io, "the inbox is locked. Try again");
     }
     // after the event: a retry of a failed push gets a new id, and so would a second task
     if let Some(asked) = asked.filter(|_| fresh)

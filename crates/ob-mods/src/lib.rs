@@ -30,7 +30,7 @@ const USAGE: &str =
     "usage: overbridge mods install <git-url|path> [--name x] | update [name] | ls | rm <name>";
 
 /// Why an agent may not change mods.
-const AGENT_REFUSAL: &str = "mods change what every workspace Claude loads, so only the user may change them: ask them to run this in a terminal outside Claude";
+const AGENT_REFUSAL: &str = "mods change what every workspace Claude loads, so only the user may change them. Ask the user to run this in a terminal outside Claude";
 
 /// Where the commands read the world from.
 #[derive(Debug, Clone)]

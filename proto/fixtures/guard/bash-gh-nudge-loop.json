@@ -19,7 +19,7 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "gh issue view in a loop is one round trip per item. Read them together: `overbridge gh issues 1 2 3` (one GraphQL call for any number of issues and PRs, served from the server's shared cache with its age shown (--fresh reads live), instead of a network round trip, rate-limit points and transcript space per item)"
+    "reason": "gh issue view in a loop is one round trip per item. Read them together: `overbridge gh issues 1 2 3` (one GraphQL call reads any number of issues and PRs from the server's shared cache and shows its age (--fresh reads live). Per-item reads each cost a round trip, rate-limit points and transcript space)"
   },
   "store": null
 }

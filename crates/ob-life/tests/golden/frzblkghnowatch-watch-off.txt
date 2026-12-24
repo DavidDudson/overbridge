@@ -1,5 +1,5 @@
 exit 1
-overbridge: the watch is off (`watch.enabled` in the root config.yml), so nothing would read the PR or thaw the workspace; turn it on, or wait on the PR by hand
+overbridge: the watch is off (`watch.enabled` in the root config.yml), so nothing would read the PR or thaw the workspace. Turn it on, or wait on the PR by hand
 --- state
 {
   "version": 1,

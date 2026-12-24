@@ -15,8 +15,7 @@ use crate::opening::{Opening, require_tab};
 use crate::state::{read_workspace, with_state};
 
 const USAGE: &str = "usage: overbridge admin start [name] [-r repo]... (the workspace is named admin-<name>; run it yourself, outside any agent)";
-const REFUSED: &str =
-    "overbridge admin: an admin workspace is started by the user, from a terminal outside Claude";
+const REFUSED: &str = "overbridge admin: only the user starts an admin workspace. Run this from a terminal outside Claude.";
 /// The name `admin start` gives a workspace when it is given none.
 const DEFAULT_NAME: &str = "home";
 

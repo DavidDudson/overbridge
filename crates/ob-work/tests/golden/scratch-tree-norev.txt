@@ -1,2 +1,2 @@
 code: 1
-overbridge: nope-not-a-rev is not a commit in app; fetch it first if it is new
+overbridge: nope-not-a-rev is not a commit in app. If it is new, fetch it first

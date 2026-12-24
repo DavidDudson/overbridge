@@ -261,7 +261,7 @@ fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Result<(String, Held), St
             .unwrap_or_default();
 
         return Err(format!(
-            "{ws} was already {status}; check the PR before sending again, or pass --force"
+            "{ws} was already {status}. Check the PR before you send again, or pass --force"
         ));
     }
     let number = held.pr.to_string();
@@ -292,7 +292,7 @@ fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Result<(String, Held), St
 
     if current != held.head && !opts.has("--force") {
         return Err(format!(
-            "{}#{} has new commits since the feedback was prepared ({} -> {}); wait for the refresh or pass --force",
+            "{}#{} has new commits since the feedback was prepared ({} -> {}). Wait for the refresh, or pass --force",
             held.slug,
             held.pr,
             held.head.chars().take(8).collect::<String>(),
@@ -380,7 +380,7 @@ fn deliver(send: &Outgoing<'_>, gh: Gh<'_>) -> Result<(Payload, bool), NotSent> 
     let said = js_trim(said);
 
     Err(NotSent(format!(
-        "the review may not have been sent ({}); check the PR before trying again",
+        "the review may not have been sent ({}). Check the PR before you try again",
         if said.is_empty() {
             "no reply from gh"
         } else {

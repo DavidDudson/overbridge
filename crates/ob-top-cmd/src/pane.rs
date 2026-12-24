@@ -263,7 +263,7 @@ impl<H: Host> TopPane<H> {
         // the daemon merges one PR; a stack merges in order from its bottom, which a press on one layer must not start
         if pr.stack.len() > 1 {
             return (
-                "a stacked PR: merge it from gh stack, the panel merges single PRs only".to_owned(),
+                "stacked PR: merge it with gh stack. The panel merges only single PRs.".to_owned(),
                 Flow::Stay,
             );
         }

@@ -121,7 +121,7 @@ fn refusal(repo: &dyn Repo, branch: &str, default_branch: &str) -> Option<String
 
     if repo.in_progress() {
         return Some(
-            "a merge or rebase is already in progress: finish or abort it first".to_owned(),
+            "a merge or rebase is already in progress. Finish or abort it first".to_owned(),
         );
     }
 
@@ -134,8 +134,7 @@ fn refusal(repo: &dyn Repo, branch: &str, default_branch: &str) -> Option<String
     }
 
     (repo.stack_layers(branch) > 1).then(|| {
-        "the branch is in a gh stack: use gh stack sync, which cascades through every layer"
-            .to_owned()
+        "the branch is in a gh stack. Use gh stack sync. It cascades through every layer".to_owned()
     })
 }
 
@@ -495,7 +494,7 @@ mod tests {
         assert_eq!(
             world.sync(false),
             json(
-                r#"{"status":"refused","defaultBranch":"main","reason":"a merge or rebase is already in progress: finish or abort it first"}"#
+                r#"{"status":"refused","defaultBranch":"main","reason":"a merge or rebase is already in progress. Finish or abort it first"}"#
             )
         );
     }
@@ -536,7 +535,7 @@ mod tests {
                 json(r#""HEAD is detached""#),
                 json(r#""the working tree has uncommitted changes""#),
                 json(
-                    r#""the branch is in a gh stack: use gh stack sync, which cascades through every layer""#
+                    r#""the branch is in a gh stack. Use gh stack sync. It cascades through every layer""#
                 ),
             ]
         );

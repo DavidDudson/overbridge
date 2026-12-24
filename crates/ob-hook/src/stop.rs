@@ -19,10 +19,10 @@ use regress::Regex;
 use serde_json::{Map, Value};
 
 /// Told to a session that stopped right after an automatic compaction.
-pub(crate) const COMPACT_RESTART_REASON: &str = "Context was auto-compacted. Continue the task you were working on from where you left off; do not start over or wait for the user.";
+pub(crate) const COMPACT_RESTART_REASON: &str = "Context was auto-compacted. Continue your task from where you left off. Do not start over or wait for the user.";
 
 /// Told to an agent whose turn ended on a question in plain text.
-pub(crate) const ASK_TOOL_REASON: &str = "Your last message asks the user a question, or waits for their go-ahead (\"ready to ship once you approve\", \"let me know if you want me to\"), in plain text. Ask it with the AskUserQuestion tool instead, so the workspace shows it is waiting on the user: give the question and 2 to 4 options (put your recommendation first). Do not repeat the question in text. When the work is done and you would ask whether to ship it, mark it for the user's local review with the `local_review_ready` tool instead and end the turn. If you are not waiting on the user, end the turn again.";
+pub(crate) const ASK_TOOL_REASON: &str = "Your last message asks the user a question, or waits for their go-ahead (\"ready to ship once you approve\", \"let me know if you want me to\"), in plain text. Ask with the AskUserQuestion tool instead, so the workspace shows that it is waiting on the user. Give the question and 2 to 4 options, with your recommendation first. Do not repeat the question in text. If the work is done and you would ask whether to ship it, mark it for the user's local review with the `local_review_ready` tool instead, and end the turn. If you are not waiting on the user, end the turn again.";
 
 /// A compaction marker older than this is ignored.
 const COMPACT_MARKER_MS: u64 = 15 * 60_000;

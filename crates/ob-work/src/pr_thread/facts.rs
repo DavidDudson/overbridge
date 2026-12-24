@@ -68,7 +68,7 @@ pub(super) fn refusal(thread: &Thread, held: &[Held], op: Op) -> Option<String> 
 
     if first.kind != "Bot" {
         return Some(format!(
-            "the thread was opened by {}, not a bot; answer it yourself or ask the user",
+            "the thread was opened by {}, not a bot. Answer it yourself or ask the user",
             or_word(&first.login, "someone")
         ));
     }
@@ -80,7 +80,7 @@ pub(super) fn refusal(thread: &Thread, held: &[Held], op: Op) -> Option<String> 
 
     if let Some(other) = other {
         return Some(format!(
-            "{} wrote in this thread; a human thread is the user's to answer and resolve",
+            "{} wrote in this thread. Only the user answers and resolves a human thread",
             or_word(&other.login, "a person")
         ));
     }

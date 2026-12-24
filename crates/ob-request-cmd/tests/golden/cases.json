@@ -432,7 +432,7 @@
    ],
    "ws": "w1",
    "code": 76,
-   "text": "[request 62630f04: expired with no decision; ask the user in chat if it is still needed]",
+   "text": "[request 62630f04: expired with no decision. If it is still needed, ask the user in chat.]",
    "asked": []
   },
   {
@@ -445,7 +445,7 @@
    ],
    "ws": "w1",
    "code": 76,
-   "text": "[request 62630f04: expired with no decision; ask the user in chat if it is still needed]",
+   "text": "[request 62630f04: expired with no decision. If it is still needed, ask the user in chat.]",
    "asked": []
   },
   {
@@ -570,7 +570,7 @@
    ],
    "ws": "w1",
    "code": 77,
-   "text": "[request fa88f0f7: a sudo command never runs from a request. The user can run it themselves from a terminal: \"sudo\" \"systemctl\" \"restart\" \"x y\"]",
+   "text": "[request fa88f0f7: a sudo command never runs from a request. The user can run it in a terminal: \"sudo\" \"systemctl\" \"restart\" \"x y\"]",
    "asked": []
   },
   {
@@ -583,7 +583,7 @@
    ],
    "ws": "w1",
    "code": 77,
-   "text": "[request fa88f0f7: a sudo command never runs from a request. The user can run it themselves from a terminal: \"sudo\" \"systemctl\" \"restart\" \"x y\"]",
+   "text": "[request fa88f0f7: a sudo command never runs from a request. The user can run it in a terminal: \"sudo\" \"systemctl\" \"restart\" \"x y\"]",
    "asked": []
   },
   {
@@ -924,7 +924,7 @@
    ],
    "ws": "w1",
    "code": 1,
-   "text": "overbridge request: 2 requests start with deadbeef: give more of the id",
+   "text": "overbridge request: 2 requests start with deadbeef. Give more of the id.",
    "asked": []
   },
   {
@@ -1168,7 +1168,7 @@
    ],
    "ws": "w1",
    "code": 76,
-   "text": "[request 62630f04: expired with no decision; ask the user in chat if it is still needed]",
+   "text": "[request 62630f04: expired with no decision. If it is still needed, ask the user in chat.]",
    "asked": []
   },
   {
@@ -1191,7 +1191,7 @@
    "ws": "w1",
    "underAgent": true,
    "code": 77,
-   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "text": "overbridge request: only the user can approve, deny or list requests. Run this from a terminal outside Claude, not in an admin workspace.",
    "asked": []
   },
   {
@@ -1203,7 +1203,7 @@
    "ws": "w1",
    "underAgent": true,
    "code": 77,
-   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "text": "overbridge request: only the user can approve, deny or list requests. Run this from a terminal outside Claude, not in an admin workspace.",
    "asked": []
   },
   {
@@ -1214,7 +1214,7 @@
    "ws": "w1",
    "admin": true,
    "code": 77,
-   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "text": "overbridge request: only the user can approve, deny or list requests. Run this from a terminal outside Claude, not in an admin workspace.",
    "asked": []
   },
   {
@@ -1226,7 +1226,7 @@
    "ws": "w1",
    "underAgent": true,
    "code": 77,
-   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "text": "overbridge request: only the user can approve, deny or list requests. Run this from a terminal outside Claude, not in an admin workspace.",
    "asked": [],
    "grantsAfter": "[\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f\",\n    \"cwd\": \"/r/w1/app\",\n    \"at\": 1799996400000,\n    \"expiresAt\": 1800039600000\n  },\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"b9fbb5f3712786e92c42192d1108a39c020308ae2c95a2bc0990fe8a12df06e9\",\n    \"cwd\": \"/r/w1\",\n    \"at\": 1799999940000,\n    \"expiresAt\": 1800043140000\n  },\n  {\n    \"ws\": \"w2\",\n    \"argvKey\": \"4f45a0d390c8371ef32c8f771868b6e6604e7937ae53cc05ce80fa709c96c906\",\n    \"cwd\": \"/r/w2\",\n    \"at\": 1799978400000,\n    \"expiresAt\": 1800021600000\n  },\n  {\n    \"ws\": \"w3\",\n    \"argvKey\": \"7d4ce5421bfc70fa03d2bdeb7028e13a7871612273ebf15d46ce16196ea5cea6\",\n    \"cwd\": \"/r/w3\",\n    \"at\": 1799820000000,\n    \"expiresAt\": 1799820001000\n  }\n]\n"
   },
@@ -1262,7 +1262,7 @@
    "ws": "w1",
    "enabled": false,
    "code": 77,
-   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)",
+   "text": "overbridge request: requests are off (request.enabled is false in the root config.yml)",
    "asked": []
   },
   {
@@ -1274,7 +1274,7 @@
    "ws": "w1",
    "enabled": false,
    "code": 77,
-   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)",
+   "text": "overbridge request: requests are off (request.enabled is false in the root config.yml)",
    "asked": []
   },
   {
@@ -2050,7 +2050,7 @@
    ],
    "ws": "w1",
    "code": 1,
-   "text": "overbridge request: approving and denying need a terminal: run it in a terminal",
+   "text": "overbridge request: run this in a terminal to approve or deny",
    "asked": [],
    "after": {
     "requests": {},
@@ -2184,7 +2184,7 @@
    "interactive": true,
    "answer": "y",
    "code": 1,
-   "text": "overbridge request: 2 requests start with deadbeef: give more of the id",
+   "text": "overbridge request: 2 requests start with deadbeef. Give more of the id.",
    "asked": [],
    "after": {
     "requests": {},
@@ -2203,7 +2203,7 @@
    "answer": "y",
    "underAgent": true,
    "code": 77,
-   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "text": "overbridge request: only the user can approve, deny or list requests. Run this from a terminal outside Claude, not in an admin workspace.",
    "asked": [],
    "after": {
     "requests": {},
@@ -2222,7 +2222,7 @@
    "answer": "y",
    "admin": true,
    "code": 77,
-   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "text": "overbridge request: only the user can approve, deny or list requests. Run this from a terminal outside Claude, not in an admin workspace.",
    "asked": [],
    "after": {
     "requests": {},
@@ -2241,7 +2241,7 @@
    "answer": "y",
    "enabled": false,
    "code": 77,
-   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)",
+   "text": "overbridge request: requests are off (request.enabled is false in the root config.yml)",
    "asked": [],
    "after": {
     "requests": {},
@@ -2373,7 +2373,7 @@
    "ws": "w1",
    "enabled": false,
    "code": 77,
-   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)"
+   "text": "overbridge request: requests are off (request.enabled is false in the root config.yml)"
   },
   {
    "name": "channel off: ls",
@@ -2383,7 +2383,7 @@
    "ws": "w1",
    "enabled": false,
    "code": 77,
-   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)"
+   "text": "overbridge request: requests are off (request.enabled is false in the root config.yml)"
   },
   {
    "name": "channel off: help",
@@ -2404,7 +2404,7 @@
    "ws": "w1",
    "enabled": false,
    "code": 77,
-   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)"
+   "text": "overbridge request: requests are off (request.enabled is false in the root config.yml)"
   },
   {
    "name": "deny-shown with the digest the user saw",

@@ -162,7 +162,7 @@ fn check(
         && Approvals::read_marker(env.meta, env.ws).is_some_and(|set| !set.needs(name))
     {
         return Err(Refusal::new(format!(
-            "{file}: {name} changes need no approval in this workspace (agent.approvals), so this is not a proposal: make the edit directly."
+            "{file}: {name} changes need no approval in this workspace (agent.approvals). Make the edit directly."
         )));
     }
 
@@ -180,7 +180,7 @@ fn check(
         };
 
         return Err(Refusal::new(format!(
-            "{file}: {what} ({problem}). Read the file again and send a diff against what it holds now."
+            "{file}: {what} ({problem}). Read the file again and diff against its current content."
         )));
     }
 
@@ -265,7 +265,7 @@ fn diff_of(env: &Env<'_>, parsed: &Parsed) -> Result<String, Reply> {
 
     if diff.is_some() == patch.is_some() {
         return Err(Reply::thrown(&format!(
-            "give the change as --diff or --patch, not both or neither\n{USAGE}"
+            "give exactly one of --diff or --patch\n{USAGE}"
         )));
     }
 
@@ -301,7 +301,7 @@ fn add_one(env: &Env<'_>, args: &[String]) -> Reply {
 
     if why.is_empty() {
         return Reply::thrown(&format!(
-            "--why is required: the user is shown it beside the diff\n{USAGE}"
+            "--why is required. The user sees it beside the diff.\n{USAGE}"
         ));
     }
 

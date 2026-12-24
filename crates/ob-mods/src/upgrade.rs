@@ -75,7 +75,7 @@ fn command_failure(cmd: &[&str], run: &Run) -> String {
 
     match (cmd.first(), first) {
         (Some(&"pnpm"), Some(word)) => format!(
-            "`{}` could not reach a package registry ({word}). A registry on a private network needs its VPN: connect it, then run 'overbridge upgrade' again.",
+            "`{}` could not reach a package registry ({word}). If the registry is on a private network, connect its VPN. Then run 'overbridge upgrade' again.",
             cmd.join(" ")
         ),
         _ => format!("`{}` failed:\n{text}", cmd.join(" ")),
@@ -513,7 +513,7 @@ pub(crate) fn upgrade(deps: &Deps<'_>, setup: &Setup<'_>, requested: Option<&str
         ));
     }
     deps.say(&format!(
-        "overbridge {} -> {target}. Restart running Claude sessions: they still load the plugins from the previous folder.",
+        "overbridge {} -> {target}. Restart running Claude sessions. They still load plugins from the previous folder.",
         previous.first().map_or("none", |found| found.version.as_str())
     ));
 

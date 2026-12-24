@@ -151,7 +151,7 @@ fn conflict_part(context: &PrContext, age_ms: u64) -> String {
     // the trigger says it conflicts now: a bundle that says otherwise is older than the base's move, not a contradiction to act on
     if ch.conflicts != Some(true) {
         return format!(
-            "Bundle shows no conflict as of {} ago; read it again with `fresh`.",
+            "Bundle shows no conflict as of {} ago. Read it again with `fresh`.",
             age_text(age_ms)
         );
     }
@@ -193,7 +193,7 @@ pub fn digest_of(src: DigestSource<'_>, wants: Wants) -> Option<String> {
         return None;
     }
     let tail = format!(
-        "Bundle read {} ago at {}; the rest, with log tails: `overbridge pr context` (the `pr_context` tool), `fresh` to read GitHub again.",
+        "Bundle read {} ago at {}. For the rest, with log tails, run `overbridge pr context` (the `pr_context` tool). Add `fresh` to read GitHub again.",
         age_text(src.age_ms),
         src.file
     );
@@ -239,7 +239,7 @@ mod tests {
         conflict: false,
         ci: false,
     };
-    const TAIL: &str = "Bundle read 2m ago at /m/ctx.json; the rest, with log tails: `overbridge pr context` (the `pr_context` tool), `fresh` to read GitHub again.";
+    const TAIL: &str = "Bundle read 2m ago at /m/ctx.json. For the rest, with log tails, run `overbridge pr context` (the `pr_context` tool). Add `fresh` to read GitHub again.";
 
     fn digest(context: &PrContext, wants: Wants) -> Option<String> {
         digest_of(
@@ -308,7 +308,7 @@ mod tests {
 
     #[rstest]
     #[case(json!({ "known": false, "reason": "no clone" }), "Conflicts not measured: no clone.")]
-    #[case(json!({ "known": true, "conflicts": false }), "Bundle shows no conflict as of 2m ago; read it again with `fresh`.")]
+    #[case(json!({ "known": true, "conflicts": false }), "Bundle shows no conflict as of 2m ago. Read it again with `fresh`.")]
     #[case(json!({ "known": true, "conflicts": true, "behind": 3, "files": ["a", "b"] }), "Behind 3, conflicts in a, b.")]
     fn a_conflict_trigger_always_says_what_the_bundle_holds(
         #[case] conflict: Value,

@@ -454,7 +454,7 @@
     ]
    },
    "out": {
-    "text": "target  result  cache  time  queued\na:t     queued  -      -     -\nb:t     pass    hit    -     -\n\n1/2 passed, 1 from cache, 1 queued: their results are delivered to this session when they end, so end your turn now",
+    "text": "target  result  cache  time  queued\na:t     queued  -      -     -\nb:t     pass    hit    -     -\n\n1/2 passed, 1 from cache, 1 queued: their results are delivered to this session when they end. End your turn now",
     "exitCode": 75
    }
   },
@@ -479,7 +479,7 @@
     ]
    },
    "out": {
-    "text": "target  result  cache  time  queued\nb:t     fail    -      -     -\na:t     queued  -      -     -\n\n0/2 passed, 1 did not, 1 queued: their results are delivered to this session when they end, so end your turn now\n\nrerun only what failed:\n  overbridge check r -- x",
+    "text": "target  result  cache  time  queued\nb:t     fail    -      -     -\na:t     queued  -      -     -\n\n0/2 passed, 1 did not, 1 queued: their results are delivered to this session when they end. End your turn now\n\nrerun only what failed:\n  overbridge check r -- x",
     "exitCode": 1
    }
   },
@@ -1523,7 +1523,7 @@
     ],
     "logs": [
      "overbridge check --changed: 2 checks, one per project and target, each run to the end: a:lint, b:lint",
-     "target  result  cache  time  queued\na:lint  queued  -      10ms  -\nb:lint  pass    -      1.0s  250ms\n\n1/2 passed in 1.0s, 1 queued: their results are delivered to this session when they end, so end your turn now"
+     "target  result  cache  time  queued\na:lint  queued  -      10ms  -\nb:lint  pass    -      1.0s  250ms\n\n1/2 passed in 1.0s, 1 queued: their results are delivered to this session when they end. End your turn now"
     ]
    }
   },
@@ -1941,7 +1941,7 @@
     ],
     "logs": [
      "overbridge check --changed: 1 changed projects, running lint to the end: a",
-     "target      result  cache  time  queued\n(run):lint  queued  -      90ms  -\n\n0/1 passed in 90ms, 1 queued: their results are delivered to this session when they end, so end your turn now"
+     "target      result  cache  time  queued\n(run):lint  queued  -      90ms  -\n\n0/1 passed in 90ms, 1 queued: their results are delivered to this session when they end. End your turn now"
     ]
    }
   },

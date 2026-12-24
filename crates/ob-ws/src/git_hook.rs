@@ -119,14 +119,14 @@ fn check_before_push(
 
     if code != 0 {
         host.say(&format!(
-            "overbridge: the push stopped because the pre-commit tools (`{replacement}`) failed; fix the cause, commit, and push again"
+            "overbridge: the push stopped because the pre-commit tools (`{replacement}`) failed. Fix the cause, commit, and push again"
         ));
 
         return code;
     }
 
     if status() != before {
-        host.say("overbridge: the push stopped because the pre-commit tools changed files; commit them and push again");
+        host.say("overbridge: the push stopped because the pre-commit tools changed files. Commit them and push again");
 
         return 1;
     }
@@ -271,7 +271,7 @@ mod tests {
             (code, fake.said.take(), fake.ran.take()),
             (
                 3,
-                vec!["overbridge: the push stopped because the pre-commit tools (`lint-staged --diff={base}...HEAD`) failed; fix the cause, commit, and push again".to_owned()],
+                vec!["overbridge: the push stopped because the pre-commit tools (`lint-staged --diff={base}...HEAD`) failed. Fix the cause, commit, and push again".to_owned()],
                 vec![words(&["overbridge", "check", "--pre-commit"])]
             )
         );
@@ -315,7 +315,7 @@ mod tests {
 
         assert_eq!(
             (code, fake.said.take()),
-            (1, vec!["overbridge: the push stopped because the pre-commit tools changed files; commit them and push again".to_owned()])
+            (1, vec!["overbridge: the push stopped because the pre-commit tools changed files. Commit them and push again".to_owned()])
         );
     }
 

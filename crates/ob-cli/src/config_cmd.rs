@@ -422,7 +422,7 @@ fn class_name_problems(config: &Json) -> Vec<String> {
 }
 
 const AGENT_REFUSAL: &str =
-    "config set changes the root config.yml, which is for the user: ask them to run it";
+    "config set changes the root config.yml, which is for the user. Ask them to run it";
 
 /// `--repo name` anywhere before a `--`, and the words left once it is taken out.
 fn split_repo<'a>(args: &[&'a str]) -> (Option<&'a str>, Vec<&'a str>) {

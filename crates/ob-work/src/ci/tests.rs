@@ -263,7 +263,7 @@ fn stderr_of(args: &[&str]) -> (i32, String) {
 }
 
 #[rstest]
-#[case(&["wait", "app", "--pr", "7"], "overbridge: nothing waits on CI: push and stop")]
+#[case(&["wait", "app", "--pr", "7"], "overbridge: nothing waits on CI. Push, then stop.")]
 #[case(&[], "overbridge: usage: overbridge ci rerun [repo]")]
 #[case(&["nope"], "overbridge: usage: overbridge ci rerun [repo]")]
 #[case(&["rerun", "a", "b"], "overbridge: usage: overbridge ci rerun [repo]")]

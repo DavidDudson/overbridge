@@ -885,19 +885,19 @@ fn dir_moves_the_working_folder_inside_the_repo() {
     assert_eq!(
         locate(&ws.env, &up).unwrap_err(),
         stop(&format!(
-            "--dir .. resolves to {root}/w1, outside app: give a folder inside the repo, relative to its worktree (--dir libs/ui)"
+            "--dir .. resolves to {root}/w1, outside app. Give a folder inside the repo, relative to its worktree (--dir libs/ui)"
         ))
     );
     assert_eq!(
         locate(&ws.env, &other).unwrap_err(),
         stop(&format!(
-            "--dir ../../lib resolves to {root}/lib, outside app: give a folder inside the repo, relative to its worktree (--dir libs/ui)"
+            "--dir ../../lib resolves to {root}/lib, outside app. Give a folder inside the repo, relative to its worktree (--dir libs/ui)"
         ))
     );
     assert_eq!(
         locate(&ws.env, &gone).unwrap_err(),
         stop(&format!(
-            "--dir nope: no folder at {root}/w1/app/nope; give a folder relative to the repo's worktree (--dir libs/ui)"
+            "--dir nope: no folder at {root}/w1/app/nope. Give a folder relative to the repo's worktree (--dir libs/ui)"
         ))
     );
     assert_eq!(
@@ -907,7 +907,7 @@ fn dir_moves_the_working_folder_inside_the_repo() {
     assert_eq!(
         locate(&ws.env, &no_repo).unwrap_err(),
         stop(&format!(
-            "--dir w1 resolves to {root}/w1, outside every repo of w1: give a folder inside the repo, relative to its worktree (--dir libs/ui)"
+            "--dir w1 resolves to {root}/w1, outside every repo of w1. Give a folder inside the repo, relative to its worktree (--dir libs/ui)"
         ))
     );
 }
@@ -1086,11 +1086,11 @@ fn a_mode_refuses_what_runcheck_refuses() {
         ),
         (
             &["--changed", "--fresh"][..],
-            "--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache",
+            "--fresh applies only to a plain check -- <cmd>. --changed, --assertions, --pre-commit and --graph-build take --force where they cache",
         ),
         (
             &["--changed", "--quiet"][..],
-            "--quiet, --tail and --grep apply to a plain check -- <cmd>; --changed, --pre-commit and --graph-build print their own summary",
+            "--quiet, --tail and --grep apply to a plain check -- <cmd>. --changed, --pre-commit and --graph-build print their own summary",
         ),
     ];
 

@@ -19,7 +19,7 @@ pub(crate) const GH_USAGE: &str = "usage: overbridge gh issues <n|owner/repo#n>.
        overbridge gh linked <n>... [--repo r] [--json]                               PRs that close an issue / issues a PR closes
        overbridge gh prs [--head <branch>... | --search <text>] [--state open|closed|merged|all] [--repo r] [--limit n] [--json] [--fresh]
        overbridge gh search <query> [--repo r] [--type issues|prs] [--limit n] [--json] [--fresh]
-Reads come from the server's shared cache and say how old they are; --fresh reads live. Writes and bodies of comments are not here: use gh.";
+Reads come from the server's shared cache and say how old they are; --fresh reads live. Use gh for writes and comment bodies.";
 
 /// The workspace's claimed PR, for `pr-state` with no number.
 #[derive(Debug, Clone, PartialEq, Eq)]

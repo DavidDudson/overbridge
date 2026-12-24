@@ -101,11 +101,11 @@ pub(crate) fn depth_stop(policy: &Policy, layers: usize) -> Option<String> {
 
         match policy.on_depth {
             ob_stack::OnDepth::Squash => format!(
-                "the stack has {layers} layers; max-depth is {max}: squash the top {} layers into layer {max} before pushing (stack.on-depth is squash)",
+                "the stack has {layers} layers; max-depth is {max}. Before you push, squash the top {} layers into layer {max} (stack.on-depth is squash)",
                 over.saturating_add(1)
             ),
             ob_stack::OnDepth::Refuse => format!(
-                "the stack has {layers} layers; max-depth is {max}: fold the work into an existing layer instead of adding one (stack.on-depth is refuse)"
+                "the stack has {layers} layers; max-depth is {max}. Fold the work into an existing layer, do not add one (stack.on-depth is refuse)"
             ),
         }
     })
@@ -227,7 +227,7 @@ mod tests {
         ob_stack::OnDepth::Squash,
         6,
         Some(
-            "the stack has 6 layers; max-depth is 4: squash the top 3 layers into layer 4 before pushing (stack.on-depth is squash)"
+            "the stack has 6 layers; max-depth is 4. Before you push, squash the top 3 layers into layer 4 (stack.on-depth is squash)"
         )
     )]
     #[case::refuse(
@@ -235,7 +235,7 @@ mod tests {
         ob_stack::OnDepth::Refuse,
         3,
         Some(
-            "the stack has 3 layers; max-depth is 2: fold the work into an existing layer instead of adding one (stack.on-depth is refuse)"
+            "the stack has 3 layers; max-depth is 2. Fold the work into an existing layer, do not add one (stack.on-depth is refuse)"
         )
     )]
     fn a_stack_past_the_cap_is_stopped_with_what_to_do(

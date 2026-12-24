@@ -56,7 +56,7 @@ fn conflict(flags: &Flags, has_command: bool) -> Option<&'static str> {
 fn view_refusal(flags: &Flags) -> Option<Parse> {
     if flags.on("fresh") {
         return Some(refuse(
-            "--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache",
+            "--fresh applies only to a plain check -- <cmd>. --changed, --assertions, --pre-commit and --graph-build take --force where they cache",
         ));
     }
     let tail = match flags.tail.as_deref().map(positive) {
@@ -77,7 +77,7 @@ fn view_refusal(flags: &Flags) -> Option<Parse> {
     }
 
     (flags.on("quiet") || tail || flags.grep.is_some()).then(|| {
-        refuse("--quiet, --tail and --grep apply to a plain check -- <cmd>; --changed, --pre-commit and --graph-build print their own summary")
+        refuse("--quiet, --tail and --grep apply to a plain check -- <cmd>. --changed, --pre-commit and --graph-build print their own summary")
     })
 }
 

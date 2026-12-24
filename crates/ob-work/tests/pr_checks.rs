@@ -143,7 +143,7 @@ fn a_stale_head_waits_and_says_why() -> Res<()> {
     assert_eq!(
         out,
         format!(
-            "[{{\"name\":\"GitHub's head bbbbbbb is not local HEAD {short}: push it, or wait for the next read\",\"state\":\"PENDING\",\"bucket\":\"pending\",\"link\":\"https://github.com/o/r/pull/7\"}}]\n",
+            "[{{\"name\":\"GitHub's head bbbbbbb is not local HEAD {short}. Push it, or wait for the next read\",\"state\":\"PENDING\",\"bucket\":\"pending\",\"link\":\"https://github.com/o/r/pull/7\"}}]\n",
             short = head.get(..7).ok_or("short head")?
         )
     );

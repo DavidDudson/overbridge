@@ -37,7 +37,7 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "a second gh pr view within 120s: ask for them together. `overbridge gh pr-state 1 2` (one GraphQL call for any number of issues and PRs, served from the server's shared cache with its age shown (--fresh reads live), instead of a network round trip, rate-limit points and transcript space per item). Run the same gh call again if you need exactly that output; this is said once"
+    "reason": "a second gh pr view within 120s: ask for them together. `overbridge gh pr-state 1 2` (one GraphQL call reads any number of issues and PRs from the server's shared cache and shows its age (--fresh reads live). Per-item reads each cost a round trip, rate-limit points and transcript space). If you need exactly that output, run the same gh call again. This is said once"
   },
   "store": {
     "reads": [

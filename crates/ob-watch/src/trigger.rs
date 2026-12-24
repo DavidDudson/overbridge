@@ -302,7 +302,7 @@ pub fn prompt_for(
     let mv = layer
         .map_or_default(|layer| {
             format!(
-                " `{}` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for {}, then start.",
+                " `{}` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for {}. Then start.",
                 layer.branch, layer.repo
             )
         });
@@ -613,7 +613,7 @@ mod tests {
                 Some(&layer)
             ),
             format!(
-                "/merge-main (overbridge watch: merge conflict on {URL}). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Then push and stop."
+                "/merge-main (overbridge watch: merge conflict on {URL}). `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Then push and stop."
             )
         );
         assert_eq!(

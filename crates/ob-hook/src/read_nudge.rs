@@ -415,19 +415,19 @@ fn habit_advice(segment: &str) -> Option<String> {
             .is_some_and(|number| number >= MIN_SLEEP_UNITS)
     {
         return Some(format!(
-            "`sleep` in a Bash call: {SLEEP_WHY}. Wait for a result with `Monitor` (a bounded loop over `overbridge pr checks`), run the work in the background, or in a REPL use `await sleep(ms)`. {ADVICE_ONLY}"
+            "`sleep` in a Bash call: {SLEEP_WHY}. To wait for a result, use `Monitor` (a bounded loop over `overbridge pr checks`), run the work in the background, or use `await sleep(ms)` in a REPL. {ADVICE_ONLY}"
         ));
     }
 
     if test(&PYTHON_INLINE, seg) {
         return Some(format!(
-            "inline `python3`: to change a file use the Edit tool (several exact-string edits in one call) or `edit(path, [[old, new], ...])` in a REPL, which fail on zero or several matches; to read JSON use `jq`. {ADVICE_ONLY}"
+            "inline `python3`: to change a file, use the Edit tool (several exact-string edits in one call) or `edit(path, [[old, new], ...])` in a REPL. Both fail on zero or several matches. To read JSON, use `jq`. {ADVICE_ONLY}"
         ));
     }
 
     if test(&GH_API, seg) && test(&GH_API_THREADS, seg) {
         return Some(format!(
-            "reading a PR's review threads or reviews with `gh api`: `overbridge pr context [--pr n]` returns unresolved threads (id, author, bot, text, path, line), reviews, failing checks and conflict facts from the server's cache in one call (`fresh` re-reads GitHub). {ADVICE_ONLY}"
+            "to read a PR's review threads or reviews, use `overbridge pr context [--pr n]`, not `gh api`. One call returns unresolved threads (id, author, bot, text, path, line), reviews, failing checks and conflict facts from the server's cache (`fresh` re-reads GitHub). {ADVICE_ONLY}"
         ));
     }
 
@@ -710,7 +710,7 @@ pub(crate) fn cd_advice(view: &str, cwd: &str) -> Option<String> {
 
     (dir == here).then(|| {
         format!(
-            "`cd {target}` is this session's start folder, where Bash and the REPL's `$` already run. Drop the `cd`, and in a REPL drop `.cwd(...)` for this folder too, since `$` turns it into this `cd` prefix. For another folder, give the tool the path instead: `git -C <dir>`, `overbridge check <repo> --dir <path>`, `rg <pattern> <path>`. {ADVICE_ONLY}"
+            "`cd {target}` is this session's start folder, where Bash and the REPL's `$` already run. Drop the `cd`. In a REPL, also drop `.cwd(...)` for this folder, because `$` turns it into this `cd` prefix. For another folder, give the tool the path instead: `git -C <dir>`, `overbridge check <repo> --dir <path>`, `rg <pattern> <path>`. {ADVICE_ONLY}"
         )
     })
 }

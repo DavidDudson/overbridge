@@ -162,14 +162,14 @@ pub(crate) fn ready(
 
     if !dirty.is_empty() {
         return Err(Failure(format!(
-            "{name} has uncommitted changes in {}; commit them, then mark the work for local review",
+            "{name} has uncommitted changes in {}. Commit them, then mark the work for local review.",
             dirty.join(", ")
         )));
     }
 
     if has_pr(&current) {
         return Err(Failure(format!(
-            "{name} already has a PR: local review is for work not yet shipped; push to the PR instead"
+            "{name} already has a PR. Local review is for unshipped work. Push to the PR."
         )));
     }
     let text = js_trim(summary.unwrap_or_default()).to_owned();
@@ -197,7 +197,7 @@ pub(crate) fn ready(
     })?;
 
     Ok(format!(
-        "{name} is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark"
+        "{name} is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark."
     ))
 }
 
@@ -215,7 +215,7 @@ pub(crate) fn risk(
 
         if !record.contains_key("localReview") || !awaits_review(env, git, &name, record) {
             return Err(Failure(format!(
-                "{name} is not awaiting local review (no mark, or a commit or PR cleared it): mark the work with local-review ready first, then mark its risky chunks"
+                "{name} is not awaiting local review (no mark, or a commit or PR cleared it). Run local-review ready, then mark its risky chunks."
             )));
         }
         let existing = record

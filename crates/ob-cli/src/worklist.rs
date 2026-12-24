@@ -532,7 +532,7 @@ impl std::fmt::Display for Unserved {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             out,
-            "worklist: {} is not a cache this command reads; delete it and run `overbridge worklist refresh`",
+            "worklist: this command cannot read the cache {}. Delete it. Then run `overbridge worklist refresh`",
             self.0.display()
         )
     }
@@ -541,7 +541,7 @@ impl std::fmt::Display for Unserved {
 /// The note `show` ends with when a repo's check-queue rules cannot be read: the list is ranked without classes, as the
 /// TypeScript `loadClassOf` did.
 const QUEUES_NOTE: &str =
-    "note: check-queue rules or repos.toml could not be read; rows are ranked without classes";
+    "note: could not read check-queue rules or repos.toml. Rows are ranked without classes";
 
 /// `overbridge worklist show`: the text TypeScript printed. It reads no flag, as in TypeScript, so the caller drops
 /// whatever follows `show`.

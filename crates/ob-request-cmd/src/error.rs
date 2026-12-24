@@ -16,7 +16,7 @@ pub(crate) enum CommandError {
     #[error("unexpected {0} before --: put the command after --\n{USAGE}", USAGE = USAGE)]
     Stray(String),
     #[error(
-        "--why is required: say what the command is for and why the agent cannot do it itself\n{USAGE}",
+        "--why is required. State what the command is for and why the agent cannot run it.\n{USAGE}",
         USAGE = USAGE
     )]
     WhyMissing,

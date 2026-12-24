@@ -96,7 +96,7 @@ pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
             return Reply::said(
                 1,
                 &format!(
-                    "proposal {} is saved without a patch: {problem}. Read the root config.yml again and attach a fixed diff with `overbridge guard draft {} --diff <text>` (tool guard_draft); do not propose again",
+                    "proposal {} is saved without a patch: {problem}. Read the root config.yml again and attach a fixed diff with `overbridge guard draft {} --diff <text>` (tool guard_draft). Do not propose again",
                     made.id,
                     short(&made.id)
                 ),

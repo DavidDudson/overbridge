@@ -764,31 +764,31 @@ fn replay_line_is_the_ts_text() {
             2,
             180_000,
             ReplayScope::Inputs,
-            "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 2 3 min ago on these exact inputs; ignored files and the environment are not compared: tsc --noEmit",
+            "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 2 3 min ago on these exact inputs. Ignored files and the environment are not compared: tsc --noEmit",
         ),
         (
             1,
             -5,
             ReplayScope::Tree,
-            "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 0 min ago on this exact tree; ignored files and the environment are not compared: x",
+            "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 0 min ago on this exact tree. Ignored files and the environment are not compared: x",
         ),
         (
             1,
             30_000,
             ReplayScope::Tree,
-            "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 1 min ago on this exact tree; ignored files and the environment are not compared: x",
+            "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 1 min ago on this exact tree. Ignored files and the environment are not compared: x",
         ),
         (
             1,
             90_000,
             ReplayScope::Tree,
-            "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 2 min ago on this exact tree; ignored files and the environment are not compared: x",
+            "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 2 min ago on this exact tree. Ignored files and the environment are not compared: x",
         ),
         (
             1,
             29_999,
             ReplayScope::Tree,
-            "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 0 min ago on this exact tree; ignored files and the environment are not compared: x",
+            "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 1 0 min ago on this exact tree. Ignored files and the environment are not compared: x",
         ),
     ];
 

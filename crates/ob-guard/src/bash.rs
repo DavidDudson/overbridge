@@ -162,7 +162,7 @@ fn shell_reason(
 
     if let Some(ticks) = backticked_data(cmd) {
         return block(format!(
-            "{ticks} is double-quoted with backticks, which the shell runs as commands and pastes their output into the text: write the text to a file and pass it (`--body-file`, `git commit -F`), single-quote it, or use `$(cat <<'EOF' ... EOF)`"
+            "{ticks} is double-quoted with backticks. The shell runs them as commands and pastes their output into the text. Write the text to a file and pass it (`--body-file`, `git commit -F`), single-quote it, or use `$(cat <<'EOF' ... EOF)`"
         ));
     }
 
@@ -339,7 +339,7 @@ fn unchecked_reason(exact: Option<&String>, unchecked: &str, repo: &str) -> Stri
     );
 
     format!(
-        "{unchecked} is a compile or test run, so it goes through the check queue, where it waits behind every workspace's checks instead of loading the machine beside them: {instead}. Package runners (bunx, npx, pnpm dlx, bun x) are not needed: a check runs package bins by name, and builds go through `--graph-build`, one project at a time in dependency order. A long-running server goes through `overbridge app`"
+        "{unchecked} is a compile or test run, so it goes through the check queue: {instead}. There it waits behind every workspace's checks instead of loading the machine beside them. Package runners (bunx, npx, pnpm dlx, bun x) are not needed: a check runs package bins by name. Builds go through `--graph-build`, one project at a time in dependency order. A long-running server goes through `overbridge app`"
     )
 }
 

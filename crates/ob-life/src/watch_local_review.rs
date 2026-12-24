@@ -12,7 +12,7 @@ use crate::watch_fault::said;
 
 /// The handoff's Next line for a workspace frozen for local review.
 const NEXT: &str =
-    "the user is reviewing this work locally: wait for their word before you push or open a PR";
+    "the user is reviewing this work locally: wait for their approval before you push or open a PR";
 
 type Record = Map<String, Value>;
 

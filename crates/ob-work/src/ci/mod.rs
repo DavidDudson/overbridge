@@ -22,7 +22,7 @@ use ob_gh::{Fetched, LogError};
 const USAGE: &str = "usage: overbridge ci rerun [repo] [--pr n] --check <name>\n       overbridge ci logs [repo] [--pr n | --run id] [--failed] [--tail n]";
 
 /// Why nothing waits on CI: the watch wakes the workspace when it fails.
-const NO_CI_WAIT: &str = "nothing waits on CI: push and stop, and overbridge's watch brings the workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr checks` (the `pr_checks` tool) reads the checks once";
+const NO_CI_WAIT: &str = "nothing waits on CI. Push, then stop. overbridge's watch brings the workspace back on a CI failure, conflict or review bot comment. To read the checks once, run `overbridge pr checks` (the `pr_checks` tool)";
 
 /// Lines of each failing step `ci logs` prints unless `--tail` says otherwise.
 const DEFAULT_TAIL: usize = 40;

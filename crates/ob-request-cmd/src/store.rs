@@ -24,7 +24,9 @@ const LOCK_POLL: Duration = Duration::from_millis(25);
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum StoreError {
-    #[error("the request store is locked ({0}); delete it if no overbridge request is running")]
+    #[error(
+        "the request store is locked ({0}). If no overbridge request is running, delete the lock."
+    )]
     Locked(PathBuf),
     #[error("{path}: {source}")]
     Io {
@@ -325,7 +327,7 @@ pub(crate) enum PrefixError {
     TooShort,
     #[error("no request starts with {0}")]
     NoMatch(String),
-    #[error("{count} requests start with {prefix}: give more of the id")]
+    #[error("{count} requests start with {prefix}. Give more of the id.")]
     Ambiguous { count: usize, prefix: String },
 }
 
@@ -607,7 +609,7 @@ fn refusal_of(all: &[Record], new: &NewRequest<'_>, limits: &Limits, now: i64) -
         let minutes = since.saturating_add(30_000).div_euclid(60_000).max(1);
 
         return Some(format!(
-            "the user denied this exact command {minutes} minute(s) ago; it is blocked for an hour"
+            "the user denied this exact command {minutes} minute(s) ago. It is blocked for an hour."
         ));
     }
     let mine: Vec<&Record> = all
@@ -621,7 +623,7 @@ fn refusal_of(all: &[Record], new: &NewRequest<'_>, limits: &Limits, now: i64) -
 
     if i64::try_from(pending).unwrap_or(i64::MAX) >= limits.max_pending {
         return Some(format!(
-            "this workspace already has {} pending requests: wait for the user to decide them",
+            "this workspace already has {} pending requests. Wait for the user to decide them.",
             limits.max_pending
         ));
     }
@@ -974,7 +976,7 @@ mod tests {
         assert_eq!(
             ask(meta.path(), "w1", &["echo", "a"], &caps, (1_000, 4)).map(|record| record.id),
             Err(
-                "this workspace already has 3 pending requests: wait for the user to decide them"
+                "this workspace already has 3 pending requests. Wait for the user to decide them."
                     .to_owned()
             )
         );
@@ -1022,7 +1024,7 @@ mod tests {
         assert_eq!(
             ask(meta.path(), "w2", &["rm", "x"], &caps, (2 * MIN_MS, 2)).map(|record| record.id),
             Err(
-                "the user denied this exact command 1 minute(s) ago; it is blocked for an hour"
+                "the user denied this exact command 1 minute(s) ago. It is blocked for an hour."
                     .to_owned()
             )
         );

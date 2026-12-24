@@ -186,7 +186,7 @@ pub(crate) fn judge(ws: &WsFact) -> Verdict {
             "proposals"
         };
         lines.push(format!(
-            "{} {noun} still wait on the user: call propose_review to reopen the review pane, then carry on as propose-changes says; the user can press R on the card to open it",
+            "{} {noun} still wait on the user. Call propose_review to reopen the review pane. Then follow propose-changes. The user can press R on the card to open it",
             ws.proposals
         ));
     }

@@ -539,7 +539,7 @@ pub(crate) fn run(facts: &Facts<'_>, forward: Forward<'_>, io: &mut Io<'_>) -> i
     if facts.under_agent || facts.admin {
         writeln!(
             io.err,
-            "overbridge requests: approving and denying requests are the user's: run this from a terminal outside Claude, in no admin workspace"
+            "overbridge requests: only the user can approve or deny requests. Run this from a terminal outside Claude, not in an admin workspace."
         )
         .unwrap_or_default();
 

@@ -175,7 +175,7 @@ pub fn pr_block_refusal(
 #[must_use]
 pub fn pr_blocked_next(blocker: &PrBlocker) -> String {
     format!(
-        "You are blocked on {}; overbridge's watch thaws you when it merges, or when its CI fails or it conflicts. If you were thawed by hand, check its state, then carry on",
+        "You are blocked on {}. overbridge's watch thaws you when it merges, fails CI or conflicts. If you were thawed by hand, check its state. Then continue",
         describe_blocker(blocker)
     )
 }
@@ -184,7 +184,7 @@ pub fn pr_blocked_next(blocker: &PrBlocker) -> String {
 #[must_use]
 pub fn pr_merged_prompt(blocker: &PrBlocker) -> String {
     format!(
-        "The PR you were blocked on, {}, has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do.",
+        "The PR that blocked you, {}, merged. Merge the latest default branch into your branch. Then continue your work.",
         describe_blocker(blocker)
     )
 }
@@ -194,7 +194,7 @@ pub fn pr_merged_prompt(blocker: &PrBlocker) -> String {
 pub fn pr_changed_prompt(blocker: &PrBlocker, changes: &[&str]) -> String {
     let name = describe_blocker(blocker);
     format!(
-        "You were blocked on {name}, and {}. It is not yours to fix. Decide whether your work still waits on it: if it does, block on it again (the `block` tool with `on-pr` {name}) and stop; if not, carry on.",
+        "You were blocked on {name}, and {}. Do not fix it: it is not yours. If your work still waits on it, block on it again (the `block` tool with `on-pr` {name}) and stop. If not, continue.",
         changes.join(" and ")
     )
 }
@@ -541,8 +541,8 @@ mod tests {
         assert_eq!(
             got.iter().map(|action| action.effect.clone()).collect::<Vec<_>>(),
             [
-                BlockEffect::Thaw("The PR you were blocked on, O/R#1, has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do.".into()),
-                BlockEffect::Thaw("You were blocked on o/r#2, and its CI failed. It is not yours to fix. Decide whether your work still waits on it: if it does, block on it again (the `block` tool with `on-pr` o/r#2) and stop; if not, carry on.".into()),
+                BlockEffect::Thaw("The PR that blocked you, O/R#1, merged. Merge the latest default branch into your branch. Then continue your work.".into()),
+                BlockEffect::Thaw("You were blocked on o/r#2, and its CI failed. Do not fix it: it is not yours. If your work still waits on it, block on it again (the `block` tool with `on-pr` o/r#2) and stop. If not, continue.".into()),
                 BlockEffect::Gone("o/r#3 does not exist".into()),
                 BlockEffect::None,
                 BlockEffect::None,

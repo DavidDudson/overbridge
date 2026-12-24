@@ -101,7 +101,7 @@ fn a_kind_that_needs_no_approval_is_refused_inside_the_workspace() {
     assert_eq!(
         reply["error"],
         json!(
-            "README.md: readmes changes need no approval in this workspace (agent.approvals), so this is not a proposal: make the edit directly."
+            "README.md: readmes changes need no approval in this workspace (agent.approvals). Make the edit directly."
         )
     );
 }

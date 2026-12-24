@@ -362,7 +362,7 @@ fn on_pr(ctx: &mut Ctx<'_>, ws: &str, reference: &str) -> Result<(), Failure> {
 
     if !watch_enabled(ctx)? {
         return Err(Failure::say(
-            "the watch is off (`watch.enabled` in the root config.yml), so nothing would read the PR or thaw the workspace; turn it on, or wait on the PR by hand",
+            "the watch is off (`watch.enabled` in the root config.yml), so nothing would read the PR or thaw the workspace. Turn it on, or wait on the PR by hand",
         ));
     }
     let state = state_of(ctx)?;

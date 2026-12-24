@@ -460,7 +460,7 @@ pub(super) fn run_with(env: &Env, args: &[&str], io: &mut Io<'_>, host: &Host<'_
         Some(text) => print(io, &text),
         None => fail(
             io,
-            "could not plan the review: run it inside a repo worktree whose config loads, on a branch with a diff, and name a persona that exists",
+            "could not plan the review. Run it in a repo worktree, on a branch with a diff. The config must load, and a named persona must exist",
         ),
     }
 }

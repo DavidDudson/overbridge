@@ -69,7 +69,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git push` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git push` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -88,7 +88,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git -c` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git -c` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -161,7 +161,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git --bare` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git --bare` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -180,7 +180,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git ` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git ` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -217,7 +217,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git branch -d x` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git branch -d x` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -272,7 +272,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git tag v1` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git tag v1` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -345,7 +345,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git remote add o u` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git remote add o u` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -364,7 +364,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git stash` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git stash` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -437,7 +437,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git worktree add x` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git worktree add x` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -474,7 +474,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git fetch origin a:b` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git fetch origin a:b` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -511,7 +511,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git config user.name x` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git config user.name x` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -566,7 +566,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git reflog expire` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git reflog expire` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -603,7 +603,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git commit` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git commit` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -640,7 +640,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `gh pr merge` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `gh pr merge` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -659,7 +659,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `gh pr` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `gh pr` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -678,7 +678,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `gh ` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `gh ` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -715,7 +715,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `gh issue create` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `gh issue create` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -752,7 +752,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `gh api --method POST` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `gh api --method POST` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -789,7 +789,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `gh api` with a request body is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `gh api` with a request body is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -808,7 +808,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `gh api --method DELETE` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `gh api --method DELETE` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -845,7 +845,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `gh api` with a request body is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `gh api` with a request body is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -900,7 +900,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `gh auth login` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `gh auth login` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -955,7 +955,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `gh stack push` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `gh stack push` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -992,7 +992,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `overbridge ` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `overbridge ` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1029,7 +1029,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `overbridge checkout app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `overbridge checkout app` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1122,7 +1122,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `overbridge item create` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `overbridge item create` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1177,7 +1177,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `overbridge guard apply` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `overbridge guard apply` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1232,7 +1232,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rg --pre` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `rg --pre` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1251,7 +1251,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rg --pre=x` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `rg --pre=x` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1288,7 +1288,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `find -delete` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `find -delete` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1325,7 +1325,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `find -execdir` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `find -execdir` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1344,7 +1344,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `fd -x` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `fd -x` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1381,7 +1381,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `sort -o` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `sort -o` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1400,7 +1400,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `sort --output=f` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `sort --output=f` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1437,7 +1437,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1456,7 +1456,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1493,7 +1493,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1566,7 +1566,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so command substitution is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so command substitution is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1585,7 +1585,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so command substitution is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so command substitution is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1604,7 +1604,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so command substitution is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so command substitution is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1641,7 +1641,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so process substitution is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so process substitution is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1660,7 +1660,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so process substitution is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so process substitution is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1697,7 +1697,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so redirection is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so redirection is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1716,7 +1716,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so an unterminated quote is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so an unterminated quote is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1735,7 +1735,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so an unterminated quote is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so an unterminated quote is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1790,7 +1790,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1827,7 +1827,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `git push` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `git push` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1846,7 +1846,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1865,7 +1865,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1884,7 +1884,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1903,7 +1903,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1922,7 +1922,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -1941,7 +1941,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -2050,7 +2050,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -2195,7 +2195,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `bun` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `bun` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -2232,7 +2232,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`). Do not edit the root config.yml, and do not ask the user to edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). The user applies it with `overbridge guard apply <id>`."
     }
   },
   {
@@ -2251,7 +2251,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`). Do not edit the root config.yml, and do not ask the user to edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). The user applies it with `overbridge guard apply <id>`."
     }
   },
   {
@@ -2270,7 +2270,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `sed` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+      "reason": "the orchestrator only coordinates, so `sed` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`). Do not edit the root config.yml, and do not ask the user to edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). The user applies it with `overbridge guard apply <id>`."
     }
   },
   {
@@ -2289,7 +2289,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -2326,7 +2326,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`). Do not edit the root config.yml, and do not ask the user to edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). The user applies it with `overbridge guard apply <id>`."
     }
   },
   {
@@ -2345,7 +2345,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`). Do not edit the root config.yml, and do not ask the user to edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). The user applies it with `overbridge guard apply <id>`."
     }
   },
   {
@@ -2364,7 +2364,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -2383,7 +2383,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -2425,7 +2425,7 @@
     },
     "expect": {
       "verdict": "nudge",
-      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq."
     }
   },
   {
@@ -2449,7 +2449,7 @@
     },
     "expect": {
       "verdict": "nudge",
-      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq."
     }
   },
   {
@@ -2473,7 +2473,7 @@
     },
     "expect": {
       "verdict": "nudge",
-      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq."
     }
   },
   {
@@ -2497,7 +2497,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -2521,7 +2521,7 @@
     },
     "expect": {
       "verdict": "nudge",
-      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}; mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}; mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq."
     }
   },
   {
@@ -2568,7 +2568,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2592,7 +2592,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2616,7 +2616,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2640,7 +2640,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -2664,7 +2664,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}; mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}; mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2711,7 +2711,7 @@
     },
     "expect": {
       "verdict": "nudge",
-      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. This session started before the tools existed, so it did not load them. Relaunch it with overbridge relaunch to get them."
     }
   },
   {
@@ -2735,7 +2735,7 @@
     },
     "expect": {
       "verdict": "nudge",
-      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. This session started before the tools existed, so it did not load them. Relaunch it with overbridge relaunch to get them."
     }
   },
   {
@@ -2759,7 +2759,7 @@
     },
     "expect": {
       "verdict": "nudge",
-      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. This session started before the tools existed, so it did not load them. Relaunch it with overbridge relaunch to get them."
     }
   },
   {
@@ -2783,7 +2783,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -2807,7 +2807,7 @@
     },
     "expect": {
       "verdict": "nudge",
-      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}; mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}; mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. This session started before the tools existed, so it did not load them. Relaunch it with overbridge relaunch to get them."
     }
   },
   {
@@ -2881,7 +2881,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2907,7 +2907,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -2933,7 +2933,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -2959,7 +2959,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
     }
   },
   {
@@ -3077,7 +3077,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3469,7 +3469,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3485,7 +3485,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Edit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the Edit tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3501,7 +3501,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the MultiEdit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the MultiEdit tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3517,7 +3517,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the NotebookEdit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the NotebookEdit tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3533,7 +3533,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the WebFetchX tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the WebFetchX tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3549,7 +3549,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Foo tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the Foo tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3565,7 +3565,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the TaskStop tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the TaskStop tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3626,7 +3626,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the mcp__overbridge__checkout tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the mcp__overbridge__checkout tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3642,7 +3642,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the mcp__overbridge__item_create tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the mcp__overbridge__item_create tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3658,7 +3658,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the mcp__overbridge__nope tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the mcp__overbridge__nope tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3704,7 +3704,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the mcp__github__create_issue tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the mcp__github__create_issue tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3765,7 +3765,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the mcp__x__relist tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the mcp__x__relist tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3781,7 +3781,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the mcp__easel__chart tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the mcp__easel__chart tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3796,7 +3796,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the unnamed tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the unnamed tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3884,7 +3884,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the NotebookEdit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the NotebookEdit tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3903,7 +3903,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3940,7 +3940,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3959,7 +3959,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3978,7 +3978,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -3997,7 +3997,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -4016,7 +4016,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`). Do not edit the root config.yml, and do not ask the user to edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). The user applies it with `overbridge guard apply <id>`."
     }
   },
   {
@@ -4035,7 +4035,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Edit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+      "reason": "the orchestrator only coordinates, so the Edit tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`). Do not edit the root config.yml, and do not ask the user to edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). The user applies it with `overbridge guard apply <id>`."
     }
   },
   {
@@ -4054,7 +4054,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the MultiEdit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+      "reason": "the orchestrator only coordinates, so the MultiEdit tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`). Do not edit the root config.yml, and do not ask the user to edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). The user applies it with `overbridge guard apply <id>`."
     }
   },
   {
@@ -4073,7 +4073,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the NotebookEdit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the NotebookEdit tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -4092,7 +4092,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`). Do not edit the root config.yml, and do not ask the user to edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). The user applies it with `overbridge guard apply <id>`."
     }
   },
   {
@@ -4129,7 +4129,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {
@@ -4148,7 +4148,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "`git rebase` and `git pull --rebase` are not allowed in a shared checkout (a bare clone, an @explore checkout or another workspace's folder): every worktree shares its locks, so a rebase there collides with fetches and other workspaces' git (index.lock, packed-refs.lock). Fetch, then `git merge --ff-only origin/<branch>`, or do the rebase inside a workspace worktree (All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet.)"
+      "reason": "`git rebase` and `git pull --rebase` are not allowed in a shared checkout (a bare clone, an @explore checkout or another workspace's folder). Its worktrees share locks (index.lock, packed-refs.lock), so a rebase there collides with fetches and other workspaces' git. Fetch, then `git merge --ff-only origin/<branch>`, or rebase inside a workspace worktree (All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`).)"
     }
   },
   {
@@ -4167,7 +4167,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "`git rebase` and `git pull --rebase` are not allowed in a shared checkout (a bare clone, an @explore checkout or another workspace's folder): every worktree shares its locks, so a rebase there collides with fetches and other workspaces' git (index.lock, packed-refs.lock). Fetch, then `git merge --ff-only origin/<branch>`, or do the rebase inside a workspace worktree (All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet.)"
+      "reason": "`git rebase` and `git pull --rebase` are not allowed in a shared checkout (a bare clone, an @explore checkout or another workspace's folder). Its worktrees share locks (index.lock, packed-refs.lock), so a rebase there collides with fetches and other workspaces' git. Fetch, then `git merge --ff-only origin/<branch>`, or rebase inside a workspace worktree (All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`).)"
     }
   },
   {

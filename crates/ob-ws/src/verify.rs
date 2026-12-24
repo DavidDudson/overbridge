@@ -72,7 +72,7 @@ impl std::fmt::Display for NotStarted {
 
         write!(
             out,
-            "{ws}'s agent did not start. Its tab is open with no agent; run `overbridge relaunch {ws} --fresh --force`, or open the pane's log with `overbridge tab {ws}`"
+            "{ws}'s agent did not start. Its tab is open with no agent. Run `overbridge relaunch {ws} --fresh --force`, or open the pane's log with `overbridge tab {ws}`"
         )
     }
 }
@@ -209,7 +209,7 @@ mod tests {
 
         assert_eq!(
             got,
-            Err("w1's agent did not start. Its tab is open with no agent; run `overbridge relaunch w1 --fresh --force`, or open the pane's log with `overbridge tab w1`".to_owned())
+            Err("w1's agent did not start. Its tab is open with no agent. Run `overbridge relaunch w1 --fresh --force`, or open the pane's log with `overbridge tab w1`".to_owned())
         );
         assert_eq!(
             *prompts.borrow(),

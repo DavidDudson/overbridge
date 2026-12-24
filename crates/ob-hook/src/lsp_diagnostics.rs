@@ -102,7 +102,7 @@ pub(crate) fn is_code_edit(input: &Value) -> bool {
 fn context(path: &str, fresh: &Fresh) -> String {
     let total = fresh.errors.len();
     let mut lines = vec![format!(
-        "The language server's view, {} ms after your edit: {total} error{} in `{path}`. It can report errors on code that compiles, so treat this as a hint and let `overbridge check` decide.",
+        "The language server's view, {} ms after your edit: {total} error{} in `{path}`. It can report errors on code that compiles. Treat this as a hint and let `overbridge check` decide.",
         fresh.age_ms,
         if total == 1 { "" } else { "s" },
     )];

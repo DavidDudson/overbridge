@@ -182,12 +182,12 @@ pub(crate) fn bound_workspace(env: &Env) -> Result<&str, Failed> {
 
     if let Some(other) = here.as_deref().filter(|here| *here != ws) {
         return Err(Failed(format!(
-            "this shell is in workspace {other} but is bound to {ws}; run it from {ws}"
+            "this shell is in workspace {other} but is bound to {ws}. Run it from {ws}"
         )));
     }
     if here.is_none() && is_agent() && !env.cwd.starts_with(env.meta().join("tmp").join(ws)) {
         return Err(Failed(format!(
-            "run this from {ws}'s own folder: this shell is outside every workspace"
+            "this shell is outside every workspace. Run this from {ws}'s own folder"
         )));
     }
 

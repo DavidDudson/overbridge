@@ -119,7 +119,7 @@ fn a_run_over_its_timeout_is_killed_with_124() {
 
     assert_eq!(res.exit, Exit::Code(124));
     assert!(res.said("stopped after 1s"));
-    assert!(res.said("split it into smaller ones"));
+    assert!(res.said("Split it ("));
     assert_eq!(file.tickets(), Vec::<String>::new());
 }
 

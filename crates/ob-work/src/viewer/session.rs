@@ -308,7 +308,7 @@ impl<'a, T: Term> Session<'a, T> {
         if store(&self.deps.meta(), self.deps.ws, Event::Close, LOCK_WAIT).is_ok() {
             self.leave_panel();
         } else {
-            "could not close the panel; try again".clone_into(&mut self.note);
+            "could not close the panel. Try again".clone_into(&mut self.note);
         }
     }
 

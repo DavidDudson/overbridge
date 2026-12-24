@@ -73,7 +73,7 @@ fn advise(needed: Approvals, path: &str, diff: &str) -> Option<String> {
     let count = added.comments.len();
 
     Some(format!(
-        "Approvals: this edit to {path} has {count} added comment line{} (from line {}), and comments need the user's approval. Remove the comments unless the code they describe is deleted; the end-of-work step offers the ones worth keeping. Licence headers and generated files are exempt.",
+        "Approvals: this edit to {path} has {count} added comment line{} (from line {}), and comments need the user's approval. Remove them unless the code they describe is deleted. The end-of-work step offers the ones worth keeping. Licence headers and generated files are exempt.",
         if count == 1 { "" } else { "s" },
         first.line
     ))

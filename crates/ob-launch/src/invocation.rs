@@ -182,7 +182,7 @@ fn mcp_json_with(site: &mut Site<'_>, browser: bool) -> String {
     if bin.is_none() {
         drop(writeln!(
             site.err,
-            "WARNING: no overbridge tool server: ob is not installed (set OVERBRIDGE_OB or put ob on PATH). This agent has no mcp__overbridge__* tools."
+            "WARNING: ob is not installed, so this agent has no mcp__overbridge__* tools. Set OVERBRIDGE_OB or put ob on PATH."
         ));
     }
 

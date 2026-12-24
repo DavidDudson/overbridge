@@ -88,7 +88,7 @@ fn choice_of(flags: &[String]) -> Result<Choice, Failure> {
     let picked = flags.iter().position(|flag| flag == "--pick");
 
     if all == picked.is_some() {
-        return Err(format!("apply takes --all or --pick, not both or neither\n{USAGE}").into());
+        return Err(format!("apply takes exactly one of --all or --pick\n{USAGE}").into());
     }
 
     let Some(index) = picked else {

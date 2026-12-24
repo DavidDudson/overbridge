@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "the commit subject is 86 characters; keep it to 72 or fewer (aim for 50): a longer one is cut in PR lists, the sidebar and `git log`. Put the detail in the body"
+    "reason": "the commit subject is 86 characters; keep it to 72 or fewer (aim for 50). PR lists, the sidebar and `git log` cut a longer one. Put the detail in the body"
   }
 }

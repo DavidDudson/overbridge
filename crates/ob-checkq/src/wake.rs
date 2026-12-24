@@ -107,7 +107,7 @@ pub struct Pending {
 #[must_use]
 pub fn queued_message(command: &str) -> String {
     format!(
-        "overbridge check: queued behind other checks, so it keeps its place and runs detached once its turn comes. Its result is delivered to this session when it ends, together with any other check queued now. End your turn now: do not rerun it, sleep, or read its output while it waits: {command}"
+        "overbridge check: queued behind other checks. It keeps its place and runs detached on its turn. Its result is delivered to this session when it ends, with any other check queued now. End your turn now. While it waits, do not rerun it, sleep or read its output: {command}"
     )
 }
 

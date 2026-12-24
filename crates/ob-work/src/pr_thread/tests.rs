@@ -244,11 +244,11 @@ fn a_review_environment_is_refused_and_the_refusal_is_in_the_history() {
     assert_eq!(code, 1);
     assert_eq!(
         text,
-        "overbridge: this is a review environment: nothing is posted to GitHub from here; hold the feedback and the user posts it\n"
+        "overbridge: this is a review environment: nothing is posted to GitHub from here. Hold the feedback. The user posts it\n"
     );
     assert_eq!(
         history,
-        "{\"kind\":\"audit\",\"at\":5,\"action\":\"pr-reply\",\"target\":\"PRRT_abc12345\",\"ok\":false,\"detail\":\"this is a review environment: nothing is posted to GitHub from here; hold the feedback and the user posts it\"}\n"
+        "{\"kind\":\"audit\",\"at\":5,\"action\":\"pr-reply\",\"target\":\"PRRT_abc12345\",\"ok\":false,\"detail\":\"this is a review environment: nothing is posted to GitHub from here. Hold the feedback. The user posts it\"}\n"
     );
 }
 

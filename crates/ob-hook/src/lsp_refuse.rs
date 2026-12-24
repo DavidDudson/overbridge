@@ -78,7 +78,7 @@ fn message(path: &str, lang: &str) -> String {
     let name = if lang == "rust" { "Rust" } else { "TypeScript" };
 
     format!(
-        "`{path}` is a long {name} file. Outline first: the `LSP` tool with operation `documentSymbol` on it lists its types and functions with line ranges, then Read just the part you need with offset and limit. Need the whole file? Repeat this exact Read and it will pass. This is asked once per file, and again after ten quiet minutes."
+        "`{path}` is a long {name} file. Outline it first with the `LSP` tool, operation `documentSymbol`: it lists types and functions with line ranges. Then Read only the part you need with offset and limit. Need the whole file? Repeat this exact Read and it will pass. This is asked once per file, and again after ten quiet minutes."
     )
 }
 

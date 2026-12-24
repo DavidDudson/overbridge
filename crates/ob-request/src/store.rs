@@ -55,7 +55,9 @@ pub enum Refusal {
     #[error("{0}")]
     Limit(String),
     /// Another process holds the store's lock.
-    #[error("the request store is locked ({0}); delete it if no overbridge request is running")]
+    #[error(
+        "the request store is locked ({0}). If no overbridge request is running, delete the lock."
+    )]
     Locked(PathBuf),
     /// The store's folder or a file in it could not be written.
     #[error("the request store could not be written: {0}")]
@@ -326,7 +328,7 @@ fn refusal_of(all: &[Record], new: &NewRequest, limits: &Limits, now: u64) -> Op
             .max(1);
 
         return Some(format!(
-            "the user denied this exact command {minutes} minute(s) ago; it is blocked for an hour"
+            "the user denied this exact command {minutes} minute(s) ago. It is blocked for an hour."
         ));
     }
 
@@ -342,7 +344,7 @@ fn refusal_of(all: &[Record], new: &NewRequest, limits: &Limits, now: u64) -> Op
         >= limits.max_pending
     {
         return Some(format!(
-            "this workspace already has {} pending requests: wait for the user to decide them",
+            "this workspace already has {} pending requests. Wait for the user to decide them.",
             limits.max_pending
         ));
     }

@@ -7,7 +7,7 @@ use ob_shellview::{Invocation, runner_in};
 use regress::Regex;
 
 /// Commands that block on CI. Nothing waits on CI: an agent stops after the push and the watch takes every PR it owns.
-pub(crate) const CI_WAIT_REASON: &str = "nothing waits on CI: push, make sure the PR is open and everything is pushed, then stop. overbridge's watch brings this workspace back when CI fails on any of its PRs (every layer of a stack), a conflict appears or a review bot comments. `overbridge pr checks` (the `pr_checks` tool) reads the checks once";
+pub(crate) const CI_WAIT_REASON: &str = "do not wait on CI. Push, make sure the PR is open and everything is pushed, then stop. If CI fails on any PR of this workspace (every layer of a stack), a conflict appears or a review bot comments, overbridge's watch brings the workspace back. To read the checks once, use `overbridge pr checks` (the `pr_checks` tool)";
 
 /// Whether a line blocks on CI: `overbridge ci wait`, `gh pr checks --watch` and `gh run watch`.
 pub(crate) fn waits_on_ci(calls: &[Invocation]) -> bool {
@@ -45,7 +45,7 @@ pub(crate) fn waits_on_ci(calls: &[Invocation]) -> bool {
 
 /// The reason `cmd` is refused for running npx, bunx, pnpx or an equivalent.
 pub(crate) fn runner_refusal(cmd: &str) -> Option<String> {
-    runner_in(cmd).map(|runner| format!("`{runner}` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."))
+    runner_in(cmd).map(|runner| format!("`{runner}` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."))
 }
 
 static PIPEFAIL: LazyLock<Regex> = LazyLock::new(|| re(r"\bpipefail\b", ""));
@@ -62,7 +62,7 @@ const WRAPPER_REASON: [&str; 6] = [
     "  overbridge check <repo> --quiet -- <cmd>           one line on a pass, the last 40 lines on a failure",
     "  overbridge check <repo> --tail 30 -- <cmd>         only the last 30 lines",
     "  overbridge check <repo> --grep 'error|FAIL' -- <cmd>  only matching lines",
-    "Other commands have native tools that return compact results (`pr_checks`, `pr_status`, `pr_context`, `status`, `history`); for another folder give the path (`overbridge check <repo> --dir <path>`, `git -C <dir>`), not a `cd`.",
+    "Other commands have native tools that return compact results (`pr_checks`, `pr_status`, `pr_context`, `status`, `history`). For another folder, give the path (`overbridge check <repo> --dir <path>`, `git -C <dir>`), not a `cd`.",
 ];
 
 /// The refusal of a shell wrapper around `overbridge`: `set -o pipefail` and `bash -c '...'`, which hide its exit code and output.
@@ -78,7 +78,7 @@ fn too_long(what: &str, text: &str) -> String {
     let len = text.encode_utf16().count();
 
     format!(
-        "{what} is {len} characters; keep it to {TITLE_MAX_UTF16} or fewer (aim for 50): a longer one is cut in PR lists, the sidebar and `git log`. Put the detail in the body"
+        "{what} is {len} characters; keep it to {TITLE_MAX_UTF16} or fewer (aim for 50). PR lists, the sidebar and `git log` cut a longer one. Put the detail in the body"
     )
 }
 
@@ -125,10 +125,10 @@ pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
     })
 }
 
-const CHECK_WAIT_REASON: &str = "do not wait on a check: `overbridge check` waits briefly for its turn, then keeps its place in the queue and delivers its result to this session when it ends. Run it in the foreground (no run_in_background), and when it says it is queued, end your turn instead of sleeping, polling or reading its output";
-const CHECK_LOOP_REASON: &str = "do not run `overbridge check` inside a for, while or until loop: each check waits for its own turn in a shared queue, so a loop holds a Bash call for the sum of the waits and a retry loop requeues a check that already gave up (exit 75). Queue each check as its own call and end your turn when it says it is queued";
+const CHECK_WAIT_REASON: &str = "do not wait on a check. `overbridge check` waits briefly for its turn, then keeps its place in the queue and delivers its result to this session when it ends. Run it in the foreground (no run_in_background). If it says it is queued, end your turn. Do not sleep, poll or read its output";
+const CHECK_LOOP_REASON: &str = "do not run `overbridge check` inside a for, while or until loop. Each check waits for its turn in a shared queue, so a loop holds a Bash call for the sum of the waits. A retry loop requeues a check that already gave up (exit 75). Queue each check as its own call. If it says it is queued, end your turn";
 const LONG_SLEEP_SECONDS: f64 = 30.0;
-const LONG_SLEEP_REASON: &str = "do not sleep 30s or more in a tool call: end your turn instead. overbridge delivers queued check results to this session, and its watch brings it back when CI fails, a conflict appears or a review bot comments";
+const LONG_SLEEP_REASON: &str = "do not sleep 30s or more in a tool call. End your turn instead. overbridge delivers queued check results to this session. Its watch brings the session back when CI fails, a conflict appears or a review bot comments";
 
 static SLEEP: LazyLock<Regex> = LazyLock::new(|| {
     re(
@@ -298,7 +298,7 @@ mod tests {
         assert_eq!(
             runner_refusal("npx foo").as_deref(),
             Some(
-                "`npx` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
+                "`npx` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
             )
         );
         assert_eq!(runner_refusal("ls"), None);

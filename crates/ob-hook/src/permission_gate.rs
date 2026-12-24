@@ -18,9 +18,9 @@ const SELF_PROMPTING: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
 
 const POLL_MS: u64 = 500;
 
-const DECLINED: &str = "The user declined this permission prompt. Do not retry it: carry on with other work that needs no permission, and note what was skipped in your report.";
-const TIMEOUT: &str = "Nobody answered this permission prompt in time, so it was skipped (declined). Do not retry it: carry on with other work that needs no permission, and note what was skipped in your report.";
-const TOO_LONG: &str = "This permission prompt was declined because the call is too long to show for approval. Do not retry it as it is: split it into smaller calls, or carry on with other work, and note what was skipped in your report.";
+const DECLINED: &str = "The user declined this permission prompt. Do not retry it. Continue with other work that needs no permission, and note in your report what you skipped.";
+const TIMEOUT: &str = "Nobody answered this permission prompt in time, so it was skipped (declined). Do not retry it. Continue with other work that needs no permission, and note in your report what you skipped.";
+const TOO_LONG: &str = "This permission prompt was declined because the call is too long to show for approval. Do not retry it as it is. Split it into smaller calls, or continue with other work, and note in your report what you skipped.";
 
 /// The root `request` settings the gate reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

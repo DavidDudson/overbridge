@@ -481,7 +481,7 @@ pub(crate) fn run(host: &dyn Host, args: &[&str], out: &mut dyn Write) -> Result
             } else {
                 say(
                     out,
-                    "server did not come back; run `overbridge serve` to see why",
+                    "server did not come back. Run `overbridge serve` to see why",
                 );
                 Ok(1)
             }
@@ -744,7 +744,7 @@ mod tests {
             ran(&host, &["restart"]),
             (
                 Ok(1),
-                "server did not come back; run `overbridge serve` to see why\n".to_owned()
+                "server did not come back. Run `overbridge serve` to see why\n".to_owned()
             )
         );
     }

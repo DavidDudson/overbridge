@@ -442,14 +442,14 @@ fn enter_dir(
         let whose = repo.unwrap_or_else(|| format!("every repo of {ws}"));
 
         return refuse(format!(
-            "--dir {dir} resolves to {}, outside {whose}: give a folder inside the repo, relative to its worktree (--dir libs/ui)",
+            "--dir {dir} resolves to {}, outside {whose}. Give a folder inside the repo, relative to its worktree (--dir libs/ui)",
             target.display()
         ));
     }
 
     if !target.is_dir() {
         return refuse(format!(
-            "--dir {dir}: no folder at {}; give a folder relative to the repo's worktree (--dir libs/ui)",
+            "--dir {dir}: no folder at {}. Give a folder relative to the repo's worktree (--dir libs/ui)",
             target.display()
         ));
     }

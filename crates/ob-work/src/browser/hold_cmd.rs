@@ -147,7 +147,7 @@ pub(crate) fn mcp(machine: &dyn Machine, target: &Target<'_>, io: &mut Io<'_>) -
             return say(
                 io,
                 &format!(
-                    "the browser panel is not open for {} ({} is missing): the user opens it first",
+                    "the browser panel is not open for {} ({} is missing). The user opens it first",
                     target.ws,
                     path.display()
                 ),

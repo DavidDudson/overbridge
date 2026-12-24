@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tmux::{Server, args};
 
 const USAGE: &str = "overbridge: usage: overbridge admin start [name] [-r repo]... (the workspace is named admin-<name>; run it yourself, outside any agent)";
-const REFUSED: &str = "overbridge: overbridge admin: an admin workspace is started by the user, from a terminal outside Claude";
+const REFUSED: &str = "overbridge: overbridge admin: only the user starts an admin workspace. Run this from a terminal outside Claude.";
 
 /// A program for the panes to run in place of overbridge, so none exits and takes its tab with it.
 fn fake_self(world: &World) -> Res<String> {

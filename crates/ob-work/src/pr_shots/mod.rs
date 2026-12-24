@@ -307,7 +307,7 @@ fn publish(host: &dyn Host, at: &Target, shots: &[Shot], draft: &Path) -> Result
             return Refusal(why);
         }
         Refusal(format!(
-            "{why}; an artifact may still have been saved on {}#{}, check the PR",
+            "{why}; an artifact may still have been saved on {}#{}. Check the PR",
             at.slug, at.pr
         ))
     });
@@ -342,7 +342,7 @@ fn prepare(
 
     if !enabled(env, ws, words.repo, &at.slug)? {
         return Err(Refusal(format!(
-            "{} does not set `pr-artifacts: true`: attach the images by hand",
+            "{} does not set `pr-artifacts: true`. Attach the images by hand",
             words.repo
         )));
     }

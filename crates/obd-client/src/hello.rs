@@ -84,7 +84,7 @@ impl Handshake {
                 client.version, hello.id.version
             )),
             Self::Mismatch(hello) => Some(format!(
-                "this process is {} (protocol {PROTOCOL}) and the running server is {} (protocol {}): they cannot talk; run the same build of both",
+                "this process is {} (protocol {PROTOCOL}) and the running server is {} (protocol {}): they cannot talk. Run the same build of both",
                 client.version, hello.id.version, hello.protocol
             )),
             Self::NoHello | Self::Match(_) | Self::Replace(_) => None,

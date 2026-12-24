@@ -113,7 +113,7 @@ pub(crate) fn holder_note(ctx: &Ctx<'_>, state: &Value, owner: &str) -> String {
         .is_some_and(|record| is_removing(record, ctx.now_ms));
 
     if removing {
-        format!(" ({owner} is being removed: run the same command again once it is gone)")
+        format!(" ({owner} is being removed: rerun once it is gone)")
     } else {
         String::new()
     }

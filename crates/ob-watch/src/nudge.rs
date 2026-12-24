@@ -125,10 +125,10 @@ fn main_note(role: &MainRole) -> String {
     let are = if checks.len() == 1 { "is" } else { "are" };
     match role {
         MainRole::Fixer { .. } => format!(
-            " {names} {are} red on {branch} itself, and you are the one workspace routed to fix it: open a PR against {branch} for that and say so in your report."
+            " {names} {are} red on {branch} itself. Only you are routed to fix it. Open a PR against {branch} for that and say so in your report."
         ),
         MainRole::Other { fixer, .. } => format!(
-            " {names} {are} red on {branch} itself, and {fixer} is routed to fix it: do not fix it here, fix only what is yours, and merge {branch} once it is green."
+            " {names} {are} red on {branch} itself. {fixer} is routed to fix it, so do not fix it here. Fix only what is yours. Merge {branch} once it is green."
         ),
     }
 }
@@ -177,8 +177,8 @@ pub fn nudge_message(layers: &[NudgeLayer], main: Option<&MainRole>) -> String {
     [
         format!("overbridge watch nudge: {lead}. {}", list.join(" ")),
         note.trim().to_owned(),
-        "First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on).".to_owned(),
-        "Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left.".to_owned(),
+        "First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on.".to_owned(),
+        "Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left.".to_owned(),
     ]
     .into_iter()
     .filter(|part| !part.is_empty())
@@ -329,7 +329,7 @@ mod tests {
         }
     }
 
-    const TAIL: &str = "First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left.";
+    const TAIL: &str = "First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left.";
 
     #[test]
     fn one_pr_message() {
@@ -352,7 +352,7 @@ mod tests {
         assert_eq!(
             nudge_message(&layers, Some(&main)),
             format!(
-                "overbridge watch nudge: Your stack has 3 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/2: (1) x [2] https://github.com/o/r/pull/3: (1) y test is red on main itself, and ws-9 is routed to fix it: do not fix it here, fix only what is yours, and merge main once it is green. {TAIL}"
+                "overbridge watch nudge: Your stack has 3 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/2: (1) x [2] https://github.com/o/r/pull/3: (1) y test is red on main itself. ws-9 is routed to fix it, so do not fix it here. Fix only what is yours. Merge main once it is green. {TAIL}"
             )
         );
     }
@@ -364,7 +364,7 @@ mod tests {
             branch: "main".into(),
         };
         assert!(nudge_message(&[layer(7, &["x"])], Some(&main)).contains(
-            "a, b are red on main itself, and you are the one workspace routed to fix it: open a PR against main for that and say so in your report."
+            "a, b are red on main itself. Only you are routed to fix it. Open a PR against main for that and say so in your report."
         ));
     }
 

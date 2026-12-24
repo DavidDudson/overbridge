@@ -756,7 +756,7 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
 /// What `refresh` says when a config, cache or reply is of a shape this port does not read. TypeScript wrote the engine's
 /// own error text there.
 const UNSUPPORTED: &str =
-    "refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written";
+    "refresh stopped: a config, cache or reply has an unreadable shape. Nothing was written";
 
 fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<String, Fail> {
     let (sources, plan_notes) = plan(env, git)?;

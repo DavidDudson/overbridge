@@ -270,7 +270,7 @@ pub(crate) fn store(
     std::fs::create_dir_all(&dir).map_err(|failure| format!("{}: {failure}", dir.display()))?;
 
     if !acquire(&lock, wait, LOCK_STALE) {
-        return Err(format!("diff-panel: {} is held; try again", lock.display()).into());
+        return Err(format!("diff-panel: {} is held. Try again", lock.display()).into());
     }
     let done = (|| {
         let prev = match std::fs::read_to_string(&file) {
@@ -799,7 +799,7 @@ mod tests {
 
         assert_eq!(exit, Exit::Code(1));
         assert!(
-            err.contains("diff-panel: ") && err.ends_with("w.json.lock is held; try again\n"),
+            err.contains("diff-panel: ") && err.ends_with("w.json.lock is held. Try again\n"),
             "{err}"
         );
     }

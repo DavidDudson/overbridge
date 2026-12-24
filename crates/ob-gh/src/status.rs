@@ -421,7 +421,7 @@ fn review_next(
         return Some(done(
             NextAction::AddressReview,
             format!(
-                "{} unresolved human thread(s): fix the code, leave the threads to the reviewer",
+                "{} unresolved human thread(s): fix the code. Leave the threads to the reviewer.",
                 pr_status.threads.human.len()
             ),
             context_command(pr_context, status_facts),
@@ -503,7 +503,7 @@ fn unverified_next(
     };
     Some(done(
         NextAction::Verify,
-        format!("{what}, so nothing can be called ready: check the rest by hand"),
+        format!("{what}, so nothing can be called ready. Check the rest by hand."),
         context_command(pr_context, status_facts),
     ))
 }

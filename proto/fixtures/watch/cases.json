@@ -2158,7 +2158,7 @@
           }
         ]
       },
-      "message": "overbridge watch nudge: https://github.com/o/r/pull/7 needs you. (1) a; (2) b First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: https://github.com/o/r/pull/7 needs you. (1) a; (2) b First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2188,7 +2188,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: https://github.com/o/r/pull/7 needs you. (1) a; (2) b test is red on main itself, and you are the one workspace routed to fix it: open a PR against main for that and say so in your report. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: https://github.com/o/r/pull/7 needs you. (1) a; (2) b test is red on main itself. Only you are routed to fix it. Open a PR against main for that and say so in your report. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2219,7 +2219,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: https://github.com/o/r/pull/7 needs you. (1) a; (2) b a, b are red on main itself, and you are the one workspace routed to fix it: open a PR against main for that and say so in your report. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: https://github.com/o/r/pull/7 needs you. (1) a; (2) b a, b are red on main itself. Only you are routed to fix it. Open a PR against main for that and say so in your report. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2250,7 +2250,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: https://github.com/o/r/pull/7 needs you. (1) a; (2) b test is red on main itself, and ws-9 is routed to fix it: do not fix it here, fix only what is yours, and merge main once it is green. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: https://github.com/o/r/pull/7 needs you. (1) a; (2) b test is red on main itself. ws-9 is routed to fix it, so do not fix it here. Fix only what is yours. Merge main once it is green. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2284,7 +2284,7 @@
           }
         ]
       },
-      "message": "overbridge watch nudge: Your stack has 3 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/2: (1) x [2] https://github.com/o/r/pull/3: (1) y First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: Your stack has 3 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/2: (1) x [2] https://github.com/o/r/pull/3: (1) y First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2325,7 +2325,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: Your stack has 3 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/2: (1) x [2] https://github.com/o/r/pull/3: (1) y test is red on main itself, and you are the one workspace routed to fix it: open a PR against main for that and say so in your report. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: Your stack has 3 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/2: (1) x [2] https://github.com/o/r/pull/3: (1) y test is red on main itself. Only you are routed to fix it. Open a PR against main for that and say so in your report. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2367,7 +2367,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: Your stack has 3 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/2: (1) x [2] https://github.com/o/r/pull/3: (1) y a, b are red on main itself, and you are the one workspace routed to fix it: open a PR against main for that and say so in your report. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: Your stack has 3 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/2: (1) x [2] https://github.com/o/r/pull/3: (1) y a, b are red on main itself. Only you are routed to fix it. Open a PR against main for that and say so in your report. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2409,7 +2409,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: Your stack has 3 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/2: (1) x [2] https://github.com/o/r/pull/3: (1) y test is red on main itself, and ws-9 is routed to fix it: do not fix it here, fix only what is yours, and merge main once it is green. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: Your stack has 3 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/2: (1) x [2] https://github.com/o/r/pull/3: (1) y test is red on main itself. ws-9 is routed to fix it, so do not fix it here. Fix only what is yours. Merge main once it is green. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2427,7 +2427,7 @@
           }
         ]
       },
-      "message": "overbridge watch nudge: https://github.com/o/r/pull/4 needs you. (1) only one First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: https://github.com/o/r/pull/4 needs you. (1) only one First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2452,7 +2452,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: https://github.com/o/r/pull/4 needs you. (1) only one test is red on main itself, and you are the one workspace routed to fix it: open a PR against main for that and say so in your report. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: https://github.com/o/r/pull/4 needs you. (1) only one test is red on main itself. Only you are routed to fix it. Open a PR against main for that and say so in your report. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2478,7 +2478,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: https://github.com/o/r/pull/4 needs you. (1) only one a, b are red on main itself, and you are the one workspace routed to fix it: open a PR against main for that and say so in your report. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: https://github.com/o/r/pull/4 needs you. (1) only one a, b are red on main itself. Only you are routed to fix it. Open a PR against main for that and say so in your report. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2504,7 +2504,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: https://github.com/o/r/pull/4 needs you. (1) only one test is red on main itself, and ws-9 is routed to fix it: do not fix it here, fix only what is yours, and merge main once it is green. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: https://github.com/o/r/pull/4 needs you. (1) only one test is red on main itself. ws-9 is routed to fix it, so do not fix it here. Fix only what is yours. Merge main once it is green. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2533,7 +2533,7 @@
           }
         ]
       },
-      "message": "overbridge watch nudge: Your stack has 2 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/1: (1) x [2] https://github.com/o/r/pull/2: (1) y First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: Your stack has 2 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/1: (1) x [2] https://github.com/o/r/pull/2: (1) y First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2569,7 +2569,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: Your stack has 2 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/1: (1) x [2] https://github.com/o/r/pull/2: (1) y test is red on main itself, and you are the one workspace routed to fix it: open a PR against main for that and say so in your report. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: Your stack has 2 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/1: (1) x [2] https://github.com/o/r/pull/2: (1) y test is red on main itself. Only you are routed to fix it. Open a PR against main for that and say so in your report. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2606,7 +2606,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: Your stack has 2 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/1: (1) x [2] https://github.com/o/r/pull/2: (1) y a, b are red on main itself, and you are the one workspace routed to fix it: open a PR against main for that and say so in your report. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: Your stack has 2 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/1: (1) x [2] https://github.com/o/r/pull/2: (1) y a, b are red on main itself. Only you are routed to fix it. Open a PR against main for that and say so in your report. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     },
     {
       "input": {
@@ -2643,7 +2643,7 @@
           "branch": "main"
         }
       },
-      "message": "overbridge watch nudge: Your stack has 2 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/1: (1) x [2] https://github.com/o/r/pull/2: (1) y test is red on main itself, and ws-9 is routed to fix it: do not fix it here, fix only what is yours, and merge main once it is green. First check whether each CI failure is also red on the default branch (a main-wide break: say so, fix only what is yours, and do not all pile on). Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left."
+      "message": "overbridge watch nudge: Your stack has 2 PRs, work bottom to top, and 2 of them need you. [1] https://github.com/o/r/pull/1: (1) x [2] https://github.com/o/r/pull/2: (1) y test is red on main itself. ws-9 is routed to fix it, so do not fix it here. Fix only what is yours. Merge main once it is green. First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left."
     }
   ],
   "route": [
@@ -7040,7 +7040,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Then push and stop."
     },
     {
       "input": {
@@ -7063,7 +7063,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Facts. Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Facts. Then push and stop."
     },
     {
       "input": {
@@ -7121,7 +7121,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/merge-main (overbridge watch: merge conflict on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Then push and stop."
+      "prompt": "/merge-main (overbridge watch: merge conflict on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Then push and stop."
     },
     {
       "input": {
@@ -7139,7 +7139,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/merge-main (overbridge watch: merge conflict on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Facts. Then push and stop."
+      "prompt": "/merge-main (overbridge watch: merge conflict on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Facts. Then push and stop."
     },
     {
       "input": {
@@ -7197,7 +7197,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them. Then push and stop."
+      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them. Then push and stop."
     },
     {
       "input": {
@@ -7215,7 +7215,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them. Facts. Then push and stop."
+      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them. Facts. Then push and stop."
     },
     {
       "input": {
@@ -7293,7 +7293,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/merge-main (overbridge watch: merge conflict, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Then push and stop."
+      "prompt": "/merge-main (overbridge watch: merge conflict, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Then push and stop."
     },
     {
       "input": {
@@ -7316,7 +7316,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/merge-main (overbridge watch: merge conflict, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Facts. Then push and stop."
+      "prompt": "/merge-main (overbridge watch: merge conflict, CI failed on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Facts. Then push and stop."
     },
     {
       "input": {
@@ -7378,7 +7378,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Then push and stop."
     },
     {
       "input": {
@@ -7397,7 +7397,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Facts. Then push and stop."
+      "prompt": "/pickup https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Facts. Then push and stop."
     }
   ],
   "verdict": [

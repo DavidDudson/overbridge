@@ -914,7 +914,7 @@
     "ws": "w",
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: a1: ignored is the last resort; the note must say (at least 24 characters) why no more specific reason fits, or pick one that does\n",
+    "stderr": "overbridge: a1: ignored is the last resort. In the note (at least 24 characters), say why no more specific reason fits, or pick one that does.\n",
     "after": {
       "w.jsonl": "{\"kind\":\"finding\",\"id\":\"a1\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n{\"kind\":\"finding\",\"id\":\"a2\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\",\"thread\":\"PRRT_2\"}\n{\"kind\":\"finding\",\"id\":\"a3\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n"
     }

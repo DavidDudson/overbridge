@@ -40,7 +40,7 @@ macro_rules! gh_reads {
     };
 }
 
-pub(crate) const REVIEW_BLOCK: &str = "this is a review environment: nothing is posted, pushed or changed on GitHub. Hold the feedback with `overbridge review hold`; the user posts it";
+pub(crate) const REVIEW_BLOCK: &str = "this is a review environment: do not post, push or change anything on GitHub. Hold the feedback with `overbridge review hold`; the user posts it";
 
 /// The rules every workspace shell command passes, in order.
 pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| {
@@ -55,7 +55,7 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
         (
             // a loop keyword in command position, a `do` and a `sleep` somewhere (a poll, not a plain loop over items), and a gh read or run after it
             concat!(cmd!(), r"(?:for\s+\S+\s+in|while|until)\b(?=[\s\S]*\bdo\b)(?=[\s\S]*\bsleep\b)[\s\S]*\bgh\s+(?:pr|api|run)\b").to_owned(),
-            "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR; `overbridge pr checks` reads the checks once".to_owned(),
+            "do not poll GitHub in a shell loop. Push, make sure the PR is open and everything is pushed, then stop: overbridge's watch takes the PR. `overbridge pr checks` reads the checks once".to_owned(),
         ),
         (
             concat!(gh_stack!(), r"checkout\b").to_owned(),
@@ -72,7 +72,7 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
         ),
         (
             concat!(git!(), r"worktree\b(?!\s+list\b)").to_owned(),
-            "worktrees are managed by overbridge; `git worktree list` reads them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's".to_owned(),
+            "overbridge manages worktrees. `git worktree list` reads them, and `overbridge scratch-tree <repo> <rev>` makes a throwaway one. Anything else is the user's".to_owned(),
         ),
         (r"\b(?:overbridge|ob|ws)\s+watch\s+(?:wake|toggle)\b".to_owned(), "waking or pausing a watched PR is the user's, from the @prs tab".to_owned()),
         (

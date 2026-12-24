@@ -132,19 +132,19 @@ fn unlock_refusal(facts: &LockFacts<'_>) -> Option<String> {
     };
 
     if !regular {
-        return Some(format!("{place} is not a plain file; clear it by hand"));
+        return Some(format!("{place} is not a plain file. Clear it by hand"));
     }
     let age = facts.now_ms.saturating_sub(mtime_ms);
 
     if age < LOCK_MIN_AGE_MS {
         return Some(format!(
-            "{place} is only {}s old; a git may still be running. Wait until it is 60s old",
+            "{place} is only {}s old. A git may still be running. Wait until it is 60s old",
             (age.saturating_add(500).div_euclid(1000)).max(0)
         ));
     }
     let Some(procs) = facts.procs else {
         return Some(
-            "could not read the process list, so cannot tell whether git is running; nothing was removed"
+            "could not read the process list to check for a running git. Nothing was removed"
                 .to_owned(),
         );
     };
@@ -163,7 +163,7 @@ fn unlock_refusal(facts: &LockFacts<'_>) -> Option<String> {
         .collect();
 
     Some(format!(
-        "git is running in this worktree ({}); wait for it",
+        "git is running in this worktree ({}). Wait for it",
         shown.join("; ")
     ))
 }
@@ -427,18 +427,21 @@ mod tests {
         assert_eq!(
             refusal(Some((false, 0)), Some(&[])),
             Some(format!(
-                "{GITDIR}/index.lock is not a plain file; clear it by hand"
+                "{GITDIR}/index.lock is not a plain file. Clear it by hand"
             ))
         );
         assert_eq!(
             refusal(Some((true, NOW - LOCK_MIN_AGE_MS + 1000)), Some(&[])),
             Some(format!(
-                "{GITDIR}/index.lock is only 59s old; a git may still be running. Wait until it is 60s old"
+                "{GITDIR}/index.lock is only 59s old. A git may still be running. Wait until it is 60s old"
             ))
         );
         assert_eq!(
             refusal(Some((true, old)), None),
-            Some("could not read the process list, so cannot tell whether git is running; nothing was removed".to_owned())
+            Some(
+                "could not read the process list to check for a running git. Nothing was removed"
+                    .to_owned()
+            )
         );
     }
 
@@ -448,7 +451,7 @@ mod tests {
 
         assert_eq!(
             refusal(Some((true, 0)), Some(&procs)),
-            Some("git is running in this worktree (pid 42 git status); wait for it".to_owned())
+            Some("git is running in this worktree (pid 42 git status). Wait for it".to_owned())
         );
     }
 

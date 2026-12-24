@@ -400,7 +400,7 @@ fn mcp_without_an_open_panel_says_so_and_starts_nothing() {
     assert_eq!(code(exit), Some(1));
     assert_eq!(
         String::from_utf8(err).unwrap(),
-        "overbridge: the browser panel is not open for ws1 (/socks/app@ws1.sock is missing): the user opens it first\n"
+        "overbridge: the browser panel is not open for ws1 (/socks/app@ws1.sock is missing). The user opens it first\n"
     );
 }
 

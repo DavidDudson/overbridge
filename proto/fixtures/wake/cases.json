@@ -37,7 +37,7 @@
       "reportPath": "/ws/tmp/check-wake/abc.txt",
       "id": "check-result:100-1:xdnzto",
       "report": "passed: overbridge check app -- just lint\n\npassed: overbridge check app -- just test",
-      "prompt": "overbridge watch: queued checks finished: 2/2 passed. Every result is in /ws/tmp/check-wake/abc.txt. Carry on from where you stopped. When a check says it is queued, end your turn again: the result is delivered here.",
+      "prompt": "overbridge watch: queued checks finished: 2/2 passed. Every result is in /ws/tmp/check-wake/abc.txt. Carry on from where you stopped. If a check says it is queued, end your turn again. The result is delivered here.",
       "summary": "queued checks finished: 2/2 passed"
     },
     {
@@ -77,7 +77,7 @@
       "reportPath": "/ws/tmp/check-wake/abc.txt",
       "id": "check-result:100-1:lf8nc2",
       "report": "passed: overbridge check app -- just lint\n\nfailed (exit 1): overbridge check app -- just test\nFAIL a.test.ts\nexpected 1",
-      "prompt": "overbridge watch: queued checks finished: 1/2 passed. Not passed: failed (exit 1) `just test`. Read /ws/tmp/check-wake/abc.txt for their output, fix what failed and rerun only those checks. When a check says it is queued, end your turn again: the result is delivered here.",
+      "prompt": "overbridge watch: queued checks finished: 1/2 passed. Not passed: failed (exit 1) `just test`. Read /ws/tmp/check-wake/abc.txt for their output, fix what failed and rerun only those checks. If a check says it is queued, end your turn again. The result is delivered here.",
       "summary": "queued checks finished: 1/2 passed. Not passed: failed (exit 1) `just test`"
     },
     {
@@ -194,8 +194,8 @@
       ],
       "reportPath": "/ws/tmp/check-wake/abc.txt",
       "id": "check-result:100-1+200-2:1s25g5a",
-      "report": "timed out: overbridge check app -- nx lint\nslow\n\nstalled: overbridge check lib -- nx test\n\nnot run: overbridge check app -- nx build\nit never ran: the queue stayed busy too long, or files changed before its turn; run it again\n\nlost: overbridge check app -- nx e2e\nits detached run ended without a result; run it again\n\nfailed (exit 1): overbridge check app -- a\n\nfailed (exit 1): overbridge check app -- b\n\nfailed (exit 1): overbridge check app -- c\n\nfailed (exit 1): overbridge check app -- d",
-      "prompt": "overbridge watch: queued checks finished: 0/8 passed. Not passed: timed out `nx lint`; stalled `nx test`; not run `nx build`; lost `nx e2e`; failed (exit 1) `a` and 3 more. Read /ws/tmp/check-wake/abc.txt for their output, fix what failed and rerun only those checks. When a check says it is queued, end your turn again: the result is delivered here.",
+      "report": "timed out: overbridge check app -- nx lint\nslow\n\nstalled: overbridge check lib -- nx test\n\nnot run: overbridge check app -- nx build\nit never ran: the queue stayed busy too long, or files changed before its turn. Run it again\n\nlost: overbridge check app -- nx e2e\nits detached run ended without a result. Run it again\n\nfailed (exit 1): overbridge check app -- a\n\nfailed (exit 1): overbridge check app -- b\n\nfailed (exit 1): overbridge check app -- c\n\nfailed (exit 1): overbridge check app -- d",
+      "prompt": "overbridge watch: queued checks finished: 0/8 passed. Not passed: timed out `nx lint`; stalled `nx test`; not run `nx build`; lost `nx e2e`; failed (exit 1) `a` and 3 more. Read /ws/tmp/check-wake/abc.txt for their output, fix what failed and rerun only those checks. If a check says it is queued, end your turn again. The result is delivered here.",
       "summary": "queued checks finished: 0/8 passed. Not passed: timed out `nx lint`; stalled `nx test`; not run `nx build`; lost `nx e2e`; failed (exit 1) `a` and 3 more"
     },
     {
@@ -222,8 +222,8 @@
       ],
       "reportPath": "/ws/tmp/check-wake/abc.txt",
       "id": "check-result:300-3:c9y2h5",
-      "report": "lost: overbridge check app -- just lint (in libs/ui)\nits detached run ended without a result; run it again",
-      "prompt": "overbridge watch: queued checks finished: 0/1 passed. Not passed: lost `just lint`. Read /ws/tmp/check-wake/abc.txt for their output, fix what failed and rerun only those checks. When a check says it is queued, end your turn again: the result is delivered here.",
+      "report": "lost: overbridge check app -- just lint (in libs/ui)\nits detached run ended without a result. Run it again",
+      "prompt": "overbridge watch: queued checks finished: 0/1 passed. Not passed: lost `just lint`. Read /ws/tmp/check-wake/abc.txt for their output, fix what failed and rerun only those checks. If a check says it is queued, end your turn again. The result is delivered here.",
       "summary": "queued checks finished: 0/1 passed. Not passed: lost `just lint`"
     },
     {
@@ -280,8 +280,8 @@
       ],
       "reportPath": "/ws/tmp/check-wake/abc.txt",
       "id": "check-result:100-1+300-3:1i0ddfu",
-      "report": "passed: overbridge check app -- just lint\n\npassed: overbridge check app -- just test\n\nlost: overbridge check app -- just lint (in libs/ui)\nits detached run ended without a result; run it again",
-      "prompt": "overbridge watch: queued checks finished: 2/3 passed. Not passed: lost `just lint`. Read /ws/tmp/check-wake/abc.txt for their output, fix what failed and rerun only those checks. When a check says it is queued, end your turn again: the result is delivered here.",
+      "report": "passed: overbridge check app -- just lint\n\npassed: overbridge check app -- just test\n\nlost: overbridge check app -- just lint (in libs/ui)\nits detached run ended without a result. Run it again",
+      "prompt": "overbridge watch: queued checks finished: 2/3 passed. Not passed: lost `just lint`. Read /ws/tmp/check-wake/abc.txt for their output, fix what failed and rerun only those checks. If a check says it is queued, end your turn again. The result is delivered here.",
       "summary": "queued checks finished: 2/3 passed. Not passed: lost `just lint`"
     }
   ],

@@ -13,7 +13,7 @@ impl Missing {
     pub const fn text(self) -> &'static str {
         match self {
             Self::Wayland => {
-                "this Wayland compositor has no adapter (Hyprland, sway and i3 have); the browser opens as a window of its own"
+                "no adapter for this Wayland compositor (only Hyprland, sway and i3 have one). The browser opens in its own window."
             }
             Self::NoDisplay => "no display is set; the browser cannot open",
         }
@@ -93,7 +93,7 @@ mod tests {
         assert_eq!(
             Missing::Wayland
                 .text()
-                .starts_with("this Wayland compositor"),
+                .starts_with("no adapter for this Wayland compositor"),
             true
         );
     }

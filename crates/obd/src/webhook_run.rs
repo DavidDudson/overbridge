@@ -540,7 +540,7 @@ pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
             && json.pointer("/watch/webhooks/enabled") == Some(&Value::Bool(true))
         {
             tracing::warn!(
-                "webhooks: not started, watch.webhooks has a missing or mistyped port, secret-env, max-body-kb or events; the TS server leaves its receiver to obd, so fix the config"
+                "webhooks: not started. watch.webhooks has a missing or mistyped port, secret-env, max-body-kb or events. Fix the config: the TS server leaves its receiver to obd"
             );
         }
         return None;
@@ -602,7 +602,7 @@ impl Receiver {
             && cfg.secret_command.is_empty()
         {
             tracing::warn!(
-                "webhooks: no secret, set {} in the daemon's environment or watch.webhooks.secret-command; every delivery gets 503",
+                "webhooks: no secret, so every delivery gets 503. Set {} in the daemon's environment or watch.webhooks.secret-command",
                 cfg.secret_env
             );
         }

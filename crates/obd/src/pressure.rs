@@ -965,24 +965,24 @@ pub fn message(action: &Action, left: &Note) -> Option<String> {
     let local = value.kind != VictimKind::Other;
     let next = if local {
         format!(
-            "Do not rerun it locally. Push and let CI run it (overbridge pr checks), or ask the user with AskUserQuestion for permission to rerun it locally. Once the machine is calm you may queue it again with: {rerun}"
+            "Do not rerun it locally. Push and let CI run it (overbridge pr checks), or use AskUserQuestion to ask permission for a local rerun. When the machine is calm, you can queue it again with: {rerun}"
         )
     } else {
-        "This is not a check, so tell the user with AskUserQuestion: give them the command, its size and these options: leave it stopped, rerun it later, or run it elsewhere.".to_owned()
+        "This is not a check. Tell the user with AskUserQuestion: give the command, its size and these options: leave it stopped, rerun it later, or run it elsewhere.".to_owned()
     };
     let cap = left.sleep_max_seconds;
 
     Some(match action {
         Action::Pause { .. } if value.kind == VictimKind::Idle => format!(
-            "overbridge paused this idle workspace because {why}. Its checks and apps were stopped and its agent closed, with nothing unsaved. It thaws by itself when the machine is calm; if it stays paused too long it is removed (its branch is pushed, and the watch recreates it if a PR needs it): read this handoff, then carry on."
+            "overbridge paused this idle workspace because {why}. It stopped the checks and apps and closed the agent. Nothing was unsaved. The workspace thaws by itself when the machine is calm. If it stays paused too long, it is removed (its branch is pushed, and the watch recreates it if a PR needs it). Read this handoff, then continue."
         ),
         Action::Pause { .. } => format!(
-            "overbridge paused this workspace because {why}; {what} was the heaviest of it. Its checks and apps were stopped and its agent closed, with nothing unsaved. It thaws by itself when the machine is calm, and at the latest after {cap}s: read this handoff, then do not start heavy work locally at once (push and use overbridge pr checks)."
+            "overbridge paused this workspace because {why}; {what} was the heaviest part of that load. overbridge stopped its checks and apps and closed its agent. Nothing was unsaved. It thaws by itself when the machine is calm, after {cap}s at the latest. Read this handoff. Do not start heavy work locally at once: push and use overbridge pr checks."
         ),
         Action::Sleep { .. } => format!(
-            "overbridge paused {what} because {why}. It is stopped (SIGSTOP), not killed: it resumes by itself when the machine is calm, and at the latest after {cap}s. Do not start more heavy work locally meanwhile. {}",
+            "overbridge paused {what} because {why}. It is stopped (SIGSTOP), not killed. It resumes by itself when the machine is calm, after {cap}s at the latest. Until then, do not start more heavy work locally. {}",
             if local {
-                "If it is a check you can wait, or push and use CI (overbridge pr checks)."
+                "If it is a check, you can wait, or push and use CI (overbridge pr checks)."
                     .to_owned()
             } else {
                 next

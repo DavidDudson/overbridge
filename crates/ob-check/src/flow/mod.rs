@@ -93,7 +93,7 @@ fn stopped(log: &mut dyn FnMut(&str), stop: Stop) -> Exit {
 /// `runnerRefusal` of `src/runner-ban.ts`.
 fn runner_refusal(command: &str) -> Option<String> {
     runner_in(command).map(|runner| {
-        format!("`{runner}` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user.")
+        format!("`{runner}` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user.")
     })
 }
 
