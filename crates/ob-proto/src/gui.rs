@@ -528,6 +528,48 @@ pub struct TurnFile {
     pub deleted: u64,
 }
 
+open_enum!(
+    /// What a turn was doing, named as the turns pane draws it.
+    TurnCategory {
+        Planning => "planning",
+        Exploring => "exploring",
+        Implementing => "implementing",
+        Validating => "validating",
+        Reviewing => "reviewing",
+        Feedback => "feedback",
+        SyncingMain => "syncing main",
+        FixingCi => "fixing CI",
+        Shipping => "shipping",
+        Delegating => "delegating",
+        Waiting => "waiting",
+        Other => "other",
+    }
+);
+
+/// How many times a turn called one tool.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ToolCalls {
+    pub tool: String,
+    pub calls: u64,
+}
+
+/// The `overbridge check` runs of a turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TurnChecks {
+    pub run: u64,
+    pub failed: u64,
+}
+
+/// One category's share of the served turns. `tokens` is context plus output of the turns with a usage record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CategoryTotal {
+    pub category: TurnCategory,
+    pub turns: u64,
+    pub ms: u64,
+    pub tokens: u64,
+    pub output: u64,
+}
+
 /// One turn of a workspace's ring. The prompt is its first line only, as the ring keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -538,6 +580,23 @@ pub struct Turn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,
     pub files: Vec<TurnFile>,
+    /// The latest turn, which has not stopped.
+    #[serde(default)]
+    pub running: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<TurnCategory>,
+    /// Most used first.
+    #[serde(default)]
+    pub tools: Vec<ToolCalls>,
+    /// Unset when the turn ran no check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<TurnChecks>,
+    /// Tokens the turn added to the context; negative after a compaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_added: Option<i64>,
+    /// The context size the turn ended on, in tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_after: Option<u64>,
 }
 
 /// A task still to do.
@@ -585,6 +644,9 @@ pub struct TaskStatus {
 pub struct Turns {
     pub ws: String,
     pub turns: Vec<Turn>,
+    /// Longest time first; categories with no turn are left out.
+    #[serde(default)]
+    pub categories: Vec<CategoryTotal>,
 }
 
 /// One request waiting on the user. `why` is the agent's own text, never trusted.
