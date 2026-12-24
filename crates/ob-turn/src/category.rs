@@ -315,8 +315,7 @@ mod tests {
     use serde_json::Value;
 
     fn golden() -> Value {
-        serde_json::from_str(include_str!("../../tests/golden/turns/category.json"))
-            .unwrap_or(Value::Null)
+        serde_json::from_str(include_str!("../tests/golden/category.json")).unwrap_or(Value::Null)
     }
 
     fn text(value: &Value, key: &str) -> String {

@@ -78,7 +78,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case::empty_sidebar(&["sidebar"], 0, "{\"workspaces\":[]}\n", "")]
+    #[case::empty_sidebar(&["sidebar"], 0, concat!("{\"workspaces\":[],\"serverVersion\":\"", env!("CARGO_PKG_VERSION"), "\"}\n"), "")]
     #[case::no_requests(&["requests"], 0, "{\"rows\":[]}\n", "")]
     #[case::empty_worklist(&["worklist"], 0, "{\"at\":0,\"rows\":[],\"notes\":[]}\n", "")]
     #[case::unknown_top_workspace(&["top", "nope"], 1, "", "overbridge: no workspace nope\n")]

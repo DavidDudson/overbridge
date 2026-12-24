@@ -17,6 +17,8 @@ pub enum Scenario {
     Waiting,
     /// Failing, conflicting and merged PRs.
     CiFailing,
+    /// Every view reads; an action fails, as a refused backup push does.
+    ActionFails,
     /// Every view answers 500.
     Errors,
     /// Every view answers the bare router 404 of an older obd.
@@ -29,7 +31,7 @@ pub enum Scenario {
 
 impl Scenario {
     /// Every scenario, in the order the palette lists them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -37,6 +39,7 @@ impl Scenario {
         Self::Unicode,
         Self::Waiting,
         Self::CiFailing,
+        Self::ActionFails,
         Self::Errors,
         Self::OldServer,
         Self::Offline,
@@ -54,6 +57,7 @@ impl Scenario {
             Self::Unicode => "unicode",
             Self::Waiting => "waiting",
             Self::CiFailing => "ci-failing",
+            Self::ActionFails => "action-fails",
             Self::Errors => "errors",
             Self::OldServer => "old-server",
             Self::Offline => "offline",
@@ -90,7 +94,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, errors, old-server, offline, groups"
+            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups"
         );
     }
 }
