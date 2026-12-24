@@ -1,9 +1,9 @@
 //! `POST /refresh/perf[?force=1][&async=1]` answered in obd.
 //!
 //! One rebuild of `<meta>/perf.json` within a window (`ob_cache` key `perf`: 5 s, a stale set
-//! served for 60 s while one builds), on a blocking thread; `perf` and `stats` are published once
-//! it has. The reply is `{served, error?}`, or 202 `{queued: "perf"}` under `async=1`, with `error`
-//! when the last rebuild failed.
+//! served for 60 s while one builds). The rebuild is `ob_history_native::refresh_perf` on a
+//! blocking thread; `perf` and `stats` are published once it has. The reply is `{served, error?}`,
+//! or 202 `{queued: "perf"}` under `async=1`, with `error` when the last rebuild failed.
 
 use std::pin::Pin;
 use std::sync::Arc;

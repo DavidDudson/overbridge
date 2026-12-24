@@ -1,6 +1,6 @@
 //! The periodic passes the TS server runs in a `pass-tick` child, scheduled in-process.
 //!
-//! `due_passes` and `runPasses`, plus the marker file naming the passes obd runs, so the TS server
+//! `due_passes` and `run_passes`, plus the marker file naming the passes obd runs, so the TS server
 //! spawns no child for them.
 
 use std::collections::HashMap;

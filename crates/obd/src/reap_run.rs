@@ -88,6 +88,7 @@ fn signal(pid: u32, sig: Signal) {
     }
 }
 
+/// SIGTERM, then SIGKILL whatever is left after the grace.
 pub fn terminate(rt: &Handle, pids: &[u32], grace: Duration) {
     for pid in pids {
         signal(*pid, Signal::TERM);
@@ -214,7 +215,7 @@ fn record(meta: &Path, lines: &[String]) {
     }
 }
 
-/// Returns the names it removed.
+/// Deletes the dead writers' temp files under `dir`; returns the names it removed.
 pub fn sweep_dead_tmp(dir: &Path, alive: &dyn Fn(u32) -> bool, now: f64) -> Vec<String> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();

@@ -23,7 +23,7 @@ const PERF: &str = "perf";
 
 #[derive(Debug)]
 struct Kept<T> {
-    /// As of the last parse.
+    /// Modified time and length as of the last parse.
     stamp: Option<(SystemTime, u64)>,
     value: Arc<T>,
     problem: Option<String>,

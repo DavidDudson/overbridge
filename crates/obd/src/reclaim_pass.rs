@@ -21,7 +21,7 @@ use crate::usage_record::{MachineRaw, MachineSample, sample_of};
 /// The nice value of a deprioritised tree.
 pub const MAX_NICE: i32 = 19;
 
-/// The seconds of one reclaim pass.
+/// Seconds between reclaim passes.
 pub const PASS_SECONDS: u32 = 20;
 
 /// A history file is cut to its newest half past this.

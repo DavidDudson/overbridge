@@ -18,7 +18,8 @@ pub enum BackgroundPolicy {
     None,
 }
 
-/// The multiplexer and the sidebars stay at nice 0, above every workspace.
+/// The lowest nice a workspace gets: the multiplexer and the sidebars stay at 0, above every
+/// workspace.
 const MIN_WORKSPACE_NICE: i32 = 1;
 const MAX_NICE: i32 = 19;
 const NICE_STEP: i32 = 4;
@@ -419,6 +420,7 @@ pub trait ApplyDeps: Config + Procs + Effects {}
 
 impl<Item: Config + Procs + Effects> ApplyDeps for Item {}
 
+/// Takes processes an earlier pass put in Darwin background back out and forgets them.
 /// Only a recorded pid that is still a workspace's process is touched: a stale report can name a
 /// pid the OS has reused.
 fn release(deps: &mut dyn ApplyDeps) -> Option<Report> {
@@ -444,6 +446,7 @@ fn release(deps: &mut dyn ApplyDeps) -> Option<Report> {
     Some(report)
 }
 
+/// Renices and moves each workspace's processes to its class, and records what was done.
 /// `None` when the process list cannot be read, so the last report (and its background pids) stays.
 pub fn apply(deps: &mut dyn ApplyDeps) -> Option<Report> {
     if !deps.enabled() {

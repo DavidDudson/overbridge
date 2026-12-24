@@ -1,5 +1,5 @@
 //! The keep timer: obd runs `overbridge keep tick` every `KEEP_EVERY`, so the tab and agent keepers
-//! and the session-end reaper run once, with or without open sidebars.
+//! and the session-end reaper run whether or not a sidebar is open, and once however many are.
 //!
 //! The tick reopens a missing orchestration tab, brings Claude back in the tab in view, removes the
 //! workspaces whose session ended for good with their work pushed, and publishes the reaper's marks
