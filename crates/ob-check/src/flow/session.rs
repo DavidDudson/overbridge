@@ -11,7 +11,6 @@ use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
 use ob_proto::history::NxStats;
 
-/// The variable that turns the Nx daemon on or off.
 const DAEMON_ENV: &str = "NX_DAEMON";
 
 /// The ticket of a check, queued now.

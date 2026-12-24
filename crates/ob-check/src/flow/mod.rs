@@ -95,7 +95,7 @@ fn runner_refusal(command: &str) -> Option<String> {
     })
 }
 
-/// The job and test-thread caps of a run, but for the ones the caller exports.
+/// The job and test-thread caps of a run, except those the caller exports.
 fn cargo_env(jobs: Option<u64>, vars: &dyn Fn(&str) -> Option<String>) -> Vec<(String, String)> {
     let keys = [
         "CARGO_BUILD_JOBS",
