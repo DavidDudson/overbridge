@@ -5147,6 +5147,7 @@ dependencies = [
  "ob-git",
  "ob-meter",
  "ob-prlist",
+ "ob-proto",
  "ob-spawn",
  "ob-stacks",
  "pretty_assertions",

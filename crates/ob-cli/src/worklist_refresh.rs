@@ -17,6 +17,7 @@ use crate::worklist_board::{
     key_of, parse_project, project_rows,
 };
 use crate::worklist_jira::jira_rows;
+use crate::worklist_pr::{add_issue_facts, add_key_facts};
 use crate::worklist_values::Values;
 
 /// A repo's `project-management` block, as the resolved config holds it.
@@ -53,6 +54,8 @@ enum Source {
     Jira {
         project: String,
         repos: Vec<String>,
+        /// The GitHub repos of `repos`, whose pull requests can name a ticket.
+        slugs: Vec<String>,
         filter: Option<String>,
         site: Option<String>,
     },
@@ -171,6 +174,10 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
             repos: group
                 .iter()
                 .map(|(result, _)| result.repo.clone())
+                .collect(),
+            slugs: group
+                .iter()
+                .filter_map(|(result, _)| slug_from_url(&result.url))
                 .collect(),
             filter,
             site: site.filter(|state| !state.is_empty()),
@@ -315,6 +322,7 @@ pub fn finish_reads(
 
 /// `readSource`: a source that fails adds a note and no rows.
 fn read_source(ctx: &Ctx<'_>, state: &Source) -> Read {
+    let mut unread = None;
     let rows: Rows = match state {
         Source::Github {
             repo,
@@ -322,21 +330,37 @@ fn read_source(ctx: &Ctx<'_>, state: &Source) -> Read {
             columns,
             scope,
             project,
-        } => project.as_ref().map_or_else(
-            || github_rows(ctx, slug, repo, columns, scope.unwrap_or(Scope::Assigned)),
-            |pred| project_rows(ctx, pred, slug, repo, columns),
-        ),
+        } => project
+            .as_ref()
+            .map_or_else(
+                || github_rows(ctx, slug, repo, columns, scope.unwrap_or(Scope::Assigned)),
+                |pred| project_rows(ctx, pred, slug, repo, columns),
+            )
+            .map(|mut rows| {
+                unread = add_issue_facts(ctx, slug, &mut rows).err();
+
+                rows
+            }),
         Source::Jira {
             project,
             repos,
+            slugs,
             filter,
             site,
-        } => jira_rows(ctx, project, repos, filter.as_deref(), site.as_deref()),
+        } => jira_rows(ctx, project, repos, filter.as_deref(), site.as_deref()).map(|mut rows| {
+            unread = add_key_facts(ctx, slugs, &mut rows).err();
+
+            rows
+        }),
     };
 
     match rows {
         Ok(rows) => Read {
             rows,
+            notes: unread
+                .map(|why| format!("{}: {why}", state.name()))
+                .into_iter()
+                .collect(),
             ..Read::default()
         },
         Err(fail) => Read {
@@ -747,6 +771,7 @@ mod tests {
             vec![Source::Jira {
                 project: "ENG".to_owned(),
                 repos: vec!["a".to_owned(), "b".to_owned()],
+                slugs: vec![],
                 filter: None,
                 site: None
             }]
@@ -778,6 +803,7 @@ mod tests {
         let jira = Source::Jira {
             project: "ENG".to_owned(),
             repos: vec![],
+            slugs: vec![],
             filter: None,
             site: None,
         };

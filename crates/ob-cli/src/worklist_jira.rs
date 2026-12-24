@@ -375,6 +375,10 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
         Some(part) => opt_str(part.get("name"))?.and_then(|count| priority_of(&count)),
         None => None,
     };
+    let owner = match opt_obj(field("assignee"))? {
+        Some(part) => opt_str(part.get("displayName"))?,
+        None => None,
+    };
     let mut row = vec![
         ("repo", json!(project)),
         ("repos", json!(repos)),
@@ -404,6 +408,10 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
     ];
 
     push_optional(&mut row, listing, info, priority);
+
+    if let Some(owner) = owner {
+        row.push(("owner", json!(owner)));
+    }
 
     Ok(row_json(row))
 }
