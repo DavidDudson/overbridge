@@ -24,7 +24,7 @@ use ob_terminal_gpui::{PaneKind, session_id};
 use crate::actions::Actions;
 use crate::changes::Change;
 use crate::chords::{
-    CHORDS, TabMove, is_close_tab, is_leave, is_next_waiting, is_open_editor, is_resume,
+    CHORDS, TabMove, is_close_tab, is_help, is_leave, is_next_waiting, is_open_editor, is_resume,
     is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
     is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, plain_alt, tab_move,
     under_agent,
@@ -38,6 +38,7 @@ use crate::diffs::{Diffs, Loaded, Loader};
 use crate::empty_state;
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
+use crate::key_groups::Place;
 use crate::lines_view;
 use crate::options::Options;
 use crate::overlays::notification::{Chosen, NoticeStack};
@@ -62,6 +63,10 @@ use ob_gui_views::ViewKey;
 
 /// How wide the turns panel is beside the top pane.
 const TURNS_WIDTH: f32 = 420.0;
+/// The palette command that shows the shortcuts sheet.
+pub(crate) const SHORTCUTS: &str = "app/shortcuts";
+/// How far one move key scrolls the shortcuts sheet.
+const SHEET_STEP: f32 = 60.0;
 /// Where the notices sit, from the window's right and bottom edges, so they clear the composer.
 const NOTICES_RIGHT: f32 = 12.0;
 const NOTICES_BOTTOM: f32 = 68.0;
@@ -163,6 +168,10 @@ pub(crate) struct Shell {
     cover: Cover,
     /// Where the gallery is scrolled to.
     gallery_scroll: ScrollHandle,
+    /// Where the shortcuts sheet is scrolled to.
+    shortcuts_scroll: ScrollHandle,
+    /// The sheet was opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
+    shortcuts_by_key: bool,
     /// The task that applies each saved theme; dropping it stops the watch from reaching the window.
     _theme_task: Option<Task<()>>,
     /// The `gui-views` section as the server served it at start.
@@ -280,6 +289,8 @@ impl Shell {
             stub: launch.stub,
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
+            shortcuts_scroll: ScrollHandle::new(),
+            shortcuts_by_key: false,
             _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
             requests,
             proposals,
@@ -829,21 +840,58 @@ impl Shell {
     }
 
     fn toggle_shortcuts(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let closing = self.cover == Cover::Shortcuts;
-        self.cover = if closing {
-            Cover::None
+        if self.cover == Cover::Shortcuts {
+            self.cover = Cover::None;
+            if !self.shortcuts_by_key {
+                self.focus_pane(window, cx);
+            }
         } else {
-            Cover::Shortcuts
-        };
-        if closing {
-            self.focus_pane(window, cx);
-        } else {
+            self.show_shortcuts();
+            self.shortcuts_by_key = false;
             window.focus(&self.focus, cx);
         }
         cx.notify();
     }
 
-    /// Takes a key while the shortcuts sheet is open: Escape closes it, a screen key or chord closes it and goes on to
+    fn show_shortcuts(&mut self) {
+        self.cover = Cover::Shortcuts;
+        self.shortcuts_scroll.set_offset(gpui::Point::default());
+    }
+
+    /// Whether a text field has the keyboard, so `?` is typed into it.
+    fn typing(&self) -> bool {
+        let overlay = match self.overlay {
+            Overlay::Composer => true,
+            Overlay::Review => self.review.noting(),
+            Overlay::Proposals => self.proposals.writing(),
+            Overlay::None | Overlay::Requests | Overlay::Tab(_) => false,
+        };
+
+        overlay
+            || self.controller.palette().is_some()
+            || self.controller.prompt().is_some()
+            || (self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing()))
+    }
+
+    /// Where the keyboard is, for the sheet to lead with.
+    fn place(&self) -> Place {
+        match self.overlay {
+            Overlay::Composer => Place::Composer,
+            Overlay::Review if self.review.reading() => Place::Chunks,
+            Overlay::Review => Place::LocalReview,
+            Overlay::Proposals => Place::Proposals,
+            Overlay::Requests | Overlay::Tab(Tab::Requests) => Place::Requests,
+            Overlay::Tab(Tab::Work) => Place::Work,
+            Overlay::Tab(Tab::Prs) => Place::Reviews,
+            Overlay::Tab(Tab::Perf) => Place::Perf,
+            Overlay::None if self.turns_focused() => Place::Turns,
+            Overlay::None if self.top_focused => Place::Top,
+            Overlay::None if self.diff_workspace().is_some() => Place::Diff,
+            Overlay::None => Place::List,
+        }
+    }
+
+    /// Takes a key while the shortcuts sheet is open: Escape or `?` closes it, a move key scrolls it, a screen key or chord closes it and goes on to
     /// act, and any other key is dropped.
     fn on_shortcuts(
         &mut self,
@@ -860,7 +908,17 @@ impl Shell {
             self.cover = Cover::None;
             return false;
         }
-        if event.keystroke.key == "escape" {
+        let step = match event.keystroke.key.as_str() {
+            "j" | "down" => -SHEET_STEP,
+            "k" | "up" => SHEET_STEP,
+            _ => 0.0,
+        };
+        if step != 0.0 {
+            let mut offset = self.shortcuts_scroll.offset();
+            let deepest = -f32::from(self.shortcuts_scroll.max_offset().y);
+            offset.y = px((f32::from(offset.y) + step).clamp(deepest, 0.0));
+            self.shortcuts_scroll.set_offset(offset);
+        } else if event.keystroke.key == "escape" || is_help(&event.keystroke) {
             self.toggle_shortcuts(window, cx);
         }
         true
@@ -887,7 +945,13 @@ impl Shell {
     fn shortcuts_layer(&self, cx: &Context<'_, Self>) -> Option<Shortcuts> {
         (self.cover == Cover::Shortcuts).then(|| {
             let shell = cx.entity().downgrade();
-            Shortcuts::new(&self.theme).on_close(move |_, window, cx| {
+            Shortcuts::new(
+                &self.theme,
+                self.place(),
+                self.controller.leader_name(),
+                &self.shortcuts_scroll,
+            )
+            .on_close(move |_, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
             })
         })
@@ -1313,6 +1377,11 @@ impl Shell {
             self.apply_theme(theme, cx);
             return;
         }
+        if button == SHORTCUTS {
+            self.show_shortcuts();
+            self.shortcuts_by_key = false;
+            return;
+        }
         if button == gallery::TOGGLE {
             self.cover = if self.cover == Cover::Gallery {
                 Cover::None
@@ -1599,6 +1668,12 @@ impl Shell {
         }
         let keystroke = &event.keystroke;
         let key = key_of(keystroke);
+        if is_help(keystroke) && !self.typing() {
+            self.show_shortcuts();
+            self.shortcuts_by_key = true;
+            cx.notify();
+            return;
+        }
         if self.cover == Cover::Gallery
             && self.controller.palette().is_none()
             && key.name == "escape"

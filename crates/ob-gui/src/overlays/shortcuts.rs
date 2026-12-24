@@ -1,61 +1,58 @@
-//! The shortcuts sheet: every key the window takes, over the whole window. Its rows come from the tables that bind them.
+//! The shortcuts sheet: every key the window takes, over the whole window, grouped by where it applies (`key_groups`).
 
 use gpui::{
     App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    Styled as _, Window, div, px,
+    ScrollHandle, Styled as _, Window, div, px, relative,
 };
-use ob_gui_api::metrics::{radius, space, text};
-use ob_gui_api::{Theme, Token, WORKSPACE_LIST, action_commands};
+use ob_gui_api::metrics::{radius, size, space, text};
+use ob_gui_api::{Theme, Token};
 
-use crate::chords::CHORDS;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::key_groups::{Group, Place, groups};
 use crate::overlays::key_hint::KeyHint;
 use crate::overlays::surface;
-use crate::screens::{SCREENS, key_label};
 
 type OnClose = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// One column: its heading, and each key with what it does.
-type Column = (&'static str, Vec<(String, String)>);
+const COLUMNS: usize = 4;
 
-fn columns() -> [Column; 3] {
-    let screens = SCREENS
-        .iter()
-        .map(|row| (key_label(row.key), row.label.to_owned()));
-    let palette = ("Ctrl-K".to_owned(), "Command palette".to_owned());
-    let chords = CHORDS
-        .iter()
-        .map(|chord| (key_label(chord.key), chord.does.to_owned()));
-    let list = WORKSPACE_LIST
-        .into_iter()
-        .zip(action_commands(&WORKSPACE_LIST))
-        .map(|(action, command)| {
-            let suffix = format!(" ({})", action.key());
-            let does = command
-                .title
-                .strip_suffix(&suffix)
-                .unwrap_or(&command.title);
-            (action.key().to_owned(), does.to_owned())
-        });
+/// The groups stacked into columns, each onto the shortest, so the first stays at the top left.
+fn columns(groups: Vec<Group>) -> [Vec<Group>; COLUMNS] {
+    let mut columns: [(usize, Vec<Group>); COLUMNS] = std::array::from_fn(|_| (0, Vec::new()));
+    for group in groups {
+        if let Some((height, column)) = columns.iter_mut().min_by_key(|(height, _)| *height) {
+            // the heading and the gap under the group take about two rows
+            *height = height.saturating_add(group.rows.len()).saturating_add(2);
+            column.push(group);
+        }
+    }
 
-    [
-        ("Screens", screens.chain([palette]).collect()),
-        ("Panes and tabs", chords.collect()),
-        ("Workspace list", list.collect()),
-    ]
+    columns.map(|(_, column)| column)
 }
 
 #[derive(IntoElement)]
 pub(crate) struct Shortcuts {
     theme: Theme,
+    here: Place,
+    leader: Option<String>,
+    scroll: ScrollHandle,
     on_close: Option<OnClose>,
 }
 
 impl Shortcuts {
-    pub(crate) fn new(theme: &Theme) -> Self {
+    /// `here` leads the sheet; `leader` is the button chord, when one is set.
+    pub(crate) fn new(
+        theme: &Theme,
+        here: Place,
+        leader: Option<String>,
+        scroll: &ScrollHandle,
+    ) -> Self {
         Self {
             theme: theme.clone(),
+            here,
+            leader,
+            scroll: scroll.clone(),
             on_close: None,
         }
     }
@@ -70,9 +67,9 @@ impl Shortcuts {
     }
 
     /// The sheet itself, without the layer under it.
-    pub(crate) fn card(theme: &Theme) -> gpui::Div {
+    pub(crate) fn card(theme: &Theme, here: Place, leader: Option<&str>) -> gpui::Div {
         let ink = |token| paint(theme, Some(token));
-        let columns = columns().map(|(heading, rows)| {
+        let group = |group: Group| {
             div()
                 .flex()
                 .flex_col()
@@ -81,20 +78,30 @@ impl Shortcuts {
                     div()
                         .typeset(text::LABEL_STRONG)
                         .text_color(ink(Token::InkBright))
-                        .child(heading),
+                        .child(group.title),
                 )
-                .children(rows.into_iter().map(|(key, does)| {
+                .children(group.rows.into_iter().map(|(key, does)| {
                     div()
                         .flex()
                         .justify_between()
-                        .gap(px(f32::from(space::S16)))
+                        .gap(px(f32::from(space::S8)))
                         .child(div().text_color(ink(Token::Ink)).child(does))
                         .child(KeyHint::new(&key, theme))
                 }))
+        };
+        let columns = columns(groups(here, leader)).map(|column| {
+            div()
+                .w(px(f32::from(size::SHEET_COLUMN)))
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(px(f32::from(space::S16)))
+                .children(column.into_iter().map(group))
         });
 
         surface(div(), theme, radius::POPUP)
             .flex()
+            .items_start()
             .gap(px(f32::from(space::S24)))
             .p(px(f32::from(space::S16)))
             .typeset(text::LABEL)
@@ -118,8 +125,11 @@ impl RenderOnce for Shortcuts {
             .items_center()
             .justify_center()
             .child(
-                Self::card(&self.theme)
+                Self::card(&self.theme, self.here, self.leader.as_deref())
                     .id("shortcuts-card")
+                    .max_h(relative(0.9))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
                     .on_click(|_, _, cx| cx.stop_propagation()),
             );
         match close {
@@ -136,12 +146,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_sheet_names_list_keys_without_repeating_them() {
-        let [_, _, (_, list)] = columns();
+    fn every_group_lands_in_a_column_and_the_first_leads() {
+        let columns = columns(groups(Place::Diff, None));
 
-        assert_eq!(
-            list.first(),
-            Some(&("j".to_owned(), "Move down".to_owned()))
-        );
+        assert_eq!(columns.iter().map(Vec::len).sum::<usize>(), 14);
+        assert_eq!(columns[0].first().map(|group| group.title), Some("Diff"));
     }
 }
