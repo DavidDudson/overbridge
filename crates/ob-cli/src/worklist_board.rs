@@ -1029,6 +1029,66 @@ mod tests {
         assert_eq!((text("level"), text("epic")), (Some(level), epic));
     }
 
+    struct Gh(fn(&str) -> &'static str);
+
+    impl Runner for Gh {
+        fn run(&self, cmd: &[String]) -> Out {
+            Out {
+                ok: true,
+                stdout: (self.0)(&cmd.join(" ")).to_owned(),
+                stderr: String::new(),
+            }
+        }
+    }
+
+    fn with_gh<T>(gh: &Gh, read: impl Fn(&Ctx<'_>) -> T) -> T {
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let (vars, now) = (|_: &str| None, || 1_000);
+
+        read(&Ctx {
+            runner: gh,
+            values: &values,
+            vars: &vars,
+            now: &now,
+        })
+    }
+
+    #[test]
+    fn a_project_board_reads_the_hierarchy_of_its_issues() {
+        let gh = Gh(|line| {
+            if line.contains("i5:issue(number:5)") {
+                r#"{"data":{"repository":{"i5":{"parent":{"number":2,"title":"E","issueType":{"name":"Epic"}}}}}}"#
+            } else {
+                r#"{"items":[{"status":"Todo","content":{"type":"Issue","number":5,"repository":"acme/app"}}]}"#
+            }
+        });
+        let board = parse_project("acme/3", None, None).unwrap();
+
+        let rows = with_gh(&gh, |ctx| {
+            project_rows(ctx, &board, "acme/app", "app", &Columns::new()).unwrap()
+        });
+        let read = ["level", "parent", "epic", "epicTitle"]
+            .map(|key| rows[0].get(key).and_then(Value::as_str));
+
+        assert_eq!(read, ["task", "app#2", "app#2", "E"].map(Some));
+    }
+
+    #[test]
+    fn open_prs_are_read_with_their_branch() {
+        let gh =
+            Gh(|_| r#"[{"number":9,"url":"u","title":"t","headRefName":"eng-1-fix","body":""}]"#);
+
+        let pulls = with_gh(&gh, |ctx| pull_rows(ctx, "acme/app", "app").unwrap());
+
+        assert_eq!(
+            pulls,
+            vec![
+                json!({"repo":"app","number":9,"url":"u","title":"t","branch":"eng-1-fix","body":""})
+            ]
+        );
+    }
+
     #[test]
     fn jira_keys_stand_alone_and_numbers_need_a_repo() {
         assert_eq!(
