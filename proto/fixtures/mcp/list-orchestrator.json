@@ -280,7 +280,7 @@
           },
           {
             "name": "block",
-            "description": "Freeze a workspace like icebox until another workspace merges (on), or until anyone's PR merges, fails CI or conflicts (on-pr). It then thaws with what changed. Give exactly one of on and on-pr. An agent may block only its own workspace.",
+            "description": "Freeze a workspace like icebox until another workspace merges (on), or until the on-pr PR (anyone's) merges, fails CI or conflicts. It then thaws with what changed. Give exactly one of on and on-pr. An agent may block only its own workspace.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -470,7 +470,7 @@
           },
           {
             "name": "guard_propose",
-            "description": "Propose a root config.yml change (guard rule, default such as defaults.agent.approvals.docs, any root-only block) for the user to apply. First read the root config.yml with the Read tool so the diff's context lines match. Use it when the user asks for a config.yml change or a rule keeps blocking you. Never tell the user to hand-edit config.yml or work around the rule. why is shown to the user labelled as yours. diff: unified diff of config.yml (headers --- a/config.yml and +++ b/config.yml), checked against the current file and parsed as root config. A bad diff still saves the reason: fix it with guard_draft, never by proposing again. Only the user applies it (overbridge guard apply <id>). Not for commands: a blocked command goes through overbridge request.",
+            "description": "Propose a root config.yml change (guard rule, default such as defaults.agent.approvals.docs, any root-only block) for the user to apply. First read the root config.yml with the Read tool so the diff's context lines match. Use it when the user asks for a config.yml change or the same rule keeps blocking you. Never tell the user to hand-edit config.yml or work around the rule. why is shown to the user labelled as yours. diff: unified diff of config.yml (headers --- a/config.yml and +++ b/config.yml), checked against the current file and parsed as root config. A bad diff still saves the reason: fix it with guard_draft, never by proposing again. Only the user applies it (overbridge guard apply <id>). Not for commands: a blocked command goes through overbridge request.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -657,7 +657,7 @@
           },
           {
             "name": "pr_status",
-            "description": "One JSON line deciding a PR's next step, from the server's cached bundle (fresh=true reads GitHub again). Holds behind/ahead, conflicts, whether HEAD is pushed, checks grouped (failed with class, log tail, reruns left; gates; pending), unresolved bot/human threads, reviews in flight, watch state, next action and its command. On failure {ok:false, step, done, next}.",
+            "description": "One JSON line deciding a PR's next step, from the server's cached bundle (fresh=true reads GitHub again). Holds behind/ahead, conflicts, whether HEAD is pushed, checks grouped (failed with class, log tail, reruns left; gates; pending), unresolved threads split bot/human, reviews in flight, watch state, next action and its command. On failure {ok:false, step, done, next}.",
             "inputSchema": {
               "type": "object",
               "properties": {
