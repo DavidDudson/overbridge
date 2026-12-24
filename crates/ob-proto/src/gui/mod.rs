@@ -489,6 +489,22 @@ pub struct Sidebar {
     /// The configured decorators, in config order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub decorators: Vec<SidebarDecorator>,
+    /// Present only while the server is still taking over the agents a previous one left running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restore: Option<Restore>,
+}
+
+/// How far the server is in taking over the running agents.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Restore {
+    pub done: u64,
+    pub total: u64,
+    /// The workspace whose agent is being attached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
+    /// The workspaces still to attach, the current one first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending: Vec<String>,
 }
 
 open_enum! {

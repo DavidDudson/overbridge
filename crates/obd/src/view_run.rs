@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, GitCli};
-use ob_proto::gui::WorkRow;
+use ob_proto::gui::{Restore, WorkRow};
 use ob_view::read::{Probe, Settings, ViewError, pid_alive, view_with};
 use ob_view::worklist::Facts;
 use ob_work::worklist_facts;
@@ -156,6 +156,21 @@ fn with_settings(root: &Path, meta: &Path, rest: &str, model: &mut Value) {
     }
 }
 
+/// Add how far the take-over of held agents is to a `sidebar` reply; a failed read, or a take-over of no agent, is left as is.
+pub(crate) fn with_restore(reply: Reply, restore: &Restore) -> Reply {
+    if reply.status != 200 || restore.total == 0 {
+        return reply;
+    }
+    let Ok(mut model) = serde_json::from_str::<Value>(&reply.body) else {
+        return reply;
+    };
+    if let (Some(fields), Ok(found)) = (model.as_object_mut(), serde_json::to_value(restore)) {
+        fields.insert("restore".to_owned(), found);
+    }
+
+    Reply::json(reply.status, &model)
+}
+
 /// The view `rest` as JSON, read on a blocking thread; none when it cannot be built.
 pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
     let meta = Arc::clone(&handle.meta);
@@ -295,6 +310,29 @@ mod tests {
             .collect();
 
         assert_eq!(unserved, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_sidebar_names_a_take_over_only_while_agents_are_in_it() {
+        let restore = |total| Restore {
+            done: 1,
+            total,
+            current: None,
+            pending: Vec::new(),
+        };
+        let body = |reply: Reply| reply.body;
+        let sidebar = || Reply::json(200, &serde_json::json!({ "rows": [] }));
+
+        assert_eq!(
+            [
+                body(with_restore(sidebar(), &restore(2))),
+                body(with_restore(sidebar(), &restore(0))),
+            ],
+            [
+                r#"{"rows":[],"restore":{"done":1,"total":2}}"#,
+                r#"{"rows":[]}"#,
+            ]
+        );
     }
 
     #[test]

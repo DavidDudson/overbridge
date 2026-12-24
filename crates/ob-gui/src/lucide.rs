@@ -40,6 +40,7 @@ lucide! {
     CircleX => "circle-x",
     Clock => "clock",
     Copy => "copy",
+    Ellipsis => "ellipsis",
     Equal => "equal",
     FileDiff => "file-diff",
     FileText => "file-text",
