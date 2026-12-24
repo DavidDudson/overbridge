@@ -680,8 +680,8 @@ mod tests {
     #[test]
     fn a_card_under_the_pointer_changes_group_only_after_it_leaves() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
-        let before = [("a", "working"), ("b", "working")];
-        let after = [("a", "working"), ("b", "waiting-for-input")];
+        let before = [("a", "burning-tokens"), ("b", "burning-tokens")];
+        let after = [("a", "burning-tokens"), ("b", "waiting-for-input")];
         controller.apply_sidebar(&read(&before))?;
 
         assert_eq!(controller.hover("b", true), false);
@@ -696,7 +696,7 @@ mod tests {
     #[test]
     fn a_sidebar_read_says_whether_the_cards_changed() {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
-        let one = read(&[("a", "working")]);
+        let one = read(&[("a", "burning-tokens")]);
 
         assert_eq!(controller.apply_sidebar(&one), Ok((true, Vec::new())));
         assert_eq!(controller.apply_sidebar(&one), Ok((false, Vec::new())));
@@ -706,7 +706,7 @@ mod tests {
     #[test]
     fn enter_on_a_folded_head_opens_it_without_opening_a_tab() -> Result<(), String> {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
-        controller.apply_sidebar(&read(&[("a", "working")]))?;
+        controller.apply_sidebar(&read(&[("a", "burning-tokens")]))?;
 
         assert_eq!(controller.workspaces().selected().is_none(), true);
         press(&mut controller, "enter", Modifiers::NONE, None);
@@ -826,7 +826,7 @@ mod tests {
     fn a_sidebar_read_keeps_the_server_version_and_usage_limits() {
         let mut controller = controller();
 
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
 
         let server = controller.workspaces().server();
         assert_eq!(server.version.as_deref(), Some("1.2.3"));

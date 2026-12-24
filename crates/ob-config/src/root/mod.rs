@@ -1,6 +1,7 @@
 //! `rootLayersFrom`: the root `config.yml`, checked block by block with the TypeScript error text.
 
 mod agent;
+pub use agent::EFFORTS;
 mod bindings;
 mod blocks;
 mod decorators;

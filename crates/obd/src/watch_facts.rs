@@ -387,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn done_with_subagent_reads_bg() {
+    fn done_with_subagent_reads_busy() {
         let dir = tempfile::tempdir().expect("tmp");
         put(dir.path(), "agent/w.json", r#"{"state":"done"}"#);
         put(dir.path(), "agent/w.sub/s1", "");
@@ -399,7 +399,7 @@ mod tests {
         let now = modified.as_secs_f64().mul_add(1000.0, 1.0);
         assert_eq!(
             agent_state(dir.path(), "w", now, &|_| false).as_deref(),
-            Some("bg")
+            Some("busy")
         );
     }
 

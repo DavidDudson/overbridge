@@ -100,7 +100,7 @@ fn detail_of(map: &Map<String, Value>, known: &str, agents: u64, now: f64) -> Ag
 
 /// The record in `raw`, or none when it is not a record, names no known state, or is stale.
 ///
-/// `done` reads as `bg` while subagents or recorded background shells run. A subagent keeps a quiet `busy` alive.
+/// `done` reads as `busy` while subagents run (Claude is still working), else `bg` while recorded background shells run. A subagent keeps a quiet `busy` alive.
 #[must_use]
 pub fn parse_agent_detail<Alive: Fn(f64) -> bool>(
     raw: &Value,
@@ -126,7 +126,9 @@ pub fn parse_agent_detail<Alive: Fn(f64) -> bool>(
     let live = u64::try_from(live).unwrap_or(0);
     let mut detail = detail_of(map, known, world.subagents.saturating_add(live), world.now);
 
-    if known == "done" && (running || live > 0) {
+    if known == "done" && running {
+        detail.state = AgentState::Busy;
+    } else if known == "done" && live > 0 {
         detail.state = AgentState::Bg;
     } else {
         detail.state = serde_json::from_value(Value::String(known.to_owned())).ok()?;
