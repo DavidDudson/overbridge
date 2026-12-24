@@ -4,8 +4,8 @@
 mod cases {
     use ob_proto::agent::AgentState;
     use ob_sidebar::{
-        AgentDetail, AgentWorld, CardInputs, Section, TabBadge, entry_for, glyph_for,
-        parse_agent_detail,
+        AgentDetail, AgentWorld, CardInputs, Section, TabBadge, entry_for, glyph_for, group_key,
+        parse_agent_detail, state_text,
     };
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
@@ -84,6 +84,18 @@ mod cases {
             action_since: Some(9.0),
             agents: 2,
         }
+    }
+
+    #[test]
+    fn a_busy_agent_on_a_check_call_is_not_burning_tokens() {
+        let entry = ob_sidebar::Entry {
+            state: Some(AgentState::Busy),
+            action: Some("checking:lint".to_owned()),
+            ..ob_sidebar::Entry::default()
+        };
+
+        assert_eq!(state_text(&entry, 0.0).text, "waiting on checks · lint");
+        assert_eq!(group_key(&entry), Some("waiting-on-checks"));
     }
 
     #[test]

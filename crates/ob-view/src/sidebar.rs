@@ -9,7 +9,9 @@ use ob_proto::gui::{
     Agent, BrowserCard, ContextUse, LimitWindow, Priority, RepoClaim, Sidebar, SidebarRow,
     StateCard, UsageLimits,
 };
-use ob_state::{Gauge, GroupFacts, Headline, Limit, Limits, card_id, rank_of, sidebar_label};
+use ob_state::{
+    Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
+};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -178,7 +180,7 @@ fn grouping(
     // A server with no card for the workspace: read the agent file alone.
     let headline = match (card, &agent.state) {
         (Some(card), _) => card.headline.key.as_str(),
-        (None, AgentState::Busy) => "run.working",
+        (None, AgentState::Busy) => busy_headline(agent.action.as_deref()),
         (None, AgentState::Waiting) => {
             pending.push(("question", agent.since.unwrap_or(u64::MAX)));
             ""
