@@ -32,7 +32,7 @@ use crate::state::{agent_of, read_workspace, repo_names, require_ws, with_state,
 use crate::watch_deliver::has_agent_pane;
 use ob_mux::TabFocus;
 
-const USAGE: &str = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
+const USAGE: &str = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [--keep-launch] [-- agent args]";
 
 type Record = Map<String, Value>;
 
@@ -41,6 +41,7 @@ type Record = Map<String, Value>;
 pub(crate) enum Change {
     Settings,
     Model,
+    Keep,
 }
 
 /// What to relaunch with.
@@ -123,6 +124,7 @@ fn assert_relaunchable(
     let agent_may = match opts.change {
         Change::Model => only_model_changed(&opts.launch, &current_launch(record)?),
         Change::Settings => only_shorthands(&opts.launch),
+        Change::Keep => true,
     };
 
     if !agent_may && (caller.agent || !caller.interactive) {
@@ -447,7 +449,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(
         words,
         &["prompt", "env"],
-        &["no-code-mode", "chrome", "fresh", "force"],
+        &["no-code-mode", "chrome", "fresh", "force", "keep-launch"],
     )?;
     // everything after the `--` terminator goes to the agent and is a positional too; a `--` given as an option's value was refused
     // as ambiguous by the parse, so the first one left is the terminator
@@ -468,13 +470,20 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     .map_err(|fault| Failure::say(fault.to_string()))?;
     let ws = require_ws(ctx, Some(asked))?;
     let record = read_workspace(ctx, &ws)?;
+    let (launch, change) = if !parsed.flag("keep-launch") {
+        (launch, Change::Settings)
+    } else if is_empty_launch(&launch) {
+        (current_launch(&record)?, Change::Keep)
+    } else {
+        return Err(Failure::say("--keep-launch takes no launch settings"));
+    };
     let handoff = relaunch(
         ctx,
         &ws,
         &record,
         &Options {
             launch,
-            change: Change::Settings,
+            change,
             next: None,
             prompt: parsed.value("prompt"),
             session: if parsed.flag("fresh") {

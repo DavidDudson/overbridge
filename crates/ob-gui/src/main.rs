@@ -9,6 +9,7 @@ mod actions;
 mod agent_attach;
 mod agent_card;
 mod agent_status;
+mod card_menu;
 mod changes;
 mod chords;
 mod component_gallery;

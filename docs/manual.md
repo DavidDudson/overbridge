@@ -404,7 +404,7 @@ review feedback, a red build, uncommitted or unpushed work or an item not yet sh
 plain "continue" naming what is left; done workspaces are skipped; it ends with a sent/skipped table and takes
 `--dry-run`) and `cleanup` (from the orchestration tab: report the finished, orphaned, and never-started
 workspaces that `overbridge cleanup` finds, and remove the safe ones once you confirm; it also takes `--dry-run`) and `distill` (shorten skill and agent-instruction files without
-changing what they tell the agent to do, then report the bytes saved per file). They read the
+changing what they tell the agent to do, then report the bytes saved per file) and `writing` (how to write tickets, spikes, PR text, code comments, agent files and copy; the skills that publish text follow it). They read the
 repo's `overbridge.yml` (`project-management`, `commands`) and work with work items through `overbridge item`.
 `loop-item --tech-debt "<problem>"` (it replaces the retired `loop-tech-debt` skill) files items with `overbridge item create --tech-debt`, so set `project-management.tech-debt`.
 `overbridge item close <id> --done|--partial [--gap text|--gap-file -]` closes the item (`--done`) or leaves it open with a comment (`--partial`), and files the gap as a new item under the same parent. It prints one JSON object with both URLs. Every step skips itself when its effect is already there (a finished item, a gap item carrying the `[overbridge-gap-of: <id>]` line, an identical comment), so a rerun is safe; a failure prints `{ok:false,step,done,next}` with the command to run again and exits 1. Jira closes by moving the ticket to `Done`: a workflow that names it otherwise fails with jira's message.
