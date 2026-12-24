@@ -2392,6 +2392,15 @@ impl Shell {
         }
     }
 
+    fn click_sidebar_toggle(&mut self, cx: &mut Context<'_, Self>) {
+        // the chord's prompt is over once the click drops the chord
+        if self.controller.awaiting_button() {
+            self.notice = None;
+        }
+        self.controller.toggle_sidebar();
+        cx.notify();
+    }
+
     /// The button that collapses or expands the sidebar, named with the chord that does the same.
     fn sidebar_toggle(&self, cx: &Context<'_, Self>) -> IconButton {
         let (icon, action) = if self.controller.collapsed() {
@@ -2407,8 +2416,7 @@ impl Shell {
 
         IconButton::new("sidebar-toggle", icon, name, &self.theme).on_click(move |_, _, cx| {
             let _gone = shell.update(cx, |shell, cx| {
-                shell.controller.toggle_sidebar();
-                cx.notify();
+                shell.click_sidebar_toggle(cx);
             });
         })
     }

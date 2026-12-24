@@ -213,6 +213,8 @@ impl Controller {
     /// Collapses the sidebar to its rail, or expands it.
     pub(crate) fn toggle_sidebar(&mut self) {
         self.release();
+        // a click can toggle between the leader chord and its button key
+        self.awaiting_button = false;
         // the rail has no place for the prompt, which would go on taking every key
         self.prompt = None;
         self.peek = Peek::Off;
@@ -525,7 +527,9 @@ impl Controller {
             self.armed_kill = None;
         }
         if let Some((_, forward, _)) = HISTORY_KEYS.iter().find(|(key, _, _)| *key == name) {
-            if self.list_keyboard {
+            if self.collapsed() {
+                self.toggle_sidebar();
+            } else if self.list_keyboard {
                 self.workspaces.travel(*forward);
             }
             return Outcome::Idle;
@@ -1018,6 +1022,15 @@ mod tests {
         assert_eq!(controller.collapsed(), true);
         toggle(&mut controller);
         assert_eq!(controller.collapsed(), false);
+
+        toggle(&mut controller);
+        press(&mut controller, "h", Modifiers::NONE, None);
+        assert_eq!(controller.collapsed(), false);
+
+        controller.leader_press(&key("space", Modifiers::CTRL));
+        controller.toggle_sidebar();
+        assert_eq!(controller.awaiting_button(), false);
+        controller.toggle_sidebar();
 
         toggle(&mut controller);
         let first = press(&mut controller, "z", Modifiers::NONE, None);

@@ -130,6 +130,14 @@ impl Builder {
         self.choices.insert(id, choice);
     }
 
+    fn sidebar_without_chord(&mut self) {
+        let id = format!("key:{TOGGLE_SIDEBAR_COMMAND}");
+        let choice = Choice::Command(Target::Button(TOGGLE_SIDEBAR_COMMAND.to_owned()));
+        self.actions
+            .push(entry(&id, "Collapse or expand the sidebar", None, None));
+        self.choices.insert(id, choice);
+    }
+
     fn list_row(&mut self, row: &Binding, state: &State<'_>) {
         let id = format!("list:{}", row.key);
         let (runs, why) = match row.key.as_str() {
@@ -219,6 +227,10 @@ pub(crate) fn model(state: &State<'_>) -> Model {
                 builder.pane_row(group.place, group.title, row, state);
             }
         }
+    }
+    // with no leader there is no chord row to make the entry from
+    if state.leader.is_none() {
+        builder.sidebar_without_chord();
     }
     builder.commands(state.commands, None);
     builder.commands(state.buttons, (!state.focused).then_some(NO_WORKSPACE));
@@ -319,6 +331,16 @@ mod tests {
             .find(|entry| entry.id.as_ref() == id)
             .cloned()
             .expect(id)
+    }
+
+    #[test]
+    fn the_sidebar_command_stays_listed_with_no_leader() {
+        let model = model(&State {
+            leader: None,
+            ..state(Place::Window, &[])
+        });
+
+        assert_eq!(found(&model, "key:window:sidebar").key, None);
     }
 
     #[test]
