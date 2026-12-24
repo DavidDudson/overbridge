@@ -1,5 +1,7 @@
 //! The mention scan: the newest comment that mentions the user on each watched issue or PR.
-//! One GraphQL call per [`URLS_PER_QUERY`] items, through `resource(url:)`, reading issue comments, review bodies and review comments.
+//!
+//! One GraphQL call per [`URLS_PER_QUERY`] items, through `resource(url:)`, reading issue comments, review
+//! bodies and review comments.
 
 use std::collections::BTreeMap;
 
@@ -160,8 +162,7 @@ fn newest_mention(texts: &[Text], me: &str) -> Option<String> {
     best.map(|(_, text)| text.to_owned())
 }
 
-/// The mentions in one reply, by URL. An item GitHub returned null for (deleted, or out of reach) has none; a reply with no
-/// `data` fails the page.
+/// The mentions in one reply, by URL. A null item (deleted or out of reach) has none; a reply with no `data` fails the page.
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no data.
