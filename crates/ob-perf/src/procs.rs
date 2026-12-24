@@ -140,7 +140,7 @@ fn cpu_bar(percent: f64) -> String {
 }
 
 /// Strays and gone workspaces first, then each part in the chosen order; equal rows go by name.
-fn sort_groups(groups: &[UsageGroup], sort: Option<SortState>) -> Vec<UsageGroup> {
+pub(crate) fn sort_groups(groups: &[UsageGroup], sort: Option<SortState>) -> Vec<UsageGroup> {
     let mut by_name = groups.to_vec();
 
     by_name.sort_by(|first, second| locale_cmp(&first.name, &second.name));
@@ -203,6 +203,20 @@ fn busiest(roots: &[ProcNode]) -> Option<&ProcNode> {
     })
 }
 
+/// Processes under one parent, busiest first.
+pub(crate) fn by_cpu(nodes: &[ProcNode]) -> Vec<&ProcNode> {
+    let mut children: Vec<&ProcNode> = nodes.iter().collect();
+
+    children.sort_by(|first, second| {
+        second
+            .cpu_percent
+            .total_cmp(&first.cpu_percent)
+            .then(first.pid.cmp(&second.pid))
+    });
+
+    children
+}
+
 fn walk(group: &UsageGroup, node: &ProcNode, depth: usize, into: &mut Vec<ProcRow>) {
     into.push(ProcRow {
         key: format!("{}:{}", group.name, node.pid),
@@ -219,16 +233,7 @@ fn walk(group: &UsageGroup, node: &ProcNode, depth: usize, into: &mut Vec<ProcRo
         is_group: false,
     });
 
-    let mut children: Vec<&ProcNode> = node.children.iter().collect();
-
-    children.sort_by(|first, second| {
-        second
-            .cpu_percent
-            .total_cmp(&first.cpu_percent)
-            .then(first.pid.cmp(&second.pid))
-    });
-
-    for child in children {
+    for child in by_cpu(&node.children) {
         walk(group, child, depth.saturating_add(1), into);
     }
 }

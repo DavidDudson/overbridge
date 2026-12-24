@@ -4,7 +4,7 @@ use ob_history::num::{js_str, to_f64};
 use ob_table::mark_cell;
 use ob_termtext::{bold, dim};
 
-use crate::commands::COMMAND_COLUMNS;
+use crate::commands::{COMMAND_COLUMNS, CommandRow};
 use crate::dash_builder::{Builder, Table};
 use crate::dash_rows::{
     CYCLE_COLUMNS, IDLE_COLUMNS, PR_COLUMNS, RECLAIM_COLUMNS, STAGE_COLUMNS, cycle_lines, pr_lines,
@@ -215,14 +215,22 @@ fn idle_section(builder: &mut Builder<'_>) {
     }
 }
 
+/// Commands by their longest run, longest first.
+pub(crate) fn by_worst_run(rows: &[CommandRow]) -> Vec<CommandRow> {
+    let mut commands = rows.to_vec();
+
+    commands.sort_by_key(|row| std::cmp::Reverse(row.max_ms));
+
+    commands
+}
+
 fn commands_section(builder: &mut Builder<'_>) {
-    let mut commands = builder.extra.commands.to_vec();
+    let commands = by_worst_run(builder.extra.commands);
 
     if commands.is_empty() {
         return;
     }
 
-    commands.sort_by_key(|row| std::cmp::Reverse(row.max_ms));
     builder.lines.push(String::new());
 
     for row in builder
