@@ -476,15 +476,12 @@ impl Workspaces {
     }
 
     /// Select `name` and open it as a tab; `None` (nothing changes) when no card has that name. One in a folded block
-    /// opens with the block's head selected. A card expanded elsewhere folds back.
+    /// opens with the block's head selected.
     pub fn open(&mut self, name: &str) -> Option<&str> {
         let card = self.card(name)?;
         let name = card.ws.clone();
 
         self.selected = Some(self.stop_for(card));
-        if self.expanded.as_ref() != Some(&name) {
-            self.expanded = None;
-        }
         if !self.tabs.contains(&name) {
             self.tabs.push(name.clone());
         }
@@ -837,16 +834,6 @@ mod tests {
         }
         assert_eq!(list.tabs(), ["b".to_owned(), "c".to_owned()]);
         assert_eq!(drawn(&list), "[+on 3] a ice *b [rest 1]");
-    }
-
-    #[test]
-    fn opening_another_workspace_folds_the_expanded_card() {
-        let mut list = numbered();
-        list.toggle_expand();
-
-        list.open_at(1);
-
-        assert_eq!(list.is_expanded("a"), false);
     }
 
     #[test]
