@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 pub enum Blocker {
     /// A tool permission prompt.
     Permission,
+    /// An `AskUserQuestion`.
     Question,
     /// An `ExitPlanMode` plan to approve.
     Plan,
@@ -50,9 +51,11 @@ pub enum CheckRun {
         ahead: u32,
     },
     Running {
+        /// The command group.
         group: Option<String>,
     },
     Failed {
+        /// The command group.
         group: Option<String>,
     },
 }
@@ -104,6 +107,7 @@ pub enum Ci {
     /// No run known.
     #[default]
     None,
+    /// Waiting for a runner.
     Queued,
     Running {
         done: u32,

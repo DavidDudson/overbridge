@@ -35,6 +35,7 @@ pub struct PhaseFacts {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CheckFacts {
+    /// `queued`, `running` or `failed`.
     pub status: String,
     /// Checks in front, while queued.
     pub ahead: u32,

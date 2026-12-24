@@ -335,8 +335,9 @@ fn looks_like_server(host: &dyn Host, pid: u32) -> bool {
     })
 }
 
-/// A daemon that answers names its own pid, the only fully trusted one. Otherwise the pid file's
-/// process counts while alive and named like ours (a hung daemon answers nothing).
+/// The daemon to act on. One that answers names its own pid, the only fully trusted one.
+/// Otherwise the pid file's process counts while alive and named like ours (a hung daemon answers
+/// nothing).
 fn find_server(host: &dyn Host) -> Option<u32> {
     if let Some(pid) = host
         .status()
@@ -356,8 +357,8 @@ fn wait_gone(host: &dyn Host, pid: u32, end_ms: u64, step_ms: u64) {
     }
 }
 
-/// SIGTERM lets the daemon finish what runs. After the grace it is killed only with `escalate`;
-/// else this reports that it did not stop. Returns whether it is gone.
+/// Stop the daemon. SIGTERM lets it finish what runs; after the grace it is killed only with
+/// `escalate`, else this reports that it did not stop. Returns whether it is gone.
 fn stop_server(host: &dyn Host, escalate: bool, out: &mut dyn Write) -> bool {
     let Some(pid) = find_server(host) else {
         // nothing of ours alive: clear what a crash left behind so the next start is clean

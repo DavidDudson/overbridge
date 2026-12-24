@@ -38,6 +38,7 @@ pub enum Hook {
         /// On what.
         on: Blocker,
     },
+    /// The agent got its answer and went on.
     Resumed,
     /// The turn ended with background shells running.
     Background,
@@ -84,10 +85,12 @@ pub enum CheckEvent {
         ahead: u32,
     },
     Started {
+        /// The command group.
         group: Option<String>,
     },
     Passed,
     Failed {
+        /// The command group.
         group: Option<String>,
     },
 }
@@ -96,6 +99,7 @@ pub enum CheckEvent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CiEvent {
+    /// Waiting for a runner.
     Queued,
     Running {
         /// Checks finished.
@@ -180,6 +184,7 @@ pub enum MarkEvent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum UserEvent {
+    /// The user dealt with a pending item of this kind.
     Resolved {
         /// Which kind.
         kind: PendingKind,

@@ -1,8 +1,8 @@
 //! The client half of the overbridge server, for the Rust hook and CLI. The hook runs on every
-//! tool call, so this is blocking: no async runtime, only std and `percent-encoding`. Every
-//! failure to reach the server is `None`/`false`, so the caller falls back to its own local path.
+//! tool call, so this is blocking, with no async runtime. Every failure to reach the server is
+//! `None`/`false`, so the caller falls back to its own local path.
 
-// Tier-2 lints: see the note in `[workspace.lints]`.
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 mod action;

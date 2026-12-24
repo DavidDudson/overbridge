@@ -69,6 +69,7 @@ impl Group {
         Self::Iceboxed,
     ];
 
+    /// The id the wire and the collapse file carry.
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
@@ -201,8 +202,8 @@ pub fn busy_headline(action: Option<&str>) -> &'static str {
     }
 }
 
-/// Iceboxed and removing override all. An open pending item then outranks the headline, so comment
-/// proposals sit in `CommentProposals` while the agent works.
+/// The group of a workspace. Iceboxed and removing override all. An open pending item then outranks
+/// the headline, so comment proposals sit in `CommentProposals` while the agent works.
 #[must_use]
 pub fn group_of(facts: &GroupFacts<'_>) -> Group {
     if facts.iceboxed {
