@@ -469,6 +469,15 @@ pub struct TopReviewer {
     pub state: String,
 }
 
+/// A PR's checks, `CodeRabbit`'s left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TopChecks {
+    pub passed: u64,
+    pub pending: u64,
+    /// The names of the failed checks, in the order GitHub lists them.
+    pub failing: Vec<String>,
+}
+
 /// A PR a top-panel link names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -506,6 +515,9 @@ pub struct TopPr {
     /// When the last check finished, epoch ms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci_at: Option<u64>,
+    /// Unset when no check ran, and on a cache written before the summary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<TopChecks>,
 }
 
 /// One link of the top panel: a PR or a work item.
@@ -542,6 +554,11 @@ pub struct Top {
     pub headline: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// The work item's id, as the sidebar card shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
     pub links: Vec<TopLink>,
     pub buttons: Vec<TopButton>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

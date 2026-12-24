@@ -207,16 +207,17 @@ fn grouping(
 }
 
 /// The title and item id a top cache names; the workspace name is no title.
-fn named(ws: &str, head: &Headline) -> (Option<String>, Option<String>) {
+pub(crate) fn named(ws: &str, head: &Headline) -> (Option<String>, Option<String>) {
     let label = sidebar_label(ws, head);
 
     ((label != ws).then_some(label), card_id(head))
 }
 
-fn priority(top: &TopIn) -> Option<Priority> {
+/// The check-queue class a top cache names; none unless it has both the name and the glyph.
+pub(crate) fn priority(name: Option<&str>, icon: Option<&str>) -> Option<Priority> {
     Some(Priority {
-        name: top.priority.clone()?,
-        icon: top.priority_icon.clone()?,
+        name: name?.to_owned(),
+        icon: icon?.to_owned(),
     })
 }
 
@@ -257,7 +258,9 @@ pub fn sidebar(input: &Input) -> Sidebar {
                 SidebarRow {
                     title,
                     item,
-                    priority: top.and_then(priority),
+                    priority: top.and_then(|top| {
+                        priority(top.priority.as_deref(), top.priority_icon.as_deref())
+                    }),
                     context: input.contexts.get(ws).map(|read| ContextUse {
                         pct: read.pct,
                         compacted: read.compacted,

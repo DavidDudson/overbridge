@@ -9,6 +9,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use ob_prlist::is_rabbit_check;
 use serde_json::Value;
 
 use crate::prlist_refresh::Gh;
@@ -148,6 +149,51 @@ fn checks_of(view: &Value) -> &[Value] {
         .map_or(&[], Vec::as_slice)
 }
 
+/// The header's check counts and failing names, `CodeRabbit`'s left out; none when no other check ran.
+fn check_summary(checks: &[Value]) -> Option<Json> {
+    let (mut passed, mut pending) = (0_u64, 0_u64);
+    let mut failing: Vec<&str> = Vec::new();
+
+    for check in checks {
+        let name = text(check, "name")
+            .or_else(|| text(check, "context"))
+            .unwrap_or_default();
+
+        if is_rabbit_check(name) {
+            continue;
+        }
+
+        if check_failed(check) {
+            failing.push(name);
+        } else if check_pending(check) {
+            pending = pending.saturating_add(1);
+        } else {
+            passed = passed.saturating_add(1);
+        }
+    }
+
+    (passed > 0 || pending > 0 || !failing.is_empty()).then(|| {
+        Json::Obj(vec![
+            pair("passed", int(passed)),
+            pair("pending", int(pending)),
+            pair(
+                "failing",
+                Json::Arr(
+                    failing
+                        .into_iter()
+                        .map(|name| Json::Str(name.to_owned()))
+                        .collect(),
+                ),
+            ),
+        ])
+    })
+}
+
+fn check_failed(check: &Value) -> bool {
+    FAILED.contains(&text(check, "conclusion").unwrap_or_default())
+        || FAILED.contains(&text(check, "state").unwrap_or_default())
+}
+
 /// `classifyPr`.
 fn classify(view: &Value) -> &'static str {
     let state = text(view, "state");
@@ -162,10 +208,7 @@ fn classify(view: &Value) -> &'static str {
     let checks = checks_of(view);
     let merge_state = text(view, "mergeStateStatus");
 
-    if checks.iter().any(|check| {
-        FAILED.contains(&text(check, "conclusion").unwrap_or_default())
-            || FAILED.contains(&text(check, "state").unwrap_or_default())
-    }) {
+    if checks.iter().any(check_failed) {
         return "failing";
     }
 
@@ -423,6 +466,9 @@ fn progress_facts(
         pair("checksPending", Json::Bool(pending)),
         pair("hasChecks", Json::Bool(!checks.is_empty())),
     ];
+    if let Some(summary) = check_summary(checks) {
+        facts.push(pair("checks", summary));
+    }
     let finished = checks
         .iter()
         .filter_map(|check| text(check, "completedAt").and_then(date_ms))

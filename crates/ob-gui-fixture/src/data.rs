@@ -7,6 +7,28 @@ use crate::scenario::Scenario;
 
 const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
 const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
+const HEADERS: [(&str, &str); 5] = [
+    (
+        "bare",
+        include_str!("../../../proto/fixtures/gui/gui-top.bare.json"),
+    ),
+    (
+        "draft",
+        include_str!("../../../proto/fixtures/gui/gui-top.draft.json"),
+    ),
+    (
+        "failing",
+        include_str!("../../../proto/fixtures/gui/gui-top.failing.json"),
+    ),
+    (
+        "stacked",
+        include_str!("../../../proto/fixtures/gui/gui-top.stacked.json"),
+    ),
+    (
+        "repos",
+        include_str!("../../../proto/fixtures/gui/gui-top.repos.json"),
+    ),
+];
 const TURNS: &str = include_str!("../../../proto/fixtures/gui/gui-turns.full.json");
 const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
 const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
@@ -271,6 +293,19 @@ fn groups(views: &mut Views) {
     set(&mut views.sidebar, "workspaces", workspaces.collect());
 }
 
+/// One card per header case, named for it.
+fn header_cards(views: &mut Views) {
+    let card = rows(&views.sidebar, "workspaces").first().cloned();
+    let cards = HEADERS.iter().filter_map(|(name, _)| {
+        let mut card = card.clone()?;
+        set(&mut card, "ws", json!(name));
+
+        Some(card)
+    });
+    let cards = cards.collect();
+    set(&mut views.sidebar, "workspaces", cards);
+}
+
 fn reply(body: &Value) -> Reply {
     Reply {
         status: 200,
@@ -376,6 +411,15 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::Offline => return Table::new(),
         Scenario::Groups => groups(&mut views),
         Scenario::Requests => views.requests = load(REQUEST_KINDS),
+        Scenario::Headers => {
+            header_cards(&mut views);
+            let mut served = serve(&views);
+            for (name, top) in HEADERS {
+                served.insert(format!("/view/top/{name}"), reply(&load(top)));
+            }
+
+            return served;
+        }
     }
     serve(&views)
 }
@@ -422,7 +466,7 @@ mod tests {
         );
         assert_eq!(
             body(&table, "/view/top/ws2")["headline"],
-            "ws2: ENG-1: do it"
+            "ws2: ENG-1 do it"
         );
         assert_eq!(body(&table, "/view/prs/reviews")["kind"], "reviews");
     }
@@ -506,6 +550,35 @@ mod tests {
                 "done",
                 "iceboxed",
             ]
+        );
+    }
+
+    #[test]
+    fn headers_serves_a_different_top_to_each_case() {
+        let table = table(Scenario::Headers);
+        let prs: Vec<(String, usize)> = ["bare", "draft", "failing", "stacked", "repos"]
+            .into_iter()
+            .map(|ws| {
+                let top = body(&table, &format!("/view/top/{ws}"));
+                let links = top["links"].as_array();
+                let count = links.map_or(0, |all| {
+                    all.iter().filter(|link| link["pr"].is_object()).count()
+                });
+
+                (top["ws"].as_str().unwrap_or_default().to_owned(), count)
+            })
+            .collect();
+
+        assert_eq!(
+            prs,
+            [
+                ("bare", 0),
+                ("draft", 1),
+                ("failing", 1),
+                ("stacked", 2),
+                ("repos", 2)
+            ]
+            .map(|(ws, count)| (ws.to_owned(), count))
         );
     }
 

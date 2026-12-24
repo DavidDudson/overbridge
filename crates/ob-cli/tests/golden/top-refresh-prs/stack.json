@@ -58,6 +58,11 @@
         ],
         "checksPending": true,
         "hasChecks": true,
+        "checks": {
+          "passed": 0,
+          "pending": 1,
+          "failing": []
+        },
         "decision": "APPROVED",
         "humanThreads": 0,
         "head": "head12",
