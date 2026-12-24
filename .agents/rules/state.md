@@ -34,3 +34,4 @@ paths:
 - Fill decorator inputs `agent` and `lane` as strings from the headline class.
 - Write transition tests as tables with literal expectations; add replay tests from recorded history.
 - Keep `ob-sidebar` pure over `ob-proto` and `ob-view`; add no card models of its own.
+- Change a task list only through `ob_task` under the state lock (`ob_inbox::change_tasks`). Ask for a task from an event through `ob_inbox`, keyed by a `source` that repeats for the same problem.

@@ -184,3 +184,36 @@ fn counts_read_as_one_line(#[case] rows: Vec<Value>, #[case] want: Option<&str>)
 
     assert_eq!(got.as_deref(), want);
 }
+
+#[rstest]
+#[case::open(None, true)]
+#[case::done(Some(TaskResult::Done), true)]
+#[case::failed(Some(TaskResult::Failed), false)]
+#[case::blocked(Some(TaskResult::Blocked), false)]
+#[case::skipped(Some(TaskResult::Skipped), false)]
+#[case::obsolete(Some(TaskResult::Obsolete), false)]
+fn a_raised_source_keeps_one_task_and_reopens_only_a_done_one(
+    #[case] resolved_as: Option<TaskResult>,
+    #[case] open: bool,
+) {
+    let new = New {
+        title: "fix CI",
+        kind: TaskKind::Ci,
+        after: &[],
+    };
+    let mut tasks = Vec::new();
+
+    assert_eq!(raise(&mut tasks, "ci:o/r#1", &new, "t0"), Ok(1));
+    if let Some(result) = resolved_as {
+        assert_eq!(resolve(&mut tasks, 1, result, Some("why"), "t1"), Ok(()));
+    }
+    assert_eq!(raise(&mut tasks, "ci:o/r#1", &new, "t2"), Ok(1));
+
+    assert_eq!(
+        tasks
+            .iter()
+            .map(|task| (task.id, task.resolution.is_none()))
+            .collect::<Vec<_>>(),
+        [(1, open)]
+    );
+}

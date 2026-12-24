@@ -3,7 +3,8 @@
 //! can wake is restarted. Also the blocker events, which senders only write.
 
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Once, Waiting, WakeClass, push_once, waking};
+use ob_fs::inbox::{Once, Waiting, WakeClass, waking};
+use ob_inbox::push_once;
 use ob_mux::TabFocus;
 use ob_proto::state::{IceboxReason, Iceboxed};
 use ob_ws::LaunchRole;

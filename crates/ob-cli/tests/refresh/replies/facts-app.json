@@ -1,0 +1,40 @@
+{
+ "data": {
+  "repository": {
+   "i2": {
+    "assignees": {
+     "nodes": [
+      {
+       "login": "tester"
+      }
+     ]
+    },
+    "closedByPullRequestsReferences": {
+     "nodes": [
+      {
+       "number": 30,
+       "url": "https://github.com/acme/app/pull/30",
+       "state": "OPEN",
+       "isDraft": true,
+       "updatedAt": "2026-01-03T00:00:00Z",
+       "mergeable": "MERGEABLE",
+       "author": {
+        "login": "tester"
+       },
+       "reviewRequests": {
+        "nodes": [
+         {
+          "requestedReviewer": {
+           "__typename": "User",
+           "login": "sam"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}
