@@ -14,7 +14,7 @@ use gpui_component::plot::shape::{Arc, ArcData};
 use gpui_component::status_bar::StatusBar as Bar;
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Theme, Token};
+use ob_gui_api::{ServerFacts, Theme, Token};
 use ob_units::{Duration as Span, Millis};
 
 use crate::controls::paint;
@@ -72,6 +72,20 @@ pub(crate) struct StatusFacts {
     /// None while nothing counts the running apps, which leaves them out.
     pub(crate) apps: Option<u32>,
     pub(crate) limits: Vec<Limit>,
+}
+
+/// One meter for each usage window the server knows.
+pub(crate) fn limits(facts: &ServerFacts) -> Vec<Limit> {
+    [("5h", facts.five_hour), ("Week", facts.weekly)]
+        .into_iter()
+        .filter_map(|(name, window)| {
+            window.map(|window| Limit {
+                name: name.into(),
+                percent: u8::try_from(window.pct).unwrap_or(100),
+                resets_at: window.resets_at,
+            })
+        })
+        .collect()
 }
 
 /// `span` in its two-unit form, such as `2h10m`, cut to whole minutes from a minute up.
@@ -300,6 +314,8 @@ impl RenderOnce for StatusBar {
 
 #[cfg(test)]
 mod tests {
+    use ob_gui_api::LimitWindow;
+
     use super::*;
 
     #[test]
@@ -330,6 +346,23 @@ mod tests {
         for (got, expected) in cases {
             assert_eq!(got, expected);
         }
+    }
+
+    #[test]
+    fn only_the_windows_the_server_knows_get_a_meter() {
+        let facts = ServerFacts {
+            weekly: Some(LimitWindow {
+                pct: 43,
+                resets_at: 7,
+            }),
+            ..ServerFacts::default()
+        };
+        let got: Vec<_> = limits(&facts)
+            .into_iter()
+            .map(|limit| (limit.name.to_string(), limit.percent, limit.resets_at))
+            .collect();
+
+        assert_eq!(got, [("Week".to_owned(), 43, 7)]);
     }
 
     #[test]

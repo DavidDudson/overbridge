@@ -49,7 +49,7 @@ use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::screens::{self, SCREENS};
-use crate::status_bar::{Limit, Server, StatusBar, StatusFacts};
+use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
 use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
@@ -1276,17 +1276,7 @@ impl Shell {
 
     /// The window's bottom line. `main` in each repo and running apps are left out until something reads them.
     fn status_bar(&self) -> StatusBar {
-        let facts = self.controller.workspaces().server();
-        let limits = [("5h", facts.five_hour), ("Week", facts.weekly)]
-            .into_iter()
-            .filter_map(|(name, window)| {
-                window.map(|window| Limit {
-                    name: name.into(),
-                    percent: u8::try_from(window.pct).unwrap_or(100),
-                    resets_at: window.resets_at,
-                })
-            })
-            .collect();
+        let limits = status_bar::limits(self.controller.workspaces().server());
 
         StatusBar::new(
             StatusFacts {
