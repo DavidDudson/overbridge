@@ -1,4 +1,4 @@
-//! Deleting a workspace's folder and the files it keeps outside it (`removeFolder` of `src/commands.ts`).
+//! Deleting a workspace's folder and the files it keeps outside it.
 
 use std::cell::RefCell;
 use std::io::Write;
@@ -37,7 +37,7 @@ fn kept_files(ws: &str) -> Vec<String> {
     .into()
 }
 
-/// `rm -rf`: a missing path is fine, a link is removed and not followed. Any other fault ends the removal, as `rmSync` throws it.
+/// `rm -rf`: a missing path is fine, a link is removed and not followed. Any other fault ends the removal.
 fn remove_any(path: &Path) -> Result<(), RemoveError> {
     let stuck = |fault: std::io::Error| {
         failed(format!(

@@ -1,4 +1,4 @@
-//! The branch `start` puts an item on, and the workspace that already holds it .
+//! The branch `start` puts an item on, and the workspace that already holds it.
 
 use std::path::Path;
 use std::process::Command;
@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::order::is_removing;
 
-/// How long a git or gh call may run: `RUN_TIMEOUT_MS` of `src/util.ts`.
+/// How long a git or gh call may run.
 const LIMIT: Duration = Duration::from_mins(15);
 
 /// `branch.unique`: stamp a proposed branch name only on a collision (the default), on every proposal, or never.
@@ -35,8 +35,7 @@ impl Unique {
     }
 }
 
-/// Whether the proposal gets a stamp: a taken plain name is never reused, since only a workspace that claims the item keeps its
-/// branch.
+/// A taken plain name is never reused: only a workspace claiming the item keeps its branch.
 pub(crate) const fn needs_stamp(mode: Unique, exists: bool) -> bool {
     match mode {
         Unique::Always => true,
@@ -45,8 +44,7 @@ pub(crate) const fn needs_stamp(mode: Unique, exists: bool) -> bool {
     }
 }
 
-/// Whether the plain branch name gets a stamp; `force` is `start --unique`. The branch is looked up (through `exists`) only when it can matter: not for a name a
-/// workspace already holds.
+/// `force` is `start --unique`. `exists` is called only when it matters: not for a name a workspace holds.
 pub(crate) fn wants_stamp(
     mode: Unique,
     force: bool,
@@ -60,8 +58,8 @@ pub(crate) fn wants_stamp(
     holder.is_none() && needs_stamp(mode, exists())
 }
 
-/// The workspace, if any, whose claim on `repo` is the item `branch` names; a workspace being removed does not count. `id_of` is the
-/// provider's `idFromBranch`: empty for a branch that names no item.
+/// The workspace claiming `repo` for `branch`'s item, skipping ones being removed. `id_of` is the provider's
+/// branch-to-id rule, empty for a branch naming no item.
 pub(crate) fn workspace_of(
     state: &Value,
     (repo, branch): (&str, &str),

@@ -1,8 +1,8 @@
 //! `next`: go to the next tab that needs the user.
 //!
-//! The first tab after the current one (wrapping, the current one last) in the most urgent attention state any tab is in:
-//! pending change proposals (the sidebar's first group, even while the agent works), then waiting for input, then finished,
-//! then finished with background work still running. The list is the sidebar's (`order.rs`).
+//! That is the first after the current one (wrapping, current last) in the most urgent state any tab is in:
+//! pending change proposals (even while the agent works), waiting for input, finished, then finished with
+//! background work. The list is the sidebar's (`order.rs`).
 
 use std::path::Path;
 use std::time::SystemTime;
@@ -14,7 +14,7 @@ use crate::failure::Failure;
 use crate::opening::sidebar_pane;
 use crate::order::{pid_alive, sidebar_tabs};
 
-/// A subagent marker older than this is a leak and no longer counts as running (`SUBAGENT_MAX_MS`).
+/// A subagent marker older than this is a leak and no longer counts as running.
 const SUBAGENT_MAX_MS: i128 = 6 * 3_600_000;
 
 /// What a tab's agent is doing, as far as `next` tells the states apart.
@@ -27,7 +27,7 @@ pub(crate) enum Attention {
     Other,
 }
 
-/// The states that want the user, most urgent first (`ATTENTION`).
+/// The states that want the user, most urgent first.
 const URGENCY: [Attention; 4] = [
     Attention::Proposals,
     Attention::Waiting,
@@ -35,7 +35,7 @@ const URGENCY: [Attention; 4] = [
     Attention::Background,
 ];
 
-/// How long a recorded state stays believable, in milliseconds (`STALE_MS`); `end` never goes stale.
+/// How long a recorded state stays believable, in milliseconds; `end` never goes stale.
 fn stale_ms(state: &str) -> Option<i128> {
     match state {
         "busy" => Some(600_000),
@@ -78,8 +78,7 @@ fn running_subagents(meta: &Path, tab: &str, now: i128) -> usize {
         .count()
 }
 
-/// The tab's state from `agent/<tab>.json` (`readAgentState`): none when unreadable, unknown or stale; `done` reads as
-/// `busy` while a subagent runs, else `bg` while a background shell recorded with it lives.
+/// The state in `agent/<tab>.json`: none if unreadable, unknown or stale; `done` reads `busy` during a subagent, else `bg` while its shell lives.
 pub(crate) fn live_state(meta: &Path, tab: &str, now: i128) -> Option<&'static str> {
     let record = std::fs::read_to_string(meta.join("agent").join(format!("{tab}.json")))
         .ok()
@@ -143,12 +142,12 @@ pub(crate) fn attention_tabs(ctx: &Ctx<'_>) -> Result<Vec<(String, Attention)>, 
         .collect())
 }
 
-/// Whether the tab has a pending change proposal in `propose/<tab>.json` (`pendingProposals`): only a well-formed one counts.
+/// Whether the tab has a pending change proposal in `propose/<tab>.json`: only a well-formed one counts.
 fn has_pending_proposal(meta: &Path, tab: &str) -> bool {
     count_proposals(meta, tab, &["pending"]) > 0
 }
 
-/// How many well-formed proposals of the tab's batch have one of `statuses` (`openProposals` counts `pending` and `changed`).
+/// How many well-formed proposals of the tab's batch have one of `statuses`.
 pub(crate) fn count_proposals(meta: &Path, tab: &str, statuses: &[&str]) -> usize {
     let Some(batch) = std::fs::read_to_string(meta.join("propose").join(format!("{tab}.json")))
         .ok()
@@ -211,8 +210,7 @@ pub(crate) fn pick(tabs: &[(String, Attention)], current: Option<&str>) -> Optio
     })
 }
 
-/// Where to go when `removed` goes away (`landingTab`): `previous` (the tab the user came from) when it is still listed, else the next tab
-/// needing attention, else the tab after `removed`, else the one before. None when nothing is left.
+/// Where to go when `removed` goes: `previous` if listed, else the next needing attention, else after `removed`, else before; None if empty.
 pub(crate) fn landing_tab(
     list: &[(String, Attention)],
     removed: &str,

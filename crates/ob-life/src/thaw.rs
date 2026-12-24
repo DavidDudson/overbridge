@@ -1,7 +1,7 @@
-//! `overbridge thaw <name> [--prompt text]`: bring an iceboxed workspace back (`thaw` in `src/icebox.ts`).
+//! `overbridge thaw <name> [--prompt text]`: bring an iceboxed workspace back.
 //!
-//! A workspace whose worktrees were dropped gets them back from the bare clones first, all or nothing, and its files
-//! scaffolded again, then the `post-add` and `post-checkout` hooks run.
+//! Dropped worktrees are first restored from the bare clones, all or nothing, files re-scaffolded, then
+//! `post-add` and `post-checkout` hooks run.
 
 use ob_ws::LaunchRole;
 use serde_json::{Map, Value};

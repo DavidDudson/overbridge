@@ -1,6 +1,7 @@
-//! `overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]`: restart the agent on another
-//! model or effort level (`switchModel` in `src/relaunch.ts`), or with neither print the one the workspace's agent starts on, which layers the root config's
-//! `agent-launch` under the workspace's own launch.
+//! `overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]`.
+//!
+//! Restarts the agent on another model or effort level; with neither, prints the one it starts on (root
+//! `agent-launch` under the workspace's launch).
 
 use std::process::Command;
 use std::time::Duration;
@@ -39,8 +40,7 @@ fn root_layer(ctx: &Ctx<'_>, kind: &str) -> Result<Option<AgentLaunch>, Failure>
         .map_err(|odd| Failure::say(odd.to_string()))
 }
 
-/// `overbridge model <name> --check`: run the model the workspace's claude starts on through the installed `claude` with its
-/// launch env, and fail when it does not recognise it.
+/// `model <name> --check`: runs the start model through the installed `claude` with its launch env; fails if it is not recognised.
 fn check(ctx: &mut Ctx<'_>, record: &Record) -> Result<(), Failure> {
     let kind = agent_of(record)?;
 

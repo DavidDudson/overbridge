@@ -1,5 +1,8 @@
-//! `overbridge start <repo> <id>... --many [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude]`: one `overbridge start` child per item (see [`crate::start_many`] for the scheduling), one table of outcomes, exit 1 unless
-//! every item started. The children are this program run again, so the state lock and git do the serialising.
+//! `overbridge start <repo> <id>... --many [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text]
+//! [--agent claude]`.
+//!
+//! One `overbridge start` child per item (scheduling: [`crate::start_many`]), one outcome table, exit 1 unless
+//! all started. Children are this program, so the state lock and git serialise them.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

@@ -1,5 +1,5 @@
-//! The real forge and git behind `branches_remote::prune_remote`: one paged GraphQL read of every branch with the PRs naming it, a batched re-read before
-//! each delete batch, and a lease-pinned `git push --delete` (never forced).
+//! Real forge and git for `branches_remote::prune_remote`: a paged GraphQL read of branches and head PRs, a re-read before each delete batch, and a
+//! lease-pinned `git push --delete` (never forced).
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;

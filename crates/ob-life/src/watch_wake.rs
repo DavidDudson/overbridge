@@ -185,8 +185,8 @@ fn wake_watched(ctx: &mut Ctx<'_>, slug: &str, pr: u64, row: &PrFacts) -> Result
     Ok(format!("{key}: {outcome}"))
 }
 
-/// `overbridge watch wake <owner/repo#number>`: the PR must be open on the @prs list, the watch on, and no tick running, so a
-/// task is never sent twice.
+/// `overbridge watch wake <owner/repo#number>`: needs the PR open on @prs, watch on and no tick running, so
+/// no task is sent twice.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let ["wake", reference] = words else {
         return Err(Failure::Fallback);

@@ -1,8 +1,10 @@
-//! Which local branches of a repo nobody owns any more, and culling them (`overbridge branches prune`, and the sweep after `rm`).
+//! Which local branches of a repo nobody owns any more, and culling them (`overbridge branches prune`, and
+//! the sweep after `rm`).
 //!
-//! The verdict is pure over what git and the forge said. A branch is culled only when its work is safe elsewhere: the tip is the head of a
-//! merged or closed PR (a squash merge leaves no ancestry to see), or every commit is on a remote branch. A claimed branch, a stack layer, a
-//! checked-out branch and the default branch are never touched, and a branch with unpushed commits no PR holds is kept and reported.
+//! The verdict is pure over what git and the forge said. A branch is culled only when its work is safe
+//! elsewhere: the tip is the head of a merged or closed PR (a squash merge leaves no ancestry to see), or
+//! every commit is on a remote branch. A claimed branch, a stack layer, a checked-out branch and the default
+//! are never touched; one with unpushed commits no PR holds is kept and reported.
 
 use std::collections::HashSet;
 
@@ -57,7 +59,7 @@ pub(crate) trait RepoGit {
     fn locals(&self) -> Result<Vec<Local>, ReadError>;
     /// Every PR of the repo; empty when the forge cannot be read, which only ever keeps more branches.
     fn prs(&self) -> Vec<Pr>;
-    /// The branches that must stay: claimed, in a claimed stack, checked out, or the default.
+    /// Claimed, claimed-stack, checked-out and default branches, which must stay.
     ///
     /// # Errors
     /// Why it cannot be told: nothing is culled then.

@@ -1,5 +1,5 @@
-//! Read what `cleanup_scan` needs to know about one workspace or orphan folder: git, GitHub and the work-item tracker
-//! (`gatherFacts` of `src/cleanup-gather.ts`). Every outside read goes through `Deps`, so tests need no git, `gh` or tracker.
+//! What `cleanup_scan` needs about one workspace or orphan folder, from git, GitHub and the work-item
+//! tracker. Every outside read goes through `Deps`, so tests need no git, `gh` or tracker.
 
 use std::path::{Path, PathBuf};
 
@@ -15,7 +15,7 @@ use crate::names;
 /// The REST pulls endpoints of the repo `gh` finds in the working directory. They draw on the core budget, not GraphQL's.
 const PULLS: &str = "repos/{owner}/{repo}/pulls";
 
-/// The branch prefix of work started with no item (`TASK_BRANCH_PREFIX`).
+/// The branch prefix of work started with no item.
 const TASK_BRANCH_PREFIX: &str = "task/";
 
 /// What the scan asks the forge, the tracker and the repo's git config.
@@ -73,7 +73,7 @@ pub(crate) struct Target {
 /// A value plus what went wrong getting it.
 type Read<Found> = (Found, Vec<String>);
 
-/// `encodeURIComponent`.
+/// Percent-encode as `encodeURIComponent` does.
 fn encode_component(text: &str) -> String {
     text.bytes()
         .map(|byte| {
@@ -262,8 +262,8 @@ fn read_item_prs(id: &str, wt: &Path, deps: &dyn Deps, tracker: &Tracker) -> Rea
         );
     };
 
-    // Search hits carry no head branch, so each PR is read on its own. A failed read of a hit whose title does not name the
-    // item is dropped: it is most likely a PR that only mentions the id.
+    // Search hits carry no head branch, so each PR is read on its own. A failed read of a hit whose title
+    // does not name the item is dropped: likely a PR that only mentions the id.
     let mut found = Vec::new();
     let mut problems = Vec::new();
 

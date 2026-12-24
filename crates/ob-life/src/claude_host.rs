@@ -1,7 +1,7 @@
 //! The pane's side of a hosted session: obd runs the agent, this process shows it.
 //!
-//! Once the host has the session, the keyboard goes to it in raw mode, a resize of the pane reaches it, and closing the pane (SIGHUP
-//! or SIGTERM) asks it to stop the agent. The agent keeps running when this client goes.
+//! Once hosted, the keyboard goes to it in raw mode, pane resizes reach it, and closing the pane (SIGHUP or
+//! SIGTERM) asks it to stop the agent. The agent keeps running when this client goes.
 
 use ob_ws::LaunchRole;
 use std::cell::RefCell;
@@ -21,7 +21,7 @@ use crate::hosted::{
 };
 use crate::{Ctx, SocketApi};
 
-/// What a pane without a size says, the client falls back to.
+/// The size used when the pane reports none.
 const FALLBACK: TermSize = TermSize { rows: 24, cols: 80 };
 const INPUT_CHUNK: usize = 4096;
 
@@ -163,8 +163,10 @@ impl Drop for Screen {
     }
 }
 
-/// Run `ws`'s agent in obd's session host and show it here until it ends for good: the agent's exit code, or none when the host does
-/// not take the session (not enabled, no obd, an older one), and the caller supervises the agent itself.
+/// Run `ws`'s agent in obd's session host, shown here until it ends for good.
+///
+/// Returns its exit code, or none when the host does not take it (not enabled, no obd, an older one) and the
+/// caller supervises the agent.
 ///
 /// # Errors
 /// The invocation could not be built.
@@ -208,10 +210,11 @@ pub(crate) fn attempt(
     }))
 }
 
-/// Run `argv` as the review pane of `ws` in obd's session host and show it here until it ends.
+/// Run `argv` as `ws`'s review pane in obd's session host, shown here until it ends; closing this pane stops
+/// it.
 ///
-/// Returns its exit code, or none when the host does not take it (no obd, an older one), and the caller shows the pane itself.
-/// Closing this pane stops the review pane's session.
+/// Returns its exit code, or none when the host does not take it (no obd, an older one) and the caller shows
+/// the pane.
 #[must_use]
 pub fn host_propose(
     api: &SocketApi,
