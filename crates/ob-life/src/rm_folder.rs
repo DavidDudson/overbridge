@@ -129,6 +129,7 @@ pub(crate) fn remove_folder(folder: &Folder<'_>, err: &mut dyn Write) -> Result<
     remove_any(&dir)?;
     drop_scratch(folder, err);
     remove_any(&meta.join("agent").join(format!("{}.sub", folder.ws)))?;
+    remove_any(&meta.join("agent").join(format!("{}.calls", folder.ws)))?;
 
     for file in kept_files(folder.ws) {
         remove_any(&meta.join(file))?;
