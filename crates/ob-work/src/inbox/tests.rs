@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::time::SystemTime;
 
-use ob_fs::inbox::{Notice, push};
+use ob_fs::inbox::Notice;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
@@ -40,7 +40,7 @@ impl Pace for Fake {
 }
 
 fn say(meta: &Path, text: &str) {
-    assert!(push(meta, "w1", Notice::Info, text, &SystemPace).is_some());
+    assert!(ob_fs::inbox::push(meta, "w1", Notice::Info, text, &SystemPace).is_some());
 }
 
 fn mark_all_read(meta: &Path) {
@@ -150,4 +150,30 @@ fn ls_shows_read_and_unread_events_without_marking_them() {
         assert_eq!(got, (Exit::Code(0), want.to_owned()));
     }
     assert_eq!(unread(&read_events(dir.path(), "w1")).len(), 1);
+}
+
+#[test]
+fn a_pushed_event_opens_one_task_and_info_opens_none() {
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(
+        dir.path().join("state.json"),
+        r#"{"version":1,"workspaces":{"w1":{}}}"#,
+    )
+    .expect("state");
+
+    for (category, id) in [("conflict", "a"), ("conflict", "a"), ("info", "b")] {
+        let words = ["--category", category, "--summary", "fix it", "--id", id];
+        let (exit, _) = printed(|io| push(dir.path(), "w1", flags(&words), io));
+
+        assert_eq!(exit, Exit::Code(0));
+    }
+
+    let got = ob_inbox::change_tasks(dir.path(), "w1", &SystemPace, |tasks| Ok(tasks.clone()))
+        .expect("tasks");
+    assert_eq!(
+        got.iter()
+            .map(|task| (task.source.as_deref(), task.title.as_str()))
+            .collect::<Vec<_>>(),
+        [(Some("a"), "fix it")]
+    );
 }
