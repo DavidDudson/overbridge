@@ -13,7 +13,7 @@ const BATCH: usize = 25;
 /// Most characters kept of a review comment.
 const BODY_CHARS: usize = 300;
 
-const PR_FIELDS: &str = "number url title state isDraft updatedAt mergeable headRefName author{login} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}} reviewRequests(first:20){nodes{requestedReviewer{__typename ...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}} latestReviews(first:20){nodes{author{__typename login} state submittedAt}} reviewThreads(first:50){nodes{isResolved path line comments(first:1){nodes{author{login} body}}}}";
+const PR_FIELDS: &str = "number url title state isDraft updatedAt mergeable headRefName isCrossRepository author{login} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}} reviewRequests(first:20){nodes{requestedReviewer{__typename ...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}} latestReviews(first:20){nodes{author{__typename login} state submittedAt}} reviewThreads(last:50){nodes{isResolved path line comments(first:1){nodes{author{login} body}}}}";
 
 /// Sets `owner` and `pr` on the rows of GitHub issues of `slug`, whose `id` is the issue number. A pull request is
 /// linked when it closes the issue.
@@ -22,6 +22,8 @@ const PR_FIELDS: &str = "number url title state isDraft updatedAt mergeable head
 ///
 /// Returns why a query could not be read.
 pub(crate) fn add_issue_facts(ctx: &Ctx<'_>, slug: &str, rows: &mut [Value]) -> Result<(), String> {
+    let mut failure = None;
+
     for batch in rows.chunks_mut(BATCH) {
         let asked: String = batch
             .iter()
@@ -33,13 +35,20 @@ pub(crate) fn add_issue_facts(ctx: &Ctx<'_>, slug: &str, rows: &mut [Value]) -> 
         if asked.is_empty() {
             continue;
         }
-        let repository = repository_of(
+        let read = repository_of(
             ctx,
             slug,
             &format!(
-                "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}} fragment I on Issue{{assignees(first:1){{nodes{{login}}}} closedByPullRequestsReferences(first:5,includeClosedPrs:true){{nodes{{{PR_FIELDS}}}}}}}"
+                "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}} fragment I on Issue{{assignees(first:1){{nodes{{login}}}} blockedBy(first:20){{nodes{{number state}}}} closedByPullRequestsReferences(first:5,includeClosedPrs:true){{nodes{{{PR_FIELDS}}}}}}}"
             ),
-        )?;
+        );
+        let repository = match read {
+            Ok(repository) => repository,
+            Err(why) => {
+                failure = Some(why);
+                continue;
+            }
+        };
 
         for row in batch {
             let Some(issue) =
@@ -51,10 +60,11 @@ pub(crate) fn add_issue_facts(ctx: &Ctx<'_>, slug: &str, rows: &mut [Value]) -> 
             let pr = pick(nodes(issue, "/closedByPullRequestsReferences/nodes"));
 
             set(row, owner, pr);
+            set_blockers(row, issue);
         }
     }
 
-    Ok(())
+    failure.map_or(Ok(()), Err)
 }
 
 /// Sets `pr` on Jira rows from the open pull requests of `slugs` that name the ticket in their branch or title.
@@ -89,7 +99,11 @@ pub(crate) fn add_key_facts(
         let Some(key) = row.get("id").and_then(Value::as_str).map(str::to_owned) else {
             continue;
         };
-        let named = open.iter().filter(|pr| {
+        // a fork's PR can name any ticket, so it is not the ticket's work
+        let ours = open
+            .iter()
+            .filter(|pr| pr.get("isCrossRepository") != Some(&Value::Bool(true)));
+        let named = ours.filter(|pr| {
             names(&text(pr, "/headRefName").unwrap_or_default(), &key)
                 || names(&text(pr, "/title").unwrap_or_default(), &key)
         });
@@ -99,6 +113,26 @@ pub(crate) fn add_key_facts(
     }
 
     failure.map_or(Ok(()), Err)
+}
+
+/// The open issues blocking a row the board read none for: a project board reads no blockers.
+fn set_blockers(row: &mut Value, issue: &Value) {
+    let open: Vec<Value> = nodes(issue, "/blockedBy/nodes")
+        .filter(|blocker| text(blocker, "/state").as_deref() == Some("OPEN"))
+        .filter_map(|blocker| blocker.get("number").and_then(Value::as_u64))
+        .map(|number| Value::String(number.to_string()))
+        .collect();
+    let none = row
+        .get("blockedBy")
+        .and_then(Value::as_array)
+        .is_some_and(Vec::is_empty);
+
+    if none
+        && !open.is_empty()
+        && let Some(fields) = row.as_object_mut()
+    {
+        fields.insert("blockedBy".to_owned(), Value::Array(open));
+    }
 }
 
 fn repository_of(ctx: &Ctx<'_>, slug: &str, query: &str) -> Result<Value, String> {
@@ -376,7 +410,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let values = Values::new(dir.path());
         let runner = OneRepo(
-            r#"{"data":{"repository":{"pullRequests":{"nodes":[{"number":7,"url":"u","state":"OPEN","headRefName":"ENG-2-fix"}]}}}}"#,
+            r#"{"data":{"repository":{"pullRequests":{"nodes":[{"number":7,"url":"u","state":"OPEN","headRefName":"ENG-2-fix"},{"number":8,"url":"u","state":"OPEN","headRefName":"ENG-3-fork","isCrossRepository":true}]}}}}"#,
         );
         let vars = |_: &str| None;
         let now = || 1_000;
@@ -447,6 +481,24 @@ mod tests {
                 ("ed", "commented"),
                 ("fay", "requested"),
             ]
+        );
+    }
+
+    #[test]
+    fn only_open_blockers_fill_a_row_that_has_none() {
+        let issue = json!({ "blockedBy": { "nodes": [
+            { "number": 4, "state": "OPEN" },
+            { "number": 5, "state": "CLOSED" },
+        ] } });
+        let mut rows = [json!({ "blockedBy": [] }), json!({ "blockedBy": ["9"] })];
+
+        for row in &mut rows {
+            set_blockers(row, &issue);
+        }
+
+        assert_eq!(
+            rows,
+            [json!({ "blockedBy": ["4"] }), json!({ "blockedBy": ["9"] })]
         );
     }
 
