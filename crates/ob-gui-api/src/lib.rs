@@ -20,7 +20,7 @@ pub use geometry::{Axis, Direction, PaneId, Rect};
 pub use keys::{Action, WORKSPACE_LIST, action_of, key_name, resolve};
 pub use layout::{Layout, LayoutError};
 pub use notices::{Notice, NoticeKind, Notices, Posted};
-pub use palette::{Command, Palette, Target, action_commands};
+pub use palette::{Command, Target, action_commands};
 pub use pane::{Key, KeyOutcome, Modifiers, Pane, Size};
 pub use theme::{ContrastCheck, Rgb, Shadow, Theme, ThemeError, Token};
 pub use workspaces::{
