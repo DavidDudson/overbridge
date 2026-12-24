@@ -40,6 +40,41 @@ open_enum! {
 }
 
 open_enum! {
+    /// A work item's place in the initiative, epic, task, subtask hierarchy.
+    WorkLevel {
+        Initiative => "initiative",
+        Epic => "epic",
+        Task => "task",
+        Subtask => "subtask",
+    }
+}
+
+open_enum! {
+    /// What a work row was joined with.
+    WorkLinkKind {
+        Issue => "issue",
+        Pr => "pr",
+    }
+}
+
+/// A GitHub issue or PR that is the same ticket as a row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkLink {
+    pub kind: WorkLinkKind,
+    pub id: String,
+    pub url: String,
+}
+
+/// A "blocked by" link read from a description and confirmed by nobody.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkGuess {
+    /// The key of the row guessed to block.
+    pub id: String,
+    /// The words of the description the guess rests on.
+    pub quote: String,
+}
+
+open_enum! {
     /// A request's state, as the requests inbox sees it.
     RequestStatus {
         Pending => "pending",
@@ -367,6 +402,29 @@ pub struct SidebarRow {
     /// The workspace's task counts; absent with no task list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks: Option<TaskCounts>,
+    /// What the root config's decorators last said of it; absent when none gave a sort or a group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decor: Option<RowDecor>,
+}
+
+/// One workspace's decorator sort values and groups, each by decorator id.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RowDecor {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sort: BTreeMap<String, serde_json::Number>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group: BTreeMap<String, String>,
+}
+
+/// A configured decorator of the workspaces list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SidebarDecorator {
+    pub id: String,
+    /// The order its group view lists the groups in; groups it does not name follow.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<String>,
 }
 
 /// One usage-limit window.
@@ -400,6 +458,9 @@ pub struct Sidebar {
     /// The server's version; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_version: Option<String>,
+    /// The configured decorators, in config order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decorators: Vec<SidebarDecorator>,
 }
 
 open_enum! {
@@ -586,6 +647,18 @@ pub struct WorkRow {
     pub epic: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub epic_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<WorkLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative_title: Option<String>,
+    /// The GitHub issues and PRs joined into this row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<WorkLink>,
+    /// Guessed blockers; they never change the ranking.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guesses: Vec<WorkGuess>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "type")]
