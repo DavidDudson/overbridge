@@ -199,8 +199,12 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
 }
 
 /// [`push`] for the message a person typed or pressed in a frontend, signing a ship request (`ob_fs::inbox::push_typed`).
+/// A frontend an agent runs signs nothing: its key presses are the agent's.
 #[must_use]
 pub fn push_typed(meta: &Path, ws: &str, body: &str, pace: &impl Pace) -> bool {
+    if ob_proc::under_agent() {
+        return push(meta, ws, Notice::Message, body, pace);
+    }
     inbox::push_typed(meta, ws, body, pace)
         .is_some_and(|id| ask(meta, ws, (Notice::Message, body), id, pace))
 }

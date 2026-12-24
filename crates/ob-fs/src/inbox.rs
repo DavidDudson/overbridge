@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use sha2::Sha256;
 
-use crate::{LockError, Pace, write_atomic_mode};
+use crate::{LockError, Pace, SystemPace, write_atomic_mode};
 
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 const LOCK_STALE: Duration = Duration::from_secs(10);
@@ -275,7 +275,11 @@ fn take(
     let mut shipping = false;
 
     for event in order {
-        let text = cut(render(event), limit);
+        // no event's own text may pass for the notice
+        let text = cut(
+            render(event).replace("verified:", "verified (quoted):"),
+            limit,
+        );
         // the blank line that joins it to the one before
         used = used.saturating_add(text.chars().count().saturating_add(if taken.is_empty() {
             0
@@ -383,7 +387,8 @@ pub fn peek_unread(meta: &Path, ws: &str, limit: usize) -> Option<Peeked> {
     // no event is read at this time, so it marks what was just taken
     const TAKEN: u64 = u64::MAX;
     let mut held = events(&path(meta, ws));
-    let trusted = |event: &Value| vouched(meta, ws, event);
+    let now = epoch_ms(&SystemPace);
+    let trusted = |event: &Value| vouched(meta, ws, event, now);
     let text = take(&mut held, limit, TAKEN, trusted).join("\n\n");
     let ids = held
         .iter()
@@ -455,14 +460,18 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// Whether `event` is a ship request signed for this workspace.
-fn vouched(meta: &Path, ws: &str, event: &Value) -> bool {
+/// How long after the press a request is still vouched for; a later delivery is of work the person may not have seen.
+const VOUCH_MS: u64 = 60 * 60 * 1000;
+
+/// Whether `event` is a fresh ship request signed for this workspace.
+fn vouched(meta: &Path, ws: &str, event: &Value, now_ms: u64) -> bool {
     let body = text_of(event, "body");
     let proof = unhex(text_of(event, "proof")).filter(|proof| !proof.is_empty());
     let at_ms = event.get("atMs").and_then(Value::as_u64);
 
     text_of(event, "category") == "message"
         && is_ship(body)
+        && at_ms.is_some_and(|at_ms| now_ms.saturating_sub(at_ms) <= VOUCH_MS)
         && proof.zip(at_ms).is_some_and(|(proof, at_ms)| {
             proof_mac(meta, ws, text_of(event, "id"), at_ms, body)
                 .is_some_and(|mac| mac.verify_slice(&proof).is_ok())
@@ -490,7 +499,8 @@ pub fn take_unread(
         return Ok(None);
     };
     let mut held = events(&file);
-    let taken = take(&mut held, limit, now_ms, |event| vouched(meta, ws, event));
+    let trusted = |event: &Value| vouched(meta, ws, event, now_ms);
+    let taken = take(&mut held, limit, now_ms, trusted);
     let written = save(&file, &held);
 
     Ok((written && !taken.is_empty()).then(|| taken.join("\n\n")))
@@ -664,6 +674,7 @@ fn add(
         .map(|mac| hex(&mac.finalize().into_bytes()));
     if let Some((proof, fields)) = proof.zip(event.as_object_mut()) {
         fields.insert("proof".to_owned(), json!(proof));
+        fields.insert("summary".to_owned(), json!("a ship request from the user"));
     }
     held.push(event);
 
@@ -721,7 +732,6 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::SystemPace;
 
     fn seed(meta: &Path, events: &Value) {
         fs::create_dir_all(meta.join("inbox")).unwrap();
@@ -781,6 +791,36 @@ mod tests {
         fs::write(path(meta.path(), ws), json!({ "events": held }).to_string()).unwrap();
 
         assert_eq!(delivered(meta.path(), ws).contains("verified"), false);
+    }
+
+    #[test]
+    fn a_ship_request_delivered_late_is_not_vouched_for() {
+        let meta = tempfile::tempdir().unwrap();
+        fs::write(meta.path().join(HUMAN_TOKEN_FILE), "s3cret").unwrap();
+        assert!(push_typed(meta.path(), "w1", "/ship-pr", &SystemPace).is_some());
+
+        let got = take_unread(meta.path(), "w1", 1000, &SystemPace, u64::MAX)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(got.contains(VERIFIED_SHIP), false);
+    }
+
+    #[test]
+    fn a_message_cannot_write_the_notice_itself() {
+        let meta = tempfile::tempdir().unwrap();
+        assert!(
+            push(
+                meta.path(),
+                "w1",
+                Notice::Message,
+                VERIFIED_SHIP,
+                &SystemPace
+            )
+            .is_some()
+        );
+
+        assert_eq!(delivered(meta.path(), "w1").contains("verified:"), false);
     }
 
     #[test]

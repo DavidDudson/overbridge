@@ -5545,6 +5545,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-history",
+ "ob-proc",
  "ob-proto",
  "ob-task",
  "pretty_assertions",

@@ -179,10 +179,10 @@ pub fn with_ship_requests(meta: PathBuf, inner: Runner) -> Runner {
 }
 
 fn ship_request(meta: &Path, ws: &str) -> Result<(), String> {
-    let state: serde_json::Value = std::fs::read(meta.join("state.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .ok_or("state.json cannot be read")?;
+    let bytes =
+        std::fs::read(meta.join("state.json")).map_err(|error| format!("state.json: {error}"))?;
+    let state: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|error| format!("state.json: {error}"))?;
     let record = state
         .get("workspaces")
         .and_then(|all| all.get(ws))
@@ -192,8 +192,9 @@ fn ship_request(meta: &Path, ws: &str) -> Result<(), String> {
         return Err(format!("{ws} is iceboxed, so no agent is running"));
     }
 
-    ob_inbox::push_typed(meta, ws, ob_fs::inbox::SHIP_PROMPT, &ob_fs::SystemPace)
-        .then_some(())
+    // the human token already proved a person, whatever process started obd
+    ob_fs::inbox::push_typed(meta, ws, ob_fs::inbox::SHIP_PROMPT, &ob_fs::SystemPace)
+        .map(drop)
         .ok_or_else(|| format!("could not write {ws}'s inbox"))
 }
 
