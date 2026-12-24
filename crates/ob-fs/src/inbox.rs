@@ -292,6 +292,17 @@ pub fn has_unread(meta: &Path, ws: &str) -> bool {
     events(&path(meta, ws)).iter().any(is_unread)
 }
 
+/// How many events of `ws` nobody has read.
+#[must_use]
+pub fn unread_count(meta: &Path, ws: &str) -> u64 {
+    let unread = events(&path(meta, ws))
+        .iter()
+        .filter(|event| is_unread(event))
+        .count();
+
+    u64::try_from(unread).unwrap_or(u64::MAX)
+}
+
 /// How long an unread event can still reopen a session.
 const WAKE_MAX_AGE_MS: u64 = 24 * 60 * 60 * 1000;
 

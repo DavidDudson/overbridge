@@ -11,9 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 8] = [
+const WATCHED_DIRS: [&str; 9] = [
     "",
     "agent",
+    "inbox",
     "decorators",
     "propose",
     "requests",
@@ -59,7 +60,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "prs:reviews".to_owned(),
         ],
         "usage.json" => vec!["procs".to_owned()],
-        "limits.json" => vec!["sidebar".to_owned()],
+        "limits.json" | "prlist-prs.json" => vec!["sidebar".to_owned()],
         _ => Vec::new(),
     }
 }
@@ -84,7 +85,7 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
         "decorators" if is_decorator_record(name) => vec!["sidebar".to_owned()],
-        "top" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
+        "top" | "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
         // a review workspace is named after its repo, which may hold a dot
@@ -396,6 +397,7 @@ mod tests {
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "limits.json", &["sidebar"])]
+    #[case("", "prlist-prs.json", &["sidebar"])]
     #[case("review-held", "ws1.json", &["prs:reviews", "held:ws1"])]
     #[case("review-held", "ws1.json.tmp", &[])]
     #[case("", "other.json", &[])]
@@ -403,6 +405,8 @@ mod tests {
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.launcher.json", &[])]
     #[case("agent", "-bad.json", &[])]
+    #[case("inbox", "ws1.json", &["sidebar"])]
+    #[case("inbox", "ws1.json.tmp", &[])]
     #[case("propose", "ws1.json", &["proposals"])]
     #[case("propose", "ws1.json.tmp", &[])]
     #[case("requests", "r1.json", &["requests"])]

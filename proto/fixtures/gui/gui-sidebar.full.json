@@ -19,7 +19,11 @@
         {
           "repo": "app",
           "branch": "feat/1-x",
-          "pr": 7
+          "pr": 7,
+          "ci": "failure",
+          "failing": [
+            "lint"
+          ]
         },
         {
           "repo": "lib"
@@ -31,6 +35,7 @@
       "waitingSince": 1759999995000,
       "title": "add x",
       "item": "#1",
+      "itemUrl": "https://github.com/acme/app/issues/1",
       "priority": {
         "name": "normal",
         "icon": "P"
@@ -46,6 +51,16 @@
         "acsSkipped": 0,
         "acsOpen": 1
       },
+      "inboxUnread": 2,
+      "recentTools": [
+        {
+          "tool": "Bash",
+          "label": "cargo clippy"
+        },
+        {
+          "tool": "Edit"
+        }
+      ],
       "decor": {
         "sort": {
           "rank": 2.5

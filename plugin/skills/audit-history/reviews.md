@@ -31,7 +31,7 @@ How to read the numbers:
 | High overlap, one source adds nothing unique | matrix, `uniqueActioned` = 0 | Duplicated coverage: keep the cheaper source, trim the other. |
 | Same finding text across several PRs, always not-actioned | `findings ls --full`: group by summary | A repeated false positive. Name it and the rule that fixes it. |
 | Many `duplicate` with the aggregate as decider | `by: aggregate` in the notes | The panel and Copilot cover the same ground; the dedupe is hiding the cost. |
-| Findings with no decision | `open` | Not noise, a capture gap. |
+| Findings with no decision | `open` | Not noise, a missed capture. |
 
 Read the full text of a sample (the ten most repeated or oldest not-actioned findings) before recommending a retune: a number says a reviewer is noisy, only the text says why.
 

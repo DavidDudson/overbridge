@@ -59,8 +59,7 @@ Run it again right before `gh stack push`. On a `stop`, don't push: show the use
 ## What differs from a normal PR
 
 - **Submit** with `gh stack submit --auto` (no confirmation needed on a repo you own): it pushes every layer, opens or updates one PR per layer with the right base chaining, and injects the navigation table. The PR must end up a **draft** based on `$BASE_BRANCH`; if it opened ready, `gh pr ready --undo <pr>`. `gh stack view` must show the chain `<default> ← base ← head`; a PR with only a base field is not done.
-- **Scope every section to this layer.** The change items, AC table and Testing block cover only `git diff "$BASE_BRANCH"...HEAD`. An AC delivered by another layer gets a row `Delivered in <PR link>`, not a claim or a drop. A planned test condition proven in another layer counts as covered here.
-- **Related items** includes the base PR's item when it differs, labelled **Stacked on**.
+- **Scope the body to this layer.** The bullets, **Verified** and the AC page cover only `git diff "$BASE_BRANCH"...HEAD`. An AC delivered by another layer gets a row `Delivered in <PR link>`, not a claim or a drop. A planned test condition proven in another layer counts as covered here.
 - **Screenshots**: the "before" is the stack base (`origin/$BASE_BRANCH`), never the default branch, which would credit this PR with the layers below it. Screenshot the layer that owns the visual change; a layer that only moves code gets a written reason, not a duplicate image.
 - **Counterpart-PR links** go above the stack navigation table, on the layer carrying the change only.
 - **Merge conflicts or behind-base**: `gh stack sync` (fetches, rebases the whole stack onto its bases, updates PR targets, never orphans upper branches), then `gh stack push`. Never plain-`git rebase` one mid-stack branch.
