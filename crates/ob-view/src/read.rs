@@ -10,7 +10,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use ob_proto::agent::TurnSummary;
-use ob_proto::gui::{BrowserCard, RecentTool, RequestRow};
+use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, SidebarDecorator};
 use ob_request::{Kind, Status, Store};
 use ob_state::{Registry, StateSection};
 use serde_json::{Map, Value, json};
@@ -543,7 +543,12 @@ fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     model(&tasks::tasks(&tasks::Input { ws, tasks }))
 }
 
-fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value, ViewError> {
+fn sidebar_view(
+    meta: &Path,
+    probe: Probe<'_>,
+    draw: &Draw<'_>,
+    decorators: &[SidebarDecorator],
+) -> Result<Value, ViewError> {
     let read: StateIn =
         serde_json::from_value(state(meta)?).map_err(|err| ViewError::State(err.to_string()))?;
     let names: Vec<String> = read
@@ -606,6 +611,16 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
         now: probe.now_ms,
         // the build reading the files: obd, or the CLI for `ob view`; all crates share the workspace version
         version: Some(env!("CARGO_PKG_VERSION").to_owned()),
+        records: decorators
+            .iter()
+            .filter_map(|SidebarDecorator { id, .. }| {
+                let file = meta.join("decorators").join(format!("{id}.json"));
+                let record = serde_json::from_str(&fs::read_to_string(file).ok()?).ok()?;
+
+                Some((id.clone(), record))
+            })
+            .collect(),
+        decorators: decorators.to_vec(),
     }))
 }
 
@@ -616,20 +631,75 @@ fn sidebar_view(meta: &Path, probe: Probe<'_>, draw: &Draw<'_>) -> Result<Value,
 /// `NoView` for an unknown view, a bad name or an argument a view does not take; `NoWorkspace` for a workspace not in
 /// `state.json`; `State` for a `state.json` that does not parse or a record that does not read.
 pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewError> {
-    view_with(meta, path, probe, &Registry::default(), &|_| {
+    view_with(meta, path, probe, &Settings::default(), &|_| {
         worklist::Facts::default()
     })
 }
 
-/// The card rows the root config (the parsed `config.yml`, or null without one) describes.
+/// What the views take from the root config: the card rows and the list's decorators.
+#[derive(Debug, Default)]
+pub struct Settings {
+    pub look: Registry,
+    pub decorators: Vec<SidebarDecorator>,
+}
+
+impl Settings {
+    /// Read from the parsed `config.yml`, or null without one.
+    #[must_use]
+    pub fn of(root: &Value) -> Self {
+        Self {
+            look: look(root),
+            decorators: decorators(root),
+        }
+    }
+}
+
+/// The card rows the root config describes.
 ///
 /// A `state:` section that does not fit draws the compiled-in rows: `config show` and the section check report it, and a card must still draw.
-#[must_use]
-pub fn look(root: &Value) -> Registry {
+fn look(root: &Value) -> Registry {
     StateSection::registry(root).unwrap_or_default()
 }
 
-/// [`view`] with the card rows drawn from `look`, the compiled-in registry plus the `state:` config overrides.
+/// The decorators of the workspaces list the root config (the parsed `config.yml`) names. An id that is not a plain file name
+/// is left out, since it names a record file.
+fn decorators(root: &Value) -> Vec<SidebarDecorator> {
+    let plain = |id: &str| {
+        id.starts_with(|first: char| first.is_ascii_alphanumeric())
+            && id
+                .chars()
+                .all(|next| next.is_ascii_alphanumeric() || matches!(next, '.' | '-' | '_'))
+    };
+    let names = |value: &Value| -> Vec<String> {
+        value
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|name| name.as_str().map(str::to_owned))
+            .collect()
+    };
+
+    root["decorators"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .get("lists")
+                .is_none_or(|lists| names(lists).iter().any(|list| list == "workspaces"))
+        })
+        .filter_map(|entry| {
+            let id = entry["id"].as_str().filter(|id| plain(id))?;
+
+            Some(SidebarDecorator {
+                id: id.to_owned(),
+                groups: names(&entry["groups"]),
+            })
+        })
+        .collect()
+}
+
+/// [`view`] with the card rows and decorators of `settings`.
 ///
 /// # Errors
 /// As [`view`].
@@ -637,14 +707,14 @@ pub fn view_with(
     meta: &Path,
     path: &str,
     probe: Probe<'_>,
-    look: &Registry,
+    settings: &Settings,
     facts: worklist::FactsOf<'_>,
 ) -> Result<Value, ViewError> {
     let mut parts = path.split('/');
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
     let draw = Draw {
-        look,
+        look: &settings.look,
         meta,
         now: probe.now_ms,
     };
@@ -667,7 +737,7 @@ pub fn view_with(
     };
 
     match (name, arg) {
-        ("sidebar", None) => sidebar_view(meta, probe, &draw),
+        ("sidebar", None) => sidebar_view(meta, probe, &draw, &settings.decorators),
         ("agent", _) => {
             let ws = for_ws()?;
 

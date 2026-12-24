@@ -352,6 +352,8 @@ mod tests {
             blocked: false,
             group: Some("burning-tokens".to_owned()),
             waiting_since: None,
+            since: None,
+            background: false,
             face,
             block: None,
             tasks: None,

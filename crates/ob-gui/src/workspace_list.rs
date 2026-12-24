@@ -35,6 +35,8 @@ pub(crate) struct Pointer {
 /// A block's head: its name, then how many cards it has while open, or a badge per state while folded.
 pub(crate) struct Head<'a> {
     pub(crate) block: &'a str,
+    /// What the head says.
+    pub(crate) name: String,
     pub(crate) open: bool,
     pub(crate) count: usize,
     /// The keyboard is on it.
@@ -119,7 +121,7 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
                 .flex_none()
                 .typeset(text::LABEL_STRONG)
                 .text_color(ink(theme, Token::InkBright))
-                .child(block_name(head.block)),
+                .child(head.name.clone()),
         )
         .child(div().flex_1().h(px(1.0)).bg(ink(theme, Token::Line)))
         .child(tail)
@@ -167,29 +169,38 @@ fn beside(floating: AnyElement) -> gpui::Div {
         .child(deferred(anchored().snap_to_window().child(floating)))
 }
 
-/// Where the list is read from.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Cursor<'a> {
-    /// The list has the keyboard.
+/// How the list is drawn.
+pub(crate) struct View<'a> {
+    /// The list has the keyboard, so its cursor is drawn.
     pub(crate) keyboard: bool,
+    pub(crate) compact: bool,
+    /// The heads are decorator groups, written as the decorator wrote them.
+    pub(crate) grouped: bool,
+    /// What differs from the default view, said above the cards.
+    pub(crate) caption: Option<String>,
     /// The workspace whose hover card shows.
     pub(crate) peek: Option<&'a str>,
     pub(crate) scroll: &'a ScrollHandle,
 }
 
-/// A scrolling column of the blocks of `workspaces` and the cards of the open ones. The cursor is drawn only while the
-/// list has the keyboard.
+/// A scrolling column of the blocks of `workspaces` and the cards of the open ones.
 pub(crate) fn list(
     workspaces: &Workspaces,
-    cursor: Cursor<'_>,
+    view: &View<'_>,
     theme: &Theme,
     pointer: &Pointer,
 ) -> impl IntoElement {
-    let Cursor {
-        keyboard,
-        peek,
-        scroll,
-    } = cursor;
+    let keyboard = view.keyboard;
+    let caption = view.caption.clone().map(|text| {
+        div()
+            .flex_none()
+            .px(px(ROW_PAD_X))
+            .py(px(f32::from(space::S4)))
+            .typeset(text::CAPTION)
+            .text_color(ink(theme, Token::InkMuted))
+            .child(text)
+            .into_any_element()
+    });
     let rows: Vec<AnyElement> = workspaces
         .rows()
         .into_iter()
@@ -202,10 +213,15 @@ pub(crate) fn list(
             } => {
                 let shown = Head {
                     block,
+                    name: if view.grouped {
+                        block.to_owned()
+                    } else {
+                        block_name(block)
+                    },
                     open,
                     count,
                     ringed: selected && keyboard,
-                    badges: badges(workspaces.cards(), block),
+                    badges: badges(workspaces.shown(), block),
                 };
                 let toggle = Rc::clone(&pointer.toggle);
                 let name = block.to_owned();
@@ -221,11 +237,12 @@ pub(crate) fn list(
                 let marks = Marks {
                     selected: workspaces.focused() == Some(card.ws.as_str()),
                     ringed: selected && keyboard,
+                    compact: view.compact,
                 };
                 let look = CardLook::of(card);
                 let hover = Rc::clone(&pointer.hover);
                 let name = card.ws.clone();
-                let shown = (peek == Some(card.ws.as_str()))
+                let shown = (view.peek == Some(card.ws.as_str()))
                     .then(|| beside(hover_card(HoverLook::of(card), theme)));
 
                 div()
@@ -246,7 +263,8 @@ pub(crate) fn list(
         .flex_col()
         .size_full()
         .overflow_y_scroll()
-        .track_scroll(scroll)
+        .track_scroll(view.scroll)
+        .children(caption)
         .children(rows)
 }
 

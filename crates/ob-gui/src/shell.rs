@@ -53,6 +53,7 @@ use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::screens::{self, SCREENS};
+use crate::sidebar::view_caption;
 use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
 use crate::tabs::{Reader, Tab, Tabs};
@@ -2190,6 +2191,14 @@ impl Shell {
             && self.cover == Cover::None
     }
 
+    fn list_caption(&self) -> Option<String> {
+        view_caption(
+            self.controller.arrangement(),
+            self.controller.workspaces().cards(),
+            self.controller.workspaces().hidden(),
+        )
+    }
+
     /// Scrolls the list to the card the cursor was just moved to, so its hover card has a card beside it.
     fn follow_cursor(&self) {
         if self.controller.peek(true).is_none() {
@@ -2203,7 +2212,9 @@ impl Shell {
             .position(|row| matches!(row, Row::Card { selected: true, .. }));
 
         if let Some(index) = cursor {
-            self.list_scroll.scroll_to_item(index);
+            // the caption is the list's first child when there is one
+            self.list_scroll
+                .scroll_to_item(index.saturating_add(usize::from(self.list_caption().is_some())));
         }
     }
 
@@ -2212,13 +2223,18 @@ impl Shell {
         let keyboard = self.list_has_keyboard(window);
         let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
 
+        let view = workspace_list::View {
+            keyboard,
+            compact: self.controller.compact(),
+            caption: self.list_caption(),
+            grouped: self.controller.arrangement().grouping.is_some(),
+            peek: self.controller.peek(keyboard).filter(|_| !covered),
+            scroll: &self.list_scroll,
+        };
+
         workspace_list::list(
             self.controller.workspaces(),
-            workspace_list::Cursor {
-                keyboard,
-                peek: self.controller.peek(keyboard).filter(|_| !covered),
-                scroll: &self.list_scroll,
-            },
+            &view,
             &self.theme,
             &list_pointer(cx),
         )

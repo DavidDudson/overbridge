@@ -60,7 +60,15 @@
         {
           "tool": "Edit"
         }
-      ]
+      ],
+      "decor": {
+        "sort": {
+          "rank": 2.5
+        },
+        "group": {
+          "area": "core"
+        }
+      }
     },
     {
       "ws": "ws2",
@@ -86,5 +94,17 @@
       "resetsAt": 4000300000000
     }
   },
-  "serverVersion": "1.2.3"
+  "serverVersion": "1.2.3",
+  "decorators": [
+    {
+      "id": "area",
+      "groups": [
+        "web",
+        "core"
+      ]
+    },
+    {
+      "id": "rank"
+    }
+  ]
 }

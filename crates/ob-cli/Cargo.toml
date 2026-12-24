@@ -22,6 +22,7 @@ ob-prlist = { path = "../ob-prlist" }
 ob-proto = { path = "../ob-proto" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
+ob-state = { path = "../ob-state" }
 regress.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

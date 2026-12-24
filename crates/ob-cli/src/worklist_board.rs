@@ -306,14 +306,17 @@ impl Scope {
     }
 }
 
-const BOARD_FIELDS: &str = "pageInfo{hasNextPage endCursor} nodes{number title url updatedAt assignees(first:1){totalCount} projectItems(first:10){nodes{fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{name}}}} labels(first:20){nodes{name}} parent{number} blockedBy(first:20){nodes{number state}}}";
+const BOARD_FIELDS: &str = "pageInfo{hasNextPage endCursor} nodes{number title url updatedAt assignees(first:1){totalCount} projectItems(first:10){nodes{project{number title} fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{name}}}} labels(first:20){nodes{name}} blockedBy(first:20){nodes{number state}}";
+
+/// What an issue's place in the hierarchy, its PRs and its description are read from.
+const HIERARCHY_FIELDS: &str = "body repository{nameWithOwner} issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name}}} closedByPullRequestsReferences(first:5){nodes{number url title headRefName body repository{nameWithOwner}}}";
 
 /// `boardQuery`.
 fn board_query(scope: Scope) -> String {
     let assigned = scope == Scope::Assigned;
 
     format!(
-        "query($owner:String!,$name:String!{},$after:String){{repository(owner:$owner,name:$name){{issues(first:100,after:$after,states:OPEN,{}orderBy:{{field:UPDATED_AT,direction:DESC}}){{{BOARD_FIELDS}}}}}}}",
+        "query($owner:String!,$name:String!{},$after:String){{repository(owner:$owner,name:$name){{issues(first:100,after:$after,states:OPEN,{}orderBy:{{field:UPDATED_AT,direction:DESC}}){{{BOARD_FIELDS} {HIERARCHY_FIELDS}}}}}}}}}",
         if assigned { ",$login:String!" } else { "" },
         if assigned {
             "filterBy:{assignee:$login},"
@@ -428,6 +431,251 @@ fn required_str(value: Option<&Value>) -> Result<String, Fail> {
         .ok_or(Fail::Unsupported)
 }
 
+fn type_of(issue: &Value) -> Result<Option<String>, Fail> {
+    opt_str(member(member(Some(issue), "issueType")?, "name")?)
+        .map(|name| name.map(|name| name.to_lowercase()))
+}
+
+/// Whether one of the issue's sub-issues has sub-issues of its own.
+fn has_grandchildren(issue: &Value) -> bool {
+    issue
+        .pointer("/subIssues/nodes")
+        .and_then(Value::as_array)
+        .is_some_and(|nodes| {
+            nodes.iter().any(|node| {
+                node.pointer("/subIssuesSummary/total")
+                    .and_then(Value::as_u64)
+                    .is_some_and(|total| total > 0)
+            })
+        })
+}
+
+fn is_epic(issue: &Value) -> Result<bool, Fail> {
+    Ok(match type_of(issue)?.as_deref() {
+        Some("epic") => true,
+        Some("initiative") => false,
+        _ => has_grandchildren(issue),
+    })
+}
+
+fn is_initiative(issue: &Value) -> Result<bool, Fail> {
+    Ok(type_of(issue)?.as_deref() == Some("initiative"))
+}
+
+fn repo_of(node: &Value) -> Option<&str> {
+    node.pointer("/repository/nameWithOwner")
+        .and_then(Value::as_str)
+}
+
+/// Whether `node` is in another repo than `issue`, so this repo's name cannot key it.
+fn elsewhere(issue: &Value, node: &Value) -> bool {
+    matches!((repo_of(issue), repo_of(node)), (Some(own), Some(other)) if own != other)
+}
+
+fn level_of(issue: &Value, under_task: bool) -> Result<&'static str, Fail> {
+    Ok(if is_initiative(issue)? {
+        "initiative"
+    } else if is_epic(issue)? {
+        "epic"
+    } else if under_task {
+        "subtask"
+    } else {
+        "task"
+    })
+}
+
+/// An issue's first project is its initiative.
+fn initiative_of(issue: &Value) -> Result<Vec<(&'static str, Value)>, Fail> {
+    let project = issue
+        .pointer("/projectItems/nodes")
+        .and_then(Value::as_array)
+        .and_then(|nodes| nodes.iter().find_map(|node| node.get("project")));
+    let Some(project) = project.filter(|project| !project.is_null()) else {
+        return Ok(Vec::new());
+    };
+    let mut fields = vec![("initiative", json!(id_of(project.get("number"))?))];
+
+    if let Some(title) = opt_str(project.get("title"))? {
+        fields.push(("initiativeTitle", json!(title)));
+    }
+
+    Ok(fields)
+}
+
+/// The level, epic and initiative of an issue, then the `text` and `pulls` the join reads.
+fn hierarchy(repo: &str, issue: &Value) -> Result<Vec<(&'static str, Value)>, Fail> {
+    let parent = member(Some(issue), "parent")?;
+    let parent_is_epic = parent.map(is_epic).transpose()?.unwrap_or(false);
+    let parent_is_initiative = parent.map(is_initiative).transpose()?.unwrap_or(false);
+    let under_task = parent.is_some() && !parent_is_epic && !parent_is_initiative;
+    let level = level_of(issue, under_task)?;
+    let mut fields = vec![("level", json!(level))];
+    // a grandparent has sub-issues with their own, so it is an epic unless its type says initiative
+    let epic = match parent {
+        _ if level == "epic" || level == "initiative" || parent_is_initiative => None,
+        Some(parent) if parent_is_epic => Some(parent),
+        _ => match member(parent, "parent")? {
+            Some(above) if !is_initiative(above)? => Some(above),
+            _ => None,
+        },
+    }
+    .filter(|epic| !elsewhere(issue, epic));
+
+    if let Some(epic) = epic {
+        fields.push(("epic", json!(key_of(repo, &id_of(epic.get("number"))?))));
+
+        if let Some(title) = opt_str(epic.get("title"))? {
+            fields.push(("epicTitle", json!(title)));
+        }
+    }
+    fields.extend(initiative_of(issue)?);
+
+    if let Some(body) = opt_str(issue.get("body"))?.filter(|body| !body.is_empty()) {
+        fields.push(("text", json!(body)));
+    }
+    let pulls = issue
+        .pointer("/closedByPullRequestsReferences/nodes")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+
+    if !pulls.is_empty() {
+        let pulls = pulls
+            .iter()
+            .map(|pull| {
+                let other = repo_of(pull)
+                    .filter(|_| elsewhere(issue, pull))
+                    .and_then(|slug| slug.rsplit('/').next());
+
+                pull_json(other.unwrap_or(repo), pull)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        fields.push(("pulls", Value::Array(pulls)));
+    }
+
+    Ok(fields)
+}
+
+/// A PR as the join reads it.
+fn pull_json(repo: &str, pull: &Value) -> Result<Value, Fail> {
+    let text = |key: &str| opt_str(pull.get(key)).map(Option::unwrap_or_default);
+
+    Ok(json!({
+        "repo": repo,
+        "number": pull.get("number").and_then(Value::as_u64).ok_or(Fail::Unsupported)?,
+        "url": text("url")?,
+        "title": text("title")?,
+        "branch": text("headRefName")?,
+        "body": text("body")?,
+    }))
+}
+
+/// Your open PRs of `slug`, for a ticket system's rows to claim.
+///
+/// # Errors
+///
+/// Returns [`Fail::Failed`] when `gh` cannot list them, and [`Fail::Unsupported`] when the reply is not shaped as expected.
+pub fn pull_rows(ctx: &Ctx<'_>, slug: &str, repo: &str) -> Rows {
+    let cmd: Vec<String> = [
+        "gh",
+        "pr",
+        "list",
+        "-R",
+        slug,
+        "--state",
+        "open",
+        "--author",
+        "@me",
+        "--limit",
+        "100",
+        "--json",
+        "number,url,title,headRefName,body",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let out = ctx.runner.run(&cmd);
+
+    if !out.ok {
+        return Err(Fail::Failed(format!(
+            "github: reading the PRs of {slug} failed: {}",
+            first_line(out.stderr.trim())
+        )));
+    }
+    let Value::Array(pulls) = parse(&out.stdout)? else {
+        return Err(Fail::Unsupported);
+    };
+
+    pulls.iter().map(|pull| pull_json(repo, pull)).collect()
+}
+
+/// Reads the hierarchy of a project board's issues, which `gh project item-list` does not give.
+pub(crate) fn add_hierarchy(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    repo: &str,
+    rows: &mut [Value],
+) -> Result<(), Fail> {
+    let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
+
+    for chunk in rows.chunks_mut(50) {
+        let issues = chunk
+            .iter()
+            .filter_map(|row| row.get("id").and_then(Value::as_str))
+            .map(|id| format!("i{id}:issue(number:{id}){{projectItems(first:10){{nodes{{project{{number title}}}}}} {HIERARCHY_FIELDS}}}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let cmd: Vec<String> = [
+            "gh",
+            "api",
+            "graphql",
+            "-f",
+            &format!("query=query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{issues}}}}}"),
+            "-F",
+            &format!("owner={owner}"),
+            "-F",
+            &format!("name={name}"),
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let out = ctx.runner.run(&cmd);
+
+        if !out.ok {
+            return Err(Fail::Failed(format!(
+                "github: reading {slug} failed: {}",
+                first_line(out.stderr.trim())
+            )));
+        }
+        let reply = parse(&out.stdout)?;
+        let found = member(member(Some(&reply), "data")?, "repository")?;
+
+        for row in chunk {
+            let alias = format!("i{}", row.get("id").and_then(Value::as_str).unwrap_or(""));
+            let Some(issue) = member(found, &alias)? else {
+                continue;
+            };
+            let parent = member(Some(issue), "parent")?
+                .filter(|parent| !elsewhere(issue, parent))
+                .map(|parent| id_of(parent.get("number")))
+                .transpose()?;
+            let fields = hierarchy(repo, issue)?;
+            let Value::Object(row) = row else {
+                continue;
+            };
+
+            if let Some(parent) = parent {
+                row.insert("parent".to_owned(), json!(key_of(repo, &parent)));
+            }
+            row.extend(
+                fields
+                    .into_iter()
+                    .map(|(key, value)| (key.to_owned(), value)),
+            );
+        }
+    }
+
+    Ok(())
+}
+
 /// `rowsFromGraphql`.
 fn rows_from_graphql(
     reply: &Value,
@@ -481,9 +729,12 @@ fn rows_from_graphql(
             ("updatedAt", json!(required_str(count.get("updatedAt"))?)),
         ];
 
-        if let Some(parent) = member(Some(count), "parent")? {
+        if let Some(parent) =
+            member(Some(count), "parent")?.filter(|parent| !elsewhere(count, parent))
+        {
             fields.push(("parent", json!(key_of(repo, &id_of(parent.get("number"))?))));
         }
+        fields.extend(hierarchy(repo, count)?);
 
         rows.push(row_json(fields));
     }
@@ -790,6 +1041,101 @@ mod tests {
                 status_from_column(Some("QA"), &custom),
             ],
             ["done", "in-progress", "blocked", "todo", "todo", "blocked"]
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::typed_epic(json!({"issueType":{"name":"Epic"}}), "epic", None)]
+    #[case::initiative(json!({"issueType":{"name":"Initiative"}}), "initiative", None)]
+    #[case::grandchildren(json!({"subIssues":{"nodes":[{"subIssuesSummary":{"total":1}}]}}), "epic", None)]
+    #[case::plain(json!({}), "task", None)]
+    #[case::under_epic(json!({"parent":{"number":2,"issueType":{"name":"Epic"}}}), "task", Some("app#2"))]
+    #[case::under_task(json!({"parent":{"number":2}}), "subtask", None)]
+    #[case::under_task_under_epic(json!({"parent":{"number":2,"parent":{"number":1}}}), "subtask", Some("app#1"))]
+    fn an_issue_takes_its_level_from_type_and_sub_issues(
+        #[case] issue: Value,
+        #[case] level: &str,
+        #[case] epic: Option<&str>,
+    ) {
+        let fields = row_json(hierarchy("app", &issue).unwrap());
+        let text = |key: &str| fields.get(key).and_then(Value::as_str);
+
+        assert_eq!((text("level"), text("epic")), (Some(level), epic));
+    }
+
+    struct Gh(fn(&str) -> &'static str);
+
+    impl Runner for Gh {
+        fn run(&self, cmd: &[String]) -> Out {
+            Out {
+                ok: true,
+                stdout: (self.0)(&cmd.join(" ")).to_owned(),
+                stderr: String::new(),
+            }
+        }
+    }
+
+    fn with_gh<T>(gh: &Gh, read: impl Fn(&Ctx<'_>) -> T) -> T {
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let (vars, now) = (|_: &str| None, || 1_000);
+
+        read(&Ctx {
+            runner: gh,
+            values: &values,
+            vars: &vars,
+            now: &now,
+        })
+    }
+
+    #[test]
+    fn a_project_board_reads_the_hierarchy_of_its_issues() {
+        let gh = Gh(|line| {
+            if line.contains("i5:issue(number:5)") {
+                r#"{"data":{"repository":{"i5":{"parent":{"number":2,"title":"E","issueType":{"name":"Epic"}}}}}}"#
+            } else {
+                r#"{"items":[{"status":"Todo","content":{"type":"Issue","number":5,"repository":"acme/app"}}]}"#
+            }
+        });
+        let board = parse_project("acme/3", None, None).unwrap();
+
+        let rows = with_gh(&gh, |ctx| {
+            let mut rows = project_rows(ctx, &board, "acme/app", "app", &Columns::new()).unwrap();
+
+            add_hierarchy(ctx, "acme/app", "app", &mut rows).unwrap();
+            rows
+        });
+        let read = ["level", "parent", "epic", "epicTitle"]
+            .map(|key| rows[0].get(key).and_then(Value::as_str));
+
+        assert_eq!(read, ["task", "app#2", "app#2", "E"].map(Some));
+    }
+
+    #[test]
+    fn a_parent_in_another_repo_or_an_initiative_is_not_the_epic() {
+        for parent in [
+            json!({"number":2,"issueType":{"name":"Epic"},"repository":{"nameWithOwner":"acme/lib"}}),
+            json!({"number":2,"issueType":{"name":"Initiative"},"subIssues":{"nodes":[{"subIssuesSummary":{"total":1}}]}}),
+        ] {
+            let issue = json!({"repository":{"nameWithOwner":"acme/app"},"parent":parent});
+            let fields = hierarchy("app", &issue).unwrap();
+
+            assert!(fields.iter().all(|(key, _)| *key != "epic"), "{parent}");
+        }
+    }
+
+    #[test]
+    fn open_prs_are_read_with_their_branch() {
+        let gh =
+            Gh(|_| r#"[{"number":9,"url":"u","title":"t","headRefName":"eng-1-fix","body":""}]"#);
+
+        let pulls = with_gh(&gh, |ctx| pull_rows(ctx, "acme/app", "app").unwrap());
+
+        assert_eq!(
+            pulls,
+            vec![
+                json!({"repo":"app","number":9,"url":"u","title":"t","branch":"eng-1-fix","body":""})
+            ]
         );
     }
 

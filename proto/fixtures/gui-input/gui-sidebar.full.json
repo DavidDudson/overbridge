@@ -101,5 +101,14 @@
     }
   },
   "now": 1760000000000,
-  "version": "1.2.3"
+  "version": "1.2.3",
+  "decorators": [
+    { "id": "area", "groups": ["web", "core"] },
+    { "id": "rank" }
+  ],
+  "records": {
+    "area": { "rows": { "ws1": { "badges": [], "group": "core" }, "ws2": { "group": 7 } } },
+    "rank": { "rows": { "ws1": { "sort": 2.5 } } },
+    "gone": { "rows": { "ws2": { "sort": 1 } } }
+  }
 }

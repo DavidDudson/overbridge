@@ -91,6 +91,8 @@ values! {
     TREE_INDENT = 18,
     /// A workspace card.
     CARD = 58,
+    /// A card on one row.
+    CARD_COMPACT = 36,
     /// A workspace card with a second block.
     CARD_TALL = 80,
     /// Between a workspace card's plate and its lines, and after the lines.
