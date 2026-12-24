@@ -341,6 +341,7 @@ fn publish(
     let published = |why: String| Refusal(format!("published {url}, but {why}"));
     let inline = inline_part(&document)
         .ok_or_else(|| published("its inline markers are gone".to_owned()))?;
+    write_body(host, at, inline, &url).map_err(|Refusal(why)| published(why))?;
     let pairs = pairs(sections);
 
     if !pairs.is_empty() {
@@ -351,9 +352,12 @@ fn publish(
             &scratch.join("pr-receipts.html"),
             &["--type", "embedded_html"],
         )
-        .map_err(|Refusal(why)| published(why))?;
+        .map_err(|Refusal(why)| {
+            published(format!(
+                "its sliders were not, though the PR body was updated: {why}"
+            ))
+        })?;
     }
-    write_body(host, at, inline, &url).map_err(|Refusal(why)| published(why))?;
 
     Ok(url)
 }

@@ -5,6 +5,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
+use ob_shellview::holds_secret;
 
 use super::manifest::{Kind, Manifest, Receipt};
 use super::render::{Evidence, Media, Section};
@@ -17,15 +18,6 @@ const MAX_IMAGE: u64 = 10 * 1024 * 1024;
 const MAX_VIDEO: u64 = 100 * 1024 * 1024;
 const MAX_TEXT: u64 = 20 * 1024;
 const MAX_MANIFEST: u64 = 256 * 1024;
-const SECRETS: [&str; 7] = [
-    "ghp_",
-    "gho_",
-    "ghs_",
-    "github_pat_",
-    "AKIA",
-    "-----BEGIN",
-    "Bearer ey",
-];
 
 /// Where a manifest's paths start, and the folders they may not leave.
 pub(super) struct Folder {
@@ -55,11 +47,11 @@ impl Folder {
             return Err(Refusal(format!("{path} is over {} kB", limit / 1024)));
         }
         let text = std::fs::read_to_string(&file)
-            .map_err(|_why| Refusal(format!("{path} is not text")))?;
+            .map_err(|why| Refusal(format!("{path} cannot be read as text: {why}")))?;
 
-        if let Some(secret) = SECRETS.iter().find(|secret| text.contains(**secret)) {
+        if holds_secret(&text) {
             return Err(Refusal(format!(
-                "{path} looks like it holds a credential ({secret}): redact it"
+                "{path} looks like it holds a credential: redact it"
             )));
         }
 

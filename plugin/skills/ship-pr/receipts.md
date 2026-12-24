@@ -1,6 +1,6 @@
 # Receipts
 
-`ext: receipts` (how to run the UI, the benchmarks and the CLI, and capture them).
+`ext: screenshots` (how to run the UI, the benchmarks and the CLI, and capture them).
 
 A PR proves what it claims. Decide what it owes from the goal and the diff, record it in a manifest, capture the files, and let `overbridge pr receipts --check` decide whether it is enough. A gap it reports is a behavioural gap: it blocks the push until the evidence exists or the user waives it.
 
@@ -14,7 +14,7 @@ A PR proves what it claims. Decide what it owes from the goal and the diff, reco
 | Performance | `perf` | at least three runs per side |
 | Bug fix | `screenshot`, `recording` or `transcript`, `changed` | the failure, then the intended behaviour, as the user sees it |
 | CLI, TUI, API, migration or query | `transcript` (`changed` when behaviour changed) | real output, request and response, dry run or query plan |
-| Bundle or binary size | `perf` | measured sizes |
+| Bundle or binary size | `transcript`, `changed` | measured sizes before and after |
 | Structural change | `diagram` | Mermaid, before and after when `changed` |
 
 One entry per thing to prove, usually one per acceptance criterion with something to see. Tests, types, config, docs and CI changes owe nothing: write no manifest and say why in the summary.

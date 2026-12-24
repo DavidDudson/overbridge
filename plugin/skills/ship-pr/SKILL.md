@@ -12,7 +12,7 @@ Commit, review, push, open a PR with the shared body template and hand it to the
 
 ## Extensions
 
-At each step marked `ext: <phase>`, run `overbridge skill begin ship-pr --phase commit,receipts,pr-body,post-pr,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause.
+At each step marked `ext: <phase>`, run `overbridge skill begin ship-pr --phase commit,screenshots,pr-body,post-pr,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause.
 
 ## Run to completion
 

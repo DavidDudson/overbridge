@@ -7,7 +7,7 @@ use crate::pr_thread::Held;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
 
-/// A `gh` that uploads: it answers each step and keeps the calls and the first document.
+/// A `gh` that uploads: it answers each step and keeps the calls.
 #[derive(Default)]
 struct Fake {
     calls: RefCell<Vec<String>>,
@@ -71,7 +71,7 @@ fn world(config: &str, manifest: &str) -> (tempfile::TempDir, Env) {
     std::fs::write(app.join("r.json"), manifest).expect("manifest");
     std::fs::write(app.join("a.png"), PNG).expect("after");
     std::fs::write(app.join("b.png"), PNG).expect("before");
-    std::fs::write(app.join("out.txt"), "token ghp_abc").expect("secret");
+    std::fs::write(app.join("out.txt"), "ghp_0123456789abcdef").expect("secret");
     std::fs::write(root.join("outside.png"), PNG).expect("outside");
     let env = Env {
         cwd: app,
@@ -112,9 +112,9 @@ fn publishes_the_report_and_the_slider_then_fills_the_marker() {
     assert_eq!(exit, Exit::Code(0), "{err}");
     assert!(calls[0].starts_with("pr-artifact publish 7 -R acme/app --name receipts --body-file"));
     assert_eq!(calls[0].matches("--attach").count(), 2);
-    assert!(calls[3].contains("--name receipts-interactive"));
+    assert!(calls[5].contains("--name receipts-interactive"));
     assert_eq!(
-        calls.last().expect("patch"),
+        calls[4],
         "api -X PATCH repos/acme/app/pulls/7 -f body=intro\n<!-- receipts:start -->\nshown\n\n[Receipts](https://github.test/art/3)\n<!-- receipts:end -->"
     );
 }
@@ -186,6 +186,14 @@ fn a_benchmark_renders_medians_change_and_chart() {
         "{document}"
     );
     assert!(document.contains("bar [200, 100]"), "{document}");
+}
+
+#[rstest]
+#[case::small(0.0012, "0.0012")]
+#[case::whole(200.0, "200")]
+#[case::zero(0.0, "0")]
+fn a_value_keeps_its_leading_digits(#[case] value: f64, #[case] shown: &str) {
+    assert_eq!(render::number(value), shown);
 }
 
 #[test]

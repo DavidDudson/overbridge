@@ -55,7 +55,13 @@ fn media(title: &str, before: Option<&Media>, after: &Media) -> String {
     }
 }
 
-fn number(value: f64) -> String {
+pub(super) fn number(value: f64) -> String {
+    if value != 0.0 && value.abs() < 1.0 {
+        // Three significant digits, so a small value never prints as 0.
+        return format!("{value:.2e}")
+            .parse::<f64>()
+            .map_or_else(|_why| value.to_string(), |rounded| rounded.to_string());
+    }
     let text = format!("{value:.2}");
 
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
