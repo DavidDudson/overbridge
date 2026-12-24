@@ -675,4 +675,18 @@ mod tests {
             "project = ENG AND assignee = currentUser() AND statusCategory != Done AND issuetype != Epic AND ((sprint in openSprints() OR statusCategory = \"In Progress\"))"
         );
     }
+
+    #[test]
+    fn the_hierarchy_level_wins_over_the_type_name() {
+        let level = |tier: i64| {
+            let issue = json!({"key":"ENG-1","fields":{"issuetype":{"name":"Theme","hierarchyLevel":tier}}});
+
+            info_of(&issue).unwrap().level()
+        };
+
+        assert_eq!(
+            [2, 1, 0, -1].map(level),
+            ["initiative", "epic", "task", "subtask"]
+        );
+    }
 }

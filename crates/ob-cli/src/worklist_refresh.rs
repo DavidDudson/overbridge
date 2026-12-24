@@ -952,6 +952,52 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_hierarchy_read_keeps_the_board_rows() {
+        use crate::worklist_board::Out;
+
+        struct Down;
+
+        impl Runner for Down {
+            fn run(&self, cmd: &[String]) -> Out {
+                let graphql = cmd.iter().any(|arg| arg == "graphql");
+
+                Out {
+                    ok: !graphql,
+                    stdout: r#"{"items":[{"status":"Todo","content":{"type":"Issue","number":5,"repository":"acme/app"}}]}"#
+                        .to_owned(),
+                    stderr: "502".to_owned(),
+                }
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let ctx = Ctx {
+            runner: &Down,
+            values: &values,
+            vars: &|_| None,
+            now: &|| 0,
+        };
+        let source = Source::Github {
+            repo: "app".to_owned(),
+            slug: "acme/app".to_owned(),
+            columns: Columns::new(),
+            scope: None,
+            project: parse_project("acme/3", None, None),
+            list_pulls: false,
+        };
+        let read = read_source(&ctx, &source);
+
+        assert_eq!(
+            (read.rows.len(), read.failed, read.partial),
+            (
+                1,
+                vec![],
+                vec!["app: github: reading acme/app failed: 502".to_owned()]
+            )
+        );
+    }
+
+    #[test]
     fn a_cached_row_with_a_wrong_field_is_not_a_work_row() {
         let good = json!({"repo":"a","id":"1","title":"t","url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":"","priority":1});
         let mut bad = good.clone();
