@@ -122,6 +122,8 @@ values! {
     BADGE = 20,
     /// The column of the loading and no-workspaces screens.
     VACANT = 560,
+    /// One column of the shortcuts sheet.
+    SHEET_COLUMN = 230,
     /// The sidebar as it opens.
     SIDEBAR = 304,
     /// The narrowest the sidebar drags to.
