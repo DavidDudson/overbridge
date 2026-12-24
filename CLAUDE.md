@@ -1,6 +1,6 @@
 # overbridge
 
-Rust CLI. `just check` = docs allowlist lint + skills lint + the Rust gates (CI runs each as its own job from `.github/workflows/ci.yml`, one `just` recipe each; required check is `ci-ok`).
+Rust CLI. `just check` = docs allowlist lint + skills lint + config and mod specs + the Rust gates, without the GUI, docs-site and Nix jobs CI also runs (`.github/workflows/ci.yml`; required check is `ci-ok`).
 
 Area rules live in `.agents/rules/*.md` (`.claude/rules` links to it), each scoped by `paths:` globs so it loads only when you touch those paths. When you change an area's contract, update its rule file in the same PR; a rule states what to do, never how things are or were. Don't add area rules here: this file loads on every call of every session and subagent.
 - Don't write decision records, ADRs, spike docs, architecture notes or migration notes. Put a spike's outcome and a decision in the GitHub issue or epic; put a binding rule in `.agents/rules`. `docs/` holds only the files listed in `.github/scripts/docs-allowlist.sh`, which `just lint` enforces.

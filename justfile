@@ -1,6 +1,6 @@
 default: check
 
-# Every CI job is one recipe below, so `just check` runs exactly what CI runs.
+# CI jobs call the recipes below. `check` leaves out the GUI, docs-site and Nix jobs (`rs-check` has the GUI gates, `docs-check` the site).
 check: lint lint-skills lint-config version-check test-mods rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
 # The config contract and the mod specs. The Rust suite is `rs-test`.

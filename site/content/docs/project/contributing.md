@@ -3,7 +3,7 @@ title = "Contributing"
 weight = 1
 +++
 
-The repo is a Rust workspace. `just check` runs what CI runs: the docs allow-list lint, the skills lint, the config contract and the Rust gates.
+The repo is a Rust workspace. `just check` runs the local gates: the docs allow-list lint, the skills lint, the config contract, the mod specs and the Rust gates. CI also runs the GUI (`just rs-check` includes it), docs site (`just docs-check`) and Nix jobs.
 
 - Run tests, lint and builds through `overbridge check <repo> -- <cmd>`, narrowest scope first: one spec or crate, then the project's target.
 - `just rs-check` runs the Rust gates (format, clippy, docs, deny, machete, arch, tests). Each is its own CI job behind the required check `ci-ok`.
