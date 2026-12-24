@@ -216,7 +216,6 @@ fn write_exact(out: &mut fmt::Formatter<'_>, value: u64, grammar: &Grammar) -> f
 pub struct Duration(Millis);
 
 impl Duration {
-    /// The span in milliseconds.
     #[must_use]
     pub const fn millis(self) -> Millis {
         self.0
@@ -254,7 +253,6 @@ impl fmt::Display for Duration {
 pub struct ByteSize(Bytes);
 
 impl ByteSize {
-    /// The size in bytes.
     #[must_use]
     pub const fn bytes(self) -> Bytes {
         self.0

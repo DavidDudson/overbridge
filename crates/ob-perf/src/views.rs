@@ -1,4 +1,4 @@
-//! `<meta>/perf.json`: the history views obd computes for every window (`src/perf-cache.ts`).
+//! `<meta>/perf.json`: the history views obd computes for every window.
 
 use std::collections::BTreeMap;
 

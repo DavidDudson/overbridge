@@ -1,9 +1,10 @@
-//! `propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]`: one decision of the review pane, made without a terminal.
-//! `edit` applies the diff and marks the proposal edited; opening the editor on the file is the pane's, as it needs the terminal.
+//! `propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]`.
 //!
-//! The daemon runs this as the `proposal.decide` action, so the pane only sends the key it saw and the apply, the batch write and the
-//! typed revise message happen here, once, whichever frontend asked. A proposal the agent revised meanwhile, or one already decided, is
-//! left alone and the command fails: that is what stops two approvers from applying a diff twice.
+//! one decision of the review pane, made without a terminal. `edit` applies the diff and marks the proposal edited; only the pane
+//! opens the editor, as that needs the terminal.
+//!
+//! The daemon runs this as the `proposal.decide` action, so the apply, batch write and revise message happen in one place.
+//! It fails on a proposal revised meanwhile or already decided, which stops two approvers from applying a diff twice.
 
 use ob_propose::{Status, lock_decisions};
 

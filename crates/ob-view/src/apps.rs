@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 /// The workspace key of the Explore checkouts.
 const EXPLORE: &str = "@explore";
-/// What the Explore checkouts are shown as: they sit on the default branch.
+/// The label of the Explore checkouts, which sit on the default branch.
 const EXPLORE_OWNER: &str = "main";
 
 /// One app as the reader found it.

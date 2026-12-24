@@ -1,5 +1,6 @@
-//! `overbridge request deny <id>` and `approve <id> [--workspace]`: the user reads the whole request, confirms at a terminal, and the request is
-//! marked denied, or run exactly as shown (`decideCommand` in `src/request-cmd.ts`).
+//! `overbridge request deny <id>` and `approve <id> [--workspace]`.
+//!
+//! the user reads the whole request, confirms at a terminal, and the request is marked denied, or run exactly as shown.
 
 use serde_json::json;
 

@@ -1,8 +1,8 @@
-//! The cache files behind `GET /view/top/<ws>`, `/view/worklist` and `/view/prs/<kind>`, read into the inputs of the builders
-//! (`readTopCache`, `readWorklist` and `readPrList` of the TypeScript side).
+//! The cache files behind `GET /view/top/<ws>`, `/view/worklist` and `/view/prs/<kind>`, read into the builders'
+//! inputs.
 //!
-//! A file that is missing, unreadable or misshapen reads as the empty cache, as it does there. The top cache is checked as a
-//! whole by its types; the worklist and the PR list keep the rows that read and drop the others.
+//! A missing, unreadable or misshapen file reads as the empty cache. The top cache is checked as a whole by its types;
+//! the worklist and the PR list keep the rows that read and drop the others.
 
 use std::collections::BTreeMap;
 use std::fs;

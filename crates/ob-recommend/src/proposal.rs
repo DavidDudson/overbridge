@@ -1,4 +1,4 @@
-//! The proposals file, the cap per file, the numbered rows and the table: `src/comment-recommend.ts` and `readProposals`.
+//! The proposals file, the cap per file, the numbered rows and the table.
 
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -188,7 +188,6 @@ impl<H: Host> Worklist<H> {
         pane
     }
 
-    /// The host, for a caller that wants to read what it did.
     #[must_use]
     pub const fn host(&self) -> &H {
         &self.host

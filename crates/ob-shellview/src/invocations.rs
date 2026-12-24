@@ -1,5 +1,4 @@
-//! The commands a shell command line runs, unwrapped from shells, env prefixes, package runners and wrappers such as
-//! `timeout`. Splits a command into its invocations.
+//! The commands a shell command line runs, unwrapped from shells, env prefixes, package runners and wrappers such as `timeout`.
 
 use std::sync::LazyLock;
 
@@ -240,7 +239,7 @@ fn wrapped_command(program: &str, rest: &[String]) -> Option<Vec<String>> {
     let flag = rest
         .iter()
         .enumerate()
-        // what follows `--` is the inner command's own
+        // the words after `--` are the inner command's own
         .take_while(|(_, word)| *word != "--")
         .find(|(index, word)| *index > 0 && has(&COMMAND_FLAGS, word))
         .map(|(index, _)| index);

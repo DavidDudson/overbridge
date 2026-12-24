@@ -1,4 +1,4 @@
-//! The timeouts view against what `src/perf-timeouts.ts` drew for the same rows (`tests/golden/timeouts.json`, recorded from the TypeScript).
+//! The timeouts view against `tests/golden/timeouts.json`.
 
 use std::collections::HashMap;
 

@@ -1,6 +1,6 @@
-//! String helpers that count the way JavaScript's `padEnd`, `padStart` and `slice` do, so a row pads as the TypeScript view pads it.
+//! String helpers that count as JavaScript's `padEnd`, `padStart` and `slice` do (UTF-16 units).
 
-/// `ms` as `5m`, `3h` or `2d`: how long ago, for a table (`ago` of `src/history-report.ts`).
+/// `ms` as `5m`, `3h` or `2d`: how long ago, for a table.
 #[must_use]
 pub(crate) fn ago(ms: i64) -> String {
     let minutes = (ms.max(0)) / 60_000;

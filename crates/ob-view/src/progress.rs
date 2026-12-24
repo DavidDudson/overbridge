@@ -1,8 +1,8 @@
 //! The progress bar of a workspace, from the files that say how far its work has got.
 //!
-//! A mirror of `workspaceProgress` in `src/progress.ts` over the top cache (`<meta>/top/<ws>.json`), the phase record
-//! (`<meta>/phase/<ws>.json`) and the local facts (`<meta>/progress/<ws>.json`). A file that is missing or misshapen says
-//! nothing, field by field, so the bar draws from the rest; with no PR it is the bar of the work before one.
+//! It reads the top cache (`<meta>/top/<ws>.json`), the phase record (`<meta>/phase/<ws>.json`) and the local facts
+//! (`<meta>/progress/<ws>.json`). A missing or misshapen file says nothing, field by field, so the bar draws from the
+//! rest; with no PR it is the bar of the work before one.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -142,8 +142,7 @@ fn reviewer_name(text: &str) -> Option<ReviewerName> {
     }
 }
 
-/// One link as the bar reads its PR (`prFactsOf`): a link with none, or a PR of a stack the workspace does not claim, is not one.
-/// A reviewer the bar does not know is left out.
+/// A link with no PR, or a PR of a stack the workspace does not claim, is none. An unknown reviewer is left out.
 fn pr_of(link: &TopLink) -> Option<ProgressPr> {
     let pr = link
         .pr

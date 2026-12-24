@@ -1,4 +1,4 @@
-//! What an argv may look like before a request holds it (`argvProblem` in `src/request-policy.ts`).
+//! What an argv may look like before a request holds it.
 
 const ARGV_MAX_ITEMS: usize = 64;
 const ARGV_TOTAL_MAX: usize = 32_768;
@@ -6,7 +6,6 @@ const ARGV_TOTAL_MAX: usize = 32_768;
 /// The longest argument, in UTF-16 code units as JavaScript counts them.
 pub const ARGV_ITEM_MAX: usize = 4096;
 
-/// The longest reason an agent may give.
 pub const WHY_MAX: usize = 1000;
 
 /// A string's length in UTF-16 code units, the unit `String.length` counts.

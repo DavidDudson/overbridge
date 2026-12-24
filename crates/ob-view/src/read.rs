@@ -21,10 +21,10 @@ use crate::{
 };
 use ob_state::{Gauge, gauge_of};
 
-/// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
+/// A running-subagent marker older than this is a leak.
 const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
 
-/// An `action` older than this is a call whose end the hook never saw (`ACTION_MAX_MS`).
+/// An `action` older than this is a call whose end the hook never saw.
 const ACTION_MAX_MS: u64 = 30 * 60_000;
 
 const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
@@ -87,7 +87,7 @@ impl std::fmt::Debug for Probe<'_> {
     }
 }
 
-/// `NAME_RE` of `src/paths.ts`: a workspace name.
+/// A workspace name.
 fn is_name(text: &str) -> bool {
     let mut chars = text.chars();
 
@@ -97,7 +97,7 @@ fn is_name(text: &str) -> bool {
         && chars.all(|next| next.is_ascii_alphanumeric() || matches!(next, '.' | '_' | '-'))
 }
 
-/// `TOOL_NAME`: `^[\w.:-]{1,64}$`.
+/// `^[\w.:-]{1,64}$`.
 fn is_tool_name(text: &str) -> bool {
     (1..=64).contains(&text.chars().count())
         && text
@@ -105,7 +105,7 @@ fn is_tool_name(text: &str) -> bool {
             .all(|next| next.is_ascii_alphanumeric() || matches!(next, '_' | '.' | ':' | '-'))
 }
 
-/// `GOAL_TEXT`: `^[A-Za-z][A-Za-z ]{0,31}$`.
+/// `^[A-Za-z][A-Za-z ]{0,31}$`.
 fn is_goal(text: &str) -> bool {
     let mut chars = text.chars();
 
@@ -165,7 +165,7 @@ fn browser_card(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> Option<Br
     })
 }
 
-/// `readAgentDetail`: the agent file of `ws` as the sidebar shows it, none when it is missing, unreadable, unknown or stale.
+/// The agent file of `ws` as the sidebar shows it, none when it is missing, unreadable, unknown or stale.
 #[must_use]
 fn agent_detail(meta: &Path, ws: &str, probe: Probe<'_>) -> Option<AgentIn> {
     let raw: Value = serde_json::from_str(
@@ -267,7 +267,7 @@ fn history_since(meta: &Path, ws: &str, since: Option<u64>) -> Vec<Value> {
         .collect()
 }
 
-/// `readTurn`: the last turn's receipt, the numeric keys it names.
+/// The last turn's receipt, the numeric keys it names.
 fn turn_summary(meta: &Path, ws: &str) -> Option<TurnSummary> {
     let raw: Value = serde_json::from_str(
         &fs::read_to_string(meta.join("agent").join(format!("{ws}.turn.json"))).ok()?,
@@ -302,7 +302,7 @@ fn context_of(meta: &Path, ws: &str, now_ms: u64) -> Option<Gauge> {
     gauge_of(&context, turn.as_ref(), Value::from(now_ms).as_f64()?)
 }
 
-/// `readState`: a missing file is no workspaces.
+/// A missing file is no workspaces.
 fn state(meta: &Path) -> Result<Value, ViewError> {
     match fs::read_to_string(meta.join("state.json")) {
         Ok(body) => serde_json::from_str(&body).map_err(|err| ViewError::State(err.to_string())),

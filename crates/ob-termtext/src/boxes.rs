@@ -1,4 +1,4 @@
-//! The rounded, dim frame around a pane (`boxTop`, `boxDivider`, `boxBottom`, `boxRow` of `src/term.ts`).
+//! The rounded, dim frame around a pane.
 
 use crate::color::{Color, bold, colorize};
 use crate::width::{fit, text_width};
@@ -46,7 +46,6 @@ pub fn box_top(title: &str, width: usize) -> String {
     )
 }
 
-/// A rule across the frame.
 #[must_use]
 pub fn box_divider(width: usize) -> String {
     edge(&format!("├{}┤", rule(width.saturating_sub(2))))
@@ -85,7 +84,6 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
 
-    // Expected strings are what src/term.ts printed for the same inputs.
     #[test]
     fn borders_match_the_typescript() {
         let grey = "\u{1b}[38;5;245m";

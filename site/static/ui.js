@@ -1,4 +1,4 @@
-// Applies the saved theme before first paint. Plain JavaScript, no build step.
+// Applies the saved theme before first paint.
 (function () {
   var t = null;
   try { t = localStorage.getItem("ob-theme"); } catch (e) {}

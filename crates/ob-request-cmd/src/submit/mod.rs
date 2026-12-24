@@ -1,5 +1,5 @@
-//! An agent asks for one command it may not run itself (`submit` in `src/request-cmd.ts`): the argv is judged, stored, run at once only if the
-//! user already allowed exactly it, else the agent waits for the user.
+//! An agent asks for one command it may not run itself: the argv is judged, stored, run at once only if the user already allowed
+//! exactly it, else the agent waits for the user.
 
 use std::path::Path;
 
@@ -125,8 +125,10 @@ const OPTIONS: [Opt; 5] = [
     },
 ];
 
-/// `-- argv...` ends the flags. Without `--`, the argv is everything before the first flag, so a request can still read
-/// `overbridge request git status --why x`. The error is what the TypeScript parser throws.
+/// `-- argv...` ends the flags.
+///
+/// Without `--`, the argv is everything before the first flag, so a request can still read `overbridge request git status --why
+/// x`. The error is the parser's message.
 pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, CommandError> {
     let dashes = args.iter().position(|arg| arg == "--");
     let first_flag = args.iter().position(|arg| {
@@ -396,7 +398,7 @@ mod tests {
         }
     }
 
-    /// The TypeScript parser on every recorded command line: what it returns, or the message it throws.
+    /// Every recorded command line: what the parser returns, or the message it throws.
     #[test]
     fn every_recorded_command_line_parses_as_typescript_parsed_it() {
         let golden =

@@ -1,5 +1,4 @@
-//! What the machine says about the rows: the silence, the watch, the workspace behind each PR and each review request's environment
-//! (`watchViewOf`, `workspacesOf` and `decorateRows` of the TypeScript pane).
+//! What the machine says about the rows: the silence, the watch, the workspace behind each PR and each review request's environment.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;

@@ -1,5 +1,5 @@
-//! Model build cost: the p50 of parse, build and serialize over a fixed input, for a sidebar of 25 workspaces, a
-//! list of 50 PRs and a ring of 50 turns. The TypeScript figures for the same inputs come from `bun tools/bench-gui-model.ts`.
+//! Model build cost: the p50 of parse, build and serialize over a fixed input, for a sidebar of 25 workspaces, a list
+//! of 50 PRs and a ring of 50 turns.
 use std::io::Write as _;
 use std::time::Instant;
 

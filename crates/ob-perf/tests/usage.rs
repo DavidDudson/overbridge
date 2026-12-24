@@ -1,4 +1,4 @@
-//! The usage view against what `src/perf-usage.ts` drew for the same rows (`tests/golden/usage.json`, recorded from the TypeScript).
+//! The usage view against `tests/golden/usage.json`.
 
 use ob_perf::{LimitsView, USAGE_COLUMNS, UsageFrame, UsageRow, list_usage, render_usage};
 use ob_table::SortState;

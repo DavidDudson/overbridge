@@ -2,7 +2,7 @@
 # Decide which CI areas a change touches. Reads changed paths on stdin, one per line, and prints
 # `key=value` lines for $GITHUB_OUTPUT: rust, nix, gui (the GUI crates, their bench and what builds them), site (the docs site and what builds it).
 #
-# CI_FULL=true (pushes to main, an unreadable diff) turns every area on. An empty path list means the diff could not be read, so it also runs everything.
+# CI_FULL=true (pushes to main, an unreadable diff) turns every area on, as does an empty path list (an unreadable diff).
 # docs-only changes turn every area off; the lint jobs always run.
 set -euo pipefail
 
@@ -38,7 +38,7 @@ while IFS= read -r p || [ -n "$p" ]; do
     docs/*|*.md|LICENSE) ;;
     # The formula template: checked by .github/workflows/homebrew.yml, not by a Rust gate.
     packaging/homebrew/*) ;;
-    # Anything unrecognised: run everything rather than skip a gate by accident.
+    # Anything unrecognised runs every gate.
     *) rust=true nix=true gui=true site=true ;;
   esac
 done

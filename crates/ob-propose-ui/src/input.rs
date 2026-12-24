@@ -17,7 +17,7 @@ pub(crate) enum Input {
 
 const WHEEL_LINES: i32 = 3;
 
-/// The multi-character sequences and the single control bytes, in the order the TypeScript table lists them.
+/// The multi-character sequences and the single control bytes.
 const NAMED: [(&str, &str); 17] = [
     ("\u{1b}[A", "up"),
     ("\u{1b}OA", "up"),

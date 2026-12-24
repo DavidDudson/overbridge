@@ -343,10 +343,10 @@ fn content_rows(all: &[Button], area: &Area, rules: &[Rule], height: usize) -> V
         .collect()
 }
 
-/// Lay the panel out for `width` columns inside a rounded frame titled with the task name.
+/// Lay the panel out for `width` columns in a rounded frame titled with the task name.
 ///
-/// A row per level of the work item hierarchy, a row per PR, then the launchers; padded to `height` rows, with the
-/// message set into the bottom border. Pure, so resizing is just calling it again.
+/// A row per work item level, a row per PR, then the launchers, padded to `height` rows with the message in the bottom
+/// border. Pure, so resizing is calling it again.
 #[must_use]
 pub fn layout_top(snap: &Snapshot, width: usize, height: usize) -> Frame {
     let inner = width.saturating_sub(4).max(1);

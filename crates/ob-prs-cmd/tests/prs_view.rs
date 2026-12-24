@@ -1,4 +1,4 @@
-//! The Pull Requests table against what `src/prs-view.ts` drew for the same rows and sizes.
+//! The Pull Requests table against its recorded drawings for the same rows and sizes.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 

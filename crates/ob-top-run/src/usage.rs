@@ -1,5 +1,5 @@
-//! The usage part of a top panel's title: the workspace's CPU, memory, processes and
-//! running subagents, then the server's, from the sample the server writes to `<meta>/usage.json`.
+//! The usage part of a top panel's title: the workspace's CPU, memory, processes and running subagents, then the server's, from
+//! `<meta>/usage.json`.
 
 use serde_json::Value;
 
@@ -137,8 +137,7 @@ fn format_cpu(percent: f64) -> String {
     }
 }
 
-/// The usage part of a panel's title for `ws`. With no recent sample the server is not sampling, which means it is down or
-/// unreachable.
+/// The usage part of a panel's title for `ws`. No recent sample means the server is down or unreachable.
 #[must_use]
 pub fn usage_title(usage: Option<&Usage>, ws: &str) -> String {
     let Some(sample) = usage else {

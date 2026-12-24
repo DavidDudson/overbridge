@@ -1,4 +1,4 @@
-//! `rank` of `src/pm/worklist.ts`: which ticket to pick up next, and why.
+//! Which ticket to pick up next, and why.
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};

@@ -25,7 +25,7 @@ fn primary(ch: char) -> u32 {
 
 /// Orders `a` and `b` as `a.localeCompare(b)` does for names of ASCII letters, digits and `_-:.`.
 ///
-/// Letter and punctuation weight decides first, then lower case before upper case from the left. Other characters sort after those, by code point.
+/// Letter and punctuation weight decides first, then lower case before upper from the left; other characters sort after, by code point.
 #[must_use]
 pub fn locale_cmp(left: &str, right: &str) -> Ordering {
     left.chars()

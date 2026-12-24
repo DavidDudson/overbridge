@@ -1,4 +1,4 @@
-//! Auto-remove (`src/auto-remove.ts`): removes a workspace whose session the user closed on purpose once its git work is all pushed.
+//! Auto-remove: removes a workspace whose session the user closed on purpose once its git work is all pushed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -120,8 +120,7 @@ impl Reaper {
         Ok(true)
     }
 
-    /// Removes every candidate whose session the user closed on purpose and whose git work is all pushed, one at a time: a failure
-    /// (gone from state since the list was built, a locked state file) is reported for that workspace alone.
+    /// Removes every candidate the user closed on purpose with its work pushed, one at a time, reporting each failure.
     pub fn reap(
         &mut self,
         candidates: &[ReapCandidate],

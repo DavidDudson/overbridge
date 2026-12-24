@@ -59,8 +59,7 @@ pub(crate) struct Verdict {
 }
 
 impl Violation {
-    /// Whether this breach fails a run: a time breach follows `time-mode`, every count and
-    /// proc-macro breach follows `mode`; `enforce` blocks them all.
+    /// A time breach follows `time-mode`, every count and proc-macro breach follows `mode`; `enforce` blocks them all.
     const fn blocks(&self, budget: &Budget, enforce: bool) -> bool {
         let mode = match self {
             Self::CheckTooSlow { .. } => budget.time_mode,

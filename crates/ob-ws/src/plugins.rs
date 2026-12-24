@@ -1,5 +1,5 @@
 //! The Claude plugin settings a workspace loads with `--settings`: the overbridge plugins, the user's mods and the mods bundled with
-//! overbridge (`src/plugins.ts` and the settings half of `src/mods.ts`).
+//! overbridge.
 
 use std::fs;
 use std::path::{Path, PathBuf};

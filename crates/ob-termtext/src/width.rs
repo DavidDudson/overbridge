@@ -1,4 +1,4 @@
-//! Display width and fitting (`textWidth`, `fit`, `fitTail`, `cell`, `stripControl`, `flatLine`, `plural` of `src/term.ts`).
+//! Display width and fitting.
 
 /// Emoji below U+1F000 that terminals draw two columns wide.
 const WIDE_BMP: [u32; 7] = [0x231b, 0x23f3, 0x2705, 0x2753, 0x274c, 0x26aa, 0x26ab];
@@ -141,7 +141,7 @@ pub fn flat_line(text: &str) -> String {
     for letter in text.chars() {
         let code = u32::from(letter);
 
-        // C1 codes stay, as in src/term.ts `flatLine`.
+        // C1 codes stay.
         if code <= 0x1f || code == 0x7f {
             if !in_run {
                 out.push(' ');

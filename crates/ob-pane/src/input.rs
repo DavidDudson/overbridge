@@ -1,6 +1,5 @@
-//! What a raw terminal sends, with SGR mouse reporting on (`decodeInput` of `src/term.ts`).
+//! What a raw terminal sends, with SGR mouse reporting on.
 
-/// One decoded input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
     /// A named key (`up`, `enter`, `ctrl-c`) or one typed character.
@@ -9,7 +8,7 @@ pub enum Input {
     Click { col: usize, row: usize },
 }
 
-/// The multi-character sequences, in the order the TypeScript table lists them.
+/// The multi-character sequences.
 const SEQUENCES: [(&str, &str); 7] = [
     ("\u{1b}[A", "up"),
     ("\u{1b}[B", "down"),

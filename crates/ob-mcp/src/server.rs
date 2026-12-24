@@ -1,5 +1,4 @@
 //! The server: which tools a caller sees, one request to one reply, and one tool call run through an `Exec`.
-//! Mirrors `handle`, `call` and `definition` in `src/mcp.ts`.
 
 use std::fmt;
 

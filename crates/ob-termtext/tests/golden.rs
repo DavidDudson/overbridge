@@ -1,4 +1,4 @@
-//! The text primitives against what `src/term.ts` printed (`tests/golden/text.json`, recorded from it before the TypeScript was deleted).
+//! The text primitives against `tests/golden/text.json`.
 
 #[cfg(test)]
 mod cases {

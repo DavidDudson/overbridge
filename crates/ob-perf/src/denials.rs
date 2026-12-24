@@ -1,4 +1,4 @@
-//! The tool denials view: one row per case; the selected row's reason, tools and workspaces show below (`src/perf-views.ts`).
+//! The tool denials view: one row per case; the selected row's reason, tools and workspaces show below.
 
 use ob_table::{Cell, Column, Kind, SortState, locale_cmp, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, box_bottom, box_row, box_top, dim, fit, plural};

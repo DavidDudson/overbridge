@@ -1,5 +1,5 @@
 //! A request's decisions in the workspace's history, so `overbridge history` and the perf views see how often agents ask. Program name only:
-//! never the arguments or the agent's reason (`src/request-history.ts`).
+//! never the arguments or the agent's reason.
 
 use std::fs;
 use std::os::unix::fs::DirBuilderExt as _;

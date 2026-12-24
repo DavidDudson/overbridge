@@ -1,5 +1,4 @@
-//! Where one of my PRs stands, and the one thing to do about it (`src/pr-stage.ts`): the list sections, its Next column and
-//! the keys it offers all read this, so they agree.
+//! Where one of my PRs stands and what to do about it: the list sections, Next column and keys all read this.
 
 use ob_termtext::Color;
 

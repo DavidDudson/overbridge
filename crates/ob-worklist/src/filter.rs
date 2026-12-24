@@ -1,4 +1,4 @@
-//! The `/` filter and the detail view of `src/pm/worklist-filter.ts`.
+//! The `/` filter and the detail view.
 
 use ob_termtext::strip_control;
 

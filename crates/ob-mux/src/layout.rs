@@ -1,4 +1,4 @@
-//! A tab as data and the tmux commands that open and fill it (`src/tmux-layout.ts`, `TabSpec` in `src/layout.ts`).
+//! A tab as data and the tmux commands that open and fill it.
 
 use crate::tmux::{quote_all, strings};
 use crate::widths::SIDEBAR_PERCENT;

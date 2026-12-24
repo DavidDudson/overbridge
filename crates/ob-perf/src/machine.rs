@@ -1,4 +1,4 @@
-//! The machine view: the whole machine's CPU, memory, load and stalls as numbers and sparklines (`src/perf-usage.ts`).
+//! The machine view: the whole machine's CPU, memory, load and stalls as numbers and sparklines.
 
 use ob_history::num::{js_str, round_js, to_f64, to_fixed};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, dim, fit};

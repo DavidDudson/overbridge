@@ -1,7 +1,8 @@
-//! The notification probe's judge and state: a free read of whether anything
-//! moved on the PRs you follow. `GET /notifications` with `If-None-Match` and `If-Modified-Since`; a 304 costs no GraphQL points
-//! (it is REST budget). Pure over a [`RestReply`]; the callers keep their old full read as the fallback for every outcome that is
-//! not a clear answer. The state is the `<meta>/notif-probe.json` the TypeScript server reads and writes too.
+//! The notification probe's judge and state.
+//!
+//! a free read of whether anything moved on the PRs you follow. `GET /notifications` with `If-None-Match` and
+//! `If-Modified-Since`; a 304 costs no GraphQL points (it is REST budget). Pure over a [`RestReply`]; callers do a full read on
+//! every outcome that is not a clear answer. The state is `<meta>/notif-probe.json`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
@@ -40,7 +41,6 @@ pub struct NotifState {
     pub seen: BTreeMap<String, String>,
 }
 
-/// A clear answer from the feed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotifAnswer {
     /// Nothing watched moved.
@@ -67,7 +67,6 @@ impl NotifAnswer {
 /// What judging one reply gave.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotifVerdict {
-    /// A clear answer.
     Answer(NotifAnswer),
     /// No answer: the caller reads in full.
     Unusable(String),

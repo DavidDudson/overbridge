@@ -1,4 +1,4 @@
-//! What the watch does with a workspace blocked on a PR (the deleted `src/block-pr.ts`).
+//! What the watch does with a workspace blocked on a PR.
 
 use std::collections::BTreeMap;
 
@@ -246,8 +246,8 @@ pub type BlockReads = BTreeMap<String, BTreeMap<u64, Option<GhItem>>>;
 
 /// Decide each workspace blocked on a PR.
 ///
-/// Thaw the ones whose PR merged or changed, surface the ones whose PR closed.
-/// The shell reads each repo once, runs the effects and logs; one workspace's failure never stops the rest.
+/// Thaw the ones whose PR merged or changed, surface the ones whose PR closed. The shell reads each repo once, runs the
+/// effects and logs; one workspace's failure never stops the rest.
 pub fn block_actions(
     state: &State,
     removing: impl Fn(&Workspace) -> bool,

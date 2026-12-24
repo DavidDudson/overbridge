@@ -1,7 +1,8 @@
-//! The digest the watch puts in an agent's task (`src/watch-digest.ts`): what the cached PR context bundle holds about
-//! the trigger, short enough that the round trips it saves are not spent on a long prompt. The task and its
-//! digest are one line. Only a bot thread shows comment text, as quoted data: a human's words never ride in an automated prompt,
-//! and no CI log text rides either (a failing check is named; `pr_context` has its tail).
+//! The digest the watch puts in an agent's task.
+//!
+//! what the cached PR context bundle holds about the trigger, kept short so a long prompt does not spend the round trips it
+//! saves. The task and digest are one line. Only a bot thread shows comment text, as quoted data: a human's words and CI log text
+//! never ride in an automated prompt (a failing check is named; `pr_context` has its tail).
 
 use ob_gh::PrContext;
 
@@ -166,8 +167,8 @@ fn conflict_part(context: &PrContext, age_ms: u64) -> String {
     )
 }
 
-/// The digest of `src` for `wants`, or none when it has nothing to say. The bundle's age is in it, so a stale read is visible,
-/// and so is the way to the rest.
+/// The digest of `src` for `wants`, or none when it has nothing to say. It gives the bundle's age and the way to the
+/// rest.
 #[must_use]
 pub fn digest_of(src: DigestSource<'_>, wants: Wants) -> Option<String> {
     let context = src.bundle;

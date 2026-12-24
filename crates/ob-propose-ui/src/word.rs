@@ -1,5 +1,5 @@
-//! Word-level marks inside a changed line: a removed line and the added line that replaced it are split into words
-//! and the words they share are told from the words that changed.
+//! Word-level marks inside a changed line: a removed line and its replacement are split into words, and shared words are told
+//! from changed ones.
 
 use std::sync::LazyLock;
 

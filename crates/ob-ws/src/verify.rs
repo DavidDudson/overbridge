@@ -1,5 +1,5 @@
-//! After a tab opened or a pane restarted, make sure the agent really runs (`src/agent-verify.ts`). The process and the clock are
-//! injected, so the loop is tested without waiting.
+//! After a tab opened or a pane restarted, make sure the agent really runs. The process and the clock are injected, so the loop is tested
+//! without waiting.
 
 /// How long a new agent has to come up (a burst of starts under load is slow, not broken).
 pub const AGENT_UP_MS: u64 = 60_000;

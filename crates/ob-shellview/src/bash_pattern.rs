@@ -1,5 +1,5 @@
 //! What a Bash call is, for history, without its text: a normalised pattern, a profile of an interpreter script, the size of what a
-//! tool returned and a class for why one failed. Port of `src/bash-pattern.ts` (without `enrichCall`, the hook's record glue).
+//! tool returned and a class for why one failed.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -13,7 +13,6 @@ use crate::js::{
 };
 use crate::shell_view::shell_view;
 
-/// The longest pattern kept.
 pub const MAX_PATTERN: usize = 200;
 
 /// Programs whose next word is a subcommand or task, kept in the pattern: `git status`, `nx run`, `bun test`.
@@ -174,7 +173,6 @@ static FAIL_CLASSES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     .collect()
 });
 
-/// Scanner state for [`tokenize`].
 struct Tokenizer {
     chars: Vec<char>,
     index: usize,
@@ -640,7 +638,7 @@ pub fn bash_pattern(command: &str) -> PatternResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScriptProfile {
     pub interp: String,
-    /// Script size in UTF-16 code units (the TS field's name is `bytes`); 0 when it is a file the command only names.
+    /// Script size in UTF-16 code units (serialised as `bytes`); 0 when it is a file the command only names.
     pub bytes: usize,
     pub imports: Vec<String>,
     pub reads: usize,

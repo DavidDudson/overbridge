@@ -1,4 +1,4 @@
-//! What the merged-PR sweep does with a workspace blocked on another workspace (`blockVerdict` of `src/block.ts`).
+//! What the merged-PR sweep does with a workspace blocked on another workspace.
 
 use ob_gh::parse_utc;
 use ob_proto::state::{CleanupCause, CleanupOutcome, CleanupRecord, WorkspaceBlocker};

@@ -1,4 +1,4 @@
-//! The hooks view: how long each overbridge hook process takes, per hook and event (`src/perf-hooks.ts`).
+//! The hooks view: how long each overbridge hook process takes, per hook and event.
 
 use ob_history::hooks::{MissingPre, ms_text};
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};

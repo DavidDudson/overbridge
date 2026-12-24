@@ -1,5 +1,4 @@
-//! The decorators of the Tickets list on this machine: the rows a decorator is handed, their key, and the records read back
-//! (`ticketsInput`, `ticketsKey` and `decorError` of `src/decor-lists.ts`).
+//! The decorators of the Tickets list on this machine: the rows a decorator is handed, their key, and the records read back.
 
 use std::fmt::Write as _;
 

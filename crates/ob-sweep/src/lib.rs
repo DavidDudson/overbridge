@@ -1,10 +1,8 @@
-//! The removal paths: which merged workspaces the sweep removes, which ended ones the reaper removes, and which review
-//! environments open, refresh and finish.
+//! The removal paths as pure rules.
 //!
-//! The merged-PR sweep, auto-remove and review-environment rules. Every function is a pure function of its
-//! arguments: git, GitHub, the multiplexer, the clock and the state file stay with the caller, which reads the facts a rule
-//! asks a port for and runs the removals and state edits this crate returns as data. Every path skips an orchestration tab
-//! and an admin, iceboxed or review workspace.
+//! which merged workspaces the sweep removes, which ended ones the reaper removes, and which review environments open, refresh
+//! and finish. Git, GitHub, the multiplexer, the clock and the state file stay with the caller, which answers the ports and runs
+//! the returned removals and state edits. Every path skips an orchestration tab and an admin, iceboxed or review workspace.
 
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]

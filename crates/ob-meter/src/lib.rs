@@ -1,6 +1,7 @@
-//! Per-process job cost counters: the Rust twin of `src/job-meter.ts`. A spawn path calls `count_child` (and `count_gh` for a
-//! `gh` call); a job reads `JobUse::now` before and after and takes the difference. `mark_failed` flags the running job as failed
-//! though it exits 0 (a refresh that kept its cached rows).
+//! Per-process job cost counters.
+//!
+//! A spawn path calls `count_child` (and `count_gh` for a `gh` call); a job reads `JobUse::now` before and after and takes the
+//! difference. `mark_failed` flags the running job as failed though it exits 0 (a refresh that kept its cached rows).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 

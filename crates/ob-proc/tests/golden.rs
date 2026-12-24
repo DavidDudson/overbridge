@@ -15,7 +15,7 @@ fn fixture() -> Value {
     serde_json::from_str(include_str!("fixtures/golden.json")).unwrap_or(Value::Null)
 }
 
-/// JSON numbers as f64, so `40` (TS) equals `40.0` (serde of an f64).
+/// JSON numbers as f64, so `40` equals `40.0`.
 fn norm(value: Value) -> Value {
     match value {
         Value::Number(num) => num

@@ -1,5 +1,4 @@
 //! What the guard's text rules should read of a shell command: the command with the text that is only data taken out.
-//! Port of `src/shell-view.ts`; the doc comments there explain each rule.
 
 use std::sync::LazyLock;
 

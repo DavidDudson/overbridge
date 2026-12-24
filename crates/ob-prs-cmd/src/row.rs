@@ -1,4 +1,4 @@
-//! The PR row as the `@prs` list caches it (`PrRow` of `src/pr-rows.ts`), the fields the pane reads.
+//! The PR row as the `@prs` list caches it, the fields the pane reads.
 
 use serde::Deserialize;
 
@@ -81,7 +81,7 @@ pub struct PrRow {
     pub failing: Option<Vec<String>>,
     /// GitHub's `reviewDecision`.
     pub decision: Option<String>,
-    /// Copilot and `CodeRabbit`, as `reviewerStatuses` read them.
+    /// Copilot and `CodeRabbit`.
     pub bots: Option<Vec<Bot>>,
     /// Reviews list: whether the review was asked of me directly or of a team of mine.
     pub group: Option<String>,

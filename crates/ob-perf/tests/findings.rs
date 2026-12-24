@@ -1,4 +1,4 @@
-//! The findings view against what `src/perf-findings.ts` drew for the same rows (`tests/golden/findings.json`, recorded from the TypeScript).
+//! The findings view against `tests/golden/findings.json`.
 
 use ob_perf::{
     FINDING_COLUMNS, FindingRow, FindingsMatrix, FindingsMode, FindingsTotals, ListCursor,

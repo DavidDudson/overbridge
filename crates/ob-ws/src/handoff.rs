@@ -144,7 +144,7 @@ mod tests {
         }
     }
 
-    // expected text recorded from `renderHandoff` in `src/handoff.ts`
+    // the expected handoff text, literal
     #[test]
     fn the_state_table_and_the_prs_in_progress_are_listed() {
         let rows = [

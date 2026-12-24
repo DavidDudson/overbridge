@@ -1,5 +1,5 @@
-//! Pure reads over a process list: which multiplexer session hosts a process, which workspace it belongs to,
-//! and which processes are left by workspaces that are gone. Ports `src/proc-tree.ts`.
+//! Pure reads over a process list: which multiplexer session hosts a process, which workspace it belongs to, and which
+//! processes gone workspaces left.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -16,7 +16,7 @@ pub const WORKSPACE_ENV: &str = "OVERBRIDGE_NAME";
 /// The variable an orchestration agent starts with, naming its tab.
 pub const ORCHESTRATION_ENV: &str = "OVERBRIDGE_TAB";
 
-/// The tabs for work across workspaces (`ORCHESTRATION_TABS` in `src/orchestration.ts`).
+/// The tabs for work across workspaces.
 const ORCHESTRATION_TABS: [&str; 7] = [
     "@root",
     "@work",
@@ -249,8 +249,10 @@ fn own_workspace(proc: &ProcInfo, parent: Option<&ProcInfo>) -> Option<String> {
     command_workspace(&proc.command).map(str::to_owned)
 }
 
-/// Each process's workspace: the nearest ancestor-or-self that names one, stopping at a multiplexer server. An
-/// empty `OVERBRIDGE_NAME` (the server, an orchestration agent) names none and stops the walk.
+/// Each process's workspace.
+///
+/// the nearest ancestor-or-self that names one, stopping at a multiplexer server. An empty `OVERBRIDGE_NAME` (the server, an
+/// orchestration agent) names none and stops the walk.
 #[must_use]
 pub fn workspace_owners(procs: &[ProcInfo]) -> HashMap<u32, String> {
     let by_pid = by_pid_of(procs);
@@ -330,8 +332,8 @@ pub struct Orphans {
     pub pids: Vec<u32>,
 }
 
-/// Processes left by workspaces that are gone (no state entry, no folder). Orchestration tabs never count.
-/// Groups come sorted by workspace name as `localeCompare` orders them.
+/// Processes left by gone workspaces (no state entry, no folder), grouped in `localeCompare` order of name.
+/// Orchestration tabs never count.
 #[must_use]
 pub fn orphan_procs(input: &OrphanInput<'_>) -> Vec<Orphans> {
     let owners = workspace_owners(input.procs);

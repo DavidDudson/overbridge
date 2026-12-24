@@ -1,4 +1,4 @@
-//! How a ticket's status looks: `src/worklist-look.ts` over the PR health looks.
+//! How a ticket's status looks, over the PR health looks.
 
 use ob_proto::gui::WorkStatus;
 use ob_termtext::Color;

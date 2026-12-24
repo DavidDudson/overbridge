@@ -1,5 +1,7 @@
-//! The post checklist of a review request (`src/review-checklist.ts`): the held findings, each toggled on or off, then a confirm
-//! step before anything is sent. Pure: `step_checklist` turns a key into the next state and at most one effect for the pane.
+//! The post checklist of a review request.
+//!
+//! the held findings, each toggled on or off, then a confirm step before anything is sent. Pure: `step_checklist` turns a key
+//! into the next state and at most one effect for the pane.
 
 use ob_termtext::{
     Color, bold, box_bottom, box_row, box_top, colorize, dim, fit, inverse, strip_control,
@@ -27,7 +29,7 @@ pub struct HeldFinding {
     pub summary: String,
     pub detail: String,
     pub suggestion: String,
-    /// Whether the post sends it. The user toggles this.
+    /// Whether the post sends it.
     pub keep: bool,
 }
 
@@ -158,7 +160,7 @@ impl Step {
     }
 }
 
-/// A checklist for `held`. `approve` opens straight at the confirm step: an approval sends the summary only.
+/// A checklist for `held`. `approve` opens at the confirm step: an approval sends the summary only.
 #[must_use]
 pub fn open_checklist(ws: &str, held: Held, approve: bool) -> Checklist {
     Checklist {

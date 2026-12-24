@@ -1,5 +1,4 @@
-//! The review pane's terminal loop (`reviewPane` in `src/change-proposal-run.ts`): raw mode, the alternate screen, input and a repaint
-//! when the agent revises a proposal.
+//! The review pane's terminal loop: raw mode, the alternate screen, input and a repaint when the agent revises a proposal.
 
 use std::io::{self, Write as _};
 
@@ -18,7 +17,6 @@ use crate::ui::{Action, Room, UiState, body_height, body_of, current_of, screen,
 /// How often the pane looks at the batch for a revision the agent sent.
 const POLL_MS: i64 = 400;
 
-/// What the pane needs from the process.
 pub struct Pane<'pane> {
     pub meta: &'pane std::path::Path,
     pub ws: &'pane str,
@@ -181,8 +179,8 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
             // every decision is the daemon's; with no daemon the proposal stays pending and the pane says why
             let decided = (pane.remote)(proposal.id, proposal.rev, &next.action);
 
-            // the editor needs this terminal, so it is the only part of an edit the pane does; the daemon applied the diff
-            // an answer that never came may still have applied it, so the batch decides when the daemon did not say
+            // the pane opens the editor because it needs this terminal; the daemon applies the diff.
+            // An unanswered request may still have applied it, so then the batch decides.
             let applied = decided.is_ok()
                 || read_batch(pane.meta, pane.ws)
                     .proposals

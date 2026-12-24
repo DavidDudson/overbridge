@@ -31,7 +31,7 @@ pub struct RabbitComment<'text> {
 /// A review `CodeRabbit` submitted.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RabbitReview<'text> {
-    /// `CHANGES_REQUESTED` was its state.
+    /// Its state was `CHANGES_REQUESTED`.
     pub changes_requested: bool,
     /// When it was submitted (ISO).
     pub submitted_at: &'text str,

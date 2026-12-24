@@ -1,9 +1,8 @@
-//! `overbridge request` in Rust: an agent asks for one command it may not run itself, the user decides, and the result comes back.
+//! `overbridge request`: an agent asks for one command it may not run itself, the user decides, and the result comes back.
 //!
-//! Every shape of the command line is answered here: a refusal is worded as `overbridge: <message>` on stderr with exit 1, a config that cannot be
-//! read as `ob config root` words it, and a flag the TypeScript parser (`util.parseArgs`) refuses as it words it.
+//! A refusal is `overbridge: <message>` on stderr with exit 1, a config that cannot be read is worded as `ob config root` words it, and a
+//! refused flag as `util.parseArgs` words it.
 
-// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 use std::io::{IsTerminal as _, Write};

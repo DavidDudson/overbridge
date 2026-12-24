@@ -1,5 +1,5 @@
-//! Token usage from Claude's transcripts. The hook reads the lines a turn appended and history keeps one `usage` record per
-//! turn. Port of `src/usage.ts`.
+//! Token usage from Claude's transcripts: the hook reads a turn's new lines and history keeps one `usage` record per
+//! turn.
 
 use std::collections::HashMap;
 use std::fs;
@@ -395,10 +395,10 @@ fn saved_offset(file: &Path) -> Option<Map<String, Value>> {
 
 /// The transcript lines appended since the last call for `ws`; the offset moves past them.
 ///
-/// A transcript that is new to `ws`
-/// (another session) or shorter than the offset (rewritten) is read from the start only when it is small (a fresh session);
-/// a large one is earlier history, so the offset jumps to its end and nothing is returned. One read is at most
-/// `MAX_READ_BYTES`, the newest part. Only whole lines are read. `Ok(None)` when there is nothing, or the transcript is unreadable.
+/// A transcript new to `ws` (another session) or shorter than the offset (rewritten) is read from the start only when
+/// it is small (a fresh session); a larger one is earlier history, so the offset jumps to its end and nothing is
+/// returned. One read is at most `MAX_READ_BYTES`, the newest part. Only whole lines are read. `Ok(None)` when there is
+/// nothing, or the transcript is unreadable.
 ///
 /// # Errors
 ///

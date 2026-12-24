@@ -1,4 +1,4 @@
-//! What the list views share: where a view is drawn, the cursor, and the rows around a table (`src/perf-views.ts`).
+//! What the list views share: where a view is drawn, the cursor, and the rows around a table.
 
 use ob_history::num::to_f64;
 use ob_table::SortState;

@@ -1,4 +1,4 @@
-//! `topModel` of `src/gui-model.ts`.
+//! The top panel model.
 
 use std::collections::BTreeMap;
 
@@ -17,7 +17,7 @@ pub struct ButtonIn {
     pub color: Option<String>,
 }
 
-/// What `refreshTop` stores (`TopCache`), less what the GUI does not show. A link's PR may carry more than the model
+/// What the top cache stores, less what the GUI does not show. A link's PR may carry more than the model
 /// names (the worktree it acts in, its reviewers); those fields are read past.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Cache {

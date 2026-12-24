@@ -67,7 +67,7 @@ impl GitHookHost for Process {
     }
 }
 
-/// `repoOf`: the second folder under the root, unless either is hidden.
+/// The second folder under the root, unless either is hidden.
 fn repo_of(root: &Path, dir: &Path) -> Option<String> {
     let mut names = dir
         .strip_prefix(root)

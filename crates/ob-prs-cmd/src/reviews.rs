@@ -1,7 +1,5 @@
-//! The reviews table of the Pull Requests tab (`src/reviews-view.ts`).
-//!
-//! The requests asked of you sit above those asked of your teams, each under its own header. Pure, so the goldens
-//! recorded from the TypeScript pin it.
+//! The reviews table of the Pull Requests tab. The requests asked of you sit above those asked of your teams, each
+//! under its own header. Pure.
 
 use ob_decor::{FieldColumn, field_columns, painted_tail, plain_cell, title_cell};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, colorize, dim, fit, inverse};

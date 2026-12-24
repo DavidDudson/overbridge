@@ -1,4 +1,4 @@
-//! Where a turn's context growth came from, read from Claude's transcript. Port of `src/context-track.ts`.
+//! Where a turn's context growth came from, read from Claude's transcript.
 //!
 //! Context size is what the model read for a call (fresh, cached and cache-written input). A tool call has a `before` (the
 //! size of the call that asked for it) and an `after` (the size of the next call, which has its result), and `added`: the
@@ -159,7 +159,7 @@ struct Load {
     tokens: f64,
 }
 
-/// `sizeOf`: a string's length, else the length of its JSON text.
+/// A string's length, else the length of its JSON text.
 fn size_of(value: Option<&Value>) -> usize {
     match value {
         None => 0,

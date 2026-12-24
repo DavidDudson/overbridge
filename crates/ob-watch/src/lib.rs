@@ -1,7 +1,6 @@
 //! The watch: what brings a finished workspace back, what a nudge says, and when a blocked workspace thaws.
 //!
-//! Every function is a pure function of its arguments: the clock, GitHub and the multiplexer
-//! stay with the caller, so the rules are tested over literals and agree with the TypeScript ones on recorded fixtures.
+//! Every function is pure: the clock, GitHub and the multiplexer stay with the caller.
 
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]

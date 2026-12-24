@@ -1,4 +1,4 @@
-//! The dashboard: totals, where Claude's time went, tokens, cost and the top tools, Bash kinds, checks and skills (`src/perf-views.ts`).
+//! The dashboard: totals, where Claude's time went, tokens, cost and the top tools, Bash kinds, checks and skills.
 
 use std::collections::BTreeMap;
 

@@ -1,4 +1,4 @@
-//! The process view: one row per workspace, htop style, with its process tree when expanded (`src/perf-procs.ts`).
+//! The process view: one row per workspace, htop style, with its process tree when expanded.
 
 use ob_history::num::{round_js, to_f64};
 use ob_table::{Cell, Column, Kind, SortState, locale_cmp, mark_cell, sort_rows, sort_title};

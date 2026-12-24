@@ -1,4 +1,4 @@
-//! The Tickets list's columns and sorts of `src/worklist-sort.ts`.
+//! The Tickets list's columns and sorts.
 
 use ob_proto::gui::WorkStatus;
 use ob_termtext::strip_control;

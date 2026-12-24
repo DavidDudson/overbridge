@@ -1,5 +1,4 @@
-//! The decorators of the Pull Requests list on this machine: the rows a decorator is handed, their key, and the records read back
-//! (`prsInput`, `prsKey` and `decorError` of `src/decor-lists.ts`).
+//! The decorators of the Pull Requests list on this machine: the rows a decorator is handed, their key, and the records read back.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -66,8 +65,7 @@ fn text_of<'field>(pr: &'field Value, field: &str) -> &'field str {
     pr.get(field).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// A stable key of the PRs a decorator is given, in link order: a push, a review, a draft flip or a new title runs it again; a
-/// reorder does not.
+/// A stable key of a decorator's PRs, in link order: a push, review, draft flip or new title reruns it; a reorder does not.
 pub(crate) fn prs_key(input: &Value) -> String {
     let mut sorted: Vec<&Value> = input
         .get("prs")

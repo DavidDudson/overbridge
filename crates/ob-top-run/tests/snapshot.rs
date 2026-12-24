@@ -1,5 +1,4 @@
-//! The snapshot, the button lookup and the usage title against what the TypeScript made of the same
-//! fixtures before they were removed (recorded from the TypeScript).
+//! The snapshot, the button lookup and the usage title against the recorded answers.
 
 #![cfg(test)]
 

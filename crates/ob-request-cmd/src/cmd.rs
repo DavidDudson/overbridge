@@ -1,5 +1,7 @@
-//! `overbridge request`: what an agent sees of its own requests (`status`, `wait`) and the user's side that only reads or revokes
-//! (`ls`, `show`, `grants`, `revoke`), over injected facts so the whole flow is testable (`src/request-cmd.ts`).
+//! `overbridge request`.
+//!
+//! what an agent sees of its own requests (`status`, `wait`) and the user's side that only reads or revokes (`ls`, `show`,
+//! `grants`, `revoke`), over injected facts.
 
 use ob_argv::{Opt, parse};
 
@@ -159,7 +161,7 @@ fn user_command(sub: &str, args: &[String], facts: &Facts<'_>) -> Result<Reply, 
     }
 }
 
-/// The id and the seconds to wait of `status` and `wait`: one id and an optional `--wait`. The error is what the TypeScript parser throws.
+/// The id and the seconds to wait of `status` and `wait`: one id and an optional `--wait`. The error is the parser's message.
 fn parse_follow_up(rest: &[String]) -> Result<(String, i64), CommandError> {
     let parsed = parse(
         rest,
@@ -222,7 +224,7 @@ mod tests {
             .collect()
     }
 
-    /// The TypeScript parser on every recorded `status` command line: the id it reads, or the message it throws.
+    /// Every recorded `status` command line: the id it reads, or the message it throws.
     #[test]
     fn every_recorded_follow_up_parses_as_typescript_parsed_it() {
         let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

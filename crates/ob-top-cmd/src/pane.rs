@@ -18,7 +18,6 @@ pub const POLL_MS: i64 = 2_000;
 /// The least rows the pane asks the multiplexer for.
 const MIN_ROWS: usize = 3;
 
-/// How the pane ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exit {
     /// The back button: the caller shows its own view next.
@@ -39,7 +38,7 @@ pub struct TopPane<H: Host> {
     armed_at: Option<u64>,
     /// When Merge was first pressed, by PR number.
     merge_armed: BTreeMap<u64, u64>,
-    /// A PR action is in flight: its answer repaints, so a reload now would put the old state over the optimistic paint.
+    /// A PR action is in flight: its answer repaints, so a reload would put the old state over the optimistic paint.
     holds_reload: bool,
     pane_pressing: bool,
     /// A rebuild is running; what the message row shows once it ends (empty for nothing).
@@ -91,7 +90,6 @@ impl<H: Host> TopPane<H> {
         pane
     }
 
-    /// How the pane ended.
     #[must_use]
     pub const fn exit(&self) -> Exit {
         self.exit
@@ -113,7 +111,7 @@ impl<H: Host> TopPane<H> {
 
     fn reload(&mut self) {
         self.last_reload = self.host.now_ms();
-        // a PR action is in flight: its answer repaints, and a read now would put the old state over the optimistic paint
+        // a PR action is in flight: its answer repaints, and a read would put the old state over the optimistic paint
         if self.holds_reload {
             return;
         }
@@ -178,7 +176,7 @@ impl<H: Host> TopPane<H> {
         self.finish(done);
     }
 
-    /// A run ended: show what it said, and read the state it changed (a PR action is never answered from the cache).
+    /// A run ended: show what it said and read the state it changed (a PR action is never answered from the cache).
     fn finish(&mut self, done: Done) {
         let pr_changed = matches!(done.job, Job::Ready { .. } | Job::Merge(_));
 

@@ -1,5 +1,7 @@
-//! `read::view` over files on disk: the inputs of `proto/fixtures/gui-input` written where the panes read them must give the
-//! models of `proto/fixtures/gui`, and the readers drop what the TypeScript readers drop.
+//! `read::view` over files on disk.
+//!
+//! the inputs of `proto/fixtures/gui-input` written where the panes read them must give the models of `proto/fixtures/gui`, and
+//! the readers drop bad data.
 
 use std::fs;
 use std::path::Path;

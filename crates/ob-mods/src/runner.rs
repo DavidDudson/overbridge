@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-/// How long one command may run before it is killed (as the TypeScript `run` did).
+/// How long one command may run before it is killed.
 const LIMIT: Duration = Duration::from_mins(15);
 
 /// How a command went.

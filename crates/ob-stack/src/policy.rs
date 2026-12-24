@@ -41,7 +41,6 @@ const fn preset(level: Intensity) -> (u32, u32, u32, u32, u32, bool) {
 }
 
 impl Policy {
-    /// The section's preset with its overrides applied.
     #[must_use]
     pub fn of(section: &StackSection) -> Self {
         let (single, target, min, max, files, siblings) = preset(section.intensity);

@@ -1,8 +1,8 @@
 //! The terminal multiplexer for overbridge.
 //!
 //! Only this crate knows tmux's command line and output formats. Every call goes through an injected [`Exec`], so
-//! tests assert the exact argv and the number of spawns without a session. `layout` is a tab as data and its
-//! tmux commands (`src/tmux-layout.ts`), `widths` the pure width and height plan (`src/pane-widths.ts`).
+//! tests assert the exact argv and spawn count without a session. `layout` is a tab as data and its tmux commands,
+//! `widths` the pure width and height plan.
 
 pub mod conf;
 pub mod config;

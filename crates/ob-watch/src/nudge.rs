@@ -1,4 +1,4 @@
-//! Whether and what to send an idle workspace whose PR has needs (`src/nudge.ts`).
+//! Whether and what to send an idle workspace whose PR has needs.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;

@@ -1,4 +1,4 @@
-//! The `requests` pane: the user's inbox of what agents asked to run (`src/requests-view.ts` and `src/requests-run.ts`).
+//! The `requests` pane: the user's inbox of what agents asked to run.
 //!
 //! The model, its keys and its screen are pure; `run` puts them on the terminal through `ob-pane`. A decision is a separate, read step: a decision
 //! key only arms a confirmation, and the `y` after it carries out the action the row showed, bound to the digest of the request as it was drawn.

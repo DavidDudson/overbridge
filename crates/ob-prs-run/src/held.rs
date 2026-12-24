@@ -1,4 +1,4 @@
-//! The held review feedback of a review environment (`<meta>/review-held/<ws>.json`), as `src/review-held.ts` reads and writes it.
+//! The held review feedback of a review environment (`<meta>/review-held/<ws>.json`).
 
 use std::path::{Path, PathBuf};
 

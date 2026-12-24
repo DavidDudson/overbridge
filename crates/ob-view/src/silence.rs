@@ -1,4 +1,4 @@
-//! Which listed rows the user has silenced (`isSilenced` of `src/silence.ts`): a silenced row is left out of the tab badges.
+//! Which listed rows the user has silenced: a silenced row is left out of the tab badges.
 
 use ob_gh::parse_utc;
 use serde::Deserialize;

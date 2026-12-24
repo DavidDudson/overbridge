@@ -1,4 +1,4 @@
-//! How a list is ordered (`src/sort-mode.ts`): every mode ends in the name, so the order never changes between two draws.
+//! How a list is ordered: every mode ends in the name, so the order never changes between two draws.
 
 use std::cmp::Ordering;
 
@@ -37,7 +37,7 @@ impl SortMode {
     }
 }
 
-/// What a PR needs, worst first: the rank of `HEALTH_LOOK` in `src/pr-look.ts`.
+/// What a PR needs, worst first.
 fn health_rank(row: &PrRow) -> u8 {
     let decision = row.decision.as_deref();
 
@@ -117,8 +117,8 @@ fn case_of(mine: char, other: char) -> Ordering {
     }
 }
 
-/// `naturalSort` (`localeCompare` with numeric collation) for the names a PR list holds: numbers go by value, characters by
-/// primary weight, and the first case difference decides a tie, lower case first.
+/// Numeric collation for the names a PR list holds: numbers go by value, characters by primary weight, and the first
+/// case difference decides a tie, lower case first.
 #[must_use]
 pub fn natural_cmp(left: &str, right: &str) -> Ordering {
     let (first, second): (Vec<char>, Vec<char>) = (left.chars().collect(), right.chars().collect());

@@ -1,4 +1,4 @@
-//! The process view against what `src/perf-procs.ts` drew for the same samples (`tests/golden/procs.json`, recorded from the TypeScript).
+//! The process view against `tests/golden/procs.json`.
 
 use ob_perf::{
     GroupKind, ListCursor, PROC_COLUMNS, ProcsState, UsageSnapshot, ViewFrame, proc_rows,

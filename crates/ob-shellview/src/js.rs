@@ -1,4 +1,4 @@
-//! JavaScript string and regex behaviour the ports depend on: its whitespace set, UTF-16 lengths and `replace` with a callback.
+//! JavaScript string and regex behaviour: its whitespace set, UTF-16 lengths and `replace` with a callback.
 
 use regress::{Match, Regex};
 

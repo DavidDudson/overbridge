@@ -1,4 +1,4 @@
-//! One request as the TypeScript store writes it, and the checks that make a file trustworthy (`parseRecord`).
+//! One request as stored, and the checks that make a file trustworthy.
 
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
@@ -235,7 +235,7 @@ impl Record {
         })
     }
 
-    /// The file's text: two-space JSON and a newline, keys in the order the TypeScript store writes them.
+    /// The file's text: two-space JSON and a newline, keys in a fixed order.
     #[must_use]
     pub fn to_file(&self) -> String {
         let mut fields = Map::new();

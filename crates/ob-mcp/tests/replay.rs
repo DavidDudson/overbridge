@@ -1,5 +1,5 @@
-//! The recorded transcripts in `proto/fixtures/mcp` (made by the TypeScript server with a fake CLI) replayed through this one:
-//! every reply must match in value and in key order, which is what the wire carries.
+//! The transcripts in `proto/fixtures/mcp` replayed through the server: every reply must match in value and in key order, which is what the
+//! wire carries.
 
 use std::io;
 
@@ -50,7 +50,7 @@ fn fake_of(case: &Json) -> Option<Ran> {
     })
 }
 
-/// Reply text with the spill folder and generated ids normalised, as the recorder did.
+/// Reply text with the spill folder and generated ids normalised, as the fixtures hold it.
 fn normalised(reply: &Json, tmp: &str) -> io::Result<String> {
     let uuid = Regex::new("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
         .map_err(io::Error::other)?;

@@ -1,5 +1,7 @@
-//! How a stored request reads to the person approving it. Drawn by overbridge from the stored fields, never by a model: the agent
-//! writes the argv and the reason, so each is shown escaped and the reason is labelled as the agent's (`src/request-view.ts`).
+//! How a stored request reads to the person approving it.
+//!
+//! Drawn by overbridge from the stored fields, never by a model: the agent writes the argv and the reason, so each is shown
+//! escaped and the reason is labelled as the agent's.
 
 use crate::store::{Record, Status};
 

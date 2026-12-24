@@ -31,7 +31,7 @@ pub const NO_SNAPSHOT_ENV: &str = "OVERBRIDGE_NO_TURN_SNAPSHOT";
 /// What the throwaway index starts from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Seed {
-    /// `git read-tree HEAD`, as TypeScript does: no cached stat data, so `add -A` hashes every tracked file.
+    /// `git read-tree HEAD`: no cached stat data, so `add -A` hashes every tracked file.
     Head,
     /// A copy of the worktree's own index: its stat data lets `add -A` skip every file that did not change. The tree is
     /// the same (`add -A` makes the index match the worktree); a copy that cannot be read falls back to `Head`.

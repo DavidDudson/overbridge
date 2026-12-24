@@ -1,5 +1,4 @@
-//! `top run <id> --repo <repo> [--ws <ws>]`: run the `run` command of one configured button, as the panel would
-//! as the panel would.
+//! `top run <id> --repo <repo> [--ws <ws>]`: run the `run` command of one configured button, as the panel would.
 
 use ob_top_cmd::Failure;
 
@@ -12,8 +11,9 @@ pub struct ButtonRun {
     pub message: String,
 }
 
-/// The variable the TypeScript front sets on the `ob` it forwards to, so a command `ob` declines is not forwarded again. A child of the pane
-/// must not inherit it, or a command of its that only the TypeScript serves would refuse to run.
+/// The variable the TypeScript front sets on the `ob` it forwards to, so a command `ob` declines is not forwarded again.
+///
+/// A child of the pane must not inherit it, or a command only the TypeScript serves would refuse to run.
 const VIA_OB: &str = "OVERBRIDGE_VIA_OB";
 
 /// Leave the forwarding mark out of the environment of `command`.

@@ -1,5 +1,4 @@
-//! The merged-PR sweep (`src/merge-sweep.ts`): which workspaces whose PRs have all merged are
-//! removed, which are held back by unsaved work, and which a cleanup mark finishes.
+//! The merged-PR sweep: which merged workspaces are removed, held by unsaved work, or finished by a cleanup mark.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,8 +20,10 @@ pub const REMOVE_RETRY_MAX_MS: u64 = 24 * 60 * 60_000;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentFacts {
-    /// The agent is mid-turn (or waiting on the user, or has tasks running) and has edited files this turn: it is building something,
-    /// such as the next layer of a stack. An agent that is watching, or tidying up after the merge, has edited nothing.
+    /// Mid-turn (or waiting on the user, or with tasks running) with edits this turn, so building something such as the next
+    /// layer of a stack.
+    ///
+    /// An agent that is watching or tidying up after the merge has edited nothing.
     #[serde(default)]
     pub working: bool,
 }
@@ -39,7 +40,7 @@ pub enum Verdict {
     Remove,
 }
 
-/// Whether a recorded removal failure still holds the sweep off; an error with no time (an older build's) never does.
+/// Whether a recorded removal failure still holds the sweep off; an error with no time never does.
 #[must_use]
 pub fn error_holds(workspace: &Workspace, now: u64) -> bool {
     let (Some(_), Some(at)) = (&workspace.remove_error, &workspace.remove_error_at) else {
@@ -89,9 +90,9 @@ pub struct VerdictInput<'a> {
 
 /// Decide one workspace.
 ///
-/// Orchestration tabs, multi-claim workspaces, iceboxed ones, ones being removed and ones whose last removal
-/// failed within its backoff are kept, and so is one whose agent is building something (mid-turn with edits this turn): a stack's next
-/// layer may be under way. An agent that is only watching or tidying up after the merge does not hold it back. `clean` is asked only once every PR has merged.
+/// Orchestration tabs, multi-claim or iceboxed workspaces, ones being removed, ones inside a failed removal's backoff
+/// and ones whose agent is building something (a stack's next layer may be under way) are kept. `clean` is asked only
+/// once every PR has merged.
 ///
 /// # Errors
 ///
@@ -143,11 +144,9 @@ pub fn sweep_candidates(state: &State, now: u64, alive: &impl Fn(u64) -> bool) -
         .collect()
 }
 
-/// Workspaces with no PR to read whose agent marked them ready for cleanup (`overbridge cleanup mark`).
+/// Workspaces with no PR to read that their agent marked ready for cleanup (`overbridge cleanup mark`).
 ///
-/// A task that filed tickets,
-/// a spike that came to nothing. They have no merge to wait for, so the mark is what finishes them. A workspace whose claims all
-/// have PRs is the PR check's.
+/// a task that filed tickets, a spike that came to nothing. A workspace whose claims all have PRs is the PR check's.
 pub fn marked_candidates(state: &State, now: u64, alive: &impl Fn(u64) -> bool) -> Vec<String> {
     state
         .workspaces
@@ -289,8 +288,8 @@ fn check_one<F: SweepFacts, R: Refresh>(
     verdict_for(&input, alive, || facts.clean(ws))
 }
 
-/// A marked workspace goes once the mark is live (no commit, push or PR since), git holds nothing unsaved and its agent is not building
-/// something; a failed removal's backoff applies.
+/// A marked workspace goes once the mark is live (no commit, push or PR since), git holds nothing unsaved and its agent
+/// is not building something; a failed removal's backoff applies.
 fn check_marked(
     ws: &str,
     state: &State,
@@ -312,8 +311,8 @@ fn check_marked(
 
 /// `overbridge top sweep`.
 ///
-/// Refresh every single-claim workspace with a PR whose cache is old, decide each workspace, and list the
-/// removals. A check that fails keeps its workspace, so one bad read never removes anything.
+/// Refresh every single-claim workspace with a PR whose cache is old, decide each and list the removals. A failed check
+/// keeps its workspace.
 pub fn sweep_merged(
     state: &State,
     now: u64,
@@ -390,8 +389,8 @@ pub fn record_blocks(state: &mut State, verdicts: &BTreeMap<String, Verdict>) ->
 
 /// Persist each removal as the workspace's `markedForRemoval`.
 ///
-/// The mark of every workspace the sweep no longer lists (it moved, gained work, was re-bound or iceboxed) is dropped. `heads` holds each removal's repo HEADs; a
-/// removal without them, and a workspace in `kept` (a failed fact read), keep the mark they have. True when a mark changed.
+/// A workspace the sweep no longer lists (moved, gained work, re-bound or iceboxed) loses its mark. `heads` holds each
+/// removal's repo HEADs; a removal without them, and a workspace in `kept` (a failed fact read), keep their mark.
 pub fn record_marks(
     state: &mut State,
     removals: &[Removal],

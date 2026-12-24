@@ -1,5 +1,7 @@
-//! The proposal batch of one workspace, `<meta>/propose/<ws>.json` (`src/change-proposal-store.ts`). The agent and the review pane both
-//! write it, so every change is a read-modify-write under the shared state lock (`ob_fs::StateLock`), written by atomic rename.
+//! The proposal batch of one workspace, `<meta>/propose/<ws>.json`.
+//!
+//! The agent and the review pane both write it, so every change is a read-modify-write under the shared state lock
+//! (`ob_fs::StateLock`), written by atomic rename.
 
 use std::fs;
 use std::io;

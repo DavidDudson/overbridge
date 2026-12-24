@@ -1,4 +1,4 @@
-//! The pane: what it draws, what a key does and when it reads `perf.json` again (the `PerfPane` of `src/perf-run.ts`).
+//! What the pane draws, what a key does and when it reads `perf.json` again.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -26,11 +26,9 @@ const HIDDEN_POLL_MS: i64 = 30_000;
 
 const UNREADABLE: &str = "perf.json unreadable";
 
-/// What the pane needs of the machine around it.
 pub trait Host {
-    /// Epoch milliseconds.
     fn now_ms(&self) -> i64;
-    /// Ask obd to rebuild `perf.json` (`force`: now, for the user's `r`). The error is the message to show.
+    /// Ask obd to rebuild `perf.json` (`force` is the user's `r`). The error is the message to show.
     ///
     /// # Errors
     ///
@@ -67,7 +65,6 @@ enum Step {
     Flip,
 }
 
-/// The `overbridge perf` pane.
 pub struct PerfPane<'a> {
     host: &'a mut dyn Host,
     file: PathBuf,

@@ -1,5 +1,5 @@
-//! The files that bind an agent to a workspace (`scaffold` in `src/scaffold.ts`): the `.claude/settings.json` and its copy in the meta
-//! folder, the brief, the approvals marker.
+//! The files that bind an agent to a workspace: the `.claude/settings.json` and its copy in the meta folder, the brief, the approvals
+//! marker.
 //!
 //! The builders live in the sibling modules; this one reads what they are built from (the root config, each repo's
 //! `overbridge.yml`, the package and the user's mods) and writes the results. The generated files must never block a launch, so a
@@ -142,7 +142,7 @@ fn workspace_ide(
     root_ide(site, layers, warn)
 }
 
-/// The `ide` of the root `defaults`, else `$OVERBRIDGE_IDE` (`rootIde` in `src/scaffold.ts`).
+/// The `ide` of the root `defaults`, else `$OVERBRIDGE_IDE`.
 fn root_ide(
     site: &ScaffoldSite<'_>,
     layers: &Result<RootLayers, String>,
@@ -242,7 +242,7 @@ fn write_claude_settings(
     Ok(())
 }
 
-/// (Re)write the plugin settings a workspace Claude loads with `--settings` and return their path (`scaffoldPlugins` in `src/scaffold.ts`).
+/// (Re)write the plugin settings a workspace Claude loads with `--settings` and return their path.
 ///
 /// Claude ignores a project's marketplaces in a folder it does not trust, so the agent gets them here as well as in its settings.json.
 /// The file is written through a temp file and a rename: every tab's Claude launches at once, and none may read a half-written one.
@@ -304,7 +304,7 @@ pub fn scaffold_orchestration(
     Ok(file)
 }
 
-/// The orchestrator's brief, appended to its system prompt (`orchestratorPrompt`).
+/// The orchestrator's brief, appended to its system prompt.
 ///
 /// It names the root, then the file links the root `ide` (or `$OVERBRIDGE_IDE`) gives.
 #[must_use]

@@ -1,4 +1,4 @@
-//! The root `watch` block as the tick reads it (`WatchConfig` in `src/project-config.ts`).
+//! The root `watch` block as the tick reads it.
 
 use regress::Regex;
 use serde_json::Value;

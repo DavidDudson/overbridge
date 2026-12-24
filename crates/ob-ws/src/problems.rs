@@ -1,5 +1,4 @@
-//! What would leave a new tab's agent without the overbridge skills, checked before the workspace exists (`pluginProblems`,
-//! `requiredSkillProblems` of `src/plugins.ts`, `bundledModProblems` of `src/mods.ts`).
+//! What would leave a new tab's agent without the overbridge skills, checked before the workspace exists.
 
 use std::fs;
 use std::path::{Path, PathBuf};

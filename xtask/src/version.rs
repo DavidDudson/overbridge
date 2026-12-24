@@ -1,7 +1,7 @@
 //! `cargo xtask version-check` and `version-set`: the app version has one source, `[workspace.package]` in the root `Cargo.toml`.
 //!
-//! Every crate (the GUI ones too) inherits it, `Cargo.lock` repeats it for each workspace crate, `flake.nix` reads it, and the plugin JSON files
-//! carry no version of their own (a `version` key there must equal it). Protocol, schema and mod versions are independent and not read here.
+//! Every crate (GUI too) inherits it, `Cargo.lock` repeats it per workspace crate, `flake.nix` reads it, and a `version` key in a
+//! plugin JSON file must equal it. Protocol, schema and mod versions are independent and not read here.
 
 /// The files that declare or repeat the app version, read once so the checks stay pure.
 pub(crate) struct Tree {

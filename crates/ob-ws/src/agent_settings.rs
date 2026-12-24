@@ -1,5 +1,4 @@
-//! The files that bind a Claude session to a workspace: its `settings.json`, the agent-state hooks and the tool server config
-//! (`src/scaffold.ts`).
+//! The files that bind a Claude session to a workspace: its `settings.json`, the agent-state hooks and the tool server config.
 
 use std::path::Path;
 

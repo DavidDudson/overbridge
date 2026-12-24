@@ -1,4 +1,4 @@
-//! The few clock readings the PR lists draw: an ISO time as milliseconds and an age as `5m`, `3h`, `2d`.
+//! ISO times as milliseconds and ages as `5m`, `3h`, `2d`.
 
 const fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let shifted = if month <= 2 {

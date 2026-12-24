@@ -1,4 +1,4 @@
-//! Golden cases in `proto/fixtures/sweep/cases.json` (the source of truth, edited by hand when the rule changes).
+//! Golden cases in `proto/fixtures/sweep/cases.json`, edited by hand when the rule changes.
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;

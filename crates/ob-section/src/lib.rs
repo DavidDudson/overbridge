@@ -47,7 +47,7 @@ impl SectionError {
     }
 }
 
-/// One crate's settings: a struct whose `Default` is every old constant, written as literals.
+/// One crate's settings: a struct whose `Default` holds every default, written as literals.
 ///
 /// Derive `Serialize`, `Deserialize`, `JsonSchema` and use
 /// `#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]`.
@@ -117,7 +117,6 @@ impl SectionInfo {
         }
     }
 
-    /// The top-level config key.
     #[must_use]
     pub const fn name(&self) -> &'static str {
         self.name

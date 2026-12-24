@@ -1,5 +1,4 @@
-//! `propose review`: wait for the user to decide, and `propose open`: show the review pane where the diff is
-//! (`src/change-proposal-cmd.ts` `review`, `src/change-proposal-run.ts` `showReview`).
+//! `propose review`: wait for the user to decide, and `propose open`: show the review pane where the diff is.
 
 use std::path::Path;
 use std::time::Duration;

@@ -1,4 +1,4 @@
-//! The dashboard's extra sections against what `src/perf-views.ts` drew (`tests/golden/dashboard-extras.json`).
+//! The dashboard's extra sections against `tests/golden/dashboard-extras.json`.
 
 use ob_perf::{
     CheckPressure, CommandRow, CycleRow, DashboardExtra, DenialRow, IdleWorkspace, PrRow,

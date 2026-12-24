@@ -1,4 +1,4 @@
-//! The hooks view against what `src/perf-hooks.ts` drew for the same rows (`tests/golden/hooks.json`, recorded from the TypeScript).
+//! The hooks view against `tests/golden/hooks.json`.
 
 use ob_history::hooks::MissingPre;
 use ob_perf::{

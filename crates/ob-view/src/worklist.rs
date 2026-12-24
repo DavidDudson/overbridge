@@ -1,4 +1,4 @@
-//! `worklistModel` of `src/gui-model.ts`, in the pick-up order of `ob_worklist::rank`.
+//! The worklist model, in the pick-up order of `ob_worklist::rank`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -28,7 +28,7 @@ pub struct Facts {
 pub type FactsOf<'a> = &'a dyn Fn(&[WorkRow]) -> Facts;
 
 /// The inputs of `GET /view/worklist`: `worklist.json` and the facts about its rows. A row's fields beyond the model's
-/// are read past, which is the projection `worklistModel` does by hand.
+/// are read past.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub cache: Worklist,

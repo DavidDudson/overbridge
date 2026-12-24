@@ -1,5 +1,6 @@
-//! What replaces a repo's pre-commit hook on an agent's commit (`src/pre-commit.ts` and `src/git-hook.ts`): the run a recognised hook script
-//! stands for, found from the hook's text and the lint-staged version installed beside it.
+//! What replaces a repo's pre-commit hook on an agent's commit.
+//!
+//! the run a recognised hook script stands for, found from the hook's text and the lint-staged version installed beside it.
 
 use std::path::{Component, Path, PathBuf};
 

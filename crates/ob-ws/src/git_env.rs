@@ -1,9 +1,7 @@
-//! The env that sends an agent's git hooks through its workspace's hooks folder (`agentGitEnv` in `src/git-hook.ts`, with
-//! `hooksPathEnv`, `withoutHooksPath` and `hookScript` of `src/pre-commit.ts`), and the scratch folder env (`scratchEnv` in `src/paths.ts`).
+//! The env that sends an agent's git hooks through its workspace's hooks folder, and the scratch folder env.
 //!
 //! An agent's git runs every hook through `<scratch>/git-hooks` (`core.hooksPath`, set only in the agent's env), whose scripts
-//! forward to the repo's own hook. `overbridge git-hook` (`src/git-hook.ts`) skips a pre-commit hook that `pre-commit` in
-//! `overbridge.yml` replaces.
+//! forward to the repo's own hook. `overbridge git-hook` skips a pre-commit hook that `pre-commit` in `overbridge.yml` replaces.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;

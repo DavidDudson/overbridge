@@ -1,4 +1,4 @@
-//! The human view against what `src/perf-human.ts` drew for the same prompts (`tests/golden/human.json`, recorded from the TypeScript in UTC+5:30).
+//! The human view against `tests/golden/human.json` (recorded in UTC+5:30).
 
 use ob_perf::{
     HUMAN_COLUMNS, HumanInput, HumanScreen, HumanStats, ListCursor, ViewFrame, list_human,

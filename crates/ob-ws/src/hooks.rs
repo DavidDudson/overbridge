@@ -1,4 +1,4 @@
-//! The root config's `hooks.<name>` commands, run in a repo's worktree (`runHooksReport` in `src/hooks.ts`).
+//! The root config's `hooks.<name>` commands, run in a repo's worktree.
 
 use std::io::Write;
 use std::path::Path;
@@ -158,7 +158,6 @@ pub fn run(site: &Site<'_>, hook: Hook, ctx: &HookContext<'_>, sinks: &mut Sinks
             list.iter().filter_map(Json::as_str).collect()
         });
 
-    // nothing to run: skip building the environment
     if commands.is_empty() {
         return passed;
     }

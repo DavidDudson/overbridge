@@ -1,7 +1,7 @@
 //! The one bounded wait for a child process.
 //!
-//! `std` has no timed wait, so every caller used to hand-roll a `try_wait` poll. Callers keep their own pipe readers: start
-//! them before the wait and join them after, since a kill closes the pipes and ends the readers.
+//! `std` has no timed wait. Callers keep their own pipe readers: start them before the wait and join them after, since a kill
+//! closes the pipes and ends the readers.
 
 mod agent_env;
 
@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 /// How often a waiting child is polled.
 const POLL: Duration = Duration::from_millis(5);
 
-/// Wait one poll interval. `std` has no timed child wait, so the loop parks with a timeout and re-checks.
+/// Wait one poll interval.
 fn pause() {
     thread::park_timeout(POLL);
 }

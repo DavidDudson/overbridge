@@ -1,4 +1,4 @@
-//! The system prompt appended to an admin workspace's Claude (`adminPrompt` in `src/admin.ts`), from `admin_prompt.md`.
+//! The system prompt appended to an admin workspace's Claude, from `admin_prompt.md`.
 
 const PROMPT: &str = include_str!("admin_prompt.md");
 

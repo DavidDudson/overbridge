@@ -1,5 +1,5 @@
-//! Bringing Claude back into a tab whose pane was closed or left behind exited (`ensureAgentPane` in `src/agent-keep.ts`).
-//! `plan_reopen` decides from the listed panes; `ensure_agent_pane` carries it out.
+//! Bringing Claude back into a tab whose pane was closed or left behind exited. `plan_reopen` decides from the listed panes;
+//! `ensure_agent_pane` carries it out.
 
 use ob_mux::tmux::{Direction, Mux, MuxPane, NewPane};
 

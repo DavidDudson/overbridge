@@ -1,4 +1,4 @@
-//! The list and detail rows against what the TypeScript pane drew for the same tickets (recorded with the model's rows).
+//! The list and detail rows against golden results.
 
 use std::collections::HashSet;
 

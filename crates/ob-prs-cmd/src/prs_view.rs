@@ -1,5 +1,4 @@
-//! The Pull Requests table: my PRs in sections by stage, each with what to do next (`src/prs-view.ts`). Pure, so the goldens
-//! recorded from the TypeScript pin it.
+//! The Pull Requests table: my PRs in sections by stage, each with what to do next. Pure.
 
 use ob_decor::{
     FieldColumn, field_cells, field_columns, field_header, painted_tail, plain_cell, title_cell,
@@ -406,7 +405,7 @@ struct Layout {
 
 fn layout_of(ui: &ViewState<'_>) -> Layout {
     let inner = ui.width.saturating_sub(4);
-    // a narrow pane drops the workspace column first, then the merge one, so a row never runs past the frame
+    // A narrow pane drops the workspace column first, then the merge one, so a row never runs past the frame.
     let fixed = BEFORE_WIDTH + NEXT_WIDTH + 2;
     let room = inner.saturating_sub(fixed).saturating_sub(MIN_TITLE);
     let show_merge = room > MERGE_WIDTH;
@@ -627,7 +626,7 @@ fn bottom_row(rows: &[PrRow], ui: &ViewState<'_>) -> String {
     )
 }
 
-/// The Pull Requests panel as screen rows: PRs in sections by stage, each with what to do next. `rows` are in cursor order.
+/// The Pull Requests panel as screen rows. `rows` are in cursor order.
 #[must_use]
 pub fn render(rows: &[PrRow], ui: &ViewState<'_>) -> Vec<String> {
     let layout = layout_of(ui);

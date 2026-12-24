@@ -1,4 +1,4 @@
-//! The errors view: internal errors the engine caught or crashed on, one row per fingerprint (`src/perf-errors.ts`).
+//! The errors view: internal errors the engine caught or crashed on, one row per fingerprint.
 
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, dim, fit, inverse, plural};

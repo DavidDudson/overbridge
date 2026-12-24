@@ -1,4 +1,4 @@
-//! The usage view: every workspace's memory and CPU now, on average and at the most over the window (`src/perf-usage.ts`).
+//! The usage view: every workspace's memory and CPU now, on average and at the most over the window.
 
 use ob_history::num::to_f64;
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};

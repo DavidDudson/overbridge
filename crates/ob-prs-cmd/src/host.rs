@@ -1,5 +1,4 @@
-//! What the Pull Requests pane reads of the world and what a key can ask the machine to do. The pane holds no file, child or
-//! clock of its own, so the tests need none.
+//! What the Pull Requests pane reads and what a key can ask the machine to do. The pane holds no file, child or clock.
 
 use std::collections::{HashMap, HashSet};
 

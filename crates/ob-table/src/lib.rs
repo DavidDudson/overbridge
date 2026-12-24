@@ -1,4 +1,4 @@
-//! The sort model of `src/table-sort.ts`: a view declares its columns and keeps a `SortState`; `sort_rows` orders the rows.
+//! The sort model: a view declares its columns and keeps a `SortState`; `sort_rows` orders the rows.
 
 use std::cmp::Ordering;
 

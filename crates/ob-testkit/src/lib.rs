@@ -15,7 +15,7 @@ pub fn repo_root() -> PathBuf {
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }
 
-/// A path under `proto/fixtures`, the corpus shared with the TypeScript tests.
+/// A path under `proto/fixtures`, the shared corpus.
 #[must_use]
 pub fn fixture(rel: &str) -> PathBuf {
     repo_root().join("proto").join("fixtures").join(rel)

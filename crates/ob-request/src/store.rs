@@ -1,4 +1,4 @@
-//! The store's files and its lock (`createRequest`, `readRequest`, `listRequests` and `audit` in `src/request-store.ts`).
+//! The store's files and its lock.
 
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Write as _};
@@ -30,7 +30,6 @@ pub struct Limits {
     pub max_per_hour: usize,
 }
 
-/// A request to store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewRequest {
     pub argv: Vec<String>,
@@ -80,7 +79,7 @@ pub fn random_id() -> io::Result<String> {
     Ok(hex(&bytes))
 }
 
-/// Clean text for the user to read: no control characters, bounded (`cleanText`).
+/// Clean text for the user to read: no control characters, bounded.
 fn clean_text(text: &str) -> String {
     let mut out = String::new();
     let mut in_run = false;
@@ -118,7 +117,6 @@ fn age(path: &Path) -> Option<Duration> {
 }
 
 impl Store {
-    /// The store under `meta`.
     #[must_use]
     pub fn new(meta: &Path) -> Self {
         Self {

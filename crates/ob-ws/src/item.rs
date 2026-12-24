@@ -1,4 +1,4 @@
-//! The work item id a branch names, read from the repo's `project-management` block with no network (`itemIdOf`).
+//! The work item id a branch names, read from the repo's `project-management` block with no network.
 
 use ob_config::Json;
 

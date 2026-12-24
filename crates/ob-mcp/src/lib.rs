@@ -1,8 +1,8 @@
-//! The overbridge MCP stdio server in Rust: the same tool list, schemas, per-caller scope, error text, long-reply spill and
-//! session marker as `src/mcp.ts`, so a client cannot tell the two apart. Each call still runs the CLI as a child.
+//! The overbridge MCP stdio server: tool list, schemas, per-caller scope, error text, long-reply spill and session marker.
+//! Each call runs the CLI as a child unless served in process.
 //!
-//! The tool table is `proto/mcp-tools.json`, frozen from the removed `src/native-tools.ts` and edited by hand; `proto/fixtures/mcp` holds the recorded
-//! request and reply transcripts both servers must produce.
+//! The tool table is `proto/mcp-tools.json`, edited by hand; `proto/fixtures/mcp` holds the request and reply transcripts the server must
+//! produce.
 
 pub mod app;
 pub mod args;

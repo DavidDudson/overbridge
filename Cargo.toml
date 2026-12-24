@@ -47,7 +47,7 @@ rustix = { version = "1.1", default-features = false, features = [
   "fs",
   "termios",
 ] }
-# Short socket path when the root is too deep for sockaddr_un (same hash as the TS server).
+# Short socket path when the root is too deep for sockaddr_un.
 sha1 = { version = "0.11", default-features = false }
 # HMAC-SHA256 for webhook signatures (RustCrypto, pure Rust; `verify_slice` compares in constant time).
 hmac = { version = "0.13", default-features = false }
@@ -68,7 +68,7 @@ serde = { version = "1.0", default-features = false, features = ["std", "derive"
 serde_json = { version = "1.0", default-features = false, features = ["std", "preserve_order"] }
 # Parse YAML config files into serde_json values: a safe-Rust YAML 1.2 reader (serde_yaml_ng needs the unmaintained unsafe-libyaml).
 serde-saphyr = { version = "3.1", default-features = false, features = ["deserialize"] }
-# Config regex fields (reject what cannot compile; JS-only syntax defers to the TS parser) and check-log and gate patterns.
+# Config regex fields (reject what cannot compile; JS-only syntax is deferred) and check-log and gate patterns.
 regex = { version = "1.12", default-features = false, features = [
   "std",
   "unicode",
@@ -109,7 +109,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
   "ansi",
 ] }
 
-# ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences): the ported JS patterns keep their meaning.
+# ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences), so JS patterns keep their meaning.
 regress = { version = "0.12", default-features = false, features = ["std"] }
 
 # JSON Schema generation for the wire types in ob-proto.
@@ -153,7 +153,7 @@ proptest = { version = "1.12", default-features = false, features = ["std"] }
 rstest = { version = "0.29", default-features = false }
 
 # Members opt in with `[lints] workspace = true`. Relax a rule at the narrowest scope with
-# `#[allow(lint, reason = "...")]`; `allow_attributes_without_reason` rejects a bare allow.
+# `#[expect(lint, reason = "...")]`; `#[allow]` is denied.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 unused_must_use = "deny"

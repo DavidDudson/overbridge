@@ -1,4 +1,4 @@
-//! `redactCommand` of `src/history.ts`: a command line for history, with what looks like a secret blanked.
+//! A command line for history, with what looks like a secret blanked.
 
 use std::sync::LazyLock;
 

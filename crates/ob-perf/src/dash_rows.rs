@@ -1,4 +1,4 @@
-//! The rows the dashboard's extra sections draw: stages, reclaims, pull requests, cycles, queue pressure and idle claims (`src/history-report.ts`).
+//! The rows of the dashboard's extra sections: stages, reclaims, pull requests, cycles, queue pressure and idle claims.
 
 use ob_history::num::{js_str, round_js, to_fixed};
 use ob_table::{Cell, Column, Kind};

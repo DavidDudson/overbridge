@@ -1,5 +1,4 @@
-//! What a workspace's agent starts with: the env and arguments layered from the root config, the workspace and the command line
-//! (`src/agent-launch.ts`). Expectations in the tests are values recorded from the TypeScript functions.
+//! What a workspace's agent starts with: the env and arguments layered from the root config, the workspace and the command line.
 
 use std::collections::BTreeMap;
 
@@ -54,7 +53,7 @@ pub fn env_name_fault(name: &str) -> Option<String> {
         .then(|| format!("{RESERVED_ENV_PREFIX}* variables are set by overbridge"))
 }
 
-/// Why a stored `launch` is not an env mapping and a list of arguments, or none when it is (`launchFault`).
+/// Why a stored `launch` is not an env mapping and a list of arguments, or none when it is.
 #[must_use]
 pub fn launch_fault(launch: &serde_json::Value) -> Option<String> {
     let Some(fields) = launch.as_object() else {

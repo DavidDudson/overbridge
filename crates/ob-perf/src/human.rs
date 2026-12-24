@@ -1,4 +1,4 @@
-//! The human view: the prompts a person sent the agents, with their lengths and the involvement summary (`src/perf-human.ts`).
+//! The human view: the prompts a person sent the agents, with their lengths and the involvement summary.
 
 use ob_history::num::{js_str, round_js, to_f64};
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
@@ -408,8 +408,8 @@ fn preview_rows(picked: Option<&HumanInput>, inner: usize) -> Vec<String> {
         .collect()
 }
 
-/// The human wordings view as screen rows: one row per prompt; the selected one's full text (cut to three lines) shows below.
-/// `offset_minutes` is the local time zone, east of UTC, the stamps are drawn in.
+/// One row per prompt; the selected one's full text (cut to three lines) shows below. `offset_minutes` is the local time zone,
+/// east of UTC, of the stamps.
 #[must_use]
 pub fn render_human(
     list: &[HumanInput],

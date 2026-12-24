@@ -1,5 +1,7 @@
-//! The CI gates applied to rows (ports of `src/ci-gate.ts`): a pending row whose pending checks are all gates reads as passing. Which
-//! patterns a repo's root config sets is `ob_config::gate_lookup`; the matcher is the caller's, so this holds no regex engine.
+//! The CI gates applied to rows.
+//!
+//! a pending row whose pending checks are all gates reads as passing. Which patterns a repo's root config sets is
+//! `ob_config::gate_lookup`; the matcher is the caller's, so this holds no regex engine.
 
 use serde_json::{Map, Value};
 

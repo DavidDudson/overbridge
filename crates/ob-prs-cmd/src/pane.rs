@@ -1,5 +1,7 @@
-//! The Pull Requests pane on a terminal (`src/prlist-run.ts`): my PRs above the reviews asked of me, their cursor, the merge
-//! confirmation, the review checklist and the bound keys. Everything it reads or runs goes through [`Host`].
+//! The Pull Requests pane on a terminal.
+//!
+//! my PRs above the reviews asked of me, their cursor, the merge confirmation, the review checklist and the bound keys.
+//! Everything it reads or runs goes through [`Host`].
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -24,7 +26,6 @@ use crate::ui::{ViewState, Watch, WsCell};
 /// How long a list stays fresh before the pane asks for a refresh.
 pub const REFRESH_MS: i64 = 60_000;
 
-/// The Pull Requests pane.
 #[derive(Debug)]
 pub struct PrPane<H: Host> {
     host: H,
@@ -173,12 +174,12 @@ impl<H: Host> PrPane<H> {
     }
 
     fn refresh(&mut self, table: Table, force: bool) {
-        // a refresh redraws the footer, which would wipe the merge prompt the next key answers
+        // A refresh redraws the footer, which would wipe the merge prompt the next key answers.
         if table == Table::Prs && self.confirming.is_some() {
             return;
         }
 
-        // nor move the rows under a binding's prompt; it runs once the prompt has closed
+        // Nor may rows move under a binding's prompt; the refresh runs once the prompt closes.
         if table == self.focus && self.keys.prompting() {
             return;
         }
@@ -525,7 +526,8 @@ impl<H: Host> PrPane<H> {
     /// What a key does once the checklist, the dismissal and the prompt have passed it by.
     fn pane_action(&mut self, key: &str, shown: Option<&PrRow>, chosen: Option<&PrRow>) -> Flow {
         let Some(act) = act_of(self.focus, key) else {
-            // a key the pane does not bind may be a binding: one runs at a time, beside a refresh, and a prompt keeps its PR
+            // A key the pane does not bind may be a binding: one runs at a time, beside a refresh, and a prompt keeps
+            // its PR.
             let id = chosen.map(|row| Self::row_id(self.focus, row));
             let host = &mut self.host;
             let step = self.keys.press(key, id.as_deref(), || host.bindings(true));
@@ -671,7 +673,7 @@ impl<H: Host> PrPane<H> {
             return Flow::Stay;
         }
 
-        // keys pasted after the one that armed a confirmation must not answer it
+        // Keys pasted after the one that armed a confirmation must not answer it.
         match self.confirm_key(key, chosen.as_ref()) {
             Some(true) => return Flow::DropRest,
             Some(false) => return Flow::Stay,

@@ -1,4 +1,4 @@
-//! The pane's keys against the cases of `test/prs-panel.test.ts` and `splitHeight`/`moveAcross` of `src/prlist-run.ts`.
+//! The pane's keys, the table height split and cursor moves across tables.
 
 use ob_prs_cmd::{
     Cursor, Nav, Pair, PrAction, PrRow, Table, WatchMark, WatchStep, action_for_key, key_step,

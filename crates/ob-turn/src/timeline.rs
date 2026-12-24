@@ -126,8 +126,8 @@ pub fn dominant_repo(files: &[TurnFile]) -> Option<String> {
         .map(|(repo, _)| (*repo).to_owned())
 }
 
-/// The turn a record written at `at` belongs to: the last one started by then. The hook stamps its records before it
-/// writes the turn's end, so the previous turn's end says nothing about who owns them.
+/// The turn a record written at `at` belongs to: the last one started by then, because the hook stamps its records
+/// before it writes the turn's end.
 fn turn_of(ring: &[RingTurn], at: u64) -> Option<usize> {
     ring.iter().rposition(|turn| turn.at <= at)
 }
@@ -294,7 +294,7 @@ fn whole(value: f64) -> u64 {
     }
 }
 
-/// `safeName` of `src/history.ts`: the characters a file name keeps.
+/// The characters a history file name keeps.
 fn safe_name(ws: &str) -> String {
     ws.chars()
         .map(|letter| {

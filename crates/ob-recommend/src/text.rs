@@ -1,4 +1,4 @@
-//! JavaScript's `String.prototype.trim`, which the TypeScript step used on the comment text.
+//! JavaScript's `String.prototype.trim`, applied to the comment text.
 
 /// `text` without the white space JavaScript trims: Unicode white space and the byte order mark, but not U+0085.
 pub(crate) fn js_trim(text: &str) -> &str {

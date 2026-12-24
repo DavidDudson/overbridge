@@ -1,4 +1,4 @@
-//! The findings view: per review source, reviewer or category, what was found, acted on and noise, and how the sources overlap (`src/perf-findings.ts`).
+//! The findings view: per review source, reviewer or category, what was found, acted on and noise, and how the sources overlap.
 
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, box_bottom, box_row, box_top, dim, fit};

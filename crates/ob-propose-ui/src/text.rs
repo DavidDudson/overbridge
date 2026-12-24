@@ -13,13 +13,11 @@ pub(crate) const ENTER_SCREEN: &str =
 pub(crate) const LEAVE_SCREEN: &str =
     "\u{1b}[?1002l\u{1b}[?1000l\u{1b}[?1006l\u{1b}[?25h\u{1b}[?1049l";
 
-/// `text` in bold.
 #[must_use]
 pub(crate) fn bold(text: &str) -> String {
     format!("{BOLD}{text}{RESET}")
 }
 
-/// `text` dimmed.
 #[must_use]
 pub(crate) fn dim(text: &str) -> String {
     format!("{DIM}{text}{RESET}")

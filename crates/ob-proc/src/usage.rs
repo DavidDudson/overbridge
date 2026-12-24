@@ -1,5 +1,5 @@
-//! The usage view's model: every process of a workspaces root grouped by what it belongs to, with CPU and
-//! memory totals and the process tree under each. Pure. Ports `src/proc-usage.ts`.
+//! The usage view's model: every process of a workspaces root grouped by what it belongs to, with CPU and memory totals
+//! and the process tree under each. Pure.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -184,8 +184,8 @@ pub fn short_label(command: &str) -> String {
     kept
 }
 
-/// The CPU share each process used since `previous`: the CPU seconds it gained over the wall time. A process that
-/// was not in `previous` (or a first sample) keeps the share `ps` reported.
+/// The CPU share each process used since `previous` (CPU seconds gained over wall time); a process not in it, or a first
+/// sample, keeps the share `ps` reported.
 #[must_use]
 pub fn cpu_shares(procs: &[ProcInfo], previous: Option<&Snapshot>, now: f64) -> HashMap<u32, f64> {
     let wall = previous.map_or(0.0, |proc| (now - proc.at) / 1000.0);

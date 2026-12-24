@@ -1,5 +1,4 @@
-//! The frozen view of the Tickets tab (`src/frozen.ts` and the key handling of `src/frozen-run.ts`): every iceboxed workspace,
-//! ticketed or not, with `z` to thaw the selected one.
+//! The frozen view of the Tickets tab: every iceboxed workspace, ticketed or not, with `z` to thaw the selected one.
 
 use std::cmp::Ordering;
 use std::str::FromStr as _;
@@ -9,7 +8,6 @@ use ob_termtext::{Color, bold, box_bottom, box_row, box_top, cell, colorize, dim
 
 use ob_table::locale_cmp;
 
-/// One iceboxed workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FrozenRow {
     pub ws: String,

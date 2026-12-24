@@ -43,9 +43,7 @@ fn marker_path(meta: &Path, key: &str) -> PathBuf {
     meta.join("agent").join(format!("{key}.mcp"))
 }
 
-/// Record that this session's tool server (process `pid`) is up.
-///
-/// The guard bans the CLI in Bash only while a marker names a live server.
+/// Record that this session's tool server (process `pid`) is up; the guard bans the CLI in Bash only while a marker names a live server.
 ///
 /// # Errors
 ///
@@ -69,7 +67,6 @@ pub fn clear_marker(meta: &Path, key: &str, pid: u32) {
         .is_some_and(|value| value.get("pid") == Some(&Json::Num(f64::from(pid))));
 
     if mine {
-        // already gone is fine: the goal is no marker
         let _removed = fs::remove_file(path);
     }
 }
@@ -83,8 +80,7 @@ pub fn meta_dir() -> Option<PathBuf> {
     Some(root.join(".overbridge"))
 }
 
-/// The program that runs a call: `OVERBRIDGE_OB` (an empty value counts as unset), else `ob`, which answers a ported command itself and runs the
-/// TypeScript CLI for the rest.
+/// The program that runs a call: `OVERBRIDGE_OB` (an empty value counts as unset), else `ob`.
 fn ob_program() -> OsString {
     std::env::var_os(OB_VAR)
         .filter(|value| !value.is_empty())

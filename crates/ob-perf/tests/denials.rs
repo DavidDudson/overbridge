@@ -1,4 +1,4 @@
-//! The denials view against what `src/perf-views.ts` drew for the same rows (`tests/golden/denials.json`, recorded from the TypeScript).
+//! The denials view against `tests/golden/denials.json`.
 
 use ob_perf::{DENIAL_COLUMNS, DenialRow, ListCursor, ViewFrame, list_denials, render_denials};
 use ob_table::SortState;

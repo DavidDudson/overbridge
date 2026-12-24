@@ -1,4 +1,4 @@
-//! What an agent may never ask the user to run: the argv deny list and the path rules (`src/request-policy.ts`).
+//! What an agent may never ask the user to run: the argv deny list and the path rules.
 //!
 //! A request is an argv array that runs with no shell. This is the second line after the user's own click: it holds what the
 //! approval screen cannot show (a script's contents, what a wrapper launches, a config key that runs a program). Pure: no

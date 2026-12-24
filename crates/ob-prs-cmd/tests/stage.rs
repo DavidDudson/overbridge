@@ -1,4 +1,4 @@
-//! Stage, next step, mergeability and actions against what `src/pr-stage.ts` said for 500 generated rows.
+//! Stage, next step, mergeability and actions against recorded results for 500 generated rows.
 
 use ob_prs_cmd::{
     PrAction, PrRow, actions_of, mergeability, needs_me, next_of, sections_of, stage_of,

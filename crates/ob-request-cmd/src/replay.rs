@@ -1,5 +1,7 @@
-//! Replays what the TypeScript `overbridge request` printed for one stored world: `tests/golden/world` is the request folder it left,
-//! `tests/golden/cases.json` each command run against a copy of it, with the clock fixed so a wait only moves a fake clock.
+//! Replays the recorded `overbridge request` output for one stored world.
+//!
+//! `tests/golden/world` is the request folder, `tests/golden/cases.json` each command run against a copy of it, with the clock
+//! fixed so a wait only moves a fake clock.
 
 use std::cell::Cell;
 use std::fs;

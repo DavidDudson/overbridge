@@ -1,4 +1,4 @@
-//! The generated briefs against the text the TypeScript wrote.
+//! The generated briefs against their golden text.
 
 use std::path::Path;
 

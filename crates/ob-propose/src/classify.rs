@@ -1,5 +1,4 @@
-//! Which edits go through `overbridge propose`: rules, docs, markdown and comments (`src/change-proposal-classify.ts`). Pure: it reads one
-//! file's unified diff and its path.
+//! Which edits go through `overbridge propose`: rules, docs, markdown and comments. Pure: it reads one file's unified diff and path.
 
 use std::sync::LazyLock;
 
@@ -63,7 +62,6 @@ impl Pattern {
     }
 }
 
-/// Why a diff cannot be used as a proposal.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct PatchError(String);
@@ -91,11 +89,9 @@ pub struct PatchLine {
     pub line: u64,
 }
 
-/// A diff of exactly one file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ParsedPatch {
     pub file: String,
-    /// Whether the diff creates the file.
     pub created: bool,
     pub lines: Vec<PatchLine>,
     /// The first changed line in the new file: where an editor lands.
@@ -331,7 +327,6 @@ fn only_comments(file: &str, parsed: &ParsedPatch, diff: &str) -> bool {
         && removed.iter().all(|number| removed_at.contains(number))
 }
 
-/// The kind of change `diff` makes to `file`.
 #[must_use]
 pub fn classify(file: &str, diff: &str) -> Kind {
     let code = is_code_path(file);

@@ -1,4 +1,4 @@
-//! The file-link section of an agent's brief (`src/file-links.ts`, `src/ide.ts`).
+//! The file-link section of an agent's brief.
 
 use serde_json::Value as Json;
 

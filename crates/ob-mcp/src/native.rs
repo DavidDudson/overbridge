@@ -27,7 +27,7 @@ pub fn enabled(var: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// Serves the ported commands from this process and hands the rest to the fallback.
+/// Serves the in-process commands and hands the rest to the fallback.
 #[derive(Debug)]
 pub struct InProcess {
     meta: Option<PathBuf>,
@@ -47,14 +47,14 @@ impl InProcess {
         }
     }
 
-    /// The context the ported CLI commands (`status`, `config get`, `repo ls`) run in; none leaves them to the child.
+    /// The context the CLI commands (`status`, `config get`, `repo ls`) run in; none leaves them to the child.
     #[must_use]
     pub fn with_env(mut self, env: Option<Env>) -> Self {
         self.env = env;
         self
     }
 
-    /// A ported CLI command (`status`, `config get`, `repo ls`) answered by `ob-cli`, the text the CLI prints; none when it cannot judge.
+    /// A CLI command (`status`, `config get`, `repo ls`) answered by `ob-cli`, the text the CLI prints; none when it cannot judge.
     fn cli(&self, argv: &[String]) -> Option<Ran> {
         match ob_cli::run(self.env.as_ref()?, &GitCli, argv) {
             Outcome::Done(stdout) => Some(Ran {

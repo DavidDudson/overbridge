@@ -1,4 +1,4 @@
-//! The tmux backend: `-F` formats for every value, window ids for every target (`tmuxMux` in `src/mux.ts`).
+//! The tmux backend: `-F` formats for every value, window ids for every target.
 
 use ob_shellview::shell_quote;
 
@@ -35,7 +35,6 @@ impl Direction {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewPane {
-    /// The pane the new one opens beside.
     pub anchor: String,
     pub direction: Direction,
     pub title: String,
@@ -80,8 +79,7 @@ impl MuxResult {
     }
 }
 
-/// Everything overbridge asks of the terminal multiplexer. Names are exact tab names; the backend does its own quoting
-/// and parsing, so no other module knows tmux's command line or its output format.
+/// Everything overbridge asks of the multiplexer. Names are exact tab names; the backend does its own quoting and parsing.
 pub trait Mux {
     /// Whether this process runs inside the multiplexer's session.
     fn in_session(&self) -> bool;
@@ -119,7 +117,7 @@ pub trait Mux {
     fn create_command(&self, name: &str, layout: &str) -> Vec<String>;
 }
 
-/// Opening a workspace's tab and keeping the layout's widths and heights, apart from `Mux` so each trait stays small.
+/// Opening a workspace's tab and keeping the layout's widths and heights; apart from `Mux` so each trait stays small.
 pub trait TabLayout {
     /// Open `spec` as a new tab of the session and fill its panes, in one spawn for the fill and the focus.
     fn open_tab(&self, spec: &TabSpec, focus: TabFocus) -> MuxResult;
@@ -147,7 +145,6 @@ pub struct Options {
     pub session: String,
     /// Whether `TMUX` is set in this process's environment.
     pub in_session: bool,
-    /// `TMUX_PANE`.
     pub own_pane: Option<String>,
     /// The tmux config `create_command` starts the server with.
     pub conf: Option<String>,

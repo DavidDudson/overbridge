@@ -1,5 +1,4 @@
 //! The comment syntax of a file and the paths that take no comment.
-/// How a file marks a comment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Family {
     Slashes,

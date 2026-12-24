@@ -1,5 +1,5 @@
-//! What the top pane reads of the world and what a press can ask the machine to do. The pane holds no file, child or
-//! clock of its own, so its tests need none.
+//! What the top pane reads and what a press asks the machine to do. The pane holds no file, child or clock of its own, so its
+//! tests need none.
 
 use crate::buttons::Pane;
 use crate::model::{App, PrTarget, Snapshot};

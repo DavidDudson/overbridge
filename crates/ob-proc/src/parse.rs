@@ -1,5 +1,4 @@
-//! Pure parsers for `/proc` files and `ps` lines. They return `None` where the TypeScript returns
-//! `undefined` or NaN, and never allocate a regex: each pattern in `src/proc.ts` is spelled out by hand.
+//! Pure parsers for `/proc` files and `ps` lines; each returns `None` for text it cannot read.
 
 use std::collections::BTreeMap;
 

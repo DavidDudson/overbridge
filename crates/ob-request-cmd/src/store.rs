@@ -1,7 +1,7 @@
 //! The request store: one JSON file per request in `<meta>/requests`, the workspace grants, and the lock every change takes.
 //!
-//! The files are shared with the TypeScript store (`src/request-store.ts`), which still writes them until `submit` is ported, so the lock is the same
-//! `mkdir` lock and a request is read only when every field checks out and its digest still matches what the file says it authorises.
+//! The lock is a `mkdir` lock, and a request is read only when every field checks out and its digest still matches what the file says it
+//! authorises.
 
 use std::fs;
 use std::os::unix::fs::DirBuilderExt as _;
@@ -638,7 +638,7 @@ fn refusal_of(all: &[Record], new: &NewRequest<'_>, limits: &Limits, now: i64) -
     })
 }
 
-/// The file of a new pending (or manual) request, keys in the order the TypeScript store writes them.
+/// The file of a new pending (or manual) request, keys in a fixed order.
 fn new_file(id: &str, new: &NewRequest<'_>, limits: &Limits, now: i64) -> Map<String, Value> {
     let base = Record {
         id: id.to_owned(),

@@ -1,4 +1,4 @@
-//! Why `overbridge request` stopped before it had a reply: each variant words itself as the TypeScript command did.
+//! Why `overbridge request` stopped before it had a reply, each variant with its message.
 
 use ob_argv::ArgError;
 use ob_config::ConfigError;

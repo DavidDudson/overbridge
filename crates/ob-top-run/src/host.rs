@@ -1,5 +1,7 @@
-//! The top pane's host on this machine: the snapshot reader, the timer's view of the multiplexer, the press queue, the cache rebuild and the
-//! children that carry out a press. Every child is an `ob` command, which forwards to the daemon when one hosts the action.
+//! The top pane's host on this machine.
+//!
+//! snapshot reader, multiplexer view, press queue, cache rebuild and the children that carry out a press. Every child is an `ob`
+//! command, which forwards to the daemon when one hosts the action.
 
 use std::path::Path;
 use std::process::{Command, Stdio};

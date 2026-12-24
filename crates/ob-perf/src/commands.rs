@@ -1,4 +1,4 @@
-//! The commands view: Bash calls and check runs, one row per command (`src/perf-views.ts`).
+//! The commands view: Bash calls and check runs, one row per command.
 
 use ob_history::num::to_f64;
 use ob_table::{Cell, Column, Kind, SortState, locale_cmp, mark_cell, sort_rows, sort_title};
@@ -66,7 +66,7 @@ fn mean_cell(row: &CommandRow) -> i64 {
 
 /// Mean context a run added; none when no run was measured.
 pub(crate) fn mean_ctx(row: &CommandRow) -> Option<i64> {
-    // `Math.round`: a half rounds up, for a negative total too
+    // a half rounds up, for a negative total too
     (row.ctx_n > 0).then(|| {
         row.ctx
             .saturating_mul(2)

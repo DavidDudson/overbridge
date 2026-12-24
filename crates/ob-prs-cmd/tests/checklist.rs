@@ -1,4 +1,4 @@
-//! The post checklist against what `src/review-checklist.ts` did for the same keys, and drew at the same sizes.
+//! The post checklist: recorded traces of keys, states, effects and drawn rows.
 
 use ob_prs_cmd::{
     Checklist, ChecklistStage, Effect, Held, HeldFinding, Severity, open_checklist,

@@ -1,7 +1,7 @@
-//! Output of a requested command, made safe to store and hand back to the agent (src/request-redact.ts).
+//! Output of a requested command, made safe to store and hand back to the agent.
 //!
-//! The patterns are the TypeScript ones with JavaScript's meaning kept: a word character, a word boundary and the case folding of the i flag
-//! are ASCII, and a space is the JavaScript set (no U+0085, with U+FEFF), so a letter outside ASCII never counts as a word or folds onto one.
+//! The patterns have JavaScript's meaning: a word character, a word boundary and the case folding of the i flag are ASCII, and a space is
+//! the JavaScript set (no U+0085, with U+FEFF), so a letter outside ASCII never counts as a word or folds onto one.
 
 use std::sync::LazyLock;
 
@@ -142,7 +142,7 @@ mod tests {
 
     use super::redact_output;
 
-    /// What the TypeScript redaction printed for 88 inputs, among them the letters outside ASCII that JavaScript's patterns never fold or count.
+    /// The expected redaction of 88 inputs, among them the letters outside ASCII that JavaScript's patterns never fold or count.
     #[test]
     fn every_recorded_text_is_redacted_as_typescript_redacted_it() {
         let golden =

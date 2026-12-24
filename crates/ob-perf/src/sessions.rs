@@ -1,4 +1,4 @@
-//! The sessions view (one row per workspace) and the repos view (one row per repo): the table, and for the selected row the detail lines under it (`src/perf-run.ts`).
+//! The sessions view (one row per workspace) and the repos view (one row per repo): the table, and the selected row's detail lines.
 
 use std::collections::BTreeMap;
 

@@ -59,7 +59,7 @@ fn pick(found: &[(String, String)], name: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// The command `args` name, or none when they are another command's (`top refresh`, `top press`, `top sweep`, `explore shell`).
+/// The command `args` name, or none for another command's (`top refresh`, `top press`, `top sweep`, `explore shell`).
 fn parse(args: &[String]) -> Option<Command> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 

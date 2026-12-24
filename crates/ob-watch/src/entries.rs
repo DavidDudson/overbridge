@@ -1,4 +1,4 @@
-//! Which PRs the watch holds and how an entry changes (`src/watch.ts`: keys, marks, enrolling, idling, retrying).
+//! Which PRs the watch holds and how an entry changes: keys, marks, enrolling, idling, retrying.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -223,9 +223,9 @@ pub struct Fresh {
 
 /// The entry `enroll` writes: a new one, or `old` with its notice moved up.
 ///
-/// The notice moves to `read_from_iso`, when the agent's last turn
-/// started. Feedback that landed while that turn ran may not have been read, so it still fires.
-/// A turn a conflict or CI trigger started never read review comments, so it leaves the notice where it was.
+/// The notice moves to `read_from_iso`, when the agent's last turn started: feedback that landed during that turn may
+/// be unread, so it still fires. A conflict or CI turn never reads review comments, so it leaves the notice where it
+/// was.
 #[must_use]
 pub fn enroll_entry(
     old: Option<&WatchEntry>,

@@ -1,6 +1,4 @@
 //! A tool call's arguments: the argv they become, the schema text and the error messages naming a working call.
-//!
-//! Mirrors `toArgv`, `describeParam`, `exampleText`, `failureText` and `softFailure` of the removed `src/native-tools.ts`.
 
 use crate::js;
 use crate::json::{Json, insert_pair};
@@ -299,7 +297,7 @@ fn push_flag(
                 work.strip_prefix('#')
                     .map_or_else(|| work.clone(), String::from)
             });
-            // the CLI reads it with Number(), so ".5" and "1e2" stay accepted; a zero, negative or non-finite one is not a window
+            // the CLI reads it with Number(), so ".5" and "1e2" are accepted; a zero, negative or non-finite one is not a window
             let value = text.as_deref().map_or(f64::NAN, js::parse_number);
 
             let Some(text) = text.filter(|_| value > 0.0 && value.is_finite()) else {

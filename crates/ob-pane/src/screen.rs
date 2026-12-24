@@ -1,4 +1,4 @@
-//! Drawing: the frame that replaces the screen, and the dim rounded box around a pane (`frame`, `boxTop`, `boxRow` of `src/term.ts`).
+//! Drawing: the frame that replaces the screen, and the dim rounded box around a pane.
 
 use ob_termtext::{Color, bold, colorize, fit, text_width};
 

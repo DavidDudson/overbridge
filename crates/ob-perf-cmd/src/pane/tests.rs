@@ -269,7 +269,7 @@ fn an_unreadable_file_keeps_the_last_views_and_says_so() {
     assert!(shown.contains("perf.json unreadable: EOF while parsing an object at line 1 column 1"));
     assert!(shown.contains("Stats dashboard · 24h"));
 
-    // A later rebuild that succeeds must not clear it while there is nothing better to show.
+    // A later successful rebuild must not clear it while there is nothing better to show.
     std::fs::remove_file(dir.path().join("perf.json")).unwrap_or_else(|err| panic!("{err}"));
     pane.tick();
 

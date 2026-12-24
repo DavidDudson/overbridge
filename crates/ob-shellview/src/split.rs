@@ -1,5 +1,5 @@
-//! A shell command as a list of simple commands, each a list of words with quotes removed. Port of `splitCommand` in
-//! `src/guard-orchestrator.ts`: it refuses what a word list cannot show safely.
+//! A shell command as a list of simple commands, each a list of words with quotes removed. It refuses what a word list cannot
+//! show safely.
 
 use std::sync::LazyLock;
 

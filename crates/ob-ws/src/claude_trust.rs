@@ -1,5 +1,5 @@
-//! Claude's trust of a workspace folder (`src/claude-trust.ts`): `hasTrustDialogAccepted` in the folder's entry of `projects` in
-//! `.claude.json`, so a session started there skips the trust prompt.
+//! Claude's trust of a workspace folder: `hasTrustDialogAccepted` in the folder's entry of `projects` in `.claude.json`, so a session
+//! started there skips the trust prompt.
 
 use std::fs;
 use std::io;

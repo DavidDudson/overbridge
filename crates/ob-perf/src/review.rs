@@ -1,4 +1,4 @@
-//! The Mob review view: each reviewer's metrics, and the recent panels with their findings (`src/perf-review.ts`).
+//! The Mob review view: each reviewer's metrics, and the recent panels with their findings.
 
 use ob_history::num::{js_str, round_js, to_fixed};
 use ob_table::{Cell, Column, Kind, SortState, locale_cmp, mark_cell, sort_rows, sort_title};

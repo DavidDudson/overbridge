@@ -1,5 +1,7 @@
-//! The brief an agent starts from: the workspace's `CLAUDE.md` and the orchestrator's system prompt (`src/scaffold.ts`). The text is
-//! in `brief.md` and `orchestrator.md`, where `«name»` marks what is filled in.
+//! The brief an agent starts from.
+//!
+//! the workspace's `CLAUDE.md` and the orchestrator's system prompt. The text is in `brief.md` and `orchestrator.md`, where
+//! `«name»` marks what is filled in.
 
 use std::path::Path;
 

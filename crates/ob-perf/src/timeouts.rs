@@ -1,4 +1,4 @@
-//! The timeouts view: per repo and check command, how often the queue stopped a run, against its runs (`src/perf-timeouts.ts`).
+//! The timeouts view: per repo and check command, how often the queue stopped a run, against its runs.
 
 use ob_history::num::{round_js, to_f64};
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
@@ -141,7 +141,7 @@ fn secs(millis: Option<f64>) -> String {
     )
 }
 
-/// `Math.round` of a non-negative quotient.
+/// A non-negative quotient, a half rounding up.
 const fn rounded(numerator: i64, divisor: i64) -> i64 {
     numerator
         .saturating_add(divisor.div_euclid(2))

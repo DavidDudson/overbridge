@@ -1,9 +1,8 @@
 //! The parent-session markers an agent must not inherit.
 //!
-//! A Claude Code session exports a set of variables describing itself (`CLAUDE_CODE_CHILD_SESSION`, its messaging socket and
-//! token, its session id...). A server or tab started from inside such a session keeps them, and every agent it launches then
-//! believes it is a child session: it saves no transcript and may talk to the parent's socket. Every spawn of an agent, a session
-//! host or a server drops them through [`scrub_command`]; what overbridge sets on purpose is applied after, so it wins.
+//! A Claude Code session exports variables describing itself (`CLAUDE_CODE_CHILD_SESSION`, its messaging socket and token, its
+//! session id...). An agent that inherits them acts as a child session: it saves no transcript and may talk to the parent's socket.
+//! Every spawn of an agent, session host or server drops them through [`scrub_command`]; what overbridge sets after wins.
 
 use std::collections::BTreeMap;
 use std::process::Command;
@@ -23,7 +22,6 @@ const MARKERS: &[&str] = &[
     "CLAUDE_CODE_MESSAGING_TOKEN",
 ];
 
-/// Whether `name` is a variable of the parent session.
 ///
 /// Auth, provider and config variables (`CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CONFIG_DIR`) and overbridge's own (`CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`) are not.
 #[must_use]

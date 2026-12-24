@@ -73,8 +73,8 @@ fn parse_version(tag: &str) -> Result<[u64; 3], BadTag> {
 
 /// The next version, without the `v`, or `None` when no commit since `last_tag` releases.
 ///
-/// `manifest` is the version the root `Cargo.toml` declares. When it is ahead of `last_tag` (a deliberate jump, or a bump committed by a release
-/// that did not finish), the next release is that version, whatever the commits ask.
+/// `manifest` is the root `Cargo.toml` version. When it is ahead of `last_tag` (a deliberate jump, or a bump committed by a
+/// release that did not finish), it is the next release, whatever the commits ask.
 ///
 /// # Errors
 /// `last_tag` is not `vX.Y.Z`.

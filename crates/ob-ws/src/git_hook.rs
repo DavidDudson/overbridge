@@ -1,5 +1,7 @@
-//! `overbridge git-hook --dir <folder> <hook>` (`gitHookMain` of `src/git-hook.ts`): an agent's git runs every hook through its
-//! workspace's hooks folder (`core.hooksPath`, set only in the agent's env), which forwards each to the repo's own hook.
+//! `overbridge git-hook --dir <folder> <hook>`.
+//!
+//! an agent's git runs every hook through its workspace's hooks folder (`core.hooksPath`, set only in the agent's env), which
+//! forwards each to the repo's own hook.
 //!
 //! A pre-commit hook that `pre-commit` in `overbridge.yml` replaces is skipped, and `pre-push` runs the replacement
 //! (`overbridge check --pre-commit`) first, so no push leaves without it.

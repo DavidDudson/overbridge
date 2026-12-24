@@ -1,4 +1,4 @@
-//! The editor a user edit opens (`editorCommand` and `openEditor` in `src/change-proposal-apply.ts`).
+//! The editor a user edit opens.
 
 use std::path::Path;
 use std::process::Command;

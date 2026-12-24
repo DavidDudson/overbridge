@@ -1,4 +1,4 @@
-//! The tmux script `overbridge layout` prints (`layoutScript` in `src/tmux-layout.ts`) and the leader chord (`src/leader.ts`).
+//! The tmux script `overbridge layout` prints, and the leader chord.
 
 use crate::layout::{TabSpec, tab_fill};
 use crate::tmux::{quote_all, strings};
@@ -80,7 +80,7 @@ fn open(session: &str, tab: &TabSpec, first: bool) -> Vec<String> {
 
 /// The tmux script for a fresh session: the first tab creates it, the others follow, then the first is selected.
 ///
-/// Windows are addressed by index, which the server config's `base-index 0` makes the tab's position.
+/// Windows are addressed by index, which `base-index 0` makes the tab's position.
 #[must_use]
 pub fn render(session: &str, tabs: &[TabSpec]) -> String {
     if tabs.is_empty() {

@@ -1,4 +1,4 @@
-//! Inserting the chosen comments into a file's text: `insertComments` of `src/comment-recommend.ts`.
+//! Inserting the chosen comments into a file's text.
 
 use std::collections::BTreeMap;
 

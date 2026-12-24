@@ -1,5 +1,4 @@
-//! The agent state the hook records for a workspace, and whether it is at rest (`readAgentDetail` and `AT_REST` in
-//! `src/agent-state.ts`).
+//! The agent state the hook records for a workspace, and whether it is at rest.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,7 +6,7 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::Value;
 
-/// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
+/// A running-subagent marker older than this is a leak.
 const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
 
 const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
@@ -15,7 +14,7 @@ const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting
 /// The states with no turn in progress; a workspace with none recorded is at rest too.
 const AT_REST: [&str; 4] = ["empty", "idle", "done", "end"];
 
-/// A recorded state older than this is dropped (`STALE_MS`): `busy` after 10 minutes, `end` never, the rest after a day.
+/// A recorded state older than this is dropped: `busy` after 10 minutes, `end` never, the rest after a day.
 fn stale_ms(state: &str) -> f64 {
     match state {
         "busy" => 600_000.0,
@@ -24,13 +23,13 @@ fn stale_ms(state: &str) -> f64 {
     }
 }
 
-/// `<meta>/agent/<ws>.json` (`agentStatePath`).
+/// `<meta>/agent/<ws>.json`.
 #[must_use]
 pub fn agent_state_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("agent").join(format!("{ws}.json"))
 }
 
-/// Whether no turn is in progress in `state` (`AT_REST`): none recorded, or one of `empty`, `idle`, `done`, `end`.
+/// Whether no turn is in progress in `state`: none recorded, or one of `empty`, `idle`, `done`, `end`.
 #[must_use]
 pub fn at_rest(state: Option<&str>) -> bool {
     state.is_none_or(|word| AT_REST.contains(&word))
@@ -59,7 +58,7 @@ pub fn turn_over(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool) -
     })
 }
 
-/// The modification time of `path` in epoch ms, as `statSync(..).mtimeMs`.
+/// The modification time of `path` in epoch ms.
 fn mtime_ms(path: &Path) -> Option<f64> {
     let since = fs::metadata(path)
         .ok()?
@@ -71,7 +70,7 @@ fn mtime_ms(path: &Path) -> Option<f64> {
     Some(since.as_secs_f64() * 1000.0)
 }
 
-/// `runningSubagents`: the markers of `ws` younger than `SUBAGENT_MAX_MS`; a missing dir or unreadable marker counts none.
+/// The markers of `ws` younger than `SUBAGENT_MAX_MS`; a missing dir or unreadable marker counts none.
 fn running_subagents(meta: &Path, ws: &str, now: f64) -> usize {
     let Ok(dir) = fs::read_dir(meta.join("agent").join(format!("{ws}.sub"))) else {
         return 0;
@@ -82,7 +81,7 @@ fn running_subagents(meta: &Path, ws: &str, now: f64) -> usize {
         .count()
 }
 
-/// `readAgentDetail(ws)`: the recorded state and how many agents work behind it.
+/// The recorded state and how many agents work behind it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentDetail {
     pub state: String,
@@ -90,7 +89,7 @@ pub struct AgentDetail {
     pub agents: usize,
 }
 
-/// `readAgentDetail(ws)`: the recorded agent state and its agent count.
+/// The recorded agent state and its agent count.
 ///
 /// None when there is none, it is stale (`busy` stays alive while a subagent runs) or the file is unreadable. `done` reads as
 /// `bg` while a subagent or a live background shell exists. `alive` answers for each `bg` pid; a pid that is not a whole
@@ -144,7 +143,7 @@ pub fn agent_detail(
     })
 }
 
-/// `readAgentDetail(ws)?.state`: the recorded agent state (see [`agent_detail`]).
+/// The recorded agent state (see [`agent_detail`]).
 #[must_use]
 pub fn agent_state(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool) -> Option<String> {
     agent_detail(meta, ws, now, alive).map(|detail| detail.state)

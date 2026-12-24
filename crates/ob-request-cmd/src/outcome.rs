@@ -1,5 +1,4 @@
-//! What an agent is told of a request in its current state: the command's own output and exit code once it ran, else a bracketed note
-//! (`finishedReply` and `outcomeReply` in `src/request-cmd.ts`).
+//! What an agent is told of a request in its current state: the command's own output and exit code once it ran, else a bracketed note.
 
 use crate::reply::{Facts, Reply, reply, reply_owned};
 use crate::store::{Record, Status, read_request};

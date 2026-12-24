@@ -1,7 +1,6 @@
 //! One shared copy of the multiplexer's tab order and focused tab.
 //!
-//! Every sidebar and top panel
-//! reads a file instead of starting its own client each poll. One reader per [`VIEW_MAX_AGE_MS`] refreshes it.
+//! Every sidebar and top panel reads a file instead of polling its own client; one reader per [`VIEW_MAX_AGE_MS`] refreshes it.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -81,8 +80,7 @@ fn refresh(dir: &Path, mux: &dyn Mux, now_ms: i64) -> std::io::Result<View> {
     Ok(view)
 }
 
-/// The shared view, refreshed from the multiplexer when stale and no other pane is refreshing it. Never fails: an
-/// unreadable folder reads as an empty view.
+/// The shared view, refreshed when stale and no other pane is refreshing it. An unreadable folder reads as an empty view.
 pub fn read(dir: &Path, mux: &dyn Mux, now_ms: i64) -> View {
     let cached = read_cached(dir);
 
@@ -106,9 +104,8 @@ pub fn is_focused(tab: &str, view: &View) -> bool {
     view.focused.as_deref().is_none_or(|focused| focused == tab)
 }
 
-/// Whether a poll tick should do its full work.
-///
-/// Always on the focused tab; on a hidden one only every `hidden_poll_ms` (`mux.hidden-poll`).
+/// Whether a poll tick should do its full work: always on the focused tab, on a hidden one only every `hidden_poll_ms`
+/// (`mux.hidden-poll`).
 #[must_use]
 pub fn should_poll(
     tab: &str,

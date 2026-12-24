@@ -1,4 +1,4 @@
-//! Number words of `src/history-report.ts` and `src/context-stats.ts`, printed the way JavaScript prints them.
+//! Number words, printed the way JavaScript prints them.
 
 use ob_history::num::{js_str, round_js, to_f64, to_fixed};
 

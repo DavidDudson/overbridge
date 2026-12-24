@@ -1,4 +1,4 @@
-//! `prsModel` of `src/gui-model.ts`, with the silences and review environments the TUI table shows.
+//! The PR list model, with the silences and review environments the TUI table shows.
 
 use ob_proto::gui::{PrReviewEnv, PrRow, Prs};
 use serde::Deserialize;
@@ -8,7 +8,7 @@ use crate::Silence;
 /// The inputs of `GET /view/prs/<kind>`.
 ///
 /// The list's kind (`prs` or `reviews`), when it was read, its rows, what silences them and the review environments. A
-/// row field beyond the model's is read past, which is the projection `prsModel` does by hand.
+/// row field beyond the model's is read past.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub kind: String,

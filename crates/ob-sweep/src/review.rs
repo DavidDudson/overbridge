@@ -1,5 +1,7 @@
-//! Review environments (`src/review-env.ts`): a workspace per PR whose review was asked of you, with the panel's feedback prepared and held.
-//! `review_plan` is the pure rule; `review_tick` applies it through a port. Nothing here posts to GitHub.
+//! Review environments.
+//!
+//! a workspace per PR whose review was asked of you, with the panel's feedback prepared and held. `review_plan` is the pure rule;
+//! `review_tick` applies it through a port. Nothing here posts to GitHub.
 
 use std::collections::{BTreeMap, BTreeSet};
 

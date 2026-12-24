@@ -1,7 +1,7 @@
-//! Cached turn diffs, which never change.
+//! Cached turn diffs.
 //!
-//! A turn's start and end are git trees, so the diff between them is fixed by those two ids.
-//! The hook writes each turn's raw diff here when the turn stops and the viewer reads it back instead of running git.
+//! A turn's start and end are git trees, so the diff between them never changes: the hook writes each raw diff here when the turn
+//! stops and the viewer reads it back instead of running git.
 
 use std::fmt::Write as _;
 use std::fs;

@@ -1,5 +1,5 @@
-//! `overbridge propose add|add-comments|update|status|clear`: how an agent submits rules, docs, markdown and comment changes for the
-//! user to approve (`src/change-proposal-cmd.ts`). JSON out; exit 1 on a refusal.
+//! `overbridge propose add|add-comments|update|status|clear`: how an agent submits rules, docs, markdown and comment changes for
+//! the user to approve. JSON out; exit 1 on a refusal.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -48,7 +48,7 @@ impl Reply {
         }
     }
 
-    /// An `OverbridgeError` the TypeScript CLI prints after `overbridge: `.
+    /// An `OverbridgeError`, printed after `overbridge: `.
     fn thrown(message: &str) -> Self {
         Self {
             code: 1,
@@ -84,7 +84,7 @@ pub struct Env<'env> {
     pub clock: &'env Clock<'env>,
 }
 
-/// `path.resolve(base, target)`: lexical, no symlinks.
+/// `target` resolved against `base`: lexical, no symlinks.
 fn resolve(base: &Path, target: &str) -> PathBuf {
     let joined = if Path::new(target).is_absolute() {
         PathBuf::from(target)
@@ -187,7 +187,7 @@ fn check(
     Ok(Checked { dir, file, kind })
 }
 
-/// What `parseArgs` read: the flags by name and the positional words.
+/// The flags by name and the positional words.
 #[derive(Default)]
 struct Parsed {
     values: Vec<(String, String)>,
@@ -211,7 +211,7 @@ impl Parsed {
 /// The flags whose value may start with dashes: a unified diff begins `---`.
 const VALUE_FLAGS: [&str; 3] = ["--why", "--patch", "--diff"];
 
-/// `parseArgs` in strict mode over `strings` (flags that take a value) and `booleans`.
+/// Strict parsing over `strings` (flags that take a value) and `booleans`.
 fn parse(
     args: &[String],
     strings: &[&str],

@@ -1,4 +1,4 @@
-//! The pure model: the batch, its transitions and the result (`src/change-proposal.ts`).
+//! The pure model: the batch, its transitions and the result.
 
 use serde::Serialize;
 use thiserror::Error;
@@ -42,7 +42,7 @@ impl Status {
     }
 }
 
-/// One change waiting for the user. Fields are in the order TypeScript writes them.
+/// One change waiting for the user. Field order is the serialised order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ChangeProposal {
     pub dir: String,

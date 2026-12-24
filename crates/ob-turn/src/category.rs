@@ -1,5 +1,5 @@
-//! What a turn was accomplishing (`src/turn-category.ts`): one category per turn from its prompt, the labels of what it ran and what it
-//! did, and the per-category totals the "Turn categories" panel shows.
+//! What a turn was accomplishing: one category per turn from its prompt, the labels of what it ran and what it did, and
+//! the per-category totals the "Turn categories" panel shows.
 
 /// A turn's category; `name` is the text the panel draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,7 +50,7 @@ pub struct Facts<'facts> {
     pub files: usize,
 }
 
-/// The marker the watch puts in the prompts it sends (`src/watch-turn.ts`).
+/// The marker the watch puts in the prompts it sends.
 const WATCH_MARKER: &str = "overbridge watch:";
 
 const EDIT_TOOLS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
@@ -85,7 +85,7 @@ const VALIDATE_WORDS: [&str; 9] = [
 const CI_WORDS: [&str; 5] = ["ci", "pr-checks", "pr checks", "workflow", "run"];
 const REVIEW_WORDS: [&str; 2] = ["review", "panel"];
 
-/// A slash command's goal: the command words the watch's tasks are (`COMMAND_GOAL`).
+/// A slash command's goal: the command words the watch's tasks are.
 fn command_category(command: &str) -> Option<Category> {
     match command {
         "pickup" => Some(Category::Feedback),

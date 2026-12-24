@@ -1,6 +1,5 @@
-//! The Tickets pane's keys: which key means what in the list, the detail and the repo prompt, and what each does to the pane's
-//! state (the key functions over the table of `src/keys.ts`). Pure: a key returns the [`Effect`] the pane
-//! carries out, so the tests need no terminal.
+//! The Tickets pane's keys in the list, the detail and the repo prompt. Pure: a key returns the [`Effect`] the pane carries out,
+//! so the tests need no terminal.
 
 use crate::render::CHROME;
 use ob_worklist::{

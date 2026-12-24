@@ -1,4 +1,4 @@
-//! `sidebarModel` and `agentModel` of `src/gui-model.ts`.
+//! The sidebar and agent models.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -74,8 +74,8 @@ pub struct StateIn {
     pub nudges: BTreeMap<String, NudgeIn>,
 }
 
-/// What the GUI keeps of an agent file (`agentFile` in `src/gui-model.ts`). Read without
-/// `agent::File`'s catch-all for unknown fields: serde buffers a whole object to fill one, and this is read per workspace.
+/// What the GUI keeps of an agent file. Read without `agent::File`'s catch-all for unknown fields: serde buffers a
+/// whole object to fill one, and this is read per workspace.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentIn {

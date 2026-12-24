@@ -1,5 +1,5 @@
-//! Replays one corpus case (`proto/fixtures/shellview`): the same object the TypeScript recorder wrote before it was frozen, with every output
-//! field computed here. Used by the corpus test; not part of the crate's API proper.
+//! Replays one corpus case (`proto/fixtures/shellview`) with every output field computed here. Used by the corpus test; not part of
+//! the crate's API proper.
 
 use serde_json::{Map, Value};
 

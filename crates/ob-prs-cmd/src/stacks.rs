@@ -1,6 +1,7 @@
-//! Stacked PRs in a PR list (`src/pr-stacks.ts`): a PR whose base branch is another listed PR's head branch sits on top of
-//! it. Each stack shows as one summary row, its bottom PR folded over every layer's state; expanded, it shows each layer
-//! as itself, bottom first.
+//! Stacked PRs in a PR list.
+//!
+//! a PR whose base branch is another listed PR's head branch sits on top of it. Each stack shows as one summary row, its bottom
+//! PR folded over every layer's state; expanded, it shows each layer as itself, bottom first.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 

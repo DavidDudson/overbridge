@@ -1,5 +1,4 @@
-//! What each key of the review pane does to the tree and the batch (`src/change-proposal-act.ts`). Everything that touches the world
-//! is injected, so the tests run it with a fake git, editor and agent pane.
+//! What each key of the review pane does to the tree and the batch. The outside world is injected so tests can fake it.
 
 use std::path::Path;
 
@@ -10,7 +9,6 @@ use ob_propose::{
 
 use crate::ui::Action;
 
-/// The world a decision reaches.
 pub struct ActDeps<'deps> {
     pub meta: &'deps Path,
     pub ws: &'deps str,

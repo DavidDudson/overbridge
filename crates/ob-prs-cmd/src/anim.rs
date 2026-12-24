@@ -1,4 +1,4 @@
-//! Animation frames as functions of the clock, so a frame costs no timer (`src/anim.ts`).
+//! Animation frames as functions of the clock, so a frame costs no timer.
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 

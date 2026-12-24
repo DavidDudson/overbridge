@@ -1,4 +1,4 @@
-//! The readers: `/proc` on Linux, `ps` elsewhere. Ports the I/O half of `src/proc.ts`; the parsing is in `parse`.
+//! The readers: `/proc` on Linux, `ps` elsewhere. The parsing is in `parse`.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -9,9 +9,10 @@ use crate::ps;
 
 const PS_FIELDS: &str = "pid=,ppid=,stat=,comm=";
 
-/// What one process's `cmdline` and `environ` said when it was first seen. Both are fixed for the life of a process
-/// except across an `exec`, which changes `comm` unless the new program shares its name; the key is
-/// (pid, start time, comm). Reading `environ` is most of a scan's cost, and a long-lived pid is read once.
+/// A process's `cmdline` and `environ`, read once.
+///
+/// both are fixed for its life except across an `exec`, which changes `comm` unless the new program shares its name. The key is
+/// (pid, start time, comm), and `environ` is most of a scan's cost.
 #[derive(Debug)]
 struct Seen {
     start: String,
@@ -238,8 +239,8 @@ impl ProcFs {
         true
     }
 
-    /// `list_proc_info` without the working directory, reading `cmdline` and `environ` once per process. Same
-    /// answer unless a process `exec`s a program of the same name.
+    /// `list_proc_info` without the cwd, reading `cmdline` and `environ` once per process: the same answer unless a process
+    /// `exec`s a program of the same name.
     #[must_use]
     pub fn list_proc_info_cached(&self, cache: &mut ProcCache) -> Option<Vec<ProcInfo>> {
         let uptime: f64 = read_lossy(&self.root.join("uptime"))?
@@ -319,8 +320,8 @@ impl ProcFs {
 
 /// The process reader: `/proc` when there is one, else `ps`.
 ///
-/// The `/proc` path reads files synchronously inside the
-/// async methods (a scan is about a millisecond); a caller on a small runtime can wrap the call in `spawn_blocking`.
+/// The `/proc` path reads files synchronously in the async methods (a scan is about 1 ms); a caller on a small runtime can
+/// use `spawn_blocking`.
 #[derive(Debug, Clone)]
 pub struct Procs<Runner: ps::Runner = ps::System> {
     proc_fs: Option<ProcFs>,
@@ -378,8 +379,8 @@ impl<Runner: ps::Runner> Procs<Runner> {
             .is_some_and(|path| !path.state.starts_with('Z'))
     }
 
-    /// The live, non-zombie processes among `pids`, with at most one `ps` on macOS. A `ps` that times out or
-    /// crashes answers "all alive": a reap built on it would otherwise kill every run.
+    /// The live, non-zombie processes among `pids`, with at most one `ps` on macOS. A `ps` that times out or crashes answers
+    /// "all alive", or a reap would kill every run.
     pub async fn pids_alive(&self, pids: &[u32]) -> HashSet<u32> {
         let unique: HashSet<u32> = pids.iter().copied().filter(|pid| *pid > 0).collect();
         let mut wanted: Vec<u32> = unique.into_iter().collect();
@@ -432,8 +433,8 @@ impl<Runner: ps::Runner> Procs<Runner> {
         )
     }
 
-    /// True while any non-zombie process is in the group, even after its leader exits. When `ps` fails the group
-    /// is assumed alive: nothing here may signal, so there is no second opinion.
+    /// True while any non-zombie process is in the group, even after its leader exits. A failed `ps` assumes it is alive:
+    /// nothing here may signal to check.
     pub async fn group_alive(&self, pgid: u32) -> bool {
         self.group_members(pgid)
             .await
@@ -528,8 +529,8 @@ impl<Runner: ps::Runner> Procs<Runner> {
 
 /// The pids in `wanted` that a `ps -p` run lists as live (not zombies).
 ///
-/// Only exit 0 (some listed) and 1 (none listed)
-/// are an answer; a timeout, a crash or any other status leaves every pid alive, so a reap never kills on a failed `ps`.
+/// Only exit 0 (some listed) and 1 (none listed) are an answer; any other outcome leaves every pid alive, so a reap never
+/// kills on a failed `ps`.
 #[must_use]
 pub fn alive_from_ps(wanted: &[u32], output: &ps::Output) -> HashSet<u32> {
     if !matches!(output.status, Some(0 | 1)) {

@@ -1,4 +1,4 @@
-//! Terminal text primitives of `src/term.ts`: how wide text draws, fitting it to a width, and the colour codes the panes use.
+//! Terminal text primitives: how wide text draws, fitting it to a width, and the colour codes the panes use.
 
 mod boxes;
 mod color;

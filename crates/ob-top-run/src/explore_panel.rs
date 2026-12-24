@@ -1,5 +1,5 @@
-//! `explore panel <repo>`: the top panel over the @explore checkout of `repo`, with its terminal button and the sync that keeps the checkout
-//! current while its tab is focused.
+//! `explore panel <repo>`: the top panel over the @explore checkout of `repo`, with its terminal button and the sync that keeps
+//! the checkout current while its tab is focused.
 
 use ob_cli::Env;
 use ob_explore::{EXPLORE_TAB, Panes, explore_dir};

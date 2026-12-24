@@ -45,7 +45,7 @@
           pkgs = nixpkgs.legacyPackages.${s};
           r = rustFor s;
           # The GUI shell links the display, font and GPU libraries, so it builds apart from the workspace's other crates and
-          # its own dependency build stays out of theirs. Linux only: the macOS build is a later change.
+          # its own dependency build stays out of theirs. Linux only.
           guiNative = with pkgs; [ wayland libxkbcommon vulkan-loader fontconfig freetype libxcb libx11 ];
           guiCommon = r.common // {
             pname = "ob-gui";

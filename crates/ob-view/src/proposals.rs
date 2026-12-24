@@ -1,7 +1,7 @@
-//! `proposalsModel`: the changes the agent proposed, waiting on the user's decision.
+//! The changes the agent proposed, waiting on the user's decision.
 //!
-//! Like the requests inbox this is the user's view. It carries the revision a decision is bound to, so what the user
-//! decides is what the view showed.
+//! This is the user's view: it carries the revision a decision is bound to, so the user decides on what the view
+//! showed.
 
 use std::collections::BTreeMap;
 

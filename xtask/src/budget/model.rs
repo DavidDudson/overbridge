@@ -50,8 +50,8 @@ pub(crate) enum Mode {
 pub(crate) struct Budget {
     /// Whether a breach of the crate counts or the proc-macro list fails the job.
     pub(crate) mode: Mode,
-    /// Whether a slow clean check fails the job. Wall time is noisy on shared runners, so it stays
-    /// report-only until the CI numbers set the cap.
+    /// Whether a slow clean check fails the job; wall time is noisy on shared runners, so it stays report-only until CI numbers
+    /// set the cap.
     #[serde(default = "report")]
     pub(crate) time_mode: Mode,
     /// Most unique `name version` crates in `cargo tree`, workspace members left out.
@@ -69,8 +69,8 @@ pub(crate) struct Budget {
 
 /// The `[gui]` section: members whose dependency graph has its own caps.
 ///
-/// Listed crates leave the core count, the core proc-macro list and the timed check; their own graph (the
-/// listed crates and everything they pull in) is counted against these numbers. Empty: no GUI crate yet.
+/// Listed crates leave the core count, proc-macro list and timed check; their graph (they and all they pull in) is counted
+/// against these numbers. Empty: no GUI crate.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) struct GuiBudget {

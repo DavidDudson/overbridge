@@ -9,8 +9,7 @@ pub const REMOVING_GRACE_MS: u64 = 30_000;
 
 pub use ob_proc::tree::is_orchestration_tab;
 
-/// Whether `w` is being removed in the background right now. A mark whose worker died (no live pid once the grace period is
-/// over) no longer counts, so a killed worker never hides a workspace for good.
+/// Whether `w` is being removed now. Past the grace period, a mark with no live worker pid does not count.
 pub fn is_removing(workspace: &Workspace, now: u64, alive: impl FnOnce(u64) -> bool) -> bool {
     let Some(removing) = &workspace.removing else {
         return false;

@@ -1,6 +1,8 @@
-//! The trusted runner: runs a stored request's argv with no shell, a scrubbed environment, a validated folder, a timeout and capped, redacted
-//! output. It runs in the process of whoever approved (src/request-run.ts), judges the request again at run time and trusts nothing in the file
-//! but what its digest covers.
+//! The trusted runner.
+//!
+//! runs a stored request's argv with no shell, a scrubbed environment, a validated folder, a timeout and capped, redacted output.
+//! It runs in the process of whoever approved, judges the request again at run time and trusts nothing in the file but what its
+//! digest covers.
 
 use std::collections::BTreeMap;
 use std::io::Read;

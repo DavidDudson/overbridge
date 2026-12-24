@@ -1,6 +1,7 @@
-//! The end-of-work comment step, `comment-recommend table|apply`, as library code for the `comment_recommend_*` tools: it
-//! reads proposed comments from a JSON file, caps them per file, prints the numbered table and inserts the chosen ones. There is
-//! no CLI subcommand; the MCP server calls `run`. Replies are the JSON lines the TypeScript command printed.
+//! The end-of-work comment step, `comment-recommend table|apply`, as library code for the `comment_recommend_*` tools.
+//!
+//! it reads proposed comments from a JSON file, caps them per file, prints the numbered table and inserts the chosen ones. There
+//! is no CLI subcommand; the MCP server calls `run`. Replies are JSON lines.
 
 mod failure;
 mod family;
@@ -26,11 +27,8 @@ const USAGE: &str = "usage: overbridge comment-recommend table <proposals.json>\
 /// What the step prints and how it exits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reply {
-    /// The exit code.
     pub code: i32,
-    /// What it writes to stdout.
     pub stdout: String,
-    /// What it writes to stderr.
     pub stderr: String,
 }
 

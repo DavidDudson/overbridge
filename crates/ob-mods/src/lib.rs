@@ -1,5 +1,5 @@
-//! `overbridge mods` and `overbridge upgrade` (`src/mods.ts`, `src/mods-cmd.ts` and `src/upgrade.ts`): the user's Claude Code
-//! mods folder, and the release upgrade that repoints Claude's plugin marketplace.
+//! `overbridge mods` and `overbridge upgrade`: the user's Claude Code mods folder, and the release upgrade that repoints Claude's plugin
+//! marketplace.
 //!
 //! Every process this runs goes through [`Runner`], so the commands are tested against scripted `git`, `claude` and `pnpm`.
 
@@ -23,7 +23,7 @@ use crate::upgrade::Setup;
 
 pub use crate::runner::{Run, Runner, System};
 
-/// The words `ob` runs in Rust.
+/// The words `ob` serves.
 pub const ROUTES: &[&[&str]] = &[&["mods"], &["upgrade"]];
 
 const USAGE: &str =

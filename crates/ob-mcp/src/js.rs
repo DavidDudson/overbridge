@@ -1,4 +1,4 @@
-//! The JavaScript string and number rules the replies depend on, so they match the TypeScript server's byte for byte.
+//! The JavaScript string and number rules the replies depend on, byte for byte.
 
 /// ECMAScript `\s`, and what `String.prototype.trim` removes. Rust's `char::is_whitespace` differs (it has U+0085, lacks U+FEFF).
 #[must_use]

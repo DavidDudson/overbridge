@@ -1,5 +1,7 @@
-//! The Pull Requests pane's keys (`src/prlist-run.ts`): how the two tables share the height, where the cursor goes across
-//! them, and what a panel key or a watch key does to a row. Pure: a key returns the step the host carries out.
+//! The Pull Requests pane's keys.
+//!
+//! how the two tables share the height, where the cursor goes across them, and what a panel key or a watch key does to a row.
+//! Pure: a key returns the step the host carries out.
 
 use crate::row::PrRow;
 use crate::stage::{PrAction, actions_of};
@@ -176,8 +178,8 @@ pub fn action_for_key(key: &str, row: Option<&PrRow>) -> Option<PrAction> {
 
 /// One key of the panel's actions.
 ///
-/// A merge asks first (`y` or enter confirms, any other key cancels) and acts on the row
-/// as the list holds it then (`current`), so a PR that has since moved, or lost the stage that allows the action, is not touched.
+/// A merge asks first (`y` or enter confirms, any other key cancels) and acts on the row as the list holds it then
+/// (`current`), so a PR that moved, or lost the stage that allows the action, is not touched.
 #[must_use]
 pub fn key_step(
     pending: Option<&Pending>,

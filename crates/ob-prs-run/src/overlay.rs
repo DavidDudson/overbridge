@@ -1,4 +1,4 @@
-//! The diff viewer of a review environment as an overlay over the pane, as `openDiffOverlay` of `src/panes.ts` opens it.
+//! The diff viewer of a review environment as an overlay over the pane.
 
 use ob_cli::Env;
 use ob_mux::Mux;

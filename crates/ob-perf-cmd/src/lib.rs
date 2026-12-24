@@ -1,5 +1,8 @@
-//! `overbridge perf`: the @perf Stats pane (a port of `src/perf-run.ts`). It reads `<meta>/perf.json`, which obd writes, and draws it
-//! with the views of `ob-perf`. Views, switched with `v`: dashboard, sessions, commands, denials, usage, machine, errors, procs. The hooks, timeouts, findings, human and review views of `ob-perf` are not mounted yet: their rows are not in `perf.json`.
+//! `overbridge perf`.
+//!
+//! the @perf Stats pane. It reads `<meta>/perf.json`, which obd writes, and draws it with the views of `ob-perf`. Views, switched
+//! with `v`: dashboard, sessions, commands, denials, usage, machine, errors, procs. The hooks, timeouts, findings, human and
+//! review views of `ob-perf` are not mounted: their rows are not in `perf.json`.
 
 mod pane;
 mod views;
@@ -12,11 +15,11 @@ pub use pane::{Host, PerfPane};
 /// The commands this crate answers.
 pub const ROUTES: &[&[&str]] = &[&["perf"]];
 
-/// How often the pane reads the world, in milliseconds (`PERF_REFRESH_MS` of the TypeScript pane).
+/// How often the pane reads the world, in milliseconds.
 pub const TICK_MS: i64 = 5_000;
 
-/// What the pane says about a `POST /refresh/perf` reply: a failed rebuild names why, also on the 200 or 202 that
-/// carries the last `error`.
+/// What the pane says about a `POST /refresh/perf` reply; a failed rebuild names why, also on a 200 or 202 that carries
+/// the last `error`.
 ///
 /// # Errors
 ///

@@ -1,4 +1,4 @@
-//! `comment_patches` against the diffs the TypeScript `commentPatch` made for the same sources (recorded in `golden/patches.json`).
+//! `comment_patches` against the diffs in `golden/patches.json`.
 
 use ob_recommend::{PatchError, comment_patches};
 use serde_json::{Value, json};

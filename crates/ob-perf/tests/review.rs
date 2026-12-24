@@ -1,4 +1,4 @@
-//! The Mob review view against what `src/perf-review.ts` drew for the same panels (`tests/golden/review.json`, recorded from the TypeScript).
+//! The Mob review view against `tests/golden/review.json`.
 
 use ob_perf::{
     ListCursor, REVIEWER_COLUMNS, RUN_COLUMNS, ReviewList, ReviewScope, ReviewerRow, RunRow,
