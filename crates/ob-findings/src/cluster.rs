@@ -23,7 +23,7 @@ const STOP: [&str; 30] = [
 
 const MORE_STOP: [&str; 6] = ["there", "may", "might", "line", "file", "add"];
 
-/// Findings this close are the same spot, a little further the same region. The shared words needed rise with the distance.
+/// Findings this close are the same spot, a little further the same region; the shared words needed rise with the distance.
 const SPOT_LINES: f64 = 3.0;
 
 const REGION_LINES: f64 = 10.0;
@@ -36,10 +36,9 @@ const FILE_MIN: f64 = 0.4;
 
 const NO_FILE_MIN: f64 = 0.5;
 
-/// What the findings of one issue are.
 #[derive(Debug)]
 pub(crate) struct Cluster {
-    /// Indexes into the findings the clusters were made from.
+    /// Indexes into the clustered findings.
     pub(crate) members: Vec<usize>,
     pub(crate) sources: Vec<&'static str>,
     pub(crate) reviewers: Vec<String>,
@@ -49,7 +48,7 @@ fn is_stop(word: &str) -> bool {
     STOP.contains(&word) || MORE_STOP.contains(&word) || word == "consider"
 }
 
-/// The significant words of a finding's summary and the start of its recommendation.
+/// Significant words of the summary and the start of the recommendation.
 fn tokens(record: &Object) -> BTreeSet<String> {
     let recommendation = text(record, "recommendation").unwrap_or_default();
     let joined = format!(
@@ -69,7 +68,6 @@ fn tokens(record: &Object) -> BTreeSet<String> {
         .collect()
 }
 
-/// Jaccard similarity of two token sets, 0 to 1.
 fn similarity(left: &BTreeSet<String>, right: &BTreeSet<String>) -> f64 {
     if left.is_empty() || right.is_empty() {
         return 0.0;
@@ -81,7 +79,6 @@ fn similarity(left: &BTreeSet<String>, right: &BTreeSet<String>) -> f64 {
         / f64::from(u32::try_from(union).unwrap_or(u32::MAX))
 }
 
-/// What overlap reads of a finding.
 struct Facts {
     ws: String,
     reviewer: String,
@@ -106,7 +103,6 @@ impl Facts {
     }
 }
 
-/// Whether two findings of different reviewers are one issue: same file and spot with a little shared wording, or more shared wording the further apart.
 fn same_issue(left: &Facts, right: &Facts) -> bool {
     if left.reviewer == right.reviewer || left.ws != right.ws {
         return false;
@@ -135,7 +131,6 @@ fn same_issue(left: &Facts, right: &Facts) -> bool {
     }
 }
 
-/// Disjoint sets of finding indexes.
 struct Sets {
     parent: Vec<usize>,
 }
@@ -177,7 +172,6 @@ impl Sets {
     }
 }
 
-/// Unions the findings of one workspace that say the same thing or share a dedupe key.
 fn union_workspace(facts: &[Facts], members: &[usize], sets: &mut Sets) {
     for (place, first) in members.iter().enumerate() {
         for second in members.iter().skip(place.saturating_add(1)) {
@@ -204,7 +198,6 @@ fn union_workspace(facts: &[Facts], members: &[usize], sets: &mut Sets) {
     }
 }
 
-/// The finding an agent's link names, by id or thread id, for each name that matches one.
 fn linked(link: &Object, index_of: &BTreeMap<String, usize>) -> Vec<usize> {
     let ws = shown(link, "ws");
 
@@ -242,7 +235,6 @@ fn group(sets: &mut Sets, count: usize) -> Vec<Vec<usize>> {
     groups
 }
 
-/// Findings grouped by issue: matched by text and place within a workspace, by a shared dedupe key, or by an agent's link.
 pub(crate) fn clusters(findings: &[Resolved], links: &[Object]) -> Vec<Cluster> {
     let facts: Vec<Facts> = findings.iter().map(Facts::of).collect();
     let mut sets = Sets::new(findings.len());

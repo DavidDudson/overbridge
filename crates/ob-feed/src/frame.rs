@@ -1,34 +1,31 @@
 //! SSE framing: bytes in, `event`/`id`/`data` frames out, whatever way the stream was cut into chunks.
 
-/// What is held of a frame that has not ended; a stream that never ends one is dropped past this.
+/// An unended frame past this is dropped.
 const MAX_PENDING: usize = 64 * 1024;
 
-/// The event of the frame `push` adds when a frame past `MAX_PENDING` was dropped: changes may have been lost with it.
+/// Added by `push` when a frame past `MAX_PENDING` was dropped: changes may have been lost.
 pub const OVERFLOW: &str = "overflow";
 
-/// One SSE frame. A comment-only frame (the heartbeat) is not one.
+/// A comment-only frame (the heartbeat) is not one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
     pub event: String,
-    /// The frame's `id` when it is a sequence number.
+    /// The `id` when it is a sequence number.
     pub id: Option<u64>,
     pub data: String,
 }
 
-/// The bytes of the frame being read.
 #[derive(Debug, Default)]
 pub struct Frames {
     pending: Vec<u8>,
 }
 
 impl Frames {
-    /// A reader with nothing pending.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Take the next `chunk` and give the frames it completed, in order.
     pub fn push(&mut self, chunk: &[u8]) -> Vec<Frame> {
         self.pending
             .extend(chunk.iter().copied().filter(|byte| *byte != b'\r'));

@@ -1,5 +1,3 @@
-//! Atomic whole-file writes and the locked read-modify-write of a JSON file (`withState`).
-
 use std::error::Error;
 use std::ffi::OsString;
 use std::fs;
@@ -15,22 +13,21 @@ use thiserror::Error;
 use crate::error::FsError;
 use crate::lock::{LockPolicy, Pace, StateLock};
 
-/// Writes made by this process so far, so every temp file name is its own.
+/// Keeps temp file names unique within this process.
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Why a locked update did not happen.
 #[derive(Debug, Error)]
 pub enum UpdateError<Failure> {
-    /// The lock, the read or the write failed; the file is as it was.
+    /// The file is left as it was.
     #[error(transparent)]
     Fs(FsError),
-    /// The change closure refused; nothing was written.
+    /// Nothing was written.
     #[error(transparent)]
     Aborted(Failure),
 }
 
-/// `<path>.<n>.<pid>.tmp`: ends in `.<pid>.tmp` as `writeState`'s name does, so the temp reaper finds the writer's pid, and `<n>` counts writes in this process so two unlocked
-/// writers of one path never share a temp file.
+/// Ends in `.<pid>.tmp` so the temp reaper finds the writer's pid; `<n>` keeps two unlocked writers of one path apart.
 fn temp_path(path: &Path) -> PathBuf {
     let mut name: OsString = path.as_os_str().to_owned();
     let num = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
@@ -38,9 +35,7 @@ fn temp_path(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Write `bytes` to a temp file beside `path` and rename it over `path`, so a reader sees all or nothing.
-///
-/// A TypeScript reader never looks at temp files, so the extra counter in the name costs no compatibility.
+/// A reader sees all or nothing.
 ///
 /// # Errors
 ///
@@ -58,7 +53,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FsError> {
         })
 }
 
-/// Rename `from` to `to`, replacing a file at `to`; a folder moves whole when both are on one filesystem.
+/// Replaces a file at `to`; a folder moves whole when both are on one filesystem.
 ///
 /// # Errors
 ///
@@ -67,7 +62,7 @@ pub fn move_path(from: &Path, to: &Path) -> Result<(), FsError> {
     fs::rename(from, to).map_err(FsError::io(to))
 }
 
-/// [`write_atomic`] with the temp file created as `mode` (such as `0o600`), so the file never exists with wider bits.
+/// The temp file is created as `mode` (such as `0o600`), so the file never exists with wider bits.
 ///
 /// # Errors
 ///
@@ -90,7 +85,7 @@ pub fn write_atomic_mode(path: &Path, bytes: &[u8], mode: u32) -> Result<(), FsE
         })
 }
 
-/// Read `path` as JSON: `None` when it does not exist, an error when it does not parse.
+/// `None` when the file does not exist, an error when it does not parse.
 ///
 /// # Errors
 ///
@@ -108,7 +103,7 @@ pub fn read_json<Item: DeserializeOwned>(path: &Path) -> Result<Option<Item>, Fs
     }
 }
 
-/// Write `value` as `JSON.stringify(value, null, 2) + "\n"` would, atomically.
+/// Matches `JSON.stringify(value, null, 2) + "\n"`.
 ///
 /// # Errors
 ///
@@ -122,10 +117,9 @@ pub fn write_json<Item: Serialize>(path: &Path, value: &Item) -> Result<(), FsEr
     write_atomic(path, text.as_bytes())
 }
 
-/// Read `file`, change it, and write it back, all under the lock at `locking.0`, taken with the policy `locking.1`.
+/// Read, change and write under the lock at `locking.0` with policy `locking.1`.
 ///
-/// A missing file starts from `fallback()`. A file that does not parse is an error and is left alone. When
-/// `change` returns an error nothing is written.
+/// A missing file starts from `fallback()`. An unparsable file is an error and is left alone; if `change` fails nothing is written.
 ///
 /// # Errors
 ///
@@ -144,7 +138,7 @@ where
     update_json_then(file, locking, pace, fallback, (change, |_: &Output| ()))
 }
 
-/// [`update_json`] with `(change, written)`: `written` runs under the same lock once the file holds the change.
+/// [`update_json`] with `written` run under the same lock once the file holds the change.
 ///
 /// # Errors
 ///

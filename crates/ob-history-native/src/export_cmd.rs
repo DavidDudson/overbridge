@@ -1,6 +1,6 @@
-//! `ob stats export`: the command around `ob_history::export::build`. It reads the history, the usage series, the engine errors
-//! and each workspace's links, writes the lines by rename (or to stdout with `--out -`), and for a full export by hand records
-//! `<meta>/export/status.json` so the live export's reader sees it.
+//! `ob stats export`, around `ob_history::export::build`.
+//!
+//! Writes by rename (or to stdout with `--out -`); a full export by hand also records `<meta>/export/status.json` so the live export's reader sees it.
 
 use std::io::Read as _;
 use std::os::unix::fs::DirBuilderExt as _;
@@ -19,10 +19,8 @@ use crate::{
     remote_slug, settings,
 };
 
-/// What a bad call prints.
 pub(crate) const USAGE: &str = "usage: overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]";
 
-/// How long one `gh` lookup may run before it is given up on.
 const GH_LIMIT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Default)]
@@ -34,7 +32,7 @@ struct Args {
     full_commands: bool,
 }
 
-/// The words after `stats export`, or none for an argument list the command rejects.
+/// None for arguments the command rejects.
 fn parse(words: &[String]) -> Option<Args> {
     let mut args = Args::default();
     let mut it = words
@@ -64,7 +62,7 @@ fn parse(words: &[String]) -> Option<Args> {
     Some(args)
 }
 
-/// `gh` run for at most [`GH_LIMIT`]: its stdout, none when it failed or ran out of time.
+/// None when it failed or ran past [`GH_LIMIT`].
 fn run_gh(args: &[&str]) -> Option<String> {
     let mut child = Command::new("gh")
         .args(args)
@@ -97,7 +95,7 @@ fn run_gh(args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Write `text` to `path` by rename, so a reader never sees half a file; 0600 in a 0700 folder.
+/// By rename so a reader never sees half a file; 0600 in a 0700 folder.
 fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent().filter(|dep| !dep.as_os_str().is_empty()) {
         std::fs::DirBuilder::new()
@@ -108,7 +106,6 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     ob_fs::write_atomic_mode(path, text.as_bytes(), 0o600).map_err(Into::into)
 }
 
-/// A finished export: where it went, how it was read and when.
 struct Exported<'a> {
     path: &'a Path,
     offline: bool,
@@ -117,7 +114,7 @@ struct Exported<'a> {
     lines: usize,
 }
 
-/// `statusAfterSuccess` written over what `status.json` says now: a manual full export replaces the live file, so its status must say so.
+/// A manual full export replaces the live file, so its status must say so.
 fn record_status(meta: &Path, done: &Exported<'_>) {
     let Exported {
         path,
@@ -160,7 +157,7 @@ fn record_status(meta: &Path, done: &Exported<'_>) {
     write_atomic(&file, &status.to_string()).unwrap_or_default();
 }
 
-/// The process boundary of an export: the clock, `slug` reading `owner/name` of a worktree's remote, and `gh`, which an `--offline` export never calls.
+/// `slug` reads `owner/name` of a worktree's remote; an `--offline` export never calls `gh`.
 #[derive(Clone, Copy)]
 pub(crate) struct Ports<'a> {
     clock: &'a dyn Fn() -> f64,
@@ -168,7 +165,7 @@ pub(crate) struct Ports<'a> {
     gh: Gh<'a>,
 }
 
-/// What `stats export ...` prints and how it exits. `argv` is the whole command line, `stats export` first.
+/// `argv` is the whole command line, `stats export` first.
 #[must_use]
 pub(crate) fn serve_export(
     argv: &[String],
@@ -266,7 +263,6 @@ pub(crate) fn serve_export(
         return Served::failed(&format!("cannot write {}: {entry}", path.display()));
     }
 
-    // a full export by hand replaces the live file, so its status must say so too
     if flags.ws.is_none() && flags.hours.is_none() && flags.out.is_none() {
         let done = Exported {
             path: &path,
@@ -285,7 +281,6 @@ pub(crate) fn serve_export(
     }
 }
 
-/// `serve_export` against this machine: the real clock, `git` and `gh`.
 #[must_use]
 pub fn serve_export_cli(argv: &[String], meta: &Path) -> Served {
     let version = std::env::var("OVERBRIDGE_VERSION")
@@ -321,7 +316,6 @@ mod tests {
         line.split_whitespace().map(str::to_owned).collect()
     }
 
-    /// A meta folder holding one workspace's history.
     fn meta() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join(".overbridge");
@@ -334,7 +328,7 @@ mod tests {
         (dir, meta)
     }
 
-    /// A clock that ticks 7 ms per read, from \`start\`.
+    /// Ticks 7 ms per read, from `start`.
     fn ticking(start: f64) -> impl Fn() -> f64 {
         let at = Cell::new(start - 7.0);
         move || {

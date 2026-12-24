@@ -1,7 +1,6 @@
 //! What reaches a workspace's inbox and the task each event opens.
 //!
-//! The event goes to `ob_fs::inbox`; the task goes to the workspace's `state.json` record. The two locks are never held
-//! together.
+//! The event goes to `ob_fs::inbox`, the task to the workspace's `state.json` record; the two locks are never held together.
 
 use std::io::ErrorKind;
 use std::path::Path;
@@ -21,10 +20,9 @@ use serde_json::{Value, json};
 #[cfg(test)]
 mod tests;
 
-/// A title is one line of at most this many characters.
+/// Max characters of a one-line title.
 const TITLE_MAX: usize = 80;
 
-/// One task an event asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Raise {
     /// Events with the same source share one task.
@@ -33,7 +31,6 @@ pub struct Raise {
     pub title: String,
 }
 
-/// The task kind an event of `category` opens; none for one that asks for no action.
 #[must_use]
 pub fn kind_of(category: &str) -> Option<TaskKind> {
     match category {
@@ -45,7 +42,6 @@ pub fn kind_of(category: &str) -> Option<TaskKind> {
     }
 }
 
-/// Why a task list was not read or written.
 #[derive(Debug, thiserror::Error)]
 pub enum TaskError {
     #[error("no workspace '{0}'")]
@@ -58,8 +54,6 @@ pub enum TaskError {
     State(String),
 }
 
-/// The task list of a workspace record.
-///
 /// # Errors
 /// The list is not of the shape this build reads.
 pub fn tasks_of(record: &Value) -> Result<Vec<Task>, TaskError> {
@@ -69,8 +63,7 @@ pub fn tasks_of(record: &Value) -> Result<Vec<Task>, TaskError> {
     )
 }
 
-/// Keep the new counts in the history of `ws`. The change is already made, so a failed append is dropped. A plain append:
-/// cutting a full file here could drop a line another writer adds at the same time.
+/// A failed append is dropped, the change being made already. Plain append: cutting a full file could drop a concurrent writer's line.
 fn keep_counts(meta: &Path, ws: &str, counts: TaskCounts, at: u64) {
     let line = HistoryRecord::Tasks(Box::new(TasksRecord {
         at,
@@ -84,8 +77,7 @@ fn keep_counts(meta: &Path, ws: &str, counts: TaskCounts, at: u64) {
     ));
 }
 
-/// One locked read, change and write of the task list of `ws`; a refusal writes nothing. Counts that moved are recorded
-/// under the same lock as of `at`, so history keeps the order of the changes.
+/// A refusal writes nothing. Counts that moved are recorded under the same lock as of `at`, so history keeps the order of changes.
 ///
 /// # Errors
 /// There is no such workspace, `change` refused, or the state file was not written.
@@ -134,7 +126,7 @@ pub fn change_tasks<Out>(
     })
 }
 
-/// Whether `ws` has a record to hold tasks; an orchestration tab has an inbox and none.
+/// An orchestration tab has an inbox and no record.
 fn has_record(meta: &Path, ws: &str) -> Result<bool, TaskError> {
     let text = match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => text,
@@ -160,7 +152,7 @@ fn title_of(text: &str) -> String {
     line.chars().take(TITLE_MAX).collect()
 }
 
-/// Open or reopen the tasks `asked` of `ws`.
+/// Opens or reopens the tasks `asked`.
 ///
 /// # Errors
 /// The state file was not read or not written.
@@ -191,7 +183,7 @@ pub fn raise(meta: &Path, ws: &str, asked: &[Raise], pace: &impl Pace) -> Result
     })
 }
 
-/// Put a notice in the inbox of `ws` and open the task it asks for. A watch task opens none here: its causes do.
+/// A watch task opens no task here: its causes do.
 #[must_use]
 pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
     inbox::push(meta, ws, notice, body, pace)
@@ -234,8 +226,7 @@ fn ask(
     true
 }
 
-/// Add `once` unless the inbox holds its id, opening the task of its category first. A task failure does not stop
-/// the delivery.
+/// No-op if the inbox holds the id, else opens the category's task first. A task failure does not stop the delivery.
 #[must_use]
 pub fn push_once(meta: &Path, ws: &str, once: &Once<'_>, pace: &impl Pace) -> bool {
     if !inbox::holds(meta, ws, once.id)

@@ -1,53 +1,46 @@
-//! Flat row layout of a parsed diff.
-
 use std::collections::HashSet;
 
 use ob_diff::{DiffLine, FileDiff, Hunk, LineKind};
 
-/// One hunk: its file and its place in that file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct HunkId {
     pub file: usize,
     pub hunk: usize,
 }
 
-/// The hunks shown as their header row only.
+/// Folded hunks show only their header row.
 pub type Folds = HashSet<HunkId>;
 
-/// What a focused layout draws of one file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Shown {
-    /// Every line.
     #[default]
     All,
-    /// Nothing, not even the header.
+    /// Not even the header.
     Hidden,
     /// Per hunk, per line. A hunk with no line shown is left out; one the list does not name is drawn whole.
     Lines(Vec<Vec<bool>>),
 }
 
-/// How changed lines are laid out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
-    /// Removed lines left, added lines right, paired by position in a change block.
+    /// Removed left, added right, paired by position in a change block.
     #[default]
     Split,
-    /// Removed lines then added lines, one per row.
     Inline,
 }
 
-/// One display row. Line fields index `FileDiff::hunks[..].lines`; resolve them with [`line_of`].
+/// Line fields index `FileDiff::hunks[..].lines`; resolve them with [`line_of`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Row {
     File {
         file: usize,
     },
-    /// A note on a file, under its header; `note` indexes the caller's own list.
+    /// Under the file header; `note` indexes the caller's own list.
     Note {
         file: usize,
         note: usize,
     },
-    /// A note no file of the diff takes, at the top; `None` heads them.
+    /// At the top, for a note no file of the diff takes; `None` heads them.
     Loose {
         note: Option<usize>,
     },
@@ -55,7 +48,7 @@ pub enum Row {
         id: HunkId,
         folded: bool,
     },
-    /// An unchanged line; `old` is its number in the old file (its number in the new file is the line's `no`).
+    /// `old` is the number in the old file; the new-file number is the line's `no`.
     Context {
         id: HunkId,
         line: usize,
@@ -69,12 +62,12 @@ pub enum Row {
         id: HunkId,
         line: usize,
     },
-    /// Lines a focused layout left out between two it shows.
+    /// Left out by a focused layout, between two shown lines.
     Gap {
         id: HunkId,
         lines: usize,
     },
-    /// Split mode: either side may be empty when a block has more removed than added lines or the reverse.
+    /// Either side may be empty when a block has unequal removed and added counts.
     Pair {
         id: HunkId,
         removed: Option<usize>,
@@ -82,10 +75,10 @@ pub enum Row {
     },
 }
 
-/// What a layout adds to a diff and leaves out of it.
+/// `shown` and `notes` are by file index; a file `shown` does not reach is drawn whole.
 ///
-/// `shown` and `notes` are by file index; a file `shown` does not reach is drawn whole. Each entry of `notes` puts a [`Row::Note`] under its file's header, and those of `loose` a
-/// [`Row::Loose`] section above the first file.
+/// Each entry of `notes` puts a [`Row::Note`] under its file's header, and those of `loose` a [`Row::Loose`] section
+/// above the first file.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Extras<'a> {
     pub shown: &'a [Shown],
@@ -93,14 +86,12 @@ pub struct Extras<'a> {
     pub loose: &'a [usize],
 }
 
-/// The rows of a diff for one mode and fold set.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Layout {
     rows: Vec<Row>,
     file_starts: Vec<Option<usize>>,
 }
 
-/// The line a row's index points at.
 #[must_use]
 pub fn line_of(files: &[FileDiff], id: HunkId, line: usize) -> Option<&DiffLine> {
     files.get(id.file)?.hunks.get(id.hunk)?.lines.get(line)
@@ -112,7 +103,6 @@ impl Layout {
         Self::build_noted(files, mode, folds, Extras::default())
     }
 
-    /// [`Self::build`] with what `extras` adds or leaves out.
     #[must_use]
     pub fn build_noted(files: &[FileDiff], mode: Mode, folds: &Folds, extras: Extras<'_>) -> Self {
         let Extras {
@@ -172,7 +162,7 @@ impl Layout {
         self.rows.get(ix)
     }
 
-    /// The rows from `start`, clamped to the end: what a viewport draws.
+    /// Clamped to the end.
     #[must_use]
     pub fn window(&self, start: usize, count: usize) -> &[Row] {
         let from = start.min(self.rows.len());
@@ -180,15 +170,14 @@ impl Layout {
         self.rows.get(from..to).unwrap_or_default()
     }
 
-    /// Index of a file's header row, for a jump from the file tree; none for a file not drawn.
+    /// For a jump from the file tree; `None` for a file not drawn.
     #[must_use]
     pub fn file_row(&self, file: usize) -> Option<usize> {
         self.file_starts.get(file).copied().flatten()
     }
 }
 
-/// Emits the rows of one hunk. A change block (removed and added lines between context lines) is flushed at each
-/// context line and at the end.
+/// A change block is flushed at each context line and at the end.
 fn push_hunk(
     rows: &mut Vec<Row>,
     id: HunkId,
@@ -202,7 +191,7 @@ fn push_hunk(
     }
     let (header, lines) = (hunk.header.as_str(), hunk.lines.as_slice());
     let (mut removed, mut added): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
-    // The next line of the old file: it advances on context and removed lines.
+    // advances on context and removed lines
     let mut old = old_start(header);
     let (mut skipped, mut drawn) = (0_usize, false);
     for (line, text) in lines.iter().enumerate() {
@@ -234,7 +223,7 @@ fn push_hunk(
     flush(rows, id, mode, &mut removed, &mut added);
 }
 
-/// The first old-file line of a hunk header (`@@ -20,2 +21,2 @@`); 1 when the header has none.
+/// 1 when the header has none.
 fn old_start(header: &str) -> usize {
     header
         .split_whitespace()

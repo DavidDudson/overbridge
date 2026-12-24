@@ -1,5 +1,6 @@
-//! Every case in `proto/fixtures/guard` (recorded from the TypeScript `check`) gets the same verdict from the Rust rules, Bash included:
-//! the block reason or the advice text, and for a per-item `gh` read the record the call leaves in the nudge store.
+//! Every case in `proto/fixtures/guard` gets the same verdict from the rules, Bash included.
+//!
+//! The verdict is the block reason or the advice text, and for a per-item `gh` read the record the call leaves in the nudge store.
 
 use std::path::Path;
 
@@ -111,7 +112,6 @@ fn text_of(value: &Value, key: &str) -> String {
         .to_owned()
 }
 
-/// The verdict a case expects, or why the case is malformed.
 fn expected_verdict(case: &Value, name: &str) -> Result<Verdict, String> {
     let expect = case.get("expect");
     let text = |key: &str| {
@@ -133,7 +133,7 @@ fn expected_verdict(case: &Value, name: &str) -> Result<Verdict, String> {
     }
 }
 
-/// How the gh-read record in `file` differs from what the case expects, or `None`. `seeded` is what the record held before the call.
+/// `seeded` is what the record held before the call.
 fn store_mismatch(case: &Value, file: &Path, seeded: Option<&str>, name: &str) -> Option<String> {
     let after = std::fs::read_to_string(file).ok();
     let have: Option<Value> = after

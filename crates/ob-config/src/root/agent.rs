@@ -1,5 +1,3 @@
-//! the agent block: rules, gate, launch environment, check wake and native tools.
-
 use super::{AGENT_KINDS, Block, block, default_agent_gate, default_check_wake, unwrap_or};
 use crate::js::{Obj, def, js_keys, put, to_js_string};
 use crate::problems::Problems;
@@ -246,7 +244,7 @@ pub(super) fn parse_agent_launch(pred: &mut Problems, raw: Option<&Value>) -> Va
     Value::Object(out)
 }
 
-/// Why `name` cannot be a model name; the same rule as `ob_ws::model_fault`.
+/// The same rule as `ob_ws::model_fault`.
 fn model_name_fault(name: &str) -> Option<&'static str> {
     let mut chars = name.chars();
     let fits = chars
@@ -311,7 +309,7 @@ pub(super) fn parse_agent_roles(pred: &mut Problems, raw: Option<&Value>) -> Opt
     Some(Value::Object(out))
 }
 
-/// The valid entries of an `agent-launch.<kind>.env` mapping; a bad name or value is reported at `at`.
+/// A bad name or value is reported at `at`.
 fn env_pairs(pred: &mut Problems, env: &Obj, at: &str) -> Obj {
     let mut pairs = Obj::new();
 

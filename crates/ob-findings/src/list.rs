@@ -1,4 +1,4 @@
-//! `findings ls` and `findings stats`: the readers of the findings store (`listOrStats` of `src/findings-cmd.ts`).
+//! `findings ls` and `findings stats`: the readers of the findings store.
 
 use crate::args::Words;
 use crate::cluster::SOURCES;
@@ -39,7 +39,6 @@ fn check_source(words: &Words) -> Result<(), Failure> {
     }
 }
 
-/// The resolved findings and links in the window, filtered by repo and source.
 fn read(words: &Words, store: &Store, now_ms: f64, days: f64) -> Folded {
     let records = words
         .ws
@@ -98,7 +97,7 @@ fn listing(words: &Words, folded: Folded) -> String {
         .join("\n")
 }
 
-/// `sub` is `ls` or `stats`; the text to print.
+/// `sub` is `ls` or `stats`.
 pub(crate) fn run(sub: &str, words: &Words, store: &Store, now_ms: u64) -> Result<String, Failure> {
     let days = days_of(words)?;
 

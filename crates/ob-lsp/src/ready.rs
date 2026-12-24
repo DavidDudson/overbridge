@@ -1,28 +1,22 @@
 //! Whether a server may be asked yet.
 //!
-//! A language server answers early queries fast and wrong: an empty symbol list, or a reference list holding only the
-//! definition. Servers do this in practice, so the daemon tracks
-//! readiness from what the server says about itself and answers "not ready" until the index is built.
+//! Early queries get fast, wrong answers (an empty symbol list, a reference list holding only the definition), so the
+//! daemon answers "not ready" until the server says its index is built.
 
 use serde_json::Value;
 
-/// The server's notification that carries its health and whether it is idle (rust-analyzer's status extension).
+/// rust-analyzer's status extension: health and idleness.
 const STATUS_METHOD: &str = "experimental/serverStatus";
 
-/// Where a server is in its start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Readiness {
-    /// The process runs but has not finished the handshake.
     Starting,
-    /// The handshake is done and the server is still loading or indexing.
     Indexing,
-    /// The server reported itself idle and healthy: answers can be trusted.
     Ready,
-    /// The server reported an error state (for example, it could not read the project).
+    /// For example, it could not read the project.
     Failed,
 }
 
-/// Folds a server's notifications into a [`Readiness`].
 #[derive(Debug, Clone, Copy)]
 pub struct Tracker {
     state: Readiness,
@@ -35,7 +29,6 @@ impl Default for Tracker {
 }
 
 impl Tracker {
-    /// A server that has only just been spawned.
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -43,27 +36,25 @@ impl Tracker {
         }
     }
 
-    /// The current state.
     #[must_use]
     pub const fn state(&self) -> Readiness {
         self.state
     }
 
-    /// The handshake finished: from here the server's own status decides.
+    /// From here the server's own status decides.
     pub const fn handshake_done(&mut self) {
         if matches!(self.state, Readiness::Starting) {
             self.state = Readiness::Indexing;
         }
     }
 
-    /// A server that sends no status notification is trusted from the end of its handshake.
+    /// For a server that sends no status notification.
     pub const fn assume_ready(&mut self) {
         if matches!(self.state, Readiness::Indexing) {
             self.state = Readiness::Ready;
         }
     }
 
-    /// Look at one message from the server and move the state if it is a status notification.
     pub fn observe(&mut self, message: &Value) {
         if message.get("method").and_then(Value::as_str) != Some(STATUS_METHOD) {
             return;

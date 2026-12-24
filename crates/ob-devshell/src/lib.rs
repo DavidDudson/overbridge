@@ -1,4 +1,4 @@
-//! `src/shell.ts`: the dev shell a repo's commands run in, and the paths and refusals it shares with `overbridge check`.
+//! The dev shell a repo's commands run in, and the paths and refusals it shares with `overbridge check`.
 
 use std::collections::HashMap;
 use std::hash::BuildHasher;
@@ -10,19 +10,18 @@ use ob_shellview::js;
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
-/// How to enter a repo's dev shell: the `shell` block of its config.
+/// The `shell` block of a repo config.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spec {
-    /// A command prefix; the command to run is appended.
+    /// The command to run is appended.
     pub enter: String,
-    /// A command printing the dev env as `env -0` does; the env is cached and the command runs directly with it.
+    /// Prints the dev env as `env -0` does; the env is cached and the command runs directly with it.
     pub env: Option<String>,
     /// Repo-relative files whose contents key the cached env.
     pub key: Vec<String>,
 }
 
 impl Spec {
-    /// The spec in a resolved config, if it has one.
     pub fn from_config(config: &Json) -> Option<Self> {
         let spec = config.get("shell")?.as_object()?;
         let text = |key_k: &str| spec.get(key_k).and_then(Value::as_str).map(str::to_owned);
@@ -42,30 +41,29 @@ impl Spec {
     }
 }
 
-/// Variables as a JavaScript object lists them.
+/// In the order a JavaScript object lists them.
 pub type EnvVars = Vec<(String, String)>;
 
-/// A command ready to spawn: where, with what env.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invocation {
     pub cmd: Vec<String>,
     pub cwd: PathBuf,
     /// Overlaid on the caller's env.
     pub env: EnvVars,
-    /// A file the command's stdout goes to, in place of this process's own.
+    /// Takes the command's stdout in place of this process's own.
     pub stdout: Option<PathBuf>,
 }
 
-/// What the shell lookup touches, injected so tests need no shell, disk or `PATH`.
+/// Injected so tests need no shell, disk or `PATH`.
 pub trait Deps {
-    /// Run the spec's `env` command in `dir`; its stdout, or the text TypeScript fails with.
+    /// Returns stdout.
     ///
     /// # Errors
     ///
-    /// Returns the text TypeScript fails with when the command cannot run or exits unsuccessfully.
+    /// Returns a [`CaptureError`] when the command cannot run or exits unsuccessfully.
     fn capture(&self, command: &str, dir: &Path) -> Result<String, CaptureError>;
     fn read(&self, file: &Path) -> Option<String>;
-    /// Write `text` to `file` through a temp file and a rename, creating its folder.
+    /// Writes through a temp file and a rename, creating the folder.
     ///
     /// # Errors
     ///
@@ -74,12 +72,11 @@ pub trait Deps {
     fn cache_dir(&self) -> PathBuf;
     /// The env a capture is diffed against.
     fn base(&self) -> HashMap<String, String>;
-    /// Whether `command` is on `PATH`.
     fn has(&self, command: &str) -> bool;
     fn warn(&self, msg: &str);
 }
 
-/// Parse NUL-separated `KEY=VALUE` pairs, as `env -0` prints them. Entries without a key are dropped.
+/// As `env -0` prints them; entries without a key are dropped.
 #[must_use]
 pub fn parse_env0(text: &str) -> EnvVars {
     js_order(text.split('\0').filter_map(|entry| {
@@ -107,7 +104,7 @@ fn js_order(entries: impl IntoIterator<Item = (String, String)>) -> EnvVars {
     indexed
 }
 
-/// The env a cache file holds: a mapping of strings, or None when the file is anything else.
+/// None when the file is not a mapping of strings.
 fn parse_cached_env(text: &str) -> Option<EnvVars> {
     let parsed: Value = serde_json::from_str(text).ok()?;
     let entries: Option<EnvVars> = parsed
@@ -122,7 +119,7 @@ fn parse_cached_env(text: &str) -> Option<EnvVars> {
 /// Set by whichever shell ran the capture, not by the dev env.
 const SESSION_VARS: [&str; 4] = ["PWD", "OLDPWD", "SHLVL", "_"];
 
-/// The variables of `after` that are new or changed against `before`, minus the capturing shell's own.
+/// New or changed variables, minus the capturing shell's own.
 pub fn env_diff<Source: BuildHasher>(
     before: &HashMap<String, String, Source>,
     after: EnvVars,
@@ -135,8 +132,7 @@ pub fn env_diff<Source: BuildHasher>(
         .collect()
 }
 
-/// The cache key for a repo's resolved env: the worktree, the shell config and the contents of every `key`
-/// file (a missing file hashes as absent, so creating it invalidates too).
+/// A missing `key` file hashes as absent, so creating it invalidates too.
 pub fn cache_key(dir: &Path, spec: &Spec, read: &dyn Fn(&Path) -> Option<String>) -> String {
     let mut handle = Sha256::new();
     let head = serde_json::json!([dir.to_string_lossy(), spec.enter, spec.env]);
@@ -155,8 +151,7 @@ pub fn cache_key(dir: &Path, spec: &Spec, read: &dyn Fn(&Path) -> Option<String>
         .collect()
 }
 
-/// The resolved dev env of `repo` in worktree `dir`: from the cache when the key files are unchanged,
-/// else captured with `spec.env` and stored. Only variables that differ from the caller's env are kept.
+/// Cached while the key files are unchanged; only variables that differ from the caller's env are kept.
 ///
 /// # Errors
 /// A failed capture refuses with its message; a cache that cannot be written is ignored.
@@ -184,14 +179,13 @@ pub fn resolve_env(repo: &str, dir: &Path, spec: &Spec, deps: &dyn Deps) -> Resu
     Ok(env)
 }
 
-/// Shell keywords, builtins and `env`: always there, so a command starting with one is not checked.
+/// Always there, so a command starting with one is not checked.
 const SHELL_WORDS: [&str; 16] = [
     "if", "case", "for", "while", "until", "{", "(", "!", ".", "source", "exec", "command", "eval",
     "env", "test", "[",
 ];
 
-/// The program a shell command starts, skipping leading `VAR=value` assignments; None when it starts with
-/// a shell keyword or builtin, or is empty.
+/// Skips leading `VAR=value` assignments; None for a shell keyword or builtin, or an empty command.
 #[must_use]
 pub fn leading_program(command: &str) -> Option<&str> {
     let word = js::words(command).find(|writer| !is_assignment(writer))?;
@@ -211,7 +205,7 @@ fn is_assignment(word: &str) -> bool {
         && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
 
-/// Run `inner` through `enter`, in `cwd`: the prefix runs where the repo's config lives, then the command moves to `cwd`.
+/// The `enter` prefix runs where the repo's config lives, then the command moves to `cwd`.
 fn through(enter: &str, dir: &Path, cwd: &Path, inner: &[String]) -> Invocation {
     let script = format!("{enter} sh -c 'cd \"$1\" && shift && exec \"$@\"' sh \"$@\"");
     let cmd = [
@@ -233,11 +227,9 @@ fn through(enter: &str, dir: &Path, cwd: &Path, inner: &[String]) -> Invocation 
     }
 }
 
-/// How to run `plain`, the command as it runs with no dev shell, inside the repo's dev shell.
+/// `plain` is the command as run with no dev shell. With a cached env it runs directly with it, else through `enter`.
 ///
-/// With a cached env the command runs directly with
-/// it; otherwise it goes through the `enter` prefix. No spec means the command runs as it is, and so does a
-/// shell whose program (nix, direnv, ...) is not on `PATH`, with a warning: the repo's tools may still be there.
+/// It runs as it is with no spec, and, with a warning, when the shell's program (nix, direnv, ...) is not on `PATH`: the repo's tools may still be there.
 ///
 /// # Errors
 /// As [`resolve_env`].
@@ -277,7 +269,7 @@ pub fn invocation(
     Ok(through(&spec.enter, dir, &plain.cwd, &plain.cmd))
 }
 
-/// The real shell, disk and `PATH`; `warn` is where a warning goes.
+/// `warn` is where a warning goes.
 #[derive(Debug, Clone, Copy)]
 pub struct System {
     pub warn: fn(&str),
@@ -349,27 +341,22 @@ impl Deps for System {
     }
 }
 
-/// Why a command stops before it runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
     /// The command fails with this text (exit 1).
     Refuse(String),
 }
 
-/// The spec's `env` command could not run or exited unsuccessfully.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("shell.env `{command}` failed in {dir}:\n{reason}")]
 pub struct CaptureError {
-    /// The command that failed.
     pub command: Box<str>,
-    /// Where it ran.
     pub dir: Box<str>,
-    /// The spawn error, or what the command wrote to stderr.
+    /// The spawn error, or the command's stderr.
     pub reason: Box<str>,
 }
 
 impl CaptureError {
-    /// The failure of `command` run in `dir`.
     #[must_use]
     pub fn new(command: &str, dir: &Path, reason: &str) -> Self {
         Self {
@@ -406,7 +393,7 @@ pub fn js_join(left: &Path, right: &str) -> PathBuf {
     resolve(left, Path::new(right.trim_start_matches('/')))
 }
 
-/// A key JavaScript treats as an array index, so it moves ahead of the others in an object.
+/// Such a key moves ahead of the others in a JavaScript object.
 #[must_use]
 pub fn is_index(key_k: &str) -> bool {
     !key_k.is_empty()

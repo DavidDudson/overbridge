@@ -1,12 +1,12 @@
 //! No overbridge code runs `git rebase` or `git pull --rebase` except `sync-main --rebase`, which runs in the workspace's own worktree.
 //!
-//! The guard (`shared_git.rs`) refuses an agent's rebase aimed at a shared checkout; this keeps overbridge's own code from doing what
-//! the guard bans: a new rebase or rebasing pull in the sources fails here until it is read and added to the list.
+//! The guard (`shared_git.rs`) refuses an agent's rebase of a shared checkout; a new rebase or rebasing pull in overbridge's own sources
+//! fails here until it is read and added to the list.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The sources of every crate and of the TypeScript CLI, without tests, goldens and the guard's own rules.
+/// Skips tests, goldens and the guard's own rules.
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;

@@ -4,7 +4,6 @@ use std::path::Path;
 
 use gix::ObjectId;
 
-/// Reads a repository without spawning `git`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GixGit;
 
@@ -12,7 +11,7 @@ fn open(wt: &Path) -> Option<gix::Repository> {
     gix::open(wt).ok()
 }
 
-/// Commits reachable from `head` and not from `hidden`, using the commit-graph file when the repo has one.
+/// Uses the commit-graph file when there is one.
 fn walk(
     repo: &gix::Repository,
     head: ObjectId,

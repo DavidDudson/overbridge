@@ -14,7 +14,7 @@ use crate::record::Finding;
 
 const KINDS: [&str; 3] = ["finding", "disposition", "finding-link"];
 
-/// A workspace name as a file name: every UTF-16 unit outside `[\w@.-]` becomes `_`.
+/// Every UTF-16 unit outside `[\w@.-]` becomes `_`.
 fn safe(ws: &str) -> String {
     ws.chars()
         .map(|ch| {
@@ -41,7 +41,6 @@ fn text<'rec>(record: &'rec Value, key: &str) -> Option<&'rec str> {
     record.get(key).and_then(Value::as_str)
 }
 
-/// The findings folder of a meta folder.
 #[derive(Debug)]
 pub(crate) struct Store {
     dir: PathBuf,
@@ -58,13 +57,12 @@ impl Store {
         self.dir.join(format!("{}.jsonl", safe(ws)))
     }
 
-    /// The lines of a workspace's file that are records; a missing or damaged file has none.
+    /// A missing or damaged file has none.
     fn records(&self, ws: &str) -> Vec<Value> {
         ob_fs::read::<Value>(&self.file(ws))
             .map_or_default(|lines| lines.filter(is_stored).collect())
     }
 
-    /// The records of a workspace's file, as objects.
     pub(crate) fn read(&self, ws: &str) -> Vec<Object> {
         self.records(ws)
             .into_iter()
@@ -79,7 +77,7 @@ impl Store {
             .collect()
     }
 
-    /// The records of every workspace's file, files in name order (the order the folder lists them in is not defined).
+    /// Files in name order: the folder listing order is undefined.
     pub(crate) fn read_all(&self) -> Vec<Object> {
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return Vec::new();
@@ -95,7 +93,7 @@ impl Store {
         stems.iter().flat_map(|stem| self.read(stem)).collect()
     }
 
-    /// Every id and thread id of the workspace's findings: what a disposition or a link may name.
+    /// What a disposition or link may name.
     pub(crate) fn known(&self, ws: &str) -> BTreeSet<String> {
         let mut names = BTreeSet::new();
 
@@ -114,7 +112,7 @@ impl Store {
         names
     }
 
-    /// Appends records in one write, making the folder private (0700) when it is new. Nothing to append makes no file.
+    /// One write; a new folder is made private (0700). Nothing to append makes no file.
     pub(crate) fn append<Record: Serialize>(
         &self,
         ws: &str,
@@ -132,7 +130,6 @@ impl Store {
         ob_fs::append(&self.file(ws), records).map_err(|err| Failure(err.to_string()))
     }
 
-    /// The id of every finding the workspace's file holds.
     pub(crate) fn finding_ids(&self, ws: &str) -> BTreeSet<String> {
         self.records(ws)
             .iter()
@@ -141,7 +138,7 @@ impl Store {
             .collect()
     }
 
-    /// Appends the findings not already stored under their id, so recording one twice neither grows the file nor moves it past a decision.
+    /// Skips ids already stored, so recording one twice neither grows the file nor moves it past a decision.
     pub(crate) fn append_findings(&self, ws: &str, found: Vec<Finding>) -> Result<(), Failure> {
         let have = self.finding_ids(ws);
         let fresh: Vec<Finding> = found

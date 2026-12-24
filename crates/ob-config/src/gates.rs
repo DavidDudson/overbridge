@@ -1,6 +1,6 @@
-//! The CI gates a repo's root config sets (ports of `src/ci-gate.ts` and `gateOfSlug` in `src/prlist-refresh.ts`), and the repo registry
-//! (`repos.toml`, as `repoBySlug` reads it) that names a slug's config layer. A gate pattern is handed back as text: the caller compiles
-//! it with the regex engine whose matching it must equal.
+//! The CI gates a repo's root config sets, and the repo registry (`repos.toml`) that names a slug's config layer.
+//!
+//! A gate pattern is handed back as text: the caller compiles it with the regex engine whose matching it must equal.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,7 +14,6 @@ use crate::{RootLayers, resolve_config};
 static OWNER_REPO: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$").ok());
 
-/// `owner/name` of a GitHub remote URL.
 fn owner_repo(url: &str) -> Option<String> {
     let caps = OWNER_REPO.as_ref()?.captures(url)?;
     Some(format!(
@@ -24,7 +23,7 @@ fn owner_repo(url: &str) -> Option<String> {
     ))
 }
 
-/// The registered repos in file order, each as (name, lower-cased `owner/name`). None when `repos.toml` is missing or unreadable.
+/// In file order, each `(name, lower-cased owner/name)`. None when `repos.toml` is missing or unreadable.
 #[must_use]
 pub fn registry(root: &Path) -> Vec<(String, String)> {
     let Ok(text) = std::fs::read_to_string(root.join("repos.toml")) else {
@@ -45,7 +44,7 @@ pub fn registry(root: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
-/// `ci.gates` of the root layers for a repo (its registered name, if any) under `owner`; none when the config will not resolve.
+/// None when the config will not resolve.
 fn gate_patterns(layers: &RootLayers, repo: Option<&str>, owner: &str) -> Vec<String> {
     resolve_config(None, repo, layers.file(), layers, Some(owner))
         .ok()
@@ -60,7 +59,7 @@ fn gate_patterns(layers: &RootLayers, repo: Option<&str>, owner: &str) -> Vec<St
         .unwrap_or_default()
 }
 
-/// The patterns as one alternation (`gatesRegex`; the caller matches it case-insensitively); none for no patterns.
+/// The caller matches it case-insensitively. None for no patterns.
 fn gates_pattern(patterns: &[String]) -> Option<String> {
     (!patterns.is_empty()).then(|| {
         patterns
@@ -71,10 +70,8 @@ fn gates_pattern(patterns: &[String]) -> Option<String> {
     })
 }
 
-/// The gate matcher of a repo slug, looked up once per slug.
-///
-/// `compile` turns the alternation into the caller's matcher (case
-/// insensitive) or none when its engine rejects it, so every caller keeps the engine whose matching it must equal.
+/// Looked up once per slug. `compile` builds the caller's matcher (case insensitive), or none when its engine rejects the
+/// alternation, so every caller keeps the engine whose matching it must equal.
 pub fn gate_lookup<'a, Message: Clone + 'a>(
     layers: &'a RootLayers,
     root: &Path,

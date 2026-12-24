@@ -1,9 +1,7 @@
-//! The browser as a shell pane: state and logic only, so the toolkit draws `BrowserView` and nothing else.
+//! The browser as a shell pane (`ob_gui_api::Pane`): state and logic only, the toolkit draws `BrowserView`.
 //!
-//! The pane implements `ob_gui_api::Pane`. It never touches the browser process: what it wants sent is queued as CDP
-//! [`Request`]s for the host to drain with [`BrowserPane::take_requests`], and what the browser sent comes in through
-//! [`BrowserPane::frame`]. The `Pane` trait has no clock or visibility, so the shell calls [`BrowserPane::tick`] and
-//! [`BrowserPane::shown`]. The pane is constructed only when the GUI browser flag is on; nothing builds one by default.
+//! It never touches the browser process: the host drains CDP [`Request`]s with [`BrowserPane::take_requests`] and feeds frames to [`BrowserPane::frame`].
+//! `Pane` has no clock or visibility, so the shell calls [`BrowserPane::tick`] and [`BrowserPane::shown`]. Built only when the GUI browser flag is on; nothing builds one by default.
 
 use std::sync::Arc;
 
@@ -17,30 +15,25 @@ use crate::input::{
 };
 use crate::screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
 
-/// One decoded-later frame from the browser.
 #[derive(Clone, Debug)]
 pub struct Frame {
     pub session_id: i64,
-    /// The JPEG as Chromium sent it; the toolkit decodes it.
+    /// JPEG as Chromium sent it; the toolkit decodes it.
     pub jpeg: Arc<[u8]>,
-    /// The page's size in CSS pixels, from the frame's metadata, for mapping clicks.
+    /// CSS pixels, from the frame's metadata, for mapping clicks.
     pub page: Size,
 }
 
-/// What the toolkit draws.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserView {
     pub title: String,
-    /// The address bar's text.
     pub address: String,
-    /// The address bar has the keyboard.
     pub editing: bool,
-    /// One line for the user when something was refused, such as an address that is not one.
+    /// Why something was refused, such as an address that is not one.
     pub notice: Option<&'static str>,
     pub frame: Option<Arc<[u8]>>,
 }
 
-/// The browser's pane.
 #[derive(Debug)]
 pub struct BrowserPane {
     cast: Screencast,
@@ -48,7 +41,6 @@ pub struct BrowserPane {
     size: Option<Size>,
     page: Size,
     address: String,
-    /// What is being typed while the address bar has the keyboard.
     draft: String,
     editing: bool,
     notice: Option<&'static str>,
@@ -76,12 +68,12 @@ impl BrowserPane {
         }
     }
 
-    /// The requests queued since the last call, oldest first.
+    /// Oldest first.
     pub fn take_requests(&mut self) -> Vec<Request> {
         std::mem::take(&mut self.outbox)
     }
 
-    /// Lays the page out at `emulation`, or back at the pane's own size with `None`; sent with the next pump.
+    /// `None` is the pane's own size; sent with the next pump.
     pub fn emulate(&mut self, emulation: Option<Emulation>) {
         match emulation {
             Some(size) => self.outbox.extend(size.requests()),
@@ -89,23 +81,21 @@ impl BrowserPane {
         }
     }
 
-    /// The pane's tab is shown or hidden.
     pub fn shown(&mut self, visible: bool) {
         self.cast(CastEvent::Visible(visible));
     }
 
-    /// Time passed; lets the stream drop to its idle rate and releases a held ack.
+    /// Lets the stream drop to its idle rate and releases a held ack.
     pub fn tick(&mut self, now_ms: u64) {
         self.now_ms = now_ms;
         self.cast(CastEvent::Tick);
     }
 
-    /// The page's address changed, as the browser reports it.
     pub fn navigated(&mut self, address: &str) {
         address.clone_into(&mut self.address);
     }
 
-    /// Chromium sent a frame: the pane keeps it for `view` and queues its acknowledgement when one is due.
+    /// The frame's acknowledgement is queued when one is due.
     pub fn frame(&mut self, frame: Frame) {
         let session_id = frame.session_id;
         let painted = self.cast(CastEvent::Frame { session_id });
@@ -117,7 +107,7 @@ impl BrowserPane {
         }
     }
 
-    /// A mouse event at a point of the pane, in the pane's pixels.
+    /// In the pane's pixels.
     pub fn mouse(&mut self, event: MouseEvent) {
         let Some(size) = self.size else {
             return;
@@ -141,7 +131,7 @@ impl BrowserPane {
         self.cast.streaming()
     }
 
-    /// Steps the screencast and queues what it asks for; whether a frame is to be painted.
+    /// Returns whether a frame is to be painted.
     fn cast(&mut self, event: CastEvent) -> bool {
         let mut painted = false;
 
@@ -239,7 +229,6 @@ impl BrowserPane {
     }
 }
 
-/// What a single-character key name types, shifted or not.
 fn name_typed(name: &str, shift: bool) -> String {
     match (shift, name.chars().next()) {
         (true, Some(only)) => shifted(only).to_string(),
@@ -247,11 +236,10 @@ fn name_typed(name: &str, shift: bool) -> String {
     }
 }
 
-/// Ctrl chords the page gets (select all, copy, cut, paste, undo, redo); every other Ctrl or Super chord is the shell's,
-/// so the keyboard can always leave the pane.
+/// Select all, copy, cut, paste, undo, redo go to the page; every other Ctrl or Super chord is the shell's, so the keyboard can always leave the pane.
 const EDITING_CHORDS: [&str; 6] = ["a", "c", "x", "v", "z", "y"];
 
-/// The character a shifted US-layout key types.
+/// US layout.
 fn shifted(only: char) -> char {
     const PAIRS: &str = "1!2@3#4$5%6^7&8*9(0)-_=+[{]}\\|;:'\"`~,<.>/?";
     let mut chars = PAIRS.chars();
@@ -265,7 +253,6 @@ fn shifted(only: char) -> char {
     only.to_ascii_uppercase()
 }
 
-/// The DOM `key` and `code` for a shell key name, or `None` for a key the page does not get.
 fn page_key(name: &str, shift: bool) -> Option<(String, String)> {
     let named = match name {
         "enter" => "Enter",

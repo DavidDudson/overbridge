@@ -1,6 +1,5 @@
 //! The glob subset that `generated` config uses: `*` (within a path segment), `**`, `?` and `{a,b}`.
 
-/// True when `path` matches `pattern`.
 pub(crate) fn matches(pattern: &str, path: &str) -> bool {
     expand(pattern).iter().any(|part| {
         match_here(
@@ -10,7 +9,6 @@ pub(crate) fn matches(pattern: &str, path: &str) -> bool {
     })
 }
 
-/// Brace alternatives expanded into plain patterns, `{a,b}c` becoming `ac` and `bc`.
 fn expand(pattern: &str) -> Vec<String> {
     let Some(open) = pattern.find('{') else {
         return vec![pattern.to_owned()];

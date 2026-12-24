@@ -25,12 +25,11 @@ fn setup(tweak: impl FnOnce(&mut Options)) -> (Cache<i64>, Arc<ManualClock>) {
     (Cache::new(opts), clock)
 }
 
-/// A lock held by a panicked test is still good for reading what it recorded.
+/// A lock poisoned by a panicked test is still good to read.
 fn held<Held>(lock: &Mutex<Held>) -> MutexGuard<'_, Held> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A fetcher the test settles by hand, counting its calls.
 #[derive(Clone, Default)]
 struct Gate(Arc<Mutex<Vec<Option<Settle>>>>);
 
@@ -66,7 +65,6 @@ impl Gate {
     }
 }
 
-/// Lets every task that can run, run: the stand-in for `await Bun.sleep(0)`.
 async fn flush() {
     for _ in 0..16 {
         tokio::task::yield_now().await;
@@ -81,7 +79,6 @@ fn fail(msg: &'static str) -> impl FnOnce() -> std::future::Ready<Result<i64, St
     move || std::future::ready(Err(msg.to_owned()))
 }
 
-/// A fetch that returns 1, 2, 3 ... per call.
 fn counter() -> impl Fn() -> std::future::Ready<Result<i64, String>> + Clone + Send + 'static {
     let total = Arc::new(AtomicI64::new(0));
 

@@ -1,4 +1,4 @@
-//! Review feedback held for the user to post (`<meta>/review-held/<ws>.json`), as `src/review-held.ts` reads and writes it.
+//! Review feedback held for the user to post (`<meta>/review-held/<ws>.json`).
 
 #![expect(
     clippy::module_name_repetitions,
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-/// How much a finding matters; the panel's three tiers.
+/// The panel's three tiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
     ChangeRequested,
@@ -27,7 +27,7 @@ impl Severity {
         }
     }
 
-    /// The tier as GitHub comments show it.
+    /// As GitHub comments show it.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -45,7 +45,7 @@ impl Severity {
     }
 }
 
-/// One held finding. `keep` is whether the review sends it; the user toggles it.
+/// `keep`: the review sends it; the user toggles it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
     pub id: i64,
@@ -59,7 +59,6 @@ pub struct Finding {
     pub keep: bool,
 }
 
-/// The findings prepared for one PR, and the head commit they were prepared for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
     pub slug: String,
@@ -70,17 +69,15 @@ pub struct Held {
     pub findings: Vec<Finding>,
 }
 
-/// What reading a held file found.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Read {
     Held(Held),
-    /// Nothing, or a file that is not a held review.
+    /// Also a file that is not a held review.
     NotHeld,
-    /// A shape this port does not read the way JavaScript does (a number that is not a whole one, JSON JavaScript parses and Rust does not).
+    /// A shape that cannot be read the way JavaScript does (a non-whole number, JSON JavaScript parses and Rust does not).
     Declined,
 }
 
-/// What `toggled` changes.
 #[derive(Debug)]
 pub enum Which {
     All,
@@ -100,7 +97,7 @@ fn text(object: &Map<String, Value>, key: &str) -> String {
         .to_owned()
 }
 
-/// A number field as JavaScript's `numberField(...) ?? 0`: 0 when it is not a number. None when it is a number that is not a whole one.
+/// 0 when not a number; `None` for a non-whole number.
 fn number(object: &Map<String, Value>, key: &str) -> Option<i64> {
     match object.get(key) {
         Some(Value::Number(found)) => found.as_i64(),
@@ -122,7 +119,7 @@ fn finding(object: &Map<String, Value>, severity: Severity) -> Option<Finding> {
     })
 }
 
-/// A held file's text: findings of an unknown tier are dropped, as the TypeScript parser drops them.
+/// Findings of an unknown tier are dropped.
 #[must_use]
 pub fn parse_held(raw: &str) -> Read {
     let Ok(json) = serde_json::from_str::<Value>(raw) else {
@@ -168,7 +165,7 @@ pub fn parse_held(raw: &str) -> Read {
     })
 }
 
-/// The held feedback of `ws`; a file that cannot be read is no feedback.
+/// A file that cannot be read is no feedback.
 #[must_use]
 pub fn read_held(meta: &Path, ws: &str) -> Read {
     std::fs::read_to_string(held_path(meta, ws)).map_or(Read::NotHeld, |raw| parse_held(&raw))
@@ -188,7 +185,7 @@ fn finding_json(found: &Finding) -> Value {
     })
 }
 
-/// The file's text: two-space JSON and a newline, as TypeScript writes it.
+/// Two-space JSON and a newline.
 #[must_use]
 pub fn held_text(held: &Held) -> Option<String> {
     let findings: Vec<Value> = held.findings.iter().map(finding_json).collect();
@@ -206,7 +203,7 @@ pub fn held_text(held: &Held) -> Option<String> {
         .map(|body| format!("{body}\n"))
 }
 
-/// Replace the held file, atomically and readable by the user only.
+/// Atomic, readable by the user only.
 #[must_use]
 pub fn write_held(meta: &Path, ws: &str, held: &Held) -> bool {
     let Some(body) = held_text(held) else {
@@ -217,7 +214,7 @@ pub fn write_held(meta: &Path, ws: &str, held: &Held) -> bool {
         && ob_fs::write_atomic_mode(&held_path(meta, ws), body.as_bytes(), 0o600).is_ok()
 }
 
-/// `held` with the findings in `which` flipped, or set to `keep` when it is given; `All` without `keep` keeps every finding unless all are kept already.
+/// Flips `which`, or sets it to `keep`; `All` without `keep` keeps every finding unless all are kept already.
 #[must_use]
 pub fn toggled(held: &Held, which: &Which, keep: Option<bool>) -> Held {
     let target = keep.unwrap_or_else(|| !held.findings.iter().all(|found| found.keep));
@@ -245,7 +242,6 @@ pub fn toggled(held: &Held, which: &Which, keep: Option<bool>) -> Held {
     }
 }
 
-/// The findings the review sends.
 #[must_use]
 pub fn kept(held: &Held) -> usize {
     held.findings.iter().filter(|found| found.keep).count()

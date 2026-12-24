@@ -1,5 +1,4 @@
-//! Parity: `tests/golden/picker.json` holds what `renderPicker`, `pickerHit` and `pickerOffset` of `src/explore.ts` returned for each case, recorded
-//! from the TypeScript before it was removed.
+//! `tests/golden/picker.json` holds the expected `renderPicker`, `pickerHit` and `pickerOffset` result of each case.
 
 use std::collections::HashSet;
 

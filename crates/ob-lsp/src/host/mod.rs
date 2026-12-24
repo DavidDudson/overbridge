@@ -1,8 +1,8 @@
-//! The pool of servers one daemon owns: start on demand, bound, reap and answer, over a process port.
+//! The pool of servers one daemon owns (start on demand, bound, reap, answer), over a process port.
 //!
-//! [`Host`] knows nothing about processes or clocks. A [`Spawner`] starts servers and says whether the machine can take
-//! one now; a [`Server`] is one running conversation. The real ones wrap [`crate::Client`]; the tests use fakes. One lock
-//! guards the whole pool, so a call that has to start a server holds the others for at most `start-wait`.
+//! [`Host`] knows nothing about processes or clocks: a [`Spawner`] starts servers and a [`Server`] is one conversation
+//! (real ones wrap [`crate::Client`]; tests use fakes). One lock guards the pool, so a call that has to start a server
+//! holds the others for at most `start-wait`.
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
@@ -15,15 +15,10 @@ use crate::config::LspSection;
 use crate::policy::{Admission, Candidate, Key, Retry, Supervisor, admit, is_idle};
 use crate::ready::Readiness;
 
-/// The conversation with one server.
 pub trait Talk: Send {
-    /// Wait until the server reports itself ready.
-    ///
     /// # Errors
     /// [`ClientError::Timeout`] past `deadline`; another error when the server fails or exits.
     fn ready_within(&mut self, deadline: Duration) -> Result<Duration, ClientError>;
-    /// Send a request and wait for its answer.
-    ///
     /// # Errors
     /// Any [`ClientError`] from the exchange.
     fn call(
@@ -32,13 +27,10 @@ pub trait Talk: Send {
         params: &Value,
         deadline: Duration,
     ) -> Result<Value, ClientError>;
-    /// Send a notification.
-    ///
     /// # Errors
     /// [`ClientError::Write`] when the server is gone.
     fn tell(&mut self, method: &str, params: &Value) -> Result<(), ClientError>;
-    /// The diagnostics for `uri` published at or after `since`, waiting at most `wait`; the last list when none came in time.
-    /// A talker that cannot hear diagnostics has none.
+    /// Gives the last list when none came in time; a talker that cannot hear diagnostics has none.
     ///
     /// # Errors
     /// [`ClientError::Exited`] when the server is gone.
@@ -52,28 +44,22 @@ pub trait Talk: Send {
     }
 }
 
-/// One running server, as the host uses it.
 pub trait Server: Talk {
-    /// Where the server is in its start.
     fn state(&self) -> Readiness;
-    /// Whether the process still runs.
     fn running(&mut self) -> bool;
-    /// The process id, for resource readings.
     fn process_id(&self) -> u32;
-    /// Ask the server to exit and reap it.
     fn stop(self: Box<Self>, deadline: Duration);
 }
 
-/// Starts servers.
 pub trait Spawner: Send {
-    /// Whether the machine can take a cold start now (the daemon's pressure rules).
+    /// The daemon's pressure rules.
     fn may_start(&self) -> bool;
-    /// Start and handshake one server for `key`.
+    /// Also does the handshake.
     ///
     /// # Errors
     /// [`ClientError::Spawn`] when the program cannot start, or any error of the handshake.
     fn spawn(&self, key: &Key, section: &LspSection) -> Result<Box<dyn Server>, ClientError>;
-    /// Resident memory in bytes of a server process and its children, when it can be read.
+    /// Bytes, including the children.
     fn rss(&self, pid: u32) -> Option<u64>;
 }
 
@@ -117,45 +103,35 @@ impl Server for Client {
     }
 }
 
-/// A file the server must know before a query about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Doc {
-    /// The `file://` URI.
+    /// `file://`.
     pub uri: String,
-    /// The language id the protocol wants (`rust`, `typescript`).
+    /// As the protocol wants it (`rust`, `typescript`).
     pub language_id: String,
-    /// The file's current text.
     pub text: String,
 }
 
-/// One query: which server, the file it is about, and the call.
 #[derive(Debug, Clone, Copy)]
 pub struct Request<'a> {
-    /// The server to ask.
     pub key: &'a Key,
-    /// The file the call is about, sent to the server first when it changed.
+    /// Sent to the server first when it changed.
     pub doc: Option<&'a Doc>,
-    /// The protocol method.
     pub method: &'a str,
-    /// Its parameters.
     pub params: &'a Value,
 }
 
-/// The answer to one query. Never a partial list: a server that is not ready says so.
+/// Never a partial list: a server that is not ready says so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
-    /// The server's result, from a ready server.
     Value {
-        /// The JSON result.
         value: Value,
         /// How long after its start the server first answered ready.
         ready_after: Duration,
     },
-    /// The server runs and is still loading: ask again later.
     NotReady {
-        /// The server's own state.
         state: Readiness,
-        /// How long it has been starting.
+        /// Since the start.
         elapsed: Duration,
     },
     /// No server can answer now (given up, waiting to restart, too many servers busy, or the machine is busy).
@@ -164,38 +140,31 @@ pub enum Answer {
     Failed(String),
 }
 
-/// Something the pool did on its own, for the log and the metrics.
+/// For the log and the metrics.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
-    /// The server concerned.
     pub key: Key,
-    /// What happened.
     pub kind: EventKind,
 }
 
-/// The kind of an [`Event`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EventKind {
     /// Stopped after `idle-timeout` without a query.
     Idle,
-    /// Stopped to make room for another server.
     Evicted,
-    /// Stopped because its memory passed `max-rss`; the next call starts it again.
+    /// Memory passed `max-rss`; the next call starts it again.
     OverMemory,
-    /// The process exited by itself.
     Crashed,
 }
 
-/// One row of `/lsp/status`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
-    /// The server.
     pub key: Key,
     /// `starting`, `indexing`, `ready`, `failed`, `restarting` or `gave-up`.
     pub state: &'static str,
     /// Resident bytes, when readable.
     pub rss: Option<u64>,
-    /// How long since its last query.
+    /// Since its last query.
     pub idle_for: Duration,
 }
 
@@ -212,7 +181,6 @@ struct Down {
     gave_up: bool,
 }
 
-/// The servers of one daemon.
 pub struct Host<Sp: Spawner> {
     spawner: Sp,
     section: LspSection,
@@ -230,7 +198,7 @@ impl<Sp: Spawner> std::fmt::Debug for Host<Sp> {
     }
 }
 
-/// The resident-memory cap of a language's server: its own entry's, else the section's.
+/// The server entry's own cap wins over the section's.
 fn rss_cap(section: &LspSection, lang: &str) -> u64 {
     let size = section
         .server(lang)
@@ -253,7 +221,6 @@ fn to_std(value: ob_units::Duration) -> Duration {
 const STOP_DEADLINE: Duration = Duration::from_secs(5);
 
 impl<Sp: Spawner> Host<Sp> {
-    /// An empty pool under `section`'s bounds.
     #[must_use]
     pub fn new(spawner: Sp, section: LspSection) -> Self {
         Self {
@@ -265,7 +232,6 @@ impl<Sp: Spawner> Host<Sp> {
         }
     }
 
-    /// Answer one query for `key` at time `now`, starting the server when there is none.
     pub fn query(&mut self, request: &Request<'_>, now: Duration) -> Answer {
         let Request {
             key,
@@ -280,10 +246,11 @@ impl<Sp: Spawner> Host<Sp> {
         })
     }
 
-    /// The errors and warnings the server holds for `doc`, after showing it the file's current text. The value is
-    /// `{"items": [...], "ageMs": n}`: `ageMs` is how long ago the server published the list, so a caller can tell a fresh answer
-    /// from the last one. Waits at most `wait` for a list published after this call; a server that never published one for the file
-    /// is [`Answer::Failed`].
+    /// The errors and warnings the server holds for `doc`, after showing it the file's current text.
+    ///
+    /// The value is `{"items": [...], "ageMs": n}`, `ageMs` being how long ago the server published the list, so a
+    /// caller can tell a fresh answer from the last one. Waits at most `wait` for a list published after this call; a
+    /// server that never published one for the file is [`Answer::Failed`].
     pub fn diagnostics(&mut self, key: &Key, doc: &Doc, wait: Duration, now: Duration) -> Answer {
         let since = Instant::now();
 
@@ -300,7 +267,6 @@ impl<Sp: Spawner> Host<Sp> {
         })
     }
 
-    /// Start the server if needed, wait until it is ready, show it `doc`, then run `act` on it.
     fn serve(
         &mut self,
         key: &Key,
@@ -356,7 +322,7 @@ impl<Sp: Spawner> Host<Sp> {
         }
     }
 
-    /// Stop what has gone quiet, grown too large or died. Call it on a timer.
+    /// Call it on a timer.
     pub fn sweep(&mut self, now: Duration) -> Vec<Event> {
         let timeout = to_std(self.section.idle_timeout);
         let mut events = Vec::new();
@@ -389,7 +355,7 @@ impl<Sp: Spawner> Host<Sp> {
         events
     }
 
-    /// Stop every server whose key `matches`, and forget their crash history.
+    /// Also forgets their crash history.
     pub fn stop_where(&mut self, matches: impl Fn(&Key) -> bool) -> Vec<Key> {
         let keys: Vec<Key> = self
             .running
@@ -407,7 +373,7 @@ impl<Sp: Spawner> Host<Sp> {
         keys
     }
 
-    /// Every server the pool knows, running or waiting to restart.
+    /// Includes those waiting to restart.
     #[must_use]
     pub fn status(&self, now: Duration) -> Vec<Status> {
         let mut rows: Vec<Status> = self
@@ -440,14 +406,13 @@ impl<Sp: Spawner> Host<Sp> {
         rows
     }
 
-    /// The servers that run now.
     #[must_use]
     pub fn keys(&self) -> Vec<Key> {
         self.running.keys().cloned().collect()
     }
 
-    /// Tell a running server that files changed on disk behind its back (a branch switch, a shell edit). Documents it holds
-    /// open among them are closed so it reads them again. False when no server runs for `key`.
+    /// For changes behind the server's back (a branch switch, a shell edit): open documents among them are closed so it
+    /// reads them again. `false` when no server runs for `key`.
     pub fn changed(&mut self, key: &Key, uris: &[String]) -> bool {
         let Some(slot) = self.running.get_mut(key) else {
             return false;
@@ -473,7 +438,7 @@ impl<Sp: Spawner> Host<Sp> {
             .is_ok()
     }
 
-    /// Whether any server runs, which keeps the daemon from exiting for being idle.
+    /// A running server keeps the daemon from exiting for being idle.
     #[must_use]
     pub fn busy(&self) -> bool {
         !self.running.is_empty()
@@ -584,7 +549,7 @@ impl<Sp: Spawner> Host<Sp> {
     }
 }
 
-/// Tell the server about a file once, and again only when its text changed.
+/// Resends only when the text changed.
 fn sync_doc(slot: &mut Running, doc: &Doc) -> Result<(), ClientError> {
     let hash = text_hash(&doc.text);
     match slot.docs.get(&doc.uri).copied() {

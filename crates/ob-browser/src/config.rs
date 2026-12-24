@@ -7,41 +7,33 @@ pub const DEFAULT_IDLE_CLOSE_MINUTES: u32 = 10;
 
 const KNOWN_KEYS: [&str; 3] = ["mode", "idle-close-minutes", "profile"];
 
-/// When the browser opens by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BrowserMode {
-    /// Open when an app is ready.
     Auto,
-    /// Open only when asked: an app an agent started must not steal the diff.
+    /// An app an agent started must not steal the diff.
     #[default]
     Manual,
-    /// Never open.
     Off,
 }
 
-/// Whose cookies a browser profile holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ProfileScope {
-    /// One profile per workspace: cookies ignore ports, so two workspaces of one repo would share a session.
+    /// Cookies ignore ports, so two workspaces of one repo would share a session in a per-repo profile.
     #[default]
     Workspace,
-    /// One profile per repo.
     Repo,
 }
 
-/// A `browser` value that cannot be used.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ConfigError {
-    /// A key holds the wrong kind of value or an unknown name.
     #[error("browser.{key}: {why}")]
     Invalid { key: &'static str, why: String },
 }
 
-/// The settings with their defaults.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BrowserConfig {
     pub mode: BrowserMode,
-    /// Minutes hidden before the browser closes; 0 keeps it until something else closes it.
+    /// 0 keeps a hidden browser until something else closes it.
     pub idle_close_minutes: u32,
     pub profile: ProfileScope,
 }
@@ -64,7 +56,7 @@ fn invalid(key: &'static str, why: &str) -> ConfigError {
 }
 
 impl BrowserConfig {
-    /// Reads a `browser` object; a missing key keeps its default and `None` is all defaults.
+    /// A missing key keeps its default; `None` is all defaults.
     ///
     /// # Errors
     ///
@@ -109,7 +101,7 @@ impl BrowserConfig {
         Ok(config)
     }
 
-    /// Reads the `browser` block of a resolved repo config (`ob-config` spells its keys in camelCase).
+    /// `ob-config` spells its keys in camelCase.
     ///
     /// # Errors
     ///

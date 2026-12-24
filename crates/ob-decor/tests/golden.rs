@@ -1,4 +1,4 @@
-//! The model against what the TypeScript produced for the same input (recorded from `src/decorators.ts` and `src/decor-lists.ts`).
+//! The model against the recorded outputs for the same input.
 
 use ob_decor::{
     Badge, Record, Started, field_cells, field_columns, field_header, fit_with_badges, list_decor,
@@ -71,7 +71,7 @@ fn fields_json(fields: &[(String, String)]) -> Value {
     )
 }
 
-/// A record as JSON, leaving out the rows that carry neither a badge nor a field (a row of only a sort, which no list draws).
+/// Leaves out rows with neither a badge nor a field (a sort-only row, which no list draws).
 fn record_json(record: &Record) -> Value {
     let rows: serde_json::Map<String, Value> = record
         .rows

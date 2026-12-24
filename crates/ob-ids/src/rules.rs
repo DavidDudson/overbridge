@@ -22,7 +22,7 @@ fn first_bad(kind: &'static str, text: &str, ok: impl Fn(char) -> bool) -> Resul
         .map_or(Ok(()), |ch| Err(IdError::BadChar { kind, ch }))
 }
 
-/// A workspace or repo name: letters and digits first, then letters, digits, `.`, `_` or `-`.
+/// Letters and digits first, then letters, digits, `.`, `_` or `-`.
 pub(crate) fn name(kind: &'static str, text: String) -> Result<String, IdError> {
     bounded(kind, &text, NAME_MAX)?;
     if !text.starts_with(|ch: char| ch.is_ascii_alphanumeric()) {
@@ -38,7 +38,7 @@ pub(crate) fn name(kind: &'static str, text: String) -> Result<String, IdError> 
     Ok(text)
 }
 
-/// A session id: letters, digits, `_` and `-`.
+/// Letters, digits, `_` and `-`.
 pub(crate) fn session(kind: &'static str, text: String) -> Result<String, IdError> {
     bounded(kind, &text, SESSION_MAX)?;
     first_bad(kind, &text, |ch| {
@@ -47,7 +47,7 @@ pub(crate) fn session(kind: &'static str, text: String) -> Result<String, IdErro
     Ok(text)
 }
 
-/// A branch name by the rules of `git check-ref-format --branch` that matter to us.
+/// A subset of the `git check-ref-format --branch` rules.
 pub(crate) fn branch(kind: &'static str, text: String) -> Result<String, IdError> {
     bounded(kind, &text, BRANCH_MAX)?;
     first_bad(kind, &text, |ch| {
@@ -77,7 +77,7 @@ pub(crate) fn branch(kind: &'static str, text: String) -> Result<String, IdError
     }
 }
 
-/// A GitHub issue or PR number: one or more.
+/// A GitHub issue or PR number, at least 1.
 pub(crate) const fn number(kind: &'static str, value: u64) -> Result<u64, IdError> {
     if value == 0 {
         Err(IdError::Zero { kind })

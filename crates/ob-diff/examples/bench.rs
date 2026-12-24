@@ -1,5 +1,4 @@
-//! Parse plus focused analysis of a large diff. Run from the repo root:
-//! `cargo run --release -p ob-diff --example bench -- diff.txt` times this crate on a diff file.
+//! Times this crate on a diff file, from the repo root: `cargo run --release -p ob-diff --example bench -- diff.txt`
 
 use std::io::Write as _;
 use std::time::Instant;

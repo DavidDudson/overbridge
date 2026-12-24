@@ -1,7 +1,6 @@
-//! The browser pane wired to a live CDP session: Chromium's events become the pane's frames, its requests go out.
+//! The browser pane wired to a live CDP session.
 //!
-//! [`Bridge::pump` ](Bridge::pump) is the one call the GUI's tick makes. It never blocks: it steps the pane's clock,
-//! files what the browser sent (`Page.screencastFrame`, `Page.frameNavigated`) and writes what the pane queued.
+//! [`Bridge::pump`](Bridge::pump) is the one call the GUI's tick makes, and it never blocks.
 
 use std::sync::Arc;
 
@@ -13,25 +12,20 @@ use crate::pane::{BrowserPane, Frame};
 use crate::screencast::ScreencastConfig;
 use crate::session::{CdpSession, SessionError};
 
-/// What one pump found.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Pumped {
-    /// A frame arrived, so the view has something new to draw.
     pub frames: usize,
 }
 
-/// A browser and the pane that shows it.
 #[derive(Debug)]
 pub struct Bridge {
     session: CdpSession,
     pane: BrowserPane,
-    /// The page's flat session id once the browser has attached it; the pane's requests wait for it.
+    /// Set once the browser attaches the page; the pane's requests wait for it.
     page: Option<String>,
 }
 
 impl Bridge {
-    /// Starts the browser and turns its page events on.
-    ///
     /// # Errors
     ///
     /// The browser could not be started or its pipe is closed.
@@ -60,8 +54,7 @@ impl Bridge {
         &mut self.pane
     }
 
-    /// Steps the pane to `now_ms`, takes in what the browser sent and sends what the pane wants sent. It waits up to
-    /// `wait_ms` for the first message and no longer for the rest, so the GUI's tick passes 0.
+    /// Waits up to `wait_ms` for the first message only, so the GUI's tick passes 0.
     ///
     /// # Errors
     ///
@@ -87,7 +80,7 @@ impl Bridge {
         Ok(pumped)
     }
 
-    /// Keeps the first page that attaches and turns its page events on.
+    /// Only the first page that attaches is kept.
     fn attached(&mut self, params: &Value) {
         let is_page = params.pointer("/targetInfo/type").and_then(Value::as_str) == Some("page");
 
@@ -123,7 +116,7 @@ impl Bridge {
     }
 }
 
-/// The address of a navigation of the page itself; a frame inside it has a parent and is not the address bar's.
+/// A frame with a parent is not the address bar's.
 fn top_frame_url(params: &Value) -> Option<&str> {
     let frame = params.get("frame")?;
 
@@ -134,7 +127,7 @@ fn top_frame_url(params: &Value) -> Option<&str> {
     frame.get("url")?.as_str()
 }
 
-/// A `Page.screencastFrame` as the pane's [`Frame`]; `None` when its data or ids are unusable.
+/// `None` when the data or ids are unusable.
 fn frame_of(params: &Value) -> Option<Frame> {
     let jpeg = base64_decode(params.get("data")?.as_str()?)?;
     let metadata = params.get("metadata")?;
@@ -149,7 +142,7 @@ fn frame_of(params: &Value) -> Option<Frame> {
     })
 }
 
-/// A size Chromium sent as an integer or a float, rounded.
+/// Chromium sends a size as an integer or a float.
 fn pixels(value: &Value) -> Option<u32> {
     value.as_u64().map_or_else(
         || format!("{:.0}", value.as_f64()?).parse().ok(),
@@ -157,7 +150,7 @@ fn pixels(value: &Value) -> Option<u32> {
     )
 }
 
-/// Standard base64 with or without padding; `None` on any other byte or an impossible length.
+/// Standard base64, padding optional; `None` on any other byte or an impossible length.
 fn base64_decode(text: &str) -> Option<Vec<u8>> {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let sextets = text

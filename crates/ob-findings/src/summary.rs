@@ -14,7 +14,7 @@ const BADGES: [&str; 9] = [
     "\u{26a0}\u{fe0f}",
 ];
 
-/// The text without its HTML comments (`<!-- ... -->`); an unclosed one stays.
+/// An unclosed comment stays.
 fn without_comments(body: &str) -> String {
     let mut out = String::new();
     let mut rest = body;
@@ -52,7 +52,7 @@ fn without_emphasis(line: &str) -> String {
     out
 }
 
-/// A line that opens with a badge such as `_⚠️ Potential issue_ | _🟠 Major_`, once the marks before its first word are dropped.
+/// A badge line such as `_⚠️ Potential issue_ | _🟠 Major_`, after dropping the marks before its first word.
 fn is_badge(line: &str) -> bool {
     let lead =
         line.trim_start_matches(|ch: char| matches!(ch, '_' | '*' | '|') || js::is_space(ch));

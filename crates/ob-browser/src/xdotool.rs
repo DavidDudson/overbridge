@@ -3,7 +3,7 @@
 use crate::compositor::{Compositor, CompositorError, Runner, has_area, plain};
 use crate::geometry::Rect;
 
-/// An X11 session. The workspace is not used: `xdotool` places the window on the desktop it is on.
+/// The workspace is unused: `xdotool` places the window on the desktop it is on.
 #[derive(Debug)]
 pub struct Xdotool<R> {
     runner: R,

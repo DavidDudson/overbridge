@@ -1,5 +1,6 @@
-//! What decorators add to a list pane: the record a run wrote, the badges and columns it gives a row, how they fit a width,
-//! and when a run is due. Pure; claiming a run and starting its child stay with the caller.
+//! What decorators add to a list pane: the record a run wrote, the badges and columns it gives a row, how they fit a width, and when a run is due.
+//!
+//! Pure; claiming a run and starting its child stay with the caller.
 
 mod badge;
 mod due;

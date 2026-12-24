@@ -1,5 +1,3 @@
-//! `working-hours` and the clock times it is made of.
-
 use crate::js::{Obj, def, stringify};
 use crate::problems::Problems;
 use serde_json::{Value, json};
@@ -10,7 +8,7 @@ const BREAK_KEYS: &[&str] = &["start", "end"];
 
 const WEEKDAYS: &[&str] = &["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
-/// `parseClock`: `H:MM` or `HH:MM` from 00:00 to 24:00, as minutes.
+/// `H:MM` or `HH:MM` from 00:00 to 24:00, as minutes.
 fn parse_clock(text: &str) -> Option<i64> {
     let (handle, msg) = text.trim().split_once(':')?;
     let digits = |state: &str, len: std::ops::RangeInclusive<usize>| {

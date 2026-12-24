@@ -10,7 +10,6 @@ use crate::fields::{Object, shown, text};
 use crate::reasons;
 use crate::resolve::Resolved;
 
-/// The counts of one reviewer, source or category.
 #[derive(Debug, Default)]
 pub(crate) struct Row {
     pub(crate) key: String,
@@ -18,7 +17,7 @@ pub(crate) struct Row {
     pub(crate) actioned: u64,
     pub(crate) not_actioned: u64,
     pub(crate) pending: u64,
-    /// Reasons in the order each first appeared.
+    /// In order of first appearance.
     pub(crate) by_reason: Vec<(String, u64)>,
     pub(crate) overlapping: u64,
     pub(crate) unique: u64,
@@ -28,7 +27,6 @@ pub(crate) struct Row {
     pub(crate) unique_actioned: u64,
 }
 
-/// Every grouping of the findings with the overlap between sources and between reviewers.
 #[derive(Debug)]
 pub(crate) struct Stats {
     pub(crate) total: usize,
@@ -54,7 +52,7 @@ fn bump_reason(reasons: &mut Vec<(String, u64)>, reason: &str) {
     }
 }
 
-/// Counts one finding into its row; `alone` is that no other source or reviewer raised the same issue.
+/// `alone`: no other source or reviewer raised the issue.
 fn tally(row: &mut Row, decision: Option<&Object>, alone: bool) {
     bump(&mut row.findings);
     bump(if alone {
@@ -157,7 +155,7 @@ fn category_key(record: &Object) -> String {
     format!("{}/{category}", shown(record, "source"))
 }
 
-/// How many findings of source `from` an issue holds, when `from` and `with` both raised it.
+/// Zero unless `from` and `with` both raised the issue.
 fn shared(groups: &[Cluster], findings: &[Resolved], from: &str, with: &str) -> usize {
     groups
         .iter()
@@ -215,7 +213,6 @@ fn reason_counts(findings: &[Resolved]) -> Vec<(String, usize)> {
     counts
 }
 
-/// The stats of `findings` and the agent's `links` between them.
 pub(crate) fn stats(findings: &[Resolved], links: &[Object]) -> Stats {
     let groups = clusters(findings, links);
     let present: Vec<&'static str> = SOURCES
@@ -281,7 +278,7 @@ impl Row {
 }
 
 impl Stats {
-    /// The object `JSON.stringify` printed, keys in the order the TypeScript built them.
+    /// Keys in a fixed order.
     pub(crate) fn to_value(&self) -> Value {
         let rows = |list: &[Row]| Value::Array(list.iter().map(Row::to_value).collect());
 

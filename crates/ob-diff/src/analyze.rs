@@ -1,5 +1,6 @@
-//! Tags the noise in each file: whole-file noise first (generated, rename, mode), then block by block,
-//! then the kinds that need the whole diff to be proven (renames, threaded edits, mirrors, repeated files).
+//! Tags the noise in each file: whole-file first (generated, rename, mode), then block by block.
+//!
+//! Last come the kinds that need the whole diff to be proven (renames, threaded edits, mirrors, repeated files).
 
 use std::collections::{HashMap, HashSet};
 
@@ -18,7 +19,7 @@ use crate::types::{
     LineKind, Noise, Part, Token, TokenSet, changes,
 };
 
-/// A line must be at least this long, normalised, to count as moved: `}` and `return;` appear everywhere.
+/// Shorter normalised lines (`}`, `return;`) appear everywhere, so they never count as moved.
 const MOVED_MIN_KEY: usize = 16;
 
 /// A move hides only a run of this many such lines: one relocated guard clause must stay visible.
@@ -26,8 +27,6 @@ const MOVED_MIN_LINES: usize = 3;
 
 type Pool = HashMap<String, usize>;
 
-/// Tags the noise in each file.
-///
 /// # Errors
 ///
 /// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
@@ -165,7 +164,6 @@ fn to_analyzed(file: &FileDiff, noise: Option<Noise>, hunks: Vec<AnalyzedHunk>) 
     }
 }
 
-/// What a hunk is analyzed against: its file, the language, the pools of line keys and the hunk's token facts.
 #[derive(Clone, Copy)]
 struct Scope<'a> {
     pred: &'a Patterns,
@@ -174,7 +172,7 @@ struct Scope<'a> {
     removed_pool: &'a Pool,
     added_pool: &'a Pool,
     keep: &'a HashSet<Noise>,
-    /// The grammar to lex with, when the file's noise is to be judged and its language is known.
+    /// `None` unless the file's noise is judged and its language is known.
     syntax: Option<Syntax>,
     facts: Option<&'a Facts>,
     hide_imports: bool,
@@ -223,7 +221,6 @@ fn tokens_for(facts: &Facts, gone: &[&DiffLine], came: &[&DiffLine], paired: boo
     }
 }
 
-/// One run of changed lines between two stretches of context.
 struct Block<'a> {
     removed_lines: Vec<&'a DiffLine>,
     added_lines: Vec<&'a DiffLine>,
@@ -232,7 +229,6 @@ struct Block<'a> {
 }
 
 impl<'a> Block<'a> {
-    /// The run that starts at `start`, and the index just past it.
     fn take(lines: &'a [DiffLine], start: usize) -> (Self, usize) {
         let mut idx = start;
         let mut removed_lines: Vec<&DiffLine> = Vec::new();
@@ -296,7 +292,6 @@ fn analyze_hunk(scope: &Scope<'_>, hunk: &Hunk) -> AnalyzedHunk {
     }
 }
 
-/// The noise verdict of one block, first from the token facts, then from the line patterns.
 fn block_noise(scope: &Scope<'_>, block: &Block<'_>, next: &str, seen: &[String]) -> Option<Noise> {
     scope
         .facts
@@ -304,7 +299,6 @@ fn block_noise(scope: &Scope<'_>, block: &Block<'_>, next: &str, seen: &[String]
         .or_else(|| classify(scope, block, next, seen))
 }
 
-/// Attach the changed tokens to `change`; a block that only changed modifiers gets that noise when it has none.
 fn attach_tokens(
     scope: &Scope<'_>,
     block: &Block<'_>,
@@ -331,7 +325,6 @@ fn attach_tokens(
     }
 }
 
-/// The verdict on one block of changes.
 fn analyze_change(scope: &Scope<'_>, block: &Block<'_>, next: &str, seen: &[String]) -> Change {
     let mut change = Change {
         removed: block.removed.clone(),
@@ -375,7 +368,7 @@ fn without<'a>(lines: &[&'a DiffLine], hidden: impl Fn(usize) -> bool) -> Vec<&'
         .collect()
 }
 
-/// Narrow `change` to the lines that are not imports; the tokens follow, so the cross-block rules never see an import.
+/// Narrows the tokens too, so the cross-block rules never see an import.
 fn keep_non_imports(
     scope: &Scope<'_>,
     change: &mut Change,
@@ -433,7 +426,7 @@ fn drop_imports(
     true
 }
 
-/// Drops from a signal block the lines the facts do not report: they only changed in layout.
+/// A line the facts do not report only changed in layout.
 fn trim_layout(change: &mut Change, removed: &[&DiffLine], added: &[&DiffLine], facts: &Facts) {
     let keep_removed: Vec<&DiffLine> = removed
         .iter()
@@ -458,8 +451,8 @@ fn trim_layout(change: &mut Change, removed: &[&DiffLine], added: &[&DiffLine], 
     change.layout = dropped;
 }
 
-/// The token facts' verdict on a block: changed lines that all differ only in comments (and are not tool directives)
-/// are a comment edit. Else `None`. Layout is left to [`lexer::format_only`], which knows where a join changes meaning.
+/// A comment edit when lines differ only in comments and none is a tool directive;
+/// layout is left to [`lexer::format_only`], which knows where a join changes meaning.
 fn facts_verdict(
     pred: &Patterns,
     facts: &Facts,
@@ -497,7 +490,7 @@ fn facts_verdict(
     None
 }
 
-/// With no token facts the line patterns' guess at comments stands; with them the facts own the comment call.
+/// With token facts they own the comment call; without them the line patterns' guess stands.
 fn classify(scope: &Scope<'_>, block: &Block<'_>, next: &str, before: &[String]) -> Option<Noise> {
     let (pred, lang) = (scope.pred, scope.lang);
 
@@ -573,7 +566,6 @@ fn hide_block(ch: &mut Change, kind: Noise, note: String, keep: &HashSet<Noise>)
     ch.note = Some(note);
 }
 
-/// Where every signal block that carries changed tokens sits.
 fn token_blocks(files: &[AnalyzedFile]) -> Vec<At> {
     let mut at = Vec::new();
 
@@ -593,7 +585,6 @@ fn token_blocks(files: &[AnalyzedFile]) -> Vec<At> {
     at
 }
 
-/// Marks the kinds that need the whole diff to be proven, from the changed tokens.
 fn cross_block(pred: &Patterns, files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
     let blocks = token_blocks(files);
 
@@ -614,7 +605,6 @@ fn cross_block(pred: &Patterns, files: &mut [AnalyzedFile], keep: &HashSet<Noise
     hide_mirrors(pred, files, keep);
 }
 
-/// A block whose removed and added tokens pair up as renames.
 struct RenameCandidate<'a> {
     at: At,
     ticket: &'a TokenSet,
@@ -717,7 +707,6 @@ fn hide_renames(files: &mut [AnalyzedFile], all_tokens: &[(At, TokenSet)], keep:
     }
 }
 
-/// Group the blocks that thread the same edit, by key, in order of first appearance.
 fn group_threaded(files: &[AnalyzedFile], all_tokens: &[(At, TokenSet)]) -> Vec<(String, Vec<At>)> {
     let mut threaded: Vec<(String, Vec<At>)> = Vec::new();
 
@@ -738,7 +727,6 @@ fn group_threaded(files: &[AnalyzedFile], all_tokens: &[(At, TokenSet)]) -> Vec<
     threaded
 }
 
-/// Show each threaded edit once and hide its repeats.
 fn hide_threaded(files: &mut [AnalyzedFile], all_tokens: &[(At, TokenSet)], keep: &HashSet<Noise>) {
     let groups = group_threaded(files, all_tokens);
 
@@ -778,7 +766,6 @@ fn mirrored_keys(pred: &Patterns, ch: &Change, elsewhere: &HashSet<String>) -> O
     })
 }
 
-/// Hide the blocks of a mirror file whose keys are all changed elsewhere.
 fn hide_mirrors(pred: &Patterns, files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
     let elsewhere: HashSet<String> = files
         .iter()
@@ -813,7 +800,6 @@ const MIN_REPEATS: usize = 3;
 
 type Signature = Vec<(Vec<String>, Vec<String>)>;
 
-/// The edit a modified file carries; `None` when it has none worth comparing.
 fn signature(func: &AnalyzedFile) -> Option<Signature> {
     if func.noise.is_some()
         || changes_instructions(func)

@@ -1,12 +1,9 @@
-//! `project-management`: the item tracker block, checked key by key with the TypeScript error text.
-
 use super::{
     BRANCH_PLACEHOLDERS, Obj, PM_KEYS, PM_NAMES, Problems, Value, WORKLIST_SCOPES,
     WORKSPACE_PLACEHOLDERS, def, is_worklist_project, js_keys, json, present, put,
     template_problems,
 };
 
-/// A `project-management` template key: its text, and a problem for each placeholder that is not allowed.
 fn template_key(pred: &mut Problems, pm: &Obj, key: &str, allowed: &[&str]) -> Option<String> {
     let text = pred.string(pm, key, "project-management", false);
 
@@ -19,7 +16,6 @@ fn template_key(pred: &mut Problems, pm: &Obj, key: &str, allowed: &[&str]) -> O
     text
 }
 
-/// `project-management.branch-types`: item type to branch type.
 fn branch_types(pred: &mut Problems, pm: &Obj) -> Option<Obj> {
     let types = def(pm, "branch-types")?;
     let Value::Object(types) = types else {
@@ -41,7 +37,7 @@ fn branch_types(pred: &mut Problems, pm: &Obj) -> Option<Obj> {
     Some(out)
 }
 
-/// An explicitly empty JQL is kept; anything else is a plain optional string.
+/// An explicitly empty JQL is kept.
 fn parse_worklist_jql(pred: &mut Problems, pm: &Obj, path: &str) -> Option<String> {
     if pm.get("worklist-jql").and_then(Value::as_str) == Some("") {
         return Some(String::new());

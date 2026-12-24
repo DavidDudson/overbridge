@@ -1,4 +1,4 @@
-//! `config set`: write one value into YAML text and leave every other line alone (`src/config-set.ts`).
+//! `config set`: write one value into YAML text and leave every other line alone.
 
 use std::sync::LazyLock;
 
@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::js::parse_yaml;
 
-/// Why a value cannot be set: the message names the key or the line to edit by hand.
+/// The message names the key or the line to edit by hand.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct SetError(String);
@@ -24,7 +24,7 @@ impl From<&str> for SetError {
     }
 }
 
-/// A value is empty when it is no content or an empty mapping: a key with one is a block we may open.
+/// A key with an empty value (no content or an empty mapping) is a block we may open.
 const EMPTY_VALUES: [&str; 4] = ["", "~", "null", "{}"];
 
 type Pattern = LazyLock<Option<Regex>>;
@@ -56,7 +56,7 @@ fn json_text(value: &Value) -> String {
     value.to_string()
 }
 
-/// `value` as YAML on one line: plain when that reads back the same, else JSON, which YAML reads as flow style.
+/// Plain when that reads back the same, else JSON, which YAML reads as flow style.
 #[must_use]
 fn inline_yaml(value: &Value) -> String {
     if let Value::String(text) = value
@@ -80,11 +80,11 @@ fn yaml_key(key: &str) -> String {
     }
 }
 
-/// Read a value given on the command line.
+/// `[...]` and `{...}` are YAML flow collections and a quoted string is that string.
 ///
-/// `[...]` and `{...}` are YAML flow collections and a quoted string is that string; a number, `true`, `false`
-/// or `null` written exactly so takes that type; anything else stays the string as typed, so a command keeps a
-/// ` # ...` or `: ` and `1.10` stays `1.10`.
+/// A number, `true`, `false` or `null`
+/// written exactly so takes that type; anything else stays the string as typed, so a command keeps a ` # ...` or `: ` and
+/// `1.10` stays `1.10`.
 #[must_use]
 pub fn parse_config_value(text: &str) -> Value {
     let trimmed = text.trim();
@@ -142,17 +142,16 @@ fn after(lines: &[String], at: usize) -> Vec<String> {
     lines.iter().skip(at).cloned().collect()
 }
 
-/// The value of a line and its trailing comment.
 struct ValueAndComment {
     value: String,
-    /// The trailing comment with the whitespace before it, or empty.
+    /// With the whitespace before it, or empty.
     comment: String,
 }
 
 struct KeyLine {
     indent: usize,
     key: String,
-    /// The text the key is written as, quotes included.
+    /// Quotes included.
     key_text: String,
     rest: ValueAndComment,
 }
@@ -164,7 +163,6 @@ fn quoted_end(rest: &str) -> usize {
         .map_or(0, |found| found.end())
 }
 
-/// The byte index of the `#` that starts a comment, if any.
 fn comment_start(rest: &str) -> Option<usize> {
     let from = quoted_end(rest);
     let flow = is_match(&FLOW_START, rest);
@@ -242,7 +240,6 @@ fn key_line(line: &str) -> Option<KeyLine> {
     })
 }
 
-/// The index of the last line that belongs to the entry at `start`.
 fn block_end(lines: &[String], start: usize, indent: usize, end: usize) -> usize {
     let is_child =
         |line: &str| indent_of(line) > indent || (indent_of(line) == indent && is_list_item(line));
@@ -277,14 +274,13 @@ fn set_in(base: Option<&Value>, path: &[&str], value: &Value) -> Value {
     Value::Object(object)
 }
 
-/// A half-open range of line indexes.
+/// Half-open.
 #[derive(Clone, Copy)]
 struct Span {
     start: usize,
     end: usize,
 }
 
-/// Where in the path an edit is: the lines it may touch, how far in the parent sits, how deep it is and the dotted path so far.
 struct Frame<'path> {
     span: Span,
     parent_indent: usize,
@@ -298,7 +294,6 @@ struct Edit<'path> {
     indent_step: usize,
 }
 
-/// The content lines of a mapping and the indent they sit at.
 struct Block {
     content: Vec<usize>,
     child_indent: usize,
@@ -474,9 +469,7 @@ impl Edit<'_> {
     }
 }
 
-/// Set `path` to `value` in the YAML `text`, keeping every other line (comments and layout included).
-///
-/// Edits block mappings only.
+/// Keeps every other line (comments and layout included). Edits block mappings only.
 ///
 /// # Errors
 /// The reason, when the path runs through a list, a flow mapping or a scalar, or when the result would change anything but `path`.
@@ -545,7 +538,7 @@ pub fn set_yaml_value(text: &str, path: &[&str], value: &Value) -> Result<String
     Ok(result)
 }
 
-/// `String(value)` for a scalar and `JSON.stringify(value)` for an array or mapping: what `config get` prints.
+/// What `config get` prints: `String(value)` for a scalar, `JSON.stringify(value)` for an array or mapping.
 #[must_use]
 pub fn render_value(value: &Value) -> String {
     match value {

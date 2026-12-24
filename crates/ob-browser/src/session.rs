@@ -1,7 +1,6 @@
-//! A live CDP session over the browser's debugging pipe: requests out, decoded messages in.
+//! A live CDP session over the browser's debugging pipe.
 //!
-//! A reader thread owns the browser's output, reassembles messages with [`Decoder`] and hands them over a channel, so
-//! the caller (the GUI's tick) never blocks on the pipe. Frames are the caller's to decode, on a thread of its own.
+//! A reader thread sends [`Decoder`] messages over a channel, so the caller (the GUI's tick) never blocks. Frames are decoded by the caller, on its own thread.
 
 use std::io::{Read as _, Write as _};
 use std::process::{ChildStdin, ChildStdout};
@@ -16,7 +15,6 @@ use crate::driver::{Process as _, ProcessError};
 
 const READ_BYTES: usize = 64 * 1024;
 
-/// The pipe could not be used.
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
     #[error(transparent)]
@@ -27,7 +25,7 @@ pub enum SessionError {
     Closed,
 }
 
-/// A running browser and the CDP conversation with it. Dropping it ends the browser's process group.
+/// Dropping it ends the browser's process group.
 #[derive(Debug)]
 pub struct CdpSession {
     process: ChildProcess,
@@ -39,8 +37,6 @@ pub struct CdpSession {
 }
 
 impl CdpSession {
-    /// Starts `program` with its debugging pipe open.
-    ///
     /// # Errors
     ///
     /// The program could not be spawned.
@@ -69,7 +65,7 @@ impl CdpSession {
         self.pid
     }
 
-    /// Sends one request; the id its response will carry.
+    /// Returns the id the response will carry.
     ///
     /// # Errors
     ///
@@ -78,7 +74,7 @@ impl CdpSession {
         self.send_in(None, method, params)
     }
 
-    /// Sends one request inside the page session `session`; the id its response will carry.
+    /// Inside the page session `session`; returns the response's id.
     ///
     /// # Errors
     ///
@@ -100,12 +96,12 @@ impl CdpSession {
     }
 
     #[must_use]
-    /// What the browser has sent since the last call, without waiting.
+    /// Never waits.
     pub fn drain(&self) -> Vec<Result<Message, DecodeError>> {
         self.events.try_iter().collect()
     }
 
-    /// Waits up to `limit_ms` for the next message; `None` when none came in time.
+    /// `None` when nothing came within `limit_ms`.
     ///
     /// # Errors
     ///
@@ -127,7 +123,7 @@ impl CdpSession {
 
 type Sender = mpsc::Sender<Result<Message, DecodeError>>;
 
-/// Reads the browser's output until it closes, passing each message on; stops early when nobody listens.
+/// Stops early when nobody listens.
 fn read_messages(mut output: ChildStdout, sender: &Sender) {
     let mut decoder = Decoder::new();
     let mut buffer = vec![0_u8; READ_BYTES];
@@ -154,7 +150,7 @@ impl Drop for CdpSession {
         self.process.terminate(self.pid);
 
         if let Some(reader) = self.reader.take() {
-            // the reader ends on the pipe's end of file; a panic in it has nothing left to tell us
+            // the reader ends at end of file; a panic in it has nothing left to tell us
             reader.join().unwrap_or_default();
         }
     }
@@ -166,7 +162,7 @@ mod tests {
 
     use super::*;
 
-    /// A stand-in browser: after the first byte on fd 3 it answers request 1 on fd 4 and waits to be ended.
+    /// Answers request 1 on fd 4 after the first byte on fd 3, then waits to be ended.
     fn echo() -> CdpSession {
         CdpSession::start(
             "sh".to_owned(),

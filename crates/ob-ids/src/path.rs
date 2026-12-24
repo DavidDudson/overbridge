@@ -5,28 +5,22 @@ use std::str::FromStr;
 
 use thiserror::Error;
 
-/// Why a path is not an `AbsPath` or `RelPath`.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum PathError {
-    /// The path is empty.
     #[error("path is empty")]
     Empty,
-    /// An `AbsPath` was given a relative path.
     #[error("'{0}' is not absolute")]
     NotAbsolute(String),
-    /// A `RelPath` was given an absolute path.
     #[error("'{0}' is not relative")]
     NotRelative(String),
-    /// A `RelPath` climbs out of its base with `..`.
     #[error("'{0}' climbs out of its base with '..'")]
     Escapes(String),
 }
 
-/// An absolute path.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AbsPath(PathBuf);
 
-/// A relative path that stays under its base: no leading `/`, no `..`.
+/// Stays under its base: no leading `/`, no `..`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RelPath(PathBuf);
 
@@ -104,7 +98,6 @@ impl From<RelPath> for PathBuf {
 }
 
 impl RelPath {
-    /// This path under `base`.
     #[must_use]
     pub fn under(&self, base: &AbsPath) -> AbsPath {
         AbsPath(base.0.join(&self.0))

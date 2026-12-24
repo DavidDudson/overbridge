@@ -1,20 +1,16 @@
-//! The panel's input as CDP requests: mouse and keys from the pane, paste, copy, the address bar and the screencast commands.
-//!
-//! Everything returns a [`Request`] (a method and its params); the caller gives it an id with [`encode`](crate::encode)
-//! and writes it. Nothing here touches a process or the clock.
+//! The panel's input as CDP requests; the caller numbers them with [`encode`](crate::encode) and writes them. Pure.
 
 use serde_json::{Value, json};
 
 use crate::screencast::CastCommand;
 
-/// One CDP request without its id.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
     pub method: &'static str,
     pub params: Value,
 }
 
-/// The modifier keys held during an event, in CDP's own bits.
+/// CDP's own bits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Modifiers(u8);
 
@@ -25,7 +21,6 @@ impl Modifiers {
     pub const META: Self = Self(4);
     pub const SHIFT: Self = Self(8);
 
-    /// Both sets of keys held.
     #[must_use]
     pub const fn with(self, other: Self) -> Self {
         Self(self.0 | other.0)
@@ -49,27 +44,27 @@ pub enum MouseKind {
     Pressed,
     Released,
     Moved,
-    /// A scroll by this many page pixels, down and right positive.
+    /// In page pixels, down and right positive.
     Wheel {
         delta_x: i32,
         delta_y: i32,
     },
 }
 
-/// A mouse event at a point of the pane, in the pane's pixels.
+/// In the pane's pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MouseEvent {
     pub kind: MouseKind,
     pub left: u32,
     pub top: u32,
     pub button: Button,
-    /// The button held down while this event happens, so a move with it down is a drag.
+    /// Held during the event, so a move with it down is a drag.
     pub held: Button,
     pub clicks: u8,
     pub modifiers: Modifiers,
 }
 
-/// How the pane's pixels map onto the page's: the streamed frame is scaled to the pane.
+/// The streamed frame is scaled to the pane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Viewport {
     pub pane_width: u32,
@@ -79,7 +74,7 @@ pub struct Viewport {
 }
 
 impl Viewport {
-    /// A pane pixel as a page pixel, clamped to the page's last pixel.
+    /// Clamped to the page's last pixel.
     fn page_point(self, left: u32, top: u32) -> (u32, u32) {
         let scale = |value: u32, pane: u32, page: u32| {
             u64::from(value.min(pane))
@@ -95,7 +90,6 @@ impl Viewport {
     }
 }
 
-/// `Input.dispatchMouseEvent` for `event`.
 #[must_use]
 pub fn mouse_request(viewport: Viewport, event: MouseEvent) -> Request {
     let (left, top) = viewport.page_point(event.left, event.top);
@@ -141,7 +135,7 @@ pub enum KeyKind {
     Up,
 }
 
-/// A key event: `key` and `code` are the DOM names (`"a"`, `"KeyA"`, `"Enter"`), `text` what it types, if anything.
+/// `key` and `code` are the DOM names (`"a"`, `"KeyA"`, `"Enter"`), `text` what it types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyEvent<'a> {
     pub kind: KeyKind,
@@ -151,7 +145,7 @@ pub struct KeyEvent<'a> {
     pub modifiers: Modifiers,
 }
 
-/// The Windows virtual key code Chromium wants for the keys that edit or move, which `key` alone does not drive.
+/// Chromium needs the Windows virtual key code for editing and movement keys; `key` alone does not drive them.
 fn virtual_key(key: &str) -> Option<u32> {
     let mut chars = key.chars();
 
@@ -179,7 +173,7 @@ fn virtual_key(key: &str) -> Option<u32> {
     })
 }
 
-/// The editing command Chromium runs for a shortcut key; without it a raw key down does nothing in a page.
+/// A raw key down does nothing in a page without the editing command.
 fn editing_command(key: &str, shift: bool) -> Option<&'static str> {
     match (key.to_ascii_lowercase().as_str(), shift) {
         ("a", _) => Some("selectAll"),
@@ -192,8 +186,7 @@ fn editing_command(key: &str, shift: bool) -> Option<&'static str> {
     }
 }
 
-/// `Input.dispatchKeyEvent` for `event`. A printable key types its text unless ctrl (without alt, which `AltGr` sends) or
-/// meta is held; those are shortcuts, and the editing ones carry their command.
+/// A printable key types its text unless meta or ctrl is held (ctrl with alt, which `AltGr` sends, still types); shortcuts carry their editing command.
 #[must_use]
 pub fn key_request(event: KeyEvent<'_>) -> Request {
     let shortcut = (event.modifiers.has(Modifiers::CTRL) && !event.modifiers.has(Modifiers::ALT))
@@ -235,7 +228,7 @@ pub fn key_request(event: KeyEvent<'_>) -> Request {
     }
 }
 
-/// Paste `text` at the caret: the host's clipboard is read by the caller, the page never sees it as a key.
+/// The caller reads the host's clipboard; the page never sees it as a key.
 #[must_use]
 pub fn paste_request(text: &str) -> Request {
     Request {
@@ -244,7 +237,6 @@ pub fn paste_request(text: &str) -> Request {
     }
 }
 
-/// Ask for the page's selected text, to put on the host's clipboard.
 #[must_use]
 pub fn copy_request() -> Request {
     Request {
@@ -253,7 +245,7 @@ pub fn copy_request() -> Request {
     }
 }
 
-/// The request for a screencast command; `None` for `Paint`, which is the caller's own work.
+/// `None` for `Paint`, which is the caller's work.
 #[must_use]
 pub fn cast_request(command: CastCommand) -> Option<Request> {
     match command {
@@ -291,13 +283,12 @@ fn host_chars(host: &str) -> bool {
             .all(|part| part.is_ascii_alphanumeric() || matches!(part, '.' | '-'))
 }
 
-/// A host the address bar accepts, and whether it is a bracketed IPv6 literal.
 struct Authority {
     host: String,
     ipv6: bool,
 }
 
-/// The host of `authority` (`host`, `host:port` or `[v6]:port`), or `None` when it is empty or holds anything else.
+/// `authority` is `host`, `host:port` or `[v6]:port`.
 fn authority(authority: &str) -> Option<Authority> {
     let port_ok = |port: &str| !port.is_empty() && port.chars().all(|part| part.is_ascii_digit());
 
@@ -326,10 +317,9 @@ fn authority(authority: &str) -> Option<Authority> {
     })
 }
 
-/// What the address bar's text means as a page to load, or `None` if it is not safe or not an address.
+/// `http://` and `https://` pass as typed, as does `about:blank`.
 ///
-/// `http://` and `https://` pass as typed and `about:blank` stands. `localhost`, `*.localhost` and an IPv4 address get
-/// `http://`; any other host with a dot gets `https://`. `javascript:`, `data:`, `file:` and every other scheme are refused.
+/// `localhost`, `*.localhost` and IPv4 get `http://`, other dotted hosts `https://`. `None` for `javascript:`, `data:`, `file:`, every other scheme and anything that is not an address.
 #[must_use]
 pub fn normalize_url(text: &str) -> Option<String> {
     let text = text.trim();

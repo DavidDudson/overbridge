@@ -1,7 +1,4 @@
-//! The guard's decision for a call, as `guardReason` in `src/guard.ts` makes it.
-//!
-//! It is the orchestrator's rules for an orchestration tab, else the
-//! workspace rules, with the root config read through [`config::load`] and the per-item `gh` read nudge keeping its record.
+//! The guard's decision for a call.
 
 use std::path::{Path, PathBuf};
 
@@ -13,10 +10,9 @@ use crate::rm_allow;
 use crate::scope::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
 use crate::tools::{Ctx, GhNudge, NativeMode, Setting, Verdict, check};
 
-/// What the guard decided.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decision {
-    /// The workspace (or tab) the call belongs to; `None` outside every workspace.
+    /// `None` outside every workspace.
     pub ws: Option<String>,
     pub verdict: Verdict,
     /// The orchestrator's own `overbridge rm <ws>` that is safe to run without a prompt.
@@ -31,7 +27,6 @@ fn orchestrator_native(
     })
 }
 
-/// The workspace the orchestrator's call removes, when `rm_allow` says that is safe to do without a prompt.
 fn safe_rm_target(input: &hook::Input, root: &Path, meta: &Path) -> Option<String> {
     let tool = input.tool_name.as_deref().unwrap_or_default();
     let target = if tool == "Bash" {
@@ -50,7 +45,6 @@ fn safe_rm_target(input: &hook::Input, root: &Path, meta: &Path) -> Option<Strin
     target.filter(|ws| rm_allow::verdict(root, meta, ws).is_ok())
 }
 
-/// `guardReason` plus `safeRmAllow`.
 #[must_use]
 pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
     let none = |verdict| Decision {

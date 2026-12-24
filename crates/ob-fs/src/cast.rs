@@ -1,6 +1,6 @@
-//! Numeric conversions without `as`: the one place that knows which steps lose bits.
+//! Numeric conversions without `as`.
 
-/// A `u64` as the nearest `f64`; very large counts lose low bits.
+/// Very large counts lose low bits.
 #[must_use]
 pub fn f64_from_u64(value: u64) -> f64 {
     let high = u32::try_from(value >> 32).unwrap_or(u32::MAX);
@@ -8,20 +8,18 @@ pub fn f64_from_u64(value: u64) -> f64 {
     f64::from(high).mul_add(4_294_967_296.0, f64::from(low))
 }
 
-/// A `usize` as the nearest `f64`.
 #[must_use]
 pub fn f64_from_usize(value: usize) -> f64 {
     f64_from_u64(u64::try_from(value).unwrap_or(u64::MAX))
 }
 
-/// An `i64` as the nearest `f64`.
 #[must_use]
 pub fn f64_from_i64(value: i64) -> f64 {
     let magnitude = f64_from_u64(value.unsigned_abs());
     if value < 0 { -magnitude } else { magnitude }
 }
 
-/// The whole part of `value` as an `i64`, saturating at the ends; NaN is 0.
+/// Truncates, saturating at the ends; NaN is 0.
 #[must_use]
 pub fn i64_from_f64(value: f64) -> i64 {
     if value.is_nan() {
@@ -32,7 +30,7 @@ pub fn i64_from_f64(value: f64) -> i64 {
         .unwrap_or(if value < 0.0 { i64::MIN } else { i64::MAX })
 }
 
-/// The whole part of `value` as a `u64`, saturating at 0 and `u64::MAX`; NaN is 0.
+/// Truncates, saturating at 0 and `u64::MAX`; NaN is 0.
 #[must_use]
 pub fn u64_from_f64(value: f64) -> u64 {
     if value.is_nan() || value <= 0.0 {
@@ -41,13 +39,13 @@ pub fn u64_from_f64(value: f64) -> u64 {
     format!("{:.0}", value.trunc()).parse().unwrap_or(u64::MAX)
 }
 
-/// The whole part of `value` as a `usize`, saturating; NaN is 0.
+/// Truncates, saturating; NaN is 0.
 #[must_use]
 pub fn usize_from_f64(value: f64) -> usize {
     usize::try_from(u64_from_f64(value)).unwrap_or(usize::MAX)
 }
 
-/// The whole part of `value` as a `u32`, saturating; NaN is 0.
+/// Truncates, saturating; NaN is 0.
 #[must_use]
 pub fn u32_from_f64(value: f64) -> u32 {
     u32::try_from(u64_from_f64(value)).unwrap_or(u32::MAX)

@@ -6,7 +6,7 @@ use ob_cli::Env;
 
 type Handled = Option<i32>;
 
-/// The server's rebuild of a workspace's top cache: none when no server answers, else how it went.
+/// None when no server answers.
 fn top_refresh_served() -> ob_top_run::Serve {
     std::sync::Arc::new(|ws, force| {
         let client = obd_client::Client::from_env(
@@ -35,7 +35,7 @@ fn top_refresh_served() -> ob_top_run::Serve {
     })
 }
 
-/// Run the `top` pane, `top run` or `explore panel` in Rust: the exit code, or None for another command of theirs.
+/// None for another command of theirs.
 pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
     if ob::route(ob::TOP, args) != ob::Route::Rust {
         return None;

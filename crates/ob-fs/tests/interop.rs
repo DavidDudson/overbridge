@@ -1,4 +1,4 @@
-//! Two writer threads update the same state file and jsonl log at once; nothing may be lost or torn.
+//! Concurrent writers of one state file and jsonl log lose and tear nothing.
 
 use std::error::Error;
 use std::thread;
@@ -10,7 +10,6 @@ type Failure = Box<dyn Error + Send + Sync>;
 
 const WRITES: u32 = 10_000;
 
-/// Adds one to the writer's counter in the state file.
 fn bump_counter(state: &mut Value, name: &str) {
     let Some(root) = state.as_object_mut() else {
         return;
@@ -22,7 +21,6 @@ fn bump_counter(state: &mut Value, name: &str) {
     }
 }
 
-/// One writer's share of the work: `WRITES` locked counter updates and `WRITES` appended lines.
 fn run_writer(meta: &MetaDir, name: &str) -> Result<(), Failure> {
     let log = meta.as_ref().join("hammer.jsonl");
     for index in 0..WRITES {

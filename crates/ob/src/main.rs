@@ -15,10 +15,9 @@ use ob_job::calls::CallRoute;
 mod sandbox_cmd;
 mod top_cmd;
 
-/// What a handler gives: its exit code, or none when the command is not its own.
+/// None when the command is not this handler's own.
 type Handled = Option<i32>;
 
-/// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
     let handlers: [fn(&[std::ffi::OsString]) -> Handled; 21] = [
         shell_command,
@@ -39,9 +38,7 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         daemon_command,
         server_command,
         history,
-        // stats export is always native too: the TypeScript command is gone
         stats,
-        // skills lint is always native: the TypeScript command is gone
         skills,
         sandbox_cmd::run,
     ];
@@ -52,7 +49,6 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
 
-    // `ob mcp` is the tool server: there is no TypeScript one to fall back to.
     if is_mcp(&args) {
         return ob_mcp::run_child().map_err(anyhow::Error::from);
     }
@@ -116,10 +112,9 @@ fn main() -> Result<()> {
     std::process::exit(code);
 }
 
-/// Run `overbridge-<name>` from `PATH` (git-style) for a name no command owns, or refuse it with the help.
+/// git-style: runs `overbridge-<name>` from `PATH` for an unowned name, else refuses it with the help.
 ///
-/// The exit code of the refusal; an external replaces the process, so its own exit is not seen here. It is told the root, how to call overbridge back
-/// and the workspace this process is bound to.
+/// The exit code is the refusal's; an external replaces the process. It is told the root, how to call overbridge back and the workspace this process is bound to.
 fn external_or_unknown(args: &[std::ffi::OsString], started: std::time::Instant) -> Result<i32> {
     let path = std::env::var("PATH").unwrap_or_default();
     let name = args
@@ -163,7 +158,6 @@ fn external_or_unknown(args: &[std::ffi::OsString], started: std::time::Instant)
     Err(err).with_context(|| format!("cannot run {}", program.display()))
 }
 
-/// Append the row of one call to `<meta>/calls/calls.jsonl`.
 fn note_call(
     args: &[std::ffi::OsString],
     started: std::time::Instant,
@@ -196,7 +190,6 @@ fn note_call(
     );
 }
 
-/// Epoch milliseconds now.
 fn epoch_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -205,7 +198,7 @@ fn epoch_ms() -> u64 {
         })
 }
 
-/// `shell`: the exit code of its command; a failure is reported here, never handed to TypeScript.
+/// Failures are reported here.
 fn shell_command(args: &[std::ffi::OsString]) -> Handled {
     if args.first()? != "shell" {
         return None;
@@ -236,7 +229,7 @@ fn shell_command(args: &[std::ffi::OsString]) -> Handled {
     Some(ob_check::run_shell(&env, &words, &mut log))
 }
 
-/// Run `ob check` and the other clients in Rust: the exit code, or None to run the TypeScript CLI; `check` reports what it cannot read itself.
+/// `check` reports what it cannot read itself.
 fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     let Some(env) = Env::from_process() else {
         return args.first().is_some_and(|arg| arg == "check").then(|| {
@@ -284,7 +277,7 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             return serve();
         };
 
-        // the TypeScript CLI records its own row when this falls back, so only a run served here is recorded
+        // only a run served here records its job row
         return ob_job::timed(
             &env.meta(),
             job,
@@ -319,7 +312,7 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     Some(code)
 }
 
-/// Run a workspace lifecycle command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
+/// None when not handled here (nothing was printed or changed).
 fn life(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
@@ -340,7 +333,6 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
     code
 }
 
-/// Run a workspace lifecycle command in this process, writing to `out` and `err`.
 fn life_local(
     env: &Env,
     words: &[String],
@@ -382,10 +374,8 @@ fn life_local(
     )
 }
 
-/// Send a lifecycle command to the daemon's action API when it hosts one: its exit code, or none to run it here.
-///
-/// A daemon that is down or does not host actions leaves the command to this process, and so does the process the daemon
-/// started to run an action, which would otherwise ask itself.
+/// None runs the command here: the daemon is down or hosts no actions, or this process was started by the daemon
+/// to run an action and would otherwise ask itself.
 fn forward(words: &[String]) -> Option<i32> {
     let var = |key: &str| std::env::var(key).ok();
     if !obd_client::forwarding_allowed(var) {
@@ -437,7 +427,7 @@ fn forward(words: &[String]) -> Option<i32> {
     }
 }
 
-/// obd's session host, unless the server is disabled (`OVERBRIDGE_NO_SERVER`): where `claude` runs the agent when asked, and `rm` ends sessions.
+/// obd's session host, where `claude` runs the agent when asked and `rm` ends sessions; None when `OVERBRIDGE_NO_SERVER` is set.
 fn obd_api() -> Option<ob_life::SocketApi> {
     if std::env::var("OVERBRIDGE_NO_SERVER").is_ok_and(|value| !value.is_empty()) {
         return None;
@@ -462,9 +452,8 @@ fn obd_api() -> Option<ob_life::SocketApi> {
     })))
 }
 
-/// Asks the daemon to decide the request a person was shown, as the holder of its human token; Unreachable when it cannot, and the pane decides itself.
-///
-/// The key names the decision, so two frontends confirming the same request at the same digest run it once.
+/// Sent with the human token; `Unreachable` lets the pane decide itself. The key names the decision, so two frontends confirming the same request at
+/// the same digest run it once.
 fn forward_request(
     client: &obd_client::Client,
     id: &str,
@@ -513,7 +502,7 @@ fn forward_request(
     }
 }
 
-/// Run `request` in Rust: its exit code, or None when the command is not `request`.
+/// None when the command is not `request`.
 fn request(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(REQUEST, args) != Route::Rust {
         return None;
@@ -553,13 +542,13 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
     Some(code)
 }
 
-/// Run the bare `worklist` pane in Rust: the exit code, or None for another `worklist` command.
+/// None for another `worklist` command.
 fn worklist(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(WORKLIST, args) != Route::Rust || args.len() != 1 {
         return None;
     }
     let mut stderr = std::io::stderr();
-    // the TypeScript CLI hands `worklist` back to ob, so no root is an error here, never a fallback
+    // no root is an error here, never a fall-through
     let Some(env) = Env::from_process() else {
         writeln!(stderr, "overbridge: cannot find the workspaces root").unwrap_or_default();
 
@@ -569,7 +558,7 @@ fn worklist(args: &[std::ffi::OsString]) -> Option<i32> {
     Some(ob_worklist_run::run(env, self_command(), &mut stderr))
 }
 
-/// Run the bare `prs` or `reviews` pane in Rust: the exit code, or None for another command of theirs.
+/// None for another command of `prs` or `reviews`.
 fn prs_pane(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(PRS, args) != Route::Rust || args.len() != 1 {
         return None;
@@ -577,7 +566,7 @@ fn prs_pane(args: &[std::ffi::OsString]) -> Option<i32> {
 
     let reviews = args.first().is_some_and(|word| word == "reviews");
     let mut stderr = std::io::stderr();
-    // the TypeScript CLI hands the pane back to ob, so no root is an error here, never a fallback
+    // no root is an error here, never a fall-through
     let Some(env) = Env::from_process() else {
         writeln!(stderr, "overbridge: cannot find the workspaces root").unwrap_or_default();
 
@@ -595,7 +584,7 @@ fn prs_pane(args: &[std::ffi::OsString]) -> Option<i32> {
     ))
 }
 
-/// Run `explore` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
+/// None when not handled here (nothing was printed or changed).
 fn explore(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
@@ -622,7 +611,6 @@ fn explore(args: &[std::ffi::OsString]) -> Option<i32> {
     )
 }
 
-/// The pane's daemon and tab, for `overbridge perf`.
 struct PerfHost {
     client: obd_client::Client,
     meta: std::path::PathBuf,
@@ -661,7 +649,7 @@ impl ob_perf_cmd::Host for PerfHost {
     }
 }
 
-/// Run `perf` in Rust: the exit code, or None when the environment or arguments are not the pane's.
+/// None when the environment or arguments are not the pane's.
 fn perf(args: &[std::ffi::OsString]) -> Handled {
     if args.len() != 1 || route(PERF, args) != Route::Rust {
         return None;
@@ -691,7 +679,7 @@ fn perf(args: &[std::ffi::OsString]) -> Handled {
     })
 }
 
-/// Run `sidebar` in Rust: the exit code, or None to run the TypeScript CLI.
+/// None when not handled here.
 fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
@@ -724,7 +712,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
     )
 }
 
-/// Begin removing `ws` in the background and leave its tab; the words it was refused with. The `kill` cause discards unsaved work.
+/// Begins removing `ws` in the background and leaves its tab; returns the words it was refused with. The `kill` cause discards unsaved work.
 fn begin_removal(
     env: &Env,
     mux: &dyn ob_life::Session,
@@ -749,7 +737,7 @@ fn begin_removal(
         .map(|fault| fault.to_string())
 }
 
-/// The server's socket, for a pane that follows its change stream; none when the server is switched off.
+/// None when the server is switched off.
 fn server_socket() -> Option<std::path::PathBuf> {
     let client = obd_client::Client::from_env(
         |key| std::env::var(key).ok(),
@@ -762,7 +750,7 @@ fn server_socket() -> Option<std::path::PathBuf> {
     (!client.disabled).then(|| client.sock())
 }
 
-/// The sidebar's presence ping: a `GET /sweep` to the server, which is started (`<own> serve`) when none answers.
+/// A `GET /sweep`; the server is started (`<own> serve`) when none answers.
 fn presence_ping(own: &[String]) -> std::sync::Arc<ob_sidebar_run::Ping> {
     let serve: Vec<String> = own
         .iter()
@@ -782,7 +770,7 @@ fn presence_ping(own: &[String]) -> std::sync::Arc<ob_sidebar_run::Ping> {
     })
 }
 
-/// The sidebar's next-tab key: the server's `next` action, run here only when no server takes it. Prints nothing, since the pane owns the terminal.
+/// The server's `next` action, run here only when no server takes it. Prints nothing: the pane owns the terminal.
 fn next_tab() -> std::sync::Arc<dyn Fn() + Send + Sync> {
     std::sync::Arc::new(|| {
         let var = |key: &str| std::env::var(key).ok();
@@ -825,7 +813,7 @@ fn next_tab() -> std::sync::Arc<dyn Fn() + Send + Sync> {
     })
 }
 
-/// The command that runs this program again: `OVERBRIDGE_SELF`, else the executable itself.
+/// `OVERBRIDGE_SELF`, else the executable itself.
 fn self_command() -> Vec<String> {
     std::env::var("OVERBRIDGE_SELF")
         .ok()
@@ -841,7 +829,7 @@ fn self_command() -> Vec<String> {
         )
 }
 
-/// Print `question` and read the user's answer from stdin: only a `y` is a yes.
+/// Only a `y` is a yes.
 fn ask(question: &str) -> bool {
     // a closed stdout cannot be reported anywhere, and no answer is a no
     write!(std::io::stdout(), "{question}").unwrap_or_default();
@@ -851,7 +839,7 @@ fn ask(question: &str) -> bool {
     std::io::stdin().lock().read_line(&mut line).is_ok() && line.trim().eq_ignore_ascii_case("y")
 }
 
-/// Run `guard` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// None when not handled here (nothing was printed).
 fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
@@ -901,7 +889,7 @@ fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
     Some(reply.code)
 }
 
-/// Run `propose` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// None when not handled here (nothing was printed).
 fn propose(args: &[std::ffi::OsString]) -> Handled {
     let env = Env::from_process()?;
 
@@ -985,7 +973,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
     Some(reply.code)
 }
 
-/// The program that runs overbridge in the panes: `OVERBRIDGE_SELF` split on spaces, else this executable.
+/// `OVERBRIDGE_SELF` split on spaces, else this executable.
 fn own_command() -> Vec<String> {
     std::env::var("OVERBRIDGE_SELF")
         .ok()
@@ -1001,8 +989,7 @@ fn own_command() -> Vec<String> {
         )
 }
 
-/// What the daemon's answer means for the pane. The command it ran prints why it failed on stdout, so `output` stands in for an empty
-/// `error`.
+/// The daemon's command prints why it failed on stdout, so `output` stands in for an empty `error`.
 fn decided(sent: obd_client::Sent) -> Result<(), ob_propose_ui::DecideError> {
     use ob_propose_ui::DecideError;
 
@@ -1021,13 +1008,11 @@ fn decided(sent: obd_client::Sent) -> Result<(), ob_propose_ui::DecideError> {
     }
 }
 
-/// The idempotency key of one press: the decision it names and the instant it was made.
 fn press_key(ws: &str, id: u64, rev: u64, verdict: &str, pressed: u128) -> String {
     format!("{ws}:{id}:{rev}:{verdict}:{pressed}")
 }
 
-/// Asks the daemon to decide a proposal, as the person who holds its human token. With no daemon, no token or a refusal the
-/// proposal stays pending and the error says why.
+/// With no daemon, no token or a refusal the proposal stays pending.
 ///
 /// A refusal or an answer that never came is final: the daemon may have applied the diff, so the pane never repeats it and never decides locally.
 fn decide_remote(
@@ -1074,7 +1059,6 @@ fn decide_remote(
     decided(sent)
 }
 
-/// What `propose-ui` was asked: a workspace, `--pane`, `--hosted`, or the words of a `decide`.
 struct ProposeArgs {
     named: Option<String>,
     pane: bool,
@@ -1082,7 +1066,7 @@ struct ProposeArgs {
     decision: Vec<String>,
 }
 
-/// The options of `propose-ui` after its first word; none for one it does not know.
+/// None for an option it does not know.
 fn propose_args(words: &[String], deciding: bool) -> Option<ProposeArgs> {
     let mut parsed = ProposeArgs {
         named: None,
@@ -1107,9 +1091,7 @@ fn propose_args(words: &[String], deciding: bool) -> Option<ProposeArgs> {
     Some(parsed)
 }
 
-/// Show the review pane of `ws` as a session of obd, until it ends; false when there is no daemon to host it.
-///
-/// obd runs the pane, so it is the daemon that knows the pane is open; this process only shows it.
+/// False when there is no daemon to host it. obd runs the pane, so the daemon knows it is open.
 fn host_review(env: &Env, ws: &str) -> bool {
     let hosted = obd_api().and_then(|api| {
         let mut launch = own_command();
@@ -1140,7 +1122,7 @@ fn host_review(env: &Env, ws: &str) -> bool {
     hosted.is_some()
 }
 
-/// Run `propose-ui` in Rust: the review pane. With `--pane` the process becomes the diff pane again when the review closes.
+/// With `--pane` the process becomes the diff pane again when the review closes.
 fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let env = Env::from_process()?;
 
@@ -1251,8 +1233,7 @@ fn package_dir() -> Option<std::path::PathBuf> {
     ob_cli::package_dir(&|name| std::env::var(name).ok(), exe.as_deref())
 }
 
-/// Run `mods` or `upgrade` in Rust: the exit code, or None when the words are not `mods` or `upgrade`. The TypeScript CLI no longer has
-/// either command, so every failure past the route is worded here.
+/// None when the words are neither; every failure past the route is reported here.
 fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(MODS, args) != Route::Rust {
         return None;
@@ -1301,7 +1282,7 @@ fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
     ))
 }
 
-/// Run a work-item command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// None when not handled here (nothing was printed).
 fn work(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
@@ -1341,7 +1322,7 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
             ob_work::Exit::Fallback => None,
         }
     };
-    // a periodic child records its own job row, as the TypeScript CLI did; a fallback records its own
+    // a periodic child records its own job row
     let job = if words == ["silence", "refresh"] {
         Some("mention-scan")
     } else if words.starts_with(&["decorators".to_owned(), "run".to_owned()]) {
@@ -1372,12 +1353,12 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
     code
 }
 
-/// Run a command the daemon owns in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// None when not handled here (nothing was printed).
 fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(DAEMON, args) != Route::Rust {
         return None;
     }
-    // the TypeScript CLI no longer has these commands, so a failure here is reported, never handed over
+    // a failure here is reported, never handed over
     let refuse = |why: &str| {
         // a closed stderr cannot be reported anywhere
         writeln!(std::io::stderr(), "overbridge: {why}").unwrap_or_default();
@@ -1412,12 +1393,12 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
     }
 }
 
-/// `server` and `serve`: the exit code, or None for a word this binary does not serve.
+/// None for a word this binary does not serve.
 fn server_command(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(SERVER, args) != Route::Rust {
         return None;
     }
-    // the TypeScript CLI no longer has these commands, so a failure here is reported, never handed over
+    // a failure here is reported, never handed over
     let refuse = |why: &str| {
         // a closed stderr cannot be reported anywhere
         writeln!(std::io::stderr(), "overbridge: {why}").unwrap_or_default();
@@ -1442,7 +1423,7 @@ fn server_command(args: &[std::ffi::OsString]) -> Option<i32> {
     }
 }
 
-/// The running server, over its socket: a read that finds none is the command's own to answer.
+/// A read that finds no server is the command's own to answer.
 struct Daemon(obd_client::Client);
 
 impl ob_work::Server for Daemon {
@@ -1481,15 +1462,16 @@ impl ob_work::Server for Daemon {
     }
 }
 
-/// What a ported command did when Rust answered it.
 enum Native {
-    /// It printed `text` to stdout and `notes` to stderr.
-    Printed { text: String, notes: String },
-    /// It failed with this message.
+    /// `text` to stdout, `notes` to stderr.
+    Printed {
+        text: String,
+        notes: String,
+    },
     Failed(String),
 }
 
-/// What a ported command prints, or the message it fails with, when Rust can answer it; None runs the TypeScript CLI.
+/// None when not answered here.
 fn native(args: &[std::ffi::OsString]) -> Option<Native> {
     let words: Vec<String> = args
         .iter()
@@ -1529,7 +1511,7 @@ fn native(args: &[std::ffi::OsString]) -> Option<Native> {
     }
 }
 
-/// `ob skills ...`: the exit code, or None when `args` is not `skills`. Once it is, it always exits.
+/// None when `args` is not `skills`; once it is, it always exits.
 fn skills(args: &[std::ffi::OsString]) -> Option<i32> {
     if args.first()? != "skills" {
         return None;
@@ -1553,12 +1535,11 @@ fn skills(args: &[std::ffi::OsString]) -> Option<i32> {
     Some(code)
 }
 
-/// `ob history ...`: stdout, stderr and the exit code, or None when `args` is not `history`. Once it is, it always exits.
+/// None when `args` is not `history`; once it is, it always exits.
 fn history(args: &[std::ffi::OsString]) -> Option<i32> {
     served(args, "history", ob_history_native::serve_cli)
 }
 
-/// `ob stats export ...`: as `history`; an export has no TypeScript command to fall back to.
 fn stats(args: &[std::ffi::OsString]) -> Option<i32> {
     if args.get(1)? != "export" {
         return None;
@@ -1566,7 +1547,7 @@ fn stats(args: &[std::ffi::OsString]) -> Option<i32> {
     served(args, "stats", ob_history_native::serve_export_cli)
 }
 
-/// Run a command `ob_history_native` answers: its stdout, stderr and exit code, or None when `args` does not start with `name`.
+/// None when `args` does not start with `name`.
 fn served(
     args: &[std::ffi::OsString],
     name: &str,

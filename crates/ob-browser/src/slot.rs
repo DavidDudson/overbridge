@@ -1,37 +1,30 @@
-//! Who holds the diff pane's slot, the diff or the browser, and what backs the browser while it does.
+//! Who holds the diff pane's slot, the diff or the browser, and what backs the browser.
 //!
-//! The browser is a real window placed over the slot when the compositor can place one, and the screencast drawn in the
-//! pane otherwise. The model decides; the shell carries out the [`SlotAction`]s it returns. Pure.
+//! A real window over the slot when the compositor can place one, else the screencast in the pane. Pure: the shell carries out the [`SlotAction`]s.
 
-/// The command id the shell binds to a key and lists in the palette.
+/// The shell binds it to a key and lists it in the palette.
 pub const TOGGLE_COMMAND: &str = "browser.toggle";
 
-/// Who is in the slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Occupant {
     Diff,
     Browser,
 }
 
-/// What shows the browser.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Backing {
-    /// A browser window placed over the slot: no streaming cost.
+    /// No streaming cost.
     Window,
-    /// Frames drawn in the pane.
     Screencast,
 }
 
-/// What the shell does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlotAction {
-    /// Draw the diff again; the browser's window is hidden and its stream stopped.
+    /// The browser's window is hidden and its stream stopped.
     ShowDiff,
-    /// Show the browser with this backing.
     ShowBrowser(Backing),
 }
 
-/// The slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DiffSlot {
     occupant: Occupant,
@@ -40,7 +33,7 @@ pub struct DiffSlot {
 }
 
 impl DiffSlot {
-    /// The diff in the slot, the window preferred when the compositor can place one.
+    /// Starts on the diff; the window is preferred when the compositor can place one.
     #[must_use]
     pub const fn new(window_available: bool) -> Self {
         Self {
@@ -55,7 +48,7 @@ impl DiffSlot {
         self.occupant
     }
 
-    /// What backs the browser: the preferred backing, or the screencast when the window is not available.
+    /// Falls back to the screencast when the window is not available.
     #[must_use]
     pub const fn backing(&self) -> Backing {
         match (self.preferred, self.window_available) {
@@ -64,7 +57,6 @@ impl DiffSlot {
         }
     }
 
-    /// The key or palette command: the browser takes the slot, or gives it back.
     pub const fn toggle(&mut self) -> SlotAction {
         match self.occupant {
             Occupant::Diff => {
@@ -80,7 +72,7 @@ impl DiffSlot {
         }
     }
 
-    /// The user picks a backing. While the browser is shown, the change is the shell's to carry out.
+    /// While the browser is shown, the change is the shell's to carry out.
     pub fn prefer(&mut self, backing: Backing) -> Option<SlotAction> {
         let before = self.backing();
 
@@ -89,7 +81,6 @@ impl DiffSlot {
         self.changed_from(before)
     }
 
-    /// The compositor can or can no longer place a window, such as after the session changed.
     pub fn window_available(&mut self, available: bool) -> Option<SlotAction> {
         let before = self.backing();
 

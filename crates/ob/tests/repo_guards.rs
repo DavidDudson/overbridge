@@ -23,14 +23,13 @@ fn skill(rel: &str) -> Result<String, String> {
     read(&format!("plugin/skills/{rel}"))
 }
 
-/// Lines that hold every one of `needles`.
 fn lines_with<'a>(text: &'a str, needles: &[&str]) -> Vec<&'a str> {
     text.lines()
         .filter(|line| needles.iter().all(|needle| line.contains(needle)))
         .collect()
 }
 
-/// A line that runs a GitHub read as a command; prose naming one as a thing never to run is fine.
+/// Prose naming a GitHub read as a thing never to run is fine.
 fn runs_gh_read(line: &str) -> bool {
     let mut rest = line.trim_start_matches([' ', '\t']);
     for prefix in ["- ", "* ", "$ "] {
@@ -284,7 +283,7 @@ fn run_script(
     ))
 }
 
-/// The `rust`, `nix` and `gui` answers of changes.sh, in that order.
+/// Returns `rust`, `nix` and `gui`.
 fn areas(paths: &[&str], env: &[(&str, &str)]) -> Result<[String; 3], String> {
     let (_, out, _) = run_script("changes.sh", &[], &paths.join("\n"), env)?;
     let pick = |key: &str| {
@@ -325,7 +324,6 @@ fn push_to_main_runs_everything() -> Result<(), String> {
     Ok(())
 }
 
-/// The `site` answer of changes.sh.
 fn site_area(paths: &[&str]) -> Result<String, String> {
     let (_, out, _) = run_script("changes.sh", &[], &paths.join("\n"), &[("CI_PR", "true")])?;
 
@@ -345,7 +343,7 @@ fn changes_decides_site(#[case] paths: &[&str], #[case] want: &str) -> Result<()
     Ok(())
 }
 
-/// The source file of each generated docs page: the last argument of its `head_of` call.
+/// Taken from the last argument of each page's `head_of` call.
 fn generated_page_sources() -> Result<Vec<String>, String> {
     Ok(read("site/scripts/gen-reference.sh")?
         .lines()
@@ -460,7 +458,7 @@ fn docs_allowlist_names_the_file() -> Result<(), String> {
 /// The one file that may spell a colour.
 const TOKEN_MODULE: &str = "crates/ob-gui-api/src/theme.rs";
 
-/// Whether `code` spells a colour: `0xRRGGBB` (or with two more digits), a `"#rrggbb"` string, or an `rgb` call on a number.
+/// `0xRRGGBB` (or with two more digits), a `"#rrggbb"` string, or an `rgb` call on a number.
 fn spells_a_colour(code: &str) -> bool {
     let hex_number = code.split("0x").skip(1).any(|rest| {
         let digits = rest
@@ -483,7 +481,7 @@ fn spells_a_colour(code: &str) -> bool {
     hex_number || hex_string || call
 }
 
-/// The line numbers of `source` that spell a colour outside comments and the test module at its end.
+/// Comments and the trailing test module are ignored.
 fn colour_lines(source: &str) -> Vec<usize> {
     let test_module = "#[cfg(test)]\nmod ";
     let inline = source.match_indices(test_module).find_map(|(at, _)| {

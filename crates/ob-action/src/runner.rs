@@ -9,30 +9,26 @@ use std::time::Duration;
 
 use crate::error::Failure;
 
-/// Runs `git` in a folder. The seam of the diff host: a test can put a fake behind it.
+/// A test can put a fake behind it.
 pub trait Git: Send + Sync {
-    /// Runs `git args` in `dir` with `input` on its stdin and returns its stdout.
-    ///
     /// # Errors
     /// Git failed (the error carries its stderr), could not start, or ran past the time limit.
     fn run(&self, dir: &Path, args: &[&str], input: &str) -> Result<String, Failure>;
 }
 
-/// The `git` on `PATH`, killed after `timeout`.
 #[derive(Debug, Clone, Copy)]
 pub struct SystemGit {
     timeout: Duration,
 }
 
 impl SystemGit {
-    /// A runner that gives each call `timeout`.
     #[must_use]
     pub const fn new(timeout: Duration) -> Self {
         Self { timeout }
     }
 }
 
-/// Reads `source` to its end on its own thread, so no pipe of the child fills while another is waited on.
+/// Drains on its own thread, so no pipe of the child fills while another is waited on.
 fn drain<R: Read + Send + 'static>(mut source: R) -> mpsc::Receiver<String> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {

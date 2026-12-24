@@ -1,8 +1,7 @@
 //! The nudge off per-item `gh` reads.
 //!
-//! A loop or chain of per-item reads in one command is refused with the bulk
-//! command; a second read of a kind within the window, in a separate call, is answered once and then let through. The record of recent
-//! reads is `<dir>/<ws>.json`, byte-compatible with the TypeScript store.
+//! A loop or chain of per-item reads in one command is refused with the bulk command; a second read of a kind within the window, in a
+//! separate call, is answered once and then let through. Recent reads are recorded in `<dir>/<ws>.json`.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -11,7 +10,6 @@ use ob_shellview::js::{group, is_match, re, replace_with, trim, words};
 use regress::{Match, Regex};
 use serde_json::{Map, Value, json};
 
-/// Where the record of recent reads lives and what the window is; the guard builds one per call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Nudge {
     /// The `gh-nudge` folder of the meta dir.
@@ -56,7 +54,6 @@ static QUOTED_SEARCH: LazyLock<Regex> =
     LazyLock::new(|| re(r#"(?:--search[= ]|-S )\s*("[^"]*"|'[^']*'|\S+)"#, ""));
 static SEARCH_FLAGS: LazyLock<Regex> = LazyLock::new(|| re(r"--\S+(?:\s+\S+)?", "g"));
 
-/// One per-item read a command runs (`GhRead`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GhRead {
     pub kind: String,
@@ -69,7 +66,7 @@ pub struct GhRead {
 }
 
 impl GhRead {
-    /// The JSON the TypeScript store holds, keys in its order.
+    /// The key order is part of the stored format.
     fn to_json(&self) -> Value {
         let mut msg = Map::new();
 
@@ -90,7 +87,7 @@ impl GhRead {
         Value::Object(msg)
     }
 
-    /// A read from a stored record; one that is not shaped like it reads as an empty one of its kind.
+    /// A misshapen record reads as an empty one of its kind.
     fn from_json(value: &Value) -> Self {
         let strings = |key_k: &str| -> Vec<String> {
             value
@@ -143,7 +140,7 @@ fn digits(text_s: &str) -> Option<u64> {
         .flatten()
 }
 
-/// Push `from..=to` when both ends parsed, stopping at 200 numbers in all.
+/// Stops at 200 numbers in all.
 fn push_span(out: &mut Vec<u64>, from: Option<u64>, to: Option<u64>) {
     let (Some(from), Some(to)) = (from, to) else {
         return;
@@ -155,7 +152,7 @@ fn push_span(out: &mut Vec<u64>, from: Option<u64>, to: Option<u64>) {
     }
 }
 
-/// The numbers a loop's list names: `for n in 1 2 3`, `{4..9}`, `$(seq 4 9)`.
+/// From `for n in 1 2 3`, `{4..9}`, `$(seq 4 9)`.
 #[must_use]
 pub fn loop_numbers(cmd: &str) -> Vec<u64> {
     let Some(msg) = FOR_LIST.find(cmd) else {
@@ -184,7 +181,6 @@ pub fn loop_numbers(cmd: &str) -> Vec<u64> {
     out
 }
 
-/// What a token's key names, when it is one of the `--repo`, `--head`, `--search` spellings, and the value it carries.
 fn named_option<'a>(ticket: &'a str, next: Option<&'a str>) -> Option<(&'static str, &'a str)> {
     for (name, short) in [("repo", "-R"), ("head", "-H"), ("search", "-S")] {
         let long = format!("--{name}");
@@ -201,7 +197,6 @@ fn named_option<'a>(ticket: &'a str, next: Option<&'a str>) -> Option<(&'static 
     None
 }
 
-/// What the tokens of one read's arguments name.
 #[derive(Default)]
 struct ReadArgs {
     numbers: Vec<u64>,
@@ -210,7 +205,7 @@ struct ReadArgs {
     search: Option<String>,
 }
 
-/// The number a ticket token names: `12`, `#12` or an issue or pull URL.
+/// `12`, `#12` or an issue or pull URL.
 fn ticket_number(ticket: &str) -> Option<u64> {
     digits(ticket.strip_prefix('#').unwrap_or(ticket)).or_else(|| {
         URL_NUMBER
@@ -221,7 +216,6 @@ fn ticket_number(ticket: &str) -> Option<u64> {
 }
 
 impl ReadArgs {
-    /// Reads one token of the arguments, with the token after it.
     fn take(&mut self, ticket: &str, next: Option<&str>, list: bool) {
         match named_option(ticket, next) {
             Some(("repo", value)) => self.repo = Some(unquote(value).to_owned()),
@@ -235,7 +229,7 @@ impl ReadArgs {
     }
 }
 
-/// The arguments of one read. `raw` is the command as typed, for quoted search text.
+/// `raw` is the command as typed, for quoted search text.
 fn parse_read_args(args: &str, raw: &str, list: bool) -> ReadArgs {
     let tokens: Vec<&str> = words(trim(args))
         .map(|ticket| ticket.trim_end_matches(['\'', '"']))
@@ -246,7 +240,7 @@ fn parse_read_args(args: &str, raw: &str, list: bool) -> ReadArgs {
         parsed.take(ticket, tokens.get(idx.saturating_add(1)).copied(), list);
     }
 
-    // a quoted search has spaces the word split above cut: read it from the command as typed
+    // the word split cut a quoted search at its spaces
     if parsed.search.is_some()
         && let Some(query) = QUOTED_SEARCH
             .find(raw)
@@ -258,7 +252,7 @@ fn parse_read_args(args: &str, raw: &str, list: bool) -> ReadArgs {
     parsed
 }
 
-/// The read one `gh issue|pr` match runs, or `None` for one that only opens a browser, comments or watches.
+/// `None` for a `gh issue|pr` call that only opens a browser, comments or watches.
 fn read_of(msg: &Match, view: &str, raw: &str, loop_nums: Option<&[u64]>) -> Option<GhRead> {
     let kind = format!(
         "{} {}",
@@ -293,7 +287,6 @@ fn read_of(msg: &Match, view: &str, raw: &str, loop_nums: Option<&[u64]>) -> Opt
     })
 }
 
-/// The read one `gh search` match runs.
 fn search_read(msg: &Match, view: &str, looped: bool) -> GhRead {
     let rest = group(msg, view, 2).unwrap_or_default();
     let stripped = replace_with(&SEARCH_FLAGS, rest, true, |_| String::new());
@@ -309,7 +302,7 @@ fn search_read(msg: &Match, view: &str, looped: bool) -> GhRead {
     }
 }
 
-/// The per-item reads `view` (the command with its data dropped) runs. `raw` is the command as typed, for quoted search text.
+/// `view` is the command with its data dropped; `raw` is as typed, for quoted search text.
 #[must_use]
 pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
     let looped = is_match(&LOOP, view);
@@ -335,7 +328,6 @@ fn quoted(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_default()
 }
 
-/// The items of `items` once each, in first-seen order.
 fn distinct<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
     let mut seen: Vec<T> = Vec::new();
 
@@ -348,7 +340,7 @@ fn distinct<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
     seen
 }
 
-/// The item references of `reads`: bare numbers for one repo, `owner/repo#n` for several.
+/// Bare numbers for one repo, `owner/repo#n` for several.
 fn bulk_refs(reads: &[GhRead], single: bool) -> Vec<String> {
     distinct(reads.iter().flat_map(|result| {
         result.numbers.iter().map(move |count| {
@@ -364,7 +356,7 @@ fn bulk_refs(reads: &[GhRead], single: bool) -> Vec<String> {
     }))
 }
 
-/// The command for `pr list` reads: by head branch when any is named, else by search text.
+/// By head branch when any is named, else by search text.
 fn pr_list_command(reads: &[GhRead], repo: &str) -> String {
     let heads = distinct(reads.iter().flat_map(|result| &result.heads));
 
@@ -385,7 +377,6 @@ fn pr_list_command(reads: &[GhRead], repo: &str) -> String {
     format!("overbridge gh prs --search {}{repo}", quoted(search))
 }
 
-/// The command for a `pr checks` read.
 fn checks_command(first: &GhRead) -> String {
     first
         .numbers
@@ -397,7 +388,7 @@ fn checks_command(first: &GhRead) -> String {
         )
 }
 
-/// The one `overbridge` command that replaces `reads`, which are all one kind.
+/// `reads` are all one kind.
 #[must_use]
 pub fn bulk_command(reads: &[GhRead]) -> String {
     let Some(first) = reads.first() else {
@@ -436,7 +427,6 @@ pub fn bulk_command(reads: &[GhRead]) -> String {
 
 const WHY: &str = "one GraphQL call reads any number of issues and PRs from the server's shared cache. It shows the cache age (--fresh reads live). Per-item reads each cost a round trip, rate-limit points and transcript space";
 
-/// The refusal for per-item reads run in one command, or `None`.
 #[must_use]
 pub fn loop_refusal(reads: &[GhRead]) -> Option<String> {
     let mut kinds: Vec<&str> = Vec::new();
@@ -456,7 +446,7 @@ pub fn loop_refusal(reads: &[GhRead]) -> Option<String> {
         let looped = rs.iter().any(|result| result.looped);
         let per_item = matches!(kind, "issue view" | "pr view" | "pr checks");
 
-        // a loop of lists or a chain of two lists asks for different things: only per-item kinds repeat
+        // only per-item kinds repeat: two lists ask for different things
         if (looped && kind != "search") || (rs.len() >= 2 && per_item) {
             let how = if looped {
                 "in a loop".to_owned()
@@ -478,7 +468,7 @@ fn file_of(count: &Nudge, ws: &str) -> PathBuf {
     count.dir.join(format!("{ws}.json"))
 }
 
-/// The stored record: its read entries and its `nudged` times; one that cannot be read is empty.
+/// An unreadable record is empty.
 fn load(file: &Path) -> (Vec<Value>, Map<String, Value>) {
     let state = std::fs::read_to_string(file)
         .ok()
@@ -499,7 +489,7 @@ fn load(file: &Path) -> (Vec<Value>, Map<String, Value>) {
     (reads, nudged)
 }
 
-/// Best effort: a record that cannot be written means no nudge next time, never an error.
+/// Best effort: a failed write means no nudge next time, never an error.
 fn save(file: &Path, reads: &[Value], nudged: &Map<String, Value>) {
     let body = json!({ "reads": reads, "nudged": nudged }).to_string();
     let _written = file
@@ -508,8 +498,7 @@ fn save(file: &Path, reads: &[Value], nudged: &Map<String, Value>) {
         && ob_fs::write_atomic(file, body.as_bytes()).is_ok();
 }
 
-/// A second per-item read of a kind within the window, in a separate call, is answered once with the bulk command; the retry (and any
-/// further call in that window) goes through. Records `reads` either way.
+/// Answers a second read of a kind within the window once; the retry and later calls in that window pass. Records `reads` either way.
 fn sequential_nudge(reads: &[GhRead], ws: &str, count: &Nudge) -> Option<String> {
     let file = file_of(count, ws);
     let (stored, mut nudged) = load(&file);
@@ -574,7 +563,7 @@ fn sequential_nudge(reads: &[GhRead], ws: &str, count: &Nudge) -> Option<String>
     message
 }
 
-/// The guard's whole decision for `view` (the command with its data dropped) in workspace `ws`: a refusal text, or `None` to allow.
+/// `view` is the command with its data dropped; `Some` is the refusal.
 #[must_use]
 pub fn gh_nudge(view: &str, raw: &str, ws: &str, count: &Nudge) -> Option<String> {
     let reads = gh_reads(view, raw);
@@ -726,7 +715,6 @@ mod tests {
         assert_eq!(third, None);
     }
 
-    /// The record the TypeScript guard would hold: one `issue view` read at `at`, and the last nudge at `nudged`.
     fn seed(dir: &Path, at: u64, nudged: Option<u64>) {
         let nudged = nudged.map_or_else(|| json!({}), |count| json!({ "issue view": count }));
         let read = json!({ "kind": "issue view", "numbers": [1], "heads": [], "state": false, "loop": false });

@@ -1,8 +1,5 @@
-//! The on-disk primitives the TypeScript code and the Rust port share, so both can write one file at once.
-//!
-//! Every function follows the TypeScript protocol byte for byte: `lock` is `withState`'s `wx` lock file,
-//! `atomic` is `writeState`'s temp file and rename, `jsonl` is `appendFileSync` of whole lines, `stamp` is
-//! `cachedRead`'s mtime/inode/size cache, and `meta` is `metaDir()`.
+//! On-disk primitives for files several processes, older releases included, write at once.
+//! The files stay byte-compatible with what those releases wrote.
 
 mod atomic;
 mod cast;

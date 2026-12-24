@@ -1,16 +1,12 @@
-//! What a summary and a risk mark must look like before they are stored.
-
 use serde_json::{Map, Value, json};
 
 use crate::failure::Failure;
 
-/// The longest summary or reason, in UTF-16 units as JavaScript counts them.
+/// In UTF-16 units, as JavaScript counts them.
 const TEXT_MAX: usize = 200;
 
-/// The most risk marks one review takes.
 const RISKS_MAX: usize = 12;
 
-/// A risk mark as the caller named it.
 #[derive(Debug, Default)]
 pub(crate) struct RiskRequest<'text> {
     pub(crate) file: Option<&'text str>,
@@ -46,7 +42,6 @@ fn line_problem(name: &str, text: &str) -> Option<String> {
     (length > TEXT_MAX).then(|| format!("--{name} is {length} characters. Keep it to {TEXT_MAX}"))
 }
 
-/// What is wrong with the summary of `ready`, if anything.
 pub(crate) fn summary_problem(summary: Option<&str>) -> Option<String> {
     let text = js_trim(summary.unwrap_or_default());
 
@@ -94,7 +89,7 @@ fn field_problem(file: &str, why: &str) -> Option<String> {
     line_problem("why", why).or_else(|| line_problem("file", file))
 }
 
-/// The repo a mark names, or the only claimed one when it names none; none when that is not claimed.
+/// The named repo, or the only claimed one when none is named; None when it is not claimed.
 fn pick_repo<'repo>(named: Option<&'repo str>, repos: &'repo [String]) -> Option<&'repo str> {
     let named = named.map(js_trim).filter(|text| !text.is_empty());
     let repo = named.or(match repos {
@@ -105,7 +100,6 @@ fn pick_repo<'repo>(named: Option<&'repo str>, repos: &'repo [String]) -> Option
     repos.iter().any(|claimed| claimed == repo).then_some(repo)
 }
 
-/// A leading run of `./` taken off a path.
 fn without_dot_slash(mut path: &str) -> &str {
     while let Some(rest) = path.strip_prefix("./") {
         path = rest;
@@ -114,7 +108,7 @@ fn without_dot_slash(mut path: &str) -> &str {
     path
 }
 
-/// The risk mark `request` makes, as the object stored in `state.json`.
+/// As stored in `state.json`.
 pub(crate) fn parse_risk(
     request: &RiskRequest<'_>,
     repos: &[String],

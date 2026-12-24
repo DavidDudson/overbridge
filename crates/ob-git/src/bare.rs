@@ -1,6 +1,4 @@
-//! The bare clones under `<root>/.bare` and the worktrees cut from them (`ensureBare`, `addWorktree` and `excludeInRepo` of `src/git.ts`).
-//!
-//! These are the writes `overbridge add` makes, so a failure carries the text TypeScript's `must` gave: the command and what git printed.
+//! The bare clones under `<root>/.bare` and the worktrees cut from them.
 
 use std::fs;
 use std::io::Write as _;
@@ -11,7 +9,7 @@ use std::time::Duration;
 
 use ob_spawn::wait_within;
 
-/// A registered repo (`[repos.<name>]` in `repos.toml`).
+/// `[repos.<name>]` in `repos.toml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RepoSpec {
     pub name: String,
@@ -19,7 +17,6 @@ pub struct RepoSpec {
     pub default_branch: Option<String>,
 }
 
-/// A git command that did not succeed, worded as TypeScript's `must` words it.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("`{command}` failed:\n{detail}")]
 pub struct GitFailure {
@@ -33,7 +30,7 @@ pub fn bare_path(root: &Path, repo: &str) -> PathBuf {
     root.join(".bare").join(format!("{repo}.git"))
 }
 
-/// Read a pipe to its end on a thread of its own, so a full pipe never stalls the child.
+/// Drained on its own thread so a full pipe never stalls the child.
 fn drain<Pipe: std::io::Read + Send + 'static>(pipe: Option<Pipe>) -> thread::JoinHandle<String> {
     thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -46,7 +43,7 @@ fn drain<Pipe: std::io::Read + Send + 'static>(pipe: Option<Pipe>) -> thread::Jo
     })
 }
 
-/// Push the commit `sha` of `wt` to the new branch `branch` of origin, never forced.
+/// To a new branch of origin, never forced.
 ///
 /// # Errors
 /// What git said when the push was refused, failed or ran past `limit`.
@@ -56,7 +53,7 @@ pub fn push_commit(wt: &Path, sha: &str, branch: &str, limit: Duration) -> Resul
     must(Some(wt), &["push", "--quiet", "origin", &refspec], limit).map(drop)
 }
 
-/// Run `git` with `args` (in `cwd` when given), killed past `limit`: its trimmed stdout, or why it failed.
+/// Killed past `limit`; trimmed stdout.
 pub(crate) fn must(
     cwd: Option<&Path>,
     args: &[&str],
@@ -100,7 +97,7 @@ pub(crate) fn must(
     }
 }
 
-/// Run `git -C <bare clone of repo> args` under `limit`: its trimmed stdout, or why it failed.
+/// `git -C <bare clone> args` under `limit`, trimmed stdout.
 ///
 /// # Errors
 /// The git failure, or the timeout.
@@ -118,7 +115,7 @@ pub fn bare_git(
     must(None, &all, limit)
 }
 
-/// Whether `repo`'s checkout at `dir` is on a branch other than the repo's default; a detached or missing checkout is not.
+/// A detached or missing checkout is not.
 #[must_use]
 pub fn on_feature_branch(root: &Path, repo: &str, dir: &Path, limit: Duration) -> bool {
     if !dir.exists() {
@@ -142,7 +139,7 @@ pub fn on_feature_branch(root: &Path, repo: &str, dir: &Path, limit: Duration) -
     default.is_ok_and(|name| name != current)
 }
 
-/// The branch worktrees are cut from: the registered one, else the bare repo's HEAD.
+/// The registered branch, else the bare repo's HEAD.
 ///
 /// # Errors
 /// The `git symbolic-ref` failure when the bare repo is missing or has no HEAD.
@@ -165,7 +162,7 @@ pub fn default_branch(root: &Path, spec: &RepoSpec, limit: Duration) -> Result<S
     )
 }
 
-/// Clone `spec` as a bare repo whose remote tracks `refs/remotes/origin/*`; nothing to do when it is there. `say` is told what is cloned.
+/// The clone's remote tracks `refs/remotes/origin/*`; nothing to do when it exists. `say` is told what is cloned.
 ///
 /// # Errors
 /// The first git command that failed.
@@ -225,7 +222,7 @@ pub fn ensure_bare(
     Ok(bare)
 }
 
-/// Add a detached worktree of `spec`'s default branch at `path`, cloning and fetching first.
+/// Detached at the default branch, cloning and fetching first.
 ///
 /// # Errors
 /// The first git command that failed.
@@ -264,7 +261,7 @@ pub fn add_worktree(
     Ok(())
 }
 
-/// Remove the worktree at `path` (`removeWorktree` of `src/git.ts`): git forgets it, and so does the folder. A repo with no bare clone has nothing to remove.
+/// Git forgets it and so does the folder; a repo with no bare clone has nothing to remove.
 ///
 /// # Errors
 /// The first git command that failed.
@@ -297,7 +294,7 @@ pub fn remove_worktree(
     Ok(())
 }
 
-/// Add `pattern` to the `info/exclude` every worktree of `wt`'s repo shares. Idempotent; nothing happens when `wt` is not the root of a git worktree.
+/// The `info/exclude` is shared by every worktree of the repo. Idempotent; no-op when `wt` is not the root of a git worktree.
 ///
 /// # Errors
 /// The exclude file could not be read or written.

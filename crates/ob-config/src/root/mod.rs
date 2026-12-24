@@ -1,5 +1,3 @@
-//! `rootLayersFrom`: the root `config.yml`, checked block by block with the TypeScript error text.
-
 mod agent;
 pub use agent::EFFORTS;
 mod bindings;
@@ -121,7 +119,6 @@ const DEFAULT_WATCH_BOTS: &[&str] = &[
     "^claude$",
 ];
 
-/// The root config's layers: what `RootLayers` is in `src/project-config.ts`, as the JSON the TypeScript side produces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RootLayers {
     pub(crate) file: String,
@@ -133,13 +130,13 @@ pub struct RootLayers {
 }
 
 impl RootLayers {
-    /// The file the layers came from, as named in errors.
+    /// As named in errors.
     #[must_use]
     pub fn file(&self) -> &str {
         &self.file
     }
 
-    /// Every layer and setting, camel-cased as in TypeScript; a regular expression is `{ regex, flags }`.
+    /// Camel-cased; a regular expression is `{ regex, flags }`.
     #[must_use]
     pub const fn to_json(&self) -> &Json {
         &self.json
@@ -241,12 +238,11 @@ fn default_request() -> Value {
     json!({ "enabled": true, "allow": [], "env": [], "maxPending": 3, "expirySeconds": 600, "timeoutSeconds": 120, "maxPerHour": 20, "outputBytes": 65_536, "grantHours": 12, "prompts": false, "promptTimeoutSeconds": 300 })
 }
 
-/// `raw[key] !== false`.
 fn not_false(obj: &Obj, key: &str) -> bool {
     obj.get(key) != Some(&Value::Bool(false))
 }
 
-/// `raw[key] !== undefined && !isBoolean(raw[key])` is a problem: null counts as set.
+/// Null counts as set.
 fn check_bool(pred: &mut Problems, obj: &Obj, key: &str, path: &str) {
     if let Some(val) = obj.get(key)
         && !val.is_boolean()
@@ -281,7 +277,7 @@ fn block<'a>(pred: &mut Problems, raw: Option<&'a Value>, path: &str, expected: 
 
 const LAYER_NOT_A_MAPPING: &str = "expected a mapping in overbridge.yml's format";
 
-/// A layer the root config holds: a mapping, or null for none.
+/// A mapping, or null for none.
 fn layer_map(pred: &mut Problems, raw: &Obj, key: &str, expected: &str, lower: bool) -> Obj {
     let mut out = Obj::new();
     let Some(val) = def(raw, key) else { return out };
@@ -313,10 +309,10 @@ fn layer_map(pred: &mut Problems, raw: &Obj, key: &str, expected: &str, lower: b
     out
 }
 
-/// Check parsed root config YAML (`file` names it in errors), validating every layer with [`validate_config`].
+/// `file` names the file in errors. Every layer is validated with [`validate_config`].
 ///
 /// # Errors
-/// [`ConfigError::Rejected`] with the TypeScript parser's text, or [`ConfigError::Defer`].
+/// [`ConfigError::Rejected`] with the validation message, or [`ConfigError::Defer`].
 pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, ConfigError> {
     let mut out = default_root();
     let mut defaults: Option<Obj> = None;
@@ -381,7 +377,7 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
     Ok(assemble(file, out, defaults, owners, repos))
 }
 
-/// Skill, persona and org lists, priority classes (returned), the agent and its rules, gates and launch.
+/// Returns the priority classes.
 fn parse_root_agent_settings(pred: &mut Problems, raw: &Obj, out: &mut Obj) -> Option<Vec<Value>> {
     out.insert(
         "skillExtensions".into(),

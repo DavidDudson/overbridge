@@ -1,4 +1,4 @@
-//! The state lock: a file made with `create_new` (`wx` in Node), stale after a minute, waited on for 15 s.
+//! The state lock, a `create_new` file.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind};
@@ -7,15 +7,12 @@ use std::time::{Duration, SystemTime};
 
 use crate::error::LockError;
 
-/// Time and waiting, injected so lock tests need no real sleeps.
+/// Injected so lock tests need no real sleeps.
 pub trait Pace {
-    /// The current wall-clock time.
     fn now(&self) -> SystemTime;
-    /// Wait `span` before the next attempt.
     fn pause(&self, span: Duration);
 }
 
-/// The real clock and a real sleep.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemPace;
 
@@ -29,7 +26,6 @@ impl Pace for SystemPace {
     }
 }
 
-/// How long to wait for the lock, when to call it abandoned, and how often to retry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LockPolicy {
     wait: Duration,
@@ -38,7 +34,6 @@ pub struct LockPolicy {
 }
 
 impl LockPolicy {
-    /// A policy with explicit times.
     #[must_use]
     pub const fn new(wait: Duration, stale: Duration, poll: Duration) -> Self {
         Self { wait, stale, poll }
@@ -46,7 +41,7 @@ impl LockPolicy {
 }
 
 impl Default for LockPolicy {
-    /// The numbers `src/state.ts` uses: wait 15 s, stale after 60 s, retry every 50 ms.
+    /// Wait 15 s, stale after 60 s, retry every 50 ms.
     fn default() -> Self {
         Self::new(
             Duration::from_secs(15),
@@ -56,16 +51,14 @@ impl Default for LockPolicy {
     }
 }
 
-/// A held lock; dropping it removes the file.
+/// Dropping it removes the file.
 #[derive(Debug)]
 pub struct StateLock {
     path: PathBuf,
 }
 
 impl StateLock {
-    /// Take the lock at `path`, making its folder if needed.
-    ///
-    /// A lock file older than the policy's stale time is removed and the take retried at once.
+    /// Makes the lock's folder if needed. A lock older than the stale time is removed and retried at once.
     ///
     /// # Errors
     ///
@@ -102,7 +95,6 @@ impl Drop for StateLock {
     }
 }
 
-/// One round after finding the lock held: clear it if stale, else give up past the deadline or pause.
 fn contend(
     path: &Path,
     policy: LockPolicy,
@@ -125,7 +117,7 @@ fn contend(
     Ok(())
 }
 
-/// Whether the lock file was last touched more than `stale` before `now`; a vanished or future-dated file is not stale.
+/// A vanished or future-dated file is not stale.
 fn is_stale(path: &Path, stale: Duration, now: SystemTime) -> bool {
     fs::metadata(path)
         .and_then(|meta| meta.modified())
@@ -134,7 +126,7 @@ fn is_stale(path: &Path, stale: Duration, now: SystemTime) -> bool {
         .is_some_and(|age| age > stale)
 }
 
-/// `rm -f`: a file that is already gone is fine.
+/// A file already gone is fine.
 fn remove(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(_) if path.is_dir() => fs::remove_dir(path),
@@ -154,7 +146,6 @@ mod tests {
 
     const START: Duration = Duration::from_secs(1_000_000);
 
-    /// A clock that only moves when told, and removes the lock on a chosen pause.
     struct Fake {
         now: Cell<SystemTime>,
         pauses: Cell<u32>,

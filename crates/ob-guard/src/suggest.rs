@@ -1,5 +1,4 @@
-//! A compile or test run outside the check queue: finding the program (`uncheckedTool` in `src/guard.ts`) and the exact
-//! `overbridge check` command to run instead (`src/check-suggest.ts`).
+//! A compile or test run outside the check queue: finding the program and the exact `overbridge check` command to run instead.
 
 use std::sync::LazyLock;
 
@@ -20,7 +19,7 @@ static TARGET_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^--target(?:=(.*))?$
 static BASE_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^--base(?:=(.*))?$", ""));
 static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| re(r"^([A-Za-z_]\w*)=(.*)$", "s"));
 
-/// The first of `programs` that the command runs directly, else a package script named in `scripts` (by its name before any `:`), as written.
+/// A program the command runs directly, else a package script in `scripts` (matched on its name before any `:`), as written.
 pub(crate) fn unchecked_tool(
     calls: &[Invocation],
     programs: &[String],
@@ -43,7 +42,7 @@ pub(crate) fn unchecked_tool(
         })
 }
 
-/// The values of a list flag (`-p a,b`, `-p a b`, `--projects=a,b`), split on commas; `None` when the flag is absent.
+/// `-p a,b`, `-p a b`, `--projects=a,b`.
 fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
     let lists: Vec<Vec<String>> = args
         .iter()
@@ -77,7 +76,6 @@ fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
     })
 }
 
-/// How an nx call names what it builds.
 #[derive(Debug, PartialEq, Eq)]
 struct NxBuild {
     target: String,
@@ -90,7 +88,7 @@ fn is_build(target: &str) -> bool {
     is_match(&BUILD_TARGET, target)
 }
 
-/// How an nx call names what it builds, or `None` when it is no build: `run-many -t build -p a,b`, `run a:build`, `affected -t build`, `build a`.
+/// `run-many -t build -p a,b`, `run a:build`, `affected -t build`, `build a`; `None` when no build.
 fn nx_build_of(args: &[String]) -> Option<NxBuild> {
     let positionals: Vec<&String> = args.iter().filter(|arg| !arg.starts_with('-')).collect();
     let sub = positionals.first()?.as_str();
@@ -150,7 +148,7 @@ fn nx_build_of(args: &[String]) -> Option<NxBuild> {
     }
 }
 
-/// The words that run `inv` again, with the package manager and runner dropped where the check can run the program by name.
+/// Drops the package manager and runner where the check can run the program by name.
 fn words_of(inv: &Invocation) -> Vec<String> {
     if inv.is_package_script {
         return std::iter::once(inv.manager.clone().unwrap_or_else(|| "npm".to_owned()))
@@ -167,7 +165,7 @@ fn words_of(inv: &Invocation) -> Vec<String> {
         .collect()
 }
 
-/// `NAME=value` words for the front of the command: they set the check's own environment, so they cannot follow `--`.
+/// `NAME=value` words set the check's own environment, so they cannot follow `--`.
 fn env_prefix(env: &[String]) -> String {
     env.iter()
         .map(|word| {
@@ -183,8 +181,7 @@ fn env_prefix(env: &[String]) -> String {
         .join(" ")
 }
 
-/// The check command for the refused command: `overbridge check <repo> -- <words>`, or `--graph-build <target> ...` when it builds
-/// several projects at once. `unchecked` names the program the guard matched.
+/// `overbridge check <repo> -- <words>`, or `--graph-build <target> ...` for several projects; `unchecked` is the matched program.
 pub(crate) fn suggest_check(calls: &[Invocation], unchecked: &str, repo: &str) -> Option<String> {
     let inv = calls.iter().find(|idx| idx.program == unchecked)?;
     let build = if inv.program == "nx" {

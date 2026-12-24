@@ -1,6 +1,5 @@
 //! Which window system the browser's window will be placed on, read from the environment.
 
-/// Why no adapter can place the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Missing {
     Wayland,
@@ -8,7 +7,6 @@ pub enum Missing {
 }
 
 impl Missing {
-    /// The status line that says what happens instead.
     #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
@@ -20,7 +18,6 @@ impl Missing {
     }
 }
 
-/// The session the browser runs in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Session {
     Hyprland,
@@ -31,9 +28,7 @@ pub enum Session {
     Unsupported(Missing),
 }
 
-/// Read the session from `var` (an environment lookup). `macos` is true on macOS, where the variables mean nothing.
-///
-/// A compositor's own variable wins over `DISPLAY`, which every X server and `XWayland` sets.
+/// On `macos` the variables mean nothing. A compositor's own variable wins over `DISPLAY`, which every X server and `XWayland` sets.
 #[must_use]
 pub fn detect(var: &dyn Fn(&str) -> Option<String>, macos: bool) -> Session {
     let set = |name: &str| var(name).is_some_and(|value| !value.is_empty());

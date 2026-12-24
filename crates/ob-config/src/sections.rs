@@ -1,6 +1,4 @@
-//! Config sections: layering, provenance, validation and rendering over the sections `ob-section` describes.
-//!
-//! This module knows no concrete section: the `ob` binary hands it the list.
+//! Layering, provenance, validation and rendering over the sections `ob-section` describes. The `ob` binary hands in the list.
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -10,10 +8,7 @@ use serde_json::{Map, Value};
 use crate::set::parse_config_value;
 use crate::validate::validate;
 
-/// The sections shipped in this build, by name.
-///
-/// The [`Registry`] validates these top-level keys.
-/// `ob`'s `sections::all()` must list the same names (a test there checks it).
+/// The [`Registry`] validates these top-level keys. `ob`'s `sections::all()` must list the same names (a test there checks it).
 pub const SECTION_NAMES: &[&str] = &[
     "checkq",
     "life",
@@ -27,25 +22,21 @@ pub const SECTION_NAMES: &[&str] = &[
     "sidebar-run",
 ];
 
-/// Where a value came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    /// The default compiled into the crate.
     Default,
-    /// The root `config.yml`, top level.
     Root,
     /// `owners.<owner>` in the root `config.yml`.
     Owner(String),
     /// `repos.<name>` in the root `config.yml`.
     Repo(String),
-    /// The repo's own `overbridge.yml`.
     RepoFile,
     /// An `OVERBRIDGE_<SECTION>_<KEY>` variable.
     Env(String),
 }
 
 impl Source {
-    /// Whether a section of `Scope::Root` may take a value from here.
+    /// Whether a `Scope::Root` section may take a value from here.
     const fn sets_root_sections(&self) -> bool {
         matches!(self, Self::Default | Self::Root | Self::Env(_))
     }
@@ -64,12 +55,11 @@ impl fmt::Display for Source {
     }
 }
 
-/// One mapping that may hold section keys, and where it came from. Layers are given low to high.
+/// Layers are given low to high.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layer {
-    /// Where the mapping came from.
     pub source: Source,
-    /// The mapping: section names as keys.
+    /// Section names are the keys.
     pub value: Value,
 }
 
@@ -80,7 +70,7 @@ fn named_layer(root: Option<&Value>, table: &str, name: Option<&str>) -> Option<
     Some((key.to_owned(), found.clone()))
 }
 
-/// The layers for one target, low to high: root top level, owner, repo (both in the root file), repo file.
+/// Low to high: root top level, owner, repo (both in the root file), repo file.
 #[must_use]
 pub fn layers_for(
     root: Option<&Value>,
@@ -121,7 +111,6 @@ pub fn layers_for(
     out
 }
 
-/// The effective value of every section, and where each leaf came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Effective {
     value: Value,
@@ -129,13 +118,13 @@ pub struct Effective {
 }
 
 impl Effective {
-    /// The merged mapping: one key per section, each holding every key.
+    /// One key per section, each holding every key.
     #[must_use]
     pub const fn value(&self) -> &Value {
         &self.value
     }
 
-    /// Where the leaf at the dotted `path` (`checkq.cache.failure-max-age`) came from.
+    /// `path` is dotted, such as `checkq.cache.failure-max-age`.
     #[must_use]
     pub fn source_of(&self, path: &str) -> Option<&Source> {
         self.sources.get(path)
@@ -345,14 +334,13 @@ fn schema_of(info: &SectionInfo) -> Value {
     schema
 }
 
-/// The sections this build knows, handed in by the binary that links them.
+/// Handed in by the binary that links the sections.
 #[derive(Debug, Clone, Default)]
 pub struct Registry {
     sections: Vec<SectionInfo>,
 }
 
 impl Registry {
-    /// A registry over `sections`.
     #[must_use]
     pub fn new(sections: &[SectionInfo]) -> Self {
         Self {
@@ -360,26 +348,23 @@ impl Registry {
         }
     }
 
-    /// Whether no section is registered.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.sections.is_empty()
     }
 
-    /// The registered section names, in registration order.
+    /// In registration order.
     #[must_use]
     pub fn names(&self) -> Vec<&'static str> {
         self.sections.iter().map(SectionInfo::name).collect()
     }
 
-    /// Every section merged over its defaults through `layers`, with the source of each leaf.
     #[must_use]
     pub fn effective(&self, layers: &[Layer]) -> Effective {
         effective_of(&self.sections, layers)
     }
 
-    /// Every problem with the section keys in `layers`: unknown keys with a did-you-mean, wrong types,
-    /// bad units, and a root-only section set from a repo layer. Empty when the layers are fine.
+    /// Unknown keys (with a did-you-mean), wrong types, bad units, and a root-only section set from a repo layer.
     #[must_use]
     pub fn problems(&self, layers: &[Layer]) -> Vec<String> {
         layers
@@ -392,8 +377,7 @@ impl Registry {
             .collect()
     }
 
-    /// The environment layers: every scalar key of an opted-in section whose
-    /// `OVERBRIDGE_<SECTION>_<KEY>` variable (`-` and `.` as `_`, upper case) is set and not empty.
+    /// Every scalar key of an opted-in section whose `OVERBRIDGE_<SECTION>_<KEY>` variable (`-` and `.` as `_`, upper case) is set and not empty.
     #[must_use]
     pub fn env_layers(&self, get: &dyn Fn(&str) -> Option<String>) -> Vec<Layer> {
         self.sections
@@ -403,9 +387,7 @@ impl Registry {
             .collect()
     }
 
-    /// The JSON Schema fragment for every section, each carrying `x-reload` and `x-scope`.
-    ///
-    /// It is checked in as `config.sections.schema.json`.
+    /// Each section carries `x-reload` and `x-scope`. Checked in as `config.sections.schema.json`.
     #[must_use]
     pub fn schema_fragment(&self) -> Value {
         let props: Map<String, Value> = self
@@ -423,7 +405,6 @@ impl Registry {
         })
     }
 
-    /// Each section's name, schema (with `x-*`) and defaults, for the generated docs.
     pub(crate) fn documented(&self) -> Vec<(&'static str, Value, Value)> {
         let fragment = self.schema_fragment();
         let defaults = self.effective(&[]);
@@ -447,7 +428,7 @@ impl Registry {
     }
 }
 
-/// Section `S` as the layers set it: its defaults with each layer merged over them.
+/// The section's defaults with each layer merged over them.
 ///
 /// # Errors
 /// A layer's value does not fit the section (an unknown key, a wrong type, a bad unit).

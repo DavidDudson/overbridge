@@ -7,19 +7,18 @@ use crate::invocation::{Vars, invoke};
 use crate::locked::locked;
 use crate::site::{Site, own_command};
 
-/// Stands where the supervisor changes the argv, to find it again in an invocation built around it.
+/// Marks where the supervisor changes the argv, to find it again in an invocation built around it.
 pub const EXTRA_MARKER: &str = "__overbridge_extra_marker__";
 
-/// What a supervised start takes from the launch settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Supervised {
     pub head: Vec<String>,
     pub tail: Vec<String>,
-    /// The env the launch settings set, to add over the env the agent already has.
+    /// Added over the env the agent already has.
     pub env: Vars,
 }
 
-/// What comes before and after [`EXTRA_MARKER`] in an argv; none when a wrapper hid it.
+/// None when a wrapper hid the marker.
 #[must_use]
 pub fn split_marker(argv: &[String]) -> Option<(Vec<String>, Vec<String>)> {
     let at = argv.iter().position(|item| item == EXTRA_MARKER)?;
@@ -30,7 +29,7 @@ pub fn split_marker(argv: &[String]) -> Option<(Vec<String>, Vec<String>)> {
     ))
 }
 
-/// `ws`'s supervised start as its settings are now, for an implementer.
+/// Uses the settings as they are now, for an implementer.
 ///
 /// # Errors
 /// As [`invoke`], or a wrapper hid the agent's arguments.

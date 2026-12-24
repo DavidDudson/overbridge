@@ -5,7 +5,6 @@ use ob_diff::{
     is_instruction_file, parse_diff, side_rows,
 };
 
-/// One run of changed lines, between a line of context either side.
 type Edit<'a> = (&'a [&'a str], &'a [&'a str]);
 
 fn modified(path: &str, edits: &[Edit<'_>]) -> String {
@@ -205,7 +204,6 @@ fn renaming_away_from_an_instruction_file_still_shows() -> Result<(), DiffError>
     Ok(())
 }
 
-/// The mini diff and the side-by-side rows of a diff, as one text each.
 fn rendered(diff: &str) -> Result<[String; 2], DiffError> {
     let options = FocusOptions::default();
     let rows = analyze(&parse_diff(diff)?, &options)?

@@ -1,6 +1,5 @@
-//! Job cost rows for the Rust processes that run a periodic command or pass: the twin of `src/job-record.ts`. A run appends one
-//! `JobRecord` tagged `impl: "rust"` to `<meta>/job-history/server.jsonl`, so `history --by jobs` lists TypeScript and Rust beside
-//! each other. The counters it reads live in `ob-meter`.
+//! Job cost rows for periodic commands and passes: each run appends a `JobRecord` tagged `impl: "rust"` to
+//! `<meta>/job-history/server.jsonl` for `history --by jobs`. The counters live in `ob-meter`.
 
 pub mod calls;
 
@@ -13,16 +12,14 @@ use ob_meter::{JobUse, clear_failed, failed};
 use ob_proto::history::{HistoryRecord, HookImpl, JobOutcome, JobRecord};
 use serde_json::Number;
 
-/// Job records are small and old ones matter little (`JOB_HISTORY_MAX_BYTES` in `src/job-record.ts`).
 pub const JOB_HISTORY_MAX_BYTES: u64 = 1024 * 1024;
 
-/// The file the server's jobs share.
 #[must_use]
 pub fn path(meta: &Path) -> PathBuf {
     meta.join("job-history").join("server.jsonl")
 }
 
-/// The record of one finished run of `job` that took `ms`, at epoch ms `at`. It carries no exit code; set `exit` on the row when the run has one.
+/// `at` is epoch ms. The record carries no exit code; set `exit` on the row when the run has one.
 #[must_use]
 pub fn record(job: &str, ms: u64, ok: bool, at: u64, used: JobUse) -> JobRecord {
     JobRecord {
@@ -43,8 +40,7 @@ pub fn record(job: &str, ms: u64, ok: bool, at: u64, used: JobUse) -> JobRecord 
     }
 }
 
-/// Append `record` as one line (a single `write`, so a concurrent TypeScript writer never interleaves). Past `max_bytes` the older
-/// half is dropped, as `fileStore` does.
+/// A single `write`, so concurrent writers never interleave. Past `max_bytes` the older half is dropped.
 ///
 /// # Errors
 /// Returns the I/O error when the directory cannot be created, the record cannot be serialised or written, or the trimmed file cannot be rewritten.
@@ -76,12 +72,11 @@ pub fn append(meta: &Path, record: JobRecord, max_bytes: u64) -> io::Result<()> 
     Ok(())
 }
 
-/// Run `run` and record its time, cost (cpu, children, `gh` calls) and outcome under `job`.
+/// Runs `run` and records its time, cost (cpu, children, `gh` calls) and outcome under `job`.
 ///
-/// As `timedPass` does: a non-zero exit
-/// or a `mark_failed` call is an `error` row even when the exit is 0. `now` is the epoch ms clock. `run` returns `None` when it
-/// handed the command to another implementation (the TypeScript CLI records its own row): nothing is written then. A failed
-/// append is reported through `warn` and never changes the exit code.
+/// A non-zero exit or a `mark_failed` call is an `error` row, even with exit 0. `now` is the epoch ms clock.
+/// `run` returns `None` when another implementation took the command and records its own row: nothing is written.
+/// A failed append goes to `warn` and never changes the exit code.
 pub fn timed(
     meta: &Path,
     job: &str,
@@ -217,7 +212,7 @@ mod tests {
         for (job, run) in runs {
             timed(dir.path(), job, now, |_| (), run);
         }
-        // the flag from the last run must not leak into the next
+        // The last run's flag must not leak.
         assert_eq!(timed(dir.path(), "after", now, |_| (), || Some(0)), Some(0));
 
         let got: Vec<(String, String, i64, u64)> = rows(dir.path())
@@ -243,7 +238,7 @@ mod tests {
         );
         assert_eq!(rows(dir.path())[0]["gh"], 1);
 
-        // a store that cannot be written warns and leaves the exit code alone
+        // An unwritable store warns and keeps the exit code.
         let blocked = dir.path().join("meta");
         fs::write(&blocked, "a file where the folder should be").unwrap();
         let warned = Cell::new(false);

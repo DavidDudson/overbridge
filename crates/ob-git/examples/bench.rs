@@ -1,5 +1,6 @@
-//! Times every read on the CLI and on gix against real repos: `cargo run --release -p ob-git --example bench -- <repo>...`.
-//! Prints a markdown table (p50 in microseconds, runs per cell in the header).
+//! Times every read on the CLI and on gix against real repos.
+//!
+//! `cargo run --release -p ob-git --example bench -- <repo>...`. Prints a markdown table (p50 in microseconds, runs per cell in the header).
 
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -28,7 +29,7 @@ fn time<T>(mut func: impl FnMut() -> T) -> u128 {
     p50(samples)
 }
 
-/// gix time over cli time, to two decimals, in integer math.
+/// Two decimals, integer math.
 fn ratio(gix_us: u128, cli_us: u128) -> String {
     let base = cli_us.max(1);
     let hundredths = gix_us

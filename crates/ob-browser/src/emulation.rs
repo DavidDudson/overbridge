@@ -1,47 +1,43 @@
-//! Viewport presets and the CDP requests that make the page lay out at one: mobile, tablet, laptop, half the screen
-//! and a custom `WxH`.
+//! Viewport presets (mobile, tablet, laptop, half the screen, custom `WxH`) and the CDP requests that lay the page out at one. Pure.
 //!
-//! Pure, like `input`: it builds [`Request`]s and never touches a browser. Idea after brijr/gui's viewport presets
-//! (Apache-2.0, <https://github.com/brijr/gui>); the numbers and the code here are overbridge's own.
+//! Idea after brijr/gui's viewport presets (Apache-2.0, <https://github.com/brijr/gui>); the numbers and the code here are overbridge's own.
 
 use serde_json::json;
 
 use crate::input::Request;
 
-/// What an emulated phone or tablet reports to `navigator.maxTouchPoints`.
+/// Reported to `navigator.maxTouchPoints`.
 const TOUCH_POINTS: u8 = 5;
 
-/// Which half of the screen a half-screen preset takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     Left,
     Right,
 }
 
-/// A named viewport.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Preset {
-    /// The pane's own size: no override.
+    /// No override.
     Fill,
     Laptop,
     Tablet,
     Mobile,
 }
 
-/// The page laid out at `width` x `height` CSS pixels.
+/// CSS pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Emulation {
     pub width: u32,
     pub height: u32,
-    /// A touch device: `<meta name=viewport>` applies and scrollbars overlay.
+    /// Touch: `<meta name=viewport>` applies and scrollbars overlay.
     pub mobile: bool,
 }
 
-/// The largest side a custom or half-screen size may have: a typo cannot ask for a page the browser refuses.
+/// So a typo cannot ask for a page the browser refuses.
 pub const MAX_SIDE: u32 = 10_000;
 
 impl Preset {
-    /// Every preset in the order a menu lists them.
+    /// In menu order.
     pub const ALL: [Self; 4] = [Self::Fill, Self::Laptop, Self::Tablet, Self::Mobile];
 
     #[must_use]
@@ -54,13 +50,12 @@ impl Preset {
         }
     }
 
-    /// The preset called `name`.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|preset| preset.name() == name)
     }
 
-    /// The size it lays out at; `None` for [`Preset::Fill`].
+    /// `None` for [`Preset::Fill`].
     #[must_use]
     pub const fn emulation(self) -> Option<Emulation> {
         match self {
@@ -82,7 +77,6 @@ impl Emulation {
         }
     }
 
-    /// Landscape becomes portrait and back.
     #[must_use]
     pub const fn rotated(self) -> Self {
         Self {
@@ -92,7 +86,7 @@ impl Emulation {
         }
     }
 
-    /// `WxH` such as `390x844`, each side 1 to [`MAX_SIDE`]; anything else is `None`.
+    /// `WxH` such as `390x844`, each side 1 to [`MAX_SIDE`].
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let (width, height) = text.trim().split_once(['x', 'X', '×'])?;
@@ -112,7 +106,7 @@ impl Emulation {
         Some(Self::new(side(width)?, side(height)?, false))
     }
 
-    /// One half of a `screen` (width, height): its width halved, its height whole. `None` for an empty screen.
+    /// Half the width, full height; `None` for an empty screen.
     #[must_use]
     pub fn half_of(screen: (u32, u32)) -> Option<Self> {
         let width = Self::half_width(screen.0);
@@ -127,7 +121,7 @@ impl Emulation {
         if half > MAX_SIDE { MAX_SIDE } else { half }
     }
 
-    /// Where the left edge of that half sits on a screen of `screen_width`, for the window the shell places.
+    /// The half's left edge, for the window the shell places.
     #[must_use]
     pub const fn half_left(side: Side, screen_width: u32) -> u32 {
         match side {
@@ -136,7 +130,7 @@ impl Emulation {
         }
     }
 
-    /// Make the page lay out at this size, as a touch device when `mobile`.
+    /// `mobile` makes it a touch device.
     #[must_use]
     pub fn requests(self) -> [Request; 2] {
         [
@@ -162,7 +156,6 @@ impl Emulation {
     }
 }
 
-/// Back to the pane's own size and a mouse.
 #[must_use]
 pub fn clear_requests() -> [Request; 2] {
     [

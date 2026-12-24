@@ -1,9 +1,7 @@
 //! Cost of the screencast: `cargo run --release -p ob-browser --example screencast-bench` (needs `chromium` on PATH).
 //!
-//! For an idle, a scrolling and an animated page it starts headless Chromium with a temporary profile, shows and
-//! focuses the pane, pumps its frames for ten seconds after two of settling and prints one line per page: frames per
-//! second, CPU of Chromium's whole process tree and of this process (the pump and the base64 decode, not the JPEG
-//! decode, which belongs to the toolkit), and the tree's PSS. CPU is in percent of one core.
+//! For an idle, a scrolling and an animated page: headless Chromium, temporary profile, pane shown and focused, frames pumped for ten seconds after two of settling.
+//! One line per page: frames per second, CPU (percent of one core) of Chromium's process tree and of this process (pump and base64 decode, not the toolkit's JPEG decode), and the tree's PSS.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -18,7 +16,7 @@ const SETTLE: Duration = Duration::from_secs(2);
 const WINDOW: Duration = Duration::from_secs(10);
 const TICKS_PER_SECOND: f64 = 100.0;
 const PUMP_WAIT_MS: u64 = 16;
-/// While the user "works" a key reaches the page this often, which holds the stream at its active rate.
+/// How often a key reaches the page while the user "works", holding the stream at its active rate.
 const KEY_EVERY_MS: u64 = 500;
 
 const IDLE: &str = "<body style='background:#223'><h1>idle</h1></body>";
@@ -39,7 +37,7 @@ fn data_url(html: &str) -> String {
     url
 }
 
-/// utime plus stime of a process, in clock ticks.
+/// utime plus stime, in clock ticks.
 fn ticks(stat: &str) -> Option<u64> {
     let after = stat.get(stat.rfind(')')?.checked_add(2)?..)?;
     let mut fields = after.split(' ').skip(11);
@@ -60,7 +58,7 @@ fn pss_kb(pid: &str) -> u64 {
         .unwrap_or(0)
 }
 
-/// Total CPU ticks and PSS (kB) of every process whose command line names `profile`.
+/// Summed CPU ticks and PSS (kB) of every process whose command line names `profile`.
 fn tree(profile: &Path) -> (u64, u64) {
     let needle = profile.display().to_string();
     let mut total = (0_u64, 0_u64);

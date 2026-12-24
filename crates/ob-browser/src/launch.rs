@@ -1,7 +1,6 @@
-//! How Chromium is started: the profile directory, the window class and the argument list.
+//! How Chromium is started. Pure: builds strings and paths, never spawns.
 //!
-//! Pure: it builds strings and paths and never spawns. The sandbox is never turned off, and no debugging port is ever
-//! opened; CDP, when asked for, is the pipe, which only the parent process holds.
+//! The sandbox is never turned off and no debugging port is opened; CDP, when asked for, is the pipe only the parent holds.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +9,6 @@ use crate::config::ProfileScope;
 /// `TMPDIR` for the browser: under a nix shell the inherited one is long enough to abort it ("Socket path too long").
 pub const BROWSER_TMPDIR: &str = "/tmp";
 
-/// A name that cannot be used in a path or a window class.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[error("{what} {name:?} is not a plain name")]
 pub struct NameError {
@@ -18,17 +16,15 @@ pub struct NameError {
     name: String,
 }
 
-/// Whether the browser is driven over CDP by this process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Cdp {
-    /// No CDP: the browser is driven only by the extension in its profile.
+    /// Driven only by the extension in its profile.
     #[default]
     Off,
     /// `--remote-debugging-pipe`: the parent writes fd 3 and reads fd 4.
     Pipe,
 }
 
-/// What to start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launch<'a> {
     pub url: &'a str,
@@ -55,7 +51,7 @@ pub(crate) fn plain(what: &'static str, name: &str) -> Result<(), NameError> {
     }
 }
 
-/// The profile directory under `meta`: `browser/<repo>` for a repo scope, `browser/<repo>/<workspace>` otherwise.
+/// Under `meta`: `browser/<repo>` for a repo scope, `browser/<repo>/<workspace>` otherwise.
 ///
 /// # Errors
 ///
@@ -77,7 +73,7 @@ pub fn profile_dir(
     }
 }
 
-/// The window class a compositor rule matches the panel by.
+/// A compositor rule matches the panel by this class.
 ///
 /// # Errors
 ///
@@ -87,7 +83,6 @@ pub fn window_class(workspace: &str) -> Result<String, NameError> {
     Ok(format!("overbridge-browser-{workspace}"))
 }
 
-/// The arguments of the browser binary.
 #[must_use]
 pub fn args(launch: &Launch<'_>) -> Vec<String> {
     let mut list = vec![

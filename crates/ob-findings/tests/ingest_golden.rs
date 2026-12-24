@@ -1,4 +1,4 @@
-//! Replays `golden/ingest.json` (recorded from the removed TypeScript `threadFindings`; new cases are written by hand): the reply and the lines stored.
+//! Replays `golden/ingest.json` (new cases are written by hand): the reply and the lines stored.
 
 use std::error::Error;
 use std::fs;
@@ -71,7 +71,6 @@ fn every_case_is_what_the_typescript_command_stored() -> Res<()> {
             case.name
         );
 
-        // reading the PR again records nothing new and says the same
         assert_eq!(ingest_record(&context, &env), first, "{}: again", case.name);
         assert_eq!(
             fs::read_to_string(&file).unwrap_or_default(),

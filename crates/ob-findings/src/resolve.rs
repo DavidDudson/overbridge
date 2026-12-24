@@ -4,15 +4,13 @@ use std::collections::BTreeMap;
 
 use crate::fields::{Object, at, pair, shown, text};
 
-/// A finding with the newest decision made about it since it was first seen.
 #[derive(Debug, Clone)]
 pub(crate) struct Resolved {
-    /// The newest copy of the record, dated by its first sighting.
+    /// The newest copy, dated by its first sighting.
     pub(crate) record: Object,
     pub(crate) disposition: Option<Object>,
 }
 
-/// What the store holds once folded.
 #[derive(Debug)]
 pub(crate) struct Folded {
     pub(crate) findings: Vec<Resolved>,
@@ -23,7 +21,7 @@ fn kind_is(record: &Object, kind: &str) -> bool {
     text(record, "kind") == Some(kind)
 }
 
-/// Each finding once per workspace and id, in the order of its first sighting.
+/// Once per workspace and id, in order of first sighting.
 fn newest_copies(sorted: &[Object]) -> Vec<Object> {
     let mut order: Vec<Object> = Vec::new();
     let mut slots: BTreeMap<String, usize> = BTreeMap::new();
@@ -64,7 +62,7 @@ fn decisions(sorted: &[Object]) -> BTreeMap<String, Vec<&Object>> {
     decided
 }
 
-/// The newest decision at or after the finding's first sighting, naming it by id or by thread id.
+/// Decisions before the first sighting do not count.
 fn latest(record: &Object, decided: &BTreeMap<String, Vec<&Object>>) -> Option<Object> {
     let first = at(record);
     let ws = shown(record, "ws");
@@ -87,7 +85,6 @@ fn latest(record: &Object, decided: &BTreeMap<String, Vec<&Object>>) -> Option<O
     best.cloned()
 }
 
-/// The newest copy of each finding per workspace and id, dated by its first sighting, with the newest disposition made since, and the links.
 pub(crate) fn resolve(mut records: Vec<Object>, since: f64) -> Folded {
     records.sort_by(|left, right| at(left).total_cmp(&at(right)));
     let decided = decisions(&records);

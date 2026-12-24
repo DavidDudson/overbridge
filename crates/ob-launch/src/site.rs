@@ -1,5 +1,3 @@
-//! The folders and variables an agent's launch is read from, and the files it is started over.
-
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -14,10 +12,8 @@ type Record = Map<String, Value>;
 use crate::failure::Failure;
 use crate::state::{read_workspace, repo_names};
 
-/// What a launch reads and says: where it runs, the variables it sees and where its warnings go.
 pub struct Site<'site> {
     pub env: &'site Env,
-    /// Reads an environment variable.
     pub var: &'site dyn Fn(&str) -> Option<String>,
     pub err: &'site mut dyn Write,
 }
@@ -39,7 +35,6 @@ pub fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     ob_cli::package_dir(var, std::env::current_exe().ok().as_deref())
 }
 
-/// `name` as a path, or the first executable of that name on `PATH`.
 pub fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     if name.contains('/') {
         return Some(PathBuf::from(name));
@@ -54,7 +49,7 @@ pub fn non_empty(var: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<Str
     var(name).filter(|text| !text.is_empty())
 }
 
-/// Claude's global config: `.claude.json` in `CLAUDE_CONFIG_DIR`, else the home folder.
+/// `.claude.json` in `CLAUDE_CONFIG_DIR`, else the home folder.
 pub fn claude_config(var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
     let base = non_empty(var, "CLAUDE_CONFIG_DIR")
         .or_else(|| non_empty(var, "HOME"))
@@ -63,7 +58,7 @@ pub fn claude_config(var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
     Path::new(&base).join(".claude.json")
 }
 
-/// The program that runs overbridge in the panes: `OVERBRIDGE_SELF` split on spaces, else this executable.
+/// `OVERBRIDGE_SELF` split on spaces, else this executable.
 pub fn own_command(var: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
     var("OVERBRIDGE_SELF")
         .filter(|own| !own.is_empty())
@@ -78,7 +73,6 @@ pub fn own_command(var: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
         )
 }
 
-/// The directory Claude keeps transcripts in for sessions started in `dir`.
 fn transcript_dir(var: &dyn Fn(&str) -> Option<String>, dir: &str) -> Option<PathBuf> {
     let base = var("CLAUDE_CONFIG_DIR")
         .filter(|configured| !configured.is_empty())
@@ -108,8 +102,7 @@ pub fn has_transcript(var: &dyn Fn(&str) -> Option<String>, dir: &str) -> bool {
         })
 }
 
-/// The folder a workspace's agent starts in: the first repo's worktree, the workspace folder for none, or when only
-/// the workspace folder holds transcripts.
+/// The first repo's worktree; the workspace folder for none, or when only it holds transcripts.
 pub fn agent_dir(
     env: &Env,
     var: &dyn Fn(&str) -> Option<String>,
@@ -131,8 +124,7 @@ pub fn agent_dir(
     }
 }
 
-/// Whether `ws`'s agent has a conversation to `--continue`: Claude exits at once with "no conversation found" when there is
-/// none (`canResume` in `src/layout.ts`).
+/// Claude exits at once with "no conversation found" when there is nothing to `--continue`.
 pub fn can_resume(
     env: &Env,
     var: &dyn Fn(&str) -> Option<String>,
@@ -142,7 +134,6 @@ pub fn can_resume(
     has_transcript(var, &agent_dir(env, var, ws, repos))
 }
 
-/// What `ScaffoldSite` borrows: the folders and variables the agent's files are made from.
 #[derive(Debug)]
 pub struct SiteFiles {
     home: PathBuf,
@@ -169,7 +160,6 @@ impl SiteFiles {
         }
     }
 
-    /// The site for an agent that starts in `start`.
     #[must_use]
     pub fn site<'site>(&'site self, root: &'site Path, start: &'site Path) -> ScaffoldSite<'site> {
         ScaffoldSite {
@@ -184,7 +174,7 @@ impl SiteFiles {
         }
     }
 
-    /// The warning for a package that cannot be found, which the plugins it holds are then missing for.
+    /// The plugins the package holds are then missing.
     #[must_use]
     pub const fn package_warning(&self) -> Option<&'static str> {
         if self.package.is_none() {
@@ -197,10 +187,9 @@ impl SiteFiles {
     }
 }
 
-/// Write the files the agent reads for `ws`; what could not be read is reported on stderr.
+/// What could not be read is reported on stderr.
 ///
 /// # Errors
-///
 /// A [`Failure`] saying why it could not be done.
 pub fn scaffold(site: &mut Site<'_>, ws: &str) -> Result<(), Failure> {
     let record = read_workspace(site.env, ws)?;
@@ -228,11 +217,10 @@ pub fn scaffold(site: &mut Site<'_>, ws: &str) -> Result<(), Failure> {
     scaffolded.map_err(|fault| Failure::say(fault.to_string()))
 }
 
-/// Print what a trust change warned about, then fail with what it refused.
+/// Warnings are printed before the failure.
 ///
 /// # Errors
-///
-/// A [`Failure`] saying why it could not be done.
+/// The trust change was refused.
 pub fn trusted<Fault: std::fmt::Display>(
     err: &mut dyn Write,
     change: impl FnOnce(&dyn Fn(&str)) -> Result<(), Fault>,
@@ -247,7 +235,7 @@ pub fn trusted<Fault: std::fmt::Display>(
     done.map_err(|fault| Failure::say(fault.to_string()))
 }
 
-/// A record's `launch`, or the empty launch for one with none.
+/// Empty when the record has no launch.
 ///
 /// # Errors
 /// The stored launch has a bad shape.

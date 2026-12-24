@@ -1,4 +1,4 @@
-//! `state.json` as a launch reads it: without the lock, and worded as TypeScript words a state that is not what it expects.
+//! `state.json` as a launch reads it: without the lock.
 
 use serde_json::{Map, Value};
 
@@ -7,10 +7,8 @@ use ob_fs::read_json;
 
 use crate::failure::Failure;
 
-/// A workspace record.
 pub type Record = Map<String, Value>;
 
-/// What `describeValue` in `src/util.ts` calls `value`, for an error about a value that should have been something else.
 #[must_use]
 pub const fn describe(value: Option<&Value>) -> &'static str {
     match value {
@@ -24,10 +22,7 @@ pub const fn describe(value: Option<&Value>) -> &'static str {
     }
 }
 
-/// The `workspaces` mapping of a parsed `state.json`, worded as `tryReadState` words a file that is not one.
-///
 /// # Errors
-///
 /// A [`Failure`] saying why it could not be done.
 pub fn workspaces_of(root: &Value) -> Result<&Record, Failure> {
     let Some(top) = root.as_object() else {
@@ -47,8 +42,6 @@ pub fn workspaces_of(root: &Value) -> Result<&Record, Failure> {
         })
 }
 
-/// A copy of workspace `name`'s record, read without the lock as `readState` does.
-///
 /// # Errors
 /// There is no such workspace, or `state.json` is not what it should be.
 pub fn read_workspace(env: &Env, name: &str) -> Result<Record, Failure> {
@@ -60,7 +53,6 @@ pub fn read_workspace(env: &Env, name: &str) -> Result<Record, Failure> {
     record_of(found).cloned()
 }
 
-/// `found` as a workspace record, worded as `workspaceFault` words one that is not a mapping.
 fn record_of(found: &Value) -> Result<&Record, Failure> {
     found.as_object().ok_or_else(|| {
         Failure::say(format!(
@@ -70,7 +62,7 @@ fn record_of(found: &Value) -> Result<&Record, Failure> {
     })
 }
 
-/// The agent a record runs; Claude for one with none.
+/// Claude for a record with none.
 ///
 /// # Errors
 ///
@@ -85,7 +77,7 @@ pub fn agent_of(record: &Record) -> Result<String, Failure> {
     }
 }
 
-/// The parsed `state.json`, read without the lock; none when there is no file.
+/// None when there is no file.
 ///
 /// # Errors
 ///
@@ -95,7 +87,7 @@ pub fn read_state_value(env: &Env) -> Result<Option<Value>, Failure> {
         .map_err(|unreadable| Failure::say(format!("state.json: {unreadable}")))
 }
 
-/// The array index JavaScript lists `key` by ahead of the other keys of an object, if it is one: a canonical integer below 2^32 - 1.
+/// JavaScript lists array-index keys (canonical integers below 2^32 - 1) ahead of an object's other keys.
 fn array_index(key: &str) -> Option<u32> {
     let canonical = key == "0" || !key.starts_with('0');
 
@@ -104,7 +96,7 @@ fn array_index(key: &str) -> Option<u32> {
         .filter(|index| canonical && *index < u32::MAX && index.to_string() == key)
 }
 
-/// The keys of `map` in the order JavaScript lists them (`Object.keys`): integer-like names ascending, then the rest as written.
+/// JavaScript's `Object.keys` order: integer-like names ascending, then the rest as written.
 #[must_use]
 pub fn js_key_order(map: &Record) -> Vec<&String> {
     let mut numbered: Vec<(u32, &String)> = map
@@ -121,7 +113,7 @@ pub fn js_key_order(map: &Record) -> Vec<&String> {
         .collect()
 }
 
-/// The repos a workspace record holds, in the order JavaScript lists them: integer-like names ascending, then the rest as written.
+/// In JavaScript's `Object.keys` order: integer-like names ascending, then the rest as written.
 ///
 /// # Errors
 ///

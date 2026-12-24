@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use crate::compositor::{CompositorError, Runner};
 
-/// How long a control program may take before it is killed.
+/// A control program is killed past this.
 pub const DEFAULT_RUNNER_LIMIT_MS: u64 = 2_000;
 
 /// Runs `hyprctl`, `swaymsg`, `i3-msg`, `xdotool` or `osascript`; a program that fails or runs past its limit is an error.
@@ -27,8 +27,7 @@ impl Default for CommandRunner {
     }
 }
 
-/// Whether a program that exited 0 still said no: `hyprctl` prints `ok` per command and an error otherwise, and
-/// `swaymsg` and `i3-msg` print a reply with `"success": false`.
+/// Exit 0 can still be a refusal: `hyprctl` prints `ok` per command and an error otherwise; `swaymsg` and `i3-msg` print `"success": false`.
 fn refused(program: &str, stdout: &str) -> bool {
     let compact: String = stdout
         .chars()

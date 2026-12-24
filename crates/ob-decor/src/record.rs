@@ -1,18 +1,17 @@
-//! A decorator's record, `<meta>/decorators/<id>.json`: its last run, read back.
+//! A decorator's last run, `<meta>/decorators/<id>.json`, read back.
 
 use ob_termtext::{Color, fit, strip_control, text_width};
 use serde_json::{Map, Value};
 
 use crate::badge::{Badge, MAX_BADGES};
 
-/// Longest error kept in a record.
 pub const MAX_ERROR_COLS: usize = 200;
 const MAX_BADGE_COLS: usize = 32;
 const MAX_FIELDS: usize = 3;
 const MAX_FIELD_NAME_COLS: usize = 12;
 const MAX_FIELD_COLS: usize = 16;
 
-/// What a decorator said about one row of a list; a sort or group it gave is for the sidebar and is left out.
+/// A sort or group is for the sidebar and is left out.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Row {
     pub badges: Vec<Badge>,
@@ -20,10 +19,9 @@ pub struct Row {
     pub fields: Vec<(String, String)>,
 }
 
-/// A decorator's last run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Record {
-    /// The key of the input the run was given.
+    /// Of the input the run was given.
     pub key: String,
     pub at: f64,
     /// By row key, in file order.
@@ -31,7 +29,7 @@ pub struct Record {
     pub error: Option<String>,
 }
 
-/// `text` on one line, without control characters, cut to `cols` columns; "" when nothing is left.
+/// One line without control characters; "" when nothing is left.
 #[must_use]
 pub fn clean_text(text: &str, cols: usize) -> String {
     let mut spaced = String::new();
@@ -127,7 +125,7 @@ fn rows_of(rows: &Map<String, Value>) -> Vec<(String, Row)> {
         .collect()
 }
 
-/// A record file of any shape: `None` unless it has a key, a time and rows.
+/// `None` unless it has a key, a time and rows.
 #[must_use]
 pub fn parse_record(raw: &Value) -> Option<Record> {
     let raw = raw.as_object()?;

@@ -14,14 +14,14 @@ type Work<T> = Pin<Box<dyn Future<Output = Result<T, CacheError>> + Send>>;
 struct State<T> {
     work: Option<Work<T>>,
     result: Option<Result<T, CacheError>>,
-    /// Someone is inside `work.poll` right now; the others only register to be woken.
+    /// Someone is inside `work.poll`; others only register to be woken.
     polling: bool,
     waiters: Vec<Waker>,
 }
 
 struct Shared<T> {
     state: Mutex<State<T>>,
-    /// Set by a wake that arrives while the work is being polled, so the poller polls again instead of sleeping.
+    /// A wake during a poll makes the poller poll again instead of sleeping.
     woken: AtomicBool,
 }
 
@@ -40,7 +40,7 @@ impl<T: Send + 'static> Wake for Shared<T> {
     }
 }
 
-/// One piece of work and everyone waiting for its result. Cloning shares it.
+/// Cloning shares it.
 pub(crate) struct Flight<T>(Arc<Shared<T>>);
 
 impl<T> Clone for Flight<T> {
@@ -62,7 +62,6 @@ impl<T: Clone + Send + 'static> Flight<T> {
         }))
     }
 
-    /// Resolves with the work's result; every waiter gets a clone of it.
     pub(crate) fn wait(&self) -> impl Future<Output = Result<T, CacheError>> + Send + use<T> {
         let this = self.clone();
 
@@ -106,8 +105,7 @@ impl<T: Clone + Send + 'static> Flight<T> {
         }
     }
 
-    /// Records one poll of the work: the result wakes every waiter; a pending poll puts the work back and
-    /// finishes only when no wake arrived meanwhile. `None` means poll again.
+    /// A pending poll finishes only when no wake arrived meanwhile; `None` means poll again.
     fn settle(
         &self,
         mut state: MutexGuard<'_, State<T>>,

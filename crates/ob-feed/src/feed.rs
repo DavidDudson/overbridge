@@ -4,10 +4,9 @@ use ob_proto::gui::{Changed, Hello, Resync, Snapshot};
 
 use crate::frame::{Frame, OVERFLOW};
 
-/// What a frontend does about a frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Update {
-    /// The first frame of a stream: the daemon's schema version (see `ob_proto::gui::compat`).
+    /// The daemon's schema version, sent first on a stream (see `ob_proto::gui::compat`).
     Hello(u32),
     /// Read the view `key` again.
     Changed(String),
@@ -15,24 +14,24 @@ pub enum Update {
     Reload,
 }
 
-/// The resume state of one frontend, kept across reconnects.
+/// Kept across reconnects.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Feed {
-    /// The seq of the last frame applied.
     last: Option<u64>,
-    /// A `resync` came and its `snapshot` has not: a reconnect now must not resume from `last`.
+    /// A `resync` came and its `snapshot` has not: a reconnect must not resume from `last`.
     awaiting_snapshot: bool,
 }
 
 impl Feed {
-    /// A feed that has seen nothing, so the daemon sends it a snapshot.
+    /// Has seen nothing, so the daemon sends a snapshot.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// The `Last-Event-ID` to send when connecting. None after a `resync` whose snapshot was lost with the connection, so the
-    /// daemon sends a new one instead of resuming from a seq that is already current.
+    /// The `Last-Event-ID` to send when connecting.
+    ///
+    /// None after a `resync` whose snapshot was lost, so the daemon sends a new one instead of resuming from a seq that is already current.
     #[must_use]
     pub const fn resume_id(&self) -> Option<u64> {
         if self.awaiting_snapshot {
@@ -42,7 +41,7 @@ impl Feed {
         }
     }
 
-    /// Apply one frame. A frame this build does not know, or cannot read, or a change already seen, gives nothing.
+    /// An unknown or unreadable frame, or a change already seen, gives nothing.
     pub fn apply(&mut self, frame: &Frame) -> Option<Update> {
         match frame.event.as_str() {
             "hello" => serde_json::from_str::<Hello>(&frame.data)

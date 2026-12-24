@@ -11,7 +11,6 @@ use crate::view::first_units;
 
 const PATCH_LIMIT: usize = 64 * 1024;
 
-/// The one file a patch may name.
 const CONFIG_NAME: &str = "config.yml";
 
 const FORBIDDEN: [&str; 9] = [
@@ -26,7 +25,6 @@ const FORBIDDEN: [&str; 9] = [
     "similarity index",
 ];
 
-/// The config a patch makes and the diff it makes against the current one.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Applied {
     pub(crate) text: String,
@@ -55,7 +53,7 @@ fn names_other_file(header: &str) -> Option<String> {
     ))
 }
 
-/// Why `patch` may not be applied at all, from its text alone.
+/// Judged from the text alone.
 pub(crate) fn patch_problem(patch: &str) -> Option<String> {
     if patch.trim().is_empty() {
         return Some("the patch is empty".to_owned());
@@ -118,7 +116,7 @@ fn scratch() -> Result<TempDir, Failure> {
         .map_err(|err| Failure::new(err.to_string()))
 }
 
-/// `git apply` of `patch` on a scratch copy of `current`; the message is git's first line.
+/// The error is git's first line.
 fn apply(current: &str, patch: &str) -> Result<String, Failure> {
     let dir = scratch()?;
     let body = if patch.ends_with('\n') {
@@ -151,7 +149,7 @@ fn apply(current: &str, patch: &str) -> Result<String, Failure> {
     fs::read_to_string(dir.path().join(CONFIG_NAME)).map_err(|err| Failure::new(err.to_string()))
 }
 
-/// A unified diff from `before` to `after`, without git's own header lines.
+/// Without git's header lines.
 fn diff(before: &str, after: &str) -> Result<String, Failure> {
     let dir = scratch()?;
 
@@ -193,7 +191,7 @@ fn diff(before: &str, after: &str) -> Result<String, Failure> {
     Ok(text)
 }
 
-/// Whether `text` is a valid root config; the message is the parser's.
+/// The error is the parser's message.
 fn validate(text: &str) -> Result<(), Failure> {
     let parsed =
         ob_config::parse_yaml(text, CONFIG_NAME).map_err(|err| Failure::new(err.to_string()))?;
@@ -203,7 +201,6 @@ fn validate(text: &str) -> Result<(), Failure> {
         .map_err(|err| Failure::new(err.to_string()))
 }
 
-/// The config the patch would make, checked as a root config, and the diff it makes against `current`.
 pub(crate) fn try_patch(current: &str, patch: &str) -> Result<Applied, Failure> {
     if let Some(problem) = patch_problem(patch) {
         return Err(Failure::new(problem));

@@ -1,4 +1,4 @@
-//! Every case in `proto/fixtures/orchestrator/cases.json` (recorded from the TypeScript `checkOrchestrator`) gets the same verdict from the Rust port.
+//! Every case in `proto/fixtures/orchestrator/cases.json` gets the same verdict from the orchestrator check.
 
 use ob_guard::orchestrator::{self, OrchCtx};
 use ob_guard::{NativeMode, Verdict};
