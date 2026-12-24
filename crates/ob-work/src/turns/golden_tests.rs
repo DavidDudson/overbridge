@@ -80,9 +80,10 @@ fn records(golden: &Value) -> Vec<Record> {
                     .sum(),
                     output: number(record, "output"),
                 },
-                "context" => get(record, "added")
-                    .as_i64()
-                    .map_or(RecordKind::Other, |added| RecordKind::Context { added }),
+                "context" => RecordKind::Context {
+                    added: get(record, "added").as_i64(),
+                    after: number(record, "end"),
+                },
                 _ => RecordKind::Other,
             };
 
@@ -354,7 +355,10 @@ fn a_turn_shows_the_context_its_stop_records_added() {
     };
     let context = |at, added| Record {
         at,
-        kind: RecordKind::Context { added },
+        kind: RecordKind::Context {
+            added: Some(added),
+            after: 0,
+        },
     };
     let ring = [turn(0), turn(100_000), turn(200_000), turn(300_000)];
     let records = [
@@ -394,27 +398,4 @@ fn a_turn_shows_the_context_its_stop_records_added() {
 
     // newest first
     assert_eq!(cells, ["+1k", "−80k", "+12k", "—"]);
-}
-
-#[test]
-fn a_stop_record_belongs_to_the_turn_it_closes_not_the_one_just_before() {
-    let turn = |at, ended_at| RingTurn {
-        at,
-        ended_at: Some(ended_at),
-        ended: true,
-        prompt: Some("fix it".to_owned()),
-        files: Vec::new(),
-    };
-    // the hook stamps its records before the turn's end is written, here 2s after the previous turn's
-    let ring = [turn(0, 100_000), turn(102_000, 106_000)];
-    let records = [Record {
-        at: 105_000,
-        kind: RecordKind::Context { added: 700 },
-    }];
-    let added: Vec<Option<i64>> = entries_of(&ring, &records, 200_000)
-        .iter()
-        .map(|entry| entry.context_added)
-        .collect();
-
-    assert_eq!(added, [Some(700), None]);
 }

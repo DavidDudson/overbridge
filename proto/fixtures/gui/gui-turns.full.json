@@ -12,11 +12,53 @@
           "added": 3,
           "deleted": 1
         }
-      ]
+      ],
+      "running": false,
+      "category": "validating",
+      "tools": [
+        {
+          "tool": "Edit",
+          "calls": 2
+        },
+        {
+          "tool": "Read",
+          "calls": 1
+        }
+      ],
+      "checks": {
+        "run": 2,
+        "failed": 1
+      },
+      "contextAdded": 100,
+      "contextAfter": 1000
     },
     {
       "at": 1760000000000,
-      "files": []
+      "files": [],
+      "running": true,
+      "category": "exploring",
+      "tools": [
+        {
+          "tool": "Grep",
+          "calls": 1
+        }
+      ]
+    }
+  ],
+  "categories": [
+    {
+      "category": "validating",
+      "turns": 1,
+      "ms": 7000,
+      "tokens": 1050,
+      "output": 50
+    },
+    {
+      "category": "exploring",
+      "turns": 1,
+      "ms": 4000,
+      "tokens": 0,
+      "output": 0
     }
   ]
 }

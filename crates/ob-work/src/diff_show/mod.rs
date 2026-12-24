@@ -13,7 +13,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_config::Json;
+pub(crate) use ob_cli::diff_settings::{Settings, settings_for};
 use ob_diff::{FocusOptions, Noise, focused_diff, focused_stats};
 use ob_turn::diffcache::{MIN_CONTEXT, focused_diff_args, read_cached_diff, write_cached_diff};
 use ob_turn::snapshot::read_start;
@@ -244,49 +244,6 @@ fn header_line(flags: &Flags, stat: Numstat, repo: Option<&str>) -> String {
     )
 }
 
-/// The repo's `diff` settings.
-#[derive(Debug, Clone)]
-pub(crate) struct Settings {
-    pub(crate) generated: Vec<String>,
-    pub(crate) context: u32,
-    pub(crate) relaxed: u32,
-}
-
-impl Settings {
-    /// What a config that does not load gives, so a bad config never hides a diff.
-    pub(crate) const fn defaults() -> Self {
-        Self {
-            generated: Vec::new(),
-            context: 1,
-            relaxed: 3,
-        }
-    }
-
-    fn of(config: &Json) -> Option<Self> {
-        let count = |key: &str, kept: u32| {
-            config
-                .pointer(&format!("/diff/{key}"))
-                .map_or(Some(kept), |number| {
-                    number.as_u64().and_then(|count| u32::try_from(count).ok())
-                })
-        };
-        let generated = config
-            .pointer("/diff/generated")
-            .and_then(Value::as_array)
-            .map_or_else(Vec::new, |list| {
-                list.iter()
-                    .filter_map(|glob| glob.as_str().map(str::to_owned))
-                    .collect()
-            });
-
-        Some(Self {
-            generated,
-            context: count("context", 1)?,
-            relaxed: count("relaxedContext", 3)?,
-        })
-    }
-}
-
 /// Everything one run reads.
 struct Ctx<'a> {
     env: &'a Env,
@@ -298,30 +255,6 @@ struct Ctx<'a> {
     columns: usize,
     tool: Tool,
     ignore_comments: bool,
-}
-
-/// The repo's diff settings under the root layers and its owner's (the defaults when there are none); the defaults when its config does not
-/// load, so a bad config never hides a diff.
-pub(crate) fn settings_for(
-    env: &Env,
-    layers: Option<&ob_config::RootLayers>,
-    dir: &Path,
-    repo: &str,
-) -> Settings {
-    let Some(layers) = layers else {
-        return Settings::defaults();
-    };
-    let owner = ob_cli::repos::owner_of(env, layers, repo).flatten();
-
-    ob_config::load_config_file(
-        &dir.join("overbridge.yml"),
-        Some(repo),
-        layers,
-        owner.as_deref(),
-    )
-    .ok()
-    .and_then(|config| Settings::of(&config))
-    .unwrap_or_else(Settings::defaults)
 }
 
 /// The default branch of `repo`: its `repos.toml` entry, else the bare clone's HEAD; None when there is none.

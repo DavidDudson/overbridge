@@ -79,6 +79,7 @@ fn sidebar_world(meta: &Path) -> Res {
             .insert("at".to_owned(), serde_json::json!(1_760_000_000_000_u64));
         put(meta, &format!("context/{ws}.json"), &file)?;
     }
+    put(meta, "limits.json", field(&input, "limits")?)?;
 
     Ok(())
 }
@@ -89,10 +90,13 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
 
     sidebar_world(dir.path())?;
 
-    assert_eq!(
-        plain(get(dir.path(), "sidebar").map_err(|err| err.to_string())?),
-        read_json(&fixture("gui").join("gui-sidebar.full.json"))?
-    );
+    let mut view = plain(get(dir.path(), "sidebar").map_err(|err| err.to_string())?);
+    let mut want = read_json(&fixture("gui").join("gui-sidebar.full.json"))?;
+    let version = |model: &mut Value| model.as_object_mut()?.remove("serverVersion");
+
+    assert_eq!(version(&mut view), Some(json!(env!("CARGO_PKG_VERSION"))));
+    version(&mut want);
+    assert_eq!(view, want);
     Ok(())
 }
 
@@ -234,8 +238,30 @@ fn turns_come_from_the_ring_file() -> Res {
     )?;
     put(dir.path(), "turn/ws1.ring.json", field(&input, "ring")?)?;
 
+    let now_ms = field(&input, "now")?.as_u64().ok_or("now")?;
+    let read = || {
+        view(
+            dir.path(),
+            "turns/ws1",
+            Probe {
+                now_ms,
+                alive: &|_| false,
+            },
+        )
+        .map_err(|err| err.to_string())
+    };
+
+    assert_eq!(read()?["turns"][0]["tools"], json!([]), "no history file");
+
+    let records = field(&input, "history")?.as_array().ok_or("history")?;
+    let lines: Vec<String> = records.iter().map(Value::to_string).collect();
+    let history = format!("not json\n{}\n", lines.join("\n"));
+
+    fs::create_dir_all(dir.path().join("history")).map_err(|err| err.to_string())?;
+    fs::write(dir.path().join("history/ws1.jsonl"), history).map_err(|err| err.to_string())?;
+
     assert_eq!(
-        get(dir.path(), "turns/ws1").map_err(|err| err.to_string())?,
+        read()?,
         read_json(&fixture("gui").join("gui-turns.full.json"))?
     );
     Ok(())
@@ -283,7 +309,7 @@ fn a_missing_state_file_is_no_workspaces() -> Res {
 
     assert_eq!(
         get(dir.path(), "sidebar").map_err(|err| err.to_string())?,
-        json!({"workspaces": []})
+        json!({"workspaces": [], "serverVersion": env!("CARGO_PKG_VERSION")})
     );
     Ok(())
 }
@@ -386,13 +412,14 @@ fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
 
     let got = get(meta, "requests").map_err(|err| err.to_string())?;
     let rows = got["rows"].as_array().ok_or("rows")?;
-    let seen: Vec<(&str, &str, &str)> = rows
+    let seen: Vec<(&str, &str, &str, Option<u64>)> = rows
         .iter()
         .map(|row| {
             (
                 row["id"].as_str().unwrap_or_default(),
                 row["status"].as_str().unwrap_or_default(),
                 row["digest"].as_str().unwrap_or_default(),
+                row["timeoutMs"].as_u64(),
             )
         })
         .collect();
@@ -403,12 +430,14 @@ fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
             (
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "manual",
-                older.digest.as_str()
+                older.digest.as_str(),
+                Some(1000)
             ),
             (
                 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "pending",
-                newer.digest.as_str()
+                newer.digest.as_str(),
+                Some(1000)
             ),
         ]
     );

@@ -13,7 +13,7 @@
 
 [layers]
 ob = 6
-ob-action = 0
+ob-action = 1
 ob-apps = 1
 ob-browser = 1
 ob-cache = 1
