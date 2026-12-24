@@ -1,7 +1,8 @@
 //! The progress bar of a workspace: where it is in its lifecycle, as a row of sixteen cells.
 //!
-//! A port of the pure half of `src/progress.ts`. Each gate (a check, a review, CI) is followed by the fixes it asked for. The facts come from
-//! the caller; [`progress_of`] turns them into cells, the current stage and the one line of text, and [`bar`] draws the cells.
+//! Each gate (a check, a review, CI) is followed by the fixes it asked for. The caller supplies the
+//! facts; [`progress_of`] turns them into cells, the current stage and a line of text; [`bar`]
+//! draws the cells.
 
 use std::collections::BTreeMap;
 

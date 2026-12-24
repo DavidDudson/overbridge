@@ -9,9 +9,8 @@ use crate::history::HistoryRecord;
 use crate::hook;
 use crate::state::State;
 
-/// Rebuilds `value` with every object's keys sorted. `serde_json`'s `preserve_order` is a workspace-wide
-/// feature (ob-gh turns it on), so without this a workspace build emits insertion order and a
-/// single-crate build emits sorted order.
+/// Sorts every object's keys: ob-gh enables `serde_json`'s `preserve_order` workspace-wide, so otherwise
+/// a workspace build emits insertion order and a single-crate build sorted order.
 fn sorted(value: Value) -> Value {
     match value {
         Value::Object(map) => {

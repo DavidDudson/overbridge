@@ -37,6 +37,8 @@ fn run(set: &str, args: &[&str]) -> anyhow::Result<std::process::Output> {
 
 /// Golden file and arguments, per fixture set: `perf` is the shared perf fixture, `edge` the hand-built one.
 const CASES: &[(&str, &str, &[&str])] = &[
+    ("rec", "rec-asks.txt", &["--by", "asks"]),
+    ("rec", "rec-asks.json", &["--by", "asks", "--json"]),
     ("perf", "summary.txt", &[]),
     ("perf", "summary.json", &["--json"]),
     ("perf", "summary-alpha.txt", &["--ws", "alpha"]),

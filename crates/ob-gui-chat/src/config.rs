@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct ChatSection {
-    /// Whether the shell offers the structured chat pane at all; off keeps the terminal Claude pane only.
+    /// Whether the shell offers the structured chat pane; off keeps only the terminal Claude pane.
     pub enabled: bool,
     /// How many lines of a tool call's output show before the rest folds into a count.
     pub tool_output_lines: u32,

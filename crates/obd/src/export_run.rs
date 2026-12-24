@@ -1,8 +1,8 @@
 //! The shell of the live export.
 //!
-//! The real file reads, the bounded `overbridge stats export` child and the single-flight
-//! tick that the daemon fires every `export::TICK`. Each export is an `ob stats export` child, the native command; this
-//! only schedules it, as `src/server.ts` does.
+//! The real file reads, the bounded `overbridge stats export` child and the single-flight tick the
+//! daemon fires every `export::TICK`. Each export is an `ob stats export` child; this only
+//! schedules it.
 
 use std::ffi::OsString;
 use std::fs;

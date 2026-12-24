@@ -1,8 +1,8 @@
 //! The machine-pressure loop's state file and the reclaimer's.
 //!
-//! These are `<meta>/pressure.json` and `<meta>/reclaim.json`. Both are
-//! read by the TS server and sidebar, so the shape is the TS one (camelCase, whole numbers as integers). What is asleep is
-//! kept here, so a pass in a new process (or the server on exit) can resume it. Ports `src/pressure-state.ts`.
+//! These are `<meta>/pressure.json` and `<meta>/reclaim.json`. The server and sidebar read both, so
+//! keys are camelCase and whole numbers are integers. What is asleep is kept here, so a pass in a
+//! new process (or the server on exit) can resume it.
 
 use std::fs;
 use std::path::{Path, PathBuf};

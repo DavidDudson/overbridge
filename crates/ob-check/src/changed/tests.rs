@@ -1,6 +1,7 @@
 //! `changed` over the cases in `tests/changed/cases.json`, recorded from the reference implementation.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use pretty_assertions::assert_eq;
@@ -195,12 +196,14 @@ fn project_lists_and_steps_match() -> TestResult {
             base: text(plan_json, "base"),
             targets: Vec::new(),
             nx: true,
-            commands: std::collections::BTreeMap::new(),
+            commands: BTreeMap::new(),
             split: None,
             test_args: plan_json
                 .get("testArgs")
                 .and_then(Value::as_array)
                 .map(|_| list(plan_json, "testArgs")),
+            cargo: BTreeMap::new(),
+            changed: None,
         };
         let got = nx_step(&plan, &text(case, "project"), &text(case, "target"));
 
@@ -281,6 +284,8 @@ fn a_run_goes_as_typescript_went() -> TestResult {
                 .get("testArgs")
                 .and_then(Value::as_array)
                 .map(|_| list(plan_json, "testArgs")),
+            cargo: BTreeMap::new(),
+            changed: None,
         };
         let script = Script {
             steps: field(case, "steps")?

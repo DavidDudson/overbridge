@@ -2,9 +2,8 @@
 //! refuses before changing anything.
 
 mod common;
+mod exe;
 mod tmux;
-
-use std::os::unix::fs::PermissionsExt as _;
 
 use common::{Ran, Res, World, drive, world};
 use ob_mux::exec::{Exec, Outcome};
@@ -25,8 +24,7 @@ impl Exec for NoTmux {
 /// A program for the panes to run in place of overbridge, so none exits and takes its tab with it.
 fn fake_self(world: &World) -> Res<String> {
     let path = world.root.join("fake-ob");
-    std::fs::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+    exe::write(&path, "#!/bin/sh\nexec sleep 60\n")?;
 
     Ok(path.to_string_lossy().into_owned())
 }

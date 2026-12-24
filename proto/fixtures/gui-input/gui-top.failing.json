@@ -1,0 +1,39 @@
+{
+  "ws": "failing",
+  "cache": {
+    "at": 1760000000000,
+    "headline": "ENG-1 feat: do it",
+    "priority": "high",
+    "priorityIcon": "P",
+    "links": [
+      {
+        "label": "ENG-1",
+        "url": "https://example.test/ENG-1",
+        "item": {
+          "id": "ENG-1",
+          "title": "do it",
+          "status": "In Progress"
+        }
+      },
+      {
+        "label": "app #7",
+        "url": "https://example.test/app/pull/7",
+        "status": "failing",
+        "pr": {
+          "repo": "app",
+          "number": 7,
+          "title": "feat: x",
+          "draft": false,
+          "stack": [],
+          "checks": {
+            "passed": 13,
+            "pending": 0,
+            "failing": [
+              "lint"
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,12 +1,14 @@
-//! `POST /refresh/worklist[?force=1]` answered in obd (port of `createWorklistRefresher` in `src/server-worklist.ts` and the route in `src/server.ts`).
+//! `POST /refresh/worklist[?force=1]` answered in obd.
 //!
-//! One run per window however many panes ask: the plan (`ob_cli::plan_boards`), one cached read per board (key `Board::key`, 60 s, stale
-//! for 10 min after a failure, 4 at a time), then `<meta>/worklist.json` written from the merged reads. A failed read that has an earlier
-//! one serves it with a note; with none it adds a note and no rows, and the repo's last good rows stay in the cache. A GitHub read
-//! is refused while the rate gate is paused unless the refresh is forced, and a failed one feeds the gate. The reply is `{served: <ms>}`;
-//! `worklist` is published when it moves. A config this port does not read (`Fail::Unsupported`) is left to the TS server: `answer` returns none.
-//! Differences from TS: the board cache keys carry a different digest (they are per process), and the reads run on blocking threads of
-//! this process, not a worker.
+//! One run per window however many panes ask: the plan (`ob_cli::plan_boards`), one cached read per
+//! board (key `Board::key`, 60 s, stale for 10 min after a failure, 4 at a time), then
+//! `<meta>/worklist.json` written from the merged reads. A failed read that has an earlier one
+//! serves it with a note; with none it adds a note and no rows, and the repo's last good rows stay
+//! in the cache. A GitHub read is refused while the rate gate is paused unless the refresh is
+//! forced, and a failed one feeds the gate. The reply is `{served: <ms>}`; `worklist` is published
+//! when it moves. A config not read here (`Fail::Unsupported`) is left to the upstream: `answer`
+//! returns none. The board cache keys are per process, and the reads run on blocking threads of
+//! this process.
 
 use std::pin::Pin;
 use std::sync::Arc;
@@ -37,7 +39,7 @@ const STALE_MS: i64 = 10 * 60_000;
 /// Board reads at once.
 const BOARDS_IN_FLIGHT: usize = 4;
 
-/// The failure of a run whose config is left to TypeScript.
+/// The failure of a run whose config is left to the upstream.
 const UNSUPPORTED: &str = "worklist config not read here";
 
 type Fetching<Value> = Pin<Box<dyn Future<Output = Result<Value, String>> + Send>>;
@@ -166,7 +168,7 @@ impl Inner {
     /// One board through its cache entry; a failure with nothing to serve is a note and no rows.
     async fn board(self: Arc<Self>, board: Board, force: bool) -> Read {
         let name = board.name().to_owned();
-        let repos = board.repos();
+        let failed = board.failed();
         let key = board.key();
         let me = Arc::clone(&self);
         let fetch = move || -> Fetching<Read> { Box::pin(me.read(board, force)) };
@@ -198,7 +200,7 @@ impl Inner {
                 Read {
                     rows: Vec::new(),
                     notes: vec![note],
-                    failed: repos,
+                    failed,
                     ..Read::default()
                 }
             }
@@ -242,7 +244,7 @@ impl Inner {
     }
 }
 
-/// Answer one `POST /refresh/worklist`; none when the TS server must (a config this port does not read).
+/// Answer one `POST /refresh/worklist`; none when the upstream must (a config not read here).
 pub(crate) async fn answer(handle: &WorklistHandle, events: &Events, force: bool) -> Option<Reply> {
     let inner = Arc::clone(&handle.inner);
     let fetch = move || -> Fetching<i64> { Box::pin(inner.once(force)) };

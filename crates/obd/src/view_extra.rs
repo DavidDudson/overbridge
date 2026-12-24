@@ -1,8 +1,8 @@
 //! `GET /view/stats` and `GET /view/review` answered in obd.
 //!
-//! `stats` is the idle claims of `<meta>/perf.json` (rebuilt by `ob_history_native::refresh_perf` when it is missing or older than
-//! `PERF_MAX_AGE_MS`, as `loadPerf` does) with the findings statistics of `ob_findings`. `review` lists the workspaces whose
-//! local-review mark still holds, newest first.
+//! `stats` is the idle claims of `<meta>/perf.json` (rebuilt by `ob_history_native::refresh_perf`
+//! when missing or older than `PERF_MAX_AGE_MS`) with the findings statistics of `ob_findings`.
+//! `review` lists the workspaces whose local-review mark still holds, newest first.
 
 use std::cmp::Ordering;
 use std::path::Path;
@@ -18,18 +18,17 @@ use serde_json::Value;
 
 use crate::files::pid_alive;
 
-/// A pane trusts `perf.json` this young (`PERF_CACHE_MAX_AGE_MS`).
+/// A pane trusts `perf.json` this young.
 pub(crate) const PERF_MAX_AGE_MS: u64 = 30_000;
-/// `REMOVING_GRACE_MS`: a removal with no pid counts as running this long.
+/// A removal with no pid counts as running this long.
 const REMOVING_GRACE_MS: u64 = 30_000;
-/// The days the stats cover: all of them, as `findingsView(0)` reads.
+/// Long enough to cover all days of findings.
 const ALL_DAYS: &str = "36500";
-/// `perf.idle-days` when `perf.json` names none.
+/// Used when `perf.json` names no `perf.idle-days`.
 const DEFAULT_IDLE_DAYS: u64 = 7;
 /// The reason of an icebox kept for the local review.
 const LOCAL_REVIEW: &str = "local review";
 
-/// What a view reader could not build.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Unreadable(pub(crate) String);
 
@@ -51,10 +50,9 @@ fn perf_at(meta: &Path, now_ms: u64) -> Option<PerfIn> {
         .map(|_| perf)
 }
 
-/// The `stats` model.
 pub(crate) fn stats(meta: &Path, now_ms: u64) -> Result<Value, Unreadable> {
     let perf = perf_at(meta, now_ms).or_else(|| {
-        // a rebuild the port declines leaves what is there, as an unreadable cache leaves `loadPerf` computing nothing here
+        // a rebuild that declines leaves the file as it is
         ob_history_native::refresh_perf(meta, ob_task::counts_of)
             .inspect_err(|why| tracing::warn!(error = %why, "could not rebuild perf.json"))
             .ok()?;
@@ -126,7 +124,7 @@ struct MarkIn {
     risks: Vec<Risk>,
 }
 
-/// `isRemoving`: a removal is running while its pid lives, or with no pid for `REMOVING_GRACE_MS` after it began.
+/// A removal is running while its pid lives, or with no pid for `REMOVING_GRACE_MS` after it began.
 fn is_removing(removing: &RemovingIn, now_ms: u64, alive: &dyn Fn(u32) -> bool) -> bool {
     if let Some(pid) = removing.pid {
         return u32::try_from(pid).is_ok_and(alive);
@@ -136,7 +134,7 @@ fn is_removing(removing: &RemovingIn, now_ms: u64, alive: &dyn Fn(u32) -> bool) 
         .is_some_and(|since| now_ms.saturating_sub(since) < REMOVING_GRACE_MS)
 }
 
-/// `awaitsLocalReview`: the mark names heads, and every repo it names is still at that commit with no PR.
+/// The mark names heads, and every repo it names is still at that commit with no PR.
 fn mark_holds(
     mark: &MarkIn,
     repos: &serde_json::Map<String, Value>,
@@ -161,7 +159,7 @@ fn order(left: &ReviewRow, right: &ReviewRow) -> Ordering {
     })
 }
 
-/// `localReviewRows` over `state`, with `head_of(ws, repo)` the commit a worktree is at.
+/// `head_of(ws, repo)` is the commit a worktree is at.
 fn review_rows(
     state: &Value,
     now_ms: u64,
@@ -233,7 +231,6 @@ fn epoch_ms(now: SystemTime) -> u64 {
         .unwrap_or_default()
 }
 
-/// The `review` model.
 pub(crate) fn review(meta: &Path, now: SystemTime) -> Result<Value, Unreadable> {
     let text = std::fs::read_to_string(meta.join("state.json"))
         .map_err(|err| Unreadable(format!("state.json: {err}")))?;

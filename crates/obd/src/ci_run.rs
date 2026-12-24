@@ -1,9 +1,10 @@
-//! `POST /ci/logs` answered in obd (port of `ciLogsRoute` in `src/server.ts` and `parseLogsRequest` and `fetchLogs` in `src/ci-logs.ts`).
+//! `POST /ci/logs` answered in obd.
 //!
-//! The body is `{slug, job}` or `{slug, run}` (one id, digits). The reply is `{ok: true, sections, cached, live, conclusion?}` or
-//! `{ok: false, reason, paused?}`, always 200; a body that is not a request is a 400. Logs come from `ob_gh::fetch_gated` behind the
-//! shared rate gate: a pause answers without calling GitHub (a cached job log is still served), and a failure that reads as a rate
-//! limit pauses the gate. `gh` runs on a blocking thread.
+//! The body is `{slug, job}` or `{slug, run}` (one id, digits). The reply is `{ok: true, sections,
+//! cached, live, conclusion?}` or `{ok: false, reason, paused?}`, always 200; a body that is not a
+//! request is a 400. Logs come from `ob_gh::fetch_gated` behind the shared rate gate: a pause
+//! answers without calling GitHub (a cached job log is still served), and a failure that reads as a
+//! rate limit pauses the gate. `gh` runs on a blocking thread.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,7 +16,6 @@ use serde_json::{Map, Value, json};
 use crate::context_run::is_slug;
 use crate::handler::Reply;
 
-/// The path of the route.
 pub(crate) const ROUTE: &str = "/ci/logs";
 
 /// What the route needs: the meta dir of the log cache and the shared gate.
@@ -32,7 +32,7 @@ impl std::fmt::Debug for CiHandle {
 }
 
 impl CiHandle {
-    /// The route over the log cache under `meta`.
+    /// `meta` holds the log cache.
     #[must_use]
     pub(crate) const fn new(meta: PathBuf, gate: Arc<RateGate>) -> Self {
         Self { meta, gate }
@@ -81,7 +81,6 @@ fn failure(err: &LogError) -> Value {
     Value::Object(out)
 }
 
-/// Answer one `POST /ci/logs`.
 pub(crate) async fn answer(handle: &CiHandle, body: &[u8]) -> Reply {
     let (slug, target) = match parse(body) {
         Ok(found) => found,

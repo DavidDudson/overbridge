@@ -97,7 +97,7 @@ pub fn needs_of(row: &PrFacts, main: Option<&MainBreak>, draft: DraftHold) -> Ve
         needs.push(Need {
             kind: NeedKind::Behind,
             key: "behind".into(),
-            text: "behind the base branch: run /merge-main".into(),
+            text: "behind a base branch that must be up to date to merge: run /merge-main".into(),
         });
     }
 

@@ -1,7 +1,7 @@
 {
   "$defs": {
     "HookEvent": {
-      "description": "The hook events overbridge records (`CLAUDE_EVENTS` in `src/history.ts`).",
+      "description": "The hook events overbridge records.",
       "enum": [
         "SessionStart",
         "UserPromptSubmit",

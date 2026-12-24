@@ -1,9 +1,9 @@
-//! The real watch tick: reads and effects behind `WatchPort` for the daemon, and the beat
-//! that decides when one runs (`claim_watch`, then the single-flight on `State.watchPid`, as a sidebar's `watchTurn` did).
+//! The real watch tick: reads and effects behind `WatchPort` for the daemon, and the beat that
+//! decides when one runs (`claim_watch`, then the single-flight on `State.watchPid`).
 //!
-//! What has no Rust port yet (a per-workspace snapshot of agent, cache, multiplexer and stack state, and every effect that
-//! opens a tab, types or removes) goes through the hidden `overbridge watch effect <kind>`, which prints JSON. One
-//! snapshot per tick, one process per effect, each with a time limit.
+//! Every effect that opens a tab, types or removes goes through the hidden `overbridge watch effect
+//! <kind>`, which prints JSON. One snapshot per tick, one process per effect, each with a time
+//! limit.
 
 use crate::pass;
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,10 +48,11 @@ const DELIVER_MS: u64 = 300_000;
 const EXTRA_MS: u64 = 300_000;
 /// `gh api graphql` for the default branches' checks.
 const MAIN_RED_MS: u64 = 30_000;
-/// How long a removal mark hides the workspace before its worker has written its pid (`REMOVING_GRACE_MS`).
+/// How long a removal mark hides the workspace before its worker has written its pid.
 const REMOVING_GRACE_MS: u64 = 30_000;
 
-/// `<meta>/obd-watch.json`: written by the daemon that runs the watch, read by the sidebars so they stop starting a TS tick.
+/// `<meta>/obd-watch.json`: written by the daemon that runs the watch, read by the sidebars so they
+/// stop starting a tick.
 #[must_use]
 pub(crate) fn marker_path(meta: &Path) -> PathBuf {
     meta.join("obd-watch.json")
@@ -168,7 +169,7 @@ struct StackFacts {
     local: Vec<Vec<LocalLayer>>,
 }
 
-/// The snapshot `overbridge watch effect facts` prints.
+/// The facts snapshot of one tick.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct Facts {
@@ -182,8 +183,8 @@ pub(crate) struct Facts {
     stacks: BTreeMap<String, StackFacts>,
 }
 
-/// `watchFacts` of `src/watch-effect.ts`: the one snapshot a tick reads, as the JSON `Facts` deserializes. An error where TS throws
-/// (an unreadable root config or repo list, a cache that needs a workspace state lacks), so the beat fails as before.
+/// The one snapshot a tick reads, as the JSON `Facts` deserializes. An unreadable root config or
+/// repo list, or a cache that needs a workspace state lacks, is an error, so the beat fails.
 fn read_facts(meta: &Path) -> Result<Value, String> {
     let root = meta.parent().ok_or("the meta dir has no parent")?;
     let file = root.join(ob_config::ROOT_CONFIG_FILE);
@@ -526,7 +527,7 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
     })
 }
 
-/// `watch-status.json`, as `writeStatus` wrote it.
+/// Write `watch-status.json`.
 fn write_status(meta: &Path, state: &State, report: &WatchReport, now: u64) {
     let mut status = json!({
         "at": iso(ob_history::num::to_f64(now)),
@@ -553,7 +554,8 @@ fn write_status(meta: &Path, state: &State, report: &WatchReport, now: u64) {
     }
 }
 
-/// Whether a tick is due, and if so, take it: the state edit is one under the lock, so a sidebar's TS tick and this one never both claim it.
+/// Whether a tick is due, and if so, take it: one state edit under the lock, so a sidebar's tick
+/// and this one never both claim it.
 fn claim(run: &WatchRunner, now: u64, interval: u64) -> bool {
     let done = update_json(
         &run.meta.join("state.json"),
@@ -617,10 +619,10 @@ fn release_flight(run: &WatchRunner) {
     );
 }
 
-/// One beat of the watch (`runWatchTick`).
+/// One beat of the watch.
 ///
-/// When the interval has come, take the tick, run the extras the TS side still owns,
-/// the PR tick, then the blockers and the review environments. `Skipped` when it was not due or another process holds it.
+/// When the interval has come, take the tick, run the pre-tick effects, the PR tick, then the
+/// blockers and the review environments. `Skipped` when it was not due or another process holds it.
 #[must_use]
 pub(crate) fn beat(run: &WatchRunner, rt: &Handle, first: bool) -> Beat {
     let interval = if first {

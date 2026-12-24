@@ -43,7 +43,8 @@ pub use slot::{Slot, compat_notice};
 pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
 pub use stats_pane::StatsPane;
 pub use top::{
-    Action, ButtonLine, Line, Request, Subject, Tone, buttons, lines, refresh_request, tone_of,
+    Action, ButtonLine, Line, Request, Subject, Tone, buttons, header, lines, refresh_request,
+    tone_of,
 };
 pub use top_pane::{ButtonView, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
