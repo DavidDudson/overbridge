@@ -422,7 +422,7 @@ Run `overbridge help` for every command.
 - Dependencies: `update-library`, `audit-vulns`.
 - `audit-arch`: audit a crate or the project for architectural issues; file the worst as tech-debt items.
 - `read-handoff`: continue from a handoff file after `/clear`.
-- `audit-history`: reads recorded findings and history in three modes (review noise, where time and context went, which repo tools to speed up), replacing `audit-reviews`, `optimize-usage` and `perf-recommend`.
+- `audit-history`: reads recorded findings and history in four modes (review noise, where time and context went, which repo tools to speed up, which questions to the user were unneeded), replacing `audit-reviews`, `optimize-usage` and `perf-recommend`.
 - `whip --revisit` (replaces `revisit`; orchestration tab): ask the Claude of each workspace with a branch ahead of main whether the commits are still relevant; continue if so.
 - `whip` (orchestration tab): find every workspace with outstanding work, such as a draft PR, a conflict with main, review feedback, a red build, uncommitted or unpushed work or an item not yet shipped, message its Claude a plain "continue" naming what is left. Skips done workspaces, ends with a sent/skipped table and takes `--dry-run`.
 - `cleanup` (orchestration tab): report finished, orphaned and never-started workspaces from `overbridge cleanup`; remove safe ones once you confirm. Takes `--dry-run`.
@@ -1652,7 +1652,7 @@ then cut to the newest half). Two things write it:
 
 Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`. On a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` folds the history into time totals. Flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls|context`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`.
+`overbridge history` folds the history into time totals. Flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|asks|cache|blocked|hooks|jobs|calls|context`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`.
 
 Turn time splits into model, tool time, time **blocked on the user**, **idle** time, and the checks by group.
 
@@ -1708,6 +1708,8 @@ The machine view shows the limits under the machine's rows, and the usage view's
 - The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `ob stats export` writes a `denial` line per case (see [docs/stats-export.md](stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
 
 Claude's Bash calls keep their command label (the program and, for task runners and tools with subcommands, the task such as `bun test`; every other word is dropped) and Skill calls their skill name, so history can say which commands were slow and which skills ran. `--by commands` lists every Bash and check command (kind, runs, total, mean, worst, failures) and `--by total` adds every workspace together.
+
+`overbridge history --by asks` lists every `AskUserQuestion` call: workspace, skill, questions, options, answer, wait and outcome (`answered`, `declined`, `refused` by the guard, or `open`). The hook records them in `<meta>/asks/<workspace>.jsonl` (mode 0600, secrets blanked, newest kept under a size cap). With `OVERBRIDGE_NO_HUMAN_TEXT` set only counts and times are kept. The `audit-history` skill (asks mode) judges which asks were unneeded and proposes a fix for each pattern.
 
 The **Stats** orchestration tab (`overbridge perf`, `p` or `overbridge go perf`; its id is `@perf`) has these views, switched with `v`:
 

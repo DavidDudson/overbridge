@@ -7,6 +7,7 @@ use ob_fs::SystemPace;
 use serde_json::Value;
 
 use crate::approvals::approvals_advice;
+use crate::asks::{self, Ask};
 use crate::calls;
 use crate::classify::is_check_command;
 use crate::denial::failure_denial;
@@ -147,6 +148,17 @@ fn history(call: &Hook<'_>) {
         now,
         ..
     } = *call;
+
+    if env.name.is_some() {
+        let ask = Ask {
+            meta,
+            ws,
+            at: now,
+            keep: env.human_text,
+        };
+
+        drop(asks::record(&ask, event, input));
+    }
 
     if let Some(mut record) = claude_record(input, now) {
         enrich(&mut record, input, &|| scope(env, ws, input));
@@ -609,6 +621,17 @@ pub(crate) fn drop_refused(env: &Env, input: &Value, now: u64) {
     };
     let meta = env.meta();
     let _lock = calls::lock(&meta, ws);
+
+    if env.name.is_some() {
+        let ask = Ask {
+            meta: &meta,
+            ws,
+            at: now,
+            keep: env.human_text,
+        };
+
+        drop(asks::record(&ask, "Refused", input));
+    }
 
     calls::forget(&meta, ws, input);
     drop(set_action(
