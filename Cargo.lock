@@ -6227,6 +6227,8 @@ name = "ob-view"
 version = "5.1.0"
 dependencies = [
  "ob-apps",
+ "ob-config",
+ "ob-fs",
  "ob-gh",
  "ob-history",
  "ob-perf",
