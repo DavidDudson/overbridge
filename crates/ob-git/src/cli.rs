@@ -306,7 +306,7 @@ impl GitRead for CliGit {
     }
 }
 
-/// A rename or copy record (`R  new`, ` C new`) is followed by its source path as its own record.
+/// A `status --porcelain` rename or copy record (`R  new`, ` C new`) is followed by its source path as its own record.
 fn diff_args<'a>(mode: &'a str, base: &'a str, target: Option<&'a str>) -> Vec<&'a str> {
     let mut args = vec![
         "-c",

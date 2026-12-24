@@ -144,7 +144,7 @@ fn close_all(host: &Host<'_>, ids: &[&MuxPane]) {
     }
 }
 
-/// Closes other repos' panels and terminals.
+/// Opens a missing panel and closes other repos' panels and terminals.
 ///
 /// A missing panel takes the terminals with it, so the new one opens its own below itself, not beside a stray one.
 pub(crate) fn show_panel(repo: &str, host: &Host<'_>) -> Option<String> {
@@ -173,7 +173,7 @@ pub(crate) fn show_panel(repo: &str, host: &Host<'_>) -> Option<String> {
     }
 }
 
-/// Closes another repo's terminal; returns what failed.
+/// Opens a missing terminal and closes another repo's; returns what failed.
 #[must_use]
 pub fn show_terminal(repo: &str, host: &Host<'_>) -> Option<String> {
     let panes = host.mux.list_panes();

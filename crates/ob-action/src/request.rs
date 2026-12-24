@@ -39,7 +39,7 @@ pub enum Action {
     PrMerge,
     /// At the revision the person was shown (a human decision).
     ProposalDecide,
-    /// Within the flake budget.
+    /// Reruns one failed check of a PR, within the flake budget.
     CiRerun,
     LayoutChoose,
     LayoutPane,
@@ -194,7 +194,7 @@ fn refuse_scene(request: &Request) -> Result<(), Refusal> {
 pub enum Status {
     Ok,
     Failed,
-    /// Another request of the same key.
+    /// Another request of the same key is still running.
     Running,
 }
 

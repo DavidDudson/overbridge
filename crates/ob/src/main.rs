@@ -712,7 +712,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
     )
 }
 
-/// Leaves the tab of `ws`; returns the words it was refused with. The `kill` cause discards unsaved work.
+/// Begins removing `ws` in the background and leaves its tab; returns the words it was refused with. The `kill` cause discards unsaved work.
 fn begin_removal(
     env: &Env,
     mux: &dyn ob_life::Session,
@@ -1322,7 +1322,7 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
             ob_work::Exit::Fallback => None,
         }
     };
-    // a periodic child records its own job row; a fallback records its own
+    // a periodic child records its own job row
     let job = if words == ["silence", "refresh"] {
         Some("mention-scan")
     } else if words.starts_with(&["decorators".to_owned(), "run".to_owned()]) {
