@@ -18,6 +18,7 @@ const REVIEW_APPROVE: &str = "review-approve";
 const ICEBOX: &str = "icebox";
 /// The action that resumes a frozen workspace.
 const THAW: &str = "thaw";
+const RELAUNCH: &str = "relaunch";
 /// The action that removes a workspace.
 const RM: &str = "rm";
 /// The action that opens the workspace of a work item.
@@ -132,6 +133,12 @@ pub fn icebox_call(workspace: &str) -> ActionCall {
 #[must_use]
 pub fn thaw_call(workspace: &str) -> ActionCall {
     ActionCall::new(THAW, [("workspace", workspace.into())])
+}
+
+/// Restarts the agent of `workspace` on its handoff.
+#[must_use]
+pub fn relaunch_call(workspace: &str) -> ActionCall {
+    ActionCall::new(RELAUNCH, [("workspace", workspace.into())])
 }
 
 /// Begins the removal of `workspace` with the `kill` cause, as the tmux sidebar's confirmed `d` does.

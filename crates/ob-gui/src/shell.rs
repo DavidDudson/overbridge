@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::rc::Rc;
@@ -22,6 +22,7 @@ use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, std_durati
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
+use crate::card_menu::pull_request;
 use crate::changes::Change;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_help, is_leave, is_next_waiting, is_open_editor, is_resume,
@@ -1630,7 +1631,7 @@ impl Shell {
     }
 
     /// Does what a key press asked of the window.
-    fn carry_out(&mut self, outcome: Outcome, cx: &mut Context<'_, Self>) {
+    fn carry_out(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
         match outcome {
             Outcome::Idle | Outcome::Tab(_) => {}
             Outcome::Quit => cx.quit(),
@@ -1645,12 +1646,19 @@ impl Shell {
             Outcome::Press(button) => self.press_button(&button, cx),
             Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
             Outcome::Notice(message) => self.notice = Some(message),
+            Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
+            Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
         }
     }
 
     /// The leader chord and the button key after it, taken before any pane so a focused terminal never sees them; true
     /// when the key was part of the chord.
-    fn on_leader(&mut self, event: &KeyDownEvent, cx: &mut Context<'_, Self>) -> bool {
+    fn on_leader(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
         if self.overlay != Overlay::None || self.controller.palette().is_some() {
             return false;
         }
@@ -1659,7 +1667,7 @@ impl Shell {
             return false;
         };
         self.notice = None;
-        self.carry_out(outcome, cx);
+        self.carry_out(outcome, window, cx);
 
         true
     }
@@ -1736,7 +1744,7 @@ impl Shell {
                 self.toggle_tab(tab, window, cx);
             }
         } else {
-            self.carry_out(outcome, cx);
+            self.carry_out(outcome, window, cx);
         }
         self.sync_top(cx);
         if self.controller.workspaces().focused().is_some()
@@ -1828,9 +1836,71 @@ impl Shell {
             self.controller.workspaces(),
             keyboard,
             &self.theme,
-            &list_pointer(cx),
+            &list_pointer(cx, self.listed_pull_requests()),
         )
         .into_any_element()
+    }
+
+    /// The cards' pull requests whose address the PR list holds.
+    fn listed_pull_requests(&self) -> BTreeSet<(String, u64)> {
+        self.controller
+            .workspaces()
+            .cards()
+            .iter()
+            .filter_map(pull_request)
+            .filter(|(repo, number)| self.tabs.url_of(repo, *number).is_some())
+            .map(|(repo, number)| (repo.to_owned(), number))
+            .collect()
+    }
+
+    /// Does what an entry of the context menu of `ws` asked.
+    fn choose(
+        &mut self,
+        ws: &str,
+        action: ob_gui_api::Action,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.notice = None;
+        self.focus_top(false);
+        self.focus_turns(false);
+        let outcome = self.controller.run_on(ws, action);
+        // a removal waits for its second key, which the list must hear
+        let confirms = matches!(outcome, Outcome::Notice(_));
+        self.carry_out(outcome, window, cx);
+        if confirms {
+            window.focus(&self.focus, cx);
+        } else {
+            self.focus_pane(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// An editor over the tab of `ws`, on its folder.
+    fn edit_workspace(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.controller.open_workspace(ws) {
+            return;
+        }
+        self.overlay = Overlay::None;
+        if self.diff_open.remove(ws) {
+            self.diff_return.insert(ws.to_owned());
+        }
+        self.start_editor(ws, (Path::new("."), None), window, cx);
+    }
+
+    fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
+        let url = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| card.ws == ws)
+            .and_then(pull_request)
+            .and_then(|(repo, number)| self.tabs.url_of(repo, number));
+        match url {
+            Some(url) => cx.open_url(url),
+            None => self.notice = Some(format!("no pull request address for {ws}")),
+        }
     }
 
     /// Everything under the title bar: the workspace list, then the top pane over the tab.
@@ -1921,7 +1991,7 @@ impl Shell {
             .key_context(kit::CONTEXT)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.on_shortcuts(event, window, cx)
-                    || this.on_leader(event, cx)
+                    || this.on_leader(event, window, cx)
                     || this.on_pane_chord(event, window, cx)
                     || this.on_tab_chord(event, window, cx)
                 {
@@ -2002,9 +2072,13 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
 
 /// The turns panel beside the top pane, its border on `edge`.
 /// The list's clicks and hovers, sent on to the controller.
-fn list_pointer(cx: &Context<'_, Shell>) -> workspace_list::Pointer {
+fn list_pointer(
+    cx: &Context<'_, Shell>,
+    listed: BTreeSet<(String, u64)>,
+) -> workspace_list::Pointer {
     let clicked = cx.entity().downgrade();
     let hovered = clicked.clone();
+    let chosen = clicked.clone();
 
     workspace_list::Pointer {
         toggle: Rc::new(move |block, _, cx| {
@@ -2020,6 +2094,15 @@ fn list_pointer(cx: &Context<'_, Shell>) -> workspace_list::Pointer {
                 }
             });
         }),
+        choose: Rc::new(move |ws, action, window, cx| {
+            let chosen = chosen.clone();
+            let ws = ws.to_owned();
+            // the menu gives the keyboard back as it closes, so act after that
+            window.defer(cx, move |window, cx| {
+                let _gone = chosen.update(cx, |shell, cx| shell.choose(&ws, action, window, cx));
+            });
+        }),
+        listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
     }
 }
 

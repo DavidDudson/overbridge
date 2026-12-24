@@ -162,6 +162,8 @@ const fn title_of(action: Action) -> &'static str {
         Action::Post => "Post",
         Action::Approve => "Approve",
         Action::Dismiss => "Dismiss",
+        Action::Edit => "Open in editor",
+        Action::Restart => "Restart agent",
     }
 }
 
@@ -263,6 +265,9 @@ mod tests {
                 ("Jump to the last row (G)", &Target::Action(Action::Bottom)),
                 ("Open the selection (enter)", &Target::Action(Action::Enter)),
                 ("New (n)", &Target::Action(Action::New)),
+                ("Open in editor (e)", &Target::Action(Action::Edit)),
+                ("Open in the browser (o)", &Target::Action(Action::Open)),
+                ("Restart agent (R)", &Target::Action(Action::Restart)),
                 ("Kill (d)", &Target::Action(Action::Delete)),
                 ("Freeze (z)", &Target::Action(Action::Freeze)),
                 ("Open folded block ( )", &Target::Action(Action::Expand)),

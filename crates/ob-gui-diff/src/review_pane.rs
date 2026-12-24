@@ -339,7 +339,9 @@ impl ReviewPane {
             | Action::Quit
             | Action::Post
             | Action::Approve
-            | Action::Dismiss => return KeyOutcome::Ignored,
+            | Action::Dismiss
+            | Action::Edit
+            | Action::Restart => return KeyOutcome::Ignored,
         }
         KeyOutcome::Consumed
     }

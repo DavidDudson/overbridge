@@ -6,11 +6,13 @@ use gpui::{AnyElement, App, InteractiveElement as _, StatefulInteractiveElement 
 use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Row, Theme, Token, Workspaces};
+use ob_gui_api::{Action, Card, Row, Theme, Token, Workspaces};
 
+use crate::card_menu::{choices, pull_request};
 use crate::controls::ringed_field;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
+use crate::overlays::context_menu::{ContextMenu, Entry, Item};
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, badges, block_name};
 use crate::state_plate::PlateState;
@@ -18,6 +20,8 @@ use crate::workspace_card::{self, CardLook, Marks};
 
 type Toggle = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 type Hover = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
+type Choose = Rc<dyn Fn(&str, Action, &mut Window, &mut App)>;
+type Listed = Rc<dyn Fn(&str, u64) -> bool>;
 
 /// What the pointer does in the list.
 #[derive(Clone)]
@@ -26,6 +30,33 @@ pub(crate) struct Pointer {
     pub(crate) toggle: Toggle,
     /// The pointer came onto a card (`true`) or left it.
     pub(crate) hover: Hover,
+    /// An entry of a card's context menu was chosen.
+    pub(crate) choose: Choose,
+    /// Whether the address of this repo's pull request is known.
+    pub(crate) listed: Listed,
+}
+
+fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
+    let listed = pull_request(card).is_some_and(|(repo, number)| (pointer.listed)(repo, number));
+    let mut entries = vec![Entry::Header(SharedString::from(card.ws.clone()))];
+
+    for choice in choices(card, listed) {
+        let choose = Rc::clone(&pointer.choose);
+        let ws = card.ws.clone();
+        let mut item = Item::new(choice.label)
+            .key(choice.action.key())
+            .on_click(move |window, cx| choose(&ws, choice.action, window, cx));
+        if let Some(reason) = choice.reason {
+            item = item.disabled(reason);
+        }
+        if choice.action == Action::Delete {
+            entries.push(Entry::Separator);
+            item = item.destructive();
+        }
+        entries.push(Entry::Item(item));
+    }
+
+    entries
 }
 
 /// A block's head: its name, then how many cards it has while open, or a badge per state while folded.
@@ -198,12 +229,14 @@ pub(crate) fn list(
                 let hover = Rc::clone(&pointer.hover);
                 let name = card.ws.clone();
 
-                div()
+                let face = div()
                     .id(SharedString::from(format!("card-{}", card.ws)))
                     .on_hover(move |over, window, cx| hover(&name, *over, window, cx))
                     .flex_none()
-                    .child(workspace_card::card(&card.ws, look, marks, theme))
-                    .into_any_element()
+                    .child(workspace_card::card(&card.ws, look, marks, theme));
+                let id = SharedString::from(format!("card-menu-{}", card.ws));
+
+                ContextMenu::new(id, face, menu(card, pointer), theme).into_any_element()
             }
         })
         .collect();

@@ -274,6 +274,15 @@ impl Workspaces {
         self.focus.as_deref()
     }
 
+    /// Selects the card of `name`, opening no tab; false when it is gone.
+    pub fn point_at(&mut self, name: &str) -> bool {
+        let Some(stop) = self.card(name).map(|card| self.stop_for(card)) else {
+            return false;
+        };
+        self.selected = Some(stop);
+        true
+    }
+
     pub fn select(&mut self, step: Step) {
         let mut stops = self.stops();
         let last = stops.len().saturating_sub(1);

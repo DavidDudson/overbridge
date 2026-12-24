@@ -17,6 +17,8 @@ pub enum Action {
     RmBackup,
     Icebox,
     Thaw,
+    /// Restart one workspace's agent on its handoff, resuming the session.
+    Relaunch,
     Send,
     /// Run a pending request the user was shown (a human decision).
     RequestApprove,
@@ -65,12 +67,13 @@ pub enum Action {
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 28] = [
+const ALL: [Action; 29] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
     Action::Icebox,
     Action::Thaw,
+    Action::Relaunch,
     Action::Send,
     Action::RequestApprove,
     Action::RequestDeny,
@@ -112,6 +115,7 @@ impl Action {
             Self::RmBackup => "rm-backup",
             Self::Icebox => "icebox",
             Self::Thaw => "thaw",
+            Self::Relaunch => "relaunch",
             Self::Send => "send",
             Self::RequestApprove => "request-approve",
             Self::RequestDeny => "request-deny",
@@ -466,6 +470,7 @@ fn top_args(
         | Action::RmBackup
         | Action::Icebox
         | Action::Thaw
+        | Action::Relaunch
         | Action::Send
         | Action::RequestApprove
         | Action::RequestDeny
@@ -643,12 +648,9 @@ fn rm_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refu
     Ok(())
 }
 
-/// The command line an action stands for, from the words of the command on.
-///
-/// # Errors
-/// A 400 naming the argument that is missing, mistyped or unknown.
-pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Refusal> {
-    let mut line = match action {
+/// The words of the command an action runs.
+fn command_words(action: Action) -> Vec<String> {
+    match action {
         Action::RequestApprove => vec!["request".to_owned(), "approve-shown".to_owned()],
         Action::RequestDeny => vec!["request".to_owned(), "deny-shown".to_owned()],
         Action::ProposalApply => vec!["guard".to_owned(), "apply-shown".to_owned()],
@@ -664,6 +666,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         | Action::Rm
         | Action::Icebox
         | Action::Thaw
+        | Action::Relaunch
         | Action::Send
         | Action::Model
         | Action::Next => {
@@ -678,7 +681,15 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::PrDraft => vec!["prs".to_owned(), "act".to_owned(), "draft".to_owned()],
         Action::PrMerge => vec!["prs".to_owned(), "act".to_owned(), "merge".to_owned()],
         Action::ProposalDecide => vec!["propose-ui".to_owned(), "decide".to_owned()],
-    };
+    }
+}
+
+/// The command line an action stands for, from the words of the command on.
+///
+/// # Errors
+/// A 400 naming the argument that is missing, mistyped or unknown.
+pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Refusal> {
+    let mut line = command_words(action);
     match action {
         Action::RequestApprove => {
             only(args, &["id", "digest", "workspace"])?;
@@ -721,6 +732,10 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             if args.contains_key("prompt") {
                 line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
             }
+        }
+        Action::Relaunch => {
+            only(args, &["workspace"])?;
+            line.push(word(args, "workspace")?.to_owned());
         }
         Action::Rm => rm_args(args, &mut line)?,
         Action::RmBackup => backup_args(args, &mut line)?,
@@ -959,6 +974,7 @@ mod tests {
     #[case("icebox", json!({"workspace": "w1"}), &["icebox", "w1"])]
     #[case("icebox", json!({"workspace": "w1", "prune": true, "dropWorktree": true}), &["icebox", "w1", "--prune", "--drop-worktree"])]
     #[case("thaw", json!({"workspace": "w1", "prompt": "go on"}), &["thaw", "w1", "--prompt", "go on"])]
+    #[case("relaunch", json!({"workspace": "w1"}), &["relaunch", "w1"])]
     #[case("rm", json!({"workspace": "w1", "force": true}), &["rm", "w1", "--force"])]
     #[case("rm-backup", json!({"workspace": "w1", "digest": "9f2c"}), &["rm", "w1", "--backup", "9f2c"])]
     #[case("rm", json!({"workspace": "w1", "begin": true}), &["rm", "w1", "--begin"])]
@@ -1011,6 +1027,7 @@ mod tests {
     #[case("icebox", json!({"workspace": "--force"}), 400)]
     #[case("icebox", json!({"workspace": "a b"}), 400)]
     #[case("icebox", json!({}), 400)]
+    #[case("relaunch", json!({"workspace": "w1", "force": true}), 400)]
     #[case("icebox", json!({"workspace": "w1", "prune": "yes"}), 400)]
     #[case("icebox", json!({"workspace": "w1", "frce": true}), 400)]
     #[case("rm", json!({"workspace": "w1", "begin": true, "force": true}), 400)]

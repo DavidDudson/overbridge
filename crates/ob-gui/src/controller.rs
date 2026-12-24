@@ -7,7 +7,9 @@ use ob_gui_api::{
     Action, Card, Command, Key, Modifiers, Palette, Step, Target, WORKSPACE_LIST, Workspaces,
     key_name, resolve,
 };
-use ob_gui_views::{ActionCall, button_press_call, icebox_call, kill_call, start_call, thaw_call};
+use ob_gui_views::{
+    ActionCall, button_press_call, icebox_call, kill_call, relaunch_call, start_call, thaw_call,
+};
 use ob_proto::gui::{Sidebar, Top};
 
 use crate::changes::{Change, States};
@@ -29,6 +31,10 @@ pub(crate) enum Outcome {
     Act(ActionCall),
     /// A line to show the user, such as a prompt for the next key.
     Notice(String),
+    /// Open an editor on this workspace's folder.
+    Editor(String),
+    /// Open the pull request of this workspace in the browser.
+    PullRequest(String),
 }
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
@@ -394,8 +400,39 @@ impl Controller {
             return self.freeze();
         } else if action == Action::Delete {
             return self.kill();
+        } else if action == Action::Restart {
+            return self.restart();
+        } else if action == Action::Edit {
+            return self.on_selected(Outcome::Editor);
+        } else if action == Action::Open {
+            return self.on_selected(Outcome::PullRequest);
         }
         Outcome::Idle
+    }
+
+    /// Runs `action` on the card of `ws`, as its key does on the selected card.
+    pub(crate) fn run_on(&mut self, ws: &str, action: Action) -> Outcome {
+        self.armed_kill = None;
+        if !self.workspaces.point_at(ws) {
+            return Outcome::Idle;
+        }
+        self.run(action)
+    }
+
+    fn on_selected(&self, outcome: fn(String) -> Outcome) -> Outcome {
+        self.workspaces
+            .selected()
+            .map_or(Outcome::Idle, |card| outcome(card.ws.clone()))
+    }
+
+    fn restart(&self) -> Outcome {
+        let Some(card) = self.workspaces.selected() else {
+            return Outcome::Idle;
+        };
+        if card.iceboxed {
+            return Outcome::Notice(format!("{} is frozen; thaw it first", card.ws));
+        }
+        Outcome::Act(relaunch_call(&card.ws))
     }
 
     /// Freezes the selected workspace, or thaws it when it is frozen.
@@ -439,10 +476,12 @@ mod tests {
 
     use ob_browser::{Backing, SlotAction};
     use ob_gui_api::{
-        Activity, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces,
+        Action, Activity, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces,
         action_commands,
     };
-    use ob_gui_views::{button_press_call, icebox_call, kill_call, start_call, thaw_call};
+    use ob_gui_views::{
+        button_press_call, icebox_call, kill_call, relaunch_call, start_call, thaw_call,
+    };
     use pretty_assertions::assert_eq;
 
     use super::{Controller, Leader, Outcome};
@@ -523,6 +562,27 @@ mod tests {
             press(&mut controller, "c", Modifiers::CTRL, None),
             Outcome::Quit
         );
+    }
+
+    #[test]
+    fn a_card_action_runs_on_that_card_whatever_is_selected() {
+        let cases = [
+            (Action::Edit, Outcome::Editor("c".to_owned())),
+            (Action::Open, Outcome::PullRequest("c".to_owned())),
+            (Action::Restart, Outcome::Act(relaunch_call("c"))),
+            (Action::Freeze, Outcome::Act(icebox_call("c"))),
+            (
+                Action::Delete,
+                Outcome::Notice("press d again to kill c; unsaved work is lost".to_owned()),
+            ),
+        ];
+
+        for (action, expect) in cases {
+            let mut controller = controller();
+            assert_eq!(controller.run_on("c", action), expect, "{action:?}");
+            assert_eq!(selected(&controller), Some("c"));
+        }
+        assert_eq!(controller().run_on("gone", Action::Edit), Outcome::Idle);
     }
 
     #[test]

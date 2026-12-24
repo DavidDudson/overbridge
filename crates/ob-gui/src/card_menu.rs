@@ -1,0 +1,111 @@
+//! What a card's context menu offers: pure, so it is tested without a window.
+
+use ob_gui_api::{Action, Card};
+
+/// One entry of the menu; it shows the key the list binds to `action`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Choice {
+    pub(crate) label: &'static str,
+    pub(crate) action: Action,
+    /// Why it cannot be chosen.
+    pub(crate) reason: Option<&'static str>,
+}
+
+/// The repo and number of the pull request a card opens: its first claim that has one.
+pub(crate) fn pull_request(card: &Card) -> Option<(&str, u64)> {
+    card.claims
+        .iter()
+        .find_map(|claim| claim.pr.map(|number| (claim.repo.as_str(), number)))
+}
+
+/// The entries of `card`, the destructive one last. `listed` is whether the address of its pull request is known.
+pub(crate) fn choices(card: &Card, listed: bool) -> [Choice; 6] {
+    let of = |label, action, reason| Choice {
+        label,
+        action,
+        reason,
+    };
+    let no_address = match (pull_request(card), listed) {
+        (None, _) => Some("no pull request"),
+        (Some(_), false) => Some("not in your PR list"),
+        (Some(_), true) => None,
+    };
+    let frozen = card.iceboxed.then_some("frozen");
+    let thawed = (!card.iceboxed).then_some("not frozen");
+
+    [
+        of("Open in editor", Action::Edit, None),
+        of("Open pull request", Action::Open, no_address),
+        of("Restart agent", Action::Restart, frozen),
+        of("Freeze", Action::Freeze, frozen),
+        of("Thaw", Action::Freeze, thawed),
+        of("Remove workspace…", Action::Delete, None),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_gui_api::{Activity, Card, Claim, Face};
+    use pretty_assertions::assert_eq;
+
+    use super::choices;
+
+    fn card(pr: Option<u64>, iceboxed: bool) -> Card {
+        Card {
+            ws: "w1".to_owned(),
+            activity: Activity::Idle,
+            claims: vec![Claim {
+                repo: "app".to_owned(),
+                branch: None,
+                pr,
+                ci: None,
+            }],
+            iceboxed,
+            blocked: false,
+            group: None,
+            waiting_since: None,
+            face: Face::default(),
+            block: None,
+            tasks: None,
+        }
+    }
+
+    #[test]
+    fn an_entry_that_cannot_act_says_why() {
+        let cases = [
+            (
+                card(Some(7), false),
+                true,
+                [None, None, None, None, Some("not frozen"), None],
+            ),
+            (
+                card(Some(7), false),
+                false,
+                [
+                    None,
+                    Some("not in your PR list"),
+                    None,
+                    None,
+                    Some("not frozen"),
+                    None,
+                ],
+            ),
+            (
+                card(None, true),
+                false,
+                [
+                    None,
+                    Some("no pull request"),
+                    Some("frozen"),
+                    Some("frozen"),
+                    None,
+                    None,
+                ],
+            ),
+        ];
+
+        for (card, listed, expect) in cases {
+            assert_eq!(choices(&card, listed).map(|choice| choice.reason), expect);
+        }
+    }
+}

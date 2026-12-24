@@ -168,6 +168,16 @@ impl PrsPane {
         changed
     }
 
+    /// The web address of the user's own PR `number` of `repo`, once the list has been read.
+    #[must_use]
+    pub fn url_of(&self, repo: &str, number: u64) -> Option<&str> {
+        let rows = &self.mine.model()?.rows;
+
+        rows.iter()
+            .find(|row| row.repo == repo && row.number == number)
+            .map(|row| row.url.as_str())
+    }
+
     const fn shown(&self) -> &Slot<Prs> {
         if self.reviews {
             &self.asked
