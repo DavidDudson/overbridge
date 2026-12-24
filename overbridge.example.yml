@@ -74,9 +74,12 @@ shell: direnv exec .
 # For a check outside Nx that reads only a few paths (an install, a content import): list the globs it reads and a pass
 # is reused while those files are unchanged. The key is the command as given to `overbridge check`. Prefer Nx caching in
 # Nx repos.
-# check-changed:             # how `overbridge check --changed` runs an Nx repo
+# check-changed:             # how `overbridge check --changed` runs a repo
 #   split: true               # one check per changed project and target (false: one nx run-many)
 #   test-args: [--changed, "{base}"]   # added to a test target so it runs only what the branch changed
+#   cargo:                    # a Cargo repo scopes typecheck and test to the packages the branch reaches; replace a command here, or set false to run commands.<target> as it is
+#     typecheck: cargo clippy {packages} --all-targets -- -D warnings
+#     test: cargo test {packages}
 # check-inputs:
 #   "bun install": [package.json, bun.lock]
 #   "just content-import": ["content/**", justfile]

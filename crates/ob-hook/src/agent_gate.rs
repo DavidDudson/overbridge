@@ -14,6 +14,7 @@ use ob_checkq::gate::effective_cpu_percent;
 use serde_json::{Value, json};
 
 use crate::env::Env;
+use crate::run::drop_refused;
 use crate::timing::{self, Timer};
 
 /// A subagent marker older than this is a leak (a session killed before its `SubagentStop`), not a running agent.
@@ -458,6 +459,13 @@ pub fn run_hook(
         gate_call(env, args, ports, timer)
     };
 
+    // the guard marked the call as open, and a refused one gets no event to end it
+    if outcome.code == 2
+        && let Ok(input) = serde_json::from_str::<Value>(stdin)
+    {
+        drop_refused(env, &input, (ports.now)());
+    }
+
     if env.timing
         && let Some(ws) = env.ws()
     {
@@ -827,6 +835,46 @@ mod tests {
             .unwrap();
 
         assert_eq!(gate(meta.path(), settings, None).0, None);
+    }
+
+    #[test]
+    fn a_refused_agent_call_is_not_left_open() {
+        let root = tempfile::tempdir().unwrap();
+        let env = Env::from_vars(
+            &|key| match key {
+                "OVERBRIDGE_ROOT" => Some(root.path().display().to_string()),
+                "OVERBRIDGE_NAME" => Some("ws1".to_owned()),
+                _ => None,
+            },
+            Path::new("/nonexistent"),
+        );
+        let marker = env.meta().join("agent/ws1.calls/t1");
+
+        fs::write(root.path().join("config.yml"), "version: 1\n").unwrap();
+        fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        fs::write(&marker, "{}").unwrap();
+        // every default slot is taken
+        for id in ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"] {
+            touch(&env.meta().join("agent/other.sub").join(id), 0);
+        }
+
+        let clock = Cell::new(epoch_now());
+        let outcome = run_hook(
+            &env,
+            &["--wait-seconds".to_owned(), "1".to_owned()],
+            r#"{"tool_name":"Agent","tool_use_id":"t1"}"#,
+            &Ports {
+                now: &|| clock.get(),
+                sleep: &|ms| clock.set(clock.get().saturating_add(ms)),
+                cpu: &|| Some(100.0),
+                cores: 10,
+                pid: 42,
+            },
+            &mut Timer::start(),
+        );
+
+        assert_eq!(outcome.code, 2);
+        assert!(!marker.exists(), "the refused call is unmarked");
     }
 
     #[test]

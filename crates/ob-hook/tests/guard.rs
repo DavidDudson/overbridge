@@ -108,6 +108,19 @@ fn a_read_inside_the_workspace_is_allowed_and_recorded() {
 }
 
 #[test]
+fn a_refused_call_is_not_left_open() {
+    let ws = World::new().unwrap();
+    let mut input = read(&ws.root, "Read");
+
+    input["tool_use_id"] = json!("t1");
+    input["tool_input"] = json!({ "file_path": ws.root.join("ws2/a.ts") });
+    ws.call(&["--record"], &input, &[]).code(2);
+
+    assert!(!ws.root.join(".overbridge/agent/ws1.calls/t1").exists());
+    assert_eq!(ws.lines("agent/ws1.json")[0].get("action"), None);
+}
+
+#[test]
 fn a_read_outside_is_blocked_with_the_reason_and_counted_as_a_denial() {
     let ws = World::new().unwrap();
     let mut input = read(&ws.root, "Read");
