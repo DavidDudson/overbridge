@@ -5,7 +5,7 @@ weight = 2
 
 ## `/pickup` or another skill is unknown
 
-The workspace loaded no plugins. This happens when `overbridge` on your PATH is a wrapper that does not sit under the package folder, as with the Nix `overbridge` package in a home-manager profile. Set `OVERBRIDGE_PACKAGE` to the folder that holds `.claude-plugin/marketplace.json`. See [Environment](@/docs/reference/environment.md).
+The workspace loaded no plugins because `overbridge` found no package beside its binary or beside the `overbridge` on your `PATH`. Reinstall it, or set `OVERBRIDGE_PACKAGE` to the folder that holds `.claude-plugin/marketplace.json`. See [Environment](@/docs/reference/environment.md).
 
 ## The GUI window is blank
 

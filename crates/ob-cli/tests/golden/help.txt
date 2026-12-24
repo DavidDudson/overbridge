@@ -209,7 +209,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
                                         ready for cleanup (same as cleanup mark)
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr reply <thread-id> (--body t | --body-file f|-)   reply to a bot's review thread on a PR this workspace claims; audited
-  overbridge pr screenshots <repo> <label>=[<before>:]<after>... [--pr <n>]   publish before/after images as the PR's artifact, add them to its body; audited
+  overbridge pr receipts <repo> <manifest.json> [--pr <n>] [--check]   check a PR's evidence, publish it as its artifact and body; audited
   overbridge pr resolve <thread-id>             resolve such a thread
   overbridge pr context [repo] [--pr n] [--fresh] [--full] [--json]   the PR's context bundle (unresolved threads with text and hunk, reviews,
                                         failing checks with a log tail, conflict facts) from the server's cache, with its age;

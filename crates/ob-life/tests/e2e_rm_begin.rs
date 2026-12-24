@@ -2,6 +2,7 @@
 //! worker, refuses unsaved work unless it is a kill, and leaves every tab where it is for the calling frontend to move.
 
 mod common;
+mod exe;
 mod tmux;
 
 use common::{Res, World, drive, world};
@@ -57,8 +58,7 @@ fn mark(world: &World) -> Res<Value> {
 fn fake_worker(world: &World) -> Res<String> {
     let script = world.root.join("fake-ob.sh");
 
-    std::fs::write(&script, "#!/bin/sh\necho \"$@\" >> \"$0.log\"\n")?;
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    exe::write(&script, "#!/bin/sh\necho \"$@\" >> \"$0.log\"\n")?;
 
     Ok(script.display().to_string())
 }
@@ -67,8 +67,7 @@ fn fake_worker(world: &World) -> Res<String> {
 fn fake_pid_worker(world: &World) -> Res<String> {
     let script = world.root.join("fake-ob-alive.sh");
 
-    std::fs::write(&script, "#!/bin/sh\nexec sleep 20\n")?;
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    exe::write(&script, "#!/bin/sh\nexec sleep 20\n")?;
 
     Ok(script.display().to_string())
 }

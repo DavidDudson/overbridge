@@ -715,8 +715,8 @@ fn every_route_has_a_golden_case() {
             // `pr reply|resolve` are replayed from tests/golden/pr-thread by the unit test in src/pr_thread/tests.rs
             "reply",
             "resolve",
-            // `pr screenshots` is pinned by the unit tests in src/pr_shots/tests.rs
-            "screenshots",
+            // `pr receipts` is pinned by the unit tests in src/pr_receipts/tests.rs
+            "receipts",
             // `item view|from-branch|branch|assigned|brief` are replayed from tests/golden/item by the unit test in src/item/tests.rs;
             // `item create|edit|close` are pinned command by command in src/item/write_tests.rs
             "item",

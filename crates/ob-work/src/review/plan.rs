@@ -49,11 +49,8 @@ impl Host<'static> {
                 .filter(|value| !value.is_empty())
                 .map(PathBuf::from)
         };
-        let package = named("OVERBRIDGE_PACKAGE").or_else(|| {
-            let bin = std::fs::canonicalize(std::env::current_exe().ok()?).ok()?;
-
-            Some(bin.parent()?.parent()?.join("share").join("overbridge"))
-        });
+        let exe = std::env::current_exe().ok();
+        let package = ob_cli::package_dir(&|key| std::env::var(key).ok(), exe.as_deref());
 
         let package = package.filter(|found| found.join("plugin-review").join("skills").is_dir());
 

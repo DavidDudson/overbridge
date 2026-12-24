@@ -1,0 +1,20 @@
+{
+  "ws": "bare",
+  "cache": {
+    "at": 1760000000000,
+    "headline": "ENG-1 feat: do it",
+    "priority": "high",
+    "priorityIcon": "P",
+    "links": [
+      {
+        "label": "ENG-1",
+        "url": "https://example.test/ENG-1",
+        "item": {
+          "id": "ENG-1",
+          "title": "do it",
+          "status": "In Progress"
+        }
+      }
+    ]
+  }
+}

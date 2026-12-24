@@ -1,0 +1,499 @@
+//! `overbridge pr receipts <repo> <manifest.json>`: check the evidence a pull request owes, then publish it as the
+//! `receipts` pull request artifact (`gh pr-artifact`) and repeat the screenshots, recordings and benchmarks in the PR
+//! body. `--check` only reports the gaps. Publishes only to a PR this workspace claims, and only when the repo sets
+//! `pr-artifacts: true`.
+
+mod evidence;
+mod html;
+mod manifest;
+mod render;
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use ob_cli::{Env, Git};
+use ob_gh::GhOut;
+use serde_json::Value;
+
+use ob_gh::strip_listen_hint;
+
+use self::html::{Pair, data_uri};
+use self::manifest::Manifest;
+use self::render::{Evidence, Section, inline_part, markdown, spliced};
+use crate::audited::{Audit, bound_workspace, fail};
+use crate::gh::claims;
+use crate::pr_target::Refusal;
+use crate::pr_thread::{Host, Real, registered_slug};
+use crate::registry::Failed;
+use crate::{Exit, Io, Server};
+
+const ARTIFACT: &str = "receipts";
+const INTERACTIVE: &str = "receipts-interactive";
+/// The most image bytes the interactive page embeds.
+const MAX_EMBEDDED: u64 = 8 * 1024 * 1024;
+const USAGE: &str = "usage: overbridge pr receipts <repo> <manifest.json> [--pr <n>] [--check]";
+const INSTALL: &str =
+    "the gh-pr-artifact extension is not installed (gh extension install github/gh-pr-artifact)";
+
+/// The parsed command line.
+#[derive(Debug)]
+struct Words<'args> {
+    repo: &'args str,
+    manifest: &'args str,
+    pr: Option<u64>,
+    check: bool,
+}
+
+/// Where the receipts go.
+#[derive(Debug)]
+struct Target {
+    slug: String,
+    pr: u64,
+}
+
+fn parse<'args>(args: &[&'args str]) -> Result<Words<'args>, Refusal> {
+    let mut positionals = Vec::new();
+    let mut pr = None;
+    let mut check = false;
+    let mut rest = args.iter().copied();
+
+    while let Some(word) = rest.next() {
+        let value = if word == "--pr" {
+            rest.next()
+        } else {
+            word.strip_prefix("--pr=")
+        };
+
+        if word == "--pr" || value.is_some() {
+            pr = Some(
+                value
+                    .and_then(|text| text.parse().ok())
+                    .ok_or_else(|| Refusal::new("--pr needs a number"))?,
+            );
+        } else if word == "--check" {
+            check = true;
+        } else if word.starts_with('-') {
+            return Err(Refusal::new(USAGE));
+        } else {
+            positionals.push(word);
+        }
+    }
+    let [repo, manifest] = positionals[..] else {
+        return Err(Refusal::new(USAGE));
+    };
+
+    Ok(Words {
+        repo,
+        manifest,
+        pr,
+        check,
+    })
+}
+
+/// The claimed PR of `repo`, or `--pr` when this workspace holds that one too.
+fn target(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>) -> Result<Target, Refusal> {
+    let repo = words.repo;
+    let claim = claims(env, ws)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|(name, ..)| name == repo)
+        .ok_or_else(|| Refusal(format!("{ws} does not claim {repo}")))?;
+    let slug = registered_slug(env, repo)
+        .ok_or_else(|| Refusal(format!("{repo} is not a GitHub repo")))?;
+    let pr = words.pr.or(claim.2).ok_or_else(|| {
+        Refusal(format!(
+            "{repo} has no recorded PR: run `overbridge pr {repo}` first"
+        ))
+    })?;
+    let held = host
+        .held(ws)?
+        .iter()
+        .any(|held| held.slug.eq_ignore_ascii_case(&slug) && held.prs.contains(&pr));
+
+    if !held {
+        return Err(Refusal(format!("{ws} does not claim {slug}#{pr}")));
+    }
+
+    Ok(Target { slug, pr })
+}
+
+/// `pr-artifacts` of the repo's config: its own file under the root layers.
+fn enabled(env: &Env, ws: &str, repo: &str, slug: &str) -> Result<bool, Refusal> {
+    let broken = |why: &dyn std::fmt::Display| Refusal(why.to_string());
+    let layers =
+        ob_config::load_root_layers(&env.root.join("config.yml")).map_err(|why| broken(&why))?;
+    let config = ob_config::load_config_file(
+        &env.root.join(ws).join(repo).join(ob_config::CONFIG_FILE),
+        Some(repo),
+        &layers,
+        slug.split('/').next(),
+    )
+    .map_err(|why| broken(&why))?;
+
+    Ok(config.pointer("/prArtifacts").and_then(Value::as_bool) == Some(true))
+}
+
+fn said(out: GhOut, step: &str) -> Result<String, Refusal> {
+    if out.ok {
+        return Ok(out.stdout);
+    }
+    if out.stderr.contains("unknown command") {
+        return Err(Refusal::new(INSTALL));
+    }
+    let why = out.stderr.trim().lines().next().unwrap_or("gh failed");
+
+    Err(Refusal(format!("could not {step}: {why}")))
+}
+
+fn json(text: &str) -> Result<Value, Refusal> {
+    serde_json::from_str(text).map_err(|_why| Refusal::new("gh printed no JSON"))
+}
+
+/// The published artifact's uploaded Markdown and page URL.
+fn read_back(host: &dyn Host, at: &Target) -> Result<(String, String), Refusal> {
+    let pr = at.pr.to_string();
+    let list = json(&said(
+        host.gh(&[
+            "pr-artifact",
+            "list",
+            &pr,
+            "-R",
+            &at.slug,
+            "--json",
+            "number,name,updatedAt",
+        ]),
+        "list the artifacts",
+    )?)?;
+    let number = list
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row.get("name").and_then(Value::as_str) == Some(ARTIFACT))
+        .max_by_key(|row| row.get("updatedAt").and_then(Value::as_str))
+        .and_then(|row| row.get("number")?.as_u64())
+        .ok_or_else(|| Refusal::new("the artifact is not listed yet"))?
+        .to_string();
+    let view = json(&said(
+        host.gh(&[
+            "pr-artifact",
+            "view",
+            &pr,
+            &number,
+            "-R",
+            &at.slug,
+            "--json",
+            "body,url",
+        ]),
+        "read the artifact",
+    )?)?;
+    let field = |key: &str| {
+        view.get(key)
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| Refusal(format!("the artifact has no {key}")))
+    };
+
+    Ok((field("body")?, field("url")?))
+}
+
+/// Put the inline receipts into the PR body.
+fn write_body(host: &dyn Host, at: &Target, inline: &str, url: &str) -> Result<(), Refusal> {
+    let path = format!("repos/{}/pulls/{}", at.slug, at.pr);
+    let old = said(
+        host.gh(&["api", &path, "--jq", ".body // \"\""]),
+        "read the PR body",
+    )?;
+    let old = old.strip_suffix('\n').unwrap_or(&old);
+    let cleaned = strip_listen_hint(old);
+    let new = spliced(cleaned.as_deref().unwrap_or(old), inline, url);
+
+    said(
+        host.gh(&["api", "-X", "PATCH", &path, "-f", &format!("body={new}")]),
+        "update the PR body",
+    )
+    .map(drop)
+}
+
+/// Every gap, one line each.
+fn gaps(manifest: &Manifest) -> Vec<String> {
+    manifest
+        .receipts
+        .iter()
+        .filter_map(|receipt| {
+            let why = receipt.gap()?;
+
+            Some(format!("{} {}: {why}", receipt.id, receipt.title))
+        })
+        .collect()
+}
+
+/// The before/after pages' images, while they fit in one page.
+fn pairs(sections: &[Section<'_>]) -> Vec<Pair> {
+    let mut embedded = 0_u64;
+
+    sections
+        .iter()
+        .filter_map(|section| {
+            let Evidence::Media {
+                before: Some(before),
+                after,
+            } = &section.evidence
+            else {
+                return None;
+            };
+            if before.video || after.video {
+                return None;
+            }
+            let (old, new) = (
+                std::fs::read(&before.path).ok()?,
+                std::fs::read(&after.path).ok()?,
+            );
+            let size = u64::try_from(old.len().saturating_add(new.len())).ok()?;
+            embedded = embedded.saturating_add(size);
+
+            (embedded <= MAX_EMBEDDED).then(|| Pair {
+                title: section.title.to_owned(),
+                before: data_uri(&old),
+                after: data_uri(&new),
+            })
+        })
+        .collect()
+}
+
+/// Write `text` to `draft`, publish it as `name` with its attachments, and remove the draft.
+fn upload(
+    host: &dyn Host,
+    at: &Target,
+    (name, text): (&str, &str),
+    draft: &PathBuf,
+    extra: &[&str],
+) -> Result<(), Refusal> {
+    std::fs::write(draft, text)
+        .map_err(|why| Refusal(format!("{} cannot be written: {why}", draft.display())))?;
+    let pr = at.pr.to_string();
+    let file = draft.display().to_string();
+    let mut args = vec![
+        "pr-artifact",
+        "publish",
+        &pr,
+        "-R",
+        &at.slug,
+        "--name",
+        name,
+        "--body-file",
+        &file,
+    ];
+
+    args.extend(extra);
+    let sent = said(host.upload(&args), "publish the artifact").map_err(|Refusal(why)| {
+        if why == INSTALL {
+            return Refusal(why);
+        }
+        Refusal(format!(
+            "{why}; an artifact may still have been saved on {}#{}. Check the PR",
+            at.slug, at.pr
+        ))
+    });
+
+    drop(std::fs::remove_file(draft));
+    sent.map(drop)
+}
+
+/// Publish the receipts, then show the inline ones in the PR body. `scratch` holds the drafts `gh` reads.
+fn publish(
+    host: &dyn Host,
+    at: &Target,
+    sections: &[Section<'_>],
+    scratch: &std::path::Path,
+) -> Result<String, Refusal> {
+    let files: Vec<&str> = sections
+        .iter()
+        .filter_map(|section| match &section.evidence {
+            Evidence::Media { before, after } => Some(before.iter().chain([after])),
+            Evidence::Perf { .. } | Evidence::Text { .. } => None,
+        })
+        .flatten()
+        .map(|media| media.path.as_str())
+        .collect();
+    let mut seen = BTreeSet::new();
+    let attach: Vec<&str> = files
+        .iter()
+        .filter(|path| seen.insert(**path))
+        .flat_map(|path| ["--attach", path])
+        .collect();
+
+    upload(
+        host,
+        at,
+        (ARTIFACT, &markdown(sections)),
+        &scratch.join("pr-receipts.md"),
+        &attach,
+    )?;
+    let (document, url) = read_back(host, at)?;
+
+    if files.iter().any(|path| document.contains(path)) {
+        return Err(Refusal(format!(
+            "published {url}, but a file was not uploaded; the PR body is unchanged"
+        )));
+    }
+    let published = |why: String| Refusal(format!("published {url}, but {why}"));
+    let inline = inline_part(&document)
+        .ok_or_else(|| published("its inline markers are gone".to_owned()))?;
+    write_body(host, at, inline, &url).map_err(|Refusal(why)| published(why))?;
+    let pairs = pairs(sections);
+
+    if !pairs.is_empty() {
+        upload(
+            host,
+            at,
+            (INTERACTIVE, &html::page(&pairs)),
+            &scratch.join("pr-receipts.html"),
+            &["--type", "embedded_html"],
+        )
+        .map_err(|Refusal(why)| {
+            published(format!(
+                "its sliders were not, though the PR body was updated: {why}"
+            ))
+        })?;
+    }
+
+    Ok(url)
+}
+
+/// Check the manifest, then publish it unless `--check`. Returns what to print.
+fn deliver(
+    env: &Env,
+    host: &dyn Host,
+    ws: &str,
+    words: &Words<'_>,
+    at: &Target,
+) -> Result<String, Refusal> {
+    if !enabled(env, ws, words.repo, &at.slug)? {
+        return Err(Refusal(format!(
+            "{} does not set `pr-artifacts: true`. Attach the receipts by hand",
+            words.repo
+        )));
+    }
+    let (folder, manifest) = evidence::load(env, ws, words.manifest)?;
+    refuse_gaps(&manifest)?;
+    let sections = folder.sections(&manifest)?;
+
+    if sections.is_empty() {
+        return Err(Refusal::new("the manifest has nothing to publish"));
+    }
+    let scratch = env.meta().join("tmp").join(ws);
+
+    std::fs::create_dir_all(&scratch)
+        .map_err(|why| Refusal(format!("the scratch folder cannot be made: {why}")))?;
+
+    publish(host, at, &sections, &scratch)
+}
+
+fn refuse_gaps(manifest: &Manifest) -> Result<(), Refusal> {
+    let gaps = gaps(manifest);
+
+    if gaps.is_empty() {
+        return Ok(());
+    }
+
+    Err(Refusal(format!(
+        "{} receipt gap(s):\n{}",
+        gaps.len(),
+        gaps.join("\n")
+    )))
+}
+
+/// `--check`: no gaps and every file is usable.
+fn check(env: &Env, ws: &str, words: &Words<'_>) -> Result<String, Refusal> {
+    let (folder, manifest) = evidence::load(env, ws, words.manifest)?;
+    refuse_gaps(&manifest)?;
+
+    let sections = folder.sections(&manifest)?;
+    let count = sections.len();
+    let benchmarks: Vec<_> = sections
+        .into_iter()
+        .filter(|section| matches!(section.evidence, Evidence::Perf { .. }))
+        .collect();
+    let mut said = format!("{count} receipt(s), no gaps");
+
+    // The benchmark tables are printed so a PR body written by hand carries the same numbers.
+    if let Some(tables) = inline_part(&markdown(&benchmarks)).filter(|text| !text.is_empty()) {
+        said = format!("{said}\n\n{tables}");
+    }
+
+    Ok(said)
+}
+
+fn post(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>, io: &mut Io<'_>) -> Exit {
+    if host.is_review(ws) {
+        return fail(
+            io,
+            "this is a review environment: nothing is posted to GitHub from here",
+        );
+    }
+    let audit = Audit {
+        history: env.meta().join("history"),
+        ws,
+        now_ms: io.now_ms,
+        action: "pr-receipts",
+    };
+    let outcome = target(env, host, ws, words)
+        .and_then(|at| deliver(env, host, ws, words, &at).map(|url| (at, url)));
+    let (subject, ok, detail) = match &outcome {
+        Ok((at, url)) => (format!("{}#{}", at.slug, at.pr), true, url.clone()),
+        Err(Refusal(why)) => (words.repo.to_owned(), false, why.clone()),
+    };
+    let mut err = Vec::new();
+
+    audit.record(&subject, ok, Some(&detail), &mut err);
+    drop(io.err.write_all(&err));
+    match outcome {
+        Ok((at, url)) => {
+            drop(writeln!(
+                io.out,
+                "published {url} and updated the body of {}#{}",
+                at.slug, at.pr
+            ));
+            drop(writeln!(io.out, "{}", host.refresh(&at.slug, at.pr)));
+            Exit::Code(0)
+        }
+        Err(Refusal(why)) => fail(io, &why),
+    }
+}
+
+fn execute(env: &Env, host: &dyn Host, ws: &str, args: &[&str], io: &mut Io<'_>) -> Exit {
+    let words = match parse(args) {
+        Ok(words) => words,
+        Err(Refusal(why)) => return fail(io, &why),
+    };
+
+    if !words.check {
+        return post(env, host, ws, &words, io);
+    }
+    match check(env, ws, &words) {
+        Ok(said) => {
+            drop(writeln!(io.out, "{said}"));
+            Exit::Code(0)
+        }
+        Err(Refusal(why)) => fail(io, &why),
+    }
+}
+
+/// `overbridge pr receipts`; `args` are the words after it.
+pub(crate) fn run(
+    env: &Env,
+    git: &dyn Git,
+    server: &dyn Server,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
+    let ws = match bound_workspace(env) {
+        Ok(ws) if claims(env, ws).is_some() => ws,
+        Ok(ws) => return fail(io, &format!("no workspace '{ws}'")),
+        Err(Failed(why)) => return fail(io, &why),
+    };
+
+    execute(env, &Real { env, git, server }, ws, args, io)
+}

@@ -57,7 +57,7 @@ Review added/changed lines, but **read across files to verify them**: this lane'
 ## Severity
 
 - **Change Requested:** an agent following the instruction would fail, stall, or do the wrong thing for a colleague: dangling reference, contradiction, non-invocable target, unset placeholder, misrouting single-user assumption, unbounded wait, manifest drift.
-- **Nit:** misleading but survivable: drifting counts, stale run-specific text, README gaps, a single-user assumption that only reads oddly.
+- **Nit:** misleading but survivable: drifting counts, stale run-specific text, README omissions, a single-user assumption that only reads oddly.
 - **Future:** structural moves (splitting a skill, extracting a shared convention skill).
 
 ## Output

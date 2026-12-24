@@ -3,7 +3,7 @@ title = "GUI"
 weight = 4
 +++
 
-`overbridge gui` opens the native window `ob-gui`. It is off until you turn it on, and tmux stays the default interface.
+`overbridge gui` opens the native window `ob-gui`. It is off by default; tmux is the default interface.
 
 ```toml
 # repos.toml

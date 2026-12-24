@@ -22,7 +22,7 @@ open_enum! {
         RepoUnlock => "repo-unlock",
         PrReply => "pr-reply",
         PrResolve => "pr-resolve",
-        PrScreenshots => "pr-screenshots",
+        PrReceipts => "pr-receipts",
         ScratchTree => "scratch-tree",
         ScratchRemove => "scratch-remove",
     }
@@ -118,6 +118,33 @@ pub struct CheckRecord {
     pub limit_s: Option<Number>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nx: Option<NxStats>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// How an `overbridge check` was answered without running its command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ReuseOutcome {
+    /// A pass on the same content.
+    Reused,
+    /// A failure on the same content, printed again.
+    Replayed,
+}
+
+/// One `overbridge check` answered from the pass or failure store; a run is a `check` record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CheckReuseRecord {
+    pub at: u64,
+    pub repo: String,
+    pub command: String,
+    /// The whole command line, secrets blanked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    pub cls: CommandClass,
+    pub outcome: ReuseOutcome,
     #[serde(flatten)]
     pub extra: Extra,
 }

@@ -3,7 +3,7 @@ title = "Hangar"
 template = "page.html"
 +++
 
-Everything you need to get overbridge aboard. You need `git`, `gh` and `tmux` on your PATH. The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) glyphs, so use a Nerd Font in your terminal. A Mono variant such as FiraCode Nerd Font Mono keeps each glyph one column wide.
+To get overbridge aboard you need `git`, `gh` and `tmux` on your PATH, and a [Nerd Font](https://www.nerdfonts.com) in your terminal for the pane icons. A Mono variant such as FiraCode Nerd Font Mono keeps each glyph one column wide.
 
 Linux (x86_64, aarch64) and macOS (Apple silicon) are supported.
 

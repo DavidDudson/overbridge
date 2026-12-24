@@ -4,14 +4,17 @@
 //! `max-running` run across the machine and the CPU has room, and refuses after `wait-seconds`. The files are TypeScript's: running subagents are the
 //! markers under `<meta>/agent/<ws>.sub/`, a start the gate allowed is a file in `<meta>/agent-gate/`, and an mkdir of `.lock` there serialises the decisions.
 
+use std::cell::Cell;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use ob_checkq::gate::effective_cpu_percent;
 use serde_json::{Value, json};
 
 use crate::env::Env;
+use crate::run::drop_refused;
 use crate::timing::{self, Timer};
 
 /// A subagent marker older than this is a leak (a session killed before its `SubagentStop`), not a running agent.
@@ -178,6 +181,7 @@ pub fn from_subagent(raw: &str) -> bool {
 }
 
 /// What the gate touches outside the files: the clock, the wait, the CPU and the process id.
+#[derive(Clone, Copy)]
 pub struct Ports<'a> {
     /// Milliseconds since the epoch.
     pub now: &'a dyn Fn() -> u64,
@@ -455,6 +459,13 @@ pub fn run_hook(
         gate_call(env, args, ports, timer)
     };
 
+    // the guard marked the call as open, and a refused one gets no event to end it
+    if outcome.code == 2
+        && let Ok(input) = serde_json::from_str::<Value>(stdin)
+    {
+        drop_refused(env, &input, (ports.now)());
+    }
+
     if env.timing
         && let Some(ws) = env.ws()
     {
@@ -495,7 +506,23 @@ fn gate_call(
     };
     let began = (ports.now)();
 
-    match timer.run("wait", || wait_for_gate(&env.meta(), settings, ports)) {
+    // only the sleeps are the queue's wait; the rest of the gate is its own cost
+    let slept = Cell::new(0.0);
+    let sleep = |ms| {
+        let from = Instant::now();
+
+        (ports.sleep)(ms);
+        slept.set(from.elapsed().as_secs_f64().mul_add(1000.0, slept.get()));
+    };
+    let counted = Ports {
+        sleep: &sleep,
+        ..*ports
+    };
+    let gated = timer.run("gate", || wait_for_gate(&env.meta(), settings, &counted));
+
+    timer.carve("gate", "wait", slept.get());
+
+    match gated {
         Err(why) => skipped(&why.to_string()),
         Ok(Some(refusal)) => (
             Outcome {
@@ -523,7 +550,6 @@ fn gate_call(
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
     use std::fs::File;
     use std::time::{Duration, SystemTime};
 
@@ -809,6 +835,46 @@ mod tests {
             .unwrap();
 
         assert_eq!(gate(meta.path(), settings, None).0, None);
+    }
+
+    #[test]
+    fn a_refused_agent_call_is_not_left_open() {
+        let root = tempfile::tempdir().unwrap();
+        let env = Env::from_vars(
+            &|key| match key {
+                "OVERBRIDGE_ROOT" => Some(root.path().display().to_string()),
+                "OVERBRIDGE_NAME" => Some("ws1".to_owned()),
+                _ => None,
+            },
+            Path::new("/nonexistent"),
+        );
+        let marker = env.meta().join("agent/ws1.calls/t1");
+
+        fs::write(root.path().join("config.yml"), "version: 1\n").unwrap();
+        fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        fs::write(&marker, "{}").unwrap();
+        // every default slot is taken
+        for id in ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"] {
+            touch(&env.meta().join("agent/other.sub").join(id), 0);
+        }
+
+        let clock = Cell::new(epoch_now());
+        let outcome = run_hook(
+            &env,
+            &["--wait-seconds".to_owned(), "1".to_owned()],
+            r#"{"tool_name":"Agent","tool_use_id":"t1"}"#,
+            &Ports {
+                now: &|| clock.get(),
+                sleep: &|ms| clock.set(clock.get().saturating_add(ms)),
+                cpu: &|| Some(100.0),
+                cores: 10,
+                pid: 42,
+            },
+            &mut Timer::start(),
+        );
+
+        assert_eq!(outcome.code, 2);
+        assert!(!marker.exists(), "the refused call is unmarked");
     }
 
     #[test]

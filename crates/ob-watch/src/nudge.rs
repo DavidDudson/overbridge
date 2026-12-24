@@ -178,7 +178,7 @@ pub fn nudge_message(layers: &[NudgeLayer], main: Option<&MainRole>) -> String {
         format!("overbridge watch nudge: {lead}. {}", list.join(" ")),
         note.trim().to_owned(),
         "First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on.".to_owned(),
-        "Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left.".to_owned(),
+        "Then run /merge-main only if a PR conflicts, needs a change from the default branch or must be up to date to merge. Resolve the bot review comments. Run checks with `overbridge check`, push and report what is left.".to_owned(),
     ]
     .into_iter()
     .filter(|part| !part.is_empty())
@@ -329,7 +329,7 @@ mod tests {
         }
     }
 
-    const TAIL: &str = "First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then merge the default branch and resolve the bot review comments. Run checks with `overbridge check`, push and report what is left.";
+    const TAIL: &str = "First check if each CI failure is also red on the default branch. If it is (a main-wide break), say so and fix only what is yours. Do not all pile on. Then run /merge-main only if a PR conflicts, needs a change from the default branch or must be up to date to merge. Resolve the bot review comments. Run checks with `overbridge check`, push and report what is left.";
 
     #[test]
     fn one_pr_message() {

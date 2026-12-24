@@ -1,5 +1,6 @@
-//! The receiver over a real loopback socket: what a delivery does to the files and to the TS server's caches, and the secret
-//! source's timing. Secrets are test values; signatures below are literals computed outside this crate.
+//! The receiver over a real loopback socket: what a delivery does to the files and to the
+//! upstream's caches, and the secret source's timing. Secrets are test values; signatures below are
+//! literals computed outside this crate.
 use std::path::Path;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

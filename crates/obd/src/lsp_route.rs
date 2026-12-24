@@ -1,4 +1,4 @@
-//! The `/lsp` routes of the language server host, with no socket and no process in sight.
+//! The `/lsp` routes of the language server host, with no socket or process.
 //!
 //! `GET /lsp/status` lists the servers. `POST /lsp/query` asks one: the body names the language, the project root, the
 //! protocol method and its parameters, and optionally the file the call is about. The answer always says what state the
@@ -120,7 +120,8 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
 
 /// The initialization options a server entry is started with.
 ///
-/// That is its configured value, with every string equal to `{target-dir}` replaced by the workspace's build folder. No entry options means an empty object.
+/// The configured value, each `{target-dir}` string replaced by the workspace's build folder. No
+/// options means an empty object.
 #[must_use]
 pub fn init_options(entry: &ServerEntry, target_dir: &std::path::Path) -> Value {
     let mut options = entry.init_options.clone().unwrap_or_else(|| json!({}));

@@ -21,6 +21,29 @@ fn words(text: &str) -> Vec<String> {
 #[case("pnpm dev", false)]
 #[case("echo hi", false)]
 #[case("sh -c vitest", true)]
+#[case("cargo build --locked", true)]
+#[case("cargo +nightly --color always clippy", true)]
+#[case("cargo nextest run -p ob", true)]
+#[case("cargo test -- --help", true)]
+#[case("cargo xtask gen", true)]
+#[case("cargo fmt --all --check", false)]
+#[case("cargo metadata --format-version 1", false)]
+#[case("cargo --version", false)]
+#[case("just rs-test", true)]
+#[case("just", true)]
+#[case("just -f other.just build", true)]
+#[case("just rs-fmt test", true)]
+#[case("just rs-fmt", false)]
+#[case("just fmt-check", false)]
+#[case("just --color always rs-fmt", false)]
+#[case("just --set profile ci fmt", false)]
+#[case("just test -h", true)]
+#[case("just run --version", true)]
+#[case("just test-format", true)]
+#[case("just build-formatter", true)]
+#[case("just fmt-and-test", true)]
+#[case("just --list", false)]
+#[case("nix develop -c just check", true)]
 fn knows_heavy_commands(#[case] command: &str, #[case] heavy: bool) {
     assert_eq!(is_heavy(&words(command)), heavy, "{command}");
 }
@@ -62,6 +85,7 @@ const CAPS: Caps = Caps {
     threads: 2,
     heavy_threads: 1,
     heavy_memory_mb: 4096,
+    cargo_jobs: Some(8),
 };
 
 const WHO: Who<'static> = Who {
@@ -78,6 +102,9 @@ fn caps_every_tool_and_shares_one_nx_cache_per_repo() {
     assert_eq!(
         pairs(&env),
         vec![
+            ("CARGO_BUILD_JOBS", "8"),
+            ("NEXTEST_TEST_THREADS", "8"),
+            ("RUST_TEST_THREADS", "8"),
             ("NX_DAEMON", "false"),
             ("NX_PARALLEL", "2"),
             ("NG_BUILD_MAX_WORKERS", "2"),
@@ -105,6 +132,9 @@ fn a_review_workspace_gets_its_own_cache_and_a_heavy_run_its_own_width_and_memor
     assert_eq!(
         pairs(&env),
         vec![
+            ("CARGO_BUILD_JOBS", "8"),
+            ("NEXTEST_TEST_THREADS", "8"),
+            ("RUST_TEST_THREADS", "8"),
             ("NX_DAEMON", "false"),
             ("NX_PARALLEL", "1"),
             ("NG_BUILD_MAX_WORKERS", "1"),
@@ -153,6 +183,34 @@ fn an_exported_cache_stays_and_zero_threads_adds_only_memory() {
         vec![("NODE_OPTIONS", "--max-old-space-size=4096")]
     );
     assert!(!pairs(&own).iter().any(|(kind, _)| *kind == "NODE_OPTIONS"));
+}
+
+#[test]
+fn an_exported_cargo_variable_stays() {
+    let env = check_env(
+        &CAPS,
+        &WHO,
+        Path::new("/m"),
+        &vars(&[("CARGO_BUILD_JOBS", "3")]),
+    );
+    let names: Vec<&str> = pairs(&env).iter().map(|(name, _)| *name).collect();
+
+    assert!(!names.contains(&"CARGO_BUILD_JOBS"));
+    assert!(names.contains(&"RUST_TEST_THREADS"));
+}
+
+#[rstest]
+#[case::one_heavy_slot_sets_nothing(28, 1, None)]
+#[case::two_slots_split_them(28, 2, Some(14))]
+#[case::no_cap(28, 0, None)]
+#[case::more_slots_than_cores(2, 8, Some(1))]
+#[case::one_core(1, 2, None)]
+fn cargo_jobs_is_the_share_of_one_heavy_slot(
+    #[case] cores: u64,
+    #[case] slots: u64,
+    #[case] want: Option<u64>,
+) {
+    assert_eq!(cargo_jobs(cores, slots), want);
 }
 
 #[test]

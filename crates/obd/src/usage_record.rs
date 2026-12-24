@@ -1,9 +1,8 @@
 //! The usage series.
 //!
 //! After each usage pass, one record per workspace and one for the machine in
-//! `<meta>/usage-history`, plus Claude's usage limits when the statusline wrote new ones. Ports `src/usage-record.ts`,
-//! the recording half of `src/usage-series.ts` and `src/machine-load.ts`. Linux only: off Linux the machine cannot be
-//! read, so nothing is recorded.
+//! `<meta>/usage-history`, plus Claude's usage limits when the statusline wrote new ones. Off Linux
+//! the machine cannot be read, so nothing is recorded.
 
 use std::fs;
 use std::io::Write as _;
