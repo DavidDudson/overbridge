@@ -21,6 +21,7 @@ just gui-run waiting    # one build, no watcher
 | `long`, `unicode` | long titles and goals, wide and combining text |
 | `waiting`, `ci-failing` | agents waiting for input, failing and merged PRs |
 | `errors`, `old-server`, `offline` | 500 replies, 404 views, a dropped connection |
+| `requests` | a permission prompt, a command to run by hand, a tainted and an expired request |
 
 Window size is the window's own; `just gui-shot <scenario> 800x600` renders a narrow one.
 
