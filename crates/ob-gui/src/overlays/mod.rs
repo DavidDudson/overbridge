@@ -5,6 +5,7 @@ pub(crate) mod context_menu;
 pub(crate) mod dialog;
 pub(crate) mod key_hint;
 pub(crate) mod notification;
+pub(crate) mod shortcuts;
 pub(crate) mod tooltip;
 
 use gpui::{BoxShadow, Hsla, Styled, px, rgb};
