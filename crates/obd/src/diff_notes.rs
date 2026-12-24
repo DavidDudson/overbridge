@@ -104,6 +104,8 @@ mod tests {
 
     const IMPORTS: &str = "diff --git a/b.ts b/b.ts\n--- a/b.ts\n+++ b/b.ts\n@@ -1,2 +1,2 @@\n-import { one } from \"one\";\n+import { two } from \"two\";\n const keep = 1;\n";
 
+    const RENAME: &str = "diff --git a/c.ts b/c.ts\n--- a/c.ts\n+++ b/c.ts\n@@ -1,6 +1,6 @@\n-use(before, 1);\n+use(after, 1);\n keep();\n-use(before, 2);\n+use(after, 2);\n keep();\n-use(before, 3);\n+use(after, 3);\n";
+
     const BINARY: &str =
         "diff --git a/i.png b/i.png\nindex 1..2 100644\nBinary files a/i.png and b/i.png differ\n";
 
@@ -118,6 +120,13 @@ mod tests {
         BlockNote {
             reason: Some(reason),
             note: None,
+        }
+    }
+
+    fn renamed_name() -> BlockNote {
+        BlockNote {
+            reason: Some(HideReason::Identifiers),
+            note: Some("before\u{2192}after".to_owned()),
         }
     }
 
@@ -146,6 +155,7 @@ mod tests {
     #[case::a_generated_file(LOCK, file("Cargo.lock", true, Some(HideReason::Generated), &[shown()]))]
     #[case::one_hunk_with_two_verdicts(MIXED, file("a.ts", false, None, &[hid(HideReason::Imports), shown()]))]
     #[case::only_noise_blocks(IMPORTS, file("b.ts", true, None, &[hid(HideReason::Imports)]))]
+    #[case::a_consistent_rename(RENAME, file("c.ts", true, None, &[renamed_name(), renamed_name(), renamed_name()]))]
     #[case::a_binary_file(BINARY, file("i.png", false, None, &[]))]
     fn each_file_and_block_says_why_it_is_hidden(#[case] diff: &str, #[case] want: FileNote) {
         assert_eq!(

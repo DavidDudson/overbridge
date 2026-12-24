@@ -23,7 +23,6 @@ mod decorators;
 mod decorators_list;
 mod decorators_run;
 mod diff;
-mod diff_facts;
 mod diff_git;
 mod diff_open;
 mod diff_overlay;

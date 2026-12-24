@@ -11,7 +11,7 @@ paths:
 - Keep `ob-diff` pure and deterministic: no I/O, no async. It is the one diff crate; GUI diff views take `AnalyzedFile`/`SideRow` from it.
 - Exempt agent instruction files (`rules::is_instruction_file`) from every noise rule: add a new tool's file name or folder to the lists there.
 - Send a GUI what `ob-diff` hides as `DiffNotes` beside the diff text it was read from (`obd::diff_notes`); a frontend never classifies noise itself.
-- Feed `difft --display json` findings in as `FocusOptions::facts`; a file with no facts is judged by the lexer alone.
+- Derive token facts inside `analyze` (`syntax`, `facts`), never from a caller. A new language is a `Syntax` row. A hunk the scanner cannot lex to a clean end is judged by the line patterns alone; layout verdicts stay with `lexer::format_only`.
 - Match JS semantics where the goldens do: ASCII `\w`/`\d`, JS `trim` (BOM included), insertion-ordered maps (`js::OrdMap`), `Math.round`. The `regex` crate has no lookaround; use class differences or hand-written checks.
 - `tests/golden.rs` must reproduce `tests/golden/cases.json` byte for byte. A new rule needs a new case there.
 - Keep parse and analysis of a 5,046-line diff under 20 ms p50.
@@ -28,7 +28,7 @@ paths:
 - Keep the diff modules that the hook loads light.
 - Never write `diff-view` or `diff-focus` state from the targeted diff panel. A test enforces this.
 - Add a noise rule in `ob-diff` (`rules`, `analyze`) with a case in `crates/ob-diff/tests/golden/cases.json`. Show what you cannot prove is noise, never trust a marker the diff itself adds, and keep `Noise` in step with the README.
-- Keep both fact paths working in `ob-diff`: difft facts and the lexer fallback.
+- Keep both paths working in `ob-diff`: token facts and the line-pattern fallback.
 - Keep the local review pane's frames and key steps equal to `crates/ob-work/tests/golden/local-review.json`; edit that golden by hand with a behaviour change.
 - `diff.context`, `diff.relaxed-context` and `diff.generated` are root-only config.
 - Keep pure viewer modules (`term`, `words`, `rows`, `input`, `select`, `step`, `view`, `marks`) free of I/O. Drive `session` with the fake `Term` in `session_tests.rs`.
