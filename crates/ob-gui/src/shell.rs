@@ -1327,7 +1327,6 @@ impl Shell {
                 .is_some_and(|top| top.host.key(key) == KeyOutcome::Consumed)
     }
 
-    /// A palette choice of a button goes to the pane that is open; with none it is only logged.
     /// Ctrl-K, taken before any pane so a focused terminal never sees it.
     fn on_palette_key(
         &mut self,
@@ -1359,6 +1358,7 @@ impl Shell {
             workspaces: &listed,
             focused: workspaces.focused().is_some(),
             selected: workspaces.selected().is_some(),
+            covered: self.overlay != Overlay::None,
             setup: palette_model::Setup {
                 chat: self.chat.enabled,
                 editor: std::env::var_os("OB_GUI_EDIT").is_some_and(|file| !file.is_empty()),
@@ -1401,6 +1401,9 @@ impl Shell {
         self.recents.insert(0, id.clone());
         self.recents.truncate(RECENTS);
         self.notice = None;
+        if matches!(choice, Choice::Command(Target::Tab(_))) || id.starts_with("ws:") {
+            self.cover = Cover::None;
+        }
         match choice {
             Choice::Key(key) => self.replay(&key, window, cx),
             Choice::List(key) => self.press_in_list(&key, window, cx),
@@ -1429,11 +1432,12 @@ impl Shell {
             is_held: false,
             prefer_character_input: false,
         };
+        // the button key that follows is taken wherever the keyboard is, so the leader leaves it there
+        if self.on_leader(&event, cx) {
+            return;
+        }
         window.focus(&self.focus, cx);
-        if !(self.on_leader(&event, cx)
-            || self.on_pane_chord(&event, window, cx)
-            || self.on_tab_chord(&event, window, cx))
-        {
+        if !(self.on_pane_chord(&event, window, cx) || self.on_tab_chord(&event, window, cx)) {
             self.on_key(&event, window, cx);
         }
     }
@@ -1443,13 +1447,17 @@ impl Shell {
         let Some(keystroke) = palette_model::keystroke(key) else {
             return;
         };
+        self.cover = Cover::None;
+        self.overlay = Overlay::None;
+        self.focus_top(false);
+        self.focus_turns(false);
         window.focus(&self.focus, cx);
-        self.controller.set_list_keyboard(true);
-        let outcome = self
-            .controller
-            .press(&key_of(&keystroke), keystroke.key_char.as_deref());
-        self.carry_out(outcome, cx);
-        self.sync_top(cx);
+        self.press_list(
+            &key_of(&keystroke),
+            keystroke.key_char.as_deref(),
+            window,
+            cx,
+        );
     }
 
     /// The line under the workspace list.
@@ -1811,6 +1819,10 @@ impl Shell {
             cx.notify();
             return;
         }
+        if self.controller.prompt().is_some() {
+            self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
+            return;
+        }
         if self.overlay == Overlay::Composer
             && self.composer_key(&key, keystroke.key_char.as_deref(), cx)
         {
@@ -1851,10 +1863,21 @@ impl Shell {
             cx.notify();
             return;
         }
+        self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
+    }
+
+    /// Gives `key` to the workspace list, and the keyboard to the tab it leaves open.
+    fn press_list(
+        &mut self,
+        key: &Key,
+        text: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.notice = None;
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
-        let outcome = self.controller.press(&key, keystroke.key_char.as_deref());
+        let outcome = self.controller.press(key, text);
         if let Outcome::Tab(name) = outcome {
             if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab)) {
                 self.toggle_tab(tab, window, cx);
@@ -1867,6 +1890,7 @@ impl Shell {
             && !self.top_focused
             && !self.turns_focused()
             && self.diff_workspace().is_none()
+            && self.controller.prompt().is_none()
         {
             self.focus_tab(window, cx);
         }
@@ -2239,6 +2263,23 @@ mod tests {
         assert_eq!(
             shell.read_with(cx, |shell, _| shell.cover),
             Cover::Shortcuts
+        );
+
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("ctrl-k");
+        cx.run_until_parked();
+        cx.simulate_input("new");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.simulate_input("ab");
+
+        assert_eq!(
+            shell.read_with(cx, |shell, _| (
+                shell.cover,
+                shell.controller.prompt().map(str::to_owned)
+            )),
+            (Cover::None, Some("ab".to_owned()))
         );
     }
 

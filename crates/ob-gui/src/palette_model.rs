@@ -43,6 +43,8 @@ pub(crate) struct State<'a> {
     pub(crate) workspaces: &'a [(&'a str, bool)],
     pub(crate) focused: bool,
     pub(crate) selected: bool,
+    /// Whether something covers the pane, which the leader chord does not reach through.
+    pub(crate) covered: bool,
     pub(crate) setup: Setup,
     /// The window's own commands, then the focused workspace's top buttons.
     pub(crate) commands: &'a [Command],
@@ -78,6 +80,9 @@ fn blocked(key: &str, state: &State<'_>) -> Option<&'static str> {
             (state.focused, NO_WORKSPACE)
         }
         NUMBERED => (false, "no workspaces"),
+        leader if state.leader == Some(leader) && state.covered => {
+            (false, "something covers the pane")
+        }
         leader if state.leader == Some(leader) => (state.focused, NO_WORKSPACE),
         _ => (true, ""),
     };
@@ -136,7 +141,13 @@ impl Builder {
             }
             let key = (!iceboxed && number <= 9).then(|| key_label(&format!("alt-{number}")));
             let id = format!("ws:{ws}");
-            self.go_to(id, ws, key, Choice::Workspace((*ws).to_owned()));
+            // a numbered one presses its chord, so the entry and the key it shows do the same
+            let choice = if !iceboxed && number <= 9 {
+                Choice::Key(format!("alt-{number}"))
+            } else {
+                Choice::Workspace((*ws).to_owned())
+            };
+            self.go_to(id, ws, key, choice);
         }
     }
 
@@ -267,6 +278,7 @@ mod tests {
             workspaces,
             focused: false,
             selected: false,
+            covered: false,
             setup: Setup::default(),
             commands: &[],
             buttons: &[],
@@ -286,26 +298,38 @@ mod tests {
     #[test]
     fn every_row_of_the_keyboard_help_has_an_entry_with_its_key() {
         let model = model(&state(Place::Diff, &[("a", false)]));
-        let shown: BTreeSet<String> = model
+        let shown: BTreeSet<(String, String)> = model
             .groups
             .iter()
             .flat_map(|group| &group.entries)
-            .filter_map(|entry| entry.key.as_ref().map(ToString::to_string))
+            .filter_map(|entry| Some((entry.id.to_string(), entry.key.as_ref()?.to_string())))
             .collect();
+        let id_of = |place, title, key: &str| {
+            if matches!(place, Place::Window | Place::Chords) {
+                format!("key:{key}")
+            } else if place == Place::List {
+                format!("list:{key}")
+            } else {
+                format!("pane:{title}:{key}")
+            }
+        };
 
-        let missing: Vec<String> = key_groups::groups(Place::Diff, Some(LEADER))
+        let missing: Vec<(String, String)> = key_groups::groups(Place::Diff, Some(LEADER))
             .into_iter()
-            .flat_map(|group| group.rows)
-            .filter(|row| row.key != OPEN_PALETTE)
-            // the numbered chord is one entry for each workspace
-            .map(|row| match row.key.as_str() {
-                NUMBERED => key_label(NUMBERED),
-                _ => row.keys,
+            .flat_map(|group| {
+                let (place, title) = (group.place, group.title);
+                group
+                    .rows
+                    .into_iter()
+                    .map(move |row| (id_of(place, title, &row.key), row))
             })
-            .filter(|keys| !shown.contains(keys))
+            // the palette's own chord has no entry, and the numbered one is an entry for each workspace
+            .filter(|(_, row)| row.key != OPEN_PALETTE && row.key != NUMBERED)
+            .map(|(id, row)| (id, row.keys))
+            .filter(|row| !shown.contains(row))
             .collect();
 
-        assert_eq!(missing, Vec::<String>::new());
+        assert_eq!(missing, Vec::<(String, String)>::new());
     }
 
     #[test]
@@ -332,7 +356,13 @@ mod tests {
             [key("ws:a"), key("ws:b"), key("ws:c")],
             [Some("Alt-1".to_owned()), None, Some("Alt-2".to_owned())]
         );
-        assert_eq!(model.choices["ws:c"], Choice::Workspace("c".to_owned()));
+        assert_eq!(
+            [&model.choices["ws:b"], &model.choices["ws:c"]],
+            [
+                &Choice::Workspace("b".to_owned()),
+                &Choice::Key("alt-2".to_owned())
+            ]
+        );
     }
 
     #[test]
