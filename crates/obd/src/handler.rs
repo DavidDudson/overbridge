@@ -1,4 +1,4 @@
-//! What the daemon answers, with no socket in sight: the version gate, and which route a request takes.
+//! What the daemon answers, with no socket in sight: the version gate and each request's route.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -34,7 +34,7 @@ use crate::view_run::{ViewHandle, view_of};
 use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle};
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
 
-/// `GET /v1/hello`: the handshake route.
+/// The handshake route.
 pub const HELLO: &str = "/v1/hello";
 pub const VERSION_HEADER: &str = "x-overbridge-version";
 /// The caller's build time (seconds since epoch), sent only when it has one.
@@ -43,49 +43,36 @@ pub const BUILD_HEADER: &str = "x-overbridge-build";
 /// A daemon with no request for this long, and nothing open, exits.
 pub const IDLE_EXIT: Duration = Duration::from_mins(10);
 
-/// What every request reads: who this daemon is, and whether it is on its way out.
+/// Who this daemon is, and whether it is on its way out.
 #[derive(Debug)]
 pub struct Core {
     id: BuildId,
     pid: u32,
     events: Events,
-    /// The TS server behind this daemon; none means obd answers alone (the sidecar).
+    /// None means obd answers alone (the sidecar).
     upstream: Option<Upstream>,
-    /// The PR list refresh; the TS server answers when obd has no service.
+    /// The TS server answers when obd has no service.
     prlist: OnceLock<PrListHandle>,
-    /// The mention scan, once obd can answer it (it shares the PR list refresh's client).
+    /// Shares the PR list refresh's client.
     silence: OnceLock<SilenceHandle>,
-    /// `POST /v1/action`, once obd can run actions.
     actions: OnceLock<ActionHandle>,
-    /// `GET /view/diff/<ws>`, once obd can read workspace diffs.
     diffs: OnceLock<DiffHandle>,
-    /// The item store routes (`/gh/read`, `/gh/invalidate`), once obd holds the client they read through.
     gh: OnceLock<GhHandle>,
-    /// `GET /pr-context`, once obd holds the bundle store.
     context: OnceLock<ContextHandle>,
-    /// `GET /pr-checks`, once obd holds the PR batcher.
     batch: OnceLock<BatchHandle>,
-    /// `POST /ci/logs`, once obd holds the rate gate it reads behind.
     ci: OnceLock<CiHandle>,
-    /// `POST /refresh/worklist`, once obd holds the rate gate it reads behind.
     worklist: OnceLock<WorklistHandle>,
-    /// `POST /refresh/top/<ws>`, once obd holds the rate gate it reads behind.
     top: OnceLock<TopHandle>,
-    /// `POST /refresh/perf`, once obd rebuilds the perf views.
     perf: OnceLock<PerfHandle>,
-    /// `GET /view/<path>`, once obd reads the views.
     view: OnceLock<ViewHandle>,
-    /// The merged-PR sweep timer and `GET /sweep`, once obd runs the sweep.
     sweep: OnceLock<SweepHandle>,
-    /// The keepers' timer (tabs, agent panes, the session-end reaper), once obd runs them.
+    /// Tabs, agent panes and the session-end reaper.
     keep: OnceLock<KeepHandle>,
-    /// `POST /watch/wake`, once obd can move the watch tick.
     wake: OnceLock<WakeHandle>,
-    /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
-    /// The language server host, once obd runs it (`lsp.enabled`).
+    /// Set when `lsp.enabled`.
     lsp: OnceLock<LspHandle>,
-    /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
+    /// An upgrade that deletes this executable leaves a daemon no client can trust to start work.
     worker_file: Option<PathBuf>,
     started: Instant,
     last_request: std::sync::Mutex<Instant>,
@@ -94,7 +81,6 @@ pub struct Core {
 }
 
 impl Core {
-    /// This daemon's process id.
     #[must_use]
     pub(crate) const fn pid(&self) -> u32 {
         self.pid
@@ -106,7 +92,6 @@ impl Core {
         &self.events
     }
 
-    /// The TS server behind this daemon, when obd fronts one.
     #[must_use]
     pub(crate) const fn upstream(&self) -> Option<&Upstream> {
         self.upstream.as_ref()
@@ -144,201 +129,183 @@ impl Core {
         }
     }
 
-    /// Let obd answer `POST /refresh/prlist/*` from now on. The first service set stays.
+    /// Answer `POST /refresh/prlist/*` in obd; the first service set stays.
     pub fn set_prlist(&self, handle: PrListHandle) {
         let _first = self.prlist.set(handle).is_ok();
     }
 
-    /// Let obd answer `POST /refresh/silence` from now on. The first handle set stays.
+    /// Answer `POST /refresh/silence` in obd; the first handle set stays.
     pub fn set_silence(&self, handle: SilenceHandle) {
         let _first = self.silence.set(handle).is_ok();
     }
 
-    /// Let obd answer `POST /v1/action` from now on. The first handle set stays.
+    /// Answer `POST /v1/action` in obd; the first handle set stays.
     pub fn set_actions(&self, handle: ActionHandle) {
         let _first = self.actions.set(handle).is_ok();
     }
 
-    /// Let obd answer `GET /view/diff/<ws>` from now on. The first handle set stays.
+    /// Answer `GET /view/diff/<ws>` in obd; the first handle set stays.
     pub fn set_diffs(&self, handle: DiffHandle) {
         let _first = self.diffs.set(handle).is_ok();
     }
 
-    /// The diff host, when obd answers the route.
     #[must_use]
     pub fn diffs(&self) -> Option<&DiffHandle> {
         self.diffs.get()
     }
 
-    /// The action host, once installed.
     #[must_use]
     pub fn actions(&self) -> Option<&ActionHandle> {
         self.actions.get()
     }
 
-    /// Let obd answer `/gh/read` and `/gh/invalidate` from now on. The first handle set stays.
+    /// Answer `/gh/read` and `/gh/invalidate` in obd; the first handle set stays.
     pub fn set_gh(&self, handle: GhHandle) {
         let _first = self.gh.set(handle).is_ok();
     }
 
-    /// Let obd answer `GET /pr-context` from now on. The first handle set stays.
+    /// Answer `GET /pr-context` in obd; the first handle set stays.
     pub fn set_context(&self, handle: ContextHandle) {
         let _first = self.context.set(handle).is_ok();
     }
 
-    /// Let obd answer `GET /pr-checks` from now on. The first handle set stays.
+    /// Answer `GET /pr-checks` in obd; the first handle set stays.
     pub(crate) fn set_batch(&self, handle: BatchHandle) {
         let _first = self.batch.set(handle).is_ok();
     }
 
-    /// Let obd answer `POST /ci/logs` from now on. The first handle set stays.
+    /// Answer `POST /ci/logs` in obd; the first handle set stays.
     pub(crate) fn set_ci(&self, handle: CiHandle) {
         let _first = self.ci.set(handle).is_ok();
     }
 
-    /// Let obd refresh the work list from now on. The first handle set stays.
+    /// Refresh the work list in obd; the first handle set stays.
     pub(crate) fn set_worklist(&self, handle: WorklistHandle) {
         let _first = self.worklist.set(handle).is_ok();
     }
 
-    /// Let obd refresh the top caches from now on. The first handle set stays.
+    /// Refresh the top caches in obd; the first handle set stays.
     pub(crate) fn set_top(&self, handle: TopHandle) {
         let _first = self.top.set(handle).is_ok();
     }
 
-    /// Let obd rebuild the perf views from now on. The first handle set stays.
+    /// Rebuild the perf views in obd; the first handle set stays.
     pub(crate) fn set_perf(&self, handle: PerfHandle) {
         let _first = self.perf.set(handle).is_ok();
     }
 
-    /// Let obd build the views from now on. The first handle set stays.
+    /// Build the views in obd; the first handle set stays.
     pub(crate) fn set_view(&self, handle: ViewHandle) {
         let _first = self.view.set(handle).is_ok();
     }
 
-    /// Let obd run the merged-PR sweep from now on. The first handle set stays.
+    /// Run the merged-PR sweep in obd; the first handle set stays.
     pub(crate) fn set_sweep(&self, handle: SweepHandle) {
         let _first = self.sweep.set(handle).is_ok();
     }
 
-    /// Let obd run the keepers from now on. The first handle set stays.
+    /// Run the keepers in obd; the first handle set stays.
     pub(crate) fn set_keep(&self, handle: KeepHandle) {
         let _first = self.keep.set(handle).is_ok();
     }
 
-    /// The keepers' timer, when obd runs them.
     #[must_use]
     pub(crate) fn keep(&self) -> Option<&KeepHandle> {
         self.keep.get()
     }
 
-    /// Let obd wake the watch from now on. The first handle set stays.
+    /// Wake the watch in obd; the first handle set stays.
     pub(crate) fn set_wake(&self, handle: WakeHandle) {
         let _first = self.wake.set(handle).is_ok();
     }
 
-    /// The watch waker, when obd answers the route.
     #[must_use]
     pub(crate) fn wake(&self) -> Option<&WakeHandle> {
         self.wake.get()
     }
 
-    /// The sweep timer, when obd runs the sweep.
     #[must_use]
     pub(crate) fn sweep(&self) -> Option<&SweepHandle> {
         self.sweep.get()
     }
 
-    /// The view reader, when obd answers the route.
     #[must_use]
     pub(crate) fn view(&self) -> Option<&ViewHandle> {
         self.view.get()
     }
 
-    /// The perf refresher, when obd answers the route.
     #[must_use]
     pub(crate) fn perf(&self) -> Option<&PerfHandle> {
         self.perf.get()
     }
 
-    /// The top refresher, when obd answers the route.
     #[must_use]
     pub(crate) fn top(&self) -> Option<&TopHandle> {
         self.top.get()
     }
 
-    /// The work list refresher, when obd answers the route.
     #[must_use]
     pub(crate) fn worklist(&self) -> Option<&WorklistHandle> {
         self.worklist.get()
     }
 
-    /// The CI logs route, when obd answers it.
     #[must_use]
     pub(crate) fn ci(&self) -> Option<&CiHandle> {
         self.ci.get()
     }
 
-    /// The PR checks route, when obd answers it.
     #[must_use]
     pub(crate) fn batch(&self) -> Option<&BatchHandle> {
         self.batch.get()
     }
 
-    /// The PR context route, when obd answers it.
     #[must_use]
     pub fn context(&self) -> Option<&ContextHandle> {
         self.context.get()
     }
 
-    /// The item store routes, when obd answers them.
     #[must_use]
     pub fn gh(&self) -> Option<&GhHandle> {
         self.gh.get()
     }
 
-    /// Let obd host agent sessions from now on. The first handle set stays.
+    /// Host agent sessions in obd; the first handle set stays.
     pub fn set_sessions(&self, handle: SessionHandle) {
         let _first = self.sessions.set(handle).is_ok();
     }
 
-    /// Let obd host language servers from now on. The first handle set stays.
+    /// Host language servers in obd; the first handle set stays.
     pub fn set_lsp(&self, handle: LspHandle) {
         let _first = self.lsp.set(handle).is_ok();
     }
 
-    /// The language server host, when obd runs it.
     #[must_use]
     pub fn lsp(&self) -> Option<&LspHandle> {
         self.lsp.get()
     }
 
-    /// The session host, when obd runs it.
     #[must_use]
     pub fn sessions(&self) -> Option<&SessionHandle> {
         self.sessions.get()
     }
 
-    /// The mention scan, when obd answers it.
     #[must_use]
     pub fn silence(&self) -> Option<&SilenceHandle> {
         self.silence.get()
     }
 
-    /// The PR list refresh, when obd answers it.
     #[must_use]
     pub fn prlist(&self) -> Option<&PrListHandle> {
         self.prlist.get()
     }
 
-    /// Name the file whose removal means an upgrade replaced this daemon.
+    /// Removal of this file means an upgrade replaced the daemon.
     #[must_use]
     pub fn with_worker_file(mut self, file: PathBuf) -> Self {
         self.worker_file = Some(file);
         self
     }
 
-    /// Whether the worker file is gone.
     #[must_use]
     pub fn worker_gone(&self) -> bool {
         self.worker_file.as_ref().is_some_and(|func| !func.exists())
@@ -355,7 +322,7 @@ impl Core {
         self.shutdown.notify_one();
     }
 
-    /// Resolves once something called `drain`, even if it did so first.
+    /// Resolves once something calls `drain`, even if it did so first.
     pub async fn drained(&self) {
         self.shutdown.notified().await;
     }
@@ -366,7 +333,6 @@ impl Core {
         }
     }
 
-    /// How long since the last request.
     #[must_use]
     pub fn idle_for(&self, now: Instant) -> Duration {
         self.last_request
@@ -374,8 +340,8 @@ impl Core {
             .map_or(Duration::ZERO, |last| now.saturating_duration_since(*last))
     }
 
-    /// What a client reads before it trusts this daemon: who it is and which executable it runs.
-    /// `exeReplaced` is true when the file this process runs from was deleted or replaced on disk.
+    /// What a client reads before it trusts this daemon. `exeReplaced` is true when the file this
+    /// process runs from was deleted or replaced on disk.
     #[must_use]
     pub fn identity(&self, now: Instant) -> Value {
         let uptime = now.saturating_duration_since(self.started);
@@ -396,8 +362,8 @@ impl Core {
         })
     }
 
-    /// `GET /status`: the upstream's own status when it answered, with this daemon's identity over it. The daemon is what
-    /// a client reached, so its version, pid, uptime, draining and subscribers are the ones that count.
+    /// `GET /status`: the upstream's status when it answered, with this daemon's identity over it:
+    /// the client reached the daemon, so its version, pid, uptime, draining and subscribers count.
     #[must_use]
     pub fn status(&self, now: Instant, upstream: Option<Value>) -> Value {
         let uptime_ms = u64::try_from(now.saturating_duration_since(self.started).as_millis())
@@ -415,7 +381,7 @@ impl Core {
     }
 }
 
-/// The path this process runs from, and whether its file was deleted or replaced (Linux marks that in the link).
+/// Also whether that file was deleted or replaced (Linux marks that in the link).
 fn running_exe() -> (Option<String>, bool) {
     let Ok(path) = std::fs::read_link("/proc/self/exe") else {
         return (None, false);
@@ -425,7 +391,6 @@ fn running_exe() -> (Option<String>, bool) {
     (Some(name.to_owned()), name.len() != text.len())
 }
 
-/// A status and a JSON body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reply {
     pub status: u16,
@@ -442,54 +407,54 @@ impl Reply {
     }
 }
 
-/// Where a request goes.
+/// Where a request goes. An obd route is picked only once what answers it is installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
-    /// Answered here, whole.
+    /// Answered whole.
     Reply(Reply),
-    /// `GET /status`.
     Status,
-    /// `GET /events`: an SSE stream.
+    /// An SSE stream.
     Events,
-    /// `POST /refresh/prlist/<prs|reviews>`, read in obd; only once the service is installed.
+    /// `POST /refresh/prlist/<prs|reviews>`.
     PrList,
-    /// `POST /refresh/silence`, the mention scan read in obd; only once the scan is installed.
+    /// `POST /refresh/silence`, the mention scan.
     Silence,
-    /// `POST /v1/action`, a mutation a frontend forwards; only once the action host is installed.
+    /// `POST /v1/action`, a mutation a frontend forwards.
     Action,
-    /// `GET /view/diff/<ws>` and `/view/local/<ws>`, the worktree reads; only once the diff host is installed.
+    /// `GET /view/diff/<ws>` and `/view/local/<ws>`, the worktree reads.
     DiffView,
-    /// `POST /gh/read`, read through obd's item store; only once it is installed.
+    /// `POST /gh/read`, through the item store.
     GhRead,
-    /// `POST /gh/invalidate`; only once the item store is installed.
+    /// `POST /gh/invalidate`.
     GhInvalidate,
-    /// `GET /pr-context`, the bundle read in obd; only once the store is installed.
+    /// `GET /pr-context`.
     PrContext,
-    /// `GET /pr-checks`, the PR batch read in obd; only once the batcher is installed.
+    /// `GET /pr-checks`.
     PrChecks,
-    /// `POST /ci/logs`, a CI log read in obd; only once the gate is installed.
+    /// `POST /ci/logs`.
     CiLogs,
-    /// `POST /refresh/worklist`, the work list refresh in obd; only once the refresher is installed.
+    /// `POST /refresh/worklist`.
     Worklist,
-    /// `POST /refresh/top/<ws>`, a top refresh in obd; only once the refresher is installed.
+    /// `POST /refresh/top/<ws>`.
     Top,
-    /// `POST /refresh/perf`, a perf rebuild in obd; only once the refresher is installed.
+    /// `POST /refresh/perf`.
     Perf,
-    /// `GET /view/<path>` for a view obd builds, once the reader is installed.
+    /// `GET /view/<path>` for a view obd builds.
     View,
-    /// `POST /button/press/<ws>/<repo>/<id>`, a top-pane button resolved and run by obd; once the reader is installed.
+    /// `POST /button/press/<ws>/<repo>/<id>`, a top-pane button.
     Press,
-    /// `GET /sweep`, whether obd runs the sweep; only once the timer is installed.
+    /// `GET /sweep`, whether obd runs the sweep.
     Sweep,
-    /// `POST /watch/expire`, once obd holds the PR list refresh.
+    /// `POST /watch/expire`, which needs the PR list refresh.
     WatchExpire,
-    /// `POST /watch/wake`, once obd can move the watch tick.
+    /// `POST /watch/wake`.
     WatchWake,
-    /// `POST /agent/ensure/<ws>`, the session of a workspace's agent or an orchestration tab started in the session host; once obd runs both it and the views.
+    /// `POST /agent/ensure/<ws>`, for a workspace's agent or an orchestration tab; needs both the
+    /// session host and the views.
     AgentEnsure,
-    /// `/session/*`, the agent session host; only once obd runs it.
+    /// `/session/*`, the agent session host.
     Session(Call),
-    /// `/lsp/*`, the language server host; only once obd runs it.
+    /// `/lsp/*`, the language server host.
     Lsp(lsp_route::Call),
     /// Everything else goes to the TS server.
     Proxy,
@@ -499,11 +464,12 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|value| value.to_str().ok())
 }
 
-/// The answer that refuses a call before routing: an upgraded-away daemon, or a caller of another build.
+/// Refuses before routing: an upgraded-away daemon, or a caller of another build.
 fn refusal(core: &Core, path: &str, headers: &HeaderMap) -> Option<Route> {
-    // `/status` reads no worker, so it keeps answering and `overbridge server status` still works until the daemon exits
+    // `/status` reads no worker, so it answers until exit and `overbridge server status` works
     if path != "/status" && core.worker_gone() {
-        // an upgrade deleted this daemon's files: go, and the caller's next call starts the installed version
+        // an upgrade deleted this daemon's files: go, and the caller's next call starts the
+        // installed version
         if !core.draining() {
             tracing::warn!("daemon code was removed by an upgrade; exiting");
             core.drain();
@@ -533,13 +499,12 @@ fn refusal(core: &Core, path: &str, headers: &HeaderMap) -> Option<Route> {
     None
 }
 
-/// The handshake, answered before any gate so a client of any build can read who this daemon is.
+/// Answered before any gate, so a client of any build can read who this daemon is.
 fn hello_route(core: &Core, method: &Method, path: &str, now: Instant) -> Option<Route> {
     (method == Method::GET && path == HELLO)
         .then(|| Route::Reply(Reply::json(200, &core.identity(now))))
 }
 
-/// `POST /gh/read` and `POST /gh/invalidate`, once obd holds the item store.
 fn gh_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     core.gh()?;
     match (method, path) {
@@ -549,7 +514,6 @@ fn gh_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     }
 }
 
-/// `POST /agent/ensure/<ws>`, once obd runs the views and the session host.
 fn agent_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     (method == Method::POST
         && core.view().is_some()
@@ -558,7 +522,6 @@ fn agent_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     .then_some(Route::AgentEnsure)
 }
 
-/// The reads and refreshes obd answers once it holds what each needs.
 fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     match (method, path) {
         (&Method::GET, PR_CONTEXT) if core.context().is_some() => Some(Route::PrContext),
@@ -571,7 +534,6 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     }
 }
 
-/// The pane views, button presses and top reads obd answers once it holds what each needs.
 fn pane_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     match (method, path) {
         (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
@@ -589,7 +551,6 @@ fn pane_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     }
 }
 
-/// The webhook hints obd answers once it holds what each needs.
 fn watch_hint_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     match (method, path) {
         (&Method::POST, WATCH_EXPIRE) if core.prlist().is_some() => Some(Route::WatchExpire),
@@ -598,15 +559,16 @@ fn watch_hint_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     }
 }
 
-/// Whether `path` is a view that reads the worktrees: a diff or the local-only work.
+/// The views that read the worktrees: a diff or the local-only work.
 fn reads_worktrees(path: &str) -> bool {
     diff_of(path).is_some() || local_of(path).is_some()
 }
 
 /// Pick the route.
 ///
-/// A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
-/// running side by side (an older pane that outlived an upgrade, a dev checkout) cannot keep killing each other's daemon.
+/// A caller of another build gets a 409; only a newer one also makes this daemon go, so builds
+/// running side by side (a pane that outlived an upgrade, a dev checkout) cannot keep killing each
+/// other's daemon.
 #[must_use]
 pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now: Instant) -> Route {
     core.touch(now);
@@ -720,7 +682,8 @@ mod tests {
         else {
             panic!("not a reply")
         };
-        // compared as values: key order depends on whether a sibling crate turns on serde_json's `preserve_order`
+        // compared as values: key order depends on whether a sibling crate turns on serde_json's
+        // `preserve_order`
         assert_eq!(
             serde_json::from_str::<Value>(&reply.body).unwrap(),
             json!({ "client": "v2", "error": "version mismatch", "server": "v1" })

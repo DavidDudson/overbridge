@@ -1,8 +1,8 @@
 //! `<meta>/export/status.json`: when the live stats export was last written and how.
 //!
-//! Byte-compatible with the TS writer
-//! (`src/export-status.ts`), so either side reads what the other wrote. The literals in the tests are what `JSON.stringify` of
-//! that module's `statusAfterSuccess` and `statusAfterFailure` printed.
+//! Byte-compatible with the TS writer, so either side reads what the other wrote. The literals in
+//! the tests are what `JSON.stringify` of its `statusAfterSuccess` and `statusAfterFailure`
+//! printed.
 
 use std::fs;
 use std::os::unix::fs::DirBuilderExt as _;

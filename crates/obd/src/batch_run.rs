@@ -1,9 +1,10 @@
-//! `GET /pr-checks?repo=&pr=[&head=]` answered in obd (port of `PrBatcher` in `src/pr-batch.ts` and the route in `src/server.ts`).
+//! `GET /pr-checks?repo=&pr=[&head=]` answered in obd.
 //!
-//! Every read of a PR of `owner/name` within one window shares a single call, which reads that repo's claimed PRs along with the
-//! ones asked for (paged by `PRS_PER_QUERY`). Each PR is then served from the repo's cache entry for `PR_TTL_MS`, or
-//! `PR_SETTLED_TTL_MS` once nothing in it is moving (`ob_gh::ttl_for`). The reply is `{view}`, `{view: null}` for a PR GitHub does not
-//! return, `{}` for one the batch cut short (the client reads it itself) and `{error}` added when a stale reply is served after a failure.
+//! Reads of a repo's PRs within one window share one call, which also reads that repo's claimed PRs
+//! (paged by `PRS_PER_QUERY`). Each PR is then served from the repo's cache entry for `PR_TTL_MS`,
+//! or `PR_SETTLED_TTL_MS` once nothing in it is moving (`ob_gh::ttl_for`). The reply is `{view}`,
+//! `{view: null}` for a PR GitHub does not return, or `{}` for one the batch cut short (the client
+//! reads it itself), with `error` added when a stale reply is served after a failure.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -23,7 +24,6 @@ use crate::files::meta_dir;
 use crate::gh_run::query_value;
 use crate::handler::Reply;
 
-/// The path of the route.
 pub(crate) const ROUTE: &str = "/pr-checks";
 
 /// Refreshes that start inside this window add their PRs before the one call reads the set.
@@ -35,7 +35,6 @@ const PR_STALE_MS: i64 = 10 * 60_000;
 /// Calls in flight at once across every repo.
 const IN_FLIGHT: usize = 2;
 
-/// One repo's PRs by number.
 pub(crate) type Prs = Arc<BTreeMap<u64, BatchPr>>;
 
 /// The claimed PRs of a repo (`owner/name`).
@@ -44,13 +43,12 @@ pub(crate) type Claimed = Arc<dyn Fn(&str) -> Vec<u64> + Send + Sync>;
 /// Why GitHub calls are paused, or none.
 pub(crate) type Paused = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
-/// Told of each repo's fresh reply, so facts such as the first green can be noted. It must not fail the read.
+/// Gets each repo's fresh reply, to note facts such as the first green. It must not fail the read.
 pub(crate) type Views = Arc<dyn Fn(&str, &BTreeMap<u64, BatchPr>) + Send + Sync>;
 
 /// What a read serves: the PRs, and the failure a stale reply was served after.
 #[derive(Debug, Clone)]
 pub(crate) struct Served {
-    /// The repo's PRs.
     pub prs: Prs,
     /// The last failure, or the pause, when `prs` is an older reply.
     pub error: Option<String>,
@@ -58,13 +56,9 @@ pub(crate) struct Served {
 
 /// What a batcher needs besides its client.
 pub(crate) struct Wiring {
-    /// The claimed PRs of a repo.
     pub claimed: Claimed,
-    /// Why calls are paused.
     pub paused: Paused,
-    /// Told of each fresh reply.
     pub views: Option<Views>,
-    /// The window of one call.
     pub window: Duration,
 }
 
@@ -95,7 +89,6 @@ fn key_of(repo: &str) -> String {
 }
 
 impl<Gql: GraphQl> Batcher<Gql> {
-    /// A batcher over `gql`.
     #[must_use]
     pub(crate) fn new(gql: Arc<Gql>, wiring: Wiring) -> Arc<Self> {
         let cache = Cache::new(Options {
@@ -114,13 +107,14 @@ impl<Gql: GraphQl> Batcher<Gql> {
         })
     }
 
-    /// The PRs `numbers` of `repo`. A PR GitHub does not return is `BatchPr::Missing`.
+    /// A PR GitHub does not return is `BatchPr::Missing`.
     ///
-    /// `force` is a refresh the user asked for, which a rate pause lets through; `heads` are the local HEADs of PRs whose reply must
-    /// match them to be served for the longer settled TTL.
+    /// `force` is a refresh the user asked for, which a rate pause lets through; `heads` are the
+    /// local HEADs a PR's reply must match to be served for the longer settled TTL.
     ///
     /// # Errors
-    /// The call failed (or is paused) and no earlier reply exists; with one, it is served and the failure is in `error`.
+    /// The call failed (or is paused) and no earlier reply exists; with one, it is served and the
+    /// failure is in `error`.
     pub(crate) async fn get(
         self: &Arc<Self>,
         repo: &str,
@@ -136,7 +130,7 @@ impl<Gql: GraphQl> Batcher<Gql> {
             .extend(numbers.iter().copied());
         let key = key_of(repo);
         let held = self.cache.peek(&key);
-        // paused by a rate limit: serve the last reply with no call, so the pause counts as no failure and leaves no backoff
+        // rate-limit pause: serving the last reply without a call counts no failure or backoff
         if let Some(why) = (!force).then(|| (self.wiring.paused)()).flatten() {
             return held.map_or(Err(why.clone()), |prs| {
                 Ok(Served {
@@ -182,7 +176,7 @@ impl<Gql: GraphQl> Batcher<Gql> {
     }
 
     async fn fetch(&self, repo: &str) -> Result<Prs, String> {
-        // the window: refreshes that start together all add their PRs before the one call reads the set
+        // the window lets refreshes that start together add their PRs before the call reads the set
         tokio::time::sleep(self.wiring.window).await;
         let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
         let mut all: BTreeSet<u64> = self
@@ -249,7 +243,6 @@ fn body_of(prs: &BTreeMap<u64, BatchPr>, number: u64, error: Option<String>) -> 
 }
 
 impl BatchHandle {
-    /// The route over `batcher`.
     #[must_use]
     pub(crate) fn new<Gql: GraphQl>(batcher: Arc<Batcher<Gql>>) -> Self {
         Self {
@@ -269,8 +262,8 @@ impl BatchHandle {
     }
 }
 
-/// The batcher of the running daemon: claims from `state.json` and the stack catalogs under `root`, pauses from `gate`, and each
-/// fresh reply noted for the first-green record.
+/// Claims come from `state.json` and the stack catalogs under `root`, pauses from `gate`; each
+/// fresh reply is noted for the first-green record.
 #[must_use]
 pub(crate) fn live<Gql: GraphQl>(gql: Arc<Gql>, gate: Arc<RateGate>, root: &Path) -> BatchHandle {
     let meta = meta_dir(root);
@@ -308,7 +301,7 @@ fn is_sha(text: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
 }
 
-/// The repo, PR number and head of a query; none when one is not valid.
+/// None when the repo, PR number or head of a query is not valid.
 fn parse(query: Option<&str>) -> Option<(String, u64, Option<String>)> {
     let repo = query_value(query, "repo").filter(|text| is_slug(text))?;
     let number = query_value(query, "pr")?
@@ -324,7 +317,6 @@ fn parse(query: Option<&str>) -> Option<(String, u64, Option<String>)> {
     Some((repo, number, head))
 }
 
-/// Answer one `GET /pr-checks`.
 pub(crate) async fn answer(handle: &BatchHandle, query: Option<&str>) -> Reply {
     match parse(query) {
         Some((repo, number, head)) => (handle.get)(repo, number, head).await,
@@ -344,7 +336,7 @@ mod tests {
 
     use super::*;
 
-    /// A GitHub that answers each call with the next scripted reply and keeps the queries it was sent.
+    /// Answers each call with the next scripted reply and keeps the queries it was sent.
     struct Scripted {
         replies: Mutex<VecDeque<Result<Value, GhError>>>,
         queries: Mutex<Vec<String>>,

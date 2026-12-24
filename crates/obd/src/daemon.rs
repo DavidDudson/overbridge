@@ -29,17 +29,16 @@ use crate::version::{self, BuildId};
 
 /// How often the daemon checks that its code and its files are still its own.
 pub const SWEEP_TICK: Duration = Duration::from_secs(5);
-/// How often the daemon looks whether the watch tick is due; the tick itself runs on the watch's own beat (`WATCH_TICK_MS`).
+/// How often the daemon looks whether the watch tick is due; the tick keeps its own beat
+/// (`WATCH_TICK_MS`).
 const WATCH_POLL: Duration = Duration::from_secs(10);
-/// How often the idle check runs.
 const IDLE_CHECK: Duration = Duration::from_secs(30);
-/// While streams are open, ask the upstream for its status this often: the TS server counts any request as activity, and
-/// the streams it no longer sees must not let it idle out under them.
+/// While streams are open, ask the upstream for its status this often: the TS server counts any
+/// request as activity, and streams it no longer sees must not let it idle out.
 const UPSTREAM_KEEPALIVE: Duration = Duration::from_secs(60);
 /// How long a reply already in flight may take to flush once the daemon is going.
 const DRAIN_GRACE: Duration = Duration::from_secs(5);
 
-/// Everything a daemon reads from its surroundings.
 #[derive(Debug, Clone)]
 pub struct Config {
     pub root: PathBuf,
@@ -53,13 +52,12 @@ pub struct Config {
     pub upstream: Option<UpstreamConfig>,
     /// The file whose removal (an upgrade) tells the daemon to go; none never does.
     pub worker_file: Option<PathBuf>,
-    /// The passes this daemon runs itself (see `ticker`); empty leaves them all to the TS server.
+    /// The passes this daemon runs itself (see `ticker`); empty leaves them to the TS server.
     pub passes: Vec<crate::pass::Name>,
-    /// The command that starts `overbridge`, when this daemon runs the watch tick itself; none leaves it to the sidebars.
+    /// Starts `overbridge` for the watch tick; none leaves the tick to the sidebars.
     pub watch: Option<Vec<String>>,
 }
 
-/// The TS server behind the daemon.
 #[derive(Debug, Clone)]
 pub struct UpstreamConfig {
     /// Names its files: `<stem>.sock`, `<stem>.pid`.
@@ -69,7 +67,8 @@ pub struct UpstreamConfig {
 }
 
 impl Config {
-    /// From the environment (`OVERBRIDGE_ROOT`, `OVERBRIDGE_VERSION`, `OVERBRIDGE_BUILD_TIME`, `XDG_RUNTIME_DIR`), the way the TS server reads it.
+    /// Reads `OVERBRIDGE_ROOT`, `OVERBRIDGE_VERSION`, `OVERBRIDGE_BUILD_TIME` and
+    /// `XDG_RUNTIME_DIR`, as the TS server does.
     #[must_use]
     pub fn from_env(
         env: impl Fn(&str) -> Option<String>,
@@ -130,11 +129,12 @@ pub struct Daemon {
 }
 
 impl Daemon {
-    /// Take the pid file and bind the socket. `None` when a live daemon already holds the pid file: the caller exits 0.
+    /// `None` when a live daemon already holds the pid file: the caller exits 0.
     ///
     /// # Errors
     ///
-    /// Returns `Err` when the meta dir cannot be created, the pid file cannot be taken, a stale socket cannot be removed, or the socket cannot be bound or chmodded.
+    /// Returns `Err` when the meta dir cannot be created, the pid file cannot be taken, a stale
+    /// socket cannot be removed, or the socket cannot be bound or chmodded.
     pub fn start(
         cfg: &Config,
         alive: impl Fn(u32) -> bool,
@@ -152,7 +152,8 @@ impl Daemon {
         if sock.exists() {
             fs::remove_file(&sock).context("remove the stale socket")?;
         }
-        // umask is process-wide, so it is not touched here; connecting needs write permission, which the default mode already withholds from other users
+        // umask is process-wide, so leave it; connecting needs write permission, which the default
+        // mode already withholds from other users
         let listener =
             UnixListener::bind(&sock).with_context(|| format!("bind {}", sock.display()))?;
         fs::set_permissions(&sock, fs::Permissions::from_mode(0o600))
@@ -205,7 +206,6 @@ impl Daemon {
         }))
     }
 
-    /// How often the idle check runs and how long without a request counts as idle.
     #[must_use]
     pub const fn with_idle(mut self, check: Duration, exit: Duration) -> Self {
         self.idle_check = check;
@@ -218,7 +218,7 @@ impl Daemon {
         Arc::clone(&self.core)
     }
 
-    /// Whether the idle check ends the daemon: nothing asked of it for `idle_exit`, no connection and no session open.
+    /// True when nothing was asked for `idle_exit` and no connection or session is open.
     fn idle_expired(&self, conns: &JoinSet<()>) -> bool {
         let idle = self.core.idle_for(Instant::now()) >= self.idle_exit;
         if idle && conns.is_empty() && !sessions_busy(&self.core) && !lsp_busy(&self.core) {
@@ -228,7 +228,7 @@ impl Daemon {
         false
     }
 
-    /// One sweep beat: the merged-PR sweep when one is due, and whether the daemon ends.
+    /// Runs the merged-PR sweep when due; returns whether the daemon ends.
     fn sweep_beat(&self, tracker: &mut HoldTracker) -> bool {
         let over = self.sweep_over(tracker);
 
@@ -242,7 +242,7 @@ impl Daemon {
         over
     }
 
-    /// Whether the sweep ends the daemon: its code is gone, or another start took its files.
+    /// True when its code is gone or another start took its files.
     fn sweep_over(&self, tracker: &mut HoldTracker) -> bool {
         let current = tracker.observe(hold_of(
             read_pid(&self.pid_file),
@@ -257,7 +257,7 @@ impl Daemon {
         true
     }
 
-    /// Ask the upstream for its status while streams are open, so it counts them as activity.
+    /// The upstream counts the request as activity.
     fn keep_upstream_alive(&self) {
         if self.core.events().count() > 0 {
             let core = Arc::clone(&self.core);
@@ -267,7 +267,7 @@ impl Daemon {
         }
     }
 
-    /// Act on one beat. True when it ends the daemon.
+    /// True when the beat ends the daemon.
     fn on_beat(
         &self,
         beat: Beat,
@@ -298,8 +298,8 @@ impl Daemon {
         false
     }
 
-    /// Serve until `stop` resolves, a client of a newer build replaces this daemon, or it sits idle; then give the
-    /// files back only while they are still ours.
+    /// Serve until `stop` resolves, a client of a newer build replaces this daemon, or it sits
+    /// idle; then give the files back only while they are still ours.
     pub async fn run(self, stop: impl Future<Output = ()>) {
         let mut beats = Beats {
             idle: tokio::time::interval(self.idle_check),
@@ -325,7 +325,8 @@ impl Daemon {
             tokio::select! {
                 () = &mut stop => break,
                 () = self.core.drained() => break,
-                // a finished connection is collected here, or the set never empties and the daemon never goes idle
+                // a finished connection is collected here, or the set never empties and the daemon
+                // never goes idle
                 Some(_done) = conns.join_next(), if !conns.is_empty() => {}
                 beat = beats.next() => {
                     if self.on_beat(beat, &conns, &mut tracker, &passes) {
@@ -338,7 +339,6 @@ impl Daemon {
         self.shut_down(conns).await;
     }
 
-    /// Hand back what the daemon holds: the passes, the sessions' door, the upstream (while it is still ours) and the files.
     async fn shut_down(self, mut conns: JoinSet<()>) {
         let Self {
             core,
@@ -379,7 +379,6 @@ impl Daemon {
     }
 }
 
-/// Serve a connection the listener accepted, or log why it did not.
 fn accept(
     accepted: std::io::Result<(tokio::net::UnixStream, tokio::net::unix::SocketAddr)>,
     core: &Arc<Core>,
@@ -415,7 +414,7 @@ fn reply(result: &Reply) -> Response<Body> {
         .unwrap_or_default()
 }
 
-/// The `Last-Event-ID` a reconnecting client sends: the seq of the last frame it saw.
+/// The seq of the last frame a reconnecting client saw.
 fn last_event_id(headers: &hyper::HeaderMap) -> Option<u64> {
     headers
         .get("last-event-id")?
@@ -468,7 +467,8 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     }
 }
 
-/// `POST /button/press/<ws>/<repo>/<id>`. Its own task, so a client that goes away does not stop a press that already started.
+/// `POST /button/press/<ws>/<repo>/<id>`. Its own task, so a client that goes away does not stop a
+/// started press.
 async fn press(core: &Arc<Core>, path: String) -> Response<Body> {
     let core = Arc::clone(core);
     let answered = tokio::spawn(async move {
@@ -485,7 +485,8 @@ async fn press(core: &Arc<Core>, path: String) -> Response<Body> {
     )
 }
 
-/// `POST /refresh/prlist/*` read in obd. Its own task, so a client that goes away does not stop the publish that follows the read.
+/// `POST /refresh/prlist/*`. Its own task, so a client that goes away does not stop the publish
+/// after the read.
 async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
     let (path, force) = (
         req.uri().path().to_owned(),
@@ -531,7 +532,7 @@ fn lsp_busy(core: &Core) -> bool {
     core.lsp().is_some_and(crate::lsp_run::LspHandle::busy)
 }
 
-/// `/lsp/*`: the language server host. A query may wait for a server to start, so it runs on a blocking thread.
+/// `/lsp/*`. A query may wait for a server to start, so it runs on a blocking thread.
 async fn lsp(
     core: &Arc<Core>,
     call: crate::lsp_route::Call,
@@ -563,8 +564,8 @@ async fn lsp(
     )
 }
 
-/// `POST /agent/ensure/<ws>`: start the session of a workspace's agent or an orchestration tab, or find it running. Its own task, so a client that
-/// goes away does not stop the start.
+/// `POST /agent/ensure/<ws>`: start the session of a workspace's agent or an orchestration tab, or
+/// find it running. Its own task, so a client that goes away does not stop the start.
 async fn agent_ensure(core: &Arc<Core>, path: &str) -> Response<Body> {
     let (core, name) = (Arc::clone(core), path.to_owned());
     let answered = tokio::spawn(async move {
@@ -583,7 +584,8 @@ async fn agent_ensure(core: &Arc<Core>, path: &str) -> Response<Body> {
     )
 }
 
-/// `/session/*`: the agent session host. Attach streams until the session ends or the client goes; the session stays either way.
+/// `/session/*`. Attach streams until the session ends or the client goes; the session stays either
+/// way.
 async fn session(
     core: &Arc<Core>,
     call: crate::session_route::Call,
@@ -620,7 +622,8 @@ async fn session(
     reply(&crate::session_run::answer(&handle, &call, &bytes))
 }
 
-/// `POST /refresh/silence`: the mention scan of a list of URLs. Its own task, like the PR list refresh.
+/// `POST /refresh/silence`: the mention scan of a list of URLs. Its own task, like the PR list
+/// refresh.
 async fn silence(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     let Ok(bytes) = Limited::new(req.into_body(), crate::silence_run::BODY_MAX)
         .collect()
@@ -676,7 +679,6 @@ async fn action(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     )
 }
 
-/// The routes of the action host: the action itself and the diff view.
 async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
     if matches!(route, Route::Action) {
         action(core, req).await
@@ -706,7 +708,6 @@ async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Respons
     reply(&answered)
 }
 
-/// The item routes: the item store reads and the PR context.
 async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
     match route {
         Route::GhInvalidate => gh_invalidate(core, &req).await,
@@ -775,7 +776,8 @@ async fn watch_wake(core: &Core) -> Response<Body> {
     }
 }
 
-/// `POST /gh/read`: a request for items, lists or searches through the item store. Its own task, like the other reads.
+/// `POST /gh/read`: a request for items, lists or searches through the item store. Its own task,
+/// like the other reads.
 async fn gh_read(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     let Ok(bytes) = Limited::new(req.into_body(), crate::gh_run::BODY_MAX)
         .collect()
@@ -801,7 +803,8 @@ async fn gh_read(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     )
 }
 
-/// `GET /pr-context?repo=&pr=[&fresh=1]`: a PR's bundle through the store. Its own task, so a client that goes away does not stop a build others wait on.
+/// `GET /pr-context?repo=&pr=[&fresh=1]`. Its own task, so a client that goes away does not stop a
+/// build others wait on.
 async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
     let query = req.uri().query().map(str::to_owned);
     let core = Arc::clone(core);
@@ -849,7 +852,7 @@ async fn worklist_reply(core: &Core, query: Option<&str>) -> Option<Reply> {
     crate::worklist_run::answer(core.worklist()?, core.events(), force).await
 }
 
-/// What a read or refresh route answers; none leaves it to the TS server.
+/// None leaves the route to the TS server.
 async fn refreshed(core: &Core, route: &Route, path: &str, query: Option<&str>) -> Option<Reply> {
     if matches!(route, Route::Top) {
         return top_reply(core, path, query).await;
@@ -864,7 +867,7 @@ async fn refreshed(core: &Core, route: &Route, path: &str, query: Option<&str>) 
     worklist_reply(core, query).await
 }
 
-/// The 202 an `async=1` refresh answers at once: what it queued.
+/// The 202 an `async=1` refresh answers at once.
 fn queued(
     route: &Route,
     path: &str,
@@ -889,8 +892,9 @@ fn queued(
     Some(Reply::json(202, &body))
 }
 
-/// `POST /refresh/worklist`, `/refresh/top/<ws>` and `/refresh/perf`: rebuild a cache, or hand what this port does not read to the TS server. Its own
-/// task, so a client that goes away does not stop the publish that follows the read; `async=1` answers 202 at once and lets it run on.
+/// `POST /refresh/worklist`, `/refresh/top/<ws>` and `/refresh/perf`: rebuild a cache, or hand what
+/// obd does not read to the TS server. Its own task, so a client that goes away does not stop the
+/// publish after the read; `async=1` answers 202 at once and lets it run on.
 async fn refresh(
     core: &Arc<Core>,
     route: &Route,
@@ -946,7 +950,8 @@ async fn ci_logs(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     )
 }
 
-/// `GET /pr-checks?repo=&pr=[&head=]`: a PR's view from the batch. Its own task, so a client that goes away does not stop a call others wait on.
+/// `GET /pr-checks?repo=&pr=[&head=]`. Its own task, so a client that goes away does not stop a
+/// call others wait on.
 async fn pr_checks(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
     let query = req.uri().query().map(str::to_owned);
     let core = Arc::clone(core);
@@ -1001,7 +1006,8 @@ async fn proxy(core: &Core, req: Request<Incoming>, now: Instant) -> Response<Bo
         Ok(resp) => resp.map(BodyExt::boxed_unsync),
         Err(err) => {
             if matches!(err, ProxyError::Unavailable(_)) {
-                // nothing listens: bring the server back (throttled); this caller falls back to its own path
+                // nothing listens: bring the server back (throttled); this caller falls back to its
+                // own path
                 up.start_if_due(now);
             }
             reply(&Reply::json(

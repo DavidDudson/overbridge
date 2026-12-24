@@ -1,4 +1,5 @@
-//! The turn scope of `GET /view/diff/<ws>`: which trees a turn compares, from the turn record the hook keeps.
+//! The turn scope of `GET /view/diff/<ws>`: which trees a turn compares, from the turn record the
+//! hook keeps.
 
 use std::path::Path;
 
@@ -6,12 +7,10 @@ use ob_action::{DiffHost, DiffView, Failure, Git, RepoTrees, TurnSpan};
 use ob_turn::ring::{self, Trees, Turn};
 use ob_turn::snapshot::{self, Options};
 
-/// The record of one workspace's turns, as the hook left it.
 #[derive(Debug, Default)]
 struct Record {
     /// Oldest first.
     ring: Vec<Turn>,
-    /// The newest turn's start.
     start: Option<(f64, Trees)>,
 }
 
@@ -34,7 +33,7 @@ fn clock(at: u64) -> String {
         )
 }
 
-/// The turn `at` names, or the newest when it names none, with its neighbours; `None` when no turn is recorded.
+/// The newest turn when `at` names none, with its neighbours; `None` when no turn is recorded.
 fn span_of(record: &Record, at: Option<u64>) -> Option<TurnSpan> {
     let turns: Vec<u64> = record
         .ring
@@ -56,7 +55,8 @@ fn span_of(record: &Record, at: Option<u64>) -> Option<TurnSpan> {
     })
 }
 
-/// Each repo's trees for the turn of `span`: from its start to its end, or to `now` for the newest turn and one still running.
+/// Trees run from the turn's start to its end, or to `now` for the newest turn and one still
+/// running.
 fn trees_of(
     record: &Record,
     span: &TurnSpan,
@@ -95,7 +95,7 @@ fn trees_of(
         .collect()
 }
 
-/// The diff of the turn `at` names in `ws`, the newest when it names none. A turn with nothing to show carries the reason.
+/// The newest turn when `at` names none. A turn with nothing to show carries the reason.
 pub(crate) fn view<G: Git>(
     host: &DiffHost<G>,
     meta: &Path,
