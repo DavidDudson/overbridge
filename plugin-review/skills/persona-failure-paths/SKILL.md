@@ -121,7 +121,7 @@ Each finding names the event and what the user then sees: "let the token expire 
 - **Whether a failure path, race or resilience case has a test** → `persona-tests`.
 - **Which status codes a backend returns, backend API currency** (deprecated Spring APIs): out of scope.
 - **`console.*` inside a test or a console spy silencing a real warning**: out of scope (non-test source only).
-- Anything on an unchanged line, including pre-existing `console.*` calls and app-wide gaps the diff doesn't touch.
+- Anything on an unchanged line, including pre-existing `console.*` calls and app-wide omissions the diff doesn't touch.
 
 ## Severity
 
