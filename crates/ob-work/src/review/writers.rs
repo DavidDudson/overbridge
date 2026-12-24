@@ -1,5 +1,5 @@
-//! What `review aggregate` leaves behind: the history record of a panel, the findings store, the progress bar's review fact.
-//! These mirror `src/review-record.ts`, `src/review-stats.ts` (`reviewRecord`) and `src/findings-panel.ts`; the folders, file modes and cut-off are the ones `review outcome` writes.
+//! What `review aggregate` leaves behind: the panel's history record, findings store and progress review
+//! fact, with `review outcome`'s folders, file modes and cut-off.
 
 use std::fs::DirBuilder;
 use std::os::unix::fs::DirBuilderExt as _;
@@ -465,8 +465,10 @@ fn add_meta(stored: &mut Value, meta: &PanelMeta<'_>) {
     }
 }
 
-/// The findings-store records for one aggregated panel: every finding of every reviewer, and a disposition for each the aggregate dropped.
-/// `full` finds a finding's text by reviewer, severity, file and line; one it cannot find is skipped.
+/// Findings-store records for one panel: every reviewer finding, and a disposition for each the aggregate
+/// dropped.
+///
+/// `full` finds text by reviewer, severity, file and line; a finding it cannot find is skipped.
 pub(super) fn panel_records<'text>(
     tally: &[Value],
     full: &dyn Fn(&str, &str, &str, i64) -> Option<Full<'text>>,

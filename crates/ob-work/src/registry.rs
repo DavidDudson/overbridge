@@ -1,7 +1,7 @@
 //! `overbridge init` and `overbridge repo add`: the workspaces root and the repo registry (`repos.toml`).
 //!
-//! Anything TypeScript words before a change is made (a usage error, a bad or taken name, a registry it cannot read) is
-//! `Exit::Fallback`. A git call that fails after the clone began is worded here, in TypeScript's shape.
+//! Every failure (a usage error, a bad or taken name, a registry that cannot be read, a failed git call) is
+//! `overbridge: <message>` and exit 1.
 
 use std::io::Write as _;
 use std::path::Path;
@@ -29,7 +29,7 @@ const HEADER: &str = "# overbridge repo registry. Add with `overbridge repo add 
 # leader = \"ctrl-space\"     # chord that presses a top panel button while Claude has focus: ctrl- or alt-, then space or a letter; \"off\" binds none
 ";
 
-/// Why a step failed, worded as TypeScript words it.
+/// Why a step failed, as the message after `overbridge: `.
 #[derive(Debug)]
 pub(crate) struct Failed(pub(crate) String);
 
@@ -75,7 +75,7 @@ pub(crate) fn init(env: &Env, _args: &[&str], io: &mut Io<'_>) -> Exit {
     }
 }
 
-/// The arguments of `repo add <name> <url> [--branch b]`, or the usage or option error TypeScript prints.
+/// The arguments of `repo add <name> <url> [--branch b]`, or the usage or option error.
 fn parse_add<'a>(args: &[&'a str]) -> Result<(&'a str, &'a str, Option<&'a str>), Failed> {
     let mut branch = None;
     let mut positionals = Vec::new();
@@ -110,8 +110,8 @@ fn parse_add<'a>(args: &[&'a str]) -> Result<(&'a str, &'a str, Option<&'a str>)
     Ok((name, url, branch))
 }
 
-/// Whether `url` names a remote: `ssh://`, `https://`, `git://` or scp-style `user@host:path`.
-/// A local path, `file:` or a transport helper (`ext::`) is not, so an agent cannot clone a repo it may not read.
+/// Remote means `ssh://`, `https://`, `git://` or scp-style `user@host:path`. A local path, `file:` or transport helper (`ext::`) is not, so an
+/// agent cannot clone a repo it may not read.
 fn remote_url(url: &str) -> bool {
     if url.contains("::") || url.chars().any(char::is_whitespace) {
         return false;
@@ -143,7 +143,7 @@ fn valid_name(name: &str) -> bool {
             .all(|second| second.is_ascii_alphanumeric() || second == b'_' || second == b'-')
 }
 
-/// Whether `name` is free in the registry text; None for a registry TypeScript must judge.
+/// Whether `name` is free in the registry text; None for an unusable registry.
 fn name_is_free(text: &str, name: &str) -> Option<bool> {
     let data: toml::Table = toml::from_str(text).ok()?;
     let Some(toml::Value::Table(repos)) = data.get("repos") else {
@@ -160,7 +160,7 @@ fn name_is_free(text: &str, name: &str) -> Option<bool> {
     Some(!repos.contains_key(name))
 }
 
-/// What TypeScript's loader says of a `repos.toml` it cannot use: the parse error, else the first repo with no url.
+/// Why a `repos.toml` cannot be used: the parse error, else the first repo with no url.
 fn unreadable_registry(text: &str) -> String {
     let data: toml::Table = match toml::from_str(text) {
         Ok(data) => data,
@@ -299,7 +299,7 @@ pub(crate) fn ensure_bare(
     Ok(())
 }
 
-/// The block TypeScript appends to `repos.toml` (JSON strings are valid TOML basic strings).
+/// The block appended to `repos.toml` (JSON strings are valid TOML basic strings).
 fn repo_block(name: &str, url: &str, branch: Option<&str>) -> String {
     let quote = |state: &str| serde_json::to_string(state).unwrap_or_default();
     let mut block = format!("\n[repos.{name}]\nurl = {}\n", quote(url));

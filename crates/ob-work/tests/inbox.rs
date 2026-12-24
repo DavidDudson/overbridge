@@ -1,5 +1,4 @@
-//! `overbridge inbox` over `tests/golden/inbox.json`, recorded from the TypeScript `inboxCommand` over the same steps: what it printed and the
-//! inbox file it left after each one.
+//! `overbridge inbox` against `tests/golden/inbox.json`: output and inbox file after each step.
 
 use std::error::Error;
 use std::path::Path;

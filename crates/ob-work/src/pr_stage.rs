@@ -1,5 +1,4 @@
-//! Where one of my PRs stands and the one thing to do about it: `stageOf`, `nextOf` and `needsMe` of `src/pr-stage.ts`, over a
-//! row of `prlist-prs.json`.
+//! Where one of my PRs stands and the one thing to do about it, over a `prlist-prs.json` row.
 
 use serde_json::Value;
 
@@ -65,8 +64,8 @@ impl<'row> Facts<'row> {
     }
 }
 
-/// The first stage that applies. Merged and queued override every other state; auto-merge does not, since it cannot finish
-/// while the PR is red, conflicting or blocked.
+/// First stage that applies. Merged and queued override all; auto-merge does not, as it cannot finish while the PR
+/// is red, conflicting or blocked.
 pub(crate) fn stage_of(facts: &Facts<'_>) -> Stage {
     let decision = facts.word("decision");
     let ci = facts.word("ci");

@@ -1,8 +1,8 @@
 //! `overbridge sync-main [--merge | --rebase]`: the clean path of `merge-main`.
 //!
-//! It refuses what the skill refuses, fetches the default branch on its own and merges (or rebases, behind a backup
-//! branch). It stops at the first conflict and leaves it in place for the skill to resolve by intent. It never pushes.
-//! One JSON line; exit 0 when the branch is current, merged or rebased, else 1.
+//! Refuses what the skill refuses, fetches the default branch itself, then merges (or rebases, behind a backup
+//! branch), leaving the first conflict for the skill to resolve by intent. Never pushes. One JSON line; exit 0
+//! when current, merged or rebased, else 1.
 
 use std::path::Path;
 

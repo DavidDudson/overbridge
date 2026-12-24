@@ -1,6 +1,7 @@
-//! `review stats` against what the TypeScript CLI printed over one fixture meta folder: `tests/golden/review-stats.json`.
+//! `review stats` over one fixture meta folder against `tests/golden/review-stats.json`.
 //!
-//! The recorded clock is 2026-12-11, the findings' time; the history records are older than any window but the largest.
+//! The recorded clock is 2026-12-11, the findings' time; history records are older than any window but the
+//! largest.
 
 use std::path::{Path, PathBuf};
 

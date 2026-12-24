@@ -1,10 +1,10 @@
-//! `overbridge browser [open [<url>] | close | status | mcp] [--repo name] [--ws name] [--headless]`: the repo's browser panel.
+//! `overbridge browser [open [<url>] | close | status | mcp] [--repo name] [--ws name] [--headless]`: the repo's
+//! browser panel.
 //!
-//! `open` starts Chromium as `ob-browser` specifies (own process group, per-workspace profile, sandbox on, no debugging port)
-//! and records its pid beside the apps' records; `close` ends the group; `status` says which. With the root config's
-//! `guard.browser-mcp` on, `open` runs Chromium under `ob browser hold`, which serves its debugging pipe on the workspace's
-//! own socket, and `mcp` starts the `DevTools` server against it (see `hold_cmd`). Everything that touches the
-//! machine goes through [`Machine`], so the command's rules are tested with a fake.
+//! `open` starts Chromium as `ob-browser` specifies (own process group, per-workspace profile, sandbox on, no
+//! debugging port) and records its pid beside the apps'; `close` ends the group. With root `guard.browser-mcp` on,
+//! `open` runs Chromium under `ob browser hold`, serving its debugging pipe on the workspace's own socket, and
+//! `mcp` starts the `DevTools` server against it (see `hold_cmd`). Machine access goes through [`Machine`].
 
 use std::path::{Path, PathBuf};
 
@@ -326,7 +326,7 @@ fn judge(error: &ConfigError) -> Option<Fail> {
     }
 }
 
-/// `Err(None)` is a config only the TypeScript parser can judge; `Err(Some)` is a config that is wrong.
+/// `Err(None)` is a config this command cannot judge; `Err(Some)` is a config that is wrong.
 fn config_of(env: &Env, ws: &str, repo: &str) -> Result<BrowserConfig, Option<Fail>> {
     let layers = load_root_layers(&env.root.join("config.yml")).map_err(|error| judge(&error))?;
     let owner = ob_cli::repos::owner_of(env, &layers, repo).ok_or(None)?;

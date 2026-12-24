@@ -1,6 +1,8 @@
-//! `decorators run` against the TypeScript CLI: `tests/golden/decorators-run.json` holds each case's arguments, the files it starts from
-//! and what TypeScript printed and left behind over `tests/golden/decorators-run-root` (recorded, then frozen; edit by hand).
-//! `@NOW@` is the clock the run is given and `@PID@` a process that is alive: this one.
+//! `decorators run` against the TypeScript CLI's recorded output.
+//!
+//! `tests/golden/decorators-run.json` holds each case's args, start files, output and leftovers over
+//! `tests/golden/decorators-run-root` (frozen; edit by hand). `@NOW@` is the run's clock, `@PID@` this live
+//! process.
 
 use std::collections::BTreeMap;
 use std::error::Error;

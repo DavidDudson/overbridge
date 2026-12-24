@@ -1,6 +1,7 @@
-//! `artifacts` against the TypeScript CLI: `tests/golden/artifacts/cases.json` is what `overbridge artifacts` printed (and
-//! wrote) over the fixture in `fixture.json`, with the clock fixed. The fixture lives at a fixed path because artifact ids
-//! hash the path of their file.
+//! `artifacts` against golden output: `tests/golden/artifacts/cases.json` is what `overbridge artifacts` prints
+//! and writes over `fixture.json` with a fixed clock.
+//!
+//! The fixture path is fixed because artifact ids hash file paths.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};

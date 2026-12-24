@@ -1,7 +1,7 @@
-//! `overbridge diff focus <file> [--open] [--ws name]`: tell a running diff viewer which file just changed.
+//! `overbridge diff focus <file> [--open] [--ws name]`: tell a running diff viewer which file changed.
 //!
-//! The file is `<meta>/diff-focus/<ws>.json`, `{"seq":n,"recent":[newest first]}`, written under a `.lock` folder that is waited for
-//! as TypeScript waits (2 s, a lock older than 5 s is taken over). `--open` then shows the viewer overlay.
+//! Writes `<meta>/diff-focus/<ws>.json` (`{"seq":n,"recent":[newest first]}`) under a `.lock` folder waited on
+//! for 2 s (taken over when older than 5 s). `--open` then shows the viewer overlay.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -20,10 +20,10 @@ pub(crate) const LOCK_STALE: Duration = Duration::from_millis(5_000);
 /// How long to sleep between tries.
 const LOCK_RETRY: Duration = Duration::from_millis(10);
 
-/// The most paths `recent` keeps (`RECENT_MAX`).
+/// The most paths `recent` keeps.
 const RECENT_MAX: usize = 30;
 
-/// The absolute path TypeScript's `resolve` gives `path`: joined to the folder, `.`, `..` and empty parts folded away.
+/// `path` made absolute: joined to the folder, `.`, `..` and empty parts folded away.
 pub(crate) fn absolute(env: &Env, path: &str) -> Option<String> {
     let joined = if path.starts_with('/') {
         path.to_owned()
@@ -43,7 +43,7 @@ pub(crate) fn absolute(env: &Env, path: &str) -> Option<String> {
     Some(format!("/{}", parts.join("/")))
 }
 
-/// What the file holds now: the sequence and the paths. None for a missing or unreadable file, as `parseFocus` reads it.
+/// What the file holds now: the sequence and the paths. None for a missing or unreadable file.
 fn read(file: &Path) -> Option<(f64, Vec<String>)> {
     let Value::Object(raw) = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?
     else {
@@ -106,7 +106,7 @@ fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
     Exit::Code(1)
 }
 
-/// Record `path` as the newest focus of `ws`; the error is what TypeScript says after `overbridge: `.
+/// Record `path` as the newest focus of `ws`; the error is the message after `overbridge: `.
 fn store_focus(meta: &Path, ws: &str, path: String, wait: Duration) -> Result<(), Failure> {
     let dir = meta.join("diff-focus");
     let file = dir.join(format!("{ws}.json"));

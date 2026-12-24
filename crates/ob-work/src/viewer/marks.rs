@@ -1,5 +1,4 @@
-//! The review feedback held for the workspace's PR, shown above each file it names and counted on the file list
-//! (`src/review-marks.ts`).
+//! The PR's held review feedback, shown above each named file and counted in the file list.
 
 use std::path::Path;
 

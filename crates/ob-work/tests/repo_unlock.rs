@@ -1,5 +1,5 @@
-//! `repo unlock` over a real bare repo and linked worktrees on disk: what the TypeScript command printed (the files in
-//! `tests/golden`, ages and the root normalised) and what it does to the lock file and the workspace's history.
+//! `repo unlock` over a real bare repo and linked worktrees: output against `tests/golden` (ages and root
+//! normalised), and the effect on the lock file and workspace history.
 
 mod common;
 

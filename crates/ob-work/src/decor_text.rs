@@ -1,9 +1,8 @@
-//! What a decorator's printed rows go through before they are kept: `cleanText` and `rowsOf` (`src/decorators.ts`), the column widths of
-//! `src/term.ts`, and `JSON.stringify`'s number and key order, so a record is the bytes TypeScript wrote.
+//! Cleaning, column widths and `JSON.stringify` number and key order for decorator rows; they fix a record's bytes.
 
 use serde_json::{Map, Value};
 
-/// The longest error kept in a record (`MAX_ERROR_COLS`).
+/// The longest error kept in a record.
 pub(crate) const MAX_ERROR_COLS: usize = 200;
 /// Badges a row keeps, and the longest badge text.
 const MAX_BADGES: usize = 4;
@@ -14,7 +13,7 @@ const MAX_GROUP_COLS: usize = 24;
 const MAX_FIELDS: usize = 3;
 const MAX_FIELD_NAME_COLS: usize = 12;
 const MAX_FIELD_COLS: usize = 16;
-/// The colours a badge may name (`COLORS` in `src/term.ts`).
+/// The colours a badge may name.
 const COLORS: [&str; 7] = ["red", "green", "yellow", "blue", "purple", "cyan", "grey"];
 
 /// JavaScript's `\s`, which is also what `trim` strips.
@@ -37,7 +36,7 @@ pub(crate) fn js_trim(text: &str) -> &str {
     text.trim_matches(is_js_space)
 }
 
-/// A C0 or C1 control character or DEL (`stripControl`).
+/// A C0 or C1 control character or DEL.
 fn is_control(ch: char) -> bool {
     matches!(u32::from(ch), 0..=0x1f | 0x7f..=0x9f)
 }
@@ -66,7 +65,7 @@ fn text_width(text: &str) -> usize {
     text.chars().map(char_width).sum()
 }
 
-/// `text` cut to `cols` columns ending in an ellipsis, padded to exactly `cols` (`fit` past its width).
+/// `text` cut to `cols` columns ending in an ellipsis, padded to exactly `cols`.
 fn cut(text: &str, cols: usize) -> String {
     let mut out = String::new();
     let mut used = 0_usize;

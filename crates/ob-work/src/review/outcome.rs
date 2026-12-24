@@ -1,9 +1,12 @@
-//! `overbridge review outcome <dir> [--fixed ids] [--skipped ids] [--confirmed ids] [--contradicted ids]`: record what became of the panel's findings
-//! (`reviewOutcome` in `src/review-run.ts`). Appends a `review-outcome` record to the workspace's history, a disposition per fixed finding to its findings
-//! file, and adds the fixed count to the progress facts.
+//! `overbridge review outcome <dir> [--fixed ids] [--skipped ids] [--confirmed ids] [--contradicted ids]`:
+//! record what became of the panel's findings.
 //!
-//! Anything but a plain run (another flag, no workspace, a missing or odd plan or aggregate, an id the panel did not report, no ids, a config that does not
-//! load, a store that cannot be written) is `overbridge: <message>` and exit 1, before anything is written where it can be.
+//! Appends a `review-outcome` record to the workspace's history, a disposition per fixed finding to its
+//! findings file, and adds the fixed count to the progress facts.
+//!
+//! Anything but a plain run (another flag, no workspace, a missing or odd plan or aggregate, an unreported
+//! id, no ids, an unloadable config, an unwritable store) is `overbridge: <message>` and exit 1, before
+//! anything is written where possible.
 
 use std::collections::BTreeSet;
 use std::path::Path;
