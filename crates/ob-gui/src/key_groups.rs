@@ -414,6 +414,16 @@ mod tests {
         };
 
         assert!(has(&rows(Place::List, None), "j", "Move down"));
+        assert!(has(
+            &rows(Place::List, None),
+            "h",
+            "Back through the tabs visited"
+        ));
+        assert!(has(
+            &rows(Place::List, None),
+            "l",
+            "Forward through the tabs visited"
+        ));
         assert!(has(&rows(Place::Top, None), "1-9", "Press a button"));
         assert!(has(
             &rows(Place::Diff, None),
