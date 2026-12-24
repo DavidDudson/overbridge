@@ -272,7 +272,7 @@ impl Board {
         matches!(self.0, Source::Github { .. })
     }
 
-    /// The repos whose rows this read supplies.
+    /// The `repo` of the rows this read supplies, and the repos it reads them for.
     #[must_use]
     pub fn repos(&self) -> Vec<String> {
         repos_of(&self.0)
@@ -282,7 +282,9 @@ impl Board {
 fn repos_of(source: &Source) -> Vec<String> {
     match source {
         Source::Github { repo, .. } => vec![repo.clone()],
-        Source::Jira { repos, .. } => repos.clone(),
+        Source::Jira { project, repos, .. } => {
+            std::iter::once(project).chain(repos).cloned().collect()
+        }
     }
 }
 
@@ -960,6 +962,46 @@ mod tests {
         );
 
         assert_eq!(rows, vec![row("a", "1", "new"), row("a", "2", "old")]);
+    }
+
+    #[test]
+    fn a_failed_jira_read_keeps_the_projects_last_rows() {
+        use crate::worklist_board::Out;
+
+        struct Down;
+
+        impl Runner for Down {
+            fn run(&self, _: &[String]) -> Out {
+                Out {
+                    ok: false,
+                    stdout: String::new(),
+                    stderr: "HTTP 502".to_owned(),
+                }
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let ctx = Ctx {
+            runner: &Down,
+            values: &values,
+            vars: &|_| None,
+            now: &|| 0,
+        };
+        let source = Source::Jira {
+            project: "ENG".to_owned(),
+            repos: vec!["app".to_owned()],
+            slugs: vec![],
+            filter: None,
+            site: None,
+        };
+        let held = json!({"repo":"ENG","id":"ENG-1"});
+
+        let read = read_source(&ctx, &source, true);
+
+        assert_eq!(
+            keep_last_good(vec![held.clone()], read.rows, &read.failed),
+            vec![held]
+        );
     }
 
     #[test]
