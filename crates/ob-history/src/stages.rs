@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use crate::num::num;
 use crate::prices::{Prices, usage_cost};
 use crate::record::{Check, Claude, Record, Subagent, Usage};
+use crate::summary::check_failed;
 
 /// Before the first `stage` record, the stage is not known.
 pub(crate) const UNKNOWN_STAGE: &str = "unknown";
@@ -512,11 +513,7 @@ fn turn_stats(item: &Turn<'_>) -> Stats {
 fn check_stats(ch: &Check) -> Stats {
     Stats {
         checks: 1.0,
-        check_failures: if ch.exit != 0.0 && ch.killed != Some(true) {
-            1.0
-        } else {
-            0.0
-        },
+        check_failures: if check_failed(ch) { 1.0 } else { 0.0 },
         check_queue_ms: ch.queued_ms,
         check_run_ms: ch.run_ms,
         ..Stats::default()

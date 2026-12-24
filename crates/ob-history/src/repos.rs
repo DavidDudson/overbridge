@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::num::{last_index, num};
 use crate::record::{Check, Record};
+use crate::summary::{check_failed, check_gave_up};
 
 /// One group's check runs (`GroupTally`), in the key order `addCheck` writes.
 struct Group<'a> {
@@ -14,6 +15,7 @@ struct Group<'a> {
     count: f64,
     ms: f64,
     failed: f64,
+    gave_up: f64,
     queued_ms: f64,
     cls: &'a str,
     max_ms: f64,
@@ -27,22 +29,20 @@ struct Repo<'a> {
     ms: f64,
     queued_ms: f64,
     failed: f64,
+    gave_up: f64,
     groups: Vec<Group<'a>>,
-}
-
-/// A run that ended non-zero on its own; a killed run is not the command's failure.
-fn check_failed(rec: &Check) -> bool {
-    rec.exit != 0.0 && rec.killed != Some(true)
 }
 
 fn add_check<'a>(groups: &mut Vec<Group<'a>>, rec: &'a Check) {
     let key = rec.group.as_deref().unwrap_or(&rec.command);
     let full = rec.full.as_deref().unwrap_or(&rec.command);
     let failed = if check_failed(rec) { 1.0 } else { 0.0 };
+    let gave_up = if check_gave_up(rec) { 1.0 } else { 0.0 };
     if let Some(grp) = groups.iter_mut().find(|grp| grp.key == key) {
         grp.count += 1.0;
         grp.ms += rec.run_ms;
         grp.failed += failed;
+        grp.gave_up += gave_up;
         grp.queued_ms += rec.queued_ms;
         grp.cls = &rec.cls;
         grp.max_ms = grp.max_ms.max(rec.run_ms);
@@ -55,6 +55,7 @@ fn add_check<'a>(groups: &mut Vec<Group<'a>>, rec: &'a Check) {
             count: 1.0,
             ms: rec.run_ms,
             failed,
+            gave_up,
             queued_ms: rec.queued_ms,
             cls: &rec.cls,
             max_ms: 0.0_f64.max(rec.run_ms),
@@ -68,6 +69,9 @@ fn group_json(grp: &Group<'_>) -> Value {
     meta.insert("count".to_owned(), num(grp.count));
     meta.insert("ms".to_owned(), num(grp.ms));
     meta.insert("failed".to_owned(), num(grp.failed));
+    if grp.gave_up > 0.0 {
+        meta.insert("gaveUp".to_owned(), num(grp.gave_up));
+    }
     meta.insert("queuedMs".to_owned(), num(grp.queued_ms));
     meta.insert("cls".to_owned(), Value::String(grp.cls.to_owned()));
     meta.insert("maxMs".to_owned(), num(grp.max_ms));
@@ -110,6 +114,7 @@ pub(crate) fn summarize(records: &[&Record]) -> Value {
                 ms: 0.0,
                 queued_ms: 0.0,
                 failed: 0.0,
+                gave_up: 0.0,
                 groups: Vec::new(),
             });
             let last = last_index(&repos);
@@ -125,6 +130,9 @@ pub(crate) fn summarize(records: &[&Record]) -> Value {
         if check_failed(rec) {
             item.failed += 1.0;
         }
+        if check_gave_up(rec) {
+            item.gave_up += 1.0;
+        }
         add_check(&mut item.groups, rec);
     }
 
@@ -138,6 +146,9 @@ pub(crate) fn summarize(records: &[&Record]) -> Value {
                 meta.insert("ms".to_owned(), num(item.ms));
                 meta.insert("queuedMs".to_owned(), num(item.queued_ms));
                 meta.insert("failed".to_owned(), num(item.failed));
+                if item.gave_up > 0.0 {
+                    meta.insert("gaveUp".to_owned(), num(item.gave_up));
+                }
                 let mut groups = Map::new();
                 for grp in &item.groups {
                     groups.insert(grp.key.to_owned(), group_json(grp));
@@ -214,8 +225,10 @@ fn row(source: &str, label: &str, src: &Value, check: bool) -> Map<String, Value
     if let Some(value) = max {
         meta.insert("maxMs".to_owned(), value);
     }
-    if let Some(value) = field(src, "failed") {
-        meta.insert("failed".to_owned(), value);
+    for key in ["failed", "gaveUp"] {
+        if let Some(value) = field(src, key) {
+            meta.insert(key.to_owned(), value);
+        }
     }
     meta.insert(
         "queuedMs".to_owned(),
@@ -306,6 +319,22 @@ mod tests {
         assert_eq!(got[0]["failed"], json!(1));
         assert_eq!(got[0]["groups"]["g"]["fulls"], json!(["b", "d", "c"]));
         assert_eq!(got[0]["groups"]["g"]["count"], json!(5));
+    }
+
+    #[test]
+    fn a_run_the_queue_gave_up_on_is_counted_apart_from_failures() {
+        let history = [
+            check(1.0, "r", "a", Some("g"), Ended::Exit(1.0)),
+            check(2.0, "r", "a", Some("g"), Ended::Exit(75.0)),
+        ];
+        let refs: Vec<&Record> = history.iter().collect();
+        let got = summarize(&refs);
+        for tally in [&got[0], &got[0]["groups"]["g"]] {
+            assert_eq!(tally["failed"], json!(1), "{tally}");
+            assert_eq!(tally["gaveUp"], json!(1), "{tally}");
+        }
+        let rows = command_rows(&json!({"groups": got[0]["groups"]}));
+        assert_eq!(rows[0]["gaveUp"], json!(1));
     }
 
     #[test]
