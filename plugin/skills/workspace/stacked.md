@@ -14,9 +14,7 @@ overbridge pr <repo>                     # claim follows HEAD to the current lay
 ```
 
 Only `init`, `add`, `up`, `down`, `top`, `bottom`, `push`, `submit`, `rebase`, `sync` and `view` run here.
-The guard blocks the rest: `checkout` bypasses claims, `trunk` puts the workspace on the shared
-default branch, and `unstack`, `modify`, `link`, `merge` and `switch` rewrite stacks across
-workspaces or are interactive. Ask the user for those (Merge is a top-panel action). Use the
+The guard blocks the rest. `checkout` bypasses claims, and `trunk` puts the workspace on the shared default branch. `unstack`, `modify`, `link`, `merge` and `switch` rewrite stacks across workspaces or are interactive. Ask the user for those (Merge is a top-panel action). Use the
 `gh-stack` skill for non-interactive flags and the rebase/conflict flow.
 
 ## Conflicts (exit 3)

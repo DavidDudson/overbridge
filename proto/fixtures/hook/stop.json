@@ -9,6 +9,7 @@
   "expect": {
     "reply": null,
     "files": {
+      "agent/ws1.calls/.stopped": "",
       "agent/ws1.json": "{\"state\":\"done\",\"at\":<ms>,\"since\":<ms>}",
       "agent/ws1.turn.json": "{\"endedAt\":<ms>}",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"Stop\",\"session\":\"s1\"}\n",

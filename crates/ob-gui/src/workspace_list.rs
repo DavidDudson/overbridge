@@ -2,7 +2,10 @@
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, InteractiveElement as _, StatefulInteractiveElement as _, Window};
+use gpui::{
+    AnyElement, App, InteractiveElement as _, ScrollHandle, StatefulInteractiveElement as _,
+    Window, anchored, deferred, relative,
+};
 use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
@@ -14,6 +17,7 @@ use crate::controls::ringed_field;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::overlays::context_menu::{ContextMenu, Entry, Item};
+use crate::overlays::hover_card::{HoverLook, hover_card};
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, badges, block_name};
 use crate::state_plate::PlateState;
@@ -195,8 +199,17 @@ pub(crate) fn ring(head: impl IntoElement, ringed: bool, theme: &Theme) -> gpui:
     ringed_field(head, ringed.then(|| ink(theme, Token::Focus).into()))
 }
 
+/// `floating` to the right of the card it is in, drawn over the rest of the window and kept inside it.
+fn beside(floating: AnyElement) -> gpui::Div {
+    div()
+        .absolute()
+        .top_0()
+        .left(relative(1.0))
+        .child(deferred(anchored().snap_to_window().child(floating)))
+}
+
 /// How the list is drawn.
-pub(crate) struct View {
+pub(crate) struct View<'a> {
     /// The list has the keyboard, so its cursor is drawn.
     pub(crate) keyboard: bool,
     pub(crate) compact: bool,
@@ -204,13 +217,16 @@ pub(crate) struct View {
     pub(crate) grouped: bool,
     /// What differs from the default view, said above the cards.
     pub(crate) caption: Option<String>,
+    /// The workspace whose hover card shows.
+    pub(crate) peek: Option<&'a str>,
+    pub(crate) scroll: &'a ScrollHandle,
 }
 
 /// A scrolling column of the blocks of `workspaces` and the cards of the open ones.
 pub(crate) fn list(
     workspaces: &Workspaces,
     restore: Option<&Restore>,
-    view: &View,
+    view: &View<'_>,
     theme: &Theme,
     pointer: &Pointer,
 ) -> impl IntoElement {
@@ -270,12 +286,16 @@ pub(crate) fn list(
                 };
                 let hover = Rc::clone(&pointer.hover);
                 let name = card.ws.clone();
+                let shown = (view.peek == Some(card.ws.as_str()))
+                    .then(|| beside(hover_card(HoverLook::of(card), theme)));
 
                 let face = div()
                     .id(SharedString::from(format!("card-{}", card.ws)))
+                    .relative()
                     .on_hover(move |over, window, cx| hover(&name, *over, window, cx))
                     .flex_none()
-                    .child(workspace_card::card(&card.ws, look, marks, theme));
+                    .child(workspace_card::card(&card.ws, look, marks, theme))
+                    .children(shown);
                 let id = SharedString::from(format!("card-menu-{}", card.ws));
 
                 ContextMenu::new(id, face, menu(card, pointer), theme).into_any_element()
@@ -289,6 +309,7 @@ pub(crate) fn list(
         .flex_col()
         .size_full()
         .overflow_y_scroll()
+        .track_scroll(view.scroll)
         .children(caption)
         .children(rows)
 }
