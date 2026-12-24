@@ -33,6 +33,7 @@ use crate::diffs;
 use crate::fleet::{Project, Thread};
 use crate::fleet_tree::FleetTree;
 use crate::hatch::Hatch;
+use crate::key_groups::Place;
 use crate::lucide::Lucide;
 use crate::overlays::command_palette::{CommandPalette, Entry as PaletteEntry, Group};
 use crate::overlays::context_menu::{ContextMenu, Entry, Item, OpenMenu};
@@ -533,7 +534,7 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
 }
 
 fn shortcut_sheets(theme: &Theme) -> Vec<AnyElement> {
-    vec![Shortcuts::card(theme).into_any_element()]
+    vec![Shortcuts::card(theme, Place::List, None).into_any_element()]
 }
 
 fn title_bars(theme: &Theme) -> Vec<AnyElement> {

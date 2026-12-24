@@ -170,6 +170,14 @@ impl ReviewHost {
             .collect()
     }
 
+    pub(crate) const fn reading(&self) -> bool {
+        self.pane.reading()
+    }
+
+    pub(crate) fn noting(&self) -> bool {
+        self.pane.noting()
+    }
+
     /// A read of the list with no other effect, for when the pane opens.
     pub(crate) fn reader(&self) -> Job {
         self.job(Effect::Refresh)

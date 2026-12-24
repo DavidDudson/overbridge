@@ -41,6 +41,17 @@ pub(crate) struct Leader {
 }
 
 impl Leader {
+    /// The chord as the keymap writes it, such as `ctrl-space`.
+    pub(crate) fn name(&self) -> String {
+        let modifier = if self.modifier == Modifiers::CTRL {
+            "ctrl"
+        } else {
+            "alt"
+        };
+
+        format!("{modifier}-{}", self.key)
+    }
+
     /// The chord `text` names; none for `off`, an empty value or anything else that is not a modifier and a key.
     pub(crate) fn parse(text: &str) -> Option<Self> {
         let (modifier, key) = text.trim().split_once('-')?;
@@ -116,6 +127,10 @@ impl Controller {
     pub(crate) fn with_leader(mut self, leader: Option<Leader>) -> Self {
         self.leader = leader;
         self
+    }
+
+    pub(crate) fn leader_name(&self) -> Option<String> {
+        self.leader.as_ref().map(Leader::name)
     }
 
     /// The leader chord and the button key after it, which must reach the controller before a terminal pane sees the keys.

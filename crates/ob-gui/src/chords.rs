@@ -2,6 +2,16 @@
 
 use gpui::KeyDownEvent;
 
+/// `?`, typed with no Ctrl, Alt or platform key, shows or hides the shortcuts sheet.
+pub(crate) fn is_help(keystroke: &gpui::Keystroke) -> bool {
+    let modifiers = &keystroke.modifiers;
+
+    keystroke.key_char.as_deref() == Some("?")
+        && !modifiers.control
+        && !modifiers.alt
+        && !modifiers.platform
+}
+
 /// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
 pub(crate) fn is_leave(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "escape"
@@ -180,7 +190,7 @@ mod tests {
 
     use gpui::{KeyDownEvent, Keystroke};
 
-    use super::{CHORDS, TabMove, tab_move};
+    use super::{CHORDS, TabMove, is_help, tab_move};
 
     #[test]
     fn each_listed_chord_is_taken_by_its_own_predicate_alone() {
@@ -197,6 +207,23 @@ mod tests {
                 .collect();
 
             assert_eq!(taken, [listed.does], "{}", listed.key);
+        }
+    }
+
+    #[test]
+    fn a_typed_question_mark_asks_for_help_unless_ctrl_alt_or_super_is_held() {
+        let cases = [
+            ("shift-/->?", true),
+            ("?->?", true),
+            ("/->/", false),
+            ("ctrl-shift-/->?", false),
+            ("alt-shift-/->?", false),
+        ];
+
+        for (press, expect) in cases {
+            let keystroke = Keystroke::parse(press).expect("parses");
+
+            assert_eq!(is_help(&keystroke), expect, "{press}");
         }
     }
 

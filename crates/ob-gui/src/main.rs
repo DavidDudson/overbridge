@@ -26,6 +26,7 @@ mod frame_stats;
 mod gallery;
 mod hatch;
 mod icon;
+mod key_groups;
 mod kit;
 mod lines_view;
 mod lucide;
@@ -92,6 +93,10 @@ fn controller(stubbed: bool) -> Controller {
         target: Target::Button(TOGGLE_COMMAND.to_owned()),
     });
     commands.extend(tabs::commands());
+    commands.push(Command {
+        title: "Keyboard shortcuts".to_owned(),
+        target: Target::Button(shell::SHORTCUTS.to_owned()),
+    });
     commands.push(Command {
         title: "Gallery: theme tokens, contrast floors and frame times".to_owned(),
         target: Target::Button(gallery::TOGGLE.to_owned()),

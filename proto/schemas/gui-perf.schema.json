@@ -1,0 +1,1541 @@
+{
+  "$defs": {
+    "PerfCheckGroup": {
+      "description": "The check runs of one group.",
+      "properties": {
+        "count": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "number"
+        },
+        "meanMs": {
+          "type": "number"
+        },
+        "ms": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "queuedMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "count",
+        "ms",
+        "meanMs",
+        "failed",
+        "queuedMs"
+      ],
+      "type": "object"
+    },
+    "PerfCommand": {
+      "description": "A command by how long it took.",
+      "properties": {
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "failed": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "fulls": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "maxMs": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "meanContext": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "meanMs": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ms": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "queuedMs": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "label",
+        "kind",
+        "count",
+        "ms",
+        "maxMs",
+        "failed",
+        "queuedMs",
+        "fulls"
+      ],
+      "type": "object"
+    },
+    "PerfCompaction": {
+      "description": "Context compactions.",
+      "properties": {
+        "auto": {
+          "type": "number"
+        },
+        "count": {
+          "type": "number"
+        },
+        "manual": {
+          "type": "number"
+        },
+        "meanAfter": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "meanBefore": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turnsBetween": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "count",
+        "auto",
+        "manual"
+      ],
+      "type": "object"
+    },
+    "PerfCost": {
+      "description": "Cost over the turns that could be priced.",
+      "properties": {
+        "priced": {
+          "type": "number"
+        },
+        "unpriced": {
+          "type": "number"
+        },
+        "usd": {
+          "type": "number"
+        },
+        "usdPerTurn": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "usd",
+        "priced",
+        "unpriced"
+      ],
+      "type": "object"
+    },
+    "PerfCycle": {
+      "description": "A workspace from creation to merge.",
+      "properties": {
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "toFirstCommitMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "toMergeMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "toPrMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "totalMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "items"
+      ],
+      "type": "object"
+    },
+    "PerfDashboard": {
+      "description": "What the dashboard shows beyond the rows of the other views.",
+      "properties": {
+        "cycles": {
+          "items": {
+            "$ref": "#/$defs/PerfCycle"
+          },
+          "type": "array"
+        },
+        "idle": {
+          "items": {
+            "$ref": "#/$defs/PerfIdle"
+          },
+          "type": "array"
+        },
+        "idleDays": {
+          "type": "number"
+        },
+        "pressure": {
+          "$ref": "#/$defs/PerfPressure"
+        },
+        "prs": {
+          "items": {
+            "$ref": "#/$defs/PerfPr"
+          },
+          "type": "array"
+        },
+        "reclaims": {
+          "items": {
+            "$ref": "#/$defs/PerfReclaim"
+          },
+          "type": "array"
+        },
+        "slowest": {
+          "items": {
+            "$ref": "#/$defs/PerfCommand"
+          },
+          "type": "array"
+        },
+        "stages": {
+          "items": {
+            "$ref": "#/$defs/PerfStage"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "$ref": "#/$defs/PerfSummary"
+        }
+      },
+      "required": [
+        "summary",
+        "stages",
+        "reclaims",
+        "prs",
+        "cycles",
+        "pressure",
+        "idle",
+        "idleDays",
+        "slowest"
+      ],
+      "type": "object"
+    },
+    "PerfDenial": {
+      "description": "One refusal case.",
+      "properties": {
+        "commandClasses": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "firstAt": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "lastAt": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "workspaces": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "rule",
+        "reason",
+        "count",
+        "workspaces",
+        "tools",
+        "commandClasses",
+        "firstAt",
+        "lastAt"
+      ],
+      "type": "object"
+    },
+    "PerfError": {
+      "description": "One internal error, by fingerprint.",
+      "properties": {
+        "build": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "component": {
+          "type": "string"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "fatal": {
+          "type": "boolean"
+        },
+        "firstAt": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "frame": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lastAt": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "op": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerfErrorOp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stack": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspaces": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "component",
+        "message",
+        "count",
+        "firstAt",
+        "lastAt",
+        "workspaces",
+        "fatal"
+      ],
+      "type": "object"
+    },
+    "PerfErrorOp": {
+      "description": "The operation an error failed in.",
+      "properties": {
+        "argv": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cmd": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exit": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "timeout": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "PerfHour": {
+      "description": "Queue pressure in one hour of the day.",
+      "properties": {
+        "capMs": {
+          "type": "number"
+        },
+        "depthSum": {
+          "type": "number"
+        },
+        "gateMs": {
+          "type": "number"
+        },
+        "hour": {
+          "type": "number"
+        },
+        "maxDepth": {
+          "type": "number"
+        },
+        "queuedMs": {
+          "type": "number"
+        },
+        "runs": {
+          "type": "number"
+        },
+        "waited": {
+          "type": "number"
+        },
+        "waitsMs": {
+          "$ref": "#/$defs/PerfWaits"
+        }
+      },
+      "required": [
+        "hour",
+        "runs",
+        "waited",
+        "queuedMs",
+        "depthSum",
+        "maxDepth",
+        "capMs",
+        "gateMs",
+        "waitsMs"
+      ],
+      "type": "object"
+    },
+    "PerfHuman": {
+      "description": "What the person typed and answered.",
+      "properties": {
+        "auto": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "buckets": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "chars": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "maxChars": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "meanChars": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "measured": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "permissionsAnswered": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "permissionsAsked": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "permissionsDeclined": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "prompts": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "questionsAnswered": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "questionsAsked": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "questionsDeclined": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "prompts",
+        "auto",
+        "measured",
+        "chars",
+        "maxChars",
+        "buckets",
+        "questionsAsked",
+        "questionsAnswered",
+        "questionsDeclined",
+        "permissionsAsked",
+        "permissionsAnswered",
+        "permissionsDeclined"
+      ],
+      "type": "object"
+    },
+    "PerfIdle": {
+      "description": "A claim with no turn in a while.",
+      "properties": {
+        "idleDays": {
+          "type": "number"
+        },
+        "lastTurnAt": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "idleDays"
+      ],
+      "type": "object"
+    },
+    "PerfLimit": {
+      "description": "One of Claude's usage limit windows.",
+      "properties": {
+        "burnPerHour": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lastPct": {
+          "type": "number"
+        },
+        "pct": {
+          "$ref": "#/$defs/PerfStat"
+        }
+      },
+      "required": [
+        "pct",
+        "lastPct"
+      ],
+      "type": "object"
+    },
+    "PerfLimits": {
+      "description": "Claude's usage limits.",
+      "properties": {
+        "fiveHour": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerfLimit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weekly": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerfLimit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "PerfMachine": {
+      "description": "The whole machine. A series holds one value per bucket, `null` where no sample falls.",
+      "properties": {
+        "coveredMs": {
+          "type": "number"
+        },
+        "cpu": {
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "cpuStat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerfStat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastAt": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "load": {
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "loadStat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerfStat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mem": {
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "memAvailMinKb": {
+          "type": "number"
+        },
+        "memTotalKb": {
+          "type": "number"
+        },
+        "memUsedPct": {
+          "$ref": "#/$defs/PerfStat"
+        },
+        "pressureMs": {
+          "type": "number"
+        },
+        "samples": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "stall": {
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "swapUsedPct": {
+          "$ref": "#/$defs/PerfStat"
+        }
+      },
+      "required": [
+        "samples",
+        "coveredMs",
+        "pressureMs",
+        "memUsedPct",
+        "swapUsedPct",
+        "memAvailMinKb",
+        "memTotalKb",
+        "lastAt",
+        "cpu",
+        "mem",
+        "load",
+        "stall"
+      ],
+      "type": "object"
+    },
+    "PerfPr": {
+      "description": "One pull request of the window.",
+      "properties": {
+        "checkReruns": {
+          "type": "number"
+        },
+        "commitsAfterOpen": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "costUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "greenToMergeMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "number": {
+          "type": "number"
+        },
+        "openToGreenMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "openToMergeMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "reviewResolveMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "reviewWaitMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "state": {
+          "type": "string"
+        },
+        "turns": {
+          "type": "number"
+        },
+        "unpricedTurns": {
+          "type": "number"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "repo",
+        "number",
+        "state",
+        "turns",
+        "unpricedTurns",
+        "checkReruns"
+      ],
+      "type": "object"
+    },
+    "PerfPressure": {
+      "description": "Check queue pressure.",
+      "properties": {
+        "capMs": {
+          "type": "number"
+        },
+        "gateMs": {
+          "type": "number"
+        },
+        "hours": {
+          "items": {
+            "$ref": "#/$defs/PerfHour"
+          },
+          "type": "array"
+        },
+        "maxDepth": {
+          "type": "number"
+        },
+        "maxParallel": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "queuedMs": {
+          "type": "number"
+        },
+        "runs": {
+          "type": "number"
+        },
+        "unattributedMs": {
+          "type": "number"
+        },
+        "untrackedMs": {
+          "type": "number"
+        },
+        "waited": {
+          "type": "number"
+        },
+        "waitsMs": {
+          "$ref": "#/$defs/PerfWaits"
+        }
+      },
+      "required": [
+        "runs",
+        "waited",
+        "queuedMs",
+        "maxDepth",
+        "capMs",
+        "gateMs",
+        "waitsMs",
+        "unattributedMs",
+        "untrackedMs",
+        "hours"
+      ],
+      "type": "object"
+    },
+    "PerfReclaim": {
+      "description": "A workspace whose processes the reclaimer stopped.",
+      "properties": {
+        "count": {
+          "type": "number"
+        },
+        "cpu": {
+          "type": "number"
+        },
+        "last": {
+          "type": "string"
+        },
+        "lastAt": {
+          "type": "number"
+        },
+        "memory": {
+          "type": "number"
+        },
+        "reniced": {
+          "type": "number"
+        },
+        "slept": {
+          "type": "number"
+        },
+        "sleptMs": {
+          "type": "number"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "count",
+        "cpu",
+        "memory",
+        "slept",
+        "reniced",
+        "sleptMs",
+        "lastAt",
+        "last"
+      ],
+      "type": "object"
+    },
+    "PerfRepo": {
+      "description": "One repo of the sessions view.",
+      "properties": {
+        "count": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "number"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/PerfRepoGroup"
+          },
+          "type": "array"
+        },
+        "ms": {
+          "type": "number"
+        },
+        "queuedMs": {
+          "type": "number"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "count",
+        "ms",
+        "queuedMs",
+        "failed",
+        "groups"
+      ],
+      "type": "object"
+    },
+    "PerfRepoGroup": {
+      "description": "One check group of a repo, with the commands it ran.",
+      "properties": {
+        "count": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "number"
+        },
+        "fulls": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ms": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "queuedMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "count",
+        "ms",
+        "failed",
+        "queuedMs",
+        "fulls"
+      ],
+      "type": "object"
+    },
+    "PerfSkill": {
+      "description": "What the turns that invoked a skill spent.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "tokens": {
+          "type": "number"
+        },
+        "turns": {
+          "type": "number"
+        },
+        "usd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "turns",
+        "tokens"
+      ],
+      "type": "object"
+    },
+    "PerfStage": {
+      "description": "One lifecycle stage.",
+      "properties": {
+        "checkFailures": {
+          "type": "number"
+        },
+        "checks": {
+          "type": "number"
+        },
+        "costUsd": {
+          "type": "number"
+        },
+        "entries": {
+          "type": "number"
+        },
+        "externalWaitMs": {
+          "type": "number"
+        },
+        "inputTokens": {
+          "type": "number"
+        },
+        "outputTokens": {
+          "type": "number"
+        },
+        "reentries": {
+          "type": "number"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "subagentCostUsd": {
+          "type": "number"
+        },
+        "subagentTokens": {
+          "type": "number"
+        },
+        "turnMs": {
+          "type": "number"
+        },
+        "turns": {
+          "type": "number"
+        },
+        "wallMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "stage",
+        "entries",
+        "reentries",
+        "wallMs",
+        "turns",
+        "turnMs",
+        "inputTokens",
+        "outputTokens",
+        "subagentTokens",
+        "costUsd",
+        "subagentCostUsd",
+        "checks",
+        "checkFailures",
+        "externalWaitMs"
+      ],
+      "type": "object"
+    },
+    "PerfStat": {
+      "description": "Average, 95th percentile and maximum.",
+      "properties": {
+        "avg": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "p95": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "avg",
+        "p95",
+        "max"
+      ],
+      "type": "object"
+    },
+    "PerfSubagents": {
+      "description": "Subagent runs.",
+      "properties": {
+        "cost": {
+          "$ref": "#/$defs/PerfCost"
+        },
+        "count": {
+          "type": "number"
+        },
+        "measured": {
+          "type": "number"
+        },
+        "ms": {
+          "type": "number"
+        },
+        "tokens": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "count",
+        "ms",
+        "measured",
+        "tokens",
+        "cost"
+      ],
+      "type": "object"
+    },
+    "PerfSummary": {
+      "description": "The folded history of a window, for all workspaces or one.",
+      "properties": {
+        "activeMs": {
+          "type": "number"
+        },
+        "awayMs": {
+          "type": "number"
+        },
+        "bash": {
+          "items": {
+            "$ref": "#/$defs/PerfTally"
+          },
+          "type": "array"
+        },
+        "blockedMs": {
+          "type": "number"
+        },
+        "checkMs": {
+          "type": "number"
+        },
+        "checkRuns": {
+          "type": "number"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/PerfCheckGroup"
+          },
+          "type": "array"
+        },
+        "compaction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerfCompaction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cost": {
+          "$ref": "#/$defs/PerfCost"
+        },
+        "human": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerfHuman"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "idleMs": {
+          "type": "number"
+        },
+        "maxCallsPerTurn": {
+          "type": "number"
+        },
+        "modelMs": {
+          "type": "number"
+        },
+        "permissionMs": {
+          "type": "number"
+        },
+        "permissions": {
+          "type": "number"
+        },
+        "questionMs": {
+          "type": "number"
+        },
+        "questions": {
+          "type": "number"
+        },
+        "sessions": {
+          "type": "number"
+        },
+        "skillTokens": {
+          "items": {
+            "$ref": "#/$defs/PerfSkill"
+          },
+          "type": "array"
+        },
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/PerfTally"
+          },
+          "type": "array"
+        },
+        "subagents": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerfSubagents"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tokens": {
+          "$ref": "#/$defs/PerfTokens"
+        },
+        "toolCalls": {
+          "type": "number"
+        },
+        "toolMs": {
+          "type": "number"
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/PerfTally"
+          },
+          "type": "array"
+        },
+        "turnMs": {
+          "type": "number"
+        },
+        "turns": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "sessions",
+        "turns",
+        "turnMs",
+        "activeMs",
+        "modelMs",
+        "toolMs",
+        "permissionMs",
+        "permissions",
+        "questionMs",
+        "questions",
+        "blockedMs",
+        "idleMs",
+        "awayMs",
+        "toolCalls",
+        "maxCallsPerTurn",
+        "checkRuns",
+        "checkMs",
+        "tokens",
+        "cost",
+        "tools",
+        "bash",
+        "checks",
+        "skills",
+        "skillTokens"
+      ],
+      "type": "object"
+    },
+    "PerfTally": {
+      "description": "How often one thing ran and how long it took.",
+      "properties": {
+        "count": {
+          "type": "number"
+        },
+        "meanMs": {
+          "type": "number"
+        },
+        "ms": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "count",
+        "ms",
+        "meanMs"
+      ],
+      "type": "object"
+    },
+    "PerfTokens": {
+      "description": "Token counts. `hit_pct` is absent when nothing was read, `mean_context` is per turn.",
+      "properties": {
+        "cacheCreate": {
+          "type": "number"
+        },
+        "cacheRead": {
+          "type": "number"
+        },
+        "calls": {
+          "type": "number"
+        },
+        "hitPct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "input": {
+          "type": "number"
+        },
+        "meanContext": {
+          "type": "number"
+        },
+        "output": {
+          "type": "number"
+        },
+        "peakContext": {
+          "type": "number"
+        },
+        "sidechainCalls": {
+          "type": "number"
+        },
+        "thinking": {
+          "type": "number"
+        },
+        "turns": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "input",
+        "output",
+        "cacheCreate",
+        "cacheRead",
+        "thinking",
+        "calls",
+        "turns",
+        "peakContext",
+        "meanContext",
+        "sidechainCalls"
+      ],
+      "type": "object"
+    },
+    "PerfUsage": {
+      "description": "The memory and CPU of one workspace.",
+      "properties": {
+        "coveredMs": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "cpu": {
+          "$ref": "#/$defs/PerfStat"
+        },
+        "lastAt": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "lastCpu": {
+          "type": "number"
+        },
+        "lastMemKb": {
+          "type": "number"
+        },
+        "lastProcs": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "memKb": {
+          "$ref": "#/$defs/PerfStat"
+        },
+        "procsMax": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "samples": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "samples",
+        "coveredMs",
+        "memKb",
+        "cpu",
+        "procsMax",
+        "lastAt",
+        "lastMemKb",
+        "lastCpu",
+        "lastProcs"
+      ],
+      "type": "object"
+    },
+    "PerfWaits": {
+      "description": "Check queue wait by cause.",
+      "properties": {
+        "cpu": {
+          "type": "number"
+        },
+        "detached": {
+          "type": "number"
+        },
+        "headOfLine": {
+          "type": "number"
+        },
+        "heavy": {
+          "type": "number"
+        },
+        "load": {
+          "type": "number"
+        },
+        "overhead": {
+          "type": "number"
+        },
+        "parallel": {
+          "type": "number"
+        },
+        "queue": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "queue",
+        "headOfLine",
+        "parallel",
+        "heavy",
+        "load",
+        "cpu",
+        "overhead",
+        "detached"
+      ],
+      "type": "object"
+    },
+    "PerfWorkspace": {
+      "description": "One workspace of the sessions view.",
+      "properties": {
+        "stages": {
+          "items": {
+            "$ref": "#/$defs/PerfStage"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "$ref": "#/$defs/PerfSummary"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "summary",
+        "stages"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/perf/<window>`: one window of history. `at` is when the views were computed; `problem` says why they are not current. Rows are in the order the Perf pane shows them.",
+  "properties": {
+    "at": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "commands": {
+      "items": {
+        "$ref": "#/$defs/PerfCommand"
+      },
+      "type": "array"
+    },
+    "dashboard": {
+      "$ref": "#/$defs/PerfDashboard"
+    },
+    "denials": {
+      "items": {
+        "$ref": "#/$defs/PerfDenial"
+      },
+      "type": "array"
+    },
+    "errors": {
+      "items": {
+        "$ref": "#/$defs/PerfError"
+      },
+      "type": "array"
+    },
+    "limits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PerfLimits"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "machine": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PerfMachine"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "problem": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "repos": {
+      "items": {
+        "$ref": "#/$defs/PerfRepo"
+      },
+      "type": "array"
+    },
+    "usage": {
+      "items": {
+        "$ref": "#/$defs/PerfUsage"
+      },
+      "type": "array"
+    },
+    "window": {
+      "type": "string"
+    },
+    "workspaces": {
+      "items": {
+        "$ref": "#/$defs/PerfWorkspace"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "window",
+    "dashboard",
+    "workspaces",
+    "repos",
+    "commands",
+    "denials",
+    "usage",
+    "errors"
+  ],
+  "title": "Perf",
+  "type": "object"
+}
