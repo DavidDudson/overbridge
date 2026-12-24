@@ -127,8 +127,8 @@ fn review_record(row: &ReviewRow, since: &str) -> Value {
         json!({"slug": row.repo, "pr": row.number, "status": "preparing", "since": since});
 
     for (key, value) in [("head", &row.head), ("base", &row.base)] {
-        if let Some(value) = value {
-            review[key] = json!(value);
+        if let (Some(value), Some(fields)) = (value, review.as_object_mut()) {
+            fields.insert(key.to_owned(), json!(value));
         }
     }
 
