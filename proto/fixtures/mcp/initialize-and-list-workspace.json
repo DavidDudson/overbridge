@@ -2079,7 +2079,7 @@
               "properties": {
                 "by": {
                   "type": "string",
-                  "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, cache, blocked, hooks, jobs, calls, context [string, e.g. \"commands\"]"
+                  "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, calls, context [string, e.g. \"commands\"]"
                 },
                 "hours": {
                   "anyOf": [

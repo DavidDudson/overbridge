@@ -1940,7 +1940,7 @@
       "flags": [
         {
           "name": "by",
-          "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, cache, blocked, hooks, jobs, calls, context",
+          "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, calls, context",
           "type": "string",
           "example": "commands"
         },

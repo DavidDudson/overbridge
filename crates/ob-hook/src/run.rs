@@ -20,6 +20,7 @@ use crate::lsp_nudge::lsp_advice;
 use crate::lsp_rules::{Tuning, opted_in};
 use crate::missing_path::{RealFs, missing_read, scope_for};
 use crate::poll_nudge::poll_advice_for;
+use crate::asks::{self, Ask};
 use crate::prompt::{Typed, clear_seen, goal_of, record_human_input, record_watch_turn};
 use crate::read_nudge::{FileStore, cd_advice, read_advice_for};
 use crate::refresh::{cache_stale, claim};
@@ -147,6 +148,17 @@ fn history(call: &Hook<'_>) {
         now,
         ..
     } = *call;
+
+    if env.name.is_some() {
+        let ask = Ask {
+            meta,
+            ws,
+            at: now,
+            keep: env.human_text,
+        };
+
+        drop(asks::record(&ask, event, input));
+    }
 
     if let Some(mut record) = claude_record(input, now) {
         enrich(&mut record, input, &|| scope(env, ws, input));
@@ -609,6 +621,17 @@ pub(crate) fn drop_refused(env: &Env, input: &Value, now: u64) {
     };
     let meta = env.meta();
     let _lock = calls::lock(&meta, ws);
+
+    if env.name.is_some() {
+        let ask = Ask {
+            meta: &meta,
+            ws,
+            at: now,
+            keep: env.human_text,
+        };
+
+        drop(asks::record(&ask, "Refused", input));
+    }
 
     calls::forget(&meta, ws, input);
     drop(set_action(
