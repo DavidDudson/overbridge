@@ -22,7 +22,7 @@ open_enum! {
         RepoUnlock => "repo-unlock",
         PrReply => "pr-reply",
         PrResolve => "pr-resolve",
-        PrScreenshots => "pr-screenshots",
+        PrReceipts => "pr-receipts",
         ScratchTree => "scratch-tree",
         ScratchRemove => "scratch-remove",
     }

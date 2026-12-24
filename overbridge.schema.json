@@ -219,7 +219,7 @@
       }
     },
     "pr-artifacts": {
-      "description": "`overbridge pr screenshots` may publish images as a pull request artifact (GitHub public preview; needs the github/gh-pr-artifact gh extension). Default false.",
+      "description": "`overbridge pr receipts` may publish evidence as a pull request artifact (GitHub public preview; needs the github/gh-pr-artifact gh extension). Default false.",
       "type": "boolean"
     },
     "pre-commit": {

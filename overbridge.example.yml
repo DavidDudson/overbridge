@@ -153,7 +153,7 @@ icebox:
 #   skip: true
 #   run: pnpm lint-staged --diff={base}...HEAD
 
-# `overbridge pr screenshots` publishes before/after images as a pull request artifact and shows them in the PR body.
+# `overbridge pr receipts` publishes a PR's evidence as a pull request artifact and shows the media in the PR body.
 # Needs the github/gh-pr-artifact gh extension and the Pull Request Artifacts preview on your account. Default false.
 # pr-artifacts: true
 

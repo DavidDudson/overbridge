@@ -972,13 +972,10 @@
           "example": "app"
         },
         {
-          "name": "shots",
-          "description": "One per view, label=after.png or label=before.png:after.png",
+          "name": "manifest",
+          "description": "Path to the receipts JSON manifest",
           "required": true,
-          "rest": true,
-          "example": [
-            "Settings page=before.png:after.png"
-          ]
+          "example": "receipts.json"
         }
       ],
       "flags": [
@@ -987,16 +984,22 @@
           "description": "Another layer's PR number (default: the claimed PR)",
           "type": "number",
           "example": 7
+        },
+        {
+          "name": "check",
+          "description": "Only report the gaps; publishes nothing",
+          "type": "boolean",
+          "example": true
         }
       ],
       "readOnly": false,
       "scope": "workspace",
-      "tool": "pr_screenshots",
+      "tool": "pr_receipts",
       "cli": [
         "pr",
-        "screenshots"
+        "receipts"
       ],
-      "description": "Publish before/after images as the PR's screenshots artifact and put them in its body; needs pr-artifacts: true in the repo's config. Audited."
+      "description": "Check a receipts manifest (the evidence a PR owes), then publish it as the PR's receipts artifact and put screenshots, recordings and benchmarks in its body; publishing needs pr-artifacts: true in the repo's config. Audited."
     },
     {
       "positionals": [
