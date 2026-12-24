@@ -166,7 +166,7 @@ impl Inner {
     /// One board through its cache entry; a failure with nothing to serve is a note and no rows.
     async fn board(self: Arc<Self>, board: Board, force: bool) -> Read {
         let name = board.name().to_owned();
-        let repos = board.repos();
+        let failed = board.failed();
         let key = board.key();
         let me = Arc::clone(&self);
         let fetch = move || -> Fetching<Read> { Box::pin(me.read(board, force)) };
@@ -198,7 +198,7 @@ impl Inner {
                 Read {
                     rows: Vec::new(),
                     notes: vec![note],
-                    failed: repos,
+                    failed,
                     ..Read::default()
                 }
             }

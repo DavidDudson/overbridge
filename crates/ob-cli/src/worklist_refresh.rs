@@ -272,20 +272,29 @@ impl Board {
         matches!(self.0, Source::Github { .. })
     }
 
-    /// The `repo` of the rows this read supplies, and the repos it reads them for.
+    /// What [`Read::failed`] holds when this read fails.
     #[must_use]
-    pub fn repos(&self) -> Vec<String> {
-        repos_of(&self.0)
+    pub fn failed(&self) -> Vec<String> {
+        failed_of(&self.0)
     }
 }
 
 fn repos_of(source: &Source) -> Vec<String> {
     match source {
         Source::Github { repo, .. } => vec![repo.clone()],
-        Source::Jira { project, repos, .. } => {
-            std::iter::once(project).chain(repos).cloned().collect()
-        }
+        Source::Jira { repos, .. } => repos.clone(),
     }
+}
+
+/// What a failed read holds on to: its repos, and a Jira project, which is the `repo` of its rows.
+fn failed_of(source: &Source) -> Vec<String> {
+    let mut failed = repos_of(source);
+
+    if let Source::Jira { project, .. } = source {
+        failed.push(project.clone());
+    }
+
+    failed
 }
 
 /// The reads of one refresh and the notes of the repos that could not be planned.
@@ -411,7 +420,7 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
         }
         Err(fail) => Read {
             notes: vec![format!("{}: {}", state.name(), why(&fail))],
-            failed: repos_of(state),
+            failed: failed_of(state),
             ..Read::default()
         },
     }
@@ -594,10 +603,17 @@ fn keep_last_good(previous: Vec<Value>, fresh: Vec<Value>, failed: &[String]) ->
     let have: HashSet<String> = fresh.iter().map(row_key).collect();
     let mut rows = fresh;
 
+    let is_failed = |name: &str| failed.iter().any(|func| func == name);
+
     rows.extend(previous.into_iter().filter(|result| {
         let repo = result.get("repo").and_then(Value::as_str).unwrap_or("");
+        // two reads can share a Jira project, so a ticket must also be one of the failed read's
+        let ours = result
+            .get("repos")
+            .and_then(Value::as_array)
+            .is_none_or(|repos| repos.iter().filter_map(Value::as_str).any(is_failed));
 
-        failed.iter().any(|func| func == repo) && !have.contains(&row_key(result))
+        is_failed(repo) && ours && !have.contains(&row_key(result))
     }));
 
     rows
@@ -994,12 +1010,13 @@ mod tests {
             filter: None,
             site: None,
         };
-        let held = json!({"repo":"ENG","id":"ENG-1"});
+        let held = json!({"repo":"ENG","repos":["app"],"id":"ENG-1"});
+        let other = json!({"repo":"ENG","repos":["web"],"id":"ENG-5"});
 
         let read = read_source(&ctx, &source, true);
 
         assert_eq!(
-            keep_last_good(vec![held.clone()], read.rows, &read.failed),
+            keep_last_good(vec![held.clone(), other], read.rows, &read.failed),
             vec![held]
         );
     }
