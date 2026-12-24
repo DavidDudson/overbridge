@@ -100,10 +100,20 @@ pub fn is_agent_file(path: &str) -> bool {
     js::is_match(&AGENT_FILE, path)
 }
 
+/// A file with a comment syntax that is not prose: it counts as code wherever it sits.
+#[must_use]
+pub fn is_code_path(path: &str) -> bool {
+    family_of(path).is_some()
+        && !js::is_match(&PROSE_PATH, path)
+        && !js::is_match(&README_PATH, path)
+}
+
 /// The `agent.approvals` kind a change to `path` falls under; `None` for code and other files, whose comments are a kind of their own.
 #[must_use]
 pub fn prose_kind(path: &str) -> Option<&'static str> {
-    if is_agent_file(path) {
+    if is_code_path(path) {
+        None
+    } else if is_agent_file(path) {
         Some("agent-files")
     } else if js::is_match(&README_PATH, path) {
         Some("readmes")
@@ -325,7 +335,7 @@ fn is_skipped_diff_line(raw: &str) -> bool {
 /// The comments and docs change in `diff`, the unified diff of one edit to `path`.
 #[must_use]
 pub fn added_comments(path: &str, diff: &str) -> Added {
-    let docs = is_docs_path(path);
+    let docs = is_docs_path(path) && !is_code_path(path);
     let family = if docs { None } else { family_of(path) };
 
     if js::is_match(&GENERATED_PATH, path) {

@@ -442,7 +442,7 @@
     },
     "links": {},
     "code": 1,
-    "stdout": "{\"ok\":false,\"error\":\"unusable proposals\",\"problems\":[\"../x.ts: the path must be relative to the repo\",\"/abs.ts: the path must be relative to the repo\",\"(no file): the path must be relative to the repo\",\"README.md: a README or docs file takes no comment in this mode\",\"docs/a.ts: a README or docs file takes no comment in this mode\",\"x.bin: no comment syntax known for this file type\",\"a.vue: no comment syntax known for this file type\",\"a.ts: line must be a whole number of at least 1\",\"a.ts: line must be a whole number of at least 1\",\"a.ts:1: the comment must be one non-empty line\",\"a.html:1: the comment cannot contain -->\",\"a.css:1: the comment cannot contain */\"]}\n",
+    "stdout": "{\"ok\":false,\"error\":\"unusable proposals\",\"problems\":[\"../x.ts: the path must be relative to the repo\",\"/abs.ts: the path must be relative to the repo\",\"(no file): the path must be relative to the repo\",\"README.md: a README or docs file takes no comment in this mode\",\"x.bin: no comment syntax known for this file type\",\"a.vue: no comment syntax known for this file type\",\"a.ts: line must be a whole number of at least 1\",\"a.ts: line must be a whole number of at least 1\",\"a.ts:1: the comment must be one non-empty line\",\"a.html:1: the comment cannot contain -->\",\"a.css:1: the comment cannot contain */\"]}\n",
     "error": null,
     "after": {}
   },

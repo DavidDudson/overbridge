@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use ob_comments::{added_comments, is_agent_file, is_docs_path};
+use ob_comments::{added_comments, is_agent_file, is_code_path, is_docs_path};
 use regex::Regex;
 use serde::Serialize;
 
@@ -334,11 +334,13 @@ fn only_comments(file: &str, parsed: &ParsedPatch, diff: &str) -> bool {
 /// The kind of change `diff` makes to `file`.
 #[must_use]
 pub fn classify(file: &str, diff: &str) -> Kind {
-    if is_agent_file(file) {
+    let code = is_code_path(file);
+
+    if !code && is_agent_file(file) {
         return Kind::Rules;
     }
 
-    if is_docs_path(file) || PROSE.is_match(file) {
+    if !code && (is_docs_path(file) || PROSE.is_match(file)) {
         return Kind::Docs;
     }
 
