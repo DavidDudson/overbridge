@@ -32,6 +32,7 @@ paths:
 - Add a Tickets sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.
 
 - Never store prompt text, Bash text or secrets in history, `perf.json` or the export. Human input wording lives only in `<meta>/human-input/<ws>.jsonl` (0600), redacted and size-capped; `OVERBRIDGE_NO_HUMAN_TEXT` stores none.
+- Keep the `tasks` record and the `tasks` rows of `perf.json` to counts. Live rows come from `state.json` through the counter the caller passes to `refresh_perf`; history serves only removed workspaces.
 - Keep usage and machine samples in `usageStore()`, never in workspace history. The hook never imports it.
 - A sample covers at most `GAP_INTERVALS` intervals; never fill a gap.
 - A new field on `WindowView` or the export needs `docs/stats-export.md` and its sample updated in the same PR. `WindowView.limits` is required in `perf.json`.

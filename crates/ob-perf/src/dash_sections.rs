@@ -7,8 +7,8 @@ use ob_termtext::{bold, dim};
 use crate::commands::{COMMAND_COLUMNS, CommandRow};
 use crate::dash_builder::{Builder, Table};
 use crate::dash_rows::{
-    CYCLE_COLUMNS, IDLE_COLUMNS, PR_COLUMNS, RECLAIM_COLUMNS, STAGE_COLUMNS, cycle_lines, pr_lines,
-    pressure_lines, reclaim_lines, stage_table_lines,
+    CYCLE_COLUMNS, IDLE_COLUMNS, PR_COLUMNS, RECLAIM_COLUMNS, STAGE_COLUMNS, TASK_COLUMNS,
+    cycle_lines, pr_lines, pressure_lines, reclaim_lines, stage_table_lines, task_lines,
 };
 use crate::denials::DENIAL_COLUMNS;
 use crate::fmt::duration;
@@ -17,6 +17,7 @@ use crate::text::{ago, head, pad_end, pad_start};
 /// Every extra section, in the order the dashboard draws them.
 pub(crate) fn extra_sections(builder: &mut Builder<'_>) {
     stages_section(builder);
+    tasks_section(builder);
     reclaims_section(builder);
     denials_section(builder);
     prs_section(builder);
@@ -55,6 +56,31 @@ fn stages_section(builder: &mut Builder<'_>) {
     )));
 
     for line in stage_table_lines(&rows) {
+        builder.lines.push(format!("  {line}"));
+    }
+}
+
+fn tasks_section(builder: &mut Builder<'_>) {
+    let tasks = builder.extra.tasks;
+
+    if tasks.is_empty() {
+        return;
+    }
+
+    builder.lines.push(String::new());
+
+    let (rows, _) = builder.open(
+        Table {
+            id: "tasks",
+            title: "Tasks and acceptance criteria",
+            limit: usize::MAX,
+        },
+        &TASK_COLUMNS,
+        tasks,
+    );
+
+    for (row, line) in rows.iter().zip(task_lines(&rows)) {
+        let line = if row.removed { dim(&line) } else { line };
         builder.lines.push(format!("  {line}"));
     }
 }

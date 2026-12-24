@@ -18,7 +18,7 @@ pub use ops::{
     AuditAction, AuditRecord, CallCaller, CallOutcome, CallRecord, CallRoute, CallSurface,
     CheckRecord, DenialRecord, DenialSource, EngineErrorOp, EngineErrorRecord, HookImpl, HookName,
     HookOutcome, HookRecord, JobOutcome, JobRecord, NxStats, ReclaimRecord, RequestHistoryRecord,
-    StageRecord,
+    StageRecord, TasksRecord,
 };
 pub use review::{
     FindingOutcome, FindingRecord, ReviewOutcomeItem, ReviewOutcomeRecord, ReviewRecord,
@@ -125,6 +125,7 @@ records! {
     Review(ReviewRecord) => "review",
     ReviewOutcome(ReviewOutcomeRecord) => "review-outcome",
     Stage(StageRecord) => "stage",
+    Tasks(TasksRecord) => "tasks",
     Reclaim(ReclaimRecord) => "reclaim",
     Denial(DenialRecord) => "denial",
     Audit(AuditRecord) => "audit",
