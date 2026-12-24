@@ -842,7 +842,7 @@ mod tests {
         assert_eq!(server.five_hour.map(|window| window.pct), Some(43));
         assert_eq!(
             server.weekly.map(|window| window.resets_at),
-            Some(1_760_300_000_000)
+            Some(4_000_300_000_000)
         );
     }
 
@@ -852,7 +852,7 @@ mod tests {
         assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
         assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((false, Vec::new())));
 
-        let spent_more = SIDEBAR.replace("1760300000000", "1760300000001");
+        let spent_more = SIDEBAR.replace("4000300000000", "4000300000001");
 
         assert_eq!(
             controller.apply_sidebar(&spent_more),
