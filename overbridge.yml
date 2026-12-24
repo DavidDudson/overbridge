@@ -13,11 +13,10 @@ shell:
 
 commands:
   lint: just lint
-  typecheck: just rs-clippy
   test: just rs-test
 
 # `check --changed` scopes these to the packages the changes reach, with the CI recipes' flags and profile so their build
-# artifacts are shared; a change that reaches everything runs `commands` above.
+# artifacts are shared. A change that reaches everything tests with `commands.test` and lints the whole workspace, GUI included.
 check-changed:
   cargo:
     typecheck: cargo clippy {packages} --all-targets --all-features --locked --profile ci -- -D warnings
