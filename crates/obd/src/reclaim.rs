@@ -18,9 +18,8 @@ pub const MIN_GAP_MS: f64 = 10_000.0;
 pub const MAX_GAP_MS: f64 = 60_000.0;
 
 /// Programs that compile or bundle code or run a test suite.
-const HEAVY_PROGRAMS: [&str; 21] = [
+const HEAVY_PROGRAMS: [&str; 20] = [
     "cargo",
-    "just",
     "ng",
     "ngc",
     "ng-packagr",

@@ -386,7 +386,7 @@ fn messages_the_agent_reads_match_ts_to_the_byte() -> Res<()> {
 }
 
 #[test]
-fn cargo_and_just_trees_are_heavy() {
+fn cargo_trees_are_heavy_and_a_just_recipe_is_not_by_itself() {
     let node = |label: &str| usage::ProcNode {
         pid: 1,
         comm: String::new(),
@@ -400,6 +400,6 @@ fn cargo_and_just_trees_are_heavy() {
     assert!(is_heavy_proc(&node(
         "/nix/store/x/bin/cargo build --locked"
     )));
-    assert!(is_heavy_proc(&node("just rs-test")));
+    assert!(!is_heavy_proc(&node("just deploy")));
     assert!(!is_heavy_proc(&node("bash")));
 }

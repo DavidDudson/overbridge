@@ -34,6 +34,14 @@ fn words(text: &str) -> Vec<String> {
 #[case("just -f other.just build", true)]
 #[case("just rs-fmt test", true)]
 #[case("just rs-fmt", false)]
+#[case("just fmt-check", false)]
+#[case("just --color always rs-fmt", false)]
+#[case("just --set profile ci fmt", false)]
+#[case("just test -h", true)]
+#[case("just run --version", true)]
+#[case("just test-format", true)]
+#[case("just build-formatter", true)]
+#[case("just fmt-and-test", true)]
 #[case("just --list", false)]
 #[case("nix develop -c just check", true)]
 fn knows_heavy_commands(#[case] command: &str, #[case] heavy: bool) {
@@ -77,7 +85,7 @@ const CAPS: Caps = Caps {
     threads: 2,
     heavy_threads: 1,
     heavy_memory_mb: 4096,
-    cargo_jobs: 8,
+    cargo_jobs: Some(8),
 };
 
 const WHO: Who<'static> = Who {
@@ -192,14 +200,15 @@ fn an_exported_cargo_variable_stays() {
 }
 
 #[rstest]
-#[case::one_heavy_slot_takes_every_core(28, 1, 28)]
-#[case::two_slots_split_them(28, 2, 14)]
-#[case::no_cap(28, 0, 28)]
-#[case::more_slots_than_cores(2, 8, 1)]
+#[case::one_heavy_slot_sets_nothing(28, 1, None)]
+#[case::two_slots_split_them(28, 2, Some(14))]
+#[case::no_cap(28, 0, None)]
+#[case::more_slots_than_cores(2, 8, Some(1))]
+#[case::one_core(1, 2, None)]
 fn cargo_jobs_is_the_share_of_one_heavy_slot(
     #[case] cores: u64,
     #[case] slots: u64,
-    #[case] want: u64,
+    #[case] want: Option<u64>,
 ) {
     assert_eq!(cargo_jobs(cores, slots), want);
 }

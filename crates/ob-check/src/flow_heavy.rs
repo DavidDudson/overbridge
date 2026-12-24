@@ -96,18 +96,30 @@ const LIGHT_JUST_FLAGS: &[&str] = &[
     "-s",
 ];
 /// `just` flags that take the next word as their value.
-const JUST_VALUE_FLAGS: &[&str] = &["--justfile", "--working-directory", "-d", "-f"];
+const JUST_VALUE_FLAGS: &[&str] = &[
+    "--color",
+    "--dotenv-filename",
+    "--dotenv-path",
+    "--justfile",
+    "--shell",
+    "--working-directory",
+    "-d",
+    "-f",
+];
 
-/// The words that are not flags, `+toolchain` picks, `VAR=value` overrides or flag values.
-fn positionals<'a>(args: &'a [String], value_flags: &[&str]) -> Vec<&'a str> {
-    let mut words = args.iter().map(String::as_str);
+/// The words, with their place, that are not flags, `+toolchain` picks, `VAR=value` overrides or flag values.
+fn positionals<'a>(args: &'a [String], value_flags: &[&str]) -> Vec<(usize, &'a str)> {
+    let mut words = args.iter().map(String::as_str).enumerate();
     let mut out = Vec::new();
 
-    while let Some(word) = words.next() {
-        if value_flags.contains(&word) {
+    while let Some((at, word)) = words.next() {
+        if word == "--set" {
+            words.next();
+            words.next();
+        } else if value_flags.contains(&word) {
             words.next();
         } else if !word.starts_with(['-', '+']) && !word.contains('=') {
-            out.push(word);
+            out.push((at, word));
         }
     }
 
@@ -118,19 +130,28 @@ fn positionals<'a>(args: &'a [String], value_flags: &[&str]) -> Vec<&'a str> {
 fn is_light_cargo(args: &[String]) -> bool {
     positionals(args, CARGO_VALUE_FLAGS)
         .first()
-        .is_none_or(|sub| LIGHT_CARGO.contains(sub))
+        .is_none_or(|(_, sub)| LIGHT_CARGO.contains(sub))
 }
 
 /// Whether `just` only lists recipes or runs formatting ones. What any other recipe runs is unknown.
 fn is_light_just(args: &[String]) -> bool {
     let recipes = positionals(args, JUST_VALUE_FLAGS);
 
+    // words after the first recipe are its own arguments
+    let end = recipes.first().map_or(args.len(), |(at, _)| *at);
+
     args.iter()
+        .take(end)
         .any(|arg| LIGHT_JUST_FLAGS.contains(&arg.as_str()))
-        || (!recipes.is_empty()
-            && recipes
-                .iter()
-                .all(|name| name.contains("fmt") || name.contains("format")))
+        || (!recipes.is_empty() && recipes.iter().all(|(_, name)| is_format_recipe(name)))
+}
+
+/// Whether a recipe name has a `fmt` or `format` word and none that says it compiles or tests.
+fn is_format_recipe(name: &str) -> bool {
+    let words = || name.split(['-', '_', ':']);
+
+    words().any(|word| matches!(word, "fmt" | "format"))
+        && !words().any(|word| matches!(word, "build" | "clippy" | "lint" | "test"))
 }
 
 /// Whether the nx target or script is light.
