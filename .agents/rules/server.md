@@ -17,7 +17,7 @@ paths:
 - Pass `start: false` in tests that call a client so no test starts a real server.
 - Replace a server only when the client's build is newer (`OVERBRIDGE_BUILD_TIME`), or by release version when either side lacks a build time. Never treat a rev or dev version as newer, or side-by-side builds kill each other's server.
 - Keep `OVERBRIDGE_NO_SERVER` honoured by every client.
-- Answer `GET /v1/hello` before every gate (version, removed worker) with the daemon's version, build time, protocol, pid, start time and executable. A client that lives long (`ob mcp`, the GUI, a sidebar) reads it with `Client::handshake` and acts on the verdict: replace an older server, refuse a newer one with a restart message, refuse any other build and leave it running. Bump `PROTOCOL` when a route's shape changes.
+- Answer `GET /v1/hello` before every gate (version, removed worker) with the daemon's version, build time, protocol, pid, start time and executable. A client that lives long (`ob mcp`, the GUI, a sidebar) reads it with `Client::handshake` and acts on the verdict. Replace an older server, refuse a newer one with a restart message, refuse any other build and leave it running. Bump `PROTOCOL` when a route's shape changes.
 - Never signal an `obd hold` holder or a session when replacing a daemon; replacing obd leaves the agents running (the new daemon adopts the holders).
 - Make a forced get start a fetch after the call.
 - Never pass a workspace's `OVERBRIDGE_NAME` to the server.
@@ -26,10 +26,10 @@ paths:
 - Keep `DAEMON` in `crates/ob/src/lib.rs` in step with `ROUTES`.
 - Run `watch tick|wake|effect` and a bare `watch` through the existing path. Do not route them in `obd-cmd`.
 
-- Route in `handler.rs` in this order: the version gate (409 for any other build, drain only for a newer one), then `GET /status`, `/events`, `POST /events/publish`, then the rest.
+- Route in `handler.rs` in this order: the version gate (409 for any other build, drain only for a newer one). Then route `GET /status`, `/events`, `POST /events/publish`, then the rest.
 - Install a route only after `install` has built its service (`Core::set_*`); until then answer as the router does without it. `install` runs on its own task after the socket serves.
 - Keep daemon tests on a short `/tmp` root (`sockaddr_un` length). Never touch `umask`; it is process-wide.
-- Exit the daemon when its own executable was removed (`worker_file`) or, on the second reading in a row, when another start took its pid file or socket (`HoldTracker`). `obd serve` exits 0 when a live holder has the pid file.
+- Exit the daemon when its own executable was removed (`worker_file`). Also exit, on the second reading in a row, when another start took its pid file or socket (`HoldTracker`). `obd serve` exits 0 when a live holder has the pid file.
 - Keep daemon logic pure over injected ports (`Deps`, `Os`, `Effects`, `WatchPort`, `Cargo`-style traits); put I/O in the `*_run.rs` shell. Keep each port trait at five methods or fewer (`trait-size`).
 - Build the `/ws/<ws>/spawn/agent` spec in process with `ob_launch::spawn_spec` on a blocking thread under a 30 s limit, never in a child. Keep the answers 400 `bad workspace name`, 404 `no workspace <ws>`, 502 `{error}`.
 - Never gate a handle in `prlist_run::install` on the upstream: obd runs with none, and a handle behind it is a duty that never runs. Install a duty that needs no `gh` token (sweep, keep, wake) before the `gh` gate, with a case in the `install` test.
@@ -46,10 +46,10 @@ paths:
 - Keep `tests/prlist_points.rs` green: it pins the GitHub points of a simulated four hours (`crates/ob-gh/tests/fixtures/prlist-day.json`). A change in the calls fails it until `expected` is updated on purpose. REST costs no points.
 - Keep the GraphQL `query_cost` model identical in `ob-gh` and the test.
 - Send `gh` mentions, PR list and item reads through the shared client and rate gate. A rate-limit failure feeds the gate; a paused gate serves cache and runs no unforced read.
-- Refresh `top:<ws>` with `force=1` (`landed.rs`) when a fresh @prs read no longer holds a workspace's PR open or a gh write names the workspace (at most once per 5 s); `watch.landed-refresh: false` turns it off. Never add a poll for it.
+- Refresh `top:<ws>` with `force=1` (`landed.rs`) when a fresh @prs read no longer holds a workspace's PR open or a gh write names the workspace (at most once per 5 s). `watch.landed-refresh: false` turns it off. Never add a poll for it.
 - Publish `prlist:<kind>`, `prs:<kind>`, `top:<ws>`, `worklist`, `perf` and `stats` only on a fresh read, never on a hit or stale value.
-- Publish `apps` from `apps_watch.rs`: an app's exit and readiness write no file, so it scans records, processes and ready checks every 2 s, only while an `/events` stream is open. Keep it free of git calls, and never ask a ready app again.
-- Watch the GUI files with inotify through `rustix` and add no crate for it; batch each key once 50 ms after the first change of a burst.
+- Publish `apps` from `apps_watch.rs`: an app's exit and readiness write no file. It therefore scans records, processes and ready checks every 2 s, only while an `/events` stream is open. Keep it free of git calls, and never ask a ready app again.
+- Watch the GUI files with inotify through `rustix` and add no crate for it. Batch each key once 50 ms after the first change of a burst.
 
 - Answer `/session/*` in `session_route.rs` (pure) and `session_run.rs` (I/O); never proxy it.
 - Obd's idle exit waits for `SessionHandle::busy`.
@@ -57,7 +57,7 @@ paths:
 - Only read agent state files. A relaunch request file wins over the restart policy. On one, rebuild the argv and launch env from state and config (`ob_launch::supervised`), never from the request file; if that fails, start the last argv.
 - Hold a `whenIdle` relaunch request until `ob_ws::turn_over`, whatever its age, send no prompt for it, and never let it bring back an agent someone else ended.
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
-- Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child, and adopt the holders found in `<meta>/holders` on start (`SessionHandle::begin_restore`, then `restore_held`). A restart of obd must leave the agents running.
+- Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child. Adopt the holders found in `<meta>/holders` on start (`SessionHandle::begin_restore`, then `restore_held`). A restart of obd must leave the agents running.
 - Call `begin_restore` before anything is served, and make every session route, `agent_ensure` and the wire socket wait for `SessionHandle::restored`. Put the progress on the sidebar view as `restore` while the take-over runs, and publish `sidebar` after each step.
 - Never start a second agent while a holder runs one: the pane revives obd and waits.
 - Keep a supervised session's spawn body in `<meta>/holders/<id>.body` while it is supervised, so an adopted agent is supervised again; remove it when the supervisor finishes.
