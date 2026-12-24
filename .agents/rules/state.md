@@ -25,7 +25,7 @@ paths:
 - Derive workspace status, lane, progress and "needs you" only from `ob-state`. Add no second derivation in a pane, view or GUI.
 - Model state as orthogonal regions (`agent`, `phase`, `ci`, `review`, `merge`, `watch`) plus a `pending` set. Add a state as a region state, not a new bucket.
 - Change state only through the pure `step(state, event) -> Result<State, Illegal>`. Return `Err`, log it and keep state on an illegal transition. Cover every region state by event kind in the table test.
-- Persist state as a fold of the event log at `<meta>/wstate/<ws>.json`, versioned, written through `withState()`.
+- Derive state at read time by folding facts or history lines through `step` (`derive`, `replay` in `crates/ob-state/src/adapt`). Persist no state file of its own.
 - Pick the headline by priority: pending items, then failures with no actor (only while the agent is not working), running activity, passive waits, rest. Show every other active region as a chip.
 - Treat CodeRabbit as an informational chip. Never make it a pending kind or a blocker headline.
 - Add a label, glyph and colour as a registry row; consumers iterate the registry. Use Nerd Font glyphs from the registry in `crates/ob-worklist/src/look.rs`. No emoji.

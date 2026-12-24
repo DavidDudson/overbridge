@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ob_cli::Env;
 use ob_mux::Mux as _;
 use ob_mux::tmux::{Direction, NewPane, TabLayout as _};
+use ob_mux::view::View;
 use serde_json::Value;
 
 use crate::tty::raw::Screen;
@@ -287,21 +288,10 @@ impl Host for System<'_> {
         let file = dir.join("mux-view.json");
         let lock = dir.join("mux-view.lock");
         let now = self.now_ms();
-        let read = || -> Option<(u64, Option<String>)> {
-            let Value::Object(view) =
-                serde_json::from_str(&std::fs::read_to_string(&file).ok()?).ok()?
-            else {
-                return None;
-            };
-
-            Some((
-                whole(view.get("atMs")?.as_f64()?),
-                view.get("focused")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-            ))
-        };
-        let cached = read();
+        let cached = ob_fs::read_json::<View>(&file)
+            .ok()
+            .flatten()
+            .map(|view| (u64::try_from(view.at_ms).unwrap_or(0), view.focused));
 
         if let Some((at, focused)) = &cached
             && now.saturating_sub(*at) < VIEW_MAX_AGE_MS
