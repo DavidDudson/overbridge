@@ -5,7 +5,7 @@ use obd::pressure::{
     machine_line, rank_victims, victims_of,
 };
 use obd::pressure_state::{Paused, PressureState, Sleeper};
-use obd::reclaim::{self, Machine, clip, heavy_roots, program_of};
+use obd::reclaim::{self, Machine, clip, heavy_roots, is_heavy_proc, program_of};
 use obd::usage_record::MachineSample;
 use std::collections::HashMap;
 
@@ -383,4 +383,23 @@ fn messages_the_agent_reads_match_ts_to_the_byte() -> Res<()> {
         "clip on a char boundary"
     );
     Ok(())
+}
+
+#[test]
+fn cargo_and_just_trees_are_heavy() {
+    let node = |label: &str| usage::ProcNode {
+        pid: 1,
+        comm: String::new(),
+        label: label.to_owned(),
+        cpu_percent: 0.0,
+        rss_kb: 0,
+        elapsed_seconds: 0.0,
+        children: Vec::new(),
+    };
+
+    assert!(is_heavy_proc(&node(
+        "/nix/store/x/bin/cargo build --locked"
+    )));
+    assert!(is_heavy_proc(&node("just rs-test")));
+    assert!(!is_heavy_proc(&node("bash")));
 }
