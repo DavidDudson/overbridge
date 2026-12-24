@@ -142,7 +142,7 @@ fn openable(url: &str) -> bool {
     web && !url.chars().any(|ch| ch.is_whitespace() || ch.is_control())
 }
 
-/// `config` is the resolved config of the repo's worktree.
+/// What pressing button `id` does, from `config`, the resolved config of the repo's worktree.
 fn plan(config: &Value, id: &str, facts: &Facts) -> Result<Press, Refusal> {
     let button = config
         .get("buttons")
@@ -190,7 +190,8 @@ fn scalar(value: &Value) -> String {
     }
 }
 
-/// The claim comes from the sidebar view, the work item from the top view's first item link.
+/// The claim of `repo` in workspace `ws` from the sidebar view, and the work item of the top view's
+/// first item link.
 fn facts_of(sidebar: &Value, top: Option<&Value>, ws: &str, repo: &str) -> Facts {
     let claim = sidebar
         .get("workspaces")

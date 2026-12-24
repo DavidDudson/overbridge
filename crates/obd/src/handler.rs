@@ -381,7 +381,8 @@ impl Core {
     }
 }
 
-/// Also whether that file was deleted or replaced (Linux marks that in the link).
+/// The path this process runs from, and whether its file was deleted or replaced (Linux marks that
+/// in the link).
 fn running_exe() -> (Option<String>, bool) {
     let Ok(path) = std::fs::read_link("/proc/self/exe") else {
         return (None, false);

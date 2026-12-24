@@ -107,6 +107,7 @@ pub(crate) trait Store {
     ///
     /// Returns `Err` when the status cannot be serialised or the file cannot be written.
     fn write_status(&mut self, status: &Status) -> std::io::Result<()>;
+    /// The export file the status describes.
     fn path(&self) -> String;
 }
 
@@ -130,7 +131,7 @@ impl<Item: Watch + Store + Run> Deps for Item {}
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Counters {
     pub runs: u64,
-    /// 0 before the first export.
+    /// When the last export started, 0 before the first.
     pub last_at: u64,
     pub last_ms: u64,
     pub last_mode: Option<Mode>,

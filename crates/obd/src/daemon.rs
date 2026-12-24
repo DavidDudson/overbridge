@@ -257,7 +257,7 @@ impl Daemon {
         true
     }
 
-    /// The upstream counts the request as activity.
+    /// Ask the upstream for its status while streams are open, so it counts them as activity.
     fn keep_upstream_alive(&self) {
         if self.core.events().count() > 0 {
             let core = Arc::clone(&self.core);

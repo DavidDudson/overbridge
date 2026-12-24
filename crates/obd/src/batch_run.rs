@@ -107,7 +107,7 @@ impl<Gql: GraphQl> Batcher<Gql> {
         })
     }
 
-    /// A PR GitHub does not return is `BatchPr::Missing`.
+    /// The PRs `numbers` of `repo`. A PR GitHub does not return is `BatchPr::Missing`.
     ///
     /// `force` is a refresh the user asked for, which a rate pause lets through; `heads` are the
     /// local HEADs a PR's reply must match to be served for the longer settled TTL.

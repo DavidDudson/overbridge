@@ -11,6 +11,7 @@ use ob_turn::snapshot::{self, Options};
 struct Record {
     /// Oldest first.
     ring: Vec<Turn>,
+    /// The newest turn's start.
     start: Option<(f64, Trees)>,
 }
 
@@ -95,7 +96,8 @@ fn trees_of(
         .collect()
 }
 
-/// The newest turn when `at` names none. A turn with nothing to show carries the reason.
+/// The diff of the turn `at` names in `ws`, the newest when it names none. A turn with nothing to
+/// show carries the reason.
 pub(crate) fn view<G: Git>(
     host: &DiffHost<G>,
     meta: &Path,
