@@ -158,24 +158,30 @@ fn watch_facts(state: &StateIn, ws: &str) -> Option<WatchFacts> {
     })
 }
 
-/// Everything the meta directory knows of `ws`. `requests` is how many requests of the workspace await an answer.
+/// What a card needs beyond the files: how many requests of the workspace await an answer, and the pid probe.
+#[derive(Clone, Copy)]
+pub(crate) struct Live<'a> {
+    pub requests: u32,
+    pub alive: &'a dyn Fn(u32) -> bool,
+}
+
+/// Everything the meta directory knows of `ws`.
 #[must_use]
 pub(crate) fn gather(
     meta: &Path,
     ws: &str,
     agent: Option<&AgentIn>,
     state: &StateIn,
-    requests: u32,
-    alive: &dyn Fn(u32) -> bool,
+    live: Live<'_>,
 ) -> Facts {
     Facts {
         agent: agent_facts(agent),
         phase: phase_facts(meta, ws),
-        checks: check_facts(meta, ws, alive),
+        checks: check_facts(meta, ws, live.alive),
         pr: pr_facts(meta, ws),
         watch: watch_facts(state, ws),
         marks: Marks {
-            requests,
+            requests: live.requests,
             ..Marks::default()
         },
         layers_open: 0,
