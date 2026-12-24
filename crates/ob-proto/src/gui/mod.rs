@@ -133,9 +133,20 @@ pub struct DiffNotes {
     pub files: Vec<FileNote>,
     pub counts: DiffCounts,
     /// The repo's `diff.context`: lines kept around a change in the focused view.
+    #[serde(default = "default_context")]
     pub context: u32,
     /// The repo's `diff.relaxed-context`: the same once the context is relaxed.
+    #[serde(default = "default_relaxed_context")]
     pub relaxed_context: u32,
+}
+
+/// What an older daemon that sends no context means: the default of `diff.context`.
+const fn default_context() -> u32 {
+    1
+}
+
+const fn default_relaxed_context() -> u32 {
+    3
 }
 
 /// One file of a diff.

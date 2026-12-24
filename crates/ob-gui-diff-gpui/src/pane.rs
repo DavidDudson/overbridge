@@ -140,8 +140,6 @@ pub struct DiffPane {
     scope: Scope,
     /// Why the last stage, unstage or revert key did nothing.
     refused: Option<&'static str>,
-    /// Changed lines the focused view leaves out, as the server counted them.
-    hidden_lines: u64,
     turn: Option<TurnSpan>,
     note: Option<String>,
 }
@@ -163,7 +161,6 @@ impl DiffPane {
             follow: false,
             scope: Scope::Branch,
             refused: None,
-            hidden_lines: 0,
             turn: None,
             note: None,
         }
@@ -180,31 +177,21 @@ impl DiffPane {
         self.state = self.state.replaced(files, focus);
     }
 
-    /// Takes the count of changed lines the focused view leaves out. True when it changed.
-    pub const fn count_hidden(&mut self, lines: u64) -> bool {
-        std::mem::replace(&mut self.hidden_lines, lines) != lines
-    }
-
     /// The files and changed lines the focused view leaves out.
     #[must_use]
     pub fn hidden(&self) -> (usize, u64) {
-        let files = self
-            .state
-            .focus()
-            .iter()
-            .flatten()
-            .filter(|focus| focus.note.hidden)
-            .count();
-        (files, self.hidden_lines)
+        self.state.hidden()
     }
 
     /// Switches between the focused view and everything.
     pub fn toggle_everything(&mut self) {
+        self.refused = None;
         self.state.toggle_everything(self.rows);
     }
 
     /// Switches the focused view between context and relaxed context.
     pub fn toggle_relaxed(&mut self) {
+        self.refused = None;
         self.state.toggle_relaxed(self.rows);
     }
 

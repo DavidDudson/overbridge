@@ -77,7 +77,6 @@ const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
 
-/// Reads the diff of `loader`'s workspace on a background thread; `None` when the shell is gone.
 /// What the focused view of a diff leaves out.
 fn hidden_label(files: usize, lines: u64) -> String {
     let file = if files == 1 { "file" } else { "files" };
@@ -85,6 +84,7 @@ fn hidden_label(files: usize, lines: u64) -> String {
     format!("{files} {file}, {lines} {line} hidden")
 }
 
+/// Reads the diff of `loader`'s workspace on a background thread; `None` when the shell is gone.
 fn load_task(loader: Option<Loader>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
     cx.background_executor()
         .spawn(async move { loader.map(|loader| loader.load()) })

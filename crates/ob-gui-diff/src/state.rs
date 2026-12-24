@@ -7,7 +7,7 @@ use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comments, Side};
 use crate::copy::rows_text;
 use crate::findings::Findings;
-use crate::focus::{FileFocus, hides_change, shown};
+use crate::focus::{FileFocus, hidden, hides_change, shown};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
 
@@ -26,6 +26,8 @@ pub struct DiffState {
     folds: Folds,
     /// What the noise analysis says of each file, in file order; a file without one is drawn whole.
     focus: Vec<Option<FileFocus>>,
+    /// What the focused view draws of each file.
+    mask: Vec<Shown>,
     /// Draw everything, hiding nothing.
     everything: bool,
     relaxed: bool,
@@ -48,6 +50,7 @@ impl DiffState {
             mode,
             folds,
             focus: Vec::new(),
+            mask: Vec::new(),
             everything: false,
             relaxed: false,
             layout,
@@ -108,6 +111,12 @@ impl DiffState {
         }
     }
 
+    /// The files and changed lines the focused view leaves out, whichever view is drawn.
+    #[must_use]
+    pub fn hidden(&self) -> (usize, u64) {
+        hidden(&self.files, &self.mask)
+    }
+
     /// Whether the focused view hides a changed line of the hunk the cursor is in.
     #[must_use]
     pub fn cursor_hunk_hides_changes(&self) -> bool {
@@ -116,7 +125,7 @@ impl DiffState {
                 .layout
                 .row(self.cursor)
                 .and_then(hunk_of)
-                .is_some_and(|id| hides_change(&self.files, &self.focus, id))
+                .is_some_and(|id| hides_change(&self.files, &self.mask, id))
     }
 
     #[must_use]
@@ -407,19 +416,17 @@ impl DiffState {
         let anchor = self.layout.row(self.cursor).map(anchor_of);
         let notes = self.findings.notes(&self.files);
         let loose = self.findings.loose(&self.files);
-        let mut mask: Vec<Shown> = if self.everything {
-            Vec::new()
-        } else {
-            shown(&self.files, &self.focus, self.relaxed)
-        };
+        let mut mask = shown(&self.files, &self.focus, self.relaxed);
         // A file with a held finding is drawn whole: focus must not hide what a review flagged.
         for (file, under) in mask.iter_mut().zip(&notes) {
             if !under.is_empty() {
                 *file = Shown::All;
             }
         }
+        self.mask = mask;
+        let applied: &[Shown] = if self.everything { &[] } else { &self.mask };
         let extras = Extras {
-            shown: &mask,
+            shown: applied,
             notes: &notes,
             loose: &loose,
         };
@@ -428,9 +435,17 @@ impl DiffState {
         let found = anchor.and_then(|wanted: Anchor| {
             anchor::find(self.layout.window(0, self.layout.len()), wanted)
         });
+        let found = found.or_else(|| anchor.and_then(|wanted| self.nearest_drawn(wanted.file()?)));
         self.cursor = found.unwrap_or(0).min(self.last_row());
         self.top = self.top.min(self.max_top(height.max(1)));
         self.reveal(height);
+    }
+
+    /// The header of the first drawn file from `file` on, else of the last one before it.
+    fn nearest_drawn(&self, file: usize) -> Option<usize> {
+        (file..self.files.len())
+            .chain((0..file).rev())
+            .find_map(|file| self.layout.file_row(file))
     }
 
     fn jump(&mut self, row: Option<usize>, height: usize) -> bool {

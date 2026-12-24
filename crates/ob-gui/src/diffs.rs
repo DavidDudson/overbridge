@@ -26,7 +26,6 @@ pub(crate) struct Loaded {
     /// What the noise analysis says of each file, in the same order.
     focus: Vec<Option<FileFocus>>,
     /// Changed lines it leaves out.
-    hidden_lines: u64,
     turn: Option<TurnSpan>,
     note: Option<String>,
     /// The review findings held for the workspace.
@@ -58,7 +57,6 @@ fn focus_of(files: &[FileDiff], notes: Option<DiffNotes>) -> Vec<Option<FileFocu
 struct Shown {
     files: Vec<FileDiff>,
     focus: Vec<Option<FileFocus>>,
-    hidden_lines: u64,
     turn: Option<TurnSpan>,
     note: Option<String>,
     findings: Findings,
@@ -93,15 +91,9 @@ impl Loader {
         let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
         let mut files = Vec::new();
         let mut focus = Vec::new();
-        let mut hidden_lines = 0_u64;
         for repo in view.repos {
             let dir = self.root.join(&self.ws).join(&repo.repo);
             let parsed = parse_diff(&repo.diff).map_err(|error| error.to_string())?;
-            if let Some(notes) = &repo.notes {
-                let counts = &notes.counts;
-                hidden_lines =
-                    hidden_lines.saturating_add(counts.lines.saturating_sub(counts.lines_to_read));
-            }
             focus.extend(focus_of(&parsed, repo.notes));
             files.extend(parsed.into_iter().map(|file| (dir.clone(), file)));
         }
@@ -110,7 +102,6 @@ impl Loader {
             at: self.at,
             files,
             focus,
-            hidden_lines,
             turn: view.turn,
             note: view.note,
             held: view.held,
@@ -192,7 +183,6 @@ impl Diffs {
             findings: Findings::new(loaded.held).in_repos(repos),
             files,
             focus: loaded.focus,
-            hidden_lines: loaded.hidden_lines,
             turn: loaded.turn,
             note: loaded.note,
         }
@@ -212,7 +202,6 @@ impl Diffs {
             .or_insert_with(|| DiffPane::new(Vec::new(), self.theme.clone(), pane_config()));
         pane.set_files(shown.files, shown.focus);
         pane.set_findings(shown.findings);
-        pane.count_hidden(shown.hidden_lines);
         pane.describe(shown.turn, shown.note);
         Ok(pane)
     }
@@ -234,7 +223,6 @@ impl Diffs {
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.show(scope, shown.files, shown.focus);
         pane.set_findings(shown.findings);
-        pane.count_hidden(shown.hidden_lines);
         pane.describe(shown.turn, shown.note);
         Ok(())
     }
@@ -273,9 +261,8 @@ impl Diffs {
         let shown = self.keep_folders(workspace, loaded);
         self.panes.get_mut(workspace).is_some_and(|pane| {
             let described = pane.describe(shown.turn, shown.note);
-            let counted = pane.count_hidden(shown.hidden_lines);
             let moved = pane.refresh(shown.files, shown.focus);
-            pane.set_findings(shown.findings) || moved || described || counted
+            pane.set_findings(shown.findings) || moved || described
         })
     }
 
@@ -322,7 +309,6 @@ impl Diffs {
         let shown = self.read(workspace)?;
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.describe(shown.turn, shown.note);
-        pane.count_hidden(shown.hidden_lines);
         pane.refresh_in_place(shown.files, shown.focus);
         pane.set_findings(shown.findings);
         Ok(())

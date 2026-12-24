@@ -78,6 +78,17 @@ fn holds(row: &Row, anchor: Anchor) -> bool {
     }
 }
 
+impl Anchor {
+    /// The file it is in; none for a note no file takes.
+    pub(crate) const fn file(self) -> Option<usize> {
+        match self {
+            Self::Line(id, _) | Self::Hunk(id) => Some(id.file),
+            Self::Note(file, _) | Self::File(file) => Some(file),
+            Self::Loose(_) => None,
+        }
+    }
+}
+
 /// The row of an anchor, or of the hunk header, or of the file header it fell back to when a fold hid its line.
 #[must_use]
 pub(crate) fn find(rows: &[Row], anchor: Anchor) -> Option<usize> {

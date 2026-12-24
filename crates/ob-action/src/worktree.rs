@@ -610,6 +610,21 @@ mod tests {
     }
 
     #[test]
+    fn notes_from_a_daemon_that_sends_no_context_take_the_default() {
+        let view: DiffView = serde_json::from_str(
+            r#"{"repos":[{"repo":"r","diff":"","notes":{"files":[],"counts":{"files":0,"filesToRead":0,"lines":0,"linesToRead":0,"hidden":[]}}}]}"#,
+        )
+        .expect("parses");
+
+        let notes = view.repos.first().and_then(|repo| repo.notes.as_ref());
+
+        assert_eq!(
+            notes.map(|notes| (notes.context, notes.relaxed_context)),
+            Some((1, 3))
+        );
+    }
+
+    #[test]
     fn a_reply_from_a_daemon_that_sends_no_notes_still_parses() {
         let view: DiffView =
             serde_json::from_str(r#"{"repos":[{"repo":"r","diff":""}]}"#).expect("parses");

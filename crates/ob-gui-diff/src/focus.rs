@@ -1,6 +1,6 @@
 //! What the focused view draws: the files and lines the noise analysis leaves to read, with context around them.
 
-use ob_diff::{FileDiff, Hunk, LineKind};
+use ob_diff::{DiffLine, FileDiff, Hunk, LineKind};
 use ob_diffview::{HunkId, Shown};
 use ob_proto::gui::{FileNote, HunkNote};
 
@@ -44,15 +44,52 @@ pub(crate) fn shown(files: &[FileDiff], focus: &[Option<FileFocus>], relaxed: bo
         .collect()
 }
 
-/// Whether the analysis hides a changed line of the hunk.
+fn changed(line: &DiffLine) -> bool {
+    line.kind != LineKind::Context
+}
+
+/// How many changed lines of `hunk` a mask leaves out.
+fn left_out(hunk: &Hunk, mask: &[bool]) -> usize {
+    hunk.lines
+        .iter()
+        .zip(mask)
+        .filter(|(line, drawn)| changed(line) && !**drawn)
+        .count()
+}
+
+/// Whether the focused view leaves a changed line of the hunk out.
 #[must_use]
-pub(crate) fn hides_change(files: &[FileDiff], focus: &[Option<FileFocus>], id: HunkId) -> bool {
+pub(crate) fn hides_change(files: &[FileDiff], mask: &[Shown], id: HunkId) -> bool {
     let hunk = files.get(id.file).and_then(|file| file.hunks.get(id.hunk));
-    let note = focus
-        .get(id.file)
-        .and_then(Option::as_ref)
-        .and_then(|focus| focus.note.hunks.get(id.hunk));
-    hunk.is_some_and(|hunk| noise(hunk, note).contains(&true))
+    let lines = match mask.get(id.file) {
+        Some(Shown::Lines(hunks)) => hunks.get(id.hunk),
+        _ => None,
+    };
+    hunk.zip(lines)
+        .is_some_and(|(hunk, lines)| left_out(hunk, lines) > 0)
+}
+
+/// The files the focused view leaves out, and the changed lines it leaves out of them and the others.
+#[must_use]
+pub(crate) fn hidden(files: &[FileDiff], mask: &[Shown]) -> (usize, u64) {
+    let (mut whole, mut lines) = (0_usize, 0_usize);
+    for (file, shown) in files.iter().zip(mask) {
+        lines = lines.saturating_add(match shown {
+            Shown::All => 0,
+            Shown::Hidden => {
+                whole = whole.saturating_add(1);
+                let all = file.hunks.iter().flat_map(|hunk| &hunk.lines);
+                all.filter(|line| changed(line)).count()
+            }
+            Shown::Lines(hunks) => file
+                .hunks
+                .iter()
+                .zip(hunks)
+                .map(|(hunk, mask)| left_out(hunk, mask))
+                .sum(),
+        });
+    }
+    (whole, u64::try_from(lines).unwrap_or(u64::MAX))
 }
 
 /// Whether each line is in a change block the analysis hides. A block is a run of changed lines between context lines.
@@ -124,12 +161,14 @@ fn near(
 
 #[cfg(test)]
 mod tests {
+    use ob_action::{HeldMark, Tier};
     use ob_diff::parse_diff;
     use ob_diffview::{Mode, Row};
     use ob_proto::gui::{BlockNote, HideReason};
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::findings::Findings;
     use crate::state::DiffState;
 
     /// An import swap, five unchanged lines, then a real change.
@@ -225,6 +264,42 @@ mod tests {
         state.toggle_everything(80);
 
         assert_eq!((focused, state.cursor_hunk_hides_changes()), (true, false));
+    }
+
+    #[test]
+    fn what_is_left_out_is_counted_in_either_view() {
+        let mut state = state();
+        let focused = state.hidden();
+        state.toggle_everything(80);
+
+        assert_eq!((focused, state.hidden()), ((1, 4), (1, 4)));
+    }
+
+    #[test]
+    fn a_file_with_a_held_finding_is_neither_hidden_nor_counted() {
+        let mut state = state();
+        let held = Findings::new(vec![HeldMark {
+            repo: String::new(),
+            file: "Cargo.lock".to_owned(),
+            line: 1,
+            severity: Tier::Nit,
+            keep: true,
+            stale: false,
+            summary: "s".to_owned(),
+        }]);
+        state.set_findings(held, 80);
+
+        assert_eq!((state.hidden(), state.next_file(80)), ((0, 2), true));
+    }
+
+    #[test]
+    fn hiding_the_file_under_the_cursor_moves_to_the_nearest_drawn_one() {
+        let mut state = state();
+        state.toggle_everything(80);
+        state.goto_file(1, 80);
+        state.toggle_everything(80);
+
+        assert_eq!(state.current_file(), Some(0));
     }
 
     #[test]
