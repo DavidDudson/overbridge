@@ -1,9 +1,9 @@
 //! In-process GitHub access for the overbridge server.
 //!
-//! [`RateGate`] is the port of `src/rate-limit.ts`: a rate-limit reply pauses every call until GitHub's reset, and a low
-//! points reading holds back everything but cache misses. [`GhClient`] sends GraphQL and REST over one pooled connection
-//! and feeds every reply to the gate. Nothing here spawns `gh` for a read; the token is read once, when the client is built.
-//! [`GhBulk`] is the item store behind `overbridge gh` (`src/gh-bulk.ts`), with its request/reply API and command.
+//! On a rate-limit reply [`RateGate`] pauses every call until GitHub's reset; a low points reading holds back
+//! all but cache misses. [`GhClient`] sends GraphQL and REST over one pooled connection and feeds every reply
+//! to the gate. No read spawns `gh`; the token is read once, when the client is built. [`GhBulk`] is the item
+//! store behind `overbridge gh`, with its request/reply API and command.
 
 mod api;
 mod bulk;

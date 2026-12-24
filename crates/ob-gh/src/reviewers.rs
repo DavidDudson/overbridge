@@ -1,5 +1,5 @@
-//! What the automated reviewers (Copilot, `CodeRabbit`) have done on a PR: the status of each, and
-//! the unresolved review threads each opened. Logins match as JavaScript's `/copilot/i` does, by ASCII case only.
+//! Automated reviewers (Copilot, `CodeRabbit`) on a PR: each one's status and unresolved threads. Login matching
+//! ignores ASCII case only.
 
 use std::sync::LazyLock;
 
@@ -250,7 +250,7 @@ fn copilot(view: &ReviewerView, pr: &str) -> Map<String, Value> {
     )
 }
 
-/// The reviewer-status row for a `CodeRabbit` state: the strings the lists and the TypeScript twin already use.
+/// The reviewer-status row for a `CodeRabbit` state: the strings the lists use.
 fn rabbit_row(state: &CodeRabbitState, url: &str) -> Map<String, Value> {
     let (name, detail) = match state {
         CodeRabbitState::Reviewed { changes_requested } => (

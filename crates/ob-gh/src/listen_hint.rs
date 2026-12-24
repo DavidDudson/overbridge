@@ -1,5 +1,4 @@
-//! The `gh event listen` hint `gh` prints on stderr for agents, which reaches a PR body when an agent writes back
-//! merged output.
+//! `gh`'s agent `gh event listen` stderr hint, which reaches a PR body when an agent writes back merged output.
 
 const OPENING: &str = "hint: if you need to wait for ";
 const CLOSING: &str =

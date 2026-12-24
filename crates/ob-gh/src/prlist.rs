@@ -1,11 +1,12 @@
-//! Refreshing the two PR lists (port of `src/prlist-refresh.ts` and the `/refresh/prlist/*` route of `src/server.ts`).
+//! Refreshing the two PR lists, and the `/refresh/prlist/*` route.
 //!
-//! [`refresh_prlist`] probes each list (one GraphQL point) and reads it in full only when the probe changed, the rows are old, the
-//! last read failed, or `force` (the user's `r`). For `prs`, a conditional `GET /notifications` (a 304 costs no points) comes
-//! first: while it is quiet and a real probe ran within `watch.reconcile-minutes`, the cached rows stand and nothing is probed.
-//! A notification for one of the listed PRs invalidates the server's caches for it and forces the full read; an unclear answer
-//! runs the old path. Pure over [`PrListDeps`], so the tests need no network and no disk. [`PrListService`] is the route: single
-//! flight per list, a TTL, and a back-off after a failure.
+//! [`refresh_prlist`] probes each list (one GraphQL point) and reads it in full only when the probe changed,
+//! the rows are old, the last read failed, or `force` (the user's `r`). For `prs`, a conditional `GET
+//! /notifications` (a 304 costs no points) comes first: while it is quiet and a real probe ran within
+//! `watch.reconcile-minutes`, the cached rows stand unprobed. A notification for a listed PR invalidates the
+//! server's caches for it and forces the full read; an unclear answer runs the probe. Pure over
+//! [`PrListDeps`] (no network or disk in tests). [`PrListService`] is the route: single flight per list, a
+//! TTL, and a back-off after a failure.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -22,11 +23,11 @@ use crate::probe::{
     review_search_string, search_query,
 };
 
-/// A list whose probe has not changed is still read in full this often, for what the probe cannot see (a check inside a pending
-/// rollup, a bot's comment count).
+/// A full read this often even with an unchanged probe, which cannot see a check inside a pending rollup or a
+/// bot's comment count.
 pub(crate) const FULL_MAX_AGE_MS: u64 = 10 * 60_000;
 
-/// After a failed notifications call, how long the old probe runs alone.
+/// After a failed notifications call, how long the probe runs alone.
 pub(crate) const NOTIF_RETRY_MS: u64 = 10 * 60_000;
 
 /// A list read this recently is served as it is.
@@ -65,7 +66,7 @@ impl PrListKind {
     }
 }
 
-/// `<meta>/prlist-<kind>.json`, shared with the TypeScript server.
+/// `<meta>/prlist-<kind>.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrListCache {
@@ -232,8 +233,8 @@ fn url_of(row: &Value) -> &str {
     row.get("url").and_then(Value::as_str).unwrap_or("")
 }
 
-/// The notification feed's verdict on the open PRs in `rows`. None when it cannot say (off, backing off, a failed call, or PRs it
-/// cannot match, as on a GitHub Enterprise host): the caller then runs the old probe.
+/// The notification feed's verdict on the open PRs in `rows`. None (run the probe) when it cannot say: off,
+/// backing off, a failed call, or PRs it cannot match, as on a GitHub Enterprise host.
 async fn notif_verdict<Deps: PrListDeps>(
     deps: &Deps,
     rows: &[Value],
@@ -387,8 +388,8 @@ async fn attempt<Deps: PrListDeps>(
     }))
 }
 
-/// Refresh one list: probe it and read it in full only when needed. A failed read keeps the old rows and records the error, so
-/// the next refresh reads in full.
+/// Probe one list, reading it in full only when needed. A failed read keeps the old rows and records the
+/// error, so the next refresh reads in full.
 pub async fn refresh_prlist<Deps: PrListDeps>(
     deps: &Deps,
     kind: PrListKind,
@@ -547,8 +548,8 @@ impl<Deps: PrListDeps> PrListService<Deps> {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// One refresh as the server runs it: a forced read goes past a pause once, a failed read feeds the gate, and the reply is
-    /// when the list was read.
+    /// A forced read goes past a pause once, a failed read feeds the gate, and the reply is when the list was
+    /// read.
     async fn run(&self, kind: PrListKind, force: bool) -> Result<u64, String> {
         let deps = &self.inner.deps;
         let forced = force && deps.allow_forced();
@@ -565,8 +566,8 @@ impl<Deps: PrListDeps> PrListService<Deps> {
         Ok(read.at)
     }
 
-    /// Refresh `kind`. `force` is the user's own: read after any read already out. Resolves how it was served, and the failure
-    /// that left a stale value.
+    /// Refresh `kind`; `force` (the user's) reads after any read already out. Resolves how it was served, and
+    /// the failure that left a stale value.
     ///
     /// # Errors
     /// The failure, when there is no value to serve instead.

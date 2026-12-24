@@ -108,8 +108,8 @@ struct Raw {
     body: String,
 }
 
-/// The text to test for a rate limit: the whole body of a failed reply, but only the `errors` of a successful one, so
-/// data that merely mentions a rate limit (a PR body, say) never pauses the gate.
+/// Text to test for a rate limit: a failed reply's body, a success's `errors` only, so data such as a PR body
+/// never pauses the gate.
 fn limit_text(raw: &Raw) -> Option<String> {
     if !(200..300).contains(&raw.status) {
         return (raw.status != 304).then(|| raw.body.clone());
@@ -145,7 +145,7 @@ async fn gh_auth_token(timeout: Duration) -> Result<String, GhError> {
 }
 
 impl GhClient {
-    /// Build the client and read the token. After this, reads spawn nothing.
+    /// Build the client and read the token; reads then spawn nothing.
     ///
     /// # Errors
     /// `GhError::Token` when `gh auth token` fails, `GhError::Transport` when the HTTP client cannot be built.
@@ -268,12 +268,11 @@ impl GhClient {
         }
     }
 
-    /// Run a GraphQL query and return the whole reply (`data`, and `errors` when GitHub sent some alongside it).
-    ///
-    /// `forced` is the user's own refresh: while paused, the first one per pause is let through.
+    /// Run a GraphQL query; returns the whole reply (`data` and any `errors`).
+    /// `forced` is the user's refresh: the first one per pause is let through.
     ///
     /// # Errors
-    /// `Paused` without sending anything while the gate is paused; `RateLimited` when this reply paused it; `Http`,
+    /// `Paused` (nothing sent) while the gate is paused; `RateLimited` when this reply paused it; `Http`,
     /// `GraphQl` (errors and no data), `Transport` and `Parse` otherwise.
     pub async fn graphql(
         &self,
@@ -325,8 +324,8 @@ impl GhClient {
         }
     }
 
-    /// GET a REST path (`/notifications`) with extra request headers, such as `If-None-Match`. The reply is returned
-    /// whatever its status, except that a rate limit is an error.
+    /// GET a REST path (`/notifications`) with extra headers such as `If-None-Match`; any status is returned,
+    /// but a rate limit is an error.
     ///
     /// # Errors
     /// `Paused`, `RateLimited` and `Transport`.
@@ -356,9 +355,8 @@ impl GhClient {
         })
     }
 
-    /// When the used-up budget resets: the earlier of GraphQL's and REST's. Skips the gate, which is already paused.
-    /// GraphQL's comes from its own `rateLimit` field, because the REST report can show GraphQL points left while
-    /// GraphQL refuses every call.
+    /// The earlier of GraphQL's and REST's budget reset. Skips the gate, already paused. GraphQL's comes from its
+    /// `rateLimit` field: REST can show GraphQL points left while GraphQL refuses every call.
     async fn lookup_reset(&self) -> Option<u64> {
         let (gql, rest) = tokio::join!(self.graphql_reset(), self.rest_reset());
         gql.into_iter().chain(rest).min()
