@@ -18,6 +18,7 @@ pub mod read;
 pub mod requests;
 pub mod review;
 pub mod sidebar;
+mod silence;
 mod state;
 pub mod tasks;
 pub mod top;
@@ -25,3 +26,4 @@ pub mod turns;
 pub mod worklist;
 
 pub use ordered::Ordered;
+pub use silence::Silence;

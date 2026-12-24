@@ -11,8 +11,8 @@ use crate::gates::{ci_of_checks, pending_checks};
 use crate::probe::{REVIEW_PAGE_SIZE, review_search_string};
 use crate::query::{nodes_of, obj_of, str_of};
 use crate::reviewers::{
-    Author, Check, Comment, Request, Review, ReviewerView, Thread, count_unresolved,
-    reviewer_statuses,
+    Author, Check, Comment, Request, Review, ReviewerView, Thread, count_bot_unresolved,
+    count_human_unresolved, count_unresolved, reviewer_statuses,
 };
 use crate::time::parse_utc;
 
@@ -30,7 +30,7 @@ pub(crate) const REVIEW_FIELDS: &str = r"
   } } }
   latestReviews(first: 20) { nodes { author { login } state submittedAt url commit { oid } } }
   comments(last: 30) { nodes { author { login } body createdAt url } }
-  reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }
+  reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { __typename login } } } } }
   commits(last: 1) { nodes { commit { statusCheckRollup {
     state
     contexts(first: 50) { pageInfo { hasNextPage } nodes {
@@ -213,6 +213,15 @@ pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
     copy_truthy(&mut row, node, &[("reviewDecision", "decision")]);
     if !direct {
         row.insert("via".into(), teams.join(", ").into());
+    }
+    let threads = Thread::all(node.get("reviewThreads"));
+    for (key, count) in [
+        ("humanThreads", count_human_unresolved(&threads)),
+        ("botThreads", count_bot_unresolved(&threads)),
+    ] {
+        if count > 0 {
+            row.insert(key.into(), count.into());
+        }
     }
     let reviews = reviews_of(node);
     if !reviews.is_empty() {

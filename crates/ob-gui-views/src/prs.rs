@@ -76,7 +76,9 @@ pub fn stage_of(pr: &PrRow) -> Stage {
         Stage::Conflict
     } else if pr.ci.as_deref() == Some("failure") {
         Stage::Failing
-    } else if decision == Some("CHANGES_REQUESTED") || pr.human_threads.unwrap_or_default() > 0 {
+    } else if decision == Some("CHANGES_REQUESTED")
+        || (pr.group.is_none() && pr.human_threads.unwrap_or_default() > 0)
+    {
         Stage::Changes
     } else if pr.merge_state.as_deref() == Some("BEHIND") {
         Stage::Behind
@@ -223,6 +225,12 @@ mod tests {
             ci: None,
             failing: None,
             decision: None,
+            head: None,
+            group: None,
+            via: None,
+            bots: None,
+            silenced: None,
+            review: None,
         }
     }
 
@@ -233,6 +241,7 @@ mod tests {
     #[case::dirty(PrRow { merge_state: Some("DIRTY".to_owned()), ..pr(1) }, Stage::Conflict)]
     #[case::failing_beats_threads(PrRow { ci: Some("failure".to_owned()), human_threads: Some(2), ..pr(1) }, Stage::Failing)]
     #[case::open_thread(PrRow { human_threads: Some(1), ..pr(1) }, Stage::Changes)]
+    #[case::a_review_rows_thread_does_not_count(PrRow { human_threads: Some(1), group: Some("direct".to_owned()), ..pr(1) }, Stage::Ready)]
     #[case::changes_requested(PrRow { decision: Some("CHANGES_REQUESTED".to_owned()), ..pr(1) }, Stage::Changes)]
     #[case::behind_beats_draft(PrRow { merge_state: Some("BEHIND".to_owned()), draft: true, ..pr(1) }, Stage::Behind)]
     #[case::draft(PrRow { draft: true, ..pr(1) }, Stage::Draft)]

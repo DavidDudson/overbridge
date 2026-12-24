@@ -1,5 +1,74 @@
 {
   "$defs": {
+    "PrBot": {
+      "description": "One AI reviewer on a listed PR.",
+      "properties": {
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "`Copilot` or `CodeRabbit`.",
+          "type": "string"
+        },
+        "state": {
+          "description": "`reviewing`, `reviewed`, `changes`, `comments`, `limited`, `skipped`, `failed` or `none`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "type": "object"
+    },
+    "PrReviewEnv": {
+      "description": "The review environment of a listed PR.",
+      "properties": {
+        "at": {
+          "description": "When the agent read the PR (ISO), once it held its findings.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head": {
+          "description": "The PR head the agent reviewed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "held": {
+          "description": "All findings held.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kept": {
+          "description": "Findings the post will send.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "description": "`queued`, `preparing`, `ready`, `approved` or `posted`.",
+          "type": "string"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "status",
+        "kept",
+        "held"
+      ],
+      "type": "object"
+    },
     "PrRow": {
       "description": "One PR of a triage list.",
       "properties": {
@@ -23,6 +92,15 @@
           "minimum": 0,
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "bots": {
+          "items": {
+            "$ref": "#/$defs/PrBot"
+          },
+          "type": [
+            "array",
             "null"
           ]
         },
@@ -53,6 +131,20 @@
           },
           "type": [
             "array",
+            "null"
+          ]
+        },
+        "group": {
+          "description": "Reviews list: `direct` when the review was asked of you, `team` when of a team of yours.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head": {
+          "description": "The PR's head commit.",
+          "type": [
+            "string",
             "null"
           ]
         },
@@ -96,7 +188,25 @@
         "repo": {
           "type": "string"
         },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrReviewEnv"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Reviews list: the review environment opened for this PR."
+        },
         "reviewRequested": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "silenced": {
+          "description": "Present only when the row is silenced.",
           "type": [
             "boolean",
             "null"
@@ -110,6 +220,13 @@
         },
         "url": {
           "type": "string"
+        },
+        "via": {
+          "description": "Reviews list: the teams asked, `org/core, org/infra`.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
