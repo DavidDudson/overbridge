@@ -51,7 +51,7 @@ Each item has a **Bug** (what the user sees), **Cause**, **Try** (test data), **
 - **Bug:** The ellipsis never appears. The row widens and pushes action buttons off-screen.
 - **Cause:** Flex items default to `min-width: auto` (min-content), so they never shrink below their text. Grid `1fr` behaves the same (`minmax(auto, 1fr)`).
 - **Try:** A 120-char service name in a row with an icon and a kebab menu.
-- **Spot:** A `truncate` element under a flex child without `min-w-0`, or `flex-1` without `min-w-0`. The child is the parent or any ancestor up to the flex container. Grid `grid-cols-[1fr_auto]` instead of `grid-cols-[minmax(0,1fr)_auto]`. In column flex, missing `min-h-0` for scroll areas.
+- **Spot:** A `truncate` element whose parent, or any ancestor up to the flex container, is a flex child without `min-w-0` (or `flex-1` without `min-w-0`). Grid `grid-cols-[1fr_auto]` instead of `grid-cols-[minmax(0,1fr)_auto]`. In column flex, missing `min-h-0` for scroll areas.
 - **Fix:** Add `min-w-0` to the shrinking flex child (and each flex ancestor in the chain), and `shrink-0` on icons and buttons. Use `minmax(0,1fr)` in grids. See https://defensivecss.dev/tip/flexbox-min-content-size/ and https://defensivecss.dev/tip/grid-min-content-size/
 - **Sources:** https://defensivecss.dev/tip/flexbox-min-content-size/, https://defensivecss.dev/tip/grid-min-content-size/
 

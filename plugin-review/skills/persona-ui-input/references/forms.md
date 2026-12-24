@@ -210,7 +210,7 @@ See IN-A1, IN-A2.
 
 ### FM-C1. Double-click or Enter mashing creates duplicate resources
 - **Bug**: Two services or orders are created, or the user is charged twice.
-- **Cause**: The submit handler is not gated on `mutation.isPending`. A `disabled` binding updates on the next render, so a fast double-click can land before it. A button's `disabled` does not block Enter. Implicit submission does nothing if the default button is disabled [HTML-IS](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission). A custom `@keydown.enter` handler is not blocked.
+- **Cause**: The submit handler is not gated on `mutation.isPending`. A `disabled` binding updates on the next render, so a fast double-click can land before it. A button's `disabled` does not block Enter. Implicit submission does nothing if the default button is disabled [HTML-IS](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission). But a custom `@keydown.enter` handler is not blocked.
 - **Test**: Double-click Submit. Triple-press Enter in a field. Throttle to Slow 3G and click Submit 5 times. Count POSTs in the Network panel.
 - **Spot**: `async onSubmit() { await api.create(...) }` with no `if (isPending) return`. `:disabled="loading"` where `loading` is set after an `await`.
 - **Fix**: A synchronous guard at the top of the handler (`if (mutation.isPending.value) return`). Set the flag before the first `await`. Send an idempotency key to the server. Roselli: guard against double submit on the back end as well [ROSELLI-DIS](https://adrianroselli.com/2024/02/dont-disable-form-controls.html).
