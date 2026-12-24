@@ -128,7 +128,7 @@ fn with_settings(root: &Path, meta: &Path, rest: &str, model: &mut Value) {
     let Some(ws) = rest.strip_prefix("agent/") else {
         return;
     };
-    let env = ob_cli::Env {
+    let env = Env {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
         name: None,
