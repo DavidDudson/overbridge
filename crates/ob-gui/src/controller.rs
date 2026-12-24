@@ -15,6 +15,7 @@ use ob_proto::gui::{Restore, Sidebar, Top, WorkRow, Worklist};
 
 use crate::changes::{Change, States};
 use crate::sidebar;
+use crate::workspace_list::{self, ListState, Shown};
 
 /// What the window must do after a key press.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -268,9 +269,13 @@ impl Controller {
         changed
     }
 
-    /// The start a number key asks for while there is no workspace; none for any other key or state.
-    pub(crate) fn start_suggested(&self, key: &Key) -> Option<Outcome> {
-        if !self.workspaces.cards().is_empty() || self.prompt.is_some() || self.palette.is_some() {
+    /// The start a number key asks for while the suggestions are on screen; none for any other key or state.
+    pub(crate) fn start_suggested(&self, key: &Key, list: &ListState) -> Option<Outcome> {
+        let empty = self.workspaces.cards().is_empty();
+        if workspace_list::shown(list, empty, self.restore()) != Some(Shown::NoWorkspaces)
+            || self.prompt.is_some()
+            || self.palette.is_some()
+        {
             return None;
         }
         let number: usize = key_name(key).parse().ok()?;
@@ -496,6 +501,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::{Controller, Leader, Outcome};
+    use crate::workspace_list::ListState;
 
     fn key(name: &str, modifiers: Modifiers) -> Key {
         Key {
@@ -872,12 +878,19 @@ mod tests {
         assert!(busy.apply_worklist(WORKLIST));
 
         assert_eq!(
-            empty.start_suggested(&number("1")),
+            empty.start_suggested(&number("1"), &ListState::Ready),
             Some(Outcome::Act(start_call("app", "1")))
         );
-        assert_eq!(empty.start_suggested(&number("2")), None, "not ready");
-        assert_eq!(empty.start_suggested(&number("0")), None);
-        assert_eq!(busy.start_suggested(&number("1")), None);
+        assert_eq!(
+            empty.start_suggested(&number("2"), &ListState::Ready),
+            None,
+            "not ready"
+        );
+        assert_eq!(empty.start_suggested(&number("0"), &ListState::Ready), None);
+        assert_eq!(busy.start_suggested(&number("1"), &ListState::Ready), None);
+        for hidden in [ListState::Loading, ListState::Failed("down".to_owned())] {
+            assert_eq!(empty.start_suggested(&number("1"), &hidden), None);
+        }
     }
 
     #[test]

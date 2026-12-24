@@ -1770,7 +1770,7 @@ impl Shell {
         self.notice = None;
         if self.overlay == Overlay::None
             && self.cover == Cover::None
-            && let Some(outcome) = self.controller.start_suggested(&key)
+            && let Some(outcome) = self.controller.start_suggested(&key, &self.list_state)
         {
             self.carry_out(outcome, cx);
             cx.notify();

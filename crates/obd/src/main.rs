@@ -225,13 +225,20 @@ async fn restore_sessions(
         return;
     };
     let (handle, events) = (sessions.clone(), std::sync::Arc::clone(&core));
-    let taken = tokio::task::spawn_blocking(move || {
+    let restored = tokio::task::spawn_blocking(move || {
         handle.restore_held(&held, || {
             events.events().publish("sidebar");
         })
     })
-    .await
-    .unwrap_or_default();
+    .await;
+    let taken = match restored {
+        Ok(taken) => taken,
+        // the take-over stays open, so no request can start a second agent beside a held one
+        Err(error) => {
+            tracing::error!(%error, "the take-over failed; restart obd to retry it");
+            return;
+        }
+    };
     if taken > 0 {
         tracing::info!(taken, "took over agents a previous obd left running");
     }
