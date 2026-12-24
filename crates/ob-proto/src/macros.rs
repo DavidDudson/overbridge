@@ -1,7 +1,7 @@
 //! Small macros shared by the record modules.
 
-/// A string enum that keeps a value it does not know: `Unrecognized(text)` round-trips, so an older reader never
-/// drops a newer writer's variant. Its schema is a plain string, with the known values as examples.
+/// A string enum that round-trips an unknown value as `Unrecognized(text)`, so an older reader never drops
+/// a newer writer's variant. Its schema is a plain string, with the known values as examples.
 macro_rules! open_enum {
     ($(#[$meta:meta])* $name:ident { $($(#[$vmeta:meta])* $variant:ident => $text:literal),+ $(,)? }) => {
         $(#[$meta])*

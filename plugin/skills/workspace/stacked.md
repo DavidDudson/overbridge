@@ -24,4 +24,4 @@ The guard blocks the rest. `checkout` bypasses claims, and `trunk` puts the work
 2. Resolve the files, then `git add <files>` (an unstaged resolved file makes `--continue` exit 3 again).
 3. `gh stack rebase --continue`. Repeat for each layer it stops on.
 4. `gh stack rebase --abort` restores every layer when the resolution goes wrong.
-5. Rebase only when the bottom layer is behind the default branch. A stack whose lower layer merged by squash conflicts on every layer: use `merge-main` on the first layer, then rebase `--upstack`.
+5. Rebase only when the bottom layer conflicts with the default branch or needs a change from it. A stack whose lower layer merged by squash conflicts on every layer: use `merge-main` on the first layer, then rebase `--upstack`.

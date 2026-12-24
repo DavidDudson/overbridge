@@ -1,5 +1,5 @@
-//! The reap pass: kill the processes of workspaces that are gone and move aside the folders only they kept alive.
-//! Ports `reap` and `deadTmpFiles` of `src/reap.ts`; the real effects are in `reap_run`.
+//! The reap pass: kill the processes of gone workspaces and move aside the folders only they kept
+//! alive. The effects are in `reap_run`.
 
 use crate::pass;
 use std::collections::HashSet;
@@ -14,7 +14,8 @@ pub const REAPED_KEEP_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 /// How long a process gets to exit on SIGTERM before SIGKILL.
 pub const TERM_GRACE_MS: u64 = 3_000;
 
-/// A hook killed at its timeout leaves its temp file behind; one this old whose pid is gone is swept.
+/// A hook killed at its timeout leaves its temp file behind; one this old whose pid is gone is
+/// swept.
 pub const TMP_GRACE_MS: u64 = 60_000;
 
 /// A husk that could not be moved, with why; the next pass tries again.
@@ -24,29 +25,29 @@ pub struct Failed {
     pub error: String,
 }
 
-/// What one pass found and stopped.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Report {
     pub orphans: Vec<Orphans>,
-    /// Folders of gone workspaces that only those processes kept re-creating, moved aside once they stopped.
+    /// Folders of gone workspaces that only those processes kept re-creating, moved aside once they
+    /// stopped.
     pub husks: Vec<String>,
     pub failed: Vec<Failed>,
 }
 
-/// What a pass reads.
 pub trait Read {
-    /// Every workspace state lists; `None` when state cannot be read, which leaves orphans alone.
+    /// `None` when state cannot be read, which leaves orphans alone.
     fn known(&self) -> Option<HashSet<String>>;
-    /// Whether the folder still holds a workspace: a worktree, or overbridge's generated `.claude` or `.agents`.
+    /// Whether the folder still holds a workspace: a worktree, or overbridge's generated `.claude`
+    /// or `.agents`.
     fn holds_workspace(&self, ws: &str) -> bool;
     fn folder_exists(&self, ws: &str) -> bool;
-    /// Folders an earlier pass could not move; their processes are gone, so only this list brings them back.
+    /// Folders an earlier pass could not move; their processes are gone, so only this list brings
+    /// them back.
     fn pending(&self) -> Vec<String>;
 }
 
-/// What a pass changes.
 pub trait Effects {
-    /// Move the folder of `ws` aside, where `prune` deletes it later.
+    /// `prune` deletes the folder later.
     ///
     /// # Errors
     ///
@@ -58,12 +59,11 @@ pub trait Effects {
     fn kill(&mut self, pids: &[u32]);
 }
 
-/// The effects a pass needs, so a test can fake them: anything that has both parts.
+/// Anything with both parts, so a test can fake the effects.
 pub trait Deps: Read + Effects {}
 
 impl<Item: Read + Effects> Deps for Item {}
 
-/// What a pass reads besides its effects.
 #[derive(Debug, Clone, Copy)]
 pub struct Input<'a> {
     pub procs: &'a [ProcInfo],
@@ -73,7 +73,7 @@ pub struct Input<'a> {
     pub dry_run: bool,
 }
 
-/// `NAME_RE`: a workspace name is what may reach a path.
+/// Only a workspace name may reach a path.
 #[must_use]
 pub fn is_workspace_name(name: &str) -> bool {
     let mut chars = name.chars();
@@ -83,7 +83,7 @@ pub fn is_workspace_name(name: &str) -> bool {
         && chars.all(|item| item.is_ascii_alphanumeric() || matches!(item, '.' | '_' | '-'))
 }
 
-/// One pass: kill processes left by gone workspaces.
+/// Kill processes left by gone workspaces.
 pub fn reap(input: &Input<'_>, deps: &mut dyn Deps) -> Report {
     let by_pid = by_pid_of(input.procs);
     let keep: HashSet<u32> = ancestry(&by_pid, input.self_pid)
@@ -116,7 +116,7 @@ pub fn reap(input: &Input<'_>, deps: &mut dyn Deps) -> Report {
             .collect()
     });
 
-    // OVERBRIDGE_NAME comes from a process's environment, so a name that is not a workspace name never reaches a path
+    // OVERBRIDGE_NAME comes from a process's environment, so only a workspace name may reach a path
     let mut seen = HashSet::new();
     let candidates: Vec<String> = orphans
         .iter()
@@ -184,7 +184,7 @@ pub fn log_lines(report: &Report, reaped_dir: &str) -> Vec<String> {
         .collect()
 }
 
-/// A temp file name `<anything>.<pid>.tmp` and when it was last written.
+/// From a `<anything>.<pid>.tmp` name and when it was last written.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TmpFile {
     pub name: String,

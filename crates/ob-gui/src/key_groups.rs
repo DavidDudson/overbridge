@@ -7,7 +7,7 @@
 use ob_gui_api::{WORKSPACE_LIST, action_commands};
 
 use crate::chords::CHORDS;
-use crate::controller::{HISTORY_KEYS, OPEN_PALETTE};
+use crate::controller::{HISTORY_KEYS, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY};
 use crate::screens::{SCREENS, key_label};
 
 /// Where keys apply.
@@ -240,6 +240,11 @@ fn window(leader: Option<&str>) -> Group {
             leader,
             key_label(leader),
             "Then a top button's key",
+        ));
+        rows.push(binding(
+            TOGGLE_SIDEBAR_COMMAND,
+            format!("{} {TOGGLE_SIDEBAR_KEY}", key_label(leader)),
+            "Collapse or expand the sidebar",
         ));
     }
 

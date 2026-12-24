@@ -126,7 +126,7 @@ impl Effects for SystemEffects<'_> {
     }
 }
 
-/// `new Date(ms).toISOString()`, for a time after 1970.
+/// The ISO 8601 UTC text of `ms`, for a time after 1970.
 #[must_use]
 pub fn iso(ms: f64) -> String {
     let total: u64 = ms.max(0.0).floor().to_string().parse().unwrap_or(0);
@@ -232,7 +232,7 @@ fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
         .filter(|pred| *pred > 0)
 }
 
-/// Processes a pass never ends: obd, its parent and the TS server.
+/// Processes a pass never ends: obd, its parent and the upstream.
 fn protected_pids(meta: &Path) -> Vec<u32> {
     let parent = rustix::process::getppid().and_then(|pred| u32::try_from(pred.as_raw_pid()).ok());
     [
@@ -287,8 +287,6 @@ pub struct Pass<'a> {
     pub dry_run: bool,
 }
 
-/// One reclaim pass: the per-workspace reclaimer, then the machine loop. `taken` is the tick's own usage sample; without
-/// it the shared process list is sampled here.
 /// The reclaim file of a disabled pass: only when it ran, so a stale one is never read as current.
 fn store_disabled(meta: &Path, now: f64) {
     if let Err(err) = write_reclaim(

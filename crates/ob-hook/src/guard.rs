@@ -200,7 +200,7 @@ pub fn execute(
         );
     };
     let now = (ports.now)();
-    let decision = timer.run("rules", || decide(&input, vars, "", now));
+    let decision = timer.run("rules", || decide(&input, vars, now));
     let ws = decision.ws.clone().or_else(|| env.ws().map(str::to_owned));
     let meta = env.meta();
     let (reason, advice) = match &decision.verdict {

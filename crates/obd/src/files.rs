@@ -1,4 +1,4 @@
-//! The files that make a daemon reachable and single: socket path, pid file, hold checks. Port of `src/server-net.ts`.
+//! The files that make a daemon reachable and single: socket path, pid file, hold checks.
 
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
@@ -113,7 +113,8 @@ pub fn take_pid_file(
         } else if holder != pid && alive(holder) {
             return Ok(false);
         }
-        // stale: its process is gone. Another start may have replaced it since the read, so remove only the file still naming the dead holder
+        // stale holder; another start may have replaced the file, so remove it only if it still
+        // names it
         if read_holder(file) == holder {
             match fs::remove_file(file) {
                 Ok(()) => {}
@@ -135,8 +136,8 @@ pub enum Hold {
 
 /// What a daemon holds: the pid file naming it and the socket it bound.
 ///
-/// A start that raced it, or a stop that cleared
-/// the files, leaves it running with no client able to reach it, so it has to notice and go.
+/// A racing start, or a stop that cleared the files, leaves it running but unreachable, so it has
+/// to notice and go.
 #[must_use]
 pub fn hold_of(
     pid_in_file: Option<u32>,

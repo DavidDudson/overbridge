@@ -87,14 +87,10 @@ pub fn write_launcher(meta: &Path, ws: &str, launcher: Launcher) -> io::Result<(
     write_atomic(&launcher_path(meta, ws), &launcher)
 }
 
-/// Both fields must be numbers, as the TypeScript reader requires.
+/// The recorded supervisor; `None` unless the file holds both pids.
 #[must_use]
 pub fn read_launcher(meta: &Path, ws: &str) -> Option<Launcher> {
-    let raw = read_value(&launcher_path(meta, ws))?;
-    let pid = u32::try_from(raw.get("pid")?.as_u64()?).ok()?;
-    let child = u32::try_from(raw.get("child")?.as_u64()?).ok()?;
-
-    Some(Launcher { pid, child })
+    ob_fs::read_json(&launcher_path(meta, ws)).ok().flatten()
 }
 
 /// Remove the launcher file when it still names `pid`, so a newer supervisor's file is never removed.

@@ -79,7 +79,7 @@ Read `check.md` now. Every run.
 
 If there are uncommitted changes:
 
-- Stage explicit file names, not `git add -A`; leave out secrets, build output and screenshots.
+- Stage explicit file names, not `git add -A`; leave out secrets, build output and captured receipts.
 - Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default). Keep the subject ≤ 50 chars (the guard refuses over 72). In the body, explain why, and add `Refs <id>` when there is an item. End it with the session's attribution lines, if any.
 - Commit without asking (on a repo you do not own, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend. When `preCommit` is set, your commits skip that hook, step 5a runs its tools, and the push runs them again only if the commit changed.
 
@@ -108,15 +108,19 @@ Only when `preCommit` is set (step 1). After the panel's fixes and step 4a's com
 
 If the repo defines `lint`, `typecheck` or `test` (an Nx repo, or `commands` in `overbridge.yml`), run `overbridge check <repo> --changed --base <the PR's base ref>`. Run it after 5a's commits, right before the push. It runs each changed project and target as its own small check, so none hits the time limit; it never runs CI-only jobs. Fix every failure, commit, rerun only what failed (the summary prints the command). Exit 124 or 137 means a step was stopped, not that it passed: rerun that step alone or split it further. Skip it only when the user says so.
 
+## 5c. Receipts
+
+Read `receipts.md` now. Every run. Capture what the change owes and run its `--check`; a gap there is unmet.
+
 ## 6. Push
 
-Post the pre-push report (step 3) first. With anything still unmet, do not push.
+Post the pre-push report (step 3, plus any missing receipt) first. With anything still unmet, do not push.
 
 Plain branch: `git push -u origin HEAD`. Stacked branch: run `overbridge stack verify` (`stacked.md` → Line up the lower branches) first, then `gh stack push`. If a PR already exists for the branch, pushing updated it; skip creation.
 
-## 7. Visual evidence (best-effort)
+## 7. Publish receipts
 
-Read `visual.md` now. Only when the diff has a visual surface; otherwise skip and say why in the summary.
+After the PR exists (step 9), publish the manifest as `receipts.md` says.
 
 ## 8-9. Fill the PR body, create the PR
 
@@ -136,14 +140,14 @@ When `watch` is false, nothing follows the PR: the watch is off, the repo's owne
 
 `overbridge item close` is not for this flow, which has no merge yet. Instead:
 
-- **GitHub**: a closing keyword (`Closes #<n>`) on the last line of the PR body closes the issue on merge. With `closeFully.on` false, add it unless the PR is one slice of a larger item (then `Refs #<n>`). With it true, always add it: see "Close fully".
+- **GitHub**: a closing keyword (`Closes #<n>`) on the last line of the PR body closes the issue on merge. With `closeFully.on` false, add it unless the PR is one slice of a larger item (then `Refs #<n>`). With it true, add it: see "Close fully", which has the one exception.
 - **Jira**: the key in the PR title or the commit body links it. Moving the ticket to review is the Jira integration's or the user's job. Offer `jira issue move <key> "<status>"` only when asked, and look up the status names first rather than guessing.
 
 Before the final summary, apply the finish rule in `../workspace/tasks.md`. Resolve each criterion the PR meets as `done`, and leave none open that is not `blocked`.
 
 ## Close fully
 
-Only when `closeFully.on` is true. The PR never leaves its item open: no `Refs` or `Part of` wording, and no PR that closes only part of an item.
+Only when `closeFully.on` is true. The PR never leaves its item open: no `Refs` or `Part of` wording, and no PR that closes only part of an item. The one exception is an unattended run with unfiled drafts (step 2).
 
 1. At step 3, list what is unfinished:
      - Acceptance criteria the diff does not meet.
@@ -152,7 +156,7 @@ Only when `closeFully.on` is true. The PR never leaves its item open: no `Refs` 
      - Slices a `SPLIT` from `scope-item` left over.
 
    If there are none, nothing else changes.
-2. For each, draft one self-contained ticket. Give it a title, context that links the item and this PR, and the exact remaining acceptance criteria. Add the repo's labels, the item's parent as `--parent` when it has one, and a "follows <item>" line. Show the batch with `AskUserQuestion`. File each approved one with `overbridge item create --title <t> --body-file - [--parent <p>] [--label <l>]`, the provider's own CLI behind it (GitHub or Jira). Never file without that approval. In a run nobody attends (a watch task), file nothing. Put the drafts in the PR body under "Follow-up (not filed)" and say so in the summary.
+2. For each, draft one self-contained ticket. Give it a title, context that links the item and this PR, and the exact remaining acceptance criteria. Add the repo's labels, the item's parent as `--parent` when it has one, and a "follows <item>" line. Show the batch with `AskUserQuestion`. File each approved one with `overbridge item create --title <t> --body-file - [--parent <p>] [--label <l>]`, the provider's own CLI behind it (GitHub or Jira). Never file without that approval. In a run nobody attends (a watch task), file nothing and never put a draft in the PR. Record each draft as a task resolved `blocked`, with the draft in `--note`, and list it in the summary. Then skip steps 3-5 and write `Refs <item>` in place of `Closes`, so the item stays open.
 3. File before step 8, so the body can link every ticket: one `**Follow-up:**` line each (`TEMPLATE.md`).
 4. Edit the item so no box is left unticked on it. Tick what the PR covers, and turn each moved box into a link to its ticket (`- [x] <criterion> (moved to #<n>)`). Resolve a moved criterion's task `skipped`, with the ticket in `--note`.
 5. Close the item. GitHub: `Closes #<n>` at the end of the body. Jira: the key in the title as above; the done transition is the merge flow's `overbridge item close`.
@@ -170,7 +174,7 @@ The steps above own the rest (panel before push, drafts, template, the pre-push 
 - Don't name a personal skill, agent or review tool in a PR body or title; describe outcomes, not tooling. Don't mention manual testing.
 - Write the body for the reviewer, about the change, not the process. Say what changed, why, where to look and what proves it, in the fewest words. No first person, author checklist or narrated investigation ("I first thought", "turned out to be", "worth flagging"). Don't revise a claim in place: publish the correct one and delete the wrong one. After review feedback or a red build, rewrite the affected section as though it were always correct. Cut anything that would not change a reviewer's decision (verbatim changelogs, which local check caught what, how the work went).
 - Don't add or keep a spike doc, decision record, ADR, architecture note or migration note in the diff. `just lint` rejects new files under `docs/`. Put the outcome in the issue or epic and the binding rule in `.agents/rules`.
-- Don't commit a screenshot, paste an empty or `null` attachment URL into a body, or drive an SSO or MFA login yourself.
+- Don't commit a captured receipt, paste an empty or `null` attachment URL into a body, or drive an SSO or MFA login yourself.
 - The final summary names every check known to be failing, or says CI is left to the watch.
 
 ## PR text

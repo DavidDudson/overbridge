@@ -1,4 +1,4 @@
-//! The native-tools table, frozen from the removed `src/native-tools.ts` into `proto/native-tools.json` (edited by hand), which this module reads.
+//! The native-tools table, read from the hand-edited `proto/native-tools.json`.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
