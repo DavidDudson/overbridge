@@ -1,6 +1,6 @@
 # Find the ecosystem
 
-Everything below says "the manifest", "the lockfile" and "the package manager". Work out which from the repo:
+Work out the repo's manifest, lockfile and package manager:
 
 | Lockfile / manifest | Manager | Latest-version query | Dedupe / refresh |
 | --- | --- | --- | --- |
@@ -15,4 +15,4 @@ Everything below says "the manifest", "the lockfile" and "the package manager". 
 
 A monorepo can hold several. Say which one the library lives in. Use `overbridge config get commands.<x>` for the repo's own install, typecheck, lint, test and build commands (`commands.build`, `commands.test`, …). A key that is unset means the repo has none: say so rather than guessing.
 
-Run every typecheck, lint, test, and build command through `overbridge check <repo> -- <command>`: the check queue runs them in order across workspaces, several at once while the load allows, in the repo's dev shell. Run install and package-manager commands through `overbridge shell <repo> -- <command>`, which uses the same dev shell without queueing. Both run the command as it is when the repo declares no `shell`.
+Run every typecheck, lint, test, and build command through `overbridge check <repo> -- <command>`. The check queue runs them across workspaces in order, several at once while load allows, in the repo's dev shell. Run install and package-manager commands through `overbridge shell <repo> -- <command>`, which uses the same dev shell without queueing. With no `shell` declared, both run the command as is.

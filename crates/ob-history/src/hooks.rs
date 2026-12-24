@@ -18,6 +18,9 @@ use crate::store::{self, Line};
 /// Slowest hook runs listed.
 const OFFENDERS: usize = 10;
 
+/// The stage a hook spends waiting on purpose (the agent gate's queue). It is not latency, so no time counts it.
+const WAIT_STAGE: &str = "wait";
+
 /// A run's per-stage times, in the order the file lists them (the dominant stage's tie-break depends on it).
 #[derive(Debug, Default, Clone)]
 pub struct Stages<'a>(pub Vec<(Cow<'a, str>, f64)>);
@@ -146,8 +149,14 @@ impl RunAcc {
             return;
         };
         let event = last.event.as_deref().unwrap_or("");
-        let stages: &[(Cow<'_, str>, f64)] =
-            last.stages.as_ref().map_or(&[], |text| text.0.as_slice());
+        let mut stages = last.stages.as_ref().map_or_default(|text| text.0.clone());
+        let waited: f64 = stages
+            .extract_if(.., |(label, _)| label == WAIT_STAGE)
+            .map(|(_, value)| value)
+            .sum();
+        // stored times have one decimal; keep the difference at one
+        let ms = round_js((ms - waited).max(0.0) * 10.0) / 10.0;
+        let stages = stages.as_slice();
 
         let key = (hook.to_owned(), event.to_owned());
         let group = self.groups.entry(key).or_default();
@@ -467,6 +476,32 @@ mod tests {
         }
         let model = acc.finish();
         assert_eq!((model.calls, model.missing), (2, 1));
+    }
+
+    #[test]
+    fn a_deliberate_wait_is_left_out_of_every_time() {
+        let mut acc = RunAcc::default();
+        acc.push(
+            "w",
+            &Line {
+                kind: Some("hook".into()),
+                at: Some(1.0),
+                hook: Some("agent-gate".into()),
+                ms: Some(5100.3),
+                boot: Some(60.0),
+                stages: Some(Stages(stages(&[("config", 30.0), ("wait", 5000.1)]))),
+                ..Line::default()
+            },
+        );
+        let (rows, slowest) = acc.finish();
+        let row = rows.first().expect("one row");
+        let run = slowest.first().expect("one run");
+
+        assert_eq!(
+            (row.p95, row.max, row.worst_stage.as_str()),
+            (100.2, 100.2, "boot")
+        );
+        assert_eq!((run.ms, run.stage.as_str()), (100.2, "boot"));
     }
 
     #[test]

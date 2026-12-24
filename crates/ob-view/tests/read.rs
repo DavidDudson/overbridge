@@ -222,8 +222,19 @@ fn a_card_headlines_what_waits_on_you_and_chips_the_rest() -> Res {
         }),
     )?;
 
+    // its owner is gone, so it is neither listed nor counted as ahead
+    put(
+        meta,
+        "check-queue/11.json",
+        &json!({"pid": 11, "ws": "ws1", "command": "cargo doc", "queuedAtMs": 0}),
+    )?;
+
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|pid| pid == 9 || pid == 10,
+    };
     let card = field(
-        &get(meta, "sidebar").map_err(|err| err.to_string())?,
+        &view(meta, "sidebar", probe).map_err(|err| err.to_string())?,
         "workspaces",
     )?
     .get(0)
@@ -293,6 +304,46 @@ fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
         ("\"plan waits\"".to_owned(), "\"red\"".to_owned())
     );
     assert_ne!(headline(&plain)?.0, "\"plan waits\"");
+    Ok(())
+}
+
+#[test]
+fn a_pr_with_checks_still_running_waits_on_them_instead_of_heading_its_failure() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    put(meta, "agent/ws1.json", &json!({"state": "idle", "at": NOW}))?;
+
+    for (status, pending, want) in [
+        ("conflict", true, "run.ci"),
+        ("failing", true, "run.ci"),
+        ("conflict", false, "failure.conflict"),
+        ("failing", false, "failure.ci"),
+    ] {
+        put(
+            meta,
+            "top/ws1.json",
+            &json!({"at": NOW, "links": [{
+                "label": "r#7",
+                "url": "https://github.com/o/r/pull/7",
+                "pr": {"repo": "r", "number": 7, "title": "t", "draft": false, "stack": [], "checksPending": pending},
+                "status": status
+            }]}),
+        )?;
+
+        let shown = get(meta, "sidebar").map_err(|err| err.to_string())?;
+
+        assert_eq!(
+            shown["workspaces"][0]["state"]["headline"]["key"], want,
+            "{status}, pending {pending}"
+        );
+    }
+
     Ok(())
 }
 

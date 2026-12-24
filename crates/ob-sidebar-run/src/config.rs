@@ -31,7 +31,7 @@ type IdleRead = (f64, Option<f64>);
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct SidebarRunSection {
-    /// The ping a pane sends the server so it stays up (and starts, when it is down) while a sidebar is open.
+    /// A pane's ping that keeps the server up, or starts it, while a sidebar is open.
     pub presence: PresenceSection,
 }
 
@@ -41,7 +41,7 @@ pub struct SidebarRunSection {
 pub struct PresenceSection {
     /// Least time between two pings. A pane pings on its first poll, then at most this often.
     pub every: Duration,
-    /// How long one ping waits for the server before it counts as unanswered and a start is tried.
+    /// A ping unanswered for this long triggers a server start.
     pub timeout: Duration,
 }
 
