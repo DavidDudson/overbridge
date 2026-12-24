@@ -5,6 +5,7 @@ mod anchor;
 mod comments;
 mod copy;
 mod findings;
+mod list;
 mod marks;
 mod patch;
 mod review;
@@ -13,6 +14,7 @@ mod state;
 
 pub use comments::{Comment, Comments, Side, locate};
 pub use findings::Findings;
+pub use list::{ListRow, RepoSection, list_rows, repo_of};
 pub use marks::{Mark, gutter, minimap};
 pub use ob_action::{HeldMark, Tier};
 pub use patch::{PatchAction, hunk_patch};

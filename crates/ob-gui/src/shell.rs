@@ -17,7 +17,7 @@ use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Theme, Token};
 use ob_gui_chat::ChatSection;
-use ob_gui_diff_gpui::{Effect, SCOPES, scope_label};
+use ob_gui_diff_gpui::{Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
@@ -1444,6 +1444,25 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         self.switch_scope(workspace, scope);
+        self.focus_top(false);
+        self.focus_turns(false);
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// A click on the diff's bar or file list.
+    fn pick_in_diff(
+        &mut self,
+        workspace: &str,
+        pick: Pick,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(pane) = self.diffs.get(workspace) {
+            pane.pick(pick);
+        }
+        self.focus_top(false);
+        self.focus_turns(false);
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -1470,7 +1489,16 @@ impl Shell {
         if let (Some(turn), Some(last)) = (pinned, labels.last_mut()) {
             *last = format!("Turn {}", turn.clock);
         }
-        let body = pane.view();
+        let picker = cx.weak_entity();
+        let diff_of = workspace.to_owned();
+        let on_pick: OnPick = Rc::new(move |pick, window, cx| {
+            picker
+                .update(cx, |shell, cx| {
+                    shell.pick_in_diff(&diff_of, pick, window, cx);
+                })
+                .unwrap_or_default();
+        });
+        let body = pane.view_picking(&on_pick);
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
         let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme).on_select(
@@ -1789,13 +1817,20 @@ impl Shell {
             window.set_window_title(&title);
             self.title = title;
         }
+        let above = if self.top.is_some() {
+            self.section.top_height
+        } else {
+            0
+        };
         if let Some(workspace) = self.diff_workspace()
             && let Some(pane) = self.diffs.get(&workspace)
         {
             pane.resized(Size {
                 width: u32::from(window.viewport_size().width),
                 height: u32::from(window.viewport_size().height)
-                    .saturating_sub(u32::from(DIFF_HEADER)),
+                    .saturating_sub(u32::from(size::TITLE_BAR))
+                    .saturating_sub(u32::from(DIFF_HEADER))
+                    .saturating_sub(u32::from(above)),
             });
         }
     }
