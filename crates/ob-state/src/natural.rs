@@ -1,4 +1,4 @@
-//! The workspace order of `naturalSort` (`localeCompare` with numeric collation), for the names it can judge.
+//! Numeric-collation name order (as `localeCompare`), for the names it can judge.
 
 use std::cmp::Ordering;
 

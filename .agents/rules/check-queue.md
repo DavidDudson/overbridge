@@ -26,6 +26,8 @@ paths:
 - Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/obd/src/reclaim.rs`.
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
+- Record a check answered from the pass or failure store as `check-reuse`; a `check` record is a command that ran.
+- In this repo's `check-inputs`, only exclude a path the gate cannot read, and pin it in `crates/ob/tests/repo_guards.rs`.
 - A detached holder keeps its place past `wait-seconds` and settles its wake on every exit but a signal (which the wake reports lost).
 - Deliver no wake result while there is no session, and count a finished but undelivered result as work that keeps the workspace.
 - Test queue logic as pure functions; `crates/ob-check/tests` drive the real queue.

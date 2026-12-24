@@ -16,6 +16,7 @@ mod js_text;
 mod locale;
 mod logs;
 pub mod native_tools;
+mod package;
 pub use ob_state::natural;
 pub mod prlist_refresh;
 pub mod prlist_rows;
@@ -44,6 +45,7 @@ pub mod worklist_values;
 pub use env::Env;
 pub use git::{Cli as GitCli, Git};
 pub use ob_config::{Registry, SectionInfo, load_root_layers, parse_yaml};
+pub use package::package_dir;
 pub use top_item::item_id_of;
 
 /// The commands served here, as the leading words `ob` routes on.

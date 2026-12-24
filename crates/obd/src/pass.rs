@@ -1,8 +1,7 @@
 //! The periodic passes the TS server runs in a `pass-tick` child, scheduled in-process.
 //!
-//! Ports `src/pass-schedule.ts`
-//! (`due_passes`) and `runPasses` from `src/pass-tick.ts`, plus the marker file that tells the TS server which passes
-//! obd has taken over so it stops spawning a child for them.
+//! `due_passes` and `run_passes`, plus the marker file naming the passes obd runs, so the TS server
+//! spawns no child for them.
 
 use std::collections::HashMap;
 use std::fs;

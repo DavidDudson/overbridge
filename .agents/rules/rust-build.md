@@ -25,19 +25,19 @@ paths:
 - A core (pure) crate carries a byte-for-byte copy of `clippy.core.toml` as its `clippy.toml`, since a per-crate file replaces the root one. Change the template and every copy together.
 - Each duplicate crate version needs a `skip` entry with a reason in `deny.toml` (`multiple-versions` is denied). An `ignored` entry for `rs-machete` needs a comment.
 - Name manifests under `xtask/fixtures/bad-crate` `Cargo.toml.fixture` so tools skip them. When you add a gate, add a violation it must reject to the fixture: `rs-fixture` fails unless every gate rejects it for the intended reason.
-- `rs-fmt`, `rs-clippy`, `rs-doc`, `rs-deny`, `rs-machete` and `rs-fixture` each run as one CI job behind `ci-ok`. Run the narrow form: `overbridge check overbridge -- cargo clippy -p <crate> --all-targets -- -D warnings`.
+- `rs-fmt`, `rs-clippy`, `rs-doc`, `rs-deny`, `rs-machete` and `rs-fixture` each run as one CI job behind `ci-ok`. Run the narrow forms: `overbridge check overbridge -- cargo clippy -p <crate> --all-targets -- -D warnings` and `overbridge check overbridge -- cargo test -p <crate> [filter]`. Keep them on the dev profile so they share artifacts.
 
 - Keep the app version only in `[workspace.package]` of the root `Cargo.toml`: crates inherit it and `flake.nix` reads it. The plugin JSON files carry none. The release job writes it (`cargo xtask version-set`). `just version-check` must pass.
 - Keep the toolchain in `rust-toolchain.toml`; `flake.nix` reads it. Add a Rust crate or dependency without breaking the `rust / nix` job (`rust-{fmt,clippy,test}` checks and the release package on every system).
 - Build the Nix `rust-clippy` and `rust-test` checks in the `ci` profile, and release dependencies without tests. A test that needs a host tool or locale gets it in `rust-test` (`nativeCheckInputs`, `preCheck`).
-- Run `just rs-check` for the Rust gates and `just rust-nix` for the Nix build, through `overbridge check`.
+- Leave `just rs-check` and `just rust-nix` to CI. Run one through `overbridge check` only to reproduce its failure.
 - Delete `crates/ob-smoke` once real crates cover its dependencies.
 
 - Declare every dependency once in `[workspace.dependencies]` with default features off and the used features named. Crates take it with `dep.workspace = true` and set `[lints] workspace = true`.
 - Give a new dependency a one-line reason comment in `[workspace.dependencies]`.
 - Do not use `unsafe`, `unwrap`, `expect`, `panic`, `todo`, `dbg` or `print_*` outside tests.
 - Keep `Cargo.lock` committed. Keep the toolchain pin only in `rust-toolchain.toml`; the dev shell and CI read it.
-- Run each recipe on its own: `overbridge check overbridge -- just <rs-fmt|rs-clippy|rs-doc|rs-deny|rs-machete|rs-test|rs-fixture|rust-build>`.
+- To reproduce a CI job, run its recipe on its own: `overbridge check overbridge -- just <rs-fmt|rs-clippy|rs-doc|rs-deny|rs-machete|rs-test|rs-fixture|rust-build>`.
 - Register a new `ob` command as a row in `ob_cli::PORTED` plus a golden case.
 
 - Run `cargo xtask arch` (`just rs-arch`) and `cargo xtask budget` (`just rust-budget`) through `overbridge check`. `cargo test -p xtask` runs the arch rules too.

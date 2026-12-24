@@ -1,10 +1,13 @@
-//! `POST /button/press/<ws>/<repo>/<id>`: a top-pane button pressed from a frontend, resolved and run by obd.
+//! `POST /button/press/<ws>/<repo>/<id>`: a top-pane button pressed from a frontend, resolved and
+//! run by obd.
 //!
-//! The frontend sends the button's key and nothing else. obd reads the repo's resolved config (`<ob> config show <worktree>`, a bounded
-//! child), picks the button, fills in the facts of the workspace's claim (`{ws}`, `{repo}`, `{branch}`, `{pr}`, `{item}`) from its own views,
-//! and either starts the `run` command detached in the worktree or answers the `url` for the frontend to open: a link opens on the user's
-//! desktop, which only the frontend can reach. 400 for a key that is not plain names, 404 for a button the config lacks, 422 for one that
-//! cannot act, 502 when the config cannot be read. A press is published as the `button:<ws>` key, so every frontend sees it.
+//! The frontend sends the button's key and nothing else. obd reads the repo's resolved config
+//! (`<ob> config show <worktree>`, a bounded child), picks the button, fills in the facts of the
+//! workspace's claim (`{ws}`, `{repo}`, `{branch}`, `{pr}`, `{item}`) from its own views, and
+//! either starts the `run` command detached in the worktree or answers the `url` for the frontend
+//! to open: only the frontend can reach the user's desktop. 400 for a key that is not plain names,
+//! 404 for a button the config lacks, 422 for one that cannot act, 502 when the config cannot be
+//! read. A press is published as the `button:<ws>` key, so every frontend sees it.
 
 use std::path::Path;
 use std::time::Duration;
@@ -15,13 +18,11 @@ use crate::events::Events;
 use crate::handler::Reply;
 use crate::view_run::{ViewHandle, read};
 
-/// The path prefix of the route.
 pub(crate) const PREFIX: &str = "/button/press/";
 
 /// How long the config may take to resolve.
 const CONFIG_LIMIT: Duration = Duration::from_secs(10);
 
-/// What a press does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Press {
     /// Run `command` with `sh -c` in the repo's worktree with `env` added.
@@ -33,7 +34,6 @@ enum Press {
     Open(String),
 }
 
-/// Why a press does nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Refusal {
     Missing,
@@ -78,7 +78,7 @@ fn plain(name: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
 }
 
-/// The workspace, repo and button id of a press path; none when any is not a plain name.
+/// None when the workspace, repo or button id of a press path is not a plain name.
 fn parse(path: &str) -> Option<(String, String, String)> {
     let mut parts = path.strip_prefix(PREFIX)?.split('/');
     let (ws, repo, id) = (parts.next()?, parts.next()?, parts.next()?);
@@ -87,7 +87,8 @@ fn parse(path: &str) -> Option<(String, String, String)> {
         .then(|| (ws.to_owned(), repo.to_owned(), id.to_owned()))
 }
 
-/// What `text` is as one URL component: letters, digits and `-_.!~*'()` stay, the rest is percent-encoded.
+/// What `text` is as one URL component: letters, digits and `-_.!~*'()` stay, the rest is
+/// percent-encoded.
 fn encode(text: &str) -> String {
     text.bytes()
         .map(|byte| {
@@ -130,7 +131,8 @@ fn fill(template: &str, facts: &Facts) -> String {
     out
 }
 
-/// Whether `url` is a web link a desktop may open: http or https, with no whitespace or control character.
+/// Whether `url` is a web link a desktop may open: http or https, with no whitespace or control
+/// character.
 fn openable(url: &str) -> bool {
     let web = ["http://", "https://"].iter().any(|scheme| {
         url.get(..scheme.len())
@@ -179,7 +181,7 @@ fn plan(config: &Value, id: &str, facts: &Facts) -> Result<Press, Refusal> {
     }
 }
 
-/// A string or number as text; any other value is empty.
+/// Empty for a value that is not a string or number.
 fn scalar(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
@@ -188,7 +190,8 @@ fn scalar(value: &Value) -> String {
     }
 }
 
-/// The claim of `repo` in workspace `ws` from the sidebar view, and the work item of the top view's first item link.
+/// The claim of `repo` in workspace `ws` from the sidebar view, and the work item of the top view's
+/// first item link.
 fn facts_of(sidebar: &Value, top: Option<&Value>, ws: &str, repo: &str) -> Facts {
     let claim = sidebar
         .get("workspaces")
@@ -244,7 +247,7 @@ async fn config_of(program: &std::ffi::OsString, dir: &Path) -> Result<Value, St
     serde_json::from_slice(&out.stdout).map_err(|err| format!("config show: {err}"))
 }
 
-/// Starts `command` detached in `dir`; a task waits on it so it never stays a zombie.
+/// Detached; a task waits on it so it never stays a zombie.
 fn run(dir: &Path, command: &str, env: &[(String, String)]) -> std::io::Result<()> {
     let mut child = tokio::process::Command::new("sh")
         .args(["-c", command])
@@ -260,7 +263,6 @@ fn run(dir: &Path, command: &str, env: &[(String, String)]) -> std::io::Result<(
     Ok(())
 }
 
-/// Answer one press at `path` and publish it.
 pub(crate) async fn answer(handle: &ViewHandle, events: &Events, path: &str) -> Reply {
     let Some((ws, repo, id)) = parse(path) else {
         return failure(400, "not a button key");

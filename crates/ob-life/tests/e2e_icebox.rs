@@ -1,6 +1,7 @@
 //! `icebox`, `relaunch` and `model` against a real tmux server and a fixture root: the workspace is marked, its handoff written and its tab closed.
 
 mod common;
+mod exe;
 mod tmux;
 
 use common::{Ran, Res, World, drive, world};
@@ -57,8 +58,7 @@ fn windows(server: &Server) -> Vec<String> {
 fn stub_own_command(world: &World) -> Res<String> {
     let script = world.root.join("ob");
 
-    std::fs::write(&script, "#!/bin/sh\nexec cat\n")?;
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    exe::write(&script, "#!/bin/sh\nexec cat\n")?;
 
     Ok(script.to_string_lossy().into_owned())
 }

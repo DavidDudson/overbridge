@@ -13,6 +13,7 @@
   "expect": {
     "reply": null,
     "files": {
+      "agent/ws1.calls/t2": "{\"agent\":\"\",\"tool\":\"Read\",\"action\":\"Read\",\"since\":<ms>}",
       "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>,\"action\":\"Read\",\"actionSince\":<ms>}",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PreToolUse\",\"tool\":\"Read\",\"id\":\"t2\"}\n",
       "server.start": "",

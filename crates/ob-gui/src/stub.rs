@@ -91,7 +91,7 @@ mod tests {
         assert_eq!(requested(lookup(&[("OB_GUI_STUB", "")]), none()), Ok(None));
         assert_eq!(
             requested(lookup(&[("OB_GUI_STUB", "nope")]), none()),
-            Err("OB_GUI_STUB=nope: no such scenario; one of full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring".to_owned())
+            Err("OB_GUI_STUB=nope: no such scenario; one of full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers".to_owned())
         );
     }
 

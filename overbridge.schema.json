@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "patternProperties": {
     "^x-[A-Za-z0-9]": {
-      "description": "Extension settings, kept as written and never read by overbridge. Read one with `overbridge config get x-<name>.<key>`."
+      "description": "Extension settings: overbridge keeps them as written and never reads them. Read one with `overbridge config get x-<name>.<key>`."
     }
   },
   "properties": {
@@ -112,17 +112,17 @@
         "personas": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "exclude": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "local-dir": { "type": "string", "minLength": 1 },
-        "ship-pr": { "type": "boolean", "description": "Run mob-review inside ship-pr, on the committed branch before it is pushed and the PR is opened. Default true." },
+        "ship-pr": { "type": "boolean", "description": "Run mob-review inside ship-pr, on the committed branch before the push and PR. Default true." },
         "max-parallel": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Most reviewers a panel starts at once. Unset follows the root agent-gate max-running." },
         "record": { "type": "boolean", "description": "Record each panel and its findings in the workspace history (review stats, the Stats tab). Default true." },
         "coderabbit": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The CodeRabbit CLI as a reviewer of the mob-review panel (reviewer name coderabbit-cli). It runs locally over the diff before the push, beside the personas and code-review.",
+          "description": "The CodeRabbit CLI as a reviewer of the mob-review panel (reviewer name coderabbit-cli). Runs locally on the diff before the push, beside the personas and code-review.",
           "properties": {
             "enabled": { "enum": [true, false, "auto"], "description": "auto (default): run it when the coderabbit CLI is installed and signed in, otherwise show a skip with the reason. true: the same, but a missing or signed-out CLI fails the reviewer. false: leave it out." },
             "flags": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Extra arguments for coderabbit review, such as --deep. overbridge sets the scope and output flags itself; --api-key is refused." },
-            "timeout-seconds": { "type": "integer", "minimum": 1, "maximum": 7200, "description": "Longest the review may run before it is killed and shown as timed out. Default 300: CodeRabbit is advisory, so a panel does not wait longer for it." },
+            "timeout-seconds": { "type": "integer", "minimum": 1, "maximum": 7200, "description": "Kill the review and show it as timed out after this long. Default 300; CodeRabbit is advisory, so a panel does not wait longer for it." },
             "pending-seconds": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "How long a running CodeRabbit check on a PR reads as pending before it counts as absent. Nothing waits on CodeRabbit past this. Default 300." }
           }
         }
@@ -169,8 +169,16 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "pr": { "type": "boolean", "description": "Whether loop-item opens the PR after self-review. false stops with a committed, reviewed branch (the same as `--no-pr`); `--pr` overrides it for one run. Default true." },
-        "approve": { "type": "string", "enum": ["ask", "auto"], "description": "ask (default): loop-item stops for you to approve its plan and scope. auto: it treats its own plan and scope as approved and carries on, for runs nobody is watching. A scope-item SPLIT or CLARIFY still stops it." }
+        "pr": { "type": "boolean", "description": "Whether loop-item opens the PR after self-review. false stops at a committed, reviewed branch (the same as `--no-pr`); `--pr` overrides it for one run. Default true." },
+        "approve": { "type": "string", "enum": ["ask", "auto"], "description": "ask (default): loop-item stops for you to approve its plan and scope. auto: it approves its own plan and scope and continues, for unwatched runs. A scope-item SPLIT or CLARIFY still stops it." }
+      }
+    },
+    "sync": {
+      "description": "How a branch is brought up to date with the default branch. Every key is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strategy": { "type": "string", "enum": ["merge", "rebase"], "description": "merge (default): overbridge sync-main merges the default branch in. rebase: it rebases, behind a backup branch, and the merge-main skill pushes with --force-with-lease. --merge and --rebase override it for one run. Stacks always rebase." }
       }
     },
     "branch": {
@@ -178,7 +186,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "unique": { "type": "string", "enum": ["collision", "always", "never"], "description": "Append a time stamp (minutes since the epoch, base 36, six characters) to the branch name proposed for an item. collision (default): whenever the plain name already exists locally or on origin and no workspace holds the item, so a branch is never reused. always: every proposal. never: the plain name, and start refuses when that branch exists and no workspace holds the item. `overbridge start --unique` forces it once." }
+        "unique": { "type": "string", "enum": ["collision", "always", "never"], "description": "Append a time stamp (minutes since the epoch, base 36, six characters) to the branch name proposed for an item. collision (default): when the plain name exists locally or on origin and no workspace holds the item, so no branch is reused. always: every proposal. never: the plain name, and start refuses when that branch exists and no workspace holds the item. `overbridge start --unique` forces it once." }
       }
     },
     "icebox": {
@@ -204,7 +212,7 @@
       "additionalProperties": false,
       "properties": {
         "mode": {
-          "description": "auto: open when an app is ready; manual: only on `overbridge browser open`; off: never. Default manual, so an agent-started app cannot take the diff.",
+          "description": "auto: open when an app is ready; manual: only on `overbridge browser open`; off: never. Default manual, so an agent-started app cannot take over the diff slot.",
           "enum": ["auto", "manual", "off", false]
         },
         "idle-close-minutes": {
@@ -219,11 +227,11 @@
       }
     },
     "pr-artifacts": {
-      "description": "`overbridge pr screenshots` may publish images as a pull request artifact (GitHub public preview; needs the github/gh-pr-artifact gh extension). Default false.",
+      "description": "`overbridge pr receipts` may publish evidence as a pull request artifact (GitHub public preview; needs the github/gh-pr-artifact gh extension). Default false.",
       "type": "boolean"
     },
     "pre-commit": {
-      "description": "Whether agent commits skip the repo's pre-commit hook, and what runs its tools before each agent push instead (`overbridge check <repo> --pre-commit`, run by ship-pr and the forwarded pre-push hook). Commits outside an agent, and every other hook, are unchanged. Every key is optional.",
+      "description": "Whether agent commits skip the repo's pre-commit hook, and what runs its tools before each agent push (`overbridge check <repo> --pre-commit`, run by ship-pr and the forwarded pre-push hook). Commits outside an agent, and every other hook, are unchanged. Every key is optional.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -271,18 +279,19 @@
           }
         },
         "close-fully": {
-          "description": "Never partially close an item: a PR always closes it (`Closes #N`, or the Jira transition), and each gap the PR leaves becomes a new follow-up ticket listed in the PR body, so no PR leaves its item open. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role. Resolution order: this repo, then owner, then root defaults, then the role default.",
+          "description": "Never partially close an item: a PR always closes it (`Closes #N`, or the Jira transition), and each criterion the PR leaves unmet becomes a new follow-up ticket listed in the PR body. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role. Resolution order: this repo, then owner, then root defaults, then the role default.",
           "type": "boolean"
         }
       }
     },
     "check-changed": {
-      "description": "How `overbridge check --changed` runs an Nx repo.",
+      "description": "How `overbridge check --changed` runs a repo.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "split": { "description": "Run each changed project and target as its own check (default true); false is one nx run-many over all of them.", "type": "boolean" },
-        "test-args": { "description": "Words added to a test target so it runs only what the branch changed; {base} is the base ref. Default [\"--changed\", \"{base}\"].", "type": "array", "items": { "type": "string" } }
+        "test-args": { "description": "Words added to a test target so it runs only what the branch changed; {base} is the base ref. Default [\"--changed\", \"{base}\"].", "type": "array", "items": { "type": "string" } },
+        "cargo": { "description": "A Cargo repo without Nx: commands by target name, run over only the packages the branch reaches. typecheck defaults to cargo clippy and test to cargo test. {packages} becomes their -p flags; when a change is outside every package, commands.<target> runs, else the command with --workspace.", "type": "object", "additionalProperties": { "anyOf": [{ "type": "string", "pattern": "\\{packages\\}" }, { "const": false }] } }
       }
     },
     "check-inputs": {
@@ -296,7 +305,7 @@
       "additionalProperties": false,
       "properties": {
         "max-load-percent": {
-          "description": "Beside a running check, start another only while the 1-minute load average is under this share of the cores; with none running, the first in line always starts. Over 100 allows more load than there are cores. The load average counts threads waiting on disk and locks too, so it is a backstop to max-cpu-percent. Default 300.",
+          "description": "Beside a running check, start another only while the 1-minute load average is under this share of the cores; with none running, the first in line always starts. Over 100 allows more load than there are cores. The load average counts threads waiting on disk and locks too, so it only backs up max-cpu-percent. Default 300.",
           "type": "integer",
           "minimum": 1
         },
@@ -325,14 +334,14 @@
             }
           }
         },
-        "timeout-headroom": { "description": "A command that has passed before may run at least this many times its usual run time (median of its last passing runs), up to max-timeout-seconds, so a necessary slow check is not killed for being slow. 0 turns it off. Read only from the root config.yml. Default 2.", "type": "integer", "minimum": 0 },
+        "timeout-headroom": { "description": "A command that has passed before may run at least this many times its usual run time (median of its last passing runs), up to max-timeout-seconds, so a slow but necessary check survives. 0 turns it off. Read only from the root config.yml. Default 2.", "type": "integer", "minimum": 0 },
         "max-timeout-seconds": { "description": "The most heavy-timeout-seconds and timeout-headroom may give a run. A timeout-rules entry is not capped. Read only from the root config.yml. Default 480.", "type": "integer", "minimum": 1, "maximum": 3600 },
         "stall-seconds": {
           "description": "Kill the run once its processes have used no CPU for this long. Default 60.",
           "type": "integer",
           "minimum": 1
         },
-        "wait-seconds": { "description": "Give up waiting for a turn after this long. Default 900. Under an agent it is cut so that the wait, timeout-seconds and 30 s fit in the agent's 600 s Bash call. A detached run (check-wake) waits up to 6 h instead.", "type": "integer", "minimum": 1 },
+        "wait-seconds": { "description": "Give up waiting for a turn after this long. Default 900. Under an agent it is shortened so the wait, timeout-seconds and 30 s fit in the 600 s Bash call. A detached run (check-wake) waits up to 6 h instead.", "type": "integer", "minimum": 1 },
         "bin-dirs": {
           "description": "Repo-relative folders a bare program in a check is looked up in, nearest the current directory first, ahead of the dev shell's PATH. An empty list turns the lookup off. Default [\"node_modules/.bin\"].",
           "type": "array",
@@ -344,7 +353,7 @@
           "minimum": 0
         },
         "heavy-max-parallel": {
-          "description": "At most this many heavy checks (Angular and other compiles, nx runs, tsc, bundlers, test runners, build and test package scripts) run at once, beside max-parallel. Read only from the root config. 0 leaves only max-parallel. Default 1.",
+          "description": "At most this many heavy checks (Angular and other compiles, nx runs, tsc, bundlers, test runners, compiling cargo commands, just recipes other than formatting ones, build and test package scripts) run at once, beside max-parallel. Above 1, checks also get CARGO_BUILD_JOBS, NEXTEST_TEST_THREADS and RUST_TEST_THREADS set to the cores divided by it. Read only from the root config. 0 leaves only max-parallel. Default 1.",
           "type": "integer",
           "minimum": 0
         },
@@ -359,12 +368,12 @@
           "minimum": 0
         },
         "skip-queue-seconds": {
-          "description": "A check whose last passing runs (at least 3 of the exact command) took under this long (the median) starts at once, skipping the queue and the CPU and load gates. 0 queues every check. Default 10.",
+          "description": "A check starts at once, skipping the queue and the CPU and load gates, when the median of its last passing runs (at least 3 of the exact command) is under this long. 0 queues every check. Default 10.",
           "type": "integer",
           "minimum": 0
         },
         "reuse-ref-checks": {
-          "description": "Reuse a pass of a check that names a git ref (--changed origin/main, --base=origin/main) while the tree and what each named ref resolves to are unchanged, so a git hook rerunning it is skipped. false reruns such a check every time. Default true.",
+          "description": "Reuse a pass of a check that names a git ref (--changed origin/main, --base=origin/main) while the tree and each named ref's target are unchanged, so a git hook does not rerun it. false reruns such a check every time. Default true.",
           "type": "boolean"
         },
         "priority": {

@@ -1,5 +1,4 @@
-//! The usage pass: sample every process into `<meta>/usage.json`. Ports `sampleMeasured` and `writeUsage`
-//! (`src/usage-sample.ts`, `src/usage-file.ts`); the series is `usage_record`.
+//! The usage pass: sample every process into `<meta>/usage.json`; the series is `usage_record`.
 
 use std::collections::HashSet;
 use std::fs;
@@ -10,7 +9,7 @@ use ob_proc::subagents;
 use ob_proc::tree::{LiveHostInput, live_host_of};
 use ob_proc::usage;
 
-/// A snapshot older than this (twice `USAGE_MAX_AGE_MS` in TS) is not compared against.
+/// A snapshot older than this is not compared against.
 pub const COMPARABLE_MS: f64 = 60_000.0;
 
 /// `<meta>/usage.json`.
