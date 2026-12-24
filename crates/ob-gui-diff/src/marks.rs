@@ -30,7 +30,11 @@ impl Mark {
 #[must_use]
 pub const fn gutter(row: &Row) -> Mark {
     match row {
-        Row::File { .. } | Row::Hunk { .. } | Row::Context { .. } => Mark::None,
+        Row::File { .. }
+        | Row::Note { .. }
+        | Row::Loose { .. }
+        | Row::Hunk { .. }
+        | Row::Context { .. } => Mark::None,
         Row::Added { .. } => Mark::Added,
         Row::Removed { .. } => Mark::Removed,
         Row::Pair { removed, added, .. } => match (removed.is_some(), added.is_some()) {

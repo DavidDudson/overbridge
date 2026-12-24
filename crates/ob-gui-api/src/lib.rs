@@ -6,6 +6,7 @@
 //! functions only.
 
 mod geometry;
+mod history;
 mod keys;
 mod layout;
 pub mod metrics;
