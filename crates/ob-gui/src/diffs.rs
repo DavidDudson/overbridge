@@ -8,7 +8,7 @@ use ob_action::{Action, DiffView, Scope, TurnSpan};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
-use ob_gui_diff::PatchAction;
+use ob_gui_diff::{PatchAction, RepoSection};
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
 use ob_gui_views::{ActionCall, Fetch as _};
 
@@ -22,6 +22,7 @@ pub(crate) struct Loaded {
     /// The turn the read named.
     at: Option<u64>,
     files: Vec<(PathBuf, FileDiff)>,
+    repos: Vec<RepoSection>,
     turn: Option<TurnSpan>,
     note: Option<String>,
 }
@@ -29,6 +30,7 @@ pub(crate) struct Loaded {
 /// What a read says beside the folders its files came from.
 struct Shown {
     files: Vec<FileDiff>,
+    repos: Vec<RepoSection>,
     turn: Option<TurnSpan>,
     note: Option<String>,
 }
@@ -61,15 +63,25 @@ impl Loader {
             .map_err(|error| hinted(&error))?;
         let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
         let mut files = Vec::new();
+        let mut repos = Vec::new();
         for repo in view.repos {
             let dir = self.root.join(&self.ws).join(&repo.repo);
-            let parsed = parse_diff(&repo.diff).map_err(|error| error.to_string())?;
+            let (parsed, error) = match parse_diff(&repo.diff) {
+                Ok(parsed) => (parsed, repo.error),
+                Err(error) => (Vec::new(), Some(error.to_string())),
+            };
+            repos.push(RepoSection {
+                name: repo.repo,
+                error,
+                files: parsed.len(),
+            });
             files.extend(parsed.into_iter().map(|file| (dir.clone(), file)));
         }
         Ok(Loaded {
             scope: self.scope,
             at: self.at,
             files,
+            repos,
             turn: view.turn,
             note: view.note,
         })
@@ -143,6 +155,7 @@ impl Diffs {
         self.folders.insert(workspace.to_owned(), folders);
         Shown {
             files,
+            repos: loaded.repos,
             turn: loaded.turn,
             note: loaded.note,
         }
@@ -161,6 +174,7 @@ impl Diffs {
             .entry(workspace.to_owned())
             .or_insert_with(|| DiffPane::new(Vec::new(), self.theme.clone(), pane_config()));
         pane.set_files(shown.files);
+        pane.set_repos(shown.repos);
         pane.describe(shown.turn, shown.note);
         Ok(pane)
     }
@@ -181,6 +195,7 @@ impl Diffs {
         let shown = self.keep_folders(workspace, loader.load()?);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.show(scope, shown.files);
+        pane.set_repos(shown.repos);
         pane.describe(shown.turn, shown.note);
         Ok(())
     }
@@ -219,7 +234,9 @@ impl Diffs {
         let shown = self.keep_folders(workspace, loaded);
         self.panes.get_mut(workspace).is_some_and(|pane| {
             let described = pane.describe(shown.turn, shown.note);
-            pane.refresh(shown.files) || described
+            let refreshed = pane.refresh(shown.files);
+            let regrouped = pane.set_repos(shown.repos);
+            refreshed || described || regrouped
         })
     }
 

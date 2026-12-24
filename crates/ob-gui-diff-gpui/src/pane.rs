@@ -1,16 +1,18 @@
 //! The diff pane on the shell's `Pane` trait. State and logic stay in `ob-gui-diff`; this file maps a window of
 //! rows to GPUI elements, and nothing else in the crate names the toolkit.
 
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, Div, FontFeatures, IntoElement as _, ParentElement as _, SharedString, Styled as _,
-    div, px, rgb,
+    AnyElement, App, Div, FontFeatures, InteractiveElement as _, IntoElement as _, MouseButton,
+    ParentElement as _, SharedString, Styled as _, Window, div, px, rgb,
 };
 use ob_action::{Scope, TurnSpan};
 use ob_diff::FileDiff;
 use ob_diffview::{Mode, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
-use ob_gui_diff::{DiffState, Mark};
+use ob_gui_diff::{DiffState, ListRow, Mark, RepoSection, list_rows, repo_of};
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
 use crate::rows::{Cell, RowView, Tone, row_view};
@@ -126,6 +128,45 @@ fn display(text: &str) -> String {
         .replace(' ', "\u{a0}")
 }
 
+/// What a click on the pane asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    /// Open or close the file list.
+    List,
+    /// The row of the file list at this index.
+    Row(usize),
+}
+
+/// How the shell is told of a click.
+pub type OnPick = Rc<dyn Fn(Pick, &mut Window, &mut App)>;
+
+/// The token a status letter of the file list is drawn in.
+const fn status_token(status: char) -> Token {
+    match status {
+        'A' => Token::StatusDone,
+        'D' => Token::StatusFailed,
+        _ => Token::StatusAttention,
+    }
+}
+
+/// What the line over the diff says: the repo and file under the cursor, and how many repos could not be read.
+fn bar_text(
+    repos: &[RepoSection],
+    current: Option<usize>,
+    files: usize,
+) -> (String, Option<String>) {
+    let place = current.map_or_else(
+        || "no files".to_owned(),
+        |file| {
+            let repo = repo_of(repos, file).map_or("", |repo| repo.name.as_str());
+            format!("{repo} \u{b7} {} of {files} files", file.saturating_add(1))
+        },
+    );
+    let failed = repos.iter().filter(|repo| repo.error.is_some()).count();
+    let failure = (failed > 0).then(|| format!("{failed} of {} repos failed", repos.len()));
+    (place, failure)
+}
+
 /// The diff pane: a window of rows over a [`DiffState`], a change bar per row and a minimap strip.
 #[derive(Debug)]
 pub struct DiffPane {
@@ -135,6 +176,11 @@ pub struct DiffPane {
     cache: SpanCache,
     syntax: Syntax,
     rows: usize,
+    /// Whole rows that fit the pane, the bar's row among them.
+    fit: usize,
+    repos: Vec<RepoSection>,
+    /// The row the file list's cursor is on, while the list is open.
+    listing: Option<usize>,
     effects: Vec<Effect>,
     follow: bool,
     scope: Scope,
@@ -157,6 +203,9 @@ impl DiffPane {
             cache,
             syntax,
             rows: 1,
+            fit: 1,
+            repos: Vec::new(),
+            listing: None,
             effects: Vec::new(),
             follow: false,
             scope: Scope::Branch,
@@ -175,6 +224,102 @@ impl DiffPane {
     pub fn set_files(&mut self, files: Vec<FileDiff>) {
         self.syntax.clear();
         self.state = DiffState::new(files, self.state.mode());
+    }
+
+    /// Takes the repos of the diff, in file order. True when they changed.
+    pub fn set_repos(&mut self, repos: Vec<RepoSection>) -> bool {
+        if self.repos == repos {
+            return false;
+        }
+        self.repos = repos;
+        self.fit_rows();
+        true
+    }
+
+    /// The rows of the file list.
+    #[must_use]
+    pub fn list(&self) -> Vec<ListRow> {
+        list_rows(self.state.files(), &self.repos)
+    }
+
+    /// The row the file list's cursor is on; none while the list is closed.
+    #[must_use]
+    pub fn listing(&self) -> Option<usize> {
+        let last = self.list().len().saturating_sub(1);
+        self.listing.map(|at| at.min(last))
+    }
+
+    /// Does what a click asked for.
+    pub fn pick(&mut self, pick: Pick) {
+        match pick {
+            Pick::List if self.listing.is_some() => self.listing = None,
+            Pick::List => self.open_list(),
+            Pick::Row(row) => self.jump_to(row),
+        }
+    }
+
+    fn open_list(&mut self) {
+        let current = self.state.current_file();
+        let row = self
+            .list()
+            .iter()
+            .position(|row| matches!(row, ListRow::File { file, .. } if Some(*file) == current));
+        self.listing = Some(row.unwrap_or(0));
+    }
+
+    /// Shows the file of list row `row`, or the first file under a repo header. A repo with none leaves the list open.
+    fn jump_to(&mut self, row: usize) {
+        let file = self
+            .list()
+            .into_iter()
+            .skip(row)
+            .take(2)
+            .find_map(|row| match row {
+                ListRow::File { file, .. } => Some(file),
+                ListRow::Repo { .. } => None,
+            });
+        let empty = matches!(self.list().get(row), Some(ListRow::Repo { files: 0, .. }));
+        if let Some(file) = file.filter(|_| !empty) {
+            self.listing = None;
+            self.goto_file(file);
+        }
+    }
+
+    /// Takes a key while the file list is open. No key of the diff reaches the hunks the list hides.
+    fn list_key(&mut self, at: usize, key: &Key) -> KeyOutcome {
+        if key.name == "escape" {
+            self.listing = None;
+            return KeyOutcome::Consumed;
+        }
+        if key.name == "enter" {
+            self.jump_to(at);
+            return KeyOutcome::Consumed;
+        }
+        let last = self.list().len().saturating_sub(1);
+        match command(key) {
+            None => return KeyOutcome::Ignored,
+            Some(Command::Files) => self.listing = None,
+            Some(Command::Down) => self.listing = Some(at.saturating_add(1).min(last)),
+            Some(Command::Up) => self.listing = Some(at.saturating_sub(1)),
+            Some(Command::PageDown) => {
+                self.listing = Some(at.saturating_add(self.rows).min(last));
+            }
+            Some(Command::PageUp) => self.listing = Some(at.saturating_sub(self.rows)),
+            Some(Command::Top) => self.listing = Some(0),
+            Some(Command::Bottom) => self.listing = Some(last),
+            Some(_) => {}
+        }
+        KeyOutcome::Consumed
+    }
+
+    fn fit_rows(&mut self) {
+        let bar = usize::from(!self.repos.is_empty());
+        self.rows = self.fit.saturating_sub(bar).max(1);
+    }
+
+    /// The pane with clicks on its bar and file list sent to `on_pick`.
+    pub fn view_picking(&mut self, on_pick: &OnPick) -> AnyElement {
+        self.draw(Some(on_pick))
     }
 
     /// What the diff shown compares.
@@ -467,6 +612,172 @@ impl DiffPane {
             .h_full()
             .children(buckets)
     }
+
+    fn clickable(row: Div, pick: Pick, on_pick: Option<&OnPick>) -> Div {
+        match on_pick.cloned() {
+            Some(on_pick) => row.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                on_pick(pick, window, cx);
+            }),
+            None => row,
+        }
+    }
+
+    fn line(&self) -> Div {
+        div()
+            .flex()
+            .flex_row()
+            .flex_none()
+            .w_full()
+            .gap(px(f32::from(space::S8)))
+            .px(px(f32::from(space::S8)))
+            .h(px(f32::from(self.config.row_height)))
+            .overflow_hidden()
+            .whitespace_nowrap()
+    }
+
+    fn part(&self, token: Token, text: &str) -> Div {
+        div().text_color(self.colour(token)).child(display(text))
+    }
+
+    fn bar(&self, on_pick: Option<&OnPick>) -> Option<Div> {
+        if self.repos.is_empty() {
+            return None;
+        }
+        let (place, failure) = bar_text(
+            &self.repos,
+            self.state.current_file(),
+            self.state.files().len(),
+        );
+        let row = self
+            .line()
+            .child(self.part(Token::InkBright, &place))
+            .children(failure.map(|failure| self.part(Token::StatusFailed, &failure)))
+            .child(self.part(Token::InkMuted, "l: files"));
+        Some(Self::clickable(row, Pick::List, on_pick))
+    }
+
+    fn list_line(&self, row: &ListRow) -> Div {
+        match row {
+            ListRow::Repo { name, files, error } => {
+                let line = self.line().child(self.part(Token::InkBright, name));
+                match error {
+                    Some(error) => line.child(self.part(Token::StatusFailed, error)),
+                    None if *files == 0 => line.child(self.part(Token::InkMuted, "no changes")),
+                    None => line.child(self.part(Token::InkMuted, &format!("{files} files"))),
+                }
+            }
+            ListRow::File {
+                status,
+                path,
+                added,
+                removed,
+                ..
+            } => self
+                .line()
+                .child(self.part(status_token(*status), &format!("  {status}")))
+                .child(self.part(Token::Ink, path))
+                .child(self.part(Token::StatusDone, &format!("+{added}")))
+                .child(self.part(Token::StatusFailed, &format!("\u{2212}{removed}"))),
+        }
+    }
+
+    /// A window of the file list that holds its cursor.
+    fn list_body(&self, at: usize, on_pick: Option<&OnPick>) -> Div {
+        let top = at.saturating_add(1).saturating_sub(self.rows);
+        let rows: Vec<Div> = self
+            .list()
+            .iter()
+            .enumerate()
+            .skip(top)
+            .take(self.rows)
+            .map(|(index, row)| {
+                let line = self.list_line(row);
+                let line = if index == at {
+                    line.bg(self.colour(Token::Selected))
+                } else {
+                    line
+                };
+                Self::clickable(line, Pick::Row(index), on_pick)
+            })
+            .collect();
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .overflow_hidden()
+            .children(rows)
+    }
+
+    fn diff_body(&mut self) -> Div {
+        let top = self.state.top();
+        let marks = self.state.gutter_marks(self.rows);
+        let mode = self.state.mode();
+        let views: Vec<(RowView, Mark)> = self
+            .state
+            .visible(self.rows)
+            .iter()
+            .zip(marks)
+            .filter_map(|(row, mark)| {
+                Some((
+                    row_view(
+                        self.state.files(),
+                        row,
+                        mode,
+                        (&mut self.cache, &mut self.syntax),
+                    )?,
+                    mark,
+                ))
+            })
+            .collect();
+        let rows: Vec<Div> = views
+            .iter()
+            .enumerate()
+            .map(|(offset, (view, mark))| self.row(view, *mark, top.saturating_add(offset)))
+            .collect();
+        div()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .overflow_hidden()
+                    .children(rows),
+            )
+            .child(self.minimap())
+    }
+
+    fn draw(&mut self, on_pick: Option<&OnPick>) -> AnyElement {
+        let body = match self.listing() {
+            Some(at) => self.list_body(at, on_pick),
+            None => self.diff_body(),
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .font_family(self.config.font_family.clone())
+            .text_size(px(self.config.font_size))
+            .line_height(px(f32::from(self.config.row_height)))
+            .font_features(if self.config.ligatures {
+                FontFeatures::default()
+            } else {
+                FontFeatures::disable_ligatures()
+            })
+            .bg(self.colour(Token::Deck))
+            .text_color(self.colour(Token::Ink))
+            .children(self.bar(on_pick))
+            .child(div().flex().flex_1().min_h(px(0.0)).child(body))
+            .into_any_element()
+    }
 }
 
 impl Pane<AnyElement> for DiffPane {
@@ -475,9 +786,16 @@ impl Pane<AnyElement> for DiffPane {
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
+        if let Some(at) = self.listing() {
+            return self.list_key(at, key);
+        }
         let Some(command) = command(key) else {
             return KeyOutcome::Ignored;
         };
+        if command == Command::Files {
+            self.open_list();
+            return KeyOutcome::Consumed;
+        }
         self.refused = matches!(command, Command::Patch(_)) && !self.scope.patchable();
         if self.refused {
             return KeyOutcome::Consumed;
@@ -507,61 +825,12 @@ impl Pane<AnyElement> for DiffPane {
     }
 
     fn resized(&mut self, size: Size) {
-        self.rows = rows_that_fit(size.height, self.config.row_height);
+        self.fit = rows_that_fit(size.height, self.config.row_height);
+        self.fit_rows();
     }
 
     fn view(&mut self) -> AnyElement {
-        let top = self.state.top();
-        let marks = self.state.gutter_marks(self.rows);
-        let mode = self.state.mode();
-        let views: Vec<(RowView, Mark)> = self
-            .state
-            .visible(self.rows)
-            .iter()
-            .zip(marks)
-            .filter_map(|(row, mark)| {
-                Some((
-                    row_view(
-                        self.state.files(),
-                        row,
-                        mode,
-                        (&mut self.cache, &mut self.syntax),
-                    )?,
-                    mark,
-                ))
-            })
-            .collect();
-        let rows: Vec<Div> = views
-            .iter()
-            .enumerate()
-            .map(|(offset, (view, mark))| self.row(view, *mark, top.saturating_add(offset)))
-            .collect();
-        div()
-            .size_full()
-            .flex()
-            .flex_row()
-            .font_family(self.config.font_family.clone())
-            .text_size(px(self.config.font_size))
-            .line_height(px(f32::from(self.config.row_height)))
-            .font_features(if self.config.ligatures {
-                FontFeatures::default()
-            } else {
-                FontFeatures::disable_ligatures()
-            })
-            .bg(self.colour(Token::Deck))
-            .text_color(self.colour(Token::Ink))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .h_full()
-                    .overflow_hidden()
-                    .children(rows),
-            )
-            .child(self.minimap())
-            .into_any_element()
+        self.draw(None)
     }
 }
 
@@ -639,6 +908,86 @@ mod tests {
                 Vec::new(),
                 Some(2)
             )
+        );
+    }
+
+    fn key(pane: &mut DiffPane, name: &str) -> KeyOutcome {
+        pane.key(&Key {
+            name: name.to_owned(),
+            modifiers: ob_gui_api::Modifiers::NONE,
+        })
+    }
+
+    fn section(name: &str, error: Option<&str>, files: usize) -> RepoSection {
+        RepoSection {
+            name: name.to_owned(),
+            error: error.map(str::to_owned),
+            files,
+        }
+    }
+
+    #[test]
+    fn a_file_picked_from_the_list_takes_the_cursor_and_closes_it() {
+        let files = vec![file("a.rs", "x"), file("b.rs", "y")];
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+        pane.set_repos(vec![section("app", None, 1), section("lib", None, 1)]);
+
+        key(&mut pane, "l");
+        let opened = pane.listing();
+        key(&mut pane, "j");
+        key(&mut pane, "j");
+        let staged = key(&mut pane, "s");
+        key(&mut pane, "enter");
+
+        assert_eq!(
+            (
+                opened,
+                staged,
+                pane.listing(),
+                pane.state().current_file(),
+                pane.refused()
+            ),
+            (Some(1), KeyOutcome::Consumed, None, Some(1), false)
+        );
+    }
+
+    #[test]
+    fn a_header_with_no_file_keeps_the_list_open_and_escape_closes_it() {
+        let mut pane = DiffPane::new(
+            vec![file("a.rs", "x")],
+            Theme::darcula(),
+            DiffConfig::default(),
+        );
+        pane.set_repos(vec![
+            section("bad", Some("boom"), 0),
+            section("app", None, 1),
+        ]);
+
+        pane.pick(Pick::List);
+        pane.pick(Pick::Row(0));
+        let kept = pane.listing().is_some();
+        key(&mut pane, "escape");
+
+        assert_eq!((kept, pane.listing()), (true, None));
+    }
+
+    #[test]
+    fn the_bar_names_the_repo_of_the_file_and_counts_failed_repos() {
+        let repos = [
+            section("app", None, 1),
+            section("bad", Some("boom"), 0),
+            section("lib", None, 2),
+        ];
+
+        assert_eq!(
+            [bar_text(&repos, Some(1), 3), bar_text(&repos[..1], None, 0)],
+            [
+                (
+                    "lib \u{b7} 2 of 3 files".to_owned(),
+                    Some("1 of 3 repos failed".to_owned())
+                ),
+                ("no files".to_owned(), None)
+            ]
         );
     }
 

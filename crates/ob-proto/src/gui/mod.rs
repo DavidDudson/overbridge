@@ -1077,6 +1077,9 @@ pub struct RepoDiff {
     /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<DiffNotes>,
+    /// Why this repo could not be read; `diff` is then empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// `GET /view/diff/<ws>`.

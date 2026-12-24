@@ -101,6 +101,7 @@ const DIFF: &[Row] = &[
     row(&["N"], "Previous hunk"),
     row(&["]"], "Next file"),
     row(&["["], "Previous file"),
+    row(&["l"], "File list; enter jumps, esc closes"),
     row(&["z"], "Fold"),
     row(&["Z"], "Fold all"),
     row(&["e"], "Expand all"),

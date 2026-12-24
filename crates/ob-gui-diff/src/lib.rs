@@ -4,6 +4,7 @@
 mod anchor;
 mod comments;
 mod copy;
+mod list;
 mod marks;
 mod patch;
 mod review;
@@ -11,6 +12,7 @@ mod review_pane;
 mod state;
 
 pub use comments::{Comment, Comments, Side, locate};
+pub use list::{ListRow, RepoSection, list_rows, repo_of};
 pub use marks::{Mark, gutter, minimap};
 pub use patch::{PatchAction, hunk_patch};
 pub use review::{
