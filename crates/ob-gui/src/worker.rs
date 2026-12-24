@@ -72,7 +72,13 @@ pub(crate) struct Link {
 /// The views the threads read: the workspace list when there is no workspace, else the top pane of `ws`.
 fn views(ws: Option<&str>) -> Vec<ViewKey> {
     ws.map_or_else(
-        || vec![ViewKey::Sidebar, ViewKey::Prs(PrKind::Prs)],
+        || {
+            vec![
+                ViewKey::Sidebar,
+                ViewKey::Prs(PrKind::Prs),
+                ViewKey::Prs(PrKind::Reviews),
+            ]
+        },
         |ws| {
             vec![
                 ViewKey::Top(ws.to_owned()),
@@ -90,11 +96,7 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
         keys.push(ViewKey::Requests);
         keys.push(ViewKey::Proposals);
         keys.push(ViewKey::Review);
-        keys.extend([
-            ViewKey::Stats,
-            ViewKey::Worklist,
-            ViewKey::Prs(PrKind::Reviews),
-        ]);
+        keys.extend([ViewKey::Stats, ViewKey::Worklist]);
     }
 
     keys

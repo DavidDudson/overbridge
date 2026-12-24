@@ -27,7 +27,7 @@ pub(crate) fn choices(card: &Card, listed: bool) -> [Choice; 6] {
     };
     let no_address = match (pull_request(card), listed) {
         (None, _) => Some("no pull request"),
-        (Some(_), false) => Some("not in your PR list"),
+        (Some(_), false) => Some("not in your PR lists"),
         (Some(_), true) => None,
     };
     let frozen = card.iceboxed.then_some("frozen");
@@ -83,7 +83,7 @@ mod tests {
                 false,
                 [
                     None,
-                    Some("not in your PR list"),
+                    Some("not in your PR lists"),
                     None,
                     None,
                     Some("not frozen"),

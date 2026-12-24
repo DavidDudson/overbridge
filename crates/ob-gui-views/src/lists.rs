@@ -168,12 +168,13 @@ impl PrsPane {
         changed
     }
 
-    /// The web address of the user's own PR `number` of `repo`, once the list has been read.
+    /// The web address of PR `number` of `repo`, once a list naming it has been read.
     #[must_use]
     pub fn url_of(&self, repo: &str, number: u64) -> Option<&str> {
-        let rows = &self.mine.model()?.rows;
-
-        rows.iter()
+        [&self.mine, &self.asked]
+            .into_iter()
+            .filter_map(Slot::model)
+            .flat_map(|list| &list.rows)
             .find(|row| row.number == number && row.repo.rsplit('/').next() == Some(repo))
             .map(|row| row.url.as_str())
     }
