@@ -59,9 +59,6 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
             "prs:reviews".to_owned(),
         ],
         "" if name == "limits.json" => vec!["sidebar".to_owned()],
-        "review-held" if Path::new(name).extension().is_some_and(|ext| ext == "json") => {
-            vec!["prs:reviews".to_owned()]
-        }
         "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
@@ -72,7 +69,9 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
         "review-held" => name
             .strip_suffix(".json")
             .filter(|ws| !ws.is_empty() && !ws.starts_with('.'))
-            .map_or_else(Vec::new, |ws| vec![format!("held:{ws}")]),
+            .map_or_else(Vec::new, |ws| {
+                vec![format!("held:{ws}"), "prs:reviews".to_owned()]
+            }),
         "turn" => name
             .strip_suffix(".ring.json")
             .filter(|ws| !ws.is_empty())
@@ -375,8 +374,7 @@ mod tests {
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "limits.json", &["sidebar"])]
-    #[case("review-held", "ws1.json", &["prs:reviews"])]
-    #[case("review-held", "ws1.json.tmp", &[])]
+    #[case("review-held", "ws1.json", &["held:ws1", "prs:reviews"])]
     #[case("", "other.json", &[])]
     #[case("agent", "ws1.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]
@@ -388,7 +386,7 @@ mod tests {
     #[case("requests", "r1.tmp", &[])]
     #[case("top", "ws1.json", &["sidebar"])]
     #[case("top", "ws1.json.tmp", &[])]
-    #[case("review-held", "app.js-review-3.json", &["held:app.js-review-3"])]
+    #[case("review-held", "app.js-review-3.json", &["held:app.js-review-3", "prs:reviews"])]
     #[case("review-held", "ws1.json.tmp", &[])]
     #[case("turn", "ws1.ring.json", &["turns:ws1"])]
     #[case("turn", "ws1.json", &[])]
