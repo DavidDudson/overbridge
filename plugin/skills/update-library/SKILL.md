@@ -118,4 +118,6 @@ One-line summary: library (or, for a batch, each library), from→to, the item a
 
 ## Published text
 
+`ext: prose`: use `ext.prose` from `skill begin` if present (rules for the text you publish).
+
 Write the item body and the PR description by the `writing` skill (`../writing/SKILL.md`), edits included. After the write, read the text back (`gh issue view`, `jira issue view`, `gh pr view`) and confirm what landed matches what you sent. A write can silently drop a section.

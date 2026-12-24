@@ -156,4 +156,6 @@ The steps above own the rest (panel before push, drafts, template, gaps in chat 
 
 ## PR text
 
+`ext: prose`: use `ext.prose` from `skill begin` if present (rules for the text you publish).
+
 Write the title and description of every PR you write or edit by the `writing` skill (`../writing/SKILL.md`). After the write, read the text back from the API and confirm it matches what you sent.

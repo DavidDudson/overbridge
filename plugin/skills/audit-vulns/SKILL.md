@@ -139,4 +139,6 @@ The rest can't run here: a workspace holds one branch per repo, and once item 1 
 
 ## Published text
 
+`ext: prose`: use `ext.prose` from `skill begin` if present (rules for the text you publish).
+
 Write every item body by the `writing` skill (`../writing/SKILL.md`). After the write, read the body back and confirm what landed matches what you sent.
