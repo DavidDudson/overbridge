@@ -72,10 +72,10 @@ All changes already committed: skip.
 
 ## 4a. Propose changes
 
-Rules, docs, markdown and comment changes reach the branch only through the user's approval, via the `propose-changes` skill (`propose_review` shows each in the workspace's diff pane: `y` approve, `n` deny, `c` change, `e` edit). Run it after the checks and the commit and **before** the review panel.
+Changes of a kind `agent.approvals` marks reach the branch only through the user's approval, via the `propose-changes` skill (`propose_review` shows each in the workspace's diff pane: `y` approve, `n` deny, `c` change, `e` edit). Run it after the checks and the commit and **before** the review panel.
 
 - When `approvals.comments` is `true` (step 1's `overbridge ship prepare`), run `propose-changes` in comments mode first (`comments.md`): it submits the comments worth keeping with `propose_add_comments`.
-- Submit with `propose_add` any other rules, docs, markdown or comment change this PR still needs (a README line, a `CLAUDE.md` rule, a skill edit). Code is not proposed.
+- Submit with `propose_add` any other change of a marked kind this PR still needs. Make a change of an unmarked kind (by default a README line, a `CLAUDE.md` rule, a skill edit) directly and commit it before the panel. Code is not proposed.
 - With open proposals (`propose_status`), call `propose_review` and carry on as `propose-changes` says until `done`. With none, skip the step with no change.
 - When `propose_review` comes back `closed` or `timedOut` (no one at the pane: a watch-started or unattended run), do not wait again and do not apply the changes: leave them proposed, push the rest, and say in the summary which proposals are still open.
 

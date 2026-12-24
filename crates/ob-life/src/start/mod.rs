@@ -264,7 +264,7 @@ enum Name<'open> {
     From(&'open str),
 }
 
-/// What `open_workspace` is asked for: the workspace, the repo it holds and the branch it claims; its first message; the agent and
+/// What `open_workspace` is asked for: the workspace, the repo it holds and the branch it claims; its first message; the agent
 /// a new one gets; and the `gh stack` it is given, when it holds one.
 #[derive(Clone, Copy)]
 struct Opened<'open> {

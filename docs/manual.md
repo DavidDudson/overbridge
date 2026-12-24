@@ -583,8 +583,8 @@ agent from its work item (`priority`, `labels` or `parent`) when `start` has no 
 | --- | ------ | ------- |
 | `agent-files` | `CLAUDE.md`, `AGENTS.md`, skills, `.claude/`, rules | `false` |
 | `readmes` | `README`, `CHANGELOG` | `false` |
-| `docs` | `docs/`, doc-site pages, other `.md`, `.mdx`, `.rst`, `.adoc` | `false` |
-| `comments` | code comments | `true` |
+| `docs` | prose under `docs/`, doc-site pages, other `.md`, `.mdx`, `.rst`, `.adoc` | `false` |
+| `comments` | comments in code files, including ones under `docs/` or `.claude/` | `true` |
 
 ```yaml
 defaults:

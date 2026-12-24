@@ -1,6 +1,6 @@
 ---
 name: propose-changes
-description: 'Approval gate for rules, docs, markdown and comment changes: submit diffs for the user to approve. Comments mode serves "comment-recommend". Use before changing CLAUDE.md, a skill, a README or any markdown.'
+description: 'Approval gate for the kinds of change agent.approvals marks (code comments by default; agent files, READMEs and docs when on): submit diffs for the user to approve. Comments mode serves "comment-recommend". Use before changing one of those kinds.'
 ---
 
 # Propose changes

@@ -67,7 +67,7 @@ pub(crate) enum Origin<'topic> {
     Revive,
 }
 
-/// Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default),.
+/// Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default).
 pub(crate) fn create_workspace(
     ctx: &mut Ctx<'_>,
     name: &str,
