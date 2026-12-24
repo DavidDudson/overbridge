@@ -82,6 +82,7 @@ paths:
 - Join the `prs/<kind>` view's silences and review environments from their files on read, and publish its key from `gui_watch.rs` when one changes.
 - Treat a missing or misshapen cache file as empty and drop unreadable rows. Never fail a view for one bad row.
 - Keep the requests view user-only. Never add `request ls|show|approve|deny|grants|revoke` to the tool tables; `tests/golden.rs` fails if you do.
+- Keep the reads of `GET /view/apps` in obd (`view_apps.rs`) and its filter and order in `ob-view` (`apps.rs`). Records of set-aside (admin, iceboxed, review) workspaces show only while they name an app; a browser panel's `@` record is never an app.
 - Attach a `StateCard` only from the reader. A golden input with no card yields the card-free model. Do not bump `SCHEMA_VERSION` for an optional field.
 - Build the Perf models (`ob_proto::gui::perf`) in `ob_perf::gui`, not `ob-view`, so their order and figures are the pane's own. `obd`'s `perf_view.rs` serves them.
 - Answer `GET /view/*` in obd. The `ob view` command prints one JSON line on stdout; a failure prints `overbridge: no view <path>` or `no workspace <ws>` on stderr with exit 1.

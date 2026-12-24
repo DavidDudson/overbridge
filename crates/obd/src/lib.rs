@@ -6,6 +6,7 @@
 
 pub mod action_run;
 mod agent_run;
+pub mod apps_watch;
 mod batch_run;
 mod button_run;
 mod ci_run;
@@ -60,6 +61,7 @@ pub mod upstream;
 pub mod usage_pass;
 pub mod usage_record;
 pub mod version;
+mod view_apps;
 mod view_extra;
 mod view_run;
 mod wake_inbox;

@@ -6367,6 +6367,7 @@ dependencies = [
  "jiff 1.1.1",
  "num-traits",
  "ob-action",
+ "ob-apps",
  "ob-cache",
  "ob-checkq",
  "ob-cli",

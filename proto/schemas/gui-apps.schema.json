@@ -1,0 +1,121 @@
+{
+  "$defs": {
+    "AppProblem": {
+      "description": "A checkout whose apps cannot be read, and why.",
+      "properties": {
+        "owner": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "workspace",
+        "repo",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "AppRow": {
+      "description": "An app a checkout declares, with what its record and probes say now.",
+      "properties": {
+        "available": {
+          "description": "False for a `when: feature-branch` app on the default branch.",
+          "type": "boolean"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "log": {
+          "type": "string"
+        },
+        "owner": {
+          "description": "The name to show: the workspace, or `main` for an Explore checkout.",
+          "type": "string"
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/RunStatus"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace": {
+          "description": "The workspace an action on the app names.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "workspace",
+        "repo",
+        "id",
+        "label",
+        "status",
+        "available",
+        "dir",
+        "log"
+      ],
+      "type": "object"
+    },
+    "RunStatus": {
+      "examples": [
+        "stopped",
+        "starting",
+        "running",
+        "exited"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/apps`: the apps of every workspace and Explore checkout.",
+  "properties": {
+    "problems": {
+      "items": {
+        "$ref": "#/$defs/AppProblem"
+      },
+      "type": "array"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/AppRow"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "rows",
+    "problems"
+  ],
+  "title": "Apps",
+  "type": "object"
+}

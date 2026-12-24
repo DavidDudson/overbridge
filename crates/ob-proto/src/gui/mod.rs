@@ -754,6 +754,54 @@ pub struct Stats {
     pub findings: FindingsStats,
 }
 
+open_enum! {
+    /// Where a declared app is.
+    RunStatus {
+        Stopped => "stopped",
+        Starting => "starting",
+        Running => "running",
+        Exited => "exited",
+    }
+}
+
+/// An app a checkout declares, with what its record and probes say now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppRow {
+    /// The name to show: the workspace, or `main` for an Explore checkout.
+    pub owner: String,
+    /// The workspace an action on the app names.
+    pub workspace: String,
+    pub repo: String,
+    pub id: String,
+    pub label: String,
+    pub status: RunStatus,
+    /// False for a `when: feature-branch` app on the default branch.
+    pub available: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    pub dir: String,
+    pub log: String,
+}
+
+/// A checkout whose apps cannot be read, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AppProblem {
+    pub owner: String,
+    pub workspace: String,
+    pub repo: String,
+    pub reason: String,
+}
+
+/// `GET /view/apps`: the apps of every workspace and Explore checkout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Apps {
+    pub rows: Vec<AppRow>,
+    pub problems: Vec<AppProblem>,
+}
+
 /// A file a turn changed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TurnFile {
