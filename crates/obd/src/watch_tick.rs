@@ -977,7 +977,7 @@ impl std::fmt::Display for NotEnrolled {
                 "{repo} is not registered (overbridge repo add), so no workspace can be made for it"
             ),
             Self::NoBranch => {
-                out.write_str("its head branch is not on the list yet; the next refresh reads it")
+                out.write_str("its head branch is not on the list yet. The next refresh reads it")
             }
             Self::HolderUnknown(err) => {
                 write!(out, "could not tell which workspace holds it: {err}")
@@ -1011,7 +1011,7 @@ pub fn watch_tick<Param: WatchPort>(port: &mut Param) -> WatchReport {
         tick.enroll_listed(&state, reply);
     } else {
         tick.report.error = Some(
-            "the @prs list is older than 15 minutes or failed to refresh: nothing was read, so no PR was enrolled or checked".into(),
+            "the @prs list is older than 15 minutes or failed to refresh. Nothing was read, so no PR was enrolled or checked".into(),
         );
     }
     let gates = Gates::of(&*tick.port, read.as_ref(), &tick.config);

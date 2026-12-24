@@ -41,7 +41,7 @@ pub(crate) fn show_tab(
 
     if is_removing(&record, ctx.now_ms) {
         return Err(Failure::say(format!(
-            "{ws} is being removed, so it gets no tab; once it is gone its claims are free"
+            "{ws} is being removed, so it gets no tab. Once it is gone its claims are free"
         )));
     }
     if record.contains_key("iceboxed") {
@@ -54,7 +54,7 @@ pub(crate) fn show_tab(
         drop(ctx.mux.go_to_tab(ws, pane.as_deref()));
 
         if prompt.is_some_and(|text| !text.is_empty()) {
-            log(ctx, &format!("{ws} already has a tab; prompt not sent"));
+            log(ctx, &format!("{ws} already has a tab. Prompt not sent"));
         }
 
         return Ok(());

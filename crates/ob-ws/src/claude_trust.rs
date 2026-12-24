@@ -14,7 +14,7 @@ const TRUST_KEY: &str = "hasTrustDialogAccepted";
 #[derive(Debug, thiserror::Error)]
 pub enum ClaudeTrustError {
     #[error(
-        "refusing to change Claude trust for {path}: it is not a workspace folder under {root}"
+        "refusing to change Claude trust for {path}. It is not a workspace folder under {root}"
     )]
     /// Not strictly below the root: overbridge only trusts folders it creates.
     NotOwned { path: String, root: String },
@@ -82,7 +82,7 @@ fn update_projects(
         Ok(text) => {
             let Ok(Json::Object(map)) = serde_json::from_str::<Json>(&text) else {
                 warn(&format!(
-                    "warning: {} is not a JSON object; left it alone, so Claude may ask to trust this workspace",
+                    "warning: {} is not a JSON object. overbridge left it alone, so Claude may ask to trust this workspace",
                     config_file.display()
                 ));
 
@@ -289,7 +289,7 @@ mod tests {
         assert_eq!(
             *warned.borrow(),
             [format!(
-                "warning: {} is not a JSON object; left it alone, so Claude may ask to trust this workspace",
+                "warning: {} is not a JSON object. overbridge left it alone, so Claude may ask to trust this workspace",
                 fixture.config.display()
             )]
         );

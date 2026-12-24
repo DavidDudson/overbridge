@@ -257,7 +257,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         Err(why) => return refuse(io, &why),
     };
     let Some(ws) = env.name.as_deref() else {
-        return refuse(io, "not inside a workspace; cd into one");
+        return refuse(io, "not inside a workspace. Change into one first");
     };
     match answer(env, ws, &ask, io.now_ms) {
         Ok(text) => {

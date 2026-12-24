@@ -367,7 +367,7 @@
    "/tmp/ob-artifacts-golden/in.md"
   ],
   "stdout": "",
-  "stderr": "overbridge: not inside a workspace; cd into one or pass --ws <name>\n",
+  "stderr": "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n",
   "exit": 1,
   "added": []
  },

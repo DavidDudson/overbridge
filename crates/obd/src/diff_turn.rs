@@ -118,7 +118,7 @@ pub(crate) fn view<G: Git>(
         ..DiffView::default()
     };
     let Some(span) = span_of(&record, at) else {
-        return Ok(noted(None, "no turn recorded yet: send a prompt first"));
+        return Ok(noted(None, "no turn recorded yet. Send a prompt first"));
     };
     let trees = trees_of(&record, &span, |repo| {
         snapshot::worktree_tree(&host.root().join(ws).join(repo), &Options::default())
@@ -220,8 +220,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case(None, "no turn recorded yet: send a prompt first")]
-    #[case(Some(7), "no turn recorded yet: send a prompt first")]
+    #[case(None, "no turn recorded yet. Send a prompt first")]
+    #[case(Some(7), "no turn recorded yet. Send a prompt first")]
     fn a_workspace_with_no_record_says_why_it_is_empty(
         #[case] at: Option<u64>,
         #[case] note: &str,

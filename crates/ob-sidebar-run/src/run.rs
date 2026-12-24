@@ -10,7 +10,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
 use ob_fs::SystemPace;
-use ob_fs::inbox::Notice;
 use ob_git::{CliGit, GitRead as _, RepoSpec};
 use ob_mux::Mux;
 use ob_mux::config::MuxSection;
@@ -191,7 +190,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let Some(own) = own else {
         writeln!(
             io.err,
-            "overbridge: no workspace: run it from one, or pass --ws"
+            "overbridge: no workspace. Run it from one, or pass --ws"
         )
         .unwrap_or_default();
 
@@ -712,7 +711,7 @@ fn binding_facts<'a>(
                 return Err(format!("there is no workspace {ws}"));
             }
 
-            if ob_inbox::push(&inboxes, ws, Notice::Message, text, &SystemPace) {
+            if ob_inbox::push_typed(&inboxes, ws, text, &SystemPace) {
                 Ok(())
             } else {
                 Err(format!("could not write {ws}'s inbox"))

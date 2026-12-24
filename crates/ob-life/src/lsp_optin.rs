@@ -29,7 +29,7 @@ fn refusal(name: &str, record: &Map<String, Value>) -> Option<&'static str> {
     } else if record.contains_key("removing") {
         Some("the workspace is being removed")
     } else if record.contains_key("iceboxed") {
-        Some("the workspace is iceboxed; thaw it first")
+        Some("the workspace is iceboxed. Thaw it first")
     } else {
         None
     }
@@ -89,10 +89,10 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
     let words = match (on, changed) {
         (true, true) => {
-            "opted in: a server starts on the first lsp_* query, only while lsp.enabled is true in the root config"
+            "opted in. A server starts on the first lsp_* query, only if lsp.enabled is true in the root config"
         }
         (true, false) => "already opted in",
-        (false, true) => "opted out: the daemon stops its servers on its next sweep",
+        (false, true) => "opted out. The daemon stops its servers on its next sweep",
         (false, false) => "was not opted in",
     };
     drop(writeln!(ctx.err, "{name}: language servers {words}"));
@@ -120,7 +120,7 @@ mod tests {
         "w",
         r#"{"repos":{},"iceboxed":{"since":"x"}}"#,
         true,
-        Err("w: the workspace is iceboxed; thaw it first")
+        Err("w: the workspace is iceboxed. Thaw it first")
     )]
     #[case::removing(
         "w",

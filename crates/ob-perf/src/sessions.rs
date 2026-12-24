@@ -514,7 +514,7 @@ pub fn render_sessions(
                 .map(workspace_line)
                 .collect(),
             details: workspace_details(list.get(cursor.selected)).to_vec(),
-            empty: "no history yet: it fills as Claude and checks run",
+            empty: "no history yet. It fills as Claude and checks run",
             other: "b by repo",
             count: list.len(),
             noun: "workspace",
@@ -555,7 +555,7 @@ pub fn render_repos(
                 .map(repo_line)
                 .collect(),
             details: repo_details(list.get(cursor.selected)).to_vec(),
-            empty: "no check runs yet: they fill as `overbridge check` runs",
+            empty: "no check runs yet. They fill as `overbridge check` runs",
             other: "b by workspace",
             count: list.len(),
             noun: "repo",

@@ -378,7 +378,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return fail(
             io,
             &format!(
-                "{dir}/plan.json not found or has no scope: run overbridge review plan --out {dir} first"
+                "{dir}/plan.json not found or has no scope. Run overbridge review plan --out {dir} first"
             ),
         );
     };

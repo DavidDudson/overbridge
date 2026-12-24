@@ -13,7 +13,7 @@
    "lines": [
     "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Local review \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────╮\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                age  state   summary                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mnothing awaits local review; a workspace lands here once its agent marks the work rea…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mnothing awaits local review. A workspace lands here once its agent marks the work rea…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
@@ -1936,7 +1936,7 @@
       "key": "s"
      },
      "action": "none",
-     "notice": "no notes to send: c adds one to this chunk",
+     "notice": "no notes to send. Press c to add one to this chunk",
      "notes": [],
      "at": 0,
      "top": 0,
@@ -1950,7 +1950,7 @@
       "\u001b[0m",
       "\u001b[0m",
       "\u001b[0m",
-      "\u001b[1mno notes to send: c adds one to this chunk\u001b[0m\u001b[0m"
+      "\u001b[1mno notes to send. Press c to add one to this chunk\u001b[0m\u001b[0m"
      ]
     },
     {
@@ -2252,7 +2252,7 @@
       "key": "s"
      },
      "action": "none",
-     "notice": "no notes to send: c adds one to this chunk",
+     "notice": "no notes to send. Press c to add one to this chunk",
      "notes": [],
      "at": 0,
      "top": 0,
@@ -2266,7 +2266,7 @@
       "\u001b[0m",
       "\u001b[0m",
       "\u001b[0m",
-      "\u001b[1mno notes to send: c adds one to this chunk\u001b[0m\u001b[0m"
+      "\u001b[1mno notes to send. Press c to add one to this chunk\u001b[0m\u001b[0m"
      ]
     }
    ]

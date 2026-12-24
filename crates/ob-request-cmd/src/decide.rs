@@ -58,7 +58,7 @@ fn confirmed(
     let Some(confirm) = facts.confirm else {
         return Err(reply(
             1,
-            &["overbridge request: approving and denying need a terminal: run it in a terminal"],
+            &["overbridge request: run this in a terminal to approve or deny"],
         ));
     };
     let workspace = !flags.is_empty();

@@ -1,5 +1,5 @@
 exit 1
-overbridge: overbridge up <name> adds a tab to the running session, so run it inside tmux; `overbridge up` starts one
+overbridge: overbridge up <name> adds a tab to the running session, so run it inside tmux. `overbridge up` starts one
 --- state
 {
   "version": 1,

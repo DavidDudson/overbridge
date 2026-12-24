@@ -1,5 +1,5 @@
 exit 1
-overbridge: @root is an orchestration tab, which always stays open; it can't be removed or cleaned up
+overbridge: @root is an orchestration tab, which always stays open. It can't be removed or cleaned up
 --- state
 {
   "version": 1,

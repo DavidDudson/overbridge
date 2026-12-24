@@ -1,6 +1,6 @@
 exit 0
 gh-app-5-stack already exists
-gh-app-5-stack has no tab outside tmux; run `overbridge up` to open it
+gh-app-5-stack has no tab outside tmux. Run `overbridge up` to open it
 --- out
 gh-app-5-stack
 --- state

@@ -321,7 +321,7 @@ pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Tabbed, Failure> {
 
     if names.is_empty() {
         return Err(Failure::say(
-            "no workspaces yet; create one with `overbridge new`",
+            "no workspaces yet. Create one with `overbridge new`",
         ));
     }
     names.sort_by(|left, right| ob_cli::natural::compare(left, right));
@@ -381,7 +381,7 @@ pub(crate) fn plan(ctx: &mut Ctx<'_>, tabs: &Tabbed) -> Result<Planned, Failure>
     if bad_leader(&table) {
         drop(writeln!(
             ctx.err,
-            "overbridge: {BAD_LEADER}; using the default leader"
+            "overbridge: {BAD_LEADER}. Using the default leader"
         ));
     }
 

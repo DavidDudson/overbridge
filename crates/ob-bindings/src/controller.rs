@@ -175,7 +175,7 @@ impl Controller {
 
         if !has_row(&prompt.row) {
             return note(format!(
-                "{}: that {} left the list; not done",
+                "{}: that {} left the list. Nothing was done",
                 binding.label, self.noun
             ));
         }

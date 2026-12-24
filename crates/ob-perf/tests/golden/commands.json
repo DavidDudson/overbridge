@@ -1326,7 +1326,7 @@
    "out": [
     "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Commands · 1h · all · by worst ▼ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────╮\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[2mcommand                      from  kind       runs    total     mean   ▼worst  context fail               \u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mno commands yet: they fill as Claude runs Bash and `overbridge check` runs                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno commands yet. They fill as Claude runs Bash and `overbridge check` runs                                \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",

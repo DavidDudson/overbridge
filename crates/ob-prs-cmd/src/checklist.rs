@@ -372,7 +372,7 @@ pub fn render_checklist(list: &Checklist, width: usize, height: usize) -> Vec<St
         out.push(match list.held.findings.get(shown) {
             Some(found) => finding_row(found, shown == list.selected, inner),
             None if total == 0 && at == 0 => box_row(&dim(&clean(
-                "no findings: the panel found nothing to hold",
+                "no findings. The panel found nothing to hold",
                 inner,
             ))),
             None => box_row(&clean("", inner)),

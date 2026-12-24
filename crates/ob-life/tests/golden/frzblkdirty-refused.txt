@@ -1,5 +1,5 @@
 exit 1
-overbridge: w2 has uncommitted changes or unpushed commits in app; commit and push first
+overbridge: w2 has uncommitted changes or unpushed commits in app. Commit and push first
 --- state
 {
   "version": 1,
@@ -45,3 +45,4 @@ overbridge: w2 has uncommitted changes or unpushed commits in app; commit and pu
   }
 }
 --- files
+

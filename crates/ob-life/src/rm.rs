@@ -64,17 +64,17 @@ pub(crate) fn limits(root: &std::path::Path) -> Result<Remove, RemoveError> {
         }
         Err(fault) => {
             return Err(failed(format!(
-                "cannot read {}: {fault}; nothing was removed",
+                "cannot read {}: {fault}. Nothing was removed",
                 file.display()
             )));
         }
     };
     let found = ob_cli::parse_yaml(&text, "config.yml")
-        .map_err(|fault| failed(format!("{fault}; nothing was removed")))?;
+        .map_err(|fault| failed(format!("{fault}. Nothing was removed")))?;
 
     LifeSection::from_config(&found)
         .map(|section| section.remove)
-        .map_err(|fault| failed(format!("{}: {fault}; nothing was removed", file.display())))
+        .map_err(|fault| failed(format!("{}: {fault}. Nothing was removed", file.display())))
 }
 
 pub(crate) fn millis(value: ob_units::Duration) -> Duration {
@@ -209,7 +209,7 @@ fn run_pre_remove(
 
         if !report.ok && !matches!(plan.guard, Guard::Force) {
             return Err(failed(format!(
-                "a pre-remove hook for {}/{} failed; nothing was removed (use --force to remove anyway): {}",
+                "a pre-remove hook for {}/{} failed. Nothing was removed (use --force to remove anyway): {}",
                 plan.ws, claim.repo, report.detail
             )));
         }
@@ -241,12 +241,12 @@ fn remove_worktrees(plan: &Plan<'_>, claims: &[Claim], stopped: &str) -> Result<
 
             return Err(failed(if removed.is_empty() {
                 format!(
-                    "{}: {cause}; no files were removed, but {stopped} were stopped (reopen it with: overbridge tab {})",
+                    "{}: {cause}. No files were removed, but {stopped} were stopped (reopen it with: overbridge tab {})",
                     plan.ws, plan.ws
                 )
             } else {
                 format!(
-                    "{} is partly removed (the {} worktrees are gone, {stopped} stopped); {cause}",
+                    "{} is partly removed (the {} worktrees are gone, {stopped} stopped). Cause: {cause}",
                     plan.ws,
                     removed.join(", ")
                 )
@@ -332,7 +332,7 @@ fn remove_listed(
     .map_err(|fault| match fault {
         Failure::Message(text) => failed(text),
         Failure::Fallback | Failure::Reported => failed(format!(
-            "{ws} is removed, but state.json could not be updated to drop it; run overbridge cleanup to see what is left"
+            "{ws} is removed, but state.json could not be updated to drop it. Run overbridge cleanup to see what is left"
         )),
     })?;
     drop(writeln!(io.err, "removed {ws}"));

@@ -9,7 +9,7 @@ use crate::usage::Stat;
 const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 
 const NO_SAMPLES: &str =
-    "no machine samples yet: the server records every perf.usage-interval-seconds";
+    "no machine samples yet. The server records every perf.usage-interval-seconds";
 
 const LEGEND: &str = "j/k move   g/G ends   v view   r reload   q quit   w window";
 

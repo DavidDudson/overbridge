@@ -145,7 +145,7 @@ fn a_stale_head_waits_and_says_why() -> Res<()> {
     assert_eq!(
         out,
         format!(
-            "[{{\"name\":\"GitHub's head bbbbbbb is not local HEAD {short}: push it, or wait for the next read\",\"state\":\"PENDING\",\"bucket\":\"pending\",\"link\":\"https://github.com/o/r/pull/7\"}}]\n",
+            "[{{\"name\":\"GitHub's head bbbbbbb is not local HEAD {short}. Push it, or wait for the next read\",\"state\":\"PENDING\",\"bucket\":\"pending\",\"link\":\"https://github.com/o/r/pull/7\"}}]\n",
             short = head.get(..7).ok_or("short head")?
         )
     );
@@ -164,7 +164,7 @@ fn a_claim_problem_is_worded_like_typescript() -> Res<()> {
     for (args, want) in [
         (
             vec!["pr", "checks"],
-            "overbridge: w has 0 candidate repos; name one: overbridge pr checks <repo>\n",
+            "overbridge: w has 0 candidate repos. Name one: overbridge pr checks <repo>\n",
         ),
         (
             vec!["pr", "checks", "other"],
@@ -172,7 +172,7 @@ fn a_claim_problem_is_worded_like_typescript() -> Res<()> {
         ),
         (
             vec!["pr", "checks", "app"],
-            "overbridge: w/app has no PR recorded; run overbridge pr app, or pass --pr <number>\n",
+            "overbridge: w/app has no PR recorded. Run overbridge pr app, or pass --pr <number>\n",
         ),
         (
             vec!["pr", "checks", "app", "--pr", "x"],

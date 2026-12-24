@@ -82,7 +82,7 @@ fn a_relative_link_must_exist_as_a_skill_file_or_another_path() {
 #[test]
 fn waiting_on_ci_is_refused_in_prose_and_in_a_code_block() {
     let text = "Push, then run `overbridge ci wait`.\n```sh\noverbridge ci wait app --pr 1\n```\n`ci rerun` is fine\n";
-    let why = "`ci wait` does not exist: end the flow at the push and leave CI to the watch";
+    let why = "`ci wait` does not exist. End the flow at the push and leave CI to the watch";
 
     assert_eq!(
         lint_files(plus(base(), "r/skills/s/SKILL.md", text)),
@@ -96,8 +96,8 @@ fn waiting_on_ci_is_refused_in_prose_and_in_a_code_block() {
 #[test]
 fn shouting_and_written_reasoning_are_refused_in_bare_prose_only() {
     let text = "You MUST push.\nSay \"NEVER\" or `ALWAYS`.\nThink step by step first.\nUse <thinking> tags.\n```\nCRITICAL\n```\nPush the branch.\n";
-    let caps = "ALL-CAPS directive: write the plain imperative";
-    let why = "asks for written-out reasoning: state the task, not the thinking";
+    let caps = "ALL-CAPS directive. Write the plain imperative";
+    let why = "asks for written-out reasoning. State the task, not the thinking";
 
     assert_eq!(
         lint_files(plus(base(), "r/skills/s/SKILL.md", text)),

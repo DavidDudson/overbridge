@@ -1,2 +1,2 @@
-error: this is a review environment: nothing is posted to GitHub from here; hold the feedback and the user posts it
-record PRRT_abc12345 ok=false detail=this is a review environment: nothing is posted to GitHub from here; hold the feedback and the user posts it
+error: this is a review environment: nothing is posted to GitHub from here. Hold the feedback. The user posts it
+record PRRT_abc12345 ok=false detail=this is a review environment: nothing is posted to GitHub from here. Hold the feedback. The user posts it

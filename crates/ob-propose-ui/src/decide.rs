@@ -15,7 +15,7 @@ const USAGE: &str = "usage: propose-ui decide <id> <rev> <approve|deny|change|ed
 
 fn number(word: &str) -> Result<u64, String> {
     word.parse()
-        .map_err(|_unreadable| format!("{word} is not a number; {USAGE}"))
+        .map_err(|_unreadable| format!("{word} is not a number. {USAGE}"))
 }
 
 fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {

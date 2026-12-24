@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Token};
 use ob_gui_chat::{ChatSection, Composer, Intent};
-use ob_gui_views::{ActionCall, Span, ViewLine, send_call};
+use ob_gui_diff::SHIP_PROMPT;
+use ob_gui_views::{ActionCall, Span, ViewLine, send_call, ship_request_call};
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
@@ -110,7 +111,7 @@ impl ComposerHost {
                 Intent::Send(message) => {
                     self.note = None;
                     sends.push(Send {
-                        call: send_call(&self.ws, &message),
+                        call: message_call(&self.ws, &message),
                         actions: Arc::clone(&self.actions),
                     });
                 }
@@ -149,6 +150,15 @@ impl ComposerHost {
         }
 
         lines
+    }
+}
+
+/// A typed ship request goes to obd as one a person made, so it is signed.
+fn message_call(ws: &str, message: &str) -> ActionCall {
+    if message.trim() == SHIP_PROMPT {
+        ship_request_call(ws)
+    } else {
+        send_call(ws, message)
     }
 }
 

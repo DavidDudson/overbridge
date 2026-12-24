@@ -627,7 +627,7 @@ impl Receiver {
             && cfg.secret_command.is_empty()
         {
             tracing::warn!(
-                "webhooks: no secret, set {} in the daemon's environment or watch.webhooks.secret-command; every delivery gets 503",
+                "webhooks: no secret, so every delivery gets 503. Set {} in the daemon's environment or watch.webhooks.secret-command",
                 cfg.secret_env
             );
         }

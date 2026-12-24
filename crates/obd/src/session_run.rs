@@ -431,7 +431,7 @@ async fn respawn(
     }
 }
 
-const NOT_APPLIED: &str = "The model or effort change is stored but not applied: the launch settings could not be read. Run it again.";
+const NOT_APPLIED: &str = "The model or effort change is stored but not applied because the launch settings could not be read. Run it again.";
 
 /// How long reading the launch settings again may take.
 const REBUILD_LIMIT: Duration = Duration::from_secs(30);

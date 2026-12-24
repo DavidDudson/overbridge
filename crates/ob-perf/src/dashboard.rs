@@ -716,7 +716,7 @@ pub fn dashboard_view(
         && builder.extra.denials.is_empty()
     {
         return DashboardView {
-            lines: vec![dim("no history yet: it fills as Claude and checks run")],
+            lines: vec![dim("no history yet. It fills as Claude and checks run")],
             tables: Vec::new(),
         };
     }

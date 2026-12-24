@@ -33,7 +33,8 @@ const USAGE: &str = "usage: overbridge inbox ls [--unread] [--json] [--ws name]\
 fn unread(events: &[Event]) -> Vec<Event> {
     let mut found: Vec<Event> = events
         .iter()
-        .filter(|event| event.read_at_ms.is_none())
+        // a signed request is left for the hook, the only delivery that can vouch for it
+        .filter(|event| event.read_at_ms.is_none() && !event.extra.contains_key("proof"))
         .cloned()
         .collect();
 
@@ -151,7 +152,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ws) = flags.ws.clone().or_else(|| env.name.clone()) else {
         return refuse(
             io,
-            "overbridge: not inside a workspace; cd into one or pass --ws <name>",
+            "overbridge: not inside a workspace. Either cd into one or pass --ws <name>",
         );
     };
 
@@ -320,7 +321,7 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
     });
 
     if !stored {
-        return refuse(io, "the inbox is locked; try again");
+        return refuse(io, "the inbox is locked. Try again");
     }
     // after the event: a retry of a failed push gets a new id, and so would a second task
     if let Some(asked) = asked.filter(|_| fresh)

@@ -74,7 +74,7 @@ fn refuse_unsaved(
 
     if !unsaved.is_empty() {
         return Err(failed(format!(
-            "orphan {name} has uncommitted changes or unpushed commits in: {}; nothing was removed (use --force to discard)",
+            "orphan {name} has uncommitted changes or unpushed commits in: {}. Nothing was removed (use --force to discard)",
             unsaved.join(", ")
         )));
     }
@@ -90,7 +90,7 @@ fn refuse_unsaved(
         Ok(())
     } else {
         Err(failed(format!(
-            "orphan {name} holds files outside its worktrees: {}; nothing was removed (move them, or use --force to discard)",
+            "orphan {name} holds files outside its worktrees: {}. Nothing was removed (move them, or use --force to discard)",
             stray.join(", ")
         )))
     }

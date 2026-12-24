@@ -261,7 +261,7 @@ fn nx_split(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
         say(
             deps,
             &format!(
-                "no project changed since {} has {}; nothing to run",
+                "no project changed since {} has {}. Nothing to run",
                 plan.base,
                 plan.targets.join(", ")
             ),
@@ -337,7 +337,7 @@ fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     if projects.is_empty() {
         say(
             deps,
-            &format!("no project changed since {}; nothing to run", plan.base),
+            &format!("no project changed since {}. Nothing to run", plan.base),
         );
 
         return exit_only(0);
@@ -465,7 +465,7 @@ fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String
                 Some(command) => planned.push((target.clone(), command.clone())),
                 None => say(
                     deps,
-                    &format!("{} has no `commands.{target}`; skipped", plan.repo),
+                    &format!("{} has no `commands.{target}`. Skipped it", plan.repo),
                 ),
             }
             continue;
@@ -477,7 +477,7 @@ fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String
             skipped_unchanged = true;
             say(
                 deps,
-                &format!("nothing changed since {}; `{target}` skipped", plan.base),
+                &format!("nothing changed since {}. Skipped `{target}`", plan.base),
             );
         }
     }
@@ -522,7 +522,7 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
         say(
             deps,
             &format!(
-                "{} has none of {} under `commands` in overbridge.yml; nothing ran",
+                "{} has none of {} under `commands` in overbridge.yml. Nothing ran",
                 plan.repo,
                 plan.targets.join(", ")
             ),

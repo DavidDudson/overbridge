@@ -67,7 +67,7 @@ pub(crate) fn render(view: &View<'_>) -> Vec<String> {
         });
     let empty = view.repos.is_empty().then(|| {
         fit(
-            "  no repos registered; add one with `overbridge repo add <name> <url>`",
+            "  no repos registered. Add one with `overbridge repo add <name> <url>`",
             view.width,
         )
     });

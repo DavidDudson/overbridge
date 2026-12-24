@@ -2692,7 +2692,7 @@
     "kind": "repo",
     "yaml": "shell:\n  enter: e\n  key: [a]\n",
     "expect": {
-      "err": "f.yml:\n  shell.key: needs shell.env: the key only invalidates a cached env"
+      "err": "f.yml:\n  shell.key: needs shell.env. The key only invalidates a cached env"
     }
   },
   {
@@ -3382,7 +3382,7 @@
     "kind": "repo",
     "yaml": "check-queue:\n  priority-rules:\n    - { priority: high }\n",
     "expect": {
-      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)"
+      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label. A rule with none matches every claim (use check-queue.priority for that)"
     }
   },
   {
@@ -3398,7 +3398,7 @@
     "kind": "repo",
     "yaml": "check-queue:\n  priority-rules:\n    - { priority: high, type: null, label: null }\n",
     "expect": {
-      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)"
+      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label. A rule with none matches every claim (use check-queue.priority for that)"
     }
   },
   {
@@ -9897,7 +9897,7 @@
     "kind": "root",
     "yaml": "agent-rules:\n  - { agent: nope, parent: ['#4', ' 5 '] }\n  - { agent: claude }\n  - x\n  - { agent: claude, wat: 1, labels: [a] }\n",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0].agent: expected one of claude (got \"nope\")\n  agent-rules[0].parent[0]: \"#4\" names no repo; write a GitHub issue as owner/repo#4, since the rules apply to every repo\n  agent-rules[0].parent[1]: \" 5 \" names no repo; write a GitHub issue as owner/repo#5, since the rules apply to every repo\n  agent-rules[1]: set at least one of priority, labels, parent; the top-level agent is the default for every item\n  agent-rules[2]: expected a mapping with agent and at least one of priority, labels, parent\n  agent-rules[3].wat: unknown key (allowed: agent, priority, labels, parent)"
+      "err": "config.yml:\n  agent-rules[0].agent: expected one of claude (got \"nope\")\n  agent-rules[0].parent[0]: \"#4\" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#4\n  agent-rules[0].parent[1]: \" 5 \" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#5\n  agent-rules[1]: set at least one of priority, labels, parent. The top-level agent is the default for every item\n  agent-rules[2]: expected a mapping with agent and at least one of priority, labels, parent\n  agent-rules[3].wat: unknown key (allowed: agent, priority, labels, parent)"
     }
   },
   {
@@ -23269,7 +23269,7 @@
     "kind": "root",
     "yaml": "request:\n  allow:\n    - [git, status]\n    - [bash, -c, ls]\n    - [sudo, ls]\n    - [git, push, --force]\n    - [rm, -rf, x]\n    - []\n    - [gh, auth, login]\n",
     "expect": {
-      "err": "config.yml:\n  request.allow[1]: can never be requested: bash: a shell interpreter runs text the approval cannot show\n  request.allow[2]: can never be requested: a command with sudo never runs from a request: it is shown to the user, who runs it themselves\n  request.allow[3]: can never be requested: git push --force is not allowed (force, delete, mirror, prune and custom programs are the user's)\n  request.allow[4]: can never be requested: recursive rm never runs from a request\n  request.allow[5]: can never be requested: the request has no command\n  request.allow[6]: can never be requested: gh auth handles credentials, aliases or settings: the user's"
+      "err": "config.yml:\n  request.allow[1]: can never be requested: bash: a shell interpreter runs text the approval cannot show\n  request.allow[2]: can never be requested: a command with sudo never runs from a request. It is shown to the user, who runs it themselves\n  request.allow[3]: can never be requested: git push --force is not allowed (force, delete, mirror, prune and custom programs are the user's)\n  request.allow[4]: can never be requested: recursive rm never runs from a request\n  request.allow[5]: can never be requested: the request has no command\n  request.allow[6]: can never be requested: gh auth handles credentials, aliases or settings: the user's"
     }
   },
   {
@@ -23285,7 +23285,7 @@
     "kind": "root",
     "yaml": "request:\n  max-pending: 4\n  allow:\n    - [make, test]\n    - [cat, ~/.ssh/id_rsa]\n",
     "expect": {
-      "err": "config.yml:\n  request.allow[0]: can never be requested: make: a build or task runner runs code the repository defines: use overbridge check"
+      "err": "config.yml:\n  request.allow[0]: can never be requested: make: a build or task runner runs code the repository defines. Use overbridge check"
     }
   },
   {
@@ -32623,7 +32623,7 @@
     "kind": "root",
     "yaml": "{\"agent-rules\":[{\"agent\":\"claude\"}]}",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0]: set at least one of priority, labels, parent; the top-level agent is the default for every item"
+      "err": "config.yml:\n  agent-rules[0]: set at least one of priority, labels, parent. The top-level agent is the default for every item"
     }
   },
   {
@@ -32631,7 +32631,7 @@
     "kind": "root",
     "yaml": "{\"agent-rules\":[{\"agent\":\"claude\",\"label\":[\"x\"]}]}",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0].label: unknown key, did you mean 'labels'?\n  agent-rules[0]: set at least one of priority, labels, parent; the top-level agent is the default for every item"
+      "err": "config.yml:\n  agent-rules[0].label: unknown key, did you mean 'labels'?\n  agent-rules[0]: set at least one of priority, labels, parent. The top-level agent is the default for every item"
     }
   },
   {
@@ -32639,7 +32639,7 @@
     "kind": "root",
     "yaml": "{\"agent-rules\":[{\"agent\":\"claude\",\"labels\":\"tech-debt\"}]}",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0].labels: expected a list of strings\n  agent-rules[0]: set at least one of priority, labels, parent; the top-level agent is the default for every item"
+      "err": "config.yml:\n  agent-rules[0].labels: expected a list of strings\n  agent-rules[0]: set at least one of priority, labels, parent. The top-level agent is the default for every item"
     }
   },
   {
@@ -32647,7 +32647,7 @@
     "kind": "root",
     "yaml": "{\"agent-rules\":[{\"agent\":\"claude\",\"parent\":[\"#42\"]}]}",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0].parent[0]: \"#42\" names no repo; write a GitHub issue as owner/repo#42, since the rules apply to every repo"
+      "err": "config.yml:\n  agent-rules[0].parent[0]: \"#42\" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#42"
     }
   },
   {
@@ -48468,7 +48468,7 @@
     "kind": "repo",
     "yaml": "{\"shell\":{\"enter\":\"e\",\"key\":[\"a\"]}}",
     "expect": {
-      "err": "f.yml:\n  shell.key: needs shell.env: the key only invalidates a cached env"
+      "err": "f.yml:\n  shell.key: needs shell.env. The key only invalidates a cached env"
     }
   },
   {
@@ -52278,7 +52278,7 @@
     "kind": "repo",
     "yaml": "{\"check-queue\":{\"priority-rules\":[{\"priority\":\"high\"}]}}",
     "expect": {
-      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)"
+      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label. A rule with none matches every claim (use check-queue.priority for that)"
     }
   },
   {
@@ -52418,7 +52418,7 @@
     "kind": "repo",
     "yaml": "{\"check-queue\":{\"priority-rules\":[{\"priority\":\"high\",\"type\":null,\"label\":null}]}}",
     "expect": {
-      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)"
+      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label. A rule with none matches every claim (use check-queue.priority for that)"
     }
   },
   {

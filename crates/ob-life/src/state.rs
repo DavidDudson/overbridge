@@ -18,7 +18,7 @@ pub(crate) fn require_ws(ctx: &Ctx<'_>, explicit: Option<&str>) -> Result<String
         .map(str::to_owned)
         .or_else(|| ctx.env.name.clone())
         .filter(|found| !found.is_empty())
-        .ok_or_else(|| Failure::say("not inside a workspace; cd into one or pass --ws <name>"))?;
+        .ok_or_else(|| Failure::say("not inside a workspace. cd into one or pass --ws <name>"))?;
     let state: Option<Value> = read_state_value(ctx)?;
     let known = match &state {
         None => false,

@@ -60,7 +60,7 @@ fn gui(ctx: &mut Ctx<'_>) -> Result<Option<i32>, Failure> {
     match choose(gui_flag(&table, "default", BUILTIN_GUI_DEFAULT)?, launched) {
         Choice::Tmux => Ok(None),
         Choice::Fallback(why) => {
-            drop(writeln!(ctx.err, "{why}; starting tmux instead"));
+            drop(writeln!(ctx.err, "{why}. Starting tmux instead"));
             Ok(None)
         }
         Choice::Gui(program) => open_window(ctx, &table, &program, &[]).map(Some),
@@ -172,7 +172,7 @@ fn write_file(path: &Path, text: &str) -> Result<(), Failure> {
 fn start(ctx: &mut Ctx<'_>, fresh: bool) -> Result<i32, Failure> {
     if ctx.mux.in_session() {
         return Err(Failure::say(
-            "already inside tmux; detach first, or open one workspace's tab with `overbridge up <name>`",
+            "already inside tmux. Detach first, or open one workspace's tab with `overbridge up <name>`",
         ));
     }
     let tabs = tabbed(ctx)?;
@@ -264,7 +264,7 @@ fn up(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
             // inside the session `up` cannot attach, so a name opens (or shows) that workspace's tab
             if !ctx.mux.in_session() {
                 return Err(Failure::say(
-                    "overbridge up <name> adds a tab to the running session, so run it inside tmux; `overbridge up` starts one",
+                    "overbridge up <name> adds a tab to the running session, so run it inside tmux. `overbridge up` starts one",
                 ));
             }
             tab::run(ctx, &[name.as_str()])?;

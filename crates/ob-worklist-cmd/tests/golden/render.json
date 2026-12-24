@@ -292,7 +292,7 @@
     "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  6   yes   s6     app#9                                   title 9                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠  7   yes   s3     app#8                                   title 8                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m why: ready, priority p0                                                                          \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[31merror: jira down (+1 more); showing the last good list                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[31merror: jira down (+1 more). Showing the last good list                                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 11 open \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },

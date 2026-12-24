@@ -280,7 +280,7 @@ fn on_feature_branch(env: &Env, func: &Found) -> Result<bool, Fail> {
     };
     let Some(default) = default_branch(env, &git, &func.repo) else {
         return fail(format!(
-            "unknown repo '{0}'; register it with `overbridge repo add {0} <url>`",
+            "unknown repo '{0}'. Register it with `overbridge repo add {0} <url>`",
             func.repo
         ));
     };
@@ -311,7 +311,7 @@ fn run_words(env: &Env, host: &dyn Host, words: &[String], io: &mut Io<'_>) -> D
         .or_else(|| env.name.clone())
         .filter(|name| !name.is_empty());
     let Some(ws) = ws else {
-        return fail("not inside a workspace; cd into one or pass --ws <name>");
+        return fail("not inside a workspace. Either cd into one or pass --ws <name>");
     };
     let state = read_state(env)?;
     let all = state

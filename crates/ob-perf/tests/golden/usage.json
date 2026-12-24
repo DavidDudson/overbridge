@@ -728,7 +728,7 @@
    "out": [
     "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Usage · 1h · by mem ▼ \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                    ▼mem    avg    p95    max    cpu   avg   max  procs                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mno samples yet: the server records every perf.usage-interval-seconds                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno samples yet. The server records every perf.usage-interval-seconds                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",

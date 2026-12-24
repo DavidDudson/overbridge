@@ -1,5 +1,5 @@
 exit 1
-overbridge: overbridge admin: an admin workspace is started by the user, from a terminal outside Claude
+overbridge: overbridge admin: only the user starts an admin workspace. Run this from a terminal outside Claude.
 --- state
 {
   "version": 1,

@@ -146,11 +146,11 @@ fn refusals_say_why_and_change_nothing() -> Res<()> {
         (vec!["w1"], "overbridge: workspace 'w1' already exists"),
         (
             vec!["fresh", "-r", "nope"],
-            "overbridge: unknown repo 'nope'; register it with `overbridge repo add nope <url>`",
+            "overbridge: unknown repo 'nope'. Register it with `overbridge repo add nope <url>`",
         ),
         (
             vec!["fresh", "--agent", "nope"],
-            "overbridge: --agent: unknown agent \"nope\"; use one of claude",
+            "overbridge: --agent: unknown agent \"nope\". Use one of claude",
         ),
     ] {
         let ran = new(&world, &client, &words)?;
@@ -174,7 +174,7 @@ fn outside_tmux_it_still_creates_the_workspace_and_says_how_to_open_its_tab() ->
     assert_eq!((ran.code, ran.out.as_str()), (0, "fresh"));
     assert_eq!(
         ran.err,
-        "fresh has no tab outside tmux; run `overbridge up` to open it"
+        "fresh has no tab outside tmux. Run `overbridge up` to open it"
     );
     assert!(state(&world)?["workspaces"]["fresh"].is_object());
 

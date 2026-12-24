@@ -90,7 +90,7 @@ fn spec_of(env: &Env, repo: &str) -> Result<Spec, Failed> {
 
     found.ok_or_else(|| {
         Failed(format!(
-            "unknown repo '{repo}'; register it with `overbridge repo add {repo} <url>`"
+            "unknown repo '{repo}'. Register it with `overbridge repo add {repo} <url>`"
         ))
     })
 }
@@ -186,9 +186,11 @@ fn sync(env: &Env, repo: &str, io: &mut Io<'_>) -> Result<Option<String>, Failed
             Ok((!moved.ok)
                 .then(|| format!("{repo}: could not move to {tip}: {}", out_text(&moved))))
         }
-        Step::KeepDirty => Ok(Some(format!("{repo} has local changes; left where it is"))),
+        Step::KeepDirty => Ok(Some(format!(
+            "{repo} has local changes. Left it where it is"
+        ))),
         Step::KeepAhead => Ok(Some(format!(
-            "{repo} has commits not on {tip}; left where it is"
+            "{repo} has commits not on {tip}. Left it where it is"
         ))),
     }
 }

@@ -115,7 +115,7 @@ fn store_focus(meta: &Path, ws: &str, path: String, wait: Duration) -> Result<()
     std::fs::create_dir_all(&dir).map_err(|failure| format!("{}: {failure}", dir.display()))?;
 
     if !acquire(&lock, wait, LOCK_STALE) {
-        return Err(format!("diff-focus: {} is held; try again", lock.display()).into());
+        return Err(format!("diff-focus: {} is held. Try again", lock.display()).into());
     }
     let (seq, mut recent) = read(&file)
         .filter(|(seq, _)| seq.fract() == 0.0 && (0.0..9e15).contains(seq))
@@ -366,7 +366,8 @@ mod tests {
             go(&env, &nothing(), &["/a"]),
             (
                 Exit::Code(1),
-                "overbridge: not inside a workspace; cd into one or pass --ws <name>\n".to_owned()
+                "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n"
+                    .to_owned()
             )
         );
     }
@@ -381,7 +382,7 @@ mod tests {
 
         assert_eq!(exit, Exit::Code(1));
         assert!(
-            err.contains("diff-focus: ") && err.ends_with("w.json.lock is held; try again\n"),
+            err.contains("diff-focus: ") && err.ends_with("w.json.lock is held. Try again\n"),
             "{err}"
         );
         assert_eq!(state(&env, "w"), "");

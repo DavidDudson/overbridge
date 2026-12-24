@@ -16,7 +16,7 @@ use crate::CHECKS_CHROME;
 use crate::moves::{Move, moved_index, spread_keys};
 use crate::text::{column, icon_cell};
 
-const EMPTY: &str = "no checks queued; `overbridge check <repo> -- <cmd>` queues one";
+const EMPTY: &str = "no checks queued. `overbridge check <repo> -- <cmd>` queues one";
 const LEGEND: &str = "j/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder";
 
 const ICON_COLUMNS: usize = 2;

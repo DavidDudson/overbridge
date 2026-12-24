@@ -1,1 +1,1 @@
-no PRs linked yet: they appear after `ob stats export` or a workspace removal reads them
+no PRs linked yet. They appear after `ob stats export` or a workspace removal reads them

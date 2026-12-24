@@ -9,7 +9,7 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 pub enum LockError {
     /// Another process held the lock for the whole wait.
-    #[error("state is locked ({}); delete it if no ws command is running", path.display())]
+    #[error("state is locked ({}). If no ws command runs, delete it", path.display())]
     Held {
         /// The lock file.
         path: PathBuf,

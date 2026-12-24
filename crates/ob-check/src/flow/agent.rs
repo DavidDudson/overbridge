@@ -254,7 +254,7 @@ pub(super) fn before_queueing(
         / 60_000;
 
     log(&format!(
-        "overbridge check: joining the detached run of this check queued {mins} min ago on this exact tree, rather than queueing it twice: {}",
+        "overbridge check: joining the detached run of this check on this exact tree, queued {mins} min ago. Not queueing it twice: {}",
         plan.command
     ));
     let seconds = if agent.asked {
@@ -282,7 +282,7 @@ pub(super) fn joined_without_result(
 ) -> Option<i32> {
     agent.asked.then(|| {
         log(&format!(
-            "overbridge check: the detached run ended with no result (it timed out, was stopped, or files changed before its turn); run the command again to queue it anew: {}",
+            "overbridge check: the detached run ended with no result (it timed out, was stopped, or files changed before its turn). Run the command again to queue it: {}",
             plan.command
         ));
 

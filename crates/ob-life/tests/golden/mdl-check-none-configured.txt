@@ -1,7 +1,7 @@
 exit 0
 
 --- out
-no model is configured: nothing to check
+no model is configured, so there is nothing to check
 --- state
 {
   "version": 1,

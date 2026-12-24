@@ -248,7 +248,7 @@ fn claim(
         }
         if !told {
             told = true;
-            term.write(b"overbridge: this agent still runs; waiting for the server (overbridge server start)\r\n");
+            term.write(b"overbridge: this agent still runs. Waiting for the server (overbridge server start)\r\n");
         }
         // building the launch writes workspace files, so ask again only once something answers
         loop {

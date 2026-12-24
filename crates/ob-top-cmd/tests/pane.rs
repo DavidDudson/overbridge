@@ -203,7 +203,7 @@ fn refuses_to_merge_one_layer_of_a_stack() {
     key(&mut top, "m");
 
     assert_eq!(world.borrow().begun, Vec::<Job>::new());
-    assert!(shown(&top).contains("a stacked PR: merge it from gh stack"));
+    assert!(shown(&top).contains("stacked PR: merge it with gh stack"));
 }
 
 #[test]

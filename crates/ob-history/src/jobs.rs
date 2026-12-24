@@ -144,7 +144,7 @@ fn ms_text(size: f64) -> String {
 #[must_use]
 pub(crate) fn lines(rows: &[Row]) -> Vec<String> {
     if rows.is_empty() {
-        return vec!["no job runs recorded yet: the server records each periodic pass".to_owned()];
+        return vec!["no job runs recorded yet. The server records each periodic pass".to_owned()];
     }
     let width = rows
         .iter()

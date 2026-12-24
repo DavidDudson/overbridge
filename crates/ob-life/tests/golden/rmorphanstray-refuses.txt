@@ -1,5 +1,5 @@
 exit 1
-overbridge: orphan w9 holds files outside its worktrees: notes.txt; nothing was removed (move them, or use --force to discard)
+overbridge: orphan w9 holds files outside its worktrees: notes.txt. Nothing was removed (move them, or use --force to discard)
 --- state
 {
   "version": 1,

@@ -449,7 +449,7 @@ impl Feedback for Machine<'_> {
         let now = held::read(&self.env.meta(), ws);
 
         if now.is_none_or(|now| now.head != confirmed.head || now.at != confirmed.at) {
-            return "error: the feedback was refreshed while this was open; open it again"
+            return "error: the feedback was refreshed while this was open. Open it again"
                 .to_owned();
         }
 

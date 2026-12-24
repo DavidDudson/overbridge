@@ -37,7 +37,7 @@ const GIT_TIMEOUT_MS: u64 = 30_000;
 enum BaseError {
     #[error("repos.toml: {0}")]
     Registry(String),
-    #[error("unknown repo '{repo}'; register it with `overbridge repo add {repo} <url>`")]
+    #[error("unknown repo '{repo}'. Register it with `overbridge repo add {repo} <url>`")]
     Unknown { repo: String },
     #[error("repos.toml: repos.{repo} has no url")]
     NoUrl { repo: String },
@@ -206,7 +206,7 @@ fn graph(
     let Some(ws) = ws else {
         return refused(
             log,
-            "not inside a workspace; cd into one or pass --ws <name>",
+            "not inside a workspace. Either cd into one or pass --ws <name>",
         );
     };
     let dir = env.root.join(".overbridge").join("tmp").join(&ws);

@@ -127,7 +127,7 @@
             --set-default OVERBRIDGE_SELF overbridge \
             --set OVERBRIDGE_VERSION v${version} \
             --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} \
-            --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh pkgs.tmux pkgs.difftastic ]}
+            --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh pkgs.tmux ]}
         '';
         # What `overbridge`, `ob`, `obd` and `ob-hook` install together, so each finds the others on `PATH`.
         default = pkgs.symlinkJoin {

@@ -1,5 +1,5 @@
 exit 0
-overbridge: repos.toml: keys.leader must be "off", or "ctrl-" or "alt-" and then "space" or a free letter (not ctrl-c, d, z, h, i, j, l, m or alt-w), such as "ctrl-space"; using the default leader
+overbridge: repos.toml: keys.leader must be "off", or "ctrl-" or "alt-" and then "space" or a free letter (not ctrl-c, d, z, h, i, j, l, m or alt-w), such as "ctrl-space". Using the default leader
 --- state
 {
   "version": 1,

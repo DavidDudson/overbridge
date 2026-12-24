@@ -176,7 +176,7 @@ fn claim(env: &Env, ws: &str, cause: &str, io: &BeginIo<'_>) -> Result<bool, Rem
 
         Ok(true)
     })
-    .map_err(|_unreadable| failed("state.json cannot be read or written; nothing was changed"))
+    .map_err(|_unreadable| failed("state.json cannot be read or written. Nothing was changed"))
 }
 
 /// Set `ws`'s removal mark to carry the worker's `pid`, or take the mark off when there is no worker (`pid` is none).
@@ -249,7 +249,7 @@ pub fn begin_removal(
 
         if !no_unsaved_work(&site, &Git::default()) {
             return Err(failed(format!(
-                "{ws} has uncommitted changes or unpushed commits; not removing"
+                "{ws} has uncommitted changes or unpushed commits. Not removing"
             )));
         }
     }

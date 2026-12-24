@@ -1,5 +1,5 @@
 exit 1
-overbridge: --agent: unknown agent "nope"; use one of claude
+overbridge: --agent: unknown agent "nope". Use one of claude
 --- state
 {
   "version": 1,

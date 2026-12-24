@@ -1,5 +1,5 @@
 exit 1
-overbridge: orphan w9 has uncommitted changes or unpushed commits in: app; nothing was removed (use --force to discard)
+overbridge: orphan w9 has uncommitted changes or unpushed commits in: app. Nothing was removed (use --force to discard)
 --- state
 {
   "version": 1,

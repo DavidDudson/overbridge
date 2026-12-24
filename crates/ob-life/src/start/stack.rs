@@ -63,7 +63,7 @@ fn brief(repo: &str, items: &[(&str, &str)]) -> String {
         .join("; ");
 
     format!(
-        "This workspace holds a gh stack of {} layers, bottom first: {layers}. You start on layer 1; move up with 'gh stack up' and run 'overbridge pr {repo}' after each move.",
+        "This workspace holds a gh stack of {} layers, bottom first: {layers}. You start on layer 1. Move up with 'gh stack up' and run 'overbridge pr {repo}' after each move.",
         items.len()
     )
 }
@@ -234,7 +234,7 @@ fn unused_branches(
 
             if mode == Unique::Never {
                 return Err(Failure::say(format!(
-                    "branch {branch} already exists; branch.unique is never, so a stack cannot use it"
+                    "branch {branch} already exists. branch.unique is never, so a stack cannot use it"
                 )));
             }
             let title = names.title(id).map_err(named)?.unwrap_or_default();
@@ -245,7 +245,7 @@ fn unused_branches(
 
             if probe.exists(&stamped) {
                 return Err(Failure::say(format!(
-                    "branch {stamped} already exists; try again in a minute"
+                    "branch {stamped} already exists. Try again in a minute"
                 )));
             }
 
@@ -269,7 +269,7 @@ fn refuse_taken(
         .find(|branch| probe.has_ref(&format!("refs/remotes/origin/{branch}")))
     {
         return Err(said(format!(
-            "{remote} already exists on origin; pull an existing stack with `overbridge checkout {repo} '#<pr>'`"
+            "{remote} already exists on origin. Pull an existing stack with `overbridge checkout {repo} '#<pr>'`"
         )));
     }
     let stacks = local_stacks(&ctx.env.root, repo).map_err(|fault| said(fault.to_string()))?;
@@ -477,7 +477,7 @@ mod tests {
     fn the_brief_numbers_the_layers_from_the_bottom() {
         assert_eq!(
             brief("app", &[("5", "5-a"), ("6", "6-b")]),
-            "This workspace holds a gh stack of 2 layers, bottom first: 1. 5 (5-a); 2. 6 (6-b). You start on layer 1; move up with 'gh stack up' and run 'overbridge pr app' after each move."
+            "This workspace holds a gh stack of 2 layers, bottom first: 1. 5 (5-a); 2. 6 (6-b). You start on layer 1. Move up with 'gh stack up' and run 'overbridge pr app' after each move."
         );
     }
 }

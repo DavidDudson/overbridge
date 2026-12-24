@@ -219,7 +219,7 @@ fn finish(scan: Scan) -> Result<ParsedPatch, PatchError> {
     };
     let file = file
         .filter(|name| !name.is_empty() && name != "/dev/null")
-        .ok_or_else(|| PatchError::new("the diff names no file: it needs --- and +++ headers"))?;
+        .ok_or_else(|| PatchError::new("the diff names no file. It needs --- and +++ headers"))?;
 
     if file.starts_with('/') || file.split('/').any(|part| part == "..") {
         return Err(PatchError::new(format!(
@@ -349,6 +349,6 @@ pub fn classify(file: &str, diff: &str) -> Kind {
 #[must_use]
 pub fn code_refusal(file: &str) -> String {
     format!(
-        "{file}: this change touches code, so it is not a proposal. Only rules (CLAUDE.md, AGENTS.md, skills), docs, markdown and comment-only changes go through propose: make a code edit directly, and keep any comment in it out of the same diff."
+        "{file}: this change touches code, so it is not a proposal. Propose only rules (CLAUDE.md, AGENTS.md, skills), docs, markdown and comment-only changes. Make code edits directly. Keep their comments out of the same diff."
     )
 }

@@ -69,7 +69,7 @@ pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHo
     if let Some(run) = &replacement {
         if hook == SKIPPED_HOOK {
             host.say(&format!(
-                "overbridge: skipped the {hook} hook on this agent commit; `{run}` runs once before the push (`overbridge check <repo> --pre-commit`)"
+                "overbridge: skipped the {hook} hook on this agent commit. `{run}` runs once before the push (`overbridge check <repo> --pre-commit`)"
             ));
 
             return 0;
@@ -113,14 +113,14 @@ fn check_before_push(
 
     if code != 0 {
         host.say(&format!(
-            "overbridge: the push stopped because the pre-commit tools (`{replacement}`) failed; fix the cause, commit, and push again"
+            "overbridge: the push stopped because the pre-commit tools (`{replacement}`) failed. Fix the cause, commit, and push again"
         ));
 
         return code;
     }
 
     if status() != before {
-        host.say("overbridge: the push stopped because the pre-commit tools changed files; commit them and push again");
+        host.say("overbridge: the push stopped because the pre-commit tools changed files. Commit them and push again");
 
         return 1;
     }
@@ -241,7 +241,7 @@ mod tests {
             (code, fake.said.take(), fake.ran.take()),
             (
                 0,
-                vec!["overbridge: skipped the pre-commit hook on this agent commit; `lint-staged --diff={base}...HEAD` runs once before the push (`overbridge check <repo> --pre-commit`)".to_owned()],
+                vec!["overbridge: skipped the pre-commit hook on this agent commit. `lint-staged --diff={base}...HEAD` runs once before the push (`overbridge check <repo> --pre-commit`)".to_owned()],
                 Vec::<Vec<String>>::new()
             )
         );
@@ -265,7 +265,7 @@ mod tests {
             (code, fake.said.take(), fake.ran.take()),
             (
                 3,
-                vec!["overbridge: the push stopped because the pre-commit tools (`lint-staged --diff={base}...HEAD`) failed; fix the cause, commit, and push again".to_owned()],
+                vec!["overbridge: the push stopped because the pre-commit tools (`lint-staged --diff={base}...HEAD`) failed. Fix the cause, commit, and push again".to_owned()],
                 vec![words(&["overbridge", "check", "--pre-commit"])]
             )
         );
@@ -309,7 +309,7 @@ mod tests {
 
         assert_eq!(
             (code, fake.said.take()),
-            (1, vec!["overbridge: the push stopped because the pre-commit tools changed files; commit them and push again".to_owned()])
+            (1, vec!["overbridge: the push stopped because the pre-commit tools changed files. Commit them and push again".to_owned()])
         );
     }
 

@@ -305,7 +305,7 @@ pub fn replay_line(exit: i64, age_ms: i64, scope: ReplayScope, command: &str) ->
     let minutes = age_ms.max(0).saturating_add(30_000) / 60_000;
 
     format!(
-        "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit {exit} {minutes} min ago on {}; ignored files and the environment are not compared: {command}",
+        "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit {exit} {minutes} min ago on {}. Ignored files and the environment are not compared: {command}",
         scope.text()
     )
 }

@@ -255,7 +255,7 @@ fn a_prompt_is_never_refused_but_a_command_is_capped() -> Outcome {
 
     assert_eq!(
         reason,
-        "this workspace already has 1 pending requests: wait for the user to decide them"
+        "this workspace already has 1 pending requests. Wait for the user to decide them."
     );
 
     Ok(())

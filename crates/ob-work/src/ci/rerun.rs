@@ -131,7 +131,7 @@ pub(super) fn rerun_with(
 
     if spent >= RERUN_BUDGET {
         return no(format!(
-            "'{check}' already had {spent} reruns on this commit: treat the failure as real"
+            "'{check}' already had {spent} reruns on this commit. Treat the failure as real"
         ));
     }
 

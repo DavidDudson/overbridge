@@ -1282,7 +1282,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
@@ -1300,7 +1300,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
@@ -1321,7 +1321,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by est ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est▼    eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
@@ -1342,7 +1342,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by est ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est▼    eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
@@ -1363,7 +1363,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by state ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state▲    est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
@@ -1384,7 +1384,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by state ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state▲    est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
@@ -1405,7 +1405,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by workspace ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace▲               repo           state     est     eta           command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
@@ -1426,7 +1426,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by workspace ▲ \u001b[0m\u001b[38;5;245m─────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace▲               repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
@@ -1447,7 +1447,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by command ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta           command▼                       \u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
@@ -1468,7 +1468,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by command ▼ \u001b[0m\u001b[38;5;245m───────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta …\u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
@@ -1489,7 +1489,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by eta ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta▲          command                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one                                           \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
@@ -1510,7 +1510,7 @@
      "lines": [
       "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Check queue · by eta ▲ \u001b[0m\u001b[38;5;245m───────────────────────────────────────────╮\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m \u001b[2m#  workspace                repo           state     est     eta▲…\u001b[0m \u001b[38;5;245m│\u001b[0m",
-      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued; `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+      "\u001b[38;5;245m│\u001b[0m \u001b[2mno checks queued. `overbridge check <repo> -- <cmd>` queues one   \u001b[0m \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
       "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",

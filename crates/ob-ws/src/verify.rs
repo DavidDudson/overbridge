@@ -70,7 +70,7 @@ impl std::fmt::Display for NotStarted {
 
         write!(
             out,
-            "{ws}'s agent did not start. Its tab is open with no agent; run `overbridge relaunch {ws} --fresh --force`, or open the pane's log with `overbridge tab {ws}`"
+            "{ws}'s agent did not start. Its tab is open with no agent. Run `overbridge relaunch {ws} --fresh --force`, or open the pane's log with `overbridge tab {ws}`"
         )
     }
 }
@@ -94,7 +94,7 @@ pub fn require_agent(
             break;
         }
         (recovery.log)(&format!(
-            "{ws}'s agent did not come up; opening its pane again ({}/{})",
+            "{ws}'s agent did not come up. Opening its pane again ({}/{})",
             attempt.saturating_add(1),
             recovery.retries
         ));
@@ -205,7 +205,7 @@ mod tests {
 
         assert_eq!(
             got,
-            Err("w1's agent did not start. Its tab is open with no agent; run `overbridge relaunch w1 --fresh --force`, or open the pane's log with `overbridge tab w1`".to_owned())
+            Err("w1's agent did not start. Its tab is open with no agent. Run `overbridge relaunch w1 --fresh --force`, or open the pane's log with `overbridge tab w1`".to_owned())
         );
         assert_eq!(
             *prompts.borrow(),
@@ -214,9 +214,9 @@ mod tests {
         assert_eq!(
             *lines.borrow(),
             [
-                "w1's agent did not come up; opening its pane again (1/2)",
+                "w1's agent did not come up. Opening its pane again (1/2)",
                 "w1: could not reopen the agent pane",
-                "w1's agent did not come up; opening its pane again (2/2)",
+                "w1's agent did not come up. Opening its pane again (2/2)",
                 "w1: could not reopen the agent pane",
             ]
         );

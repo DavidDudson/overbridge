@@ -414,7 +414,7 @@ fn a_feed_that_names_a_listed_pr_fails_while_a_server_runs() {
 
     assert_eq!(
         run(&env, &gh, &[], Kind::Prs, &[]),
-        (Exit::Code(1), vec!["prs: refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written".to_owned()])
+        (Exit::Code(1), vec!["prs: refresh stopped: a config, cache or reply has an unreadable shape. Nothing was written".to_owned()])
     );
     assert_eq!(
         std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
@@ -430,7 +430,7 @@ fn a_feed_that_is_no_clear_answer_fails() {
 
     assert_eq!(
         run(&env, &gh, &[], Kind::Prs, &[]),
-        (Exit::Code(1), vec!["prs: refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written".to_owned()])
+        (Exit::Code(1), vec!["prs: refresh stopped: a config, cache or reply has an unreadable shape. Nothing was written".to_owned()])
     );
     assert_eq!(
         std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),

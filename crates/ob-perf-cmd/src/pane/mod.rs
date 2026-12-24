@@ -396,7 +396,7 @@ impl<'a> PerfPane<'a> {
                 }
             }
             "<" | "[" | ">" | "]" | "S" => {
-                "sorting a dashboard table is not in this pane yet".clone_into(&mut self.notice);
+                "this pane cannot sort a dashboard table yet".clone_into(&mut self.notice);
             }
             _ => {}
         }

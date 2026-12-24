@@ -1,1 +1,1 @@
-{"ok":false,"step":"target","error":"not inside a workspace; cd into one or pass --ws <name>","done":[],"next":"overbridge pr status <repo> --pr <number>"}
+{"ok":false,"step":"target","error":"not inside a workspace. Either cd into one or pass --ws <name>","done":[],"next":"overbridge pr status <repo> --pr <number>"}

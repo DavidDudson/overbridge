@@ -29,7 +29,7 @@ pub fn bind(sock: &Path) -> io::Result<UnixListener> {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!(
-                "socket path is {} bytes; the limit is {}",
+                "socket path is {} bytes. The limit is {}",
                 sock.as_os_str().len(),
                 SOCKET_PATH_MAX - 1
             ),

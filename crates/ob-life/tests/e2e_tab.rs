@@ -118,7 +118,7 @@ fn a_workspace_with_a_tab_is_shown_and_a_prompt_is_not_sent() -> Res<()> {
     assert!(back.ok, "{}", back.stderr);
     assert_eq!(
         (ran.code, ran.err.as_str()),
-        (0, "w1 already has a tab; prompt not sent")
+        (0, "w1 already has a tab. Prompt not sent")
     );
     assert_eq!(shown(&server), "w1");
     assert_eq!(windows(&server), ["@root", "w1"]);
@@ -149,7 +149,7 @@ fn unknown_removed_and_unnamed_workspaces_say_why_and_open_nothing() -> Res<()> 
         (removing.code, removing.err.as_str()),
         (
             1,
-            "overbridge: w2 is being removed, so it gets no tab; once it is gone its claims are free"
+            "overbridge: w2 is being removed, so it gets no tab. Once it is gone its claims are free"
         )
     );
     assert_eq!(

@@ -437,7 +437,7 @@ pub fn render_human(
         .map(|row| row_text(row, text_width, search.offset_minutes))
         .collect();
     let empty = if search.query.is_empty() {
-        "no input yet: what you type to an agent is kept here, on this machine only".to_owned()
+        "no input yet. What you type to an agent is kept here, on this machine only".to_owned()
     } else {
         format!("nothing matches \"{}\"", search.query)
     };

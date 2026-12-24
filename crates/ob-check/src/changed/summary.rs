@@ -250,7 +250,7 @@ fn count_line(rows: &[&Row], total_ms: Option<i64>) -> String {
     let total = total_ms.map_or_else(String::new, |ms| format!(" in {}", format_ms(Some(ms))));
     let later = if waiting > 0 {
         format!(
-            ", {waiting} queued: their results are delivered to this session when they end, so end your turn now"
+            ", {waiting} queued: their results are delivered to this session when they end. End your turn now"
         )
     } else {
         String::new()

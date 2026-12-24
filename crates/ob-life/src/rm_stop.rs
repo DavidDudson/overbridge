@@ -115,7 +115,7 @@ pub(crate) fn report_leftover(err: &mut dyn Write, ws: &str, found: &Leftover) -
         Leftover::Unreadable => {
             drop(writeln!(
                 err,
-                "warning: could not list processes (ps failed or timed out), so processes of {ws} still running were not stopped; the server's reap pass stops them later"
+                "warning: could not list processes (ps failed or timed out), so running processes of {ws} were not stopped. The server's reap pass stops them later"
             ));
 
             false

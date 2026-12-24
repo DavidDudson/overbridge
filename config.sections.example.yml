@@ -1,4 +1,4 @@
-# Generated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`; do not edit.
+# Generated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`. Do not edit.
 # Every key is shown at its default. An empty config is valid: leave out what you do not change.
 
 # Check queue tunables beyond the `check-queue:` block.

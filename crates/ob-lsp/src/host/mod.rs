@@ -507,7 +507,7 @@ impl<Sp: Spawner> Host<Sp> {
         }
         if self.section.polite && !self.spawner.may_start() {
             return Err(Box::new(Answer::Unavailable(
-                "the machine is busy; a cold start waits".into(),
+                "the machine is busy. A cold start waits".into(),
             )));
         }
         let candidates: Vec<Candidate> = self
@@ -525,8 +525,8 @@ impl<Sp: Spawner> Host<Sp> {
             Admission::Evict(victim) => self.stop_server(&victim),
             Admission::Full => {
                 return Err(Box::new(Answer::Unavailable(format!(
-                    "the machine-wide limit of {max} language servers is reached (lsp.max-servers); \
-                     refused, nothing was started. Use text search, or retry once a server idles out"
+                    "the machine-wide limit of {max} language servers (lsp.max-servers) is reached. \
+                     Nothing was started. Use text search, or retry after a server idles out."
                 ))));
             }
         }

@@ -174,7 +174,7 @@ impl View {
     pub(crate) fn lines(&self, limit: usize) -> Vec<String> {
         let item = &self.turns;
         if item.count <= 0.0 && self.tools.is_empty() {
-            return vec!["no context recorded yet: it fills as turns stop".to_owned()];
+            return vec!["no context recorded yet. It fills as turns stop".to_owned()];
         }
         let growth = if item.measured > 0.0 {
             format!(

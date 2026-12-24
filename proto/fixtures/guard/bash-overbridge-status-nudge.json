@@ -21,6 +21,6 @@
   },
   "expect": {
     "verdict": "nudge",
-    "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+    "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq."
   }
 }

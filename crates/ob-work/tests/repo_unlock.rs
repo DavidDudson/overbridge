@@ -197,7 +197,7 @@ fn a_refused_run_is_audited_with_the_reason() -> Res<()> {
         record["detail"]
             .as_str()
             .ok_or("no detail")?
-            .contains("a git may still be running")
+            .contains("A git may still be running")
     );
 
     Ok(())

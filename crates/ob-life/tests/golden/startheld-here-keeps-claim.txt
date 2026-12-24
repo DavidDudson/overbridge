@@ -1,6 +1,6 @@
 exit 0
 5 is in w9
-w9 has no tab outside tmux; run `overbridge up` to open it
+w9 has no tab outside tmux. Run `overbridge up` to open it
 --- out
 w9
 --- state

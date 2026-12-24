@@ -22,7 +22,7 @@ const LARGE_EVERY_MS: u64 = 10 * 60_000;
 
 const EMPTY_ADVICE: &str = "Two Polls in a row came back empty. End the turn: a finished script, check or watch delivers its result to this session and wakes you. Call Poll again only when a result you started is due.";
 
-const LARGE_ADVICE: &str = "That Poll result was large and stays in your context. Return preview(out, 1500) or a count from the script, or write the output to the scratchpad and Read the lines you need.";
+const LARGE_ADVICE: &str = "That Poll result was large and stays in your context. Return preview(out, 1500) or a count from the script. Or write the output to the scratchpad and Read the lines you need.";
 
 fn read(file: &Path) -> (u64, u64) {
     let state: Value = fs::read_to_string(file)
