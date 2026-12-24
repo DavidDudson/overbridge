@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Notice, push};
+use ob_fs::inbox::Notice;
 use ob_git::{CliGit, GitRead as _, RepoSpec};
 use ob_mux::Mux;
 use ob_mux::config::MuxSection;
@@ -721,7 +721,7 @@ fn binding_facts<'a>(
                 return Err(format!("there is no workspace {ws}"));
             }
 
-            if push(&inboxes, ws, Notice::Message, text, &SystemPace) {
+            if ob_inbox::push(&inboxes, ws, Notice::Message, text, &SystemPace) {
                 Ok(())
             } else {
                 Err(format!("could not write {ws}'s inbox"))

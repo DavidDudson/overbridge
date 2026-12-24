@@ -112,6 +112,22 @@ pub(crate) fn next_state(event: &str, input: &Value, current: Option<State>) -> 
     }
 }
 
+/// The one prompt that other calls finish beside. A rejected plan fires no hook of its own, so it must not be held open.
+const QUESTION_TOOL: &str = "AskUserQuestion";
+
+/// The question `ws` waits on the user to answer, if any.
+pub(crate) fn open_question(meta: &Path, ws: &str, now: u64) -> Option<String> {
+    if read_state(meta, ws, now) != Some(State::Waiting) {
+        return None;
+    }
+
+    let raw: Value = serde_json::from_slice(&fs::read(agent_file(meta, ws)).ok()?).ok()?;
+
+    str_field(&raw, "tool")
+        .filter(|tool| *tool == QUESTION_TOOL)
+        .map(str::to_owned)
+}
+
 /// The tool a permission prompt names: the payload's own, else the one in the message.
 pub(crate) fn waiting_tool(input: &Value) -> Option<String> {
     let message = str_field(input, "message").unwrap_or("");

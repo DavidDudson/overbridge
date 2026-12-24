@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use ob_proto::gui::{Ranking, WorkRow, Worklist};
-use ob_worklist::{Class, class_key, rank};
+use ob_worklist::{Class, class_key, frees, key_of, rank};
 use serde::Deserialize;
 
 /// The priority class of one row: its name and place in `priority-classes` (0 first).
@@ -36,7 +36,7 @@ pub struct Input {
     pub facts: Facts,
 }
 
-/// The open rows of the cached list in pick-up order, each with its ranking.
+/// The open rows of the cached list in pick-up order, each with its ranking and what waits on it.
 #[must_use]
 pub fn worklist(input: Input) -> Worklist {
     let Input { cache, facts } = input;
@@ -50,12 +50,14 @@ pub fn worklist(input: Input) -> Worklist {
             Some((class_key(row), Class { name, rank }))
         })
         .collect();
+    let mut waiting = frees(&cache.rows);
     let rows = rank(&cache.rows, &|row| classes.get(&class_key(row)).cloned())
         .into_iter()
         .map(|ranked| {
             let silenced = facts.silenced.contains(&ranked.row.url);
 
             WorkRow {
+                frees: waiting.remove(&key_of(&ranked.row)),
                 ranking: Some(Ranking {
                     rank: ranked.rank,
                     ready: ranked.ready,

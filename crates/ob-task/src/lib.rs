@@ -131,8 +131,40 @@ pub fn add(tasks: &mut Vec<Task>, new: &New<'_>, now: &str) -> Result<u64, Refus
         created: now.to_owned(),
         started_at: None,
         resolution: None,
+        source: None,
         extra: Extra::new(),
     });
+
+    Ok(id)
+}
+
+/// The task `source` asks for: added when there is none, reopened when it was resolved, left alone while it is open.
+///
+/// # Errors
+/// An empty title.
+pub fn raise(
+    tasks: &mut Vec<Task>,
+    source: &str,
+    new: &New<'_>,
+    now: &str,
+) -> Result<u64, Refusal> {
+    if let Some(task) = tasks
+        .iter_mut()
+        .find(|task| task.source.as_deref() == Some(source))
+    {
+        // blocked, skipped and the rest stay as the agent left them, note included
+        if task
+            .resolution
+            .take_if(|resolution| resolution.result == TaskResult::Done)
+            .is_some()
+        {
+            task.started_at = None;
+        }
+
+        return Ok(task.id);
+    }
+    let id = add(tasks, new, now)?;
+    find_mut(tasks, id)?.source = Some(source.to_owned());
 
     Ok(id)
 }

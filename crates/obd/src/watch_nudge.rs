@@ -12,9 +12,9 @@ use ob_proto::state::{NudgeRecord, State, Workspace};
 use ob_sweep::is_orchestration_tab;
 use ob_watch::{
     Holder, MainBreak, MainCandidate, MainRole, Need, NudgeDecision, NudgeLayer, NudgeSettings,
-    WatchConfig, decide_nudge, draft_hold_of, duplicates_of, find_watch_key, is_paused, is_resting,
-    main_break_of, match_watch_key, need_hash, needs_of, nudge_message, record_sent,
-    route_main_fix, watch_key, without_main_only,
+    WatchConfig, causes_of_layers, decide_nudge, draft_hold_of, duplicates_of, find_watch_key,
+    is_paused, is_resting, main_break_of, match_watch_key, need_hash, needs_of, nudge_message,
+    record_sent, route_main_fix, watch_key, without_main_only,
 };
 
 use crate::reclaim_run::iso;
@@ -558,7 +558,8 @@ fn send_nudge<Param: WatchPort>(
         prs,
     } = pending;
     let prompt = nudge_message(layers, role.as_ref());
-    let outcome = match port.nudge(&unit.ws, &prompt) {
+    let causes = causes_of_layers(layers, &unit.slug);
+    let outcome = match port.nudge(&unit.ws, &prompt, &causes) {
         Ok(()) => {
             let sent = NudgeRecord {
                 prs: Some(prs.clone()),

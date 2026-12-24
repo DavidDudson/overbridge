@@ -18,7 +18,7 @@ use ob_proto::agent::AgentState;
 use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, Workspace};
 use ob_sweep::is_orchestration_tab;
 use ob_watch::{
-    DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger, TriggerGate,
+    Cause, DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger, TriggerGate,
     WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of, draft_hold_of, enroll_entry,
     find_watch_key, holds_watched_branch, idle_expired, is_paused, is_resting, main_break_of,
     mark_failed, mark_fired, match_watch_key, prompt_for, rearm_fired, retry_held, should_watch,
@@ -166,13 +166,18 @@ pub trait WatchActs {
     /// # Errors
     ///
     /// Returns `Err` when the prompt cannot be delivered.
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, pass::Failure>;
+    fn deliver(
+        &mut self,
+        entry: &WatchEntry,
+        prompt: &str,
+        causes: &[Cause],
+    ) -> Result<String, pass::Failure>;
     /// Put `prompt` in the inbox of the live agent of `ws`; never reopens a tab or recreates a workspace.
     ///
     /// # Errors
     ///
     /// Returns `Err` when the prompt cannot be delivered to the agent.
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), pass::Failure>;
+    fn nudge(&mut self, ws: &str, prompt: &str, causes: &[Cause]) -> Result<(), pass::Failure>;
 }
 
 /// What one tick reads and does; tests fake every part.
@@ -906,7 +911,8 @@ impl<Param: WatchPort> Tick<'_, Param> {
         }
         let prompt = self.task_for(triggers, row, layer_of(state, entry).as_ref());
         let now_iso = iso_ms(now);
-        let outcome = match self.port.deliver(entry, &prompt) {
+        let causes = ob_watch::causes_of_triggers(triggers, &entry.slug, entry.pr);
+        let outcome = match self.port.deliver(entry, &prompt, &causes) {
             Ok(outcome) => {
                 self.settle(key, &|elem| mark_fired(elem, triggers, &now_iso));
                 outcome

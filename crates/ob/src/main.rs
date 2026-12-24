@@ -1175,7 +1175,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let type_text = |text: &str| {
         let notice = ob_fs::inbox::Notice::Proposal;
 
-        ob_fs::inbox::push(&meta, &ws, notice, text, &ob_fs::SystemPace)
+        ob_inbox::push(&meta, &ws, notice, text, &ob_fs::SystemPace)
     };
     let apply = |dir: &std::path::Path, diff: &str, mode| ob_propose::apply_diff(dir, diff, mode);
 
