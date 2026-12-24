@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 pub struct LifeSection {
     /// `overbridge cleanup`: the report of what each workspace and orphan folder is fit for.
     pub cleanup: Cleanup,
-    /// `overbridge rm`: how long it lets git run, how long a process it stops gets to exit and how long its worker waits for the tab to close.
+    /// `overbridge rm`: time limits for git, stopped processes and the tab close.
     pub remove: Remove,
     /// `overbridge start <repo> <id>... --many`: how many starts run at once and how a batch is paced.
     pub start_many: StartMany,
@@ -96,11 +96,11 @@ pub struct StartMany {
     pub stagger: Duration,
     /// Checks that may wait in the check queue before a launch is held (for at most `wait`); 0 never holds.
     pub max_queue_waiting: u32,
-    /// How long one `overbridge start` child may run before it is killed and counted as failed.
+    /// Kill one `overbridge start` child after this long and count it as failed.
     pub child_timeout: Duration,
     /// How long the scheduler sleeps between looks at the machine, the stagger gap and the queue.
     pub poll: Duration,
-    /// How long `overbridge rm` may run when it removes a workspace a failed start left half made.
+    /// Time limit for `overbridge rm` on a workspace a failed start left half made.
     pub remove_timeout: Duration,
 }
 
@@ -122,7 +122,7 @@ impl Default for StartMany {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct Cleanup {
-    /// How long a `gh` read may run before it is killed and read as failed.
+    /// Kill a `gh` read after this long and count it as failed.
     pub gh_timeout: Duration,
     /// How long any other read, a fetch included, may run.
     pub git_timeout: Duration,
@@ -145,11 +145,12 @@ pub struct Cleanup {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct Remove {
-    /// How long one git call (a worktree list, remove or prune) may run before it is killed.
+    /// Kill one git call (a worktree list, remove or prune) after this long.
     pub git_timeout: Duration,
-    /// How long a process of the workspace gets to exit on SIGTERM before it is killed.
+    /// Time a workspace process gets to exit on SIGTERM before it is killed.
     pub term_grace: Duration,
-    /// How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree.
+    /// How long the background worker waits for the removed workspace's tab to close, so nothing in it writes
+    /// to the worktree.
     pub tab_gone_timeout: Duration,
     /// How often the worker looks at the tab list while it waits for the tab to close.
     pub tab_gone_poll: Duration,

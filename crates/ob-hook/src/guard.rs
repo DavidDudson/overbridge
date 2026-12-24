@@ -19,7 +19,7 @@ use crate::env::{Env, Nudge};
 use crate::history::{append_trim, store_file};
 use crate::lsp_refuse::refusal;
 use crate::lsp_rules::Tuning;
-use crate::run::{Ports, run};
+use crate::run::{Ports, drop_refused, run};
 use crate::timing::{self, Timer};
 use crate::util::str_field;
 
@@ -258,6 +258,10 @@ pub fn execute(
             stderr: None,
         },
     };
+
+    if record && outcome.code != 0 {
+        drop_refused(env, &value, now);
+    }
 
     if env.timing
         && let Some(ws) = ws.as_deref().filter(|world| !world.is_empty())

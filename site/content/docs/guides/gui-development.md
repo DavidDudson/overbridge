@@ -3,7 +3,7 @@ title = "GUI development"
 weight = 5
 +++
 
-Develop `ob-gui` against canned data, so a visual change shows in seconds and no real workspace is touched. Run everything inside `nix develop` (or `nix run .#gui-dev` for a packaged window).
+Develop `ob-gui` against canned data, so visual changes show in seconds without touching a real workspace. Run everything inside `nix develop` (or `nix run .#gui-dev` for a packaged window).
 
 ## Run the window
 
@@ -22,7 +22,7 @@ just gui-run waiting    # one build, no watcher
 | `waiting`, `ci-failing` | agents waiting for input, failing and merged PRs |
 | `errors`, `old-server`, `offline` | 500 replies, 404 views, a dropped connection |
 
-Window size is the window's own; `just gui-shot <scenario> 800x600` renders a narrow one.
+Scenarios don't set the window size; `just gui-shot <scenario> 800x600` renders a narrow one.
 
 ## Against the real daemon
 
@@ -34,7 +34,7 @@ Builds `obd` and `ob-gui`, then runs the real `obd` on a throwaway root under `/
 
 ## Theme
 
-`just gui-dev` sets `OB_GUI_THEME=target/gui-dev/theme.json` and `OB_GUI_THEME_WATCH=1`. Save a token colour in that file and the window redraws. A bad file keeps the theme in use and prints why on stderr. Open the palette's `Gallery` entry to see every token, each WCAG contrast floor with its ratio now, and the render count against the limit of 30 idle renders.
+`just gui-dev` sets `OB_GUI_THEME=target/gui-dev/theme.json` and `OB_GUI_THEME_WATCH=1`. Save a token colour in that file and the window redraws. A bad file is reported on stderr and the current theme stays. Open the palette's `Gallery` entry to see every token, each WCAG contrast floor with its ratio now, and the render count against the limit of 30 idle renders.
 
 ## Screenshots
 

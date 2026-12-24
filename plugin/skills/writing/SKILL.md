@@ -32,7 +32,7 @@ STE (ASD-STE100) helps a reader who must act on the text exactly. It makes an ar
 | Tickets and PR descriptions | Global English, below |
 | Spikes, design pages, code comments that explain why, chat, copy | Don't apply |
 
-Applying it: one action or fact per sentence, about 20 words at most; imperative, active; the condition before the action ("If the check fails, stop"); keep articles; no noun stacks over three words.
+Applying it: write one action or fact per sentence, about 20 words at most. Use the imperative and active voice. Put the condition before the action ("If the check fails, stop"). Keep articles. Use no noun stacks over three words.
 
 Tickets and PR descriptions follow Global English (John Kohl) instead: no limit on vocabulary or length, but nothing a reader could parse two ways. Keep articles and "that". No noun stacks. Give "it", "this" and each "-ing" word an obvious referent. Put "only" next to what it limits.
 

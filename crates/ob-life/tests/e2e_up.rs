@@ -4,9 +4,8 @@
 //! A tmux that cannot attach (the tests have no terminal) fails the attach, so the session it built is what these read.
 
 mod common;
+mod exe;
 mod tmux;
-
-use std::os::unix::fs::PermissionsExt as _;
 
 use common::{Ran, Res, World, drive, world};
 use pretty_assertions::assert_eq;
@@ -17,11 +16,10 @@ const SESSION: &str = "ob";
 /// A program for the panes to run in place of overbridge, so none exits and takes its tab with it; the width fits are no-ops.
 fn fake_self(world: &World) -> Res<String> {
     let path = world.root.join("fake-ob");
-    std::fs::write(
+    exe::write(
         &path,
         "#!/bin/sh\n[ \"$1\" = widths ] && exit 0\nexec sleep 60\n",
     )?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
 
     Ok(path.to_string_lossy().into_owned())
 }
