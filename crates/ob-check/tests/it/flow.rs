@@ -107,8 +107,10 @@ fn a_run_that_runs_nx_records_its_stats_and_drops_the_profile() {
     let script = counted(
         &file,
         "nx.sh",
-        r#"mkdir -p "${NX_PROFILE%/*}"
-printf '[{"ph":"X","ts":%s000000,"args":{"status":"success"}}]' "$(date +%s)" > "$NX_PROFILE""#,
+        // joined onto the cwd, as released Nx does
+        r#"out="$PWD/$NX_PROFILE"
+mkdir -p "${out%/*}"
+printf '[{"ph":"X","ts":%s000000,"args":{"status":"success"}}]' "$(date +%s)" > "$out""#,
     );
     let res = file.check(&["--", "sh", &script]);
     let history = file.history();

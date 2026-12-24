@@ -239,8 +239,10 @@ impl Session<'_, '_> {
         // a profile the caller asked for is theirs: leave it alone
         if (self.ctx.vars)(PROFILE_ENV).is_none() && !env.iter().any(|(key, _)| key == PROFILE_ENV)
         {
-            let profile = self.profile_file().to_string_lossy().into_owned();
-            env.push((PROFILE_ENV.to_owned(), profile));
+            env.push((
+                PROFILE_ENV.to_owned(),
+                nx_profile::env_value(&self.profile_file()),
+            ));
         }
         let view = has_view(self.ctx.parsed);
         let spec = Launch {

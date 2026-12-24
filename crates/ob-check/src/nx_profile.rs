@@ -1,11 +1,21 @@
 //! What an Nx run did, read from the profile it writes to `NX_PROFILE`: one trace event per task, stamped in epoch microseconds.
 //! Output is no source for this: a single-project `nx run` prints its task header only after the task ends.
 
+use std::path::Path;
+
 use ob_proto::history::NxStats;
 use serde_json::{Map, Number, Value};
 
 /// The variable naming the file Nx writes its profile to.
 pub(crate) const PROFILE_ENV: &str = "NX_PROFILE";
+
+/// `file` as a value that lands on it both when Nx resolves it against its cwd and when a released Nx joins it
+/// on: enough `..` to reach the root from any folder, then the path below it.
+pub(crate) fn env_value(file: &Path) -> String {
+    let below_root = file.strip_prefix("/").unwrap_or(file);
+
+    format!("{}{}", "../".repeat(64), below_root.display())
+}
 
 /// The stats of the profile `text` for a run that began at `started_ms`; `None` when it holds no task.
 pub(crate) fn stats(text: &str, started_ms: i64, daemon: Option<bool>) -> Option<NxStats> {
@@ -48,7 +58,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::stats;
+    use super::{env_value, stats};
 
     const RUN: &str = r#"[
         {"ph":"M","name":"thread_name","args":{"name":"Group #1"}},
@@ -59,6 +69,13 @@ mod tests {
         {"ph":"X","ts":1506000,"args":{"status":"failure"}},
         {"ph":"X","ts":1000,"args":{"status":"skipped"}}
     ]"#;
+
+    #[test]
+    fn the_env_value_climbs_to_the_root_before_the_path() {
+        let value = env_value(std::path::Path::new("/m/nx-profile/a.json"));
+
+        assert_eq!(value, format!("{}m/nx-profile/a.json", "../".repeat(64)));
+    }
 
     #[test]
     fn counts_tasks_by_status_and_times_the_first_start() {
