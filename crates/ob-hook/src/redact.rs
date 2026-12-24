@@ -1,4 +1,4 @@
-//! `redactOutput` of `src/request-redact.ts`: terminal escapes and control characters removed, what looks like a secret blanked.
+//! Removes terminal escapes and control characters and blanks what looks like a secret.
 
 use std::sync::LazyLock;
 

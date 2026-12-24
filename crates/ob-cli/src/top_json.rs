@@ -1,15 +1,15 @@
 //! JSON that keeps key order and prints as `JSON.stringify(v, null, 2)` does.
 //!
-//! It serves files TypeScript wrote and Rust must rewrite byte for byte. Anything JavaScript would print differently (a float, a big or negative-zero integer, a duplicate or
-//! index-like key, a lone surrogate) does not parse, so the caller leaves the command to TypeScript.
+//! Files with that layout are rewritten byte for byte. Anything JavaScript would print differently
+//! (a float, a big or negative-zero integer, a duplicate or index-like key, a lone surrogate) does not parse.
 
-/// How deep a value may nest before it is left to TypeScript.
+/// How deep a value may nest before it is refused.
 const DEPTH: usize = 64;
 
 /// The most digits of an integer JavaScript prints back unchanged.
 const DIGITS: usize = 15;
 
-/// A read this port cannot serve: the caller leaves the command to TypeScript.
+/// A read that cannot be served.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Unserved;
 

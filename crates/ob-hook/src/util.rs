@@ -19,7 +19,7 @@ pub(crate) fn test(re: &Regex, text: &str) -> bool {
     js::is_match(re, text)
 }
 
-/// Make `dir` and its parents with mode 0700, as `mkdirSync(dir, { recursive: true, mode: 0o700 })` does.
+/// Make `dir` and its parents with mode 0700.
 pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
@@ -27,17 +27,17 @@ pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
         .create(dir)
 }
 
-/// Make `dir` and its parents with the default mode, as `mkdirSync(dir, { recursive: true })` does.
+/// Make `dir` and its parents with the default mode.
 pub(crate) fn plain_dir(dir: &Path) -> io::Result<()> {
     fs::create_dir_all(dir)
 }
 
-/// `value.slice(0, n)` of a JavaScript string.
+/// The first `n` UTF-16 code units of `value`.
 pub(crate) fn cut(text: &str, limit: usize) -> String {
     js::utf16_prefix(text, limit)
 }
 
-/// A tool name safe to draw in a terminal: `/^[\w.:-]{1,64}$/`.
+/// Whether a tool name is safe to draw in a terminal: `/^[\w.:-]{1,64}$/`.
 pub(crate) fn is_tool_name(text: &str) -> bool {
     (1..=64).contains(&text.chars().count())
         && text

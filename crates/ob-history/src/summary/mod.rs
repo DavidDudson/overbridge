@@ -1,6 +1,6 @@
-//! The per-workspace summary: `foldHistory`, `mergeSummaries` and the tallies they keep (`src/history.ts`, `src/usage.ts`).
+//! The per-workspace summary: the fold, the merge and the tallies they keep.
 //!
-//! Counters are `f64` as in JavaScript, so sums round the same way. A keyed tally keeps its keys in insertion order, as a JS object does.
+//! Counters are `f64`, so sums round as in JavaScript. A keyed tally keeps its keys in insertion order.
 
 use serde_json::{Map, Value};
 
@@ -41,7 +41,7 @@ fn add_fulls(into: &mut Vec<String>, from: &[String]) {
     into.truncate(3);
 }
 
-/// `addTally`: add `t` under `key`, a copy when new, else joined into the one there.
+/// Add `t` under `key`: a copy when new, else joined into the one there.
 fn add_tally<Kind: Clone>(
     into: &mut Keyed<Kind>,
     key: &str,
@@ -65,7 +65,7 @@ fn obj<const LEN: usize>(pairs: [(&str, Value); LEN]) -> Value {
     )
 }
 
-/// `Tally`: how often and how long.
+/// How often and how long.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Tally {
     /// Calls.
@@ -107,7 +107,7 @@ impl CheckTally {
     }
 }
 
-/// `GroupTally`: check runs of one group.
+/// Check runs of one group.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct GroupTally {
     /// Runs and their time.
@@ -125,7 +125,6 @@ pub(crate) struct GroupTally {
 }
 
 impl GroupTally {
-    /// As `JSON.stringify` writes it.
     #[must_use]
     pub(crate) fn to_json(&self) -> Value {
         obj([
@@ -143,13 +142,13 @@ impl GroupTally {
     }
 }
 
-/// `checkFailed`: a run that ended non-zero on its own; a killed run is not the command's failure.
+/// A run that ended non-zero on its own; a killed run is not the command's failure.
 #[must_use]
 pub(crate) fn check_failed(rec: &Check) -> bool {
     rec.exit != 0.0 && rec.killed != Some(true)
 }
 
-/// `addCheck`: add a check run to `groups`.
+/// Add a check run to `groups`.
 pub(crate) fn add_check(groups: &mut Keyed<GroupTally>, rec: &Check) {
     let key = rec.group.as_deref().unwrap_or(&rec.command);
     let full = rec.full.as_deref().unwrap_or(&rec.command);
@@ -183,7 +182,6 @@ pub(crate) struct CommandTally {
 }
 
 impl CommandTally {
-    /// As `JSON.stringify` writes it.
     #[must_use]
     pub(crate) fn to_json(&self) -> Value {
         obj([
@@ -198,7 +196,7 @@ impl CommandTally {
     }
 }
 
-/// `TokenTotals`: the token counts as `JSON.stringify` writes them.
+/// The token counts of a tally.
 fn tokens_json(item: &Tokens) -> Map<String, Value> {
     let mut meta = Map::new();
     for (key, value) in [
@@ -217,7 +215,7 @@ fn tokens_json(item: &Tokens) -> Map<String, Value> {
     meta
 }
 
-/// `addTokens`: add `t`'s token counts into `into`.
+/// Add `t`'s token counts into `into`.
 pub(crate) fn add_tokens(into: &mut Tokens, item: &Tokens) {
     into.input += item.input;
     into.output += item.output;
@@ -230,7 +228,7 @@ pub(crate) fn add_tokens(into: &mut Tokens, item: &Tokens) {
     into.web_fetch += item.web_fetch;
 }
 
-/// `contextOf`: every input token the model read for a call.
+/// Every input token the model read for a call.
 #[must_use]
 pub(crate) fn context_of(item: &Tokens) -> f64 {
     item.input + item.cache_create + item.cache_read
@@ -420,7 +418,7 @@ impl SkillCost {
     }
 }
 
-/// A workspace's folded history (`Summary`).
+/// A workspace's folded history.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Summary {
     /// `SessionStart` events.
@@ -484,7 +482,6 @@ pub(crate) struct Summary {
 }
 
 impl Summary {
-    /// The summary as `JSON.stringify` writes it.
     #[must_use]
     pub(crate) fn to_json(&self) -> Value {
         obj([
@@ -542,7 +539,7 @@ pub(crate) struct WaitSpan {
     pub tool: Option<String>,
 }
 
-/// One tool call: `ToolSpan`.
+/// One tool call.
 #[derive(Debug, Clone)]
 pub(crate) struct ToolSpan {
     pub tool: String,
@@ -557,7 +554,7 @@ pub(crate) struct ToolSpan {
     pub fail: Option<String>,
 }
 
-/// One finished turn: prompt to stop (`TurnRow`).
+/// One finished turn: prompt to stop.
 #[derive(Debug, Clone)]
 pub(crate) struct TurnRow {
     pub index: f64,
@@ -576,7 +573,7 @@ pub(crate) struct TurnRow {
     pub cost_usd: Option<f64>,
 }
 
-/// One compaction (`CompactionRow`).
+/// One compaction.
 #[derive(Debug, Clone)]
 pub(crate) struct CompactionRow {
     pub at: f64,
@@ -587,7 +584,7 @@ pub(crate) struct CompactionRow {
     pub turns_since_previous: Option<f64>,
 }
 
-/// One subagent run (`SubagentRow`).
+/// One subagent run.
 #[derive(Debug, Clone)]
 pub(crate) struct SubagentRow {
     pub agent: String,
@@ -599,7 +596,7 @@ pub(crate) struct SubagentRow {
     pub cost_usd: Option<f64>,
 }
 
-/// A workspace's records, folded (`Folded`).
+/// A workspace's records, folded.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Folded {
     pub summary: Summary,
@@ -611,7 +608,7 @@ pub(crate) struct Folded {
 mod folder;
 pub(crate) use folder::{fold, fold_rows};
 
-/// `mergeSummaries`: every workspace's summary added up. Tool time adds across workspaces, which run side by side.
+/// Every workspace's summary added up. Tool time adds across workspaces, which run side by side.
 #[must_use]
 pub(crate) fn merge(list: &[&Summary]) -> Summary {
     let mut out = Summary::default();

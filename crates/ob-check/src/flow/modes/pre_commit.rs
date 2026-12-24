@@ -1,4 +1,4 @@
-//! `check --pre-commit`: the repo's pre-commit tools over what the branch changed, as one plain check (`checkPreCommitCmd`).
+//! `check --pre-commit`: the repo's pre-commit tools over what the branch changed, as one plain check.
 
 use std::path::Path;
 
@@ -68,7 +68,7 @@ fn read_passes(file: &Path) -> Map<String, Value> {
     }
 }
 
-/// `branchBase`: the layer below the branch in its gh stack, else `origin/<default>`.
+/// The layer below the branch in its gh stack, else `origin/<default>`.
 fn branch_base(env: &Env, dir: &Path, repo: &str) -> Result<String, BaseError> {
     let branch = git_text(dir, &["branch", "--show-current"]).unwrap_or_default();
     let layers = ob_stacks::stack_branches(&env.root, repo, &branch);

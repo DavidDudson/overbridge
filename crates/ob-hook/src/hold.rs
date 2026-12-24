@@ -1,4 +1,4 @@
-//! The hold on a `Stop`: an agent with open tasks or ACs is sent back with the list, a few times in a row at most.
+//! The hold on a `Stop`: an agent with open tasks or ACs is sent back with the list, a few times in a row.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -69,7 +69,7 @@ fn open_tasks(stop: &Stop<'_>) -> Option<Vec<Task>> {
     (!open.is_empty()).then_some(open)
 }
 
-/// Whether the agent ended its turn to be woken: a check, a background shell or a subagent is still out.
+/// Whether a check, background shell or subagent is still out to wake the agent.
 fn waiting(stop: &Stop<'_>) -> bool {
     !ob_checkq::wake::read(stop.meta, stop.ws).batches.is_empty()
         || subagents_running(stop.meta, stop.ws, stop.now)

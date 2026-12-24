@@ -8,19 +8,18 @@ use crate::worklist_board::{
     Columns, Ctx, Fail, Rows, js_trim, opt_obj, opt_str, row_json, status_from_column, str_list,
 };
 
-/// `DEFAULT_WORKLIST_JQL`.
+/// The JQL filter used when the config sets none.
 const DEFAULT_JQL: &str = r#"(sprint in openSprints() OR statusCategory = "In Progress")"#;
 
-/// How long a parent ticket stays cached: `PARENT_TTL_MS`.
+/// How long a parent ticket stays cached.
 const PARENT_TTL_MS: i64 = 10 * 60_000;
 
-/// How many levels above a listed ticket are read to find its epic: `EPIC_LOOKUPS`.
+/// How many levels above a listed ticket are read to find its epic.
 const EPIC_LOOKUPS: usize = 2;
 
 /// How many levels above a listed ticket are read to find its initiative.
 const INITIATIVE_LOOKUPS: usize = 3;
 
-/// `priorityFromJira`.
 fn priority_of(name: &str) -> Option<i64> {
     match js_trim(name).to_lowercase().as_str() {
         "highest" | "blocker" | "critical" => Some(0),
@@ -31,7 +30,7 @@ fn priority_of(name: &str) -> Option<i64> {
     }
 }
 
-/// What `epicOf` and `ancestorsOf` read of a ticket.
+/// What is read of a ticket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Info {
     key: String,
@@ -69,7 +68,7 @@ impl Info {
     }
 }
 
-/// `(issueType ?? issuetype)?.name` and the other fields a listed ticket is read by.
+/// The type name (`issueType`, else `issuetype`) and the other fields a listed ticket is read by.
 fn info_of(issue: &Value) -> Result<Info, Fail> {
     let key = issue
         .get("key")
@@ -96,7 +95,7 @@ fn info_of(issue: &Value) -> Result<Info, Fail> {
     })
 }
 
-/// `parseTicket`: one ticket from `jira issue view --raw` (or the cache), cut to what `epicOf` reads.
+/// One ticket from `jira issue view --raw` (or the cache), cut to what [`epic_of`] reads.
 fn parse_ticket(text: &str) -> Option<Info> {
     let parsed: Value = serde_json::from_str(text).ok()?;
     let key = parsed.get("key")?.as_str()?.to_owned();
@@ -203,7 +202,7 @@ fn read_ticket(ctx: &Ctx<'_>, key: &str) -> Option<Info> {
         .and_then(|string| parse_ticket(&string))
 }
 
-/// `ancestorsOf`: the tickets above `issues` up to their initiatives, one level at a time.
+/// The tickets above `issues` up to their initiatives, one level at a time.
 fn ancestors_of(
     ctx: &Ctx<'_>,
     issues: &[Info],
@@ -239,7 +238,7 @@ fn ancestors_of(
     Ok(all)
 }
 
-/// `epicOf`: the epic above `issue`: its parent when that is an epic, else its parent's epic.
+/// The epic above `issue`: its parent when that is an epic, else its parent's epic.
 fn epic_of<'a>(issue: &Info, known: &'a HashMap<String, Info>, depth: usize) -> Option<&'a Info> {
     let parent = issue.parent_key().and_then(|key_k| known.get(key_k));
 
@@ -255,7 +254,7 @@ fn epic_of<'a>(issue: &Info, known: &'a HashMap<String, Info>, depth: usize) -> 
     }
 }
 
-/// `openBlockers`: tickets that block `issue` and are still open.
+/// Tickets that block `issue` and are still open.
 fn open_blockers(issue: &Value) -> Result<Vec<Value>, Fail> {
     let links = match issue.pointer("/fields/issueLinks") {
         None | Some(Value::Null) => return Ok(Vec::new()),
@@ -300,7 +299,6 @@ fn open_blockers(issue: &Value) -> Result<Vec<Value>, Fail> {
     Ok(out)
 }
 
-/// `worklistJql`.
 fn jql_of(project: &str, filter: Option<&str>) -> String {
     let filter = js_trim(filter.unwrap_or(DEFAULT_JQL));
 
@@ -359,11 +357,11 @@ fn list_issues(ctx: &Ctx<'_>, project: &str, filter: Option<&str>) -> Result<Vec
     Ok(issues)
 }
 
-/// open tickets assigned to the signed-in user in `project`, one row per ticket.
+/// Open tickets assigned to the signed-in user in `project`, one row per ticket.
 ///
 /// # Errors
 ///
-/// Returns [`Fail::Failed`] when `jira` cannot list the tickets or their ancestors, and [`Fail::Unsupported`] when a reply is not shaped as TypeScript expects.
+/// Returns [`Fail::Failed`] when `jira` cannot list the tickets or their ancestors, and [`Fail::Unsupported`] when a reply has an unexpected shape.
 pub fn jira_rows(
     ctx: &Ctx<'_>,
     project: &str,

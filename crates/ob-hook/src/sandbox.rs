@@ -1,6 +1,6 @@
 //! Observe-mode sandbox: judge what a tool call reaches against the root `sandbox:` policy and keep the would-prompt events.
 //!
-//! Nothing here changes a call. A missing, unreadable or invalid config, and a policy that is off, record nothing.
+//! Never changes a call. A missing, unreadable or invalid config, or a policy that is off, records nothing.
 
 use std::fs;
 use std::path::Path;

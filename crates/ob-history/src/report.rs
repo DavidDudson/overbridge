@@ -1,6 +1,6 @@
-//! The text of `overbridge history`: the summary, stage, command and repo lines (`src/history-report.ts`).
+//! The text of `overbridge history`: the summary, stage, command and repo lines.
 //!
-//! Numbers print the way JavaScript prints them (`toFixed`, `Math.round`, `String`), so the text is byte-equal to the TypeScript command's.
+//! Numbers print the way JavaScript prints them (`toFixed`, `Math.round`, `String`), to keep the text byte-equal to the goldens.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -24,21 +24,21 @@ pub(crate) fn text<'a>(row: &'a Value, key: &str) -> &'a str {
     row.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// `s.padStart(width)`.
+/// `text` padded on the left to `width`, as JavaScript `padStart` does.
 #[must_use]
 pub(crate) fn pad_start(string: &str, width: usize) -> String {
     let size = string.chars().count();
     format!("{}{string}", " ".repeat(width.saturating_sub(size)))
 }
 
-/// `s.padEnd(width)`.
+/// `text` padded on the right to `width`, as JavaScript `padEnd` does.
 #[must_use]
 pub(crate) fn pad_end(string: &str, width: usize) -> String {
     let size = string.chars().count();
     format!("{string}{}", " ".repeat(width.saturating_sub(size)))
 }
 
-/// `s.slice(0, n)`.
+/// The first `n` characters, as JavaScript `slice(0, n)` does.
 #[must_use]
 pub(crate) fn cut(string: &str, size: usize) -> String {
     string.chars().take(size).collect()
@@ -68,7 +68,7 @@ pub(crate) fn duration(ms: f64) -> String {
     )
 }
 
-/// `formatDuration` of the check estimates: `45s`, `4m12s`, `1h05m`.
+/// Check estimate durations: `45s`, `4m12s`, `1h05m`.
 #[must_use]
 pub(crate) fn clock(ms: f64) -> String {
     let secs = round_js((ms / 1000.0).max(0.0));
@@ -87,7 +87,7 @@ pub(crate) fn clock(ms: f64) -> String {
     }
 }
 
-/// `tokenText`: tokens as `850`, `3.4k`, `12k`, `1.2M`; `-` when unknown.
+/// Tokens as `850`, `3.4k`, `12k`, `1.2M`; `-` when unknown.
 #[must_use]
 pub(crate) fn token_text(size: Option<f64>) -> String {
     let Some(size) = size else {
@@ -106,7 +106,7 @@ pub(crate) fn token_text(size: Option<f64>) -> String {
     }
 }
 
-/// `addedText`: what a call added, signed (`+3.4k`), for a column; `-` when unknown.
+/// What a call added, signed (`+3.4k`), for a column; `-` when unknown.
 #[must_use]
 pub(crate) fn added_text(added: Option<f64>) -> String {
     added.map_or_else(
@@ -156,7 +156,7 @@ pub(crate) fn format_tokens(size: f64) -> String {
     }
 }
 
-/// `formatUsd`: `$1.23`, `<$0.01`, or `n/a`.
+/// `$1.23`, `<$0.01`, or `n/a`.
 #[must_use]
 pub(crate) fn format_usd(usd: Option<f64>) -> String {
     match usd {
@@ -562,7 +562,7 @@ pub(crate) fn summary_lines(
     lines
 }
 
-/// One plain-text line for a command row (`commandRows`).
+/// One plain-text line for a command row.
 #[must_use]
 pub(crate) fn command_line(ch: &Value) -> String {
     let count = field(ch, "count");
@@ -647,7 +647,7 @@ pub(crate) fn repo_lines(rec: &Value) -> Vec<String> {
     lines
 }
 
-/// `mergeDenialRows`: per-workspace rows added into one list, most refused first.
+/// Per-workspace rows added into one list, most refused first.
 #[must_use]
 pub(crate) fn merge_denials(lists: &[Vec<Value>]) -> Vec<Value> {
     struct Case {

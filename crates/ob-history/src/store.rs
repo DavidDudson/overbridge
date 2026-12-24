@@ -57,7 +57,7 @@ pub struct Line<'a> {
     pub outcome: Option<Cow<'a, str>>,
 }
 
-/// Record kinds the TypeScript store keeps; a line of any other kind is dropped on read.
+/// Record kinds the folds keep; a line of any other kind is dropped on read.
 const KINDS: [&str; 19] = [
     "usage-sample",
     "machine-sample",
@@ -116,8 +116,7 @@ pub fn workspaces(dir: &Path) -> Vec<String> {
 
 /// Calls `f` for each record of `ws` at or after `since` (epoch ms), oldest first.
 ///
-/// A missing file, a line that is not
-/// JSON and a record with no numeric `at` or an unknown kind are skipped, as the TypeScript store does. A line that
+/// A missing file, a line that is not JSON and a record with no numeric `at` or an unknown kind are skipped. A line that
 /// does not contain `needle` is skipped unparsed: pass text every wanted record holds, such as `"claude"`.
 pub fn for_each(
     dir: &Path,
@@ -140,7 +139,7 @@ pub fn for_each(
             Err(err) if err.kind() == ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
-        // invalid UTF-8 becomes U+FFFD, as Node decodes it, so one torn line costs one record
+        // invalid UTF-8 becomes U+FFFD, so one torn line costs one record
         let decoded = String::from_utf8_lossy(&buf);
         let text = decoded.trim_end();
         // a backslash may escape part of the needle (an escaped letter of the kind), so such a line is parsed, not skipped
@@ -159,8 +158,8 @@ pub fn for_each(
     }
 }
 
-/// Every record of `ws` at or after `since`, in file order, as the TypeScript store reads them: a line that is not JSON, has no numeric
-/// `at` or is of an unknown kind is dropped.
+/// Every record of `ws` at or after `since`, in file order: a line that is not JSON, has no numeric `at` or is of an unknown
+/// kind is dropped.
 #[must_use]
 pub fn read_records(dir: &Path, ws: &str, since: f64) -> Vec<Record> {
     let Ok(file) = File::open(file_for(dir, ws)) else {

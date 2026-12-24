@@ -1,4 +1,4 @@
-//! The tabs visited from the sidebar, like a browser's (`src/sidebar-history.ts`): the pure moves, and the session's file.
+//! Browser-like history of the tabs visited from the sidebar: the pure moves and the session's file.
 
 use std::collections::HashSet;
 use std::hash::BuildHasher;
@@ -8,17 +8,16 @@ use ob_fs::{read_json, write_json};
 use ob_sidebar::Travel;
 use serde::{Deserialize, Serialize};
 
-/// How many tabs the history keeps each way.
+/// Tabs kept each way.
 const LIMIT: usize = 50;
 
-/// The tabs visited from the sidebar: `back` ends with the most recent.
+/// `back` ends with the most recent.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct History {
     pub back: Vec<String>,
     pub forward: Vec<String>,
 }
 
-/// Where a move led: the history after it, and the tab to go to when there was one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Travelled {
     pub history: History,
@@ -33,7 +32,7 @@ fn capped(mut tabs: Vec<String>, add: &str) -> Vec<String> {
     tabs.split_off(over)
 }
 
-/// Leaving `leaving` for a tab picked any way but ← and →, which drops the forward list.
+/// Leaving by any route but the ← and → keys drops the forward list.
 #[must_use]
 pub fn visit(history: &History, leaving: &str) -> History {
     History {
@@ -42,9 +41,9 @@ pub fn visit(history: &History, leaving: &str) -> History {
     }
 }
 
-/// ← or → from `here`: the nearest tab that way that is still `open` and not `here`.
+/// ← or → from `here` to the nearest tab that way that is `open` and not `here`.
 ///
-/// Gives the history after moving to it. Closed tabs passed over are dropped. No target when none is left, with the history unchanged.
+/// Closed tabs passed over are dropped. With no target, the history is unchanged.
 #[must_use]
 pub fn travel<S: BuildHasher>(
     history: &History,
@@ -84,7 +83,7 @@ pub fn travel<S: BuildHasher>(
     }
 }
 
-/// The session's file under the meta folder; a session name is escaped so it stays one path part.
+/// The session name is escaped to stay one path part.
 fn file_of(meta: &Path, session: &str) -> PathBuf {
     let name: String = session
         .bytes()
@@ -100,7 +99,7 @@ fn file_of(meta: &Path, session: &str) -> PathBuf {
     meta.join("sidebar-history").join(format!("{name}.json"))
 }
 
-/// The session's history; empty when there is none or the file is not a valid one.
+/// Empty when the file is missing or invalid.
 #[must_use]
 pub fn read_history(meta: &Path, session: &str) -> History {
     read_json::<History>(&file_of(meta, session))
@@ -109,8 +108,7 @@ pub fn read_history(meta: &Path, session: &str) -> History {
         .unwrap_or_default()
 }
 
-/// Save `after`, then `go`. The next tab's sidebar may take a key the moment it has focus, so the history is saved first;
-/// when `go` fails the history goes back to `before`.
+/// Saves `after` before `go`, since the next tab's sidebar may take a key as soon as it has focus; a failed `go` restores `before`.
 pub fn move_with_history(
     meta: &Path,
     session: &str,

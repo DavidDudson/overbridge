@@ -2,7 +2,7 @@
 
 use ob_termtext::{cell, fit, strip_control, text_width};
 
-/// Tokens as `850`, `3.4k`, `12k`, `1.2M` (`tokenText` of `src/context-stats.ts`).
+/// Tokens as `850`, `3.4k`, `12k`, `1.2M`.
 #[must_use]
 pub fn token_text(count: i64) -> String {
     let abs = count.unsigned_abs();
@@ -13,14 +13,14 @@ pub fn token_text(count: i64) -> String {
     } else if abs < 10_000 {
         format!("{sign}{}k", to_fixed_1(abs, 1000))
     } else if abs < 1_000_000 {
-        // Math.round: a half goes up, so -10.5 is -10
+        // a half rounds up, so -10.5 is -10
         format!("{}k", count.saturating_add(500).div_euclid(1000))
     } else {
         format!("{sign}{}M", to_fixed_1(abs, 1_000_000))
     }
 }
 
-/// `(abs / div).toFixed(1)`: a tie the double holds exactly (1.25) rounds up, where Rust's formatting rounds to even.
+/// One decimal; an exact tie (1.25) rounds up, where Rust's formatting rounds to even.
 fn to_fixed_1(abs: u64, div: u64) -> String {
     if abs.checked_rem(div.saturating_div(2)) == Some(div.saturating_div(4)) {
         let tenths = abs

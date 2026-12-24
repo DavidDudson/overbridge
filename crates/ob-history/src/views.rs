@@ -1,6 +1,6 @@
-//! `overbridge history`: which view an argument list asks for, and the text or JSON it prints (`src/main.ts`, `src/history-cli.ts`).
+//! `overbridge history`: which view an argument list asks for, and the text or JSON it prints.
 //!
-//! The views fold the history files in `<meta>/history`. A view this module does not fold yet is [`Ran::NotPorted`].
+//! The views fold the history files in `<meta>/history`. A view this module does not fold is [`Ran::NotPorted`].
 
 use std::path::Path;
 
@@ -26,7 +26,7 @@ use crate::{perf, pressure, prs, reclaims, repos, reviews, series, stages, store
 
 pub use crate::error::USAGE;
 
-/// Every `--by` the TypeScript command accepts.
+/// Every accepted `--by`.
 const VIEWS: [&str; 27] = [
     "repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors",
     "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "context", "patterns",
@@ -39,11 +39,11 @@ const PORTED: [&str; 18] = [
     "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine",
 ];
 
-/// `gapMsFor(60)`: the usage gap when no deps file says otherwise.
+/// The usage gap when no deps file says otherwise.
 const DEFAULT_USAGE_GAP_MS: f64 = 150_000.0;
 
-/// Whether this crate answers `view` (`--by`, none for the per-workspace summary): it folds the view, or the TypeScript
-/// command would reject it. A view that only the TypeScript command folds is not.
+/// Whether this crate answers `view` (`--by`, none for the per-workspace summary): it folds the view, or rejects it as unknown.
+/// A known view it does not fold is not answered.
 #[must_use]
 pub fn ported(view: Option<&str>) -> bool {
     view.is_none_or(|val| PORTED.contains(&val) || is_call_view(Some(val)) || !VIEWS.contains(&val))
@@ -86,7 +86,7 @@ pub struct Plan {
     pub(crate) tool: Tool,
 }
 
-/// Checks `o` as the TypeScript command does; the error is what it throws.
+/// Checks `o`.
 ///
 /// # Errors
 /// The usage line, with a note when a duration or size did not parse or a filter has no view to apply to.
@@ -149,7 +149,7 @@ pub struct Printed {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Ran {
     Printed(Printed),
-    /// The view is folded by the TypeScript command only.
+    /// The view is not folded by this crate.
     NotPorted,
 }
 
@@ -447,7 +447,7 @@ pub struct ReviewWindow<'a> {
     pub json: bool,
 }
 
-/// `reviewStatsText` without its findings half: the reviewer report over the review records of the last `days`, kept to `ws` and `repo`.
+/// The reviewer report (no findings half) over the review records of the last `days`, kept to `ws` and `repo`.
 ///
 /// # Errors
 /// A history reader thread panicked.

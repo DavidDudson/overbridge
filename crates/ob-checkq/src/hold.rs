@@ -1,5 +1,4 @@
-//! The detached holder of an agent's check: the env it runs with, the command line that starts it, and how a later call finds and joins it
-//! (`src/check-hold.ts`).
+//! The detached holder of an agent's check: the env it runs with, the command line that starts it, and how a later call finds and joins it.
 
 use serde_json::Value;
 
@@ -21,7 +20,7 @@ pub struct Stamped {
     pub hold: Hold,
 }
 
-/// `parseHold`: none for a missing or malformed value.
+/// `None` for a missing or malformed value.
 #[must_use]
 pub fn parse(raw: Option<&str>) -> Option<Stamped> {
     let value: Value = serde_json::from_str(raw.filter(|text| !text.is_empty())?).ok()?;
@@ -56,7 +55,7 @@ pub struct Who<'a> {
     pub command: &'a str,
 }
 
-/// `holderFor`: the live ticket of a detached run of this check on this content.
+/// The live ticket of a detached run of this check on this content.
 #[must_use]
 pub fn holder_for<'a>(live: &'a [Ticket], who: Who<'_>, hold: &Hold) -> Option<&'a Ticket> {
     live.iter().find(|ticket| {
@@ -80,7 +79,7 @@ pub struct Launch<'a> {
     pub force: bool,
 }
 
-/// `holderArgv`: `self` is the command that runs overbridge.
+/// `self` is the command that runs overbridge.
 #[must_use]
 pub fn holder_argv(this: &[String], launch: &Launch<'_>) -> Vec<String> {
     let mut argv: Vec<String> = this.to_vec();
@@ -104,7 +103,6 @@ pub fn holder_argv(this: &[String], launch: &Launch<'_>) -> Vec<String> {
     argv
 }
 
-/// `detachedMessage`.
 #[must_use]
 pub fn detached_message(command: &str) -> String {
     format!(

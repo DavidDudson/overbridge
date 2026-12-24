@@ -1,4 +1,4 @@
-//! Check time by repo (`summarizeRepos`, `src/history.ts`) and the commands view (`commandRows`, `src/history-report.ts`).
+//! Check time by repo and the commands view.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use crate::num::{last_index, num};
 use crate::record::{Check, Record};
 
-/// One group's check runs (`GroupTally`), in the key order `addCheck` writes.
+/// One group's check runs; the key order is fixed.
 struct Group<'a> {
     key: &'a str,
     count: f64,
@@ -20,7 +20,7 @@ struct Group<'a> {
     fulls: Vec<&'a str>,
 }
 
-/// One repo's check runs (`RepoSummary`).
+/// One repo's check runs.
 struct Repo<'a> {
     name: &'a str,
     count: f64,
@@ -83,9 +83,9 @@ fn group_json(grp: &Group<'_>) -> Value {
     Value::Object(meta)
 }
 
-/// `summarizeRepos(records)` over every workspace's records in the window, as a JSON array.
+/// Every workspace's records in the window summed by repo, as a JSON array.
 ///
-/// Group keys that are canonical array indices (`"12"`) would be listed first by a JavaScript object; this keeps insertion order.
+/// Group keys keep insertion order, array-index-like ones (`"12"`) included.
 #[must_use]
 pub(crate) fn summarize(records: &[&Record]) -> Value {
     let mut checks: Vec<&Check> = records
@@ -243,7 +243,7 @@ fn row(source: &str, label: &str, src: &Value, check: bool) -> Map<String, Value
     meta
 }
 
-/// `commandRows(dashboard)` from the merged summary's JSON (`Summary::to_json`), as a JSON array.
+/// The command rows of the merged summary's JSON (`Summary::to_json`), as a JSON array.
 #[must_use]
 pub(crate) fn command_rows(dashboard: &Value) -> Value {
     let mut rows: Vec<Map<String, Value>> = Vec::new();

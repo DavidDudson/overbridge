@@ -1,4 +1,4 @@
-//! `--by errors` and `--by skills` text (`errorLine` of `src/engine-error-stats.ts`, `topSkillTokens` of `src/history-report.ts`).
+//! `--by errors` and `--by skills` text.
 
 use serde_json::Value;
 

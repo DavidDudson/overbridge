@@ -28,7 +28,7 @@ fn ticket_for(plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket 
 }
 
 fn append_history(meta: &Path, run: &Run<'_>) {
-    // best effort, as `recordCheck`: the exit code never depends on the history
+    // best effort: the exit code never depends on the history
     drop(record::append(&meta.join("history"), run));
 }
 

@@ -1,4 +1,4 @@
-//! What each tool call, turn and load added to the context, folded from the context records (`src/context-stats.ts`).
+//! What each tool call, turn and load added to the context, folded from the context records.
 
 use serde_json::{Map, Value};
 
@@ -36,7 +36,7 @@ struct Turns {
     peak: f64,
 }
 
-/// `ContextView`: the tools and loads that added the most, and the per-turn growth.
+/// The tools and loads that added the most, and the per-turn growth.
 #[derive(Debug)]
 pub(crate) struct View {
     tools: Vec<Tool>,
@@ -138,7 +138,6 @@ pub(crate) fn view(all: &[(String, Vec<Record>)]) -> View {
 }
 
 impl View {
-    /// The view as the JSON the TypeScript command prints.
     #[must_use]
     pub(crate) fn to_json(&self) -> Value {
         let tools = self.tools.iter().map(|item| {

@@ -1,4 +1,4 @@
-//! The root config as the sidebar reads it (`cachedRootLayers`, `configuredDecorators` and `configuredWorkingHours` of `src/config-read.ts`).
+//! The root config as the sidebar reads it.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -12,19 +12,18 @@ use serde_json::Value;
 
 use crate::decorators::Spec;
 
-/// How long one read of the root config is kept.
 const CACHE_MS: f64 = 30_000.0;
 
-/// The list the sidebar's own cards are.
+/// The list the sidebar's own cards belong to.
 const WORKSPACES: &str = "workspaces";
 
 /// Epoch milliseconds.
 type Clock<'a> = dyn Fn() -> f64 + 'a;
 
-/// One read of the config and when it was made; none inside when the config is missing or broken.
+/// Read time and layers; none when the config is missing or broken.
 type Cached = (f64, Option<RootLayers>);
 
-/// One read of a workspace's idle-days threshold and when it was made.
+/// Read time and idle-days.
 type IdleRead = (f64, Option<f64>);
 
 /// The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.
@@ -61,8 +60,7 @@ impl Section for SidebarRunSection {
     const ENV: bool = false;
 }
 
-/// The root `config.yml`, read at most every 30 s; a missing or broken file gives no decorators and no working hours, and the
-/// other readers of it report the break.
+/// Read at most every 30 s; a missing or broken file gives no decorators or working hours (other readers report the break).
 pub struct RootConfig<'a> {
     file: PathBuf,
     now_ms: Box<Clock<'a>>,
@@ -79,7 +77,6 @@ impl std::fmt::Debug for RootConfig<'_> {
 }
 
 impl<'a> RootConfig<'a> {
-    /// The config at `file`.
     #[must_use]
     pub fn new(file: PathBuf, now_ms: Box<Clock<'a>>) -> Self {
         Self {
@@ -104,7 +101,7 @@ impl<'a> RootConfig<'a> {
         self.cache.as_ref().and_then(|(_, read)| read.as_ref())
     }
 
-    /// The decorators that decorate the workspaces list, in config order.
+    /// Those of the workspaces list, in config order.
     pub fn decorators(&mut self) -> Vec<Spec> {
         let Some(Value::Array(all)) = self
             .layers()
@@ -116,7 +113,7 @@ impl<'a> RootConfig<'a> {
         all.iter().filter_map(spec_of).collect()
     }
 
-    /// The `sidebar-run` section; the defaults when the config is missing, broken or names the section wrongly.
+    /// Defaults when the config is missing, broken or names the section wrongly.
     #[must_use]
     pub fn section(&self) -> SidebarRunSection {
         std::fs::read_to_string(&self.file)
@@ -126,15 +123,14 @@ impl<'a> RootConfig<'a> {
             .unwrap_or_default()
     }
 
-    /// The configured working hours, as the limits rows read them.
     pub fn working_hours(&mut self) -> Option<Value> {
         self.layers()
             .and_then(|layers| layers.to_json().get("workingHours"))
             .cloned()
     }
 
-    /// The smallest `icebox.idle-days` among the repos of `ws` (each `(name, worktree)`); a repo whose config cannot be read
-    /// adds nothing. Kept 30 s per workspace; `repos` is asked only when the kept answer is stale.
+    /// The smallest `icebox.idle-days` among the repos of `ws` (`(name, worktree)`); an unreadable
+    /// repo config adds nothing. Cached 30 s per workspace; `repos` is called only when stale.
     pub fn idle_days(
         &mut self,
         ws: &str,

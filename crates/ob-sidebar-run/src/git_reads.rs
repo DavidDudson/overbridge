@@ -4,9 +4,9 @@ use std::path::Path;
 
 use ob_stacks::{Stack, StackError, containing, local_stacks};
 
-/// The branches of the multi-layer stack `branch` sits in; none when it sits in no stack.
+/// The branches of the multi-layer stack holding `branch`; empty when none.
 ///
-/// An unreadable catalog reads as none, so the workspace is not taken for a holder of a branch it may
+/// An unreadable catalog reads as empty, so the workspace is not taken to hold a branch it may
 /// not hold.
 #[must_use]
 pub fn layers_of(catalog: Result<Vec<Stack>, StackError>, branch: &str) -> Vec<String> {
@@ -24,13 +24,13 @@ pub fn layers_of(catalog: Result<Vec<Stack>, StackError>, branch: &str) -> Vec<S
     )
 }
 
-/// The branches of the stack `branch` of `repo` sits in, read from the catalogs under `root`.
+/// Like `stack_layers`, from the catalogs under `root`.
 #[must_use]
 pub fn stack_layers(root: &Path, repo: &str, branch: &str) -> Vec<String> {
     layers_of(local_stacks(root, repo), branch)
 }
 
-/// The default branch `repos_toml` registers for `repo`, if it names one.
+/// The default branch `repos_toml` registers for `repo`.
 #[must_use]
 pub fn registered_branch(repos_toml: &str, repo: &str) -> Option<String> {
     let table: toml::Table = repos_toml.parse().ok()?;
@@ -44,7 +44,7 @@ pub fn registered_branch(repos_toml: &str, repo: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// A repo's default branch: the registered one, else what `probe` finds in the bare clone.
+/// The registered default branch, else what `probe` finds in the bare clone.
 #[must_use]
 pub fn base_branch(
     registered: Option<String>,
@@ -53,7 +53,7 @@ pub fn base_branch(
     registered.or_else(probe).filter(|name| !name.is_empty())
 }
 
-/// When a worktree's HEAD was committed, in epoch ms, from a reader of git's answer.
+/// HEAD commit time in epoch ms, from git's answer.
 #[must_use]
 pub fn head_time(read: impl Fn(&Path) -> Option<i64>, tree: &Path) -> Option<f64> {
     read(tree).and_then(|millis| millis.to_string().parse().ok())

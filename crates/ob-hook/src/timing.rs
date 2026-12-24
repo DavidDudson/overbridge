@@ -1,4 +1,4 @@
-//! How long a hook run took: the `HookRecord` of `src/hook-timing.ts`, with `impl: "rust"`.
+//! How long a hook run took, as a record with `impl: "rust"`.
 
 use std::path::Path;
 use std::time::Instant;
@@ -22,7 +22,7 @@ pub struct Timer {
 fn round(ms: f64) -> Value {
     let rounded = (ms * 10.0).round() / 10.0;
 
-    // `Display` prints a whole f64 without a fraction, so it parses back as the integer JavaScript would write
+    // `Display` prints a whole f64 without a fraction, so it parses back as an integer
     serde_json::from_str(&rounded.to_string()).unwrap_or_else(|_| Value::from(0))
 }
 

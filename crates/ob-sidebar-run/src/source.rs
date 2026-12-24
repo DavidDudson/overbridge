@@ -1,4 +1,4 @@
-//! What the poll reads of the state file, the multiplexer and the cards (`Source` of `gather`; `readState`, `entries` and `recentlyFinished` of `src/sidebar.ts`).
+//! What the poll reads of the state file, the multiplexer and the cards.
 
 use std::collections::HashSet;
 use std::io::ErrorKind;
@@ -11,14 +11,11 @@ use ob_sidebar::{
 };
 use serde_json::Value;
 
-/// Reads the check queue.
 type Queue<'a> = dyn FnMut() -> Result<Option<QueueView>, HostError> + 'a;
-/// What the state says of each workspace.
 type Records<'a> = dyn Fn(&Value) -> Vec<Record> + 'a;
 /// The workspaces the watch follows.
 type Watched<'a> = dyn Fn(&Value) -> HashSet<String> + 'a;
 
-/// What the poll's source reads beyond the state file and the multiplexer.
 pub struct Reach<'a> {
     pub queue: Box<Queue<'a>>,
     pub records: Box<Records<'a>>,
@@ -31,7 +28,6 @@ impl std::fmt::Debug for Reach<'_> {
     }
 }
 
-/// The poll's reads of one root: the state file, the multiplexer's tabs and the cards each tab gets.
 pub struct StateSource<'a, E: EntrySource> {
     file: PathBuf,
     mux: &'a dyn Mux,
@@ -49,7 +45,7 @@ impl<E: EntrySource> std::fmt::Debug for StateSource<'_, E> {
 }
 
 impl<'a, E: EntrySource> StateSource<'a, E> {
-    /// A source over the state file `file`; `tabs` are the orchestration tabs, which always stay open.
+    /// `tabs` are the orchestration tabs, which always stay open.
     #[must_use]
     pub const fn new(
         file: PathBuf,

@@ -1,7 +1,6 @@
 //! One input chunk applied to an open one-line prompt.
 //!
-//! Every key goes here while a prompt is open, so `q`, `j` and digits are typed, not pane keys. Esc and Ctrl-C cancel; clicks and
-//! arrows do nothing.
+//! Every key goes here while a prompt is open, so `q`, `j` and digits are typed, not pane keys. Esc and Ctrl-C cancel; clicks and arrows do nothing.
 
 use crate::footer::Prompt;
 use crate::input::Input;
@@ -52,9 +51,9 @@ pub fn prompt_input(prompt: &Prompt, input: &Input) -> PromptStep {
 
 /// The rest of one input chunk (one terminal read) applied to the open prompt.
 ///
-/// A paste arrives as one chunk and the terminal turns its newlines into Enter, so an Enter with more keys after it in the
-/// same chunk joins the lines with a space instead of submitting; only an Enter that ends the chunk submits. A submit or a
-/// cancel consumes the whole chunk.
+/// A paste arrives as one chunk and the terminal turns its newlines into Enter, so an Enter with
+/// more keys after it in the same chunk joins the lines with a space instead of submitting; only an
+/// Enter that ends the chunk submits. A submit or a cancel consumes the whole chunk.
 #[must_use]
 pub fn prompt_chunk(prompt: &Prompt, inputs: &[Input]) -> PromptStep {
     let mut current = prompt.clone();

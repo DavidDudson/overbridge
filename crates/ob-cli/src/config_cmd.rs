@@ -172,8 +172,7 @@ fn section_layers(env: &Env, sections: &Registry, found: &Target) -> Vec<Layer> 
     layers
 }
 
-/// `config root`: the root config's layers as one JSON line, the shape of `RootLayers` in TypeScript (what TypeScript
-/// reads instead of parsing `config.yml` itself).
+/// `config root`: the root config's layers as one JSON line.
 fn root(env: &Env) -> Result<Outcome, Refusal> {
     let layers = root_layers(env)?;
     let text = serde_json::to_string(layers.to_json()).map_err(Refusal::of)?;

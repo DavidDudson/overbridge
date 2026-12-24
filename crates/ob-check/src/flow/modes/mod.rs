@@ -42,7 +42,7 @@ enum BaseError {
     Git(#[from] GitFailure),
 }
 
-/// `getRepo` and `git.defaultBranch`: the registered repo's default branch, else the bare clone's HEAD.
+/// The registered repo's default branch, else the bare clone's HEAD.
 fn default_branch(env: &Env, repo: &str) -> Result<String, BaseError> {
     let text = std::fs::read_to_string(env.root.join("repos.toml")).unwrap_or_default();
     let table: toml::Table = text
@@ -113,7 +113,6 @@ fn gate_mode(config: &Value) -> GateMode {
     }
 }
 
-/// `checkAssertionsCmd`.
 fn assertions(env: &Env, args: &ModeRun, log: &mut dyn FnMut(&str)) -> Exit {
     let target = args::locate(env, &args.at).and_then(|located| args::load(env, &located));
     let target = match target {
@@ -188,7 +187,6 @@ impl Steps for Plain<'_> {
     }
 }
 
-/// `checkGraphBuild`.
 fn graph(
     env: &Env,
     args: &ModeRun,
@@ -236,7 +234,7 @@ fn graph(
     Exit::Code(graph_build(&build, &steps))
 }
 
-/// `checkChangedCmd`: the assertion gate first, then every changed project's checks and one summary.
+/// The assertion gate first, then every changed project's checks and one summary.
 fn changed(
     env: &Env,
     args: &ModeRun,
@@ -315,7 +313,6 @@ fn changed(
     }
 }
 
-/// Run a mode of `check`: its exit code.
 pub(super) fn run(
     env: &Env,
     args: &ModeRun,

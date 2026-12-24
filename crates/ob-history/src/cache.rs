@@ -1,4 +1,4 @@
-//! Nx cache use per check command, folded from the `nx` field of check records (`src/cache-stats.ts`).
+//! Nx cache use per check command, folded from the `nx` field of check records.
 
 use serde_json::{Map, Value};
 
@@ -98,7 +98,6 @@ fn tallies<'a>(records: &[&'a Record]) -> Vec<Tally<'a>> {
     out
 }
 
-/// The tallies as the JSON the TypeScript command prints.
 #[must_use]
 pub(crate) fn to_json(records: &[&Record]) -> Value {
     Value::Array(tallies(records).iter().map(Tally::to_json).collect())

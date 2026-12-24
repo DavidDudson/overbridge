@@ -1,5 +1,4 @@
-//! `ob-cli` against the TypeScript CLI's output: the files in `tests/golden` are what `overbridge` prints over the
-//! fixture roots there (frozen; edit them by hand).
+//! The files in `tests/golden` are what `overbridge` prints over the fixture roots there (frozen; edit them by hand).
 
 use std::path::{Path, PathBuf};
 
@@ -43,7 +42,7 @@ fn want_rooted(file: &str, env: &Env) -> Fallible<Outcome> {
     )))
 }
 
-/// The golden cases over the `root` fixture: the arguments and the file holding what TypeScript prints.
+/// The golden cases over the `root` fixture: the arguments and the file holding the output.
 const ROOT_CASES: &[(&[&str], &str)] = &[
     (&["status"], "status.txt"),
     (&["status", "--all"], "status.txt"),
@@ -61,8 +60,8 @@ const CONFIG_CASES: &[(&str, &str)] = &[
 /// The golden case over the `worklist-root` fixture.
 const WORKLIST_CASES: &[(&[&str], &str)] = &[(&["worklist", "show"], "worklist-show.txt")];
 
-/// The wide fixture: float priorities, keys that sort differently by UTF-16 than by byte, a non-ASCII remote under a root
-/// `owners` layer, and flags after `show` that TypeScript ignores.
+/// The wide fixture: float priorities, keys that sort differently by UTF-16 than by byte, a
+/// non-ASCII remote under a root `owners` layer, and flags after `show`, which are ignored.
 #[test]
 fn worklist_show_wide_shapes_print_what_typescript_prints() {
     for args in [
@@ -139,7 +138,7 @@ fn config_get_prints_what_typescript_prints() {
     }
 }
 
-/// `config show` and `check` print what TypeScript prints: the document on stdout, the "from" note on stderr.
+/// `config show` and `check` print the document on stdout and the "from" note on stderr.
 #[test]
 fn config_show_and_check_print_what_typescript_prints() -> Fallible<()> {
     let env = env("config-root", None)?;
@@ -166,7 +165,7 @@ fn config_show_and_check_print_what_typescript_prints() -> Fallible<()> {
     Ok(())
 }
 
-/// An unset key and a bad subcommand fail with the message TypeScript prints.
+/// An unset key and a bad subcommand fail with their messages.
 #[rstest]
 #[case::unset_key(&["config", "get", "guard.nope"], "guard.nope is not set")]
 #[case::unknown_subcommand(&["config", "nope"], "usage: overbridge config check|show|get|set [path]")]
@@ -270,7 +269,7 @@ fn logs_print_what_typescript_prints() {
     }
 }
 
-/// The golden cases of `help` (no external subcommands on `PATH` when the TypeScript output was recorded) and `native-tools`.
+/// The golden cases of `help` (recorded with no external subcommands on `PATH`) and `native-tools`.
 const HELP_CASES: &[(&[&str], &str)] = &[
     (&["help"], "help.txt"),
     (&["-h"], "help.txt"),
@@ -294,7 +293,7 @@ fn help_and_native_tools_print_what_typescript_prints() {
                 "{args:?}"
             );
         } else {
-            // the process's PATH may hold an `overbridge-<name>` that adds a section TypeScript printed without
+            // the process's PATH may hold an `overbridge-<name>` that adds a section the golden lacks
             let Outcome::Done(got) = native(&env("root", None).unwrap(), args) else {
                 panic!("{args:?} fell back")
             };
@@ -313,7 +312,7 @@ fn help_and_native_tools_print_what_typescript_prints() {
     );
 }
 
-/// The usage error of `native-tools`, as the TypeScript command worded it: `overbridge: <message>` on stderr, exit 1.
+/// The usage error of `native-tools`: `overbridge: <message>` on stderr, exit 1.
 #[rstest]
 #[case::coverage_hours(&["native-tools", "coverage", "--hours", "0"])]
 #[case::no_subcommand(&["native-tools"])]
@@ -329,7 +328,7 @@ fn native_tools_usage_errors_fail_with_the_usage(#[case] args: &[&str]) {
     );
 }
 
-/// The usage and name errors of `ext`, as the TypeScript command worded them: `overbridge: <message>` on stderr, exit 1.
+/// The usage and name errors of `ext`: `overbridge: <message>` on stderr, exit 1.
 #[rstest]
 #[case::usage(&["ext"], "usage: overbridge ext <skill> <phase> | overbridge ext list")]
 #[case::phase_missing(&["ext", "loop-item"], "usage: overbridge ext <skill> <phase> | overbridge ext list")]
@@ -342,7 +341,7 @@ fn ext_errors_fail_with_the_message(#[case] args: &[&str], #[case] message: &str
     );
 }
 
-/// A command added to `PORTED` without a golden case would route to Rust unchecked against TypeScript.
+/// A command added to `PORTED` needs a golden case.
 #[test]
 fn every_ported_command_has_a_golden_case() {
     let cased: Vec<Vec<&str>> = ROOT_CASES
@@ -412,7 +411,7 @@ fn status_labels_blocks_proposals_and_lsp_as_typescript_does(
     );
 }
 
-/// What TypeScript prints for each of these (Node's `parseArgs` words, recorded from `overbridge status`).
+/// The output for each of these, worded as Node's `parseArgs` words it.
 #[rstest]
 #[case::long(&["status", "--bogus"], "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"")]
 #[case::long_with_value(&["status", "--bogus=1"], "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"")]

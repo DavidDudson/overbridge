@@ -1,4 +1,4 @@
-//! The agent state file: `nextState`, `activityFor` and `recordState` of `src/agent-hook.ts`, and what `src/agent-state.ts` reads back.
+//! The agent state file: what state each event records, writing it and reading it back.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -50,7 +50,7 @@ impl State {
         .find(|known| known.as_str() == text)
     }
 
-    /// A recorded state older than this is dropped (`STALE_MS`); `end` never goes stale.
+    /// `STALE_MS`: an older state is dropped; `end` never goes stale.
     const fn stale_ms(self) -> Option<u64> {
         match self {
             Self::Busy => Some(10 * 60_000),
@@ -112,7 +112,7 @@ pub(crate) fn next_state(event: &str, input: &Value, current: Option<State>) -> 
     }
 }
 
-/// The one prompt that other calls finish beside. A rejected plan fires no hook of its own, so it must not be held open.
+/// The one prompt other calls finish beside. A rejected plan fires no hook, so it must not be held open.
 const QUESTION_TOOL: &str = "AskUserQuestion";
 
 /// The question `ws` waits on the user to answer, if any.
@@ -209,7 +209,7 @@ pub(crate) fn subagents_running(meta: &Path, ws: &str, now: u64) -> bool {
     })
 }
 
-/// The state recorded for `ws`, or `None` when there is none, it is stale or unreadable (`readAgentState`, `done` and `bg` aside).
+/// `None` when there is no state for `ws` or it is stale or unreadable; ignores `done` and `bg`.
 pub(crate) fn read_state(meta: &Path, ws: &str, now: u64) -> Option<State> {
     let raw: Value = serde_json::from_slice(&fs::read(agent_file(meta, ws)).ok()?).ok()?;
     let state = State::parse(raw.get("state")?.as_str()?)?;

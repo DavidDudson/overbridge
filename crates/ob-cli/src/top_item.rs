@@ -1,5 +1,4 @@
-//! The work item a claimed branch names, for `top refresh`: `readItem` in `src/top.ts` over the GitHub and Jira providers
-//! (`src/pm/github.ts`, `src/pm/jira.ts`) and the title and lineage caches in `src/pm/cache.ts`.
+//! The work item a claimed branch names, for `top refresh`: GitHub and Jira providers, and the title and lineage caches.
 
 use std::path::Path;
 use std::time::Duration;
@@ -24,8 +23,8 @@ pub(crate) struct Pm {
     base: Option<String>,
 }
 
-/// The work item `branch` names, empty when it names none or the config sets no
-/// project management this port reads.
+/// The work item `branch` names, empty when it names none or the config sets no project management
+/// read here.
 #[must_use]
 pub fn item_id_of(config: &Value, branch: &str) -> String {
     if branch.is_empty() {
@@ -47,8 +46,7 @@ pub(crate) struct Item {
 }
 
 impl Pm {
-    /// `config.projectManagement`; None when it is unset, and Err when this port cannot serve it (a provider other than
-    /// GitHub or Jira, a bad project, or a branch template TypeScript would reject).
+    /// `projectManagement`; None when unset, Err for a provider other than GitHub or Jira, a bad project or a bad branch template.
     pub(crate) fn of(config: &Value) -> Result<Option<Self>, ()> {
         let Some(block) = config.get("projectManagement").filter(|pm| !pm.is_null()) else {
             return Ok(None);
@@ -86,7 +84,6 @@ impl Pm {
         self.id_from_branch(branch).unwrap_or_default()
     }
 
-    /// `idFromBranch`.
     fn id_from_branch(&self, branch: &str) -> Option<String> {
         if self.github {
             github_id(branch)
@@ -323,7 +320,7 @@ impl Provider<'_> {
         })
     }
 
-    /// The item and its parents, top first; empty when it cannot be read. None when a lookup this port cannot serve failed.
+    /// The item and its parents, top first; empty when it cannot be read. None when a lookup that cannot be served failed.
     fn lineage(&mut self, id: &str) -> Option<Vec<Node>> {
         if self.pm.github {
             self.issue_node(id)
@@ -448,7 +445,7 @@ pub(crate) struct Read<'a> {
     pub(crate) force: bool,
 }
 
-/// `refreshTitle`: the stored title while it is fresh, else the fetched one (stored); the old one when the fetch yields nothing.
+/// The stored title while it is fresh, else the fetched one (stored); the old one when the fetch yields nothing.
 fn title_of(
     provider: &mut Provider<'_>,
     meta: &Path,
@@ -483,7 +480,7 @@ fn title_of(
     }
 }
 
-/// `refreshLineage`: the stored hierarchy while it is fresh (a forced refresh rereads it), else the fetched one (stored).
+/// The stored hierarchy while it is fresh (a forced refresh rereads it), else the fetched one (stored).
 fn lineage_of(
     provider: &mut Provider<'_>,
     rd: &Read<'_>,
@@ -537,8 +534,8 @@ fn row(url: &str, node: &Node) -> Json {
     ])
 }
 
-/// `readItem`: the item `branch` names, as the headline, the title and the hierarchy rows. The outer None is a read this
-/// port cannot serve (an unreadable store, a project lookup that failed); the inner one is a branch that names no item.
+/// The item `branch` names, as the headline, the title and the hierarchy rows. The outer None is a
+/// read that cannot be served (an unreadable store, a failed project lookup); the inner one is a branch that names no item.
 pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>, Unserved> {
     let Some(id) = pm.id_from_branch(branch) else {
         return Ok(None);

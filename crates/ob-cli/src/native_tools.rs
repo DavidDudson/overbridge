@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::worklist_board::{CommandRunner, Runner};
 
-/// `proto/native-tools.json`, as committed: `json` prints it as it is.
+/// `json` prints this as it is.
 const TABLE: &str = include_str!("../../../proto/native-tools.json");
 
 const USAGE: &str = "usage: overbridge native-tools ls|md|json\n       overbridge native-tools coverage [--hours n]";
@@ -265,7 +265,7 @@ enum Class {
     Open,
 }
 
-/// What the table does with a call labelled `label` (`coverage` in the removed `src/native-tools.ts`).
+/// What the table does with a call labelled `label`.
 fn classify(table: &Value, label: &str) -> Option<Class> {
     let words: Vec<&str> = label.split(' ').collect();
     let first_word = *words.first()?;

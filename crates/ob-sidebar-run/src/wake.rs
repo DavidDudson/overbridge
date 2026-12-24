@@ -1,7 +1,7 @@
-//! What asks the pane for a tick between its timer's: the server's change stream and the state file (`subscribeEvents` and `watchState` of the TS sidebar).
+//! Wakes the pane between timer ticks: the server's change stream and the state file.
 //!
-//! Each source calls a [`Waker`]; wakes that arrive while a tick runs make one more tick. A wake never replaces the timer: the poll also runs the
-//! reaper, reopens orchestration tabs and starts the sweep fallback, which no event announces.
+//! Each source calls a [`Waker`]; wakes during a tick make one more tick. A wake never replaces the
+//! timer: the poll also runs the reaper, reopens orchestration tabs and starts the sweep fallback, which no event announces.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -10,35 +10,34 @@ use ob_feed::link::{Backoff, Settings, follow};
 use ob_feed::{Feed, Update};
 use ob_pane::Waker;
 
-/// The least time between two wakes from one source: a burst of changes is one tick, as the TS sidebar's one tick per frame.
+/// Least time between wakes from one source: a burst is one tick.
 const GAP: Duration = Duration::from_millis(100);
 
-/// How often the state file is looked at.
 const WATCH: Duration = Duration::from_millis(100);
 
-/// How long the state file is left alone after a wake, so the pane's own writes do not wake it again.
+/// State file pause after a wake, so the pane's own writes do not wake it again.
 const QUIET: Duration = Duration::from_secs(1);
 
-/// How long the change stream may be silent before it counts as broken: three of the daemon's 15 s heartbeats.
+/// Silence that marks the stream broken: three of the daemon's 15 s heartbeats.
 const STREAM_IDLE: Duration = Duration::from_secs(45);
 
-/// Where a reconnect waits, from the first failure to the cap.
+/// Reconnect wait: first and cap.
 const RECONNECT: (Duration, Duration) = (Duration::from_secs(1), Duration::from_secs(5));
 
-/// Whether a frame of the change stream is a change: the greeting is not.
+/// The greeting is not a change.
 #[must_use]
 pub const fn is_change(update: &Update) -> bool {
     !matches!(update, Update::Hello(_))
 }
 
-/// What a state file looked like: when it was written and how long it was.
+/// Write time and length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stamp {
     written: SystemTime,
     len: u64,
 }
 
-/// The stamp of `file`; none when it cannot be read.
+/// None when unreadable.
 #[must_use]
 pub fn stamp_of(file: &Path) -> Option<Stamp> {
     let meta = std::fs::metadata(file).ok()?;
@@ -49,7 +48,7 @@ pub fn stamp_of(file: &Path) -> Option<Stamp> {
     })
 }
 
-/// Tells when a stamp differs from the one before. The first stamp is the baseline, not a change.
+/// The first stamp is the baseline, not a change.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct StateWatch {
     primed: bool,
@@ -57,7 +56,6 @@ pub struct StateWatch {
 }
 
 impl StateWatch {
-    /// Whether `now` differs from the last stamp given.
     pub fn changed(&mut self, now: Option<Stamp>) -> bool {
         let moved = self.primed && self.last != now;
 
@@ -68,7 +66,7 @@ impl StateWatch {
     }
 }
 
-/// Wake on every change of the file `state` and, when `events` names the server's socket, of the server's change stream. The threads end with the process.
+/// `events` is the server's socket. The threads end with the process.
 pub(crate) fn start(waker: &Waker, state: PathBuf, events: Option<PathBuf>) {
     let from_file = waker.clone();
 
@@ -94,7 +92,7 @@ pub(crate) fn start(waker: &Waker, state: PathBuf, events: Option<PathBuf>) {
     }
 }
 
-/// Keep the change stream open, waiting longer between attempts while the server is away. One `Feed` lives across reconnects.
+/// Reconnects with growing waits; one `Feed` lives across reconnects.
 fn stream(sock: &Path, waker: &Waker) {
     let mut backoff = Backoff::new(RECONNECT.0, RECONNECT.1);
     let mut feed = Feed::new();

@@ -1,14 +1,13 @@
-//! `<meta>/values.json`: slow-changing values kept for a TTL, the twin of `src/value-cache.ts`.
+//! `<meta>/values.json`: slow-changing values kept for a TTL.
 //!
-//! The file is shared with TypeScript. A file or entry this does not read as a table of `{value, at}` is treated as absent and
-//! written over (TypeScript would carry the stray entry or throw on it); keys JavaScript lists first (array indexes) keep
-//! file order, and a number JavaScript prints differently keeps `serde_json`'s text.
+//! A file or entry that is not a table of `{value, at}` is treated as absent and written over; keys
+//! JavaScript lists first (array indexes) keep file order, and a number JavaScript prints differently keeps `serde_json`'s text.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-/// Entries older than this are dropped on write: `KEEP_MS`.
+/// Entries older than this are dropped on write.
 const KEEP_MS: i64 = 90 * 24 * 60 * 60_000;
 
 /// `n` as the JavaScript number the file holds: the nearest double, as a cast would give.
@@ -30,7 +29,7 @@ impl Values {
         }
     }
 
-    /// `read`: the stored entries; none when the file is missing, not JSON, or not a JSON object.
+    /// The stored entries; none when the file is missing, not JSON, or not a JSON object.
     fn read(&self) -> Map<String, Value> {
         let Ok(text) = std::fs::read_to_string(&self.path) else {
             return Map::new();
@@ -42,7 +41,7 @@ impl Values {
         }
     }
 
-    /// `ghAccountStamp`: changes when the signed-in `gh` account does.
+    /// Changes when the signed-in `gh` account does.
     pub fn account_stamp(&self, vars: &dyn Fn(&str) -> Option<String>) -> String {
         let set = |kind: &str| vars(kind).filter(|val| !val.is_empty());
 
@@ -66,8 +65,7 @@ impl Values {
         stamp.unwrap_or_else(|| "none".to_owned())
     }
 
-    /// `cachedValue`: the stored value while under `ttl_ms` old, else `fetch()`'s result, stored. A failed fetch serves the
-    /// last stored value of any age.
+    /// The stored value while under `ttl_ms` old, else `fetch()`'s result, stored. A failed fetch serves the last stored value of any age.
     pub fn cached(
         &self,
         key: &str,
@@ -100,9 +98,9 @@ impl Values {
         Some(value)
     }
 
-    /// The write half of `cachedValue`: a failure only costs the next caller a fetch.
+    /// A failed write only costs the next caller a fetch.
     fn write(&self, entries: Map<String, Value>, key: &str, value: &str, now: i64) {
-        // TypeScript's filter throws on a null entry, which its try/catch swallows: nothing is written
+        // a null entry blocks the write
         if entries.values().any(Value::is_null) {
             return;
         }
@@ -129,7 +127,7 @@ impl Values {
     }
 }
 
-/// `isYoung`: not due, with a stamp ahead of now by more than the age not trusted.
+/// Not due, with a stamp ahead of now by more than the age not trusted.
 fn is_young(at: f64, now: i64, ttl_ms: i64) -> bool {
     let (now, ttl) = (js_number(now), js_number(ttl_ms));
 

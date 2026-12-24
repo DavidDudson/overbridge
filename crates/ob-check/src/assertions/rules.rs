@@ -1,5 +1,3 @@
-//! The findings of the assertion gate: tests that cannot fail, coverage thresholds that went down, assertions that got weaker.
-
 use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
 
 use super::blocks::{count_assertions, test_blocks};

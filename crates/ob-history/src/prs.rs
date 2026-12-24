@@ -1,7 +1,7 @@
-//! PR rows and cycles (`src/pr-stats.ts`).
+//! PR rows and cycles.
 //!
-//! The links snapshot (`WorkspaceLinks`) is read as JSON. Its times are ISO strings read the way `Date.parse` reads the form
-//! `toISOString` writes; any other form counts as unknown.
+//! The links snapshot is read as JSON. Its times are ISO strings in the form `toISOString` writes; any other form counts
+//! as unknown.
 
 use std::collections::HashMap;
 
@@ -181,7 +181,7 @@ fn in_window(since: Option<f64>, ch: &Cand<'_>, acc: &Acc) -> bool {
     })
 }
 
-/// One workspace's PR rows (`prRows`) and whether each is in the window: the agent worked on it, or it opened or merged then.
+/// One workspace's PR rows and whether each is in the window: the agent worked on it, or it opened or merged then.
 fn ws_rows(
     ws: &str,
     records: &[&Record],
@@ -209,7 +209,7 @@ fn ws_rows(
         .collect()
 }
 
-/// One PR row, its keys in the order the TypeScript builds them.
+/// One PR row; key order is fixed.
 fn row(ws: &str, ch: &Cand<'_>, acc: &Acc, item: Option<&str>) -> Map<String, Value> {
     let path = ch.pr;
     let mut meta = Map::new();
@@ -265,7 +265,7 @@ fn row(ws: &str, ch: &Cand<'_>, acc: &Acc, item: Option<&str>) -> Map<String, Va
     meta
 }
 
-/// One workspace's `prRows`, every PR in the order of its links.
+/// One workspace's PR rows, every PR in the order of its links.
 pub(crate) fn pr_rows(
     ws: &str,
     records: &[&Record],
@@ -275,12 +275,12 @@ pub(crate) fn pr_rows(
     ws_rows(ws, records, links, prices, None)
 }
 
-/// `cycleRow` of one workspace's links.
+/// The cycle row of one workspace's links.
 pub(crate) fn cycle(links: &Value) -> Option<Map<String, Value>> {
     cycle_row(links).map(|(meta, _)| meta)
 }
 
-/// `prRows` of every workspace, kept when the PR was touched in the window (`since`; 0 is all time), as a JSON array.
+/// The PR rows of every workspace, kept when the PR was touched in the window (`since`; 0 is all time), as a JSON array.
 #[must_use]
 pub(crate) fn rows(linked: &[Linked<'_>], prices: Option<&Prices>, since: f64) -> Value {
     let mut out = Vec::new();
@@ -292,7 +292,7 @@ pub(crate) fn rows(linked: &[Linked<'_>], prices: Option<&Prices>, since: f64) -
     Value::Array(out)
 }
 
-/// `prRows` of every workspace with no window filter: what `overbridge history --by prs` starts from.
+/// The PR rows of every workspace with no window filter: what `overbridge history --by prs` starts from.
 #[must_use]
 pub(crate) fn rows_all(linked: &[Linked<'_>], prices: Option<&Prices>) -> Value {
     let mut out = Vec::new();
@@ -317,7 +317,7 @@ fn earliest<'a>(times: impl Iterator<Item = Option<&'a str>>) -> Option<&'a str>
     best.map(|second| second.0)
 }
 
-/// The workspace's cycle (`cycleRow`): created, first commit, PR opened, merged, with when it merged. None without links or any PR.
+/// The workspace's cycle: created, first commit, PR opened, merged, with when it merged. None without links or any PR.
 fn cycle_row(links: &Value) -> Option<(Map<String, Value>, Option<f64>)> {
     let prs: Vec<&Value> = items(links, "repos")
         .iter()
@@ -383,7 +383,7 @@ fn cycle_row(links: &Value) -> Option<(Map<String, Value>, Option<f64>)> {
     Some((meta, ms(merged)))
 }
 
-/// `cycleRow` of every workspace's links, kept when merged in the window, as a JSON array.
+/// The cycle row of every workspace's links, kept when merged in the window, as a JSON array.
 #[must_use]
 pub(crate) fn cycles(linked: &[Linked<'_>], since: f64) -> Value {
     Value::Array(

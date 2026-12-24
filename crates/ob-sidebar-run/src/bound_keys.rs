@@ -1,5 +1,4 @@
-//! The root config's `bindings` block as a pane holds it: read at start and again only when the file changed
-//! and listed in the help panel.
+//! The root config's `bindings` block: read at start and when the file changes, listed in the help panel.
 
 use std::path::{Path, PathBuf};
 
@@ -7,14 +6,12 @@ use ob_bindings::{BindingPane, KeyBinding, pane_bindings};
 use ob_sidebar::{BoundKeys, HelpEntry};
 use serde_json::Value;
 
-/// Reads the block of the file; the words it failed with. A file with no block gives none.
+/// Reads the block; the error is why it failed. A file with no block gives none.
 type Load<'a> = dyn Fn(&Path) -> Result<Option<Value>, String> + 'a;
-/// The file's modification time, if it has one.
 type Stamp<'a> = dyn Fn(&Path) -> Option<f64> + 'a;
 /// Whether the file has a top-level `bindings:` key.
 type HasBlock<'a> = dyn Fn(&Path) -> bool + 'a;
 
-/// What the source reads of the world.
 pub struct Reads<'a> {
     pub load: Box<Load<'a>>,
     pub mtime: Box<Stamp<'a>>,
@@ -28,8 +25,7 @@ impl std::fmt::Debug for Reads<'_> {
     }
 }
 
-/// A pane's view of the `bindings` block. A config that does not load leaves no bindings, and when the file has a
-/// `bindings` block, its fault says why in one line.
+/// A config that does not load leaves no bindings; if the file has a `bindings` block, the fault says why in one line.
 pub struct BindingSource<'a> {
     file: PathBuf,
     reads: Reads<'a>,
@@ -47,7 +43,7 @@ impl std::fmt::Debug for BindingSource<'_> {
 }
 
 impl<'a> BindingSource<'a> {
-    /// The block of `file`, read now.
+    /// Reads `file` now.
     #[must_use]
     pub fn new(file: PathBuf, reads: Reads<'a>) -> Self {
         let mut source = Self {
@@ -63,7 +59,7 @@ impl<'a> BindingSource<'a> {
         source
     }
 
-    /// Reads the block again when the file changed since the last read; the read error, if any.
+    /// Re-reads a changed file; returns the read error.
     pub fn reload(&mut self) -> Option<String> {
         let stamp = (self.reads.mtime)(&self.file);
 
@@ -88,19 +84,17 @@ impl<'a> BindingSource<'a> {
         self.fault.clone()
     }
 
-    /// The block as last read.
     #[must_use]
     pub const fn bindings(&self) -> Option<&Value> {
         self.current.as_ref()
     }
 
-    /// The last read error, as one line.
+    /// As one line.
     #[must_use]
     pub fn fault(&self) -> Option<&str> {
         self.fault.as_deref()
     }
 
-    /// The sidebar's own bindings and the last read error, for a press that may reload.
     pub fn sidebar_after_reload(&mut self) -> (Vec<KeyBinding>, Option<String>) {
         let fault = self.reload();
 
@@ -108,7 +102,7 @@ impl<'a> BindingSource<'a> {
     }
 }
 
-/// Whether `text` has a top-level `bindings:` key (`hasBindingsBlock`).
+/// Whether `text` has a top-level `bindings:` key.
 #[must_use]
 pub fn has_bindings_block(text: &str) -> bool {
     text.lines().any(|line| {
@@ -141,7 +135,7 @@ fn flush(out: &mut String, run: &mut String) {
     run.clear();
 }
 
-/// `text` as one line: each run of control characters is one space, and the ends are trimmed (`flatLine`).
+/// Each run of control characters becomes one space; the ends are trimmed.
 fn flat_line(text: &str) -> String {
     let mut out = String::new();
     let mut gap = false;
@@ -166,7 +160,7 @@ fn flat_line(text: &str) -> String {
     out.trim().to_owned()
 }
 
-/// Why the block did not load, in one line, with the file named by its base name (`bindingFault`).
+/// One line, naming the file by its base name.
 #[must_use]
 pub fn fault_line(message: &str, file: &Path) -> String {
     let full = file.display().to_string();
@@ -191,7 +185,7 @@ fn entries(list: &[KeyBinding]) -> Vec<HelpEntry> {
         .collect()
 }
 
-/// The keys the block adds to the help panel: the Tickets and Pull Requests ones by pane, and the sidebar's own.
+/// Help panel keys: Tickets and Pull Requests ones by pane, and the sidebar's own.
 #[must_use]
 pub fn bound_keys(bindings: Option<&Value>) -> BoundKeys {
     let mut bound = BoundKeys::default();

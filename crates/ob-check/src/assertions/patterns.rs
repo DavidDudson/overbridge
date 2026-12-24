@@ -1,10 +1,9 @@
-//! The regexes of the assertion gate, compiled once. They are ECMAScript patterns, so `regress` runs them as the TypeScript gate did.
+//! The regexes of the assertion gate, compiled once. They are ECMAScript patterns, run by `regress`.
 
 use regress::Regex;
 
 use super::GateError;
 
-/// Every pattern the gate reads.
 #[derive(Debug)]
 pub(super) struct Patterns {
     pub(super) test_file: Regex,
@@ -31,7 +30,7 @@ fn compile(name: &'static str, source: &str) -> Result<Regex, GateError> {
     Regex::new(source).map_err(|source| GateError::Pattern { name, source })
 }
 
-/// `escapeRe`: a helper name as literal pattern text.
+/// A helper name as literal pattern text.
 fn escape(name: &str) -> String {
     name.chars()
         .flat_map(|ch| {
@@ -160,7 +159,6 @@ impl Patterns {
         self.coverage_file.find(path).is_some()
     }
 
-    /// How many times `regex` matches `text`.
     #[must_use]
     pub(super) fn count(regex: &Regex, text: &str) -> usize {
         regex.find_iter(text).count()

@@ -1,7 +1,7 @@
-//! `overbridge check <repo> --graph-build <target>`: one `nx run <project>:<target>` per project, each its own check, in
-//! project-graph order (dependencies first), stopping at the first failure.
+//! `overbridge check <repo> --graph-build <target>`: one `nx run <project>:<target>` per project,
+//! each its own check, in project-graph order (dependencies first), stopping at the first failure.
 //!
-//! the goldens in `tests/graph/` were recorded from the TypeScript module.
+//! The goldens in `tests/graph/` are frozen.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -204,7 +204,6 @@ pub(crate) trait Steps {
     /// The JSON in `file`, when it parses.
     fn read(&self, file: &Path) -> Option<Value>;
     fn remove(&self, file: &Path);
-    /// One line for stderr.
     fn log(&self, line: &str);
 }
 

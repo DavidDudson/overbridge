@@ -1,4 +1,4 @@
-//! Number output the way JavaScript prints it, so JSON and text match the TypeScript command.
+//! Number output the way JavaScript prints it, to keep output byte-equal to the goldens.
 
 use num_traits::ToPrimitive;
 use serde::Serializer;

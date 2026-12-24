@@ -1,4 +1,4 @@
-//! The fold behind `foldHistory`: one pass over a workspace's sorted records, keeping the open turn, calls and subagents.
+//! One pass over a workspace's sorted records, keeping the open turn, calls and subagents.
 
 use std::collections::HashMap;
 
@@ -94,7 +94,7 @@ impl<'a> Folder<'a> {
         add_check(&mut self.totals.groups, rec);
     }
 
-    /// `addSubagentRow` unless the agent has one; its index.
+    /// Add a subagent row unless the agent has one; its index.
     fn sub_row(&mut self, agent: &'a str, ty: Option<&'a str>, end: f64) -> usize {
         if let Some(at) = self.sub_at.get(agent) {
             return *at;
@@ -496,13 +496,13 @@ fn distinct<'a>(names: &[&'a str]) -> Vec<&'a str> {
     out
 }
 
-/// `summarize(records, undefined, prices)`: the records need not be sorted.
+/// The summary of `records`, which need not be sorted.
 #[must_use]
 pub(crate) fn fold(records: &[&Record], prices: Option<&Prices>) -> Summary {
     fold_rows(records, prices).summary
 }
 
-/// `foldHistory(records, undefined, prices)`: the summary and the turn, compaction and subagent rows.
+/// The summary and the turn, compaction and subagent rows.
 #[must_use]
 pub(crate) fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded {
     let mut file = Folder::default();
