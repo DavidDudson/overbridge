@@ -7,7 +7,7 @@ use ob_gui_api::{
 use ob_proto::gui::{Prs, RepoClaim, Sidebar, SidebarRow, Top};
 use std::collections::BTreeMap;
 
-use ob_state::{Block, Group, Rank, order};
+use ob_state::{Block, Group, Rank, natural, order};
 
 /// The sidebar's cards in the server's order; `arranged` puts them in list order.
 pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
@@ -64,7 +64,7 @@ pub(crate) struct Badge {
 }
 
 /// One badge per state among the cards of `block`, in list order.
-pub(crate) fn badges(cards: &[Card], block: &str) -> Vec<Badge> {
+pub(crate) fn badges<'a>(cards: impl IntoIterator<Item = &'a Card>, block: &str) -> Vec<Badge> {
     let mut states: BTreeMap<Group, Vec<String>> = BTreeMap::new();
 
     for card in cards {
@@ -175,7 +175,13 @@ pub(crate) fn arranged(mut list: Vec<Card>, held: Option<&Card>, sort: ListSort)
         });
         return list;
     };
-    let names: Vec<String> = order(&ranked, str::cmp)
+    // the TUI's name order: numbers by value, when every name is one it can judge
+    let by_name = if list.iter().all(|card| natural::judgeable(&card.ws)) {
+        natural::compare
+    } else {
+        str::cmp
+    };
+    let names: Vec<String> = order(&ranked, by_name)
         .into_iter()
         .map(str::to_owned)
         .collect();
@@ -522,6 +528,17 @@ mod tests {
         ] {
             assert_eq!(view_caption(sort, hidden).as_deref(), expect);
         }
+    }
+
+    #[test]
+    fn names_with_numbers_order_by_their_value() {
+        let list = vec![
+            grouped("gh-x-2177", "idle", None),
+            grouped("gh-x-999", "idle", None),
+        ];
+        let sorted = arranged(list, None, ListSort::Name);
+
+        assert_eq!(names(&sorted), ["gh-x-999", "gh-x-2177"]);
     }
 
     #[test]

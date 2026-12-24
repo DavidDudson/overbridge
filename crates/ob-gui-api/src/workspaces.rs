@@ -229,6 +229,11 @@ impl Workspaces {
         self.server = server;
     }
 
+    /// The cards the list is showing, those in folded blocks too.
+    pub fn shown(&self) -> impl Iterator<Item = &Card> {
+        self.cards.iter().filter(|card| self.shows(card))
+    }
+
     fn shows(&self, card: &Card) -> bool {
         !self.focus_only || !card.background || self.focus.as_deref() == Some(card.ws.as_str())
     }
@@ -753,6 +758,9 @@ mod tests {
         list.toggle_focus_only();
         assert_eq!(drawn(&list), "[+you 1] a [+active 1] *b");
         assert_eq!(list.hidden(), Some(1));
+        // a head badges only these
+        let shown: Vec<&str> = list.shown().map(|card| card.ws.as_str()).collect();
+        assert_eq!(shown, ["a", "b"]);
 
         list.cycle_tab(false);
         assert_eq!(drawn(&list), "[+you 1] a [+active 1] *c");

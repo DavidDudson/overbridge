@@ -196,7 +196,7 @@ pub(crate) fn list(
                     open,
                     count,
                     ringed: selected && keyboard,
-                    badges: badges(workspaces.cards(), block),
+                    badges: badges(workspaces.shown(), block),
                 };
                 let toggle = Rc::clone(&pointer.toggle);
                 let name = block.to_owned();
