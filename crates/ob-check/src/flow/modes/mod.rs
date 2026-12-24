@@ -14,7 +14,7 @@ use ob_checkq::run::system_clock_ms;
 use super::{Exit, refused, run_plain, stopped};
 use crate::args::{self, Mode, ModeRun, Parsed};
 use crate::assertions::{Deps, GateMode, Settings, run_assertions};
-use crate::changed::{ChangedPlan, DEFAULT_TARGETS, check_changed};
+use crate::changed::{ChangedPlan, DEFAULT_TARGETS, cargo, check_changed};
 use crate::flow_git::{git_in, run_bounded};
 use crate::graph::{GraphBuild, OrderOptions, Steps, graph_build};
 
@@ -312,7 +312,12 @@ fn changed(
                     .collect()
             })
     };
-    let cargo: BTreeMap<String, String> = string_map(&target.config, "/checkChanged/cargo");
+    let nx = target.dir.join("nx.json").exists();
+    let cargo = if !nx && target.dir.join("Cargo.toml").exists() {
+        cargo::commands(string_map(&target.config, "/checkChanged/cargo"))
+    } else {
+        BTreeMap::new()
+    };
     let changed = (!cargo.is_empty())
         .then(|| changed_since(&target.dir, &base))
         .flatten();
@@ -325,7 +330,7 @@ fn changed(
                 .map(|word| (*word).to_owned())
                 .collect()
         }),
-        nx: target.dir.join("nx.json").exists(),
+        nx,
         commands: string_map(&target.config, "/commands"),
         split: target
             .config

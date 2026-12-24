@@ -1,10 +1,10 @@
 //! `overbridge check <repo> --changed`: work out what the branch changed, run the repo's lint, typecheck and test targets for it,
 //! run every one to the end even after a failure, and print one summary.
 //!
-//! A repo with Nx gets one check per changed project and target (or, with `check-changed.split: false`, one `nx run-many`); any other repo runs each configured command as its own check, and a target with a `check-changed.cargo` command is scoped to the packages the changes reach. The port of `src/check-changed.ts`; the goldens in `tests/changed/cases.json` were recorded from it.
+//! A repo with Nx gets one check per changed project and target (or, with `check-changed.split: false`, one `nx run-many`); any other repo runs each configured command as its own check, and in a Cargo repo `typecheck`, `test` and any target in `check-changed.cargo` are scoped to the packages the changes reach. The port of `src/check-changed.ts`; the goldens in `tests/changed/cases.json` were recorded from it.
 
 mod ansi;
-mod cargo;
+pub(crate) mod cargo;
 pub(crate) mod summary;
 
 #[cfg(test)]

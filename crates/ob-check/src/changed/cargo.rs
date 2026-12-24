@@ -8,6 +8,27 @@ use serde_json::Value;
 /// What a `check-changed.cargo` command holds in place of its package flags.
 const PLACEHOLDER: &str = "{packages}";
 
+/// What a Cargo repo runs per target unless `check-changed.cargo` names its own.
+const DEFAULT_COMMANDS: [(&str, &str); 2] = [
+    (
+        "typecheck",
+        "cargo clippy {packages} --all-targets -- -D warnings",
+    ),
+    ("test", "cargo test {packages}"),
+];
+
+/// The commands by target that take `{packages}`: the defaults, each replaced by the repo's own.
+pub(crate) fn commands(configured: BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut all: BTreeMap<String, String> = DEFAULT_COMMANDS
+        .iter()
+        .map(|(target, command)| ((*target).to_owned(), (*command).to_owned()))
+        .collect();
+
+    all.extend(configured);
+
+    all
+}
+
 /// The one command that lists the workspace packages and their path dependencies.
 pub(super) const METADATA: [&str; 5] = ["cargo", "metadata", "--no-deps", "--format-version", "1"];
 

@@ -7,7 +7,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::json;
 
-use super::cargo::{Reach, command, reach};
+use super::cargo::{Reach, command, commands, reach};
 use super::{ChangedPlan, Deps, StepKind, StepResult, check_changed};
 
 /// `base` is used by `mid`, `mid` by the tests of `top`; `lone` stands alone; `root` sits at the workspace root.
@@ -76,6 +76,20 @@ fn a_command_follows_the_reach(
     let got = command("cargo test {packages}", &reached, full);
 
     assert_eq!(got.as_deref(), expected);
+}
+
+#[test]
+fn a_repo_replaces_a_default_command_per_target() {
+    let own = BTreeMap::from([("test".to_owned(), "cargo nextest run {packages}".to_owned())]);
+    let expected = BTreeMap::from([
+        ("test".to_owned(), "cargo nextest run {packages}".to_owned()),
+        (
+            "typecheck".to_owned(),
+            "cargo clippy {packages} --all-targets -- -D warnings".to_owned(),
+        ),
+    ]);
+
+    assert_eq!(commands(own), expected);
 }
 
 /// Answers the metadata listing and records every command run.
