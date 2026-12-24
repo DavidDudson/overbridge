@@ -1,4 +1,4 @@
-//! `overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] [--zero-comments]`: the work item gets its own
+//! `overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude]`: the work item gets its own
 //! workspace, or its existing one is shown.
 //!
 //! `overbridge start <repo> --task <slug> --prompt <text>` does the same for work with no item yet.
@@ -26,7 +26,8 @@ use crate::args::{Parsed, parse};
 use crate::checkout::{Options, ReboundFrom, checkout};
 use crate::failure::Failure;
 use crate::layout::tab_spec;
-use crate::new::{already_exists, check_agent, create_workspace, valid_name};
+use crate::names;
+use crate::new::{Origin, already_exists, check_agent, create_workspace, valid_name};
 use crate::opening::{Opening, log, require_tab, verify_agent};
 use crate::progress_facts::clear_local_facts;
 use crate::rm::{RemoveIo, remove_workspace};
@@ -38,7 +39,7 @@ use crate::tab::show_tab;
 mod many;
 mod stack;
 
-const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
+const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude]";
 
 /// How long a git call may run: `RUN_TIMEOUT_MS` of `src/util.ts`.
 const GIT_LIMIT: Duration = Duration::from_mins(15);
@@ -52,7 +53,6 @@ struct Flags<'flags> {
     here: bool,
     unique: bool,
     agent: Option<&'flags str>,
-    zero_comments: Option<bool>,
 }
 
 /// The prompt a caller passed, and the one a newly opened tab falls back to without it.
@@ -144,8 +144,8 @@ struct Item<'item> {
 
 /// The branch the item is put on: its plain name, or one with a time stamp when the plain one is taken by a dead branch (`branch.unique`).
 fn start_branch(
-    ctx: &Ctx<'_>,
-    (spec, default): (&RepoSpec, &str),
+    ctx: &mut Ctx<'_>,
+    spec: &RepoSpec,
     item: &Item<'_>,
     (config, state): (&Value, &Value),
     force: bool,
@@ -163,18 +163,42 @@ fn start_branch(
     };
     let id_of = |branch: &str| item.names.id_from_branch(branch).unwrap_or_default();
     let held = workspace_of(state, (&spec.name, &plain), ctx.now_ms, &id_of);
-    let stamped = wants_stamp(mode, force, held.as_deref(), || {
-        probe.facts(spec, default, &plain, state)
-    });
+    let stamped = wants_stamp(mode, force, held.as_deref(), || probe.exists(&plain));
 
     if !stamped {
+        if held.is_none() && probe.exists(&plain) {
+            return Err(Failure::say(format!(
+                "branch {plain} already exists and no workspace holds {}; branch.unique is never, so pass --unique for a new branch",
+                item.id
+            )));
+        }
+
         return Ok(plain);
     }
     let stamp = branch_stamp(ctx.now_ms);
-
-    item.names
+    let stamped = item
+        .names
         .branch_name(item.id, &item.title, Some(&stamp))
-        .map_err(said)
+        .map_err(said)?;
+
+    // a holder is joined, not given a new branch
+    if held.is_none() && probe.exists(&stamped) {
+        return Err(Failure::say(format!(
+            "branch {stamped} already exists; try again in a minute"
+        )));
+    }
+
+    if held.is_none() && probe.exists(&plain) {
+        log(
+            ctx,
+            &format!(
+                "branch {plain} exists and no workspace holds it, so starting {stamped}; to carry it on: overbridge checkout {} {plain}",
+                spec.name
+            ),
+        );
+    }
+
+    Ok(stamped)
 }
 
 /// Move workspace `ws`'s claim on `repo` from `claim` to the item's `branch`, in place. A task branch is the base, so its commits and
@@ -231,53 +255,141 @@ fn rebind(
     Ok(())
 }
 
-/// What `open_workspace` is asked for: the workspace, the repo it holds and the branch it claims; its first message; the agent and
-/// zero-comments mode a new one gets; and the `gh stack` it is given, when it holds one.
+/// The name a new workspace asks for.
+#[derive(Clone, Copy)]
+enum Name<'open> {
+    /// This name or none: the user chose it.
+    Exact(&'open str),
+    /// This name, else the first free one after it.
+    From(&'open str),
+}
+
+/// What `open_workspace` is asked for: the workspace, the repo it holds and the branch it claims; its first message; the agent
+/// a new one gets; and the `gh stack` it is given, when it holds one.
 #[derive(Clone, Copy)]
 struct Opened<'open> {
-    name: &'open str,
+    name: Name<'open>,
     repo: &'open str,
     branch: &'open str,
     prompts: Prompts<'open>,
     agent: Option<&'open str>,
-    zero_comments: Option<bool>,
     layers: Option<stack::Layers<'open>>,
+    /// What the workspace is for.
+    topic: &'open str,
+    /// Whether a claimed branch other than `branch` is still this work.
+    same: &'open dyn Fn(&str) -> bool,
+    /// Whether `branch` is named after the workspace (`task/<name>`), so it follows the name picked.
+    task: bool,
 }
 
-/// Create workspace `name` holding `repo` on `branch` and open its tab in the background, or show its tab when it already exists, since you
-/// asked for it.
-fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
-    let Opened {
-        name,
-        repo,
-        branch,
-        prompts,
-        agent,
-        zero_comments,
-        layers,
-    } = *at;
-    let mut existing = read_state_value(ctx)?
-        .as_ref()
-        .and_then(|state| state.get("workspaces")?.get(name)?.as_object().cloned());
-
-    if existing.is_none()
-        && let Err(fault) = create_workspace(ctx, name, &[repo.to_owned()], agent, zero_comments)
+impl<'open> Opened<'open> {
+    fn wanted<'ask>(&self, branch: &'ask str) -> names::Wanted<'ask>
+    where
+        'open: 'ask,
     {
-        // a start that lost the race to create it joins the winner's workspace
-        let lost = matches!(&fault, Failure::Message(text) if *text == already_exists(name));
-
-        if !lost {
-            return Err(fault);
-        }
-        existing = read_state_value(ctx)?
-            .as_ref()
-            .and_then(|state| state.get("workspaces")?.get(name)?.as_object().cloned());
-
-        if existing.is_none() {
-            // the name is taken by a folder no workspace owns: that is not a workspace to join
-            return Err(fault);
+        names::Wanted {
+            repo: self.repo,
+            branch,
+            topic: self.topic,
+            same: self.same,
         }
     }
+}
+
+/// The name the agent of a `start` is chosen for: `name` when its workspace is for `topic`, else one no workspace has, so an
+/// unrelated workspace of that name does not lend the new one its agent.
+fn agent_name(ctx: &Ctx<'_>, name: &str, topic: &str) -> Result<String, Failure> {
+    let ours = read_state_value(ctx)?.is_some_and(|state| {
+        state
+            .get("workspaces")
+            .and_then(|all| all.get(name)?.get("topic")?.as_str())
+            == Some(topic)
+    });
+
+    if ours {
+        Ok(name.to_owned())
+    } else {
+        names::free_name(ctx, name)
+    }
+}
+
+/// The record of workspace `name` when it has the claim `at` asks for.
+fn joinable(
+    ctx: &Ctx<'_>,
+    at: &Opened<'_>,
+    (name, branch): (&str, &str),
+) -> Result<Option<serde_json::Map<String, Value>>, Failure> {
+    Ok(read_state_value(ctx)?
+        .as_ref()
+        .and_then(|state| state.get("workspaces")?.get(name)?.as_object().cloned())
+        .filter(|held| names::holds_claim(held, at.wanted(branch), ctx.now_ms)))
+}
+
+/// A workspace's name, the branch it claims and, when it already existed, its record.
+type Claimed = (String, String, Option<serde_json::Map<String, Value>>);
+
+/// The workspace for `at`: a live one that already has its claim, to join (with its record), else a new one, just created under a
+/// name no workspace and no branch has had.
+fn claim_name(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<Claimed, Failure> {
+    let (Name::Exact(base) | Name::From(base)) = at.name;
+
+    // the workspace for this work may sit after a name that has since come free
+    let made = read_state_value(ctx)?
+        .and_then(|state| names::working_on(&state, at.wanted(at.branch), ctx.now_ms))
+        .filter(|name| matches!(at.name, Name::From(_)) || name == base);
+
+    if let Some(name) = made
+        && let Some(held) = joinable(ctx, at, (&name, at.branch))?
+    {
+        return Ok((name, at.branch.to_owned(), Some(held)));
+    }
+
+    for name in names::candidates(base) {
+        let branch = if at.task {
+            format!("{TASK_PREFIX}{name}")
+        } else {
+            at.branch.to_owned()
+        };
+        if let Some(held) = joinable(ctx, at, (&name, &branch))? {
+            return Ok((name, branch, Some(held)));
+        }
+
+        if !names::is_taken(ctx, &name)? {
+            let repos = [at.repo.to_owned()];
+            let made =
+                create_workspace(ctx, &name, &repos, at.agent, Origin::Fresh(Some(at.topic)));
+
+            match made {
+                Ok(()) => return Ok((name, branch, None)),
+                // a start that lost the race to create it joins the winner's workspace
+                Err(Failure::Message(text)) if text == already_exists(&name) => {}
+                Err(fault) => return Err(fault),
+            }
+            if let Some(held) = joinable(ctx, at, (&name, &branch))? {
+                return Ok((name, branch, Some(held)));
+            }
+        }
+
+        if matches!(at.name, Name::Exact(_)) {
+            break;
+        }
+    }
+
+    Err(Failure::say(already_exists(base)))
+}
+
+/// Create a workspace holding `repo` on `branch` and open its tab in the background, or show the tab of the one that already has that
+/// claim, since you asked for it.
+fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
+    let Opened {
+        repo,
+        prompts,
+        agent,
+        layers,
+        ..
+    } = *at;
+    let (name, branch, existing) = claim_name(ctx, at)?;
+    let (name, branch) = (name.as_str(), branch.as_str());
 
     if let Some(held) = existing {
         log(ctx, &format!("{name} already exists"));
@@ -290,16 +402,6 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
             );
         }
 
-        let kept = held.get("zeroComments").and_then(Value::as_bool);
-
-        if let Some(asked) = zero_comments.filter(|asked| kept.is_some_and(|had| had != *asked)) {
-            let sign = if asked { "" } else { "no-" };
-
-            log(
-                ctx,
-                &format!("--{sign}zero-comments applies only to a new workspace"),
-            );
-        }
         show_tab(ctx, name, prompts.prompt, prompts.default)?;
         drop(writeln!(ctx.out, "{name}"));
 
@@ -325,8 +427,9 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
             obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
         };
 
-        if let Err(why) = remove_workspace(ctx.env, name, true, &mut io) {
-            log(ctx, &format!("warning: {why}"));
+        match remove_workspace(ctx.env, name, true, &mut io) {
+            Ok(()) => drop(names::forget(&ctx.env.meta(), name)),
+            Err(why) => log(ctx, &format!("warning: {why}")),
         }
 
         return Err(fault);
@@ -384,13 +487,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
     };
     let state = read_state_value(ctx)?.unwrap_or_else(|| serde_json::json!({"workspaces": {}}));
     let item = Item { id, names, title };
-    let branch = start_branch(
-        ctx,
-        (&spec, &default),
-        &item,
-        (&config, &state),
-        flags.unique,
-    )?;
+    let branch = start_branch(ctx, &spec, &item, (&config, &state), flags.unique)?;
     let bound = ctx.env.name.clone().filter(|found| !found.is_empty());
     let claim = bound.as_deref().and_then(|ws| {
         state
@@ -433,9 +530,10 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
 
         return Ok(());
     }
+    let asks = agent_name(ctx, &name, &item_topic(repo, id))?;
     let agent = new_agent(
         ctx,
-        &name,
+        &asks,
         flags.agent,
         &ItemRef {
             names: &item.names,
@@ -446,13 +544,15 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
     open_workspace(
         ctx,
         &Opened {
-            name: &name,
+            name: Name::From(&name),
             repo,
             branch: &branch,
             prompts,
             agent: agent.as_deref(),
-            zero_comments: flags.zero_comments,
             layers: None,
+            topic: &item_topic(repo, id),
+            same: &|held| item.names.id_from_branch(held).unwrap_or_default() == id,
+            task: false,
         },
     )
 }
@@ -460,12 +560,6 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
 /// Which flags make this start a mistake.
 fn refuse(parsed: &Parsed) -> Result<(), Failure> {
     check_agent(parsed.value("agent"))?;
-
-    if parsed.flag("zero-comments") && parsed.flag("no-zero-comments") {
-        return Err(Failure::say(
-            "--zero-comments and --no-zero-comments cannot be combined",
-        ));
-    }
 
     if parsed.value("name").is_some() && !parsed.flag("stack") && !parsed.flag("many") {
         return Err(Failure::say("--name only goes with --stack"));
@@ -506,7 +600,7 @@ fn start_task(
     open_workspace(
         ctx,
         &Opened {
-            name: slug,
+            name: Name::From(slug),
             repo,
             branch: &branch,
             prompts: Prompts {
@@ -514,18 +608,21 @@ fn start_task(
                 default: Some(prompt),
             },
             agent: flags.agent,
-            zero_comments: flags.zero_comments,
             layers: None,
+            topic: &format!("task:{repo}:{slug}"),
+            same: &|held| held.starts_with(TASK_PREFIX),
+            task: true,
         },
     )
 }
 
+/// The topic of a workspace started for item `id` of `repo`.
+fn item_topic(repo: &str, id: &str) -> String {
+    format!("item:{repo}:{id}")
+}
+
 /// `start <repo> <id>... --many`: no other mode, and at least one id.
-fn start_many(
-    ctx: &mut Ctx<'_>,
-    parsed: &Parsed,
-    zero_comments: Option<bool>,
-) -> Result<(), Failure> {
+fn start_many(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
     let [repo, ids @ ..] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
@@ -546,7 +643,6 @@ fn start_many(
         &many::ManyFlags {
             prompt: parsed.value("prompt"),
             agent: parsed.value("agent"),
-            zero_comments,
             jobs: parsed.value("jobs"),
             wait_seconds: parsed.value("wait-seconds"),
             stagger_seconds: parsed.value("stagger-seconds"),
@@ -555,11 +651,7 @@ fn start_many(
 }
 
 /// `start <repo> <id1> <id2>... --stack`: at least two ids, no other mode.
-fn start_stack(
-    ctx: &mut Ctx<'_>,
-    parsed: &Parsed,
-    zero_comments: Option<bool>,
-) -> Result<(), Failure> {
+fn start_stack(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
     let [repo, ids @ ..] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
@@ -576,7 +668,6 @@ fn start_stack(
             name: parsed.value("name"),
             prompt: parsed.value("prompt"),
             agent: parsed.value("agent"),
-            zero_comments,
         },
     )
 }
@@ -602,31 +693,16 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "wait-seconds",
             "stagger-seconds",
         ],
-        &[
-            "stack",
-            "here",
-            "many",
-            "zero-comments",
-            "no-zero-comments",
-            "unique",
-        ],
+        &["stack", "here", "many", "unique"],
     )?;
 
     refuse(&parsed)?;
-    let zero_comments = if parsed.flag("zero-comments") {
-        Some(true)
-    } else if parsed.flag("no-zero-comments") {
-        Some(false)
-    } else {
-        None
-    };
-
     if parsed.flag("many") {
-        return start_many(ctx, &parsed, zero_comments);
+        return start_many(ctx, &parsed);
     }
 
     if parsed.flag("stack") {
-        return start_stack(ctx, &parsed, zero_comments);
+        return start_stack(ctx, &parsed);
     }
 
     if let Some(slug) = parsed.value("task") {
@@ -647,18 +723,12 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
                 here: false,
                 unique: false,
                 agent: parsed.value("agent"),
-                zero_comments,
             },
         );
     }
     let [repo, id] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
-    if parsed.flag("here") && zero_comments.is_some() {
-        return Err(Failure::say(
-            "--zero-comments and --no-zero-comments apply to a new workspace, so they do not go with --here",
-        ));
-    }
 
     start(
         ctx,
@@ -668,7 +738,6 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             here: parsed.flag("here"),
             unique: parsed.flag("unique"),
             agent: parsed.value("agent"),
-            zero_comments,
         },
     )
 }

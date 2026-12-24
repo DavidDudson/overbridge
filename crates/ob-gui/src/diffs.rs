@@ -1,10 +1,10 @@
 //! The diff panes of the window: one per workspace, read from obd's `GET /view/diff/<ws>` on first use. A hunk action is the
 //! `diff-patch` action posted to obd, which owns every git mutation; the pane keeps only its cursor and mode.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ob_action::{Action, DiffView};
+use ob_action::{Action, DiffView, HeldMark, Scope, TurnSpan};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
@@ -15,20 +15,32 @@ use ob_gui_views::{ActionCall, Fetch as _};
 use crate::actions::Actions;
 use crate::daemon::Daemon;
 
-/// A workspace's diff as read from obd.
-#[derive(Debug, Default)]
+/// A diff as read: what it compares, and its files, each with the repo folder it came from.
+#[derive(Debug)]
 pub(crate) struct Loaded {
-    /// The changed files, each with the repo folder it came from.
+    scope: Scope,
+    /// The turn the read named.
+    at: Option<u64>,
     files: Vec<(PathBuf, FileDiff)>,
+    turn: Option<TurnSpan>,
+    note: Option<String>,
     /// The review findings held for the workspace.
+    held: Vec<HeldMark>,
+}
+
+/// What a read says beside the folders its files came from.
+struct Shown {
+    files: Vec<FileDiff>,
+    turn: Option<TurnSpan>,
+    note: Option<String>,
     findings: Findings,
-    /// Whether the files are the branch's commits, which no hunk action applies to.
-    branch: bool,
 }
 
 /// What a read of one workspace's diff needs, so a background thread can do it without the shell.
 #[derive(Debug, Clone)]
 pub(crate) struct Loader {
+    scope: Scope,
+    at: Option<u64>,
     daemon: Option<Daemon>,
     root: PathBuf,
     ws: String,
@@ -42,23 +54,29 @@ impl Loader {
     /// The files changed in every repo folder of the workspace, each with the folder its path is relative to.
     pub(crate) fn load(&self) -> Result<Loaded, String> {
         let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
+        let turn = self.at.map_or_else(String::new, |at| format!("&at={at}"));
         let body = daemon
-            .get(&format!("/view/diff/{}", self.ws))
+            .get(&format!(
+                "/view/diff/{}?scope={}{turn}",
+                self.ws,
+                self.scope.word()
+            ))
             .map_err(|error| hinted(&error))?;
         let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
-        let mut loaded = Loaded {
-            findings: Findings::new(view.held),
-            branch: view.branch,
-            ..Loaded::default()
-        };
+        let mut files = Vec::new();
         for repo in view.repos {
             let dir = self.root.join(&self.ws).join(&repo.repo);
             let parsed = parse_diff(&repo.diff).map_err(|error| error.to_string())?;
-            loaded
-                .files
-                .extend(parsed.into_iter().map(|file| (dir.clone(), file)));
+            files.extend(parsed.into_iter().map(|file| (dir.clone(), file)));
         }
-        Ok(loaded)
+        Ok(Loaded {
+            scope: self.scope,
+            at: self.at,
+            files,
+            turn: view.turn,
+            note: view.note,
+            held: view.held,
+        })
     }
 }
 
@@ -82,8 +100,6 @@ pub(crate) struct Diffs {
     panes: HashMap<String, DiffPane>,
     /// The repo folder of each file of a workspace's diff, in the pane's file order.
     folders: HashMap<String, Vec<PathBuf>>,
-    /// The workspaces whose diff shows the branch and not the working tree.
-    branches: HashSet<String>,
     actions: Actions,
 }
 
@@ -96,7 +112,6 @@ impl Diffs {
             daemon,
             panes: HashMap::new(),
             folders: HashMap::new(),
-            branches: HashSet::new(),
         }
     }
 
@@ -108,47 +123,116 @@ impl Diffs {
         self.theme = theme;
     }
 
+    /// What the pane of `workspace` compares; the branch before it is first opened.
+    pub(crate) fn scope(&self, workspace: &str) -> Scope {
+        self.panes
+            .get(workspace)
+            .map_or(Scope::Branch, DiffPane::scope)
+    }
+
     /// A reader of the diff of `workspace` that can run off the UI thread.
     pub(crate) fn loader(&self, workspace: &str) -> Loader {
         Loader {
+            scope: self.scope(workspace),
+            at: self.panes.get(workspace).and_then(DiffPane::pinned),
             daemon: self.daemon.clone(),
             root: self.root.clone(),
             ws: workspace.to_owned(),
         }
     }
 
-    /// Records where each file of `loaded` came from and hands back what the pane draws.
-    fn keep(&mut self, workspace: &str, loaded: Loaded) -> (Vec<FileDiff>, Findings) {
+    /// Keeps the folders of a diff read for `workspace` and hands back the rest of it.
+    fn keep_folders(&mut self, workspace: &str, loaded: Loaded) -> Shown {
         let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) = loaded.files.into_iter().unzip();
+        let repos = folders
+            .iter()
+            .filter_map(|dir| dir.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect();
         self.folders.insert(workspace.to_owned(), folders);
-        if loaded.branch {
-            self.branches.insert(workspace.to_owned());
-        } else {
-            self.branches.remove(workspace);
+        Shown {
+            findings: Findings::new(loaded.held).in_repos(repos),
+            files,
+            turn: loaded.turn,
+            note: loaded.note,
         }
-        (files, loaded.findings)
+    }
+
+    fn read(&mut self, workspace: &str) -> Result<Shown, String> {
+        let loaded = self.loader(workspace).load()?;
+        Ok(self.keep_folders(workspace, loaded))
     }
 
     /// The pane of `workspace`, reloading its files each time it is asked to open.
     pub(crate) fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
-        let loaded = self.loader(workspace).load()?;
-        let (files, findings) = self.keep(workspace, loaded);
+        let shown = self.read(workspace)?;
         let pane = self
             .panes
             .entry(workspace.to_owned())
             .or_insert_with(|| DiffPane::new(Vec::new(), self.theme.clone(), pane_config()));
-        pane.set_files(files);
-        pane.set_findings(findings);
+        pane.set_files(shown.files);
+        pane.set_findings(shown.findings);
+        pane.describe(shown.turn, shown.note);
         Ok(pane)
     }
 
+    /// Reads the diff of `workspace` for `scope`, at the turn `at` names, and shows it. On a failed read the pane keeps
+    /// what it shows.
+    pub(crate) fn switch(
+        &mut self,
+        workspace: &str,
+        scope: Scope,
+        at: Option<u64>,
+    ) -> Result<(), String> {
+        let loader = Loader {
+            scope,
+            at,
+            ..self.loader(workspace)
+        };
+        let shown = self.keep_folders(workspace, loader.load()?);
+        let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
+        pane.show(scope, shown.files);
+        pane.set_findings(shown.findings);
+        pane.describe(shown.turn, shown.note);
+        Ok(())
+    }
+
+    /// Shows the turn that began at `at` with the cursor on `path` of `repo`.
+    pub(crate) fn show_turn(
+        &mut self,
+        workspace: &str,
+        at: u64,
+        (repo, path): (&str, &str),
+    ) -> Result<(), String> {
+        self.switch(workspace, Scope::Turn, Some(at))?;
+        let folders = self.folders.get(workspace);
+        let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
+        let found = pane
+            .state()
+            .files()
+            .iter()
+            .zip(folders.into_iter().flatten())
+            .position(|(file, dir)| {
+                file.path == path && dir.file_name().is_some_and(|name| name == repo)
+            });
+        if let Some(index) = found {
+            pane.goto_file(index);
+        }
+        Ok(())
+    }
+
     /// Shows a diff read by [`Loader::load`] off the UI thread; a pane that follows moves to the first file that
-    /// changed. True when the pane's diff changed.
+    /// changed. True when what the pane shows changed. A read for a scope or turn the pane has left is dropped.
     pub(crate) fn install(&mut self, workspace: &str, loaded: Loaded) -> bool {
-        let (files, findings) = self.keep(workspace, loaded);
+        let pinned = self.panes.get(workspace).and_then(DiffPane::pinned);
+        if (loaded.scope, loaded.at) != (self.scope(workspace), pinned) {
+            return false;
+        }
+        let shown = self.keep_folders(workspace, loaded);
         self.panes.get_mut(workspace).is_some_and(|pane| {
-            let moved = pane.refresh(files);
-            pane.set_findings(findings) || moved
+            let described = pane.describe(shown.turn, shown.note);
+            let moved = pane.refresh(shown.files);
+            pane.set_findings(shown.findings) || moved || described
         })
     }
 
@@ -170,11 +254,6 @@ impl Diffs {
         action: PatchAction,
         patch: &str,
     ) -> Result<(), String> {
-        if self.branches.contains(workspace) {
-            return Err(
-                "this diff shows the branch's commits: no hunk of it can be applied".to_owned(),
-            );
-        }
         let repo = self
             .panes
             .get(workspace)
@@ -197,11 +276,11 @@ impl Diffs {
             action: Action::DiffPatch.name(),
             args,
         })?;
-        let loaded = self.loader(workspace).load()?;
-        let (files, findings) = self.keep(workspace, loaded);
+        let shown = self.read(workspace)?;
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
-        pane.refresh_in_place(files);
-        pane.set_findings(findings);
+        pane.describe(shown.turn, shown.note);
+        pane.refresh_in_place(shown.files);
+        pane.set_findings(shown.findings);
         Ok(())
     }
 
@@ -254,17 +333,20 @@ mod tests {
         (head, String::from_utf8_lossy(&body).into_owned())
     }
 
-    /// Answers one connection: the diff for a read (`held` has a branch diff with a finding), `reply` for an action, whose
-    /// body is noted.
+    /// Answers one connection: the diff for a read, whose request line is noted, `reply` for an action, whose body is noted.
     fn answer(mut stream: UnixStream, noted: &Mutex<Vec<String>>, reply: &str) {
         let (head, body) = read_request(&mut stream);
         let text = if head.starts_with("GET /view/diff/work") {
+            noted
+                .lock()
+                .expect("lock")
+                .push(head.lines().next().unwrap_or_default().to_owned());
             let diff = serde_json::json!(DIFF);
             format!("{{\"repos\":[{{\"repo\":\"repo\",\"diff\":{diff}}}]}}")
         } else if head.starts_with("GET /view/diff/held") {
             let diff = serde_json::json!(DIFF);
             format!(
-                "{{\"branch\":true,\"held\":[{{\"file\":\"a.txt\",\"line\":2,\"severity\":\"nit\",\"keep\":true,\"summary\":\"s\"}}],\"repos\":[{{\"repo\":\"repo\",\"diff\":{diff}}}]}}"
+                "{{\"held\":[{{\"repo\":\"repo\",\"file\":\"a.txt\",\"line\":2,\"severity\":\"nit\",\"keep\":true,\"summary\":\"s\"}}],\"repos\":[{{\"repo\":\"repo\",\"diff\":{diff}}}]}}"
             )
         } else {
             noted.lock().expect("lock").push(body);
@@ -308,6 +390,65 @@ mod tests {
             Diffs::new(dir.to_owned(), Theme::darcula(), Some(daemon)),
             posted,
         )
+    }
+
+    #[test]
+    fn the_diff_opens_on_the_branch_and_a_late_read_of_a_left_scope_is_dropped() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-scope-{}", std::process::id()));
+        let (mut diffs, sent) = diffs_on(&dir, "{}");
+        diffs.open("work").expect("opens");
+        let late = diffs.loader("work").load().expect("reads");
+        diffs
+            .switch("work", Scope::Uncommitted, None)
+            .expect("switches");
+        let installed = diffs.install("work", late);
+        let asked = sent.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!(
+            (installed, diffs.scope("work"), asked),
+            (
+                false,
+                Scope::Uncommitted,
+                [
+                    "GET /view/diff/work?scope=branch HTTP/1.0",
+                    "GET /view/diff/work?scope=branch HTTP/1.0",
+                    "GET /view/diff/work?scope=uncommitted HTTP/1.0",
+                ]
+                .map(str::to_owned)
+                .to_vec()
+            )
+        );
+    }
+
+    #[test]
+    fn a_pick_from_the_turns_panel_asks_for_that_turn() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-turn-{}", std::process::id()));
+        let (mut diffs, sent) = diffs_on(&dir, "{}");
+        diffs.open("work").expect("opens");
+        let shown = diffs.show_turn("work", 1000, ("repo", "a.txt"));
+        let asked = sent.lock().expect("lock").last().cloned();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!(
+            (shown, asked.as_deref()),
+            (
+                Ok(()),
+                Some("GET /view/diff/work?scope=turn&at=1000 HTTP/1.0")
+            )
+        );
+    }
+
+    #[test]
+    fn the_findings_of_a_read_mark_the_file_of_their_repo() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-held-{}", std::process::id()));
+        let (mut diffs, _posted) = diffs_on(&dir, "{}");
+        let counts = diffs
+            .open("held")
+            .map(|pane| pane.state().findings().counts(0, "a.txt"));
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!(counts, Ok((1, 0)));
     }
 
     #[test]
@@ -366,29 +507,6 @@ mod tests {
                 &serde_json::json!("stage"),
                 &serde_json::json!(1)
             ))
-        );
-    }
-
-    #[test]
-    fn a_held_review_shows_its_findings_and_posts_no_hunk_action() {
-        let dir = PathBuf::from("/tmp").join(format!("obg-held-{}", std::process::id()));
-        let (mut diffs, posted) = diffs_on(&dir, "{}");
-        let counts = diffs
-            .open("held")
-            .map(|pane| pane.state().findings().counts("a.txt"));
-        let refused = diffs.apply("held", PatchAction::Revert, "patch");
-        let sent = posted.lock().expect("lock").len();
-        std::fs::remove_dir_all(&dir).unwrap_or_default();
-
-        assert_eq!(
-            (counts, refused, sent),
-            (
-                Ok((1, 0)),
-                Err(
-                    "this diff shows the branch's commits: no hunk of it can be applied".to_owned()
-                ),
-                0
-            )
         );
     }
 

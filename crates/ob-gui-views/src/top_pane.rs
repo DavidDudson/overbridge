@@ -158,6 +158,12 @@ impl TopPane {
         self.keep_cursor();
     }
 
+    /// Whether the filter is being typed, so every plain key is text.
+    #[must_use]
+    pub const fn editing(&self) -> bool {
+        self.editing
+    }
+
     /// What the user asked of the shell since the last call. A request is held until taken and a newer one replaces
     /// it, so the shell takes it after every key.
     pub const fn take_intent(&mut self) -> Option<Intent> {

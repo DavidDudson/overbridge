@@ -88,7 +88,6 @@ Workspaces
                                         items in dependency order, bottom first: one workspace (<slug>, else
                                         the first item's name plus -stack) holding a gh stack with one layer
                                         (branch + claim) per item, on layer 1, in a new tab running /loop-item
-  overbridge start ... --zero-comments          the new workspace's agent adds no comments and edits no README/docs (--no-zero-comments over the repo's agent.zero-comments)
   overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n]
                                         one start per item, in parallel (default half the CPUs, at most 4; --jobs caps it).
                                         The cap follows the machine-pressure state: one at a time while the
@@ -166,7 +165,7 @@ Workspaces
                                         flags replace its launch settings and stick for up and thaw; none
                                         resets them to config.yml's agent-launch. Refuses a mid-turn agent
                                         unless --force; an agent can relaunch only its own workspace
-  overbridge model <name> [<model>|default] [--fresh] [--force]
+  overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]
                                         print the model the workspace's agent starts on, or relaunch it on
                                         <model> (default: drop it), keeping its other launch settings; the
                                         model sticks for up and thaw. Agents may run it; same refusals as relaunch

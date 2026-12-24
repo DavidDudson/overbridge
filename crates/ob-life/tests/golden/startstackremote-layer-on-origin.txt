@@ -39,8 +39,7 @@ overbridge: 6-add-more-things already exists on origin; pull an existing stack w
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

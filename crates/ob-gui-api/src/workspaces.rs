@@ -95,6 +95,8 @@ pub struct Face {
     /// The question the workspace has waited longest on.
     pub ask: Option<String>,
     pub progress: Option<Progress>,
+    /// Tool errors in the last turn.
+    pub errors: u64,
 }
 
 /// One workspace card of the sidebar.
@@ -111,6 +113,8 @@ pub struct Card {
     pub face: Face,
     /// The key of the foldable block the group is in; a card without one is always shown.
     pub block: Option<String>,
+    /// The task counts, ready to draw; none with nothing to say.
+    pub tasks: Option<String>,
 }
 
 /// A move of the list selection; it stops at either end.
@@ -145,6 +149,23 @@ enum Stop {
     Fold(String),
 }
 
+/// One usage-limit window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LimitWindow {
+    /// 0 through 100.
+    pub pct: u64,
+    /// Epoch ms the window resets.
+    pub resets_at: u64,
+}
+
+/// What the server says of itself and of Claude's usage; each part is absent when the server does not know it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServerFacts {
+    pub version: Option<String>,
+    pub five_hour: Option<LimitWindow>,
+    pub weekly: Option<LimitWindow>,
+}
+
 /// The cards, the open blocks, the selection, and the workspaces opened as tabs with the one in focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspaces {
@@ -155,7 +176,7 @@ pub struct Workspaces {
     selected: Option<Stop>,
     tabs: Vec<String>,
     focus: Option<String>,
-    expanded: Option<String>,
+    server: ServerFacts,
 }
 
 impl Workspaces {
@@ -168,7 +189,7 @@ impl Workspaces {
             selected: None,
             tabs: Vec::new(),
             focus: None,
-            expanded: None,
+            server: ServerFacts::default(),
         };
         list.selected = list.stops().into_iter().next();
         list
@@ -186,6 +207,15 @@ impl Workspaces {
     #[must_use]
     pub fn cards(&self) -> &[Card] {
         &self.cards
+    }
+
+    #[must_use]
+    pub const fn server(&self) -> &ServerFacts {
+        &self.server
+    }
+
+    pub fn set_server(&mut self, server: ServerFacts) {
+        self.server = server;
     }
 
     /// The list top to bottom: a head before each block, then its cards while the block is open.
@@ -244,23 +274,7 @@ impl Workspaces {
         self.focus.as_deref()
     }
 
-    /// Whether the card of `ws` is shown in full.
-    #[must_use]
-    pub fn is_expanded(&self, ws: &str) -> bool {
-        self.expanded.as_deref() == Some(ws)
-    }
-
-    /// Shows the selected card in full, or folds it back when it already is.
-    pub fn toggle_expand(&mut self) {
-        let name = self.selected().map(|card| card.ws.clone());
-        self.expanded = match (name, self.expanded.as_deref()) {
-            (Some(name), Some(open)) if name == open => None,
-            (name, _) => name,
-        };
-    }
-
     pub fn select(&mut self, step: Step) {
-        self.expanded = None;
         let mut stops = self.stops();
         let last = stops.len().saturating_sub(1);
         let at = self.position(&stops).unwrap_or(0);
@@ -323,7 +337,7 @@ impl Workspaces {
         self.settle(at);
     }
 
-    /// Puts the selection back on a row that exists, falling back to the one at `at`, and drops a hidden card's expansion.
+    /// Puts the selection back on a row that exists, falling back to the one at `at`.
     fn settle(&mut self, at: usize) {
         let mut stops = self.stops();
         let kept = match &self.selected {
@@ -335,16 +349,6 @@ impl Workspaces {
 
         self.selected =
             kept.or_else(|| (!stops.is_empty()).then(|| stops.swap_remove(at.min(last))));
-
-        let shown = self
-            .expanded
-            .as_deref()
-            .and_then(|ws| self.card(ws))
-            .is_some_and(|card| matches!(self.stop_for(card), Stop::Card(_)));
-
-        if !shown {
-            self.expanded = None;
-        }
     }
 
     fn card(&self, ws: &str) -> Option<&Card> {
@@ -389,11 +393,8 @@ impl Workspaces {
     /// Open the selected workspace as a tab (once) and focus it; returns its name.
     pub fn open_selected(&mut self) -> Option<&str> {
         let name = self.selected()?.ws.clone();
-        if !self.tabs.contains(&name) {
-            self.tabs.push(name.clone());
-        }
-        self.focus = Some(name);
-        self.focus.as_deref()
+
+        self.open(&name)
     }
 
     /// Close a tab; when it had focus, focus passes to the tab that followed it, else the last.
@@ -442,6 +443,46 @@ impl Workspaces {
         })?;
         let name = card.ws.clone();
 
+        self.open(&name)
+    }
+
+    /// Open the workspace numbered `index` (0-based) in list order, iceboxed cards taking no number; past the last
+    /// changes nothing.
+    pub fn open_at(&mut self, index: usize) -> Option<&str> {
+        let card = self.cards.iter().filter(|card| !card.iceboxed).nth(index)?;
+        let name = card.ws.clone();
+
+        self.open(&name)
+    }
+
+    /// Open the workspace after the focused one in list order (or before it), wrapping and skipping iceboxed cards.
+    /// With nothing focused, the first (or the last).
+    pub fn open_step(&mut self, forward: bool) -> Option<&str> {
+        let count = self.cards.len();
+        let at = self
+            .focus
+            .as_deref()
+            .and_then(|ws| self.cards.iter().position(|card| card.ws == ws));
+        let start = at.unwrap_or_else(|| if forward { count.saturating_sub(1) } else { 0 });
+        let step = if forward { 1 } else { count.saturating_sub(1) };
+        let card = (1..=count).find_map(|turn| {
+            let next = start
+                .saturating_add(step.saturating_mul(turn))
+                .checked_rem(count)?;
+
+            self.cards.get(next).filter(|card| !card.iceboxed)
+        })?;
+        let name = card.ws.clone();
+
+        self.open(&name)
+    }
+
+    /// Select `name` and open it as a tab; `None` (nothing changes) when no card has that name. One in a folded block
+    /// opens with the block's head selected.
+    pub fn open(&mut self, name: &str) -> Option<&str> {
+        let card = self.card(name)?;
+        let name = card.ws.clone();
+
         self.selected = Some(self.stop_for(card));
         if !self.tabs.contains(&name) {
             self.tabs.push(name.clone());
@@ -473,13 +514,6 @@ impl Workspaces {
                     })
             }
             None => 0,
-        }
-    }
-
-    /// Focus the tab at `index` (0-based); an index past the last tab changes nothing.
-    pub fn focus_tab(&mut self, index: usize) {
-        if let Some(name) = self.tabs.get(index) {
-            self.focus = Some(name.clone());
         }
     }
 
@@ -521,6 +555,7 @@ mod tests {
             waiting_since: None,
             face: Face::default(),
             block: None,
+            tasks: None,
         }
     }
 
@@ -653,26 +688,6 @@ mod tests {
     }
 
     #[test]
-    fn space_expands_the_selected_card_until_it_is_toggled_moved_or_gone() {
-        let mut list = list(&["a", "b"]);
-        list.toggle_expand();
-        assert_eq!(
-            (list.is_expanded("a"), list.is_expanded("b")),
-            (true, false)
-        );
-        list.replace(vec![card("b"), card("a")]);
-        assert_eq!(list.is_expanded("a"), true);
-        list.toggle_expand();
-        assert_eq!(list.is_expanded("a"), false);
-        list.toggle_expand();
-        list.select(Step::Next);
-        assert_eq!(list.is_expanded("a"), false);
-        list.toggle_expand();
-        list.replace(vec![card("a")]);
-        assert_eq!(list.is_expanded("b"), false);
-    }
-
-    #[test]
     fn a_refresh_keeps_the_selection_and_drops_gone_tabs() {
         let mut list = list(&["a", "b", "c"]);
         list.select(Step::Next);
@@ -687,6 +702,21 @@ mod tests {
         list.replace(vec![card("x")]);
         assert_eq!(selected(&list), Some("x"));
         assert_eq!(list.focused(), None);
+    }
+
+    #[test]
+    fn open_by_name_focuses_that_card_and_an_unknown_name_changes_nothing() {
+        let mut list = Workspaces::new(vec![card("a"), card("b")]);
+
+        assert_eq!(list.open("b"), Some("b"));
+        let opened = list.clone();
+        assert_eq!(list.open("gone"), None);
+
+        assert_eq!(list, opened);
+        assert_eq!(
+            (selected(&list), list.tabs()),
+            (Some("b"), &["b".to_owned()][..])
+        );
     }
 
     #[test]
@@ -778,17 +808,51 @@ mod tests {
         assert_eq!(list.focused(), None);
     }
 
+    /// Open `on` cards with an iceboxed one, then a folded block.
+    fn numbered() -> Workspaces {
+        Workspaces::new(vec![
+            in_block("a", "on"),
+            Card {
+                iceboxed: true,
+                ..in_block("ice", "on")
+            },
+            in_block("b", "on"),
+            in_block("c", "rest"),
+        ])
+        .with_open("on")
+    }
+
     #[test]
-    fn a_tab_is_focused_by_its_position() {
-        let mut list = list(&["a", "b", "c"]);
-        for step in [Step::First, Step::Next, Step::Next] {
-            list.select(step);
-            list.open_selected();
+    fn a_number_opens_the_workspace_at_that_place_in_list_order() {
+        let cases = [(0, Some("a")), (1, Some("b")), (2, Some("c")), (3, None)];
+        for (index, expect) in cases {
+            let mut list = numbered();
+
+            assert_eq!(list.open_at(index), expect, "{index}");
+            assert_eq!(list.focused(), expect, "{index}");
         }
-        for (index, expect) in [(0, "a"), (1, "b"), (9, "b"), (2, "c")] {
-            list.focus_tab(index);
-            assert_eq!(list.focused(), Some(expect), "{index}");
+        let mut list = numbered();
+        for index in [1, 2, 1] {
+            list.open_at(index);
         }
+        assert_eq!(list.tabs(), ["b".to_owned(), "c".to_owned()]);
+        assert_eq!(drawn(&list), "[+on 3] a ice *b [rest 1]");
+    }
+
+    #[test]
+    fn a_step_opens_the_neighbouring_workspace_and_wraps() {
+        let cases: [(bool, &[&str]); 2] = [
+            (true, &["a", "b", "c", "a"]),
+            (false, &["c", "b", "a", "c"]),
+        ];
+        for (forward, expected) in cases {
+            let mut list = numbered();
+
+            for expect in expected {
+                assert_eq!(list.open_step(forward), Some(*expect), "{forward}");
+            }
+        }
+        assert_eq!(Workspaces::new(Vec::new()).open_step(true), None);
     }
 
     #[test]

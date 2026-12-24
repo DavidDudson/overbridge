@@ -1,0 +1,59 @@
+exit 1
+adding app to spike
+removed spike
+overbridge: app task/spike (or its stack or issue) is claimed by workspace w9
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w5": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w6": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w7": {
+      "created": "<at>",
+      "repos": {},
+      "admin": {
+        "at": "<at>"
+      }
+    },
+    "w9": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "task/spike"
+        }
+      }
+    }
+  }
+}
+--- file claude-config/.claude.json
+{
+  "projects": {}
+}

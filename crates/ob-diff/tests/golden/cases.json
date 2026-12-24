@@ -1134,6 +1134,45 @@
   ]
  },
  {
+  "name": "docs-instruction-note",
+  "diff": "diff --git a/CLAUDE.md b/CLAUDE.md\n--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1,2 +1,2 @@\n # Rules\n-Use npm.\n+Use pnpm.\ndiff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1,2 +1,2 @@\n # Demo\n-Run npm.\n+Run pnpm.\n",
+  "options": {},
+  "focused": "\u001b[1mfocused diff\u001b[0m \u001b[36m1 of 2 files, 1 change\u001b[0m\u001b[2m · hidden: docs 1\u001b[0m\n\n\u001b[1m── CLAUDE.md\u001b[0m\u001b[2m \u001b[0m\u001b[32m+1\u001b[0m \u001b[31m−1\u001b[0m\n\u001b[2m@@ -1,2 +1,2 @@\u001b[0m\n # Rules\n\u001b[31m-Use npm.\u001b[0m\n\u001b[32m+Use pnpm.\u001b[0m\n\n\u001b[2mcollapsed\u001b[0m\n\u001b[2m  README.md  docs +1 −1\u001b[0m\n\u001b[2magent instructions are never hidden\u001b[0m\n",
+  "stats": "files  2 → 1  (-50%)\nlines  4 → 2  (-50%)\n  docs       1 file, 2 lines\n  agent instructions are never hidden",
+  "rows": [
+   [
+    {
+     "note": "@@ -1,2 +1,2 @@"
+    },
+    {
+     "left": {
+      "text": "# Rules",
+      "removed": false
+     },
+     "right": {
+      "text": "# Rules",
+      "added": false
+     }
+    },
+    {
+     "left": {
+      "text": "Use npm.",
+      "removed": true
+     },
+     "right": {
+      "text": "Use pnpm.",
+      "added": true
+     }
+    }
+   ],
+   [
+    {
+     "note": "docs (hidden)"
+    }
+   ]
+  ]
+ },
+ {
   "name": "docs-claude",
   "diff": "diff --git a/CLAUDE.md b/CLAUDE.md\nindex 111..222 100644\n--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1,1 +1,1 @@\n-old\n+new\n",
   "options": {},

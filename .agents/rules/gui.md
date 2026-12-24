@@ -11,10 +11,12 @@ paths:
   - "crates/ob-gui-fixture/**"
   - "crates/ob-gui-views/**"
   - "crates/ob-view/**"
-  - "crates/ob-proto/src/gui.rs"
+  - "crates/ob-proto/src/gui/**"
   - "proto/fixtures/gui/**"
   - "proto/fixtures/gui-input/**"
   - "crates/obd/src/view_run.rs"
+  - "crates/obd/src/perf_view.rs"
+  - "crates/ob-perf/src/gui.rs"
   - "crates/ob-work/src/view.rs"
 ---
 
@@ -24,21 +26,25 @@ paths:
 - Pick a token by its job (its doc in `theme.rs`). Draw every background `deck`, `hull` only under the pointer, and divide panes with `line`.
 - Take type, size, radius, spacing and motion values from `ob_gui_api::metrics`, and add a new one there. Set ligatures by surface: on in the diff and editor, off in the window root, terminal, tool output and approvals. Draw state changes at once; only the running glyph moves.
 - Keep `crates/ob-gui-api/src/keys.rs` in step with `crates/ob-life/src/keys.rs`. A test fails on one key bound to two actions.
+- Keep the window's workspace chords as tmux's (`crates/ob-mux/src/conf.rs`): Alt-1..9 and Alt-comma / Alt-period reach every workspace in list order, opening its tab; iceboxed cards take no number. Alt-[ and Alt-] cycle opened tabs only.
 - A GUI crate (`ob-gui`, `ob-terminal-gpui`, `ob-gui-diff-gpui`) links GPUI and builds apart from the workspace. A new one needs `--exclude` in the `rust-build`, `rs-test`, `rs-clippy`, `rs-doc` and `rs-deny` recipes in `justfile`, coverage by `gui-clippy`, `gui-test` and `gui-deny`, and an entry in the `[gui]` section of `arch/budget.toml`.
 - Put new GUI-only dependencies in the `[gui]` budget, not the core cap (core: 270 crates, 15 proc-macros). `ob-terminal` and `ob-gui-api` take no GPUI dependency.
 - Mount a data pane in the shell as a host module (`TopHost`, `RequestsHost`, `TurnsHost`) that takes a read and a key and returns lines or an intent. Alt-T and Alt-N hand the keyboard to the top and turns panes. Alt-R and Alt-M (and the palette entries `Tab: @<name>`) show an orchestration tab (`tabs.rs`) over the pane; add each tab to `Tab::ALL`.
+- Give a new pane key a row in `key_groups.rs`, which the shortcuts sheet reads; a new pane is a `Place` and a case in its key test.
+- Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
 - Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`; when a row cannot be ranked, order by block alone and keep the server's order inside one.
 - Head the workspace list with `ob_state::Block`, only `NeedsYou` open at start. A folded head shows one badge per `ob_state::Group`, drawn with `PlateState::of`. A row without a group gets no head.
 - Keep a hovered card's group and place until the pointer leaves it, the block folds or the workspace goes.
 - Prune tabs, count waiting agents and find the next one over every card, those in folded blocks too.
 - Keep logic in no-window modules with the tests (`rows.rs`, `keys.rs`, `palette.rs`, `grid.rs`, `controller.rs`, `TopHost`). Keep the element builders (`pane.rs`, `view.rs`) thin.
-- A notice is posted to `NoticeStack` and never takes focus; its timing lives in `ob_gui_api::Notices`.
+- Draw loading and an empty list in ink, never a status colour, which means a failure.
+- A notice is posted to `NoticeStack` and never takes focus; its timing lives in `ob_gui_api::Notices`. `changes.rs` alone picks which workspace changes post one, from sidebar reads; a first sight of a workspace posts nothing.
 - `overlays::command_palette` does its own filtering in `sections`, with the library's off; a caller passes groups and recent ids and takes `Chosen`.
 - Give the GUI no timer or idle poll, except the one shot that drops the next notice while one is leaving. Redraw only on input, resize, a server event whose read changed what is shown, or an opt-in follow mode that defaults off. A hidden terminal pane must not send frames to the window.
 - Drive the terminal through obd's session host on `session.sock`: `agent-<ws>` for Claude, `gui-<ws>-<kind>` for the rest, so a restarted GUI reattaches. The agent pane attaches to `agent-<ws>` and never starts one. A GUI attaches as a viewer unless it claims control. Never type Enter for the user into the shell pane.
 - A theme setting (`[gui] theme`, `OB_GUI_THEME`) is a built-in name or a file path; a file names its `base` or takes Darcula. A built-in theme is a row of `BUILTINS` in `theme.rs` and passes every floor. Label a `primary` fill with `primary_ink`.
 - Write a bad theme file or env entry to stderr and fall back to the built-in theme. Never apply a theme half way. `OB_GUI_THEME_WATCH=1` (off by default, for development) reloads the `OB_GUI_THEME` file on save; a bad save keeps the theme in use.
-- Keep the diff pane free of processes and the clipboard. It returns an `Effect`; the shell posts `diff.patch` (stage, unstage, revert) to obd's `/v1/action` with the repo folder the file came from, then reloads. The GUI never runs git. Comments anchor by path, side and line text, never by row.
+- Keep the diff pane free of processes and the clipboard. It returns an `Effect`; the shell posts `diff.patch` (stage, unstage, revert) to obd's `/v1/action` with the repo folder the file came from, then reloads. The GUI never runs git. obd owns what each scope compares; the pane holds only the chosen scope and the turn a reply named, and offers patching where `Scope::patchable`. Comments anchor by path, side and line text, never by row.
 - Draw a held review finding with `Flag` (filled when sent, hollow and muted when toggled off), and take findings only from `/view/diff/<ws>`. A diff marked `branch` takes no hunk action.
 - Keep idle renders of the window at 30 or fewer.
 - Build form controls from `ob-gui`'s `controls` modules, never from raw library widgets, and show each state of a new one in `component_gallery.rs`. Map state to tokens in a pure function, and draw focus with `controls::ringed` with the library's own ring off.
@@ -47,6 +53,7 @@ paths:
 - Draw a gallery code pane from `ob-gui-fixture` through the shell's own `pane_config`, so it cannot drift from the live pane.
 - Draw an agent's state only with `AgentStatus` (`agent_status.rs`). Add an icon as an SVG in `assets/lucide` and a row in `lucide.rs`. A status glyph holds still: nothing loops.
 - Build window chrome from `TitleBar`, `StatusBar`, `TabStrip` and `Workbench` (`title_bar.rs`, `status_bar.rs`, `tab_strip.rs`, `workbench.rs`); never lay out a second bar, tab row or pane frame by hand.
+- Draw a workspace in the sidebar only with `WorkspaceCard` (`workspace_card.rs`); what it says is decided in `CardLook`.
 - Draw an agent in a fleet with `AgentCard` and the projects with their threads with `FleetTree`, ordered by `fleet.rs`. Pass both the seconds since the last change: neither reads a clock.
 - Each signature shape has one meaning. Draw it only for that meaning and only with its component: `PaneFrame` brackets (typing goes here), `Hatch` (stop, approve or deny), `ContextGauge` segments (a measured, finite amount) and `StatePlate` (a workspace's state).
 - Add a text/surface pair that must stay readable to `Theme::contrast_checks`; the contrast test and the palette's `Gallery` view (`gallery.rs`, which also lists every token and the frame stats) both read it.
@@ -60,6 +67,7 @@ paths:
 
 - Keep these crates toolkit-free: nothing reads a transcript, socket or clock. The shell injects the transport (`Fetch`) and calls in; panes draw `ViewLine`s with `ob_gui_api::Token`.
 - A pane carries out nothing itself. It queues an intent (`take_intent`, `take_target`, `take_reply`, `take_diff`, `take_copy`) for the shell to run.
+- `GET /view/held/<ws>` is a review workspace's held findings; re-read it on `held:<ws>`, `review` and `prlist:reviews`. Leave `newCommits` absent unless the reviews list or the environment says so.
 - A view reads `GET /view/<path>` and re-reads it only on an `event: changed` frame, never on a timer. Refuse a workspace name containing `/` in a `ViewKey` or refresh path.
 - Strip control bytes from any text an agent or server wrote before it becomes a `ViewLine`.
 - `confirm` of a request decision refuses under an agent, when nothing was picked, and when the request is gone, decided, expired or has another digest than the one shown.
@@ -72,7 +80,9 @@ paths:
 - Keep `ob-view` builders pure functions over slim serde input types. Put file and process reads in `read.rs` and `caches.rs` with the clock and pid probe injected.
 - Add a model or field in `ob_proto::gui` and the fixtures first, then `ob-view`. Each output `proto/fixtures/gui/<schema>.<case>.json` needs an input `proto/fixtures/gui-input/<schema>.<case>.json`. `crates/ob-view/tests/golden.rs` fails on a stale pair.
 - Read maps whose key order the output keeps (`state.json` workspaces and claims, the top cache buttons) as `Ordered`, never a sorted map. Read agent files without a catch-all field, since serde buffers the whole object.
+- Join the `prs/<kind>` view's silences and review environments from their files on read, and publish its key from `gui_watch.rs` when one changes.
 - Treat a missing or misshapen cache file as empty and drop unreadable rows. Never fail a view for one bad row.
 - Keep the requests view user-only. Never add `request ls|show|approve|deny|grants|revoke` to the tool tables; `tests/golden.rs` fails if you do.
 - Attach a `StateCard` only from the reader. A golden input with no card yields the card-free model. Do not bump `SCHEMA_VERSION` for an optional field.
+- Build the Perf models (`ob_proto::gui::perf`) in `ob_perf::gui`, not `ob-view`, so their order and figures are the pane's own. `obd`'s `perf_view.rs` serves them.
 - Answer `GET /view/*` in obd. The `ob view` command prints one JSON line on stdout; a failure prints `overbridge: no view <path>` or `no workspace <ws>` on stderr with exit 1.

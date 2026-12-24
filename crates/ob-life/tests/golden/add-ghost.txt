@@ -39,8 +39,7 @@ overbridge: no workspace 'ghost'
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

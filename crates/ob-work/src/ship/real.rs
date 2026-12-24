@@ -7,6 +7,7 @@ use std::time::Duration;
 use ob_cli::env::repo_of;
 use ob_cli::stack::{containing, read_stacks};
 use ob_cli::{Env, Git};
+use ob_config::Approvals;
 use ob_spawn::wait_within;
 use ob_ws::{pre_commit_replacement, with_base};
 use serde_json::Value;
@@ -139,27 +140,12 @@ impl Real<'_> {
             .and_then(|found| ob_config::explicit_close_fully(&found))
     }
 
-    fn zero_comments(&self) -> bool {
-        if let Some(own) = self
-            .workspace()
-            .and_then(|held| held.get("zeroComments"))
-            .and_then(Value::as_bool)
-        {
-            return own;
-        }
-        let (Some(held), Some(name)) = (self.workspace(), self.env.name.as_deref()) else {
-            return false;
-        };
-
-        held.get("repos")
-            .and_then(Value::as_object)
-            .is_some_and(|repos| {
-                repos.keys().any(|repo| {
-                    let tree = self.env.root.join(name).join(repo);
-
-                    repo_zero_comments(self.env, &tree)
-                })
-            })
+    fn approvals(&self) -> Approvals {
+        self.env
+            .name
+            .as_deref()
+            .and_then(|name| Approvals::read_marker(&self.env.meta(), name))
+            .unwrap_or_default()
     }
 
     fn watch(&self) -> bool {
@@ -193,22 +179,11 @@ impl Real<'_> {
             repo: self.repo.clone(),
             default_branch: self.default.clone(),
             review_ship_pr: self.review_ship_pr(),
-            zero_comments: self.zero_comments(),
+            approvals: self.approvals(),
             close_fully: self.close_fully(),
             watch: self.watch(),
         }
     }
-}
-
-/// Whether the repo at `tree` turns zero-comments mode on in its config.
-fn repo_zero_comments(env: &Env, tree: &Path) -> bool {
-    ob_cli::config_get::resolve(env, &ob_cli::GitCli, Some(&tree.to_string_lossy()))
-        .and_then(|found| {
-            found
-                .pointer("/agent/zeroComments")
-                .and_then(Value::as_bool)
-        })
-        .unwrap_or(false)
 }
 
 impl Run for Real<'_> {
@@ -387,19 +362,22 @@ mod tests {
     }
 
     #[test]
-    fn the_claim_and_the_workspaces_own_zero_comments_come_from_state() {
+    fn the_claim_comes_from_state_and_the_approvals_from_the_marker() {
         let root = tempfile::tempdir().unwrap();
         let env = env_in(root.path(), Some("ws1"));
         let state = json!({"workspaces": {
-            "ws1": {"repos": {"app": {"branch": "feat/12-x"}}, "zeroComments": true},
-            "ws2": {"repos": {"app": {"branch": "feat/9-y"}}, "zeroComments": false},
+            "ws1": {"repos": {"app": {"branch": "feat/12-x"}}},
         }});
         let deps = real(&env, state);
 
         assert_eq!(deps.claimed_branch("app"), Some("feat/12-x".to_owned()));
         assert_eq!(deps.claimed_branch("other"), None);
-        assert!(deps.zero_comments());
-        assert!(!real(&env_in(root.path(), None), json!({})).zero_comments());
+        assert_eq!(deps.approvals().kinds(), ["comments"]);
+
+        std::fs::create_dir_all(env.meta().join("agent")).unwrap();
+        std::fs::write(Approvals::marker(&env.meta(), "ws1"), "docs\n").unwrap();
+
+        assert_eq!(deps.approvals().kinds(), ["docs"]);
     }
 
     #[rstest::rstest]

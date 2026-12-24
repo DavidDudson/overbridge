@@ -8,7 +8,7 @@ use ob_termtext::{Color, box_bottom, box_row, box_top, colorize, dim, fit, plura
 use serde::Deserialize;
 
 use crate::dash_rows::{StageTally, stage_label};
-use crate::dashboard::{Summary, cost_label};
+use crate::dashboard::{Summary, cost_label, hit_pct, mean_context};
 use crate::fmt::{duration, format_tokens, pct};
 use crate::frame::{ListCursor, VIEW_CHROME, ViewFrame, filler_rows, footer_row, selectable_rows};
 use crate::text::{head, pad_end, pad_start};
@@ -58,7 +58,7 @@ const fn column<T>(id: &'static str, kind: Kind, value: fn(&T) -> Option<Cell>) 
     }
 }
 
-fn check_totals(summary: &Summary) -> (f64, f64) {
+pub(crate) fn check_totals(summary: &Summary) -> (f64, f64) {
     summary
         .checks
         .values()
@@ -261,17 +261,9 @@ fn waits_line(summary: &Summary) -> String {
 
 fn tokens_line(summary: &Summary) -> String {
     let tokens = &summary.tokens;
-    let all = tokens.input + tokens.cache_create + tokens.cache_read;
-    let hit = if all > 0.0 {
-        format!("{}%", to_fixed(tokens.cache_read / all * 100.0, 1))
-    } else {
-        "n/a".to_owned()
-    };
-    let mean = if tokens.turns > 0.0 {
-        tokens.context_sum / tokens.turns
-    } else {
-        0.0
-    };
+    let hit =
+        hit_pct(tokens).map_or_else(|| "n/a".to_owned(), |pct| format!("{}%", to_fixed(pct, 1)));
+    let mean = mean_context(tokens);
 
     format!(
         "tokens  in {} out {} cache w {} r {}  hit {hit}  context {} mean, {} peak",
@@ -374,7 +366,7 @@ fn workspace_details(entry: Option<&WorkspaceSummary>) -> [String; 6] {
     ]
 }
 
-fn top_groups(repo: &RepoSummary) -> Vec<(&String, &RepoGroup)> {
+pub(crate) fn top_groups(repo: &RepoSummary) -> Vec<(&String, &RepoGroup)> {
     let mut groups: Vec<_> = repo.groups.iter().collect();
 
     groups.sort_by(|(first_name, first), (second_name, second)| {

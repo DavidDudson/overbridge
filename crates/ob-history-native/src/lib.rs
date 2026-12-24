@@ -23,6 +23,7 @@ use ob_history::ordered::Ordered;
 use ob_history::prices::Prices;
 use ob_history::views::{self, Env, Options, Ran};
 use ob_history::{hooks, lsp, store};
+use ob_proto::gui::TaskCounts;
 
 mod export_cmd;
 mod links;
@@ -275,13 +276,44 @@ impl fmt::Display for Declined {
     }
 }
 
+/// Sums the task rows of one state record. The caller supplies it: the rules live in `ob-task`, a layer this crate cannot
+/// depend on.
+pub type CountTasks = fn(&[Value]) -> Option<TaskCounts>;
+
+/// Every workspace of `state.json` with its task counts; empty without the file. An error when it cannot be read, so a
+/// live workspace is never taken for a removed one.
+fn task_counts(
+    meta: &Path,
+    count: CountTasks,
+) -> std::io::Result<Vec<(String, Option<TaskCounts>)>> {
+    let state: Option<Value> = match std::fs::read_to_string(meta.join("state.json")) {
+        Ok(text) => Some(serde_json::from_str(&text)?),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => return Err(err),
+    };
+    let workspaces = state
+        .as_ref()
+        .and_then(|state| state.get("workspaces"))
+        .and_then(Value::as_object);
+
+    Ok(workspaces
+        .into_iter()
+        .flatten()
+        .map(|(ws, record)| {
+            let rows = record.get("tasks").and_then(Value::as_array);
+
+            (ws.clone(), rows.and_then(|rows| count(rows)))
+        })
+        .collect())
+}
+
 /// Rebuild `<meta>/perf.json` as `refreshPerf` does (`src/perf-cache.ts`).
 ///
 /// The deps the TypeScript side reads (root prices and settings, the links of every workspace with history, claims, the queue cap) are read here, then every view is computed and written by rename.
 ///
 /// # Errors
 /// `state.json` cannot be read, or a view or the write failed.
-pub fn refresh_perf(meta: &Path) -> Result<(), Declined> {
+pub fn refresh_perf(meta: &Path, count: CountTasks) -> Result<(), Declined> {
     let root = meta
         .parent()
         .ok_or_else(|| Declined("no root".to_owned()))?;
@@ -309,6 +341,10 @@ pub fn refresh_perf(meta: &Path) -> Result<(), Declined> {
         working_hours: settings.working_hours.clone(),
         idle_days: settings.idle_days,
         claims: claims(meta).unwrap_or_default(),
+        tasks: Ordered::from_entries(
+            task_counts(meta, count)
+                .map_err(|err| Declined(format!("cannot read state.json: {err}")))?,
+        ),
     };
     let views =
         ob_history::perf::compute(meta, &deps, now).map_err(|err| Declined(err.to_string()))?;
@@ -540,6 +576,7 @@ fn answer(
         working_hours: settings.working_hours.clone(),
         idle_days: settings.idle_days,
         claims,
+        tasks: Ordered::default(),
     };
     let env = Env {
         meta,
@@ -581,6 +618,20 @@ mod tests {
     #[case("status", false)]
     fn parses_only_what_it_takes(#[case] line: &str, #[case] taken: bool) {
         assert_eq!(parse(&words(line)).is_some(), taken);
+    }
+
+    #[test]
+    fn a_state_file_that_cannot_be_read_is_an_error_not_an_empty_census() {
+        let dir = tempfile::tempdir().unwrap();
+        let census = || {
+            task_counts(dir.path(), |_| None)
+                .map(|rows| rows.len())
+                .ok()
+        };
+
+        assert_eq!(census(), Some(0));
+        std::fs::write(dir.path().join("state.json"), "{torn").unwrap();
+        assert_eq!(census(), None);
     }
 
     #[test]

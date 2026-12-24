@@ -100,7 +100,9 @@ pub enum RowView {
         /// Held findings on the file that were toggled off.
         off: usize,
     },
-    /// A held finding of the file above.
+    /// Heads the findings that are on no file of the diff.
+    Outside,
+    /// A held finding.
     Note {
         /// The finding's mark.
         flag: Flag,
@@ -277,7 +279,8 @@ fn file_header(file: &FileDiff) -> RowView {
     }
 }
 
-fn note(held: &HeldMark) -> RowView {
+/// The row of a finding; `place` says where it is when no file header above does.
+fn note(held: &HeldMark, place: &str) -> RowView {
     let flag = Flag::of(held);
     let tier = match held.severity {
         Tier::ChangeRequested => "change",
@@ -286,24 +289,37 @@ fn note(held: &HeldMark) -> RowView {
     };
     RowView::Note {
         flag,
-        text: format!("{} L{} {tier}: {}", flag.glyph(), held.line, held.summary),
+        text: format!(
+            "{} {place}L{} {tier}: {}{}",
+            flag.glyph(),
+            held.line,
+            held.summary,
+            if held.stale {
+                " (the checkout moved since the review)"
+            } else {
+                ""
+            }
+        ),
     }
 }
 
 /// Puts the findings of the file at `path` on the header or the new-side line of `view`.
-fn flagged(mut view: RowView, path: &str, findings: &Findings) -> RowView {
+fn flagged(mut view: RowView, file: usize, path: &str, findings: &Findings) -> RowView {
     let on = |cell: &mut Cell| {
         if cell.tone != Tone::Removed {
-            cell.finding = findings.on_line(path, cell.number).map(Flag::of);
+            cell.finding = findings.on_line(file, path, cell.number).map(Flag::of);
         }
     };
     match &mut view {
-        RowView::File { kept, off, .. } => (*kept, *off) = findings.counts(path),
+        RowView::File { kept, off, .. } => (*kept, *off) = findings.counts(file, path),
         RowView::Line { cell, .. }
         | RowView::Split {
             right: Some(cell), ..
         } => on(cell),
-        RowView::Split { right: None, .. } | RowView::Hunk { .. } | RowView::Note { .. } => {}
+        RowView::Split { right: None, .. }
+        | RowView::Hunk { .. }
+        | RowView::Note { .. }
+        | RowView::Outside => {}
     }
     view
 }
@@ -347,7 +363,13 @@ pub fn row_view(
     (cache, syntax): (&mut SpanCache, &mut Syntax),
 ) -> Option<RowView> {
     let file = match *row {
-        Row::Note { note: at, .. } => return findings.get(at).map(note),
+        Row::Note { note: at, .. } => return findings.get(at).map(|held| note(held, "")),
+        Row::Loose { note: None } => return Some(RowView::Outside),
+        Row::Loose { note: Some(at) } => {
+            return findings
+                .get(at)
+                .map(|held| note(held, &format!("{} ", held.file)));
+        }
         Row::File { file } => file,
         Row::Hunk { id, .. }
         | Row::Context { id, .. }
@@ -357,7 +379,7 @@ pub fn row_view(
     };
     let path = files.get(file)?.path.as_str();
     let view = match *row {
-        Row::Note { .. } => return None,
+        Row::Note { .. } | Row::Loose { .. } => return None,
         Row::File { file } => file_header(files.get(file)?),
         Row::Hunk { id, folded } => RowView::Hunk {
             header: files.get(id.file)?.hunks.get(id.hunk)?.header.clone(),
@@ -406,7 +428,7 @@ pub fn row_view(
             right: added.and_then(|line| whole(files, id, line, syntax)),
         },
     };
-    Some(flagged(view, path, findings))
+    Some(flagged(view, file, path, findings))
 }
 
 #[cfg(test)]
@@ -494,6 +516,7 @@ mod tests {
                 RowView::File { .. }
                 | RowView::Hunk { .. }
                 | RowView::Note { .. }
+                | RowView::Outside
                 | RowView::Split { .. } => None,
             })
             .collect();
@@ -556,6 +579,8 @@ mod tests {
     fn findings_show_on_the_header_in_a_note_and_on_the_new_side_of_their_line() {
         let files = parse_diff(DIFF).unwrap_or_default();
         let held = |line, severity, keep| HeldMark {
+            repo: String::new(),
+            stale: false,
             file: "a.rs".to_owned(),
             line,
             severity,
@@ -566,8 +591,13 @@ mod tests {
             held(2, Tier::ChangeRequested, true),
             held(20, Tier::Nit, false),
         ]);
-        let layout =
-            Layout::build_noted(&files, Mode::Split, &Folds::new(), &findings.notes(&files));
+        let layout = Layout::build_noted(
+            &files,
+            Mode::Split,
+            &Folds::new(),
+            &findings.notes(&files),
+            &findings.loose(&files),
+        );
         let (mut cache, mut syntax) = (SpanCache::new(16), Syntax::new(0));
         let rows: Vec<RowView> = layout
             .window(0, layout.len())
@@ -585,6 +615,7 @@ mod tests {
         let counts = rows.iter().find_map(|row| match row {
             RowView::File { kept, off, .. } => Some((*kept, *off)),
             RowView::Note { .. }
+            | RowView::Outside
             | RowView::Hunk { .. }
             | RowView::Line { .. }
             | RowView::Split { .. } => None,
@@ -594,6 +625,7 @@ mod tests {
             .filter_map(|row| match row {
                 RowView::Note { text, .. } => Some(text.as_str()),
                 RowView::File { .. }
+                | RowView::Outside
                 | RowView::Hunk { .. }
                 | RowView::Line { .. }
                 | RowView::Split { .. } => None,
@@ -608,6 +640,7 @@ mod tests {
                 }),
                 RowView::File { .. }
                 | RowView::Note { .. }
+                | RowView::Outside
                 | RowView::Hunk { .. }
                 | RowView::Line { .. } => None,
             })

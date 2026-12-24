@@ -137,9 +137,9 @@ pub struct DashboardView {
     pub tables: Vec<DashTable>,
 }
 
-type Named = (String, Tally);
-type NamedGroup = (String, GroupTally);
-type NamedSkill = (String, SkillCost);
+pub(crate) type Named = (String, Tally);
+pub(crate) type NamedGroup = (String, GroupTally);
+pub(crate) type NamedSkill = (String, SkillCost);
 
 const fn text_column<T>(id: &'static str, value: fn(&T) -> Option<Cell>) -> Column<T> {
     Column {
@@ -161,7 +161,7 @@ const fn number_column<T>(id: &'static str, value: fn(&T) -> Option<Cell>) -> Co
     }
 }
 
-fn mean_of(tally: &Tally) -> f64 {
+pub(crate) fn mean_of(tally: &Tally) -> f64 {
     if tally.count > 0.0 {
         tally.ms / tally.count
     } else {
@@ -169,7 +169,7 @@ fn mean_of(tally: &Tally) -> f64 {
     }
 }
 
-const TALLY_COLUMNS: [Column<Named>; 5] = [
+pub(crate) const TALLY_COLUMNS: [Column<Named>; 5] = [
     text_column("name", |row| Some(Cell::Text(row.0.clone()))),
     number_column("calls", |row| Some(Cell::Float(row.1.count))),
     number_column("time", |row| Some(Cell::Float(row.1.ms))),
@@ -177,7 +177,7 @@ const TALLY_COLUMNS: [Column<Named>; 5] = [
     number_column("mean", |row| Some(Cell::Float(mean_of(&row.1)))),
 ];
 
-const CHECK_COLUMNS: [Column<NamedGroup>; 6] = [
+pub(crate) const CHECK_COLUMNS: [Column<NamedGroup>; 6] = [
     text_column("name", |row| Some(Cell::Text(row.0.clone()))),
     number_column("runs", |row| Some(Cell::Float(row.1.count))),
     number_column("time", |row| Some(Cell::Float(row.1.ms))),
@@ -191,12 +191,12 @@ const CHECK_COLUMNS: [Column<NamedGroup>; 6] = [
     number_column("queued", |row| Some(Cell::Float(row.1.queued_ms))),
 ];
 
-const SKILL_COLUMNS: [Column<Named>; 2] = [
+pub(crate) const SKILL_COLUMNS: [Column<Named>; 2] = [
     text_column("name", |row| Some(Cell::Text(row.0.clone()))),
     number_column("runs", |row| Some(Cell::Float(row.1.count))),
 ];
 
-const SKILL_TOKEN_COLUMNS: [Column<NamedSkill>; 4] = [
+pub(crate) const SKILL_TOKEN_COLUMNS: [Column<NamedSkill>; 4] = [
     text_column("name", |row| Some(Cell::Text(row.0.clone()))),
     number_column("turns", |row| Some(Cell::Float(row.1.turns))),
     number_column("tokens", |row| Some(Cell::Float(row.1.tokens))),
@@ -250,22 +250,52 @@ pub(crate) fn cost_label(cost: &Cost) -> String {
     }
 }
 
-fn context_tokens(tokens: &Tokens) -> f64 {
+pub(crate) fn context_tokens(tokens: &Tokens) -> f64 {
     tokens.input + tokens.cache_create + tokens.cache_read
 }
 
-fn token_lines(tokens: &Tokens) -> [String; 2] {
+/// The share of the context read from the cache, in percent; none when nothing was read.
+pub(crate) fn hit_pct(tokens: &Tokens) -> Option<f64> {
     let all = context_tokens(tokens);
-    let hit = if all > 0.0 {
-        format!("{}%", to_fixed(tokens.cache_read / all * 100.0, 1))
-    } else {
-        "n/a".to_owned()
-    };
-    let mean = if tokens.turns > 0.0 {
+
+    (all > 0.0).then(|| tokens.cache_read / all * 100.0)
+}
+
+/// The mean context of a turn.
+pub(crate) fn mean_context(tokens: &Tokens) -> f64 {
+    if tokens.turns > 0.0 {
         tokens.context_sum / tokens.turns
     } else {
         0.0
-    };
+    }
+}
+
+/// The mean cost of a priced turn.
+pub(crate) fn usd_per_turn(cost: &Cost) -> Option<f64> {
+    (cost.priced > 0.0).then(|| cost.usd / cost.priced)
+}
+
+/// The mean context before and after a measured compaction.
+pub(crate) fn compaction_means(compaction: &Compaction) -> (Option<f64>, Option<f64>) {
+    let mean = |sum: f64| (compaction.measured > 0.0).then(|| sum / compaction.measured);
+
+    (mean(compaction.before_sum), mean(compaction.after_sum))
+}
+
+/// The mean turns from one compaction to the next; none before a second one.
+pub(crate) fn turns_between(compaction: &Compaction) -> Option<f64> {
+    (compaction.gaps > 0.0).then(|| compaction.gap_turns / compaction.gaps)
+}
+
+/// Every token a subagent run read or wrote.
+pub(crate) fn subagent_tokens(agents: &Subagents) -> f64 {
+    context_tokens(&agents.tokens) + agents.tokens.output
+}
+
+fn token_lines(tokens: &Tokens) -> [String; 2] {
+    let hit =
+        hit_pct(tokens).map_or_else(|| "n/a".to_owned(), |pct| format!("{}%", to_fixed(pct, 1)));
+    let mean = mean_context(tokens);
     let sidechain = if tokens.sidechain_calls > 0.0 {
         format!(", {} by subagents", js_str(tokens.sidechain_calls))
     } else {
@@ -297,11 +327,9 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
     let cost = &summary.cost;
 
     if cost.priced + cost.unpriced > 0.0 {
-        let per_turn = if cost.priced > 0.0 {
-            format!(", ${} per priced turn", to_fixed(cost.usd / cost.priced, 3))
-        } else {
-            String::new()
-        };
+        let per_turn = usd_per_turn(cost).map_or_else(String::new, |usd| {
+            format!(", ${} per priced turn", to_fixed(usd, 3))
+        });
 
         lines.push(format!(
             "  cost     {} over {}{per_turn}",
@@ -311,29 +339,20 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
     }
 
     if let Some(compaction) = summary.compaction.filter(|found| found.count > 0.0) {
-        let mean = |sum: f64| {
-            if compaction.measured > 0.0 {
-                format_tokens(sum / compaction.measured)
-            } else {
-                "n/a".to_owned()
-            }
-        };
-        let gap = if compaction.gaps > 0.0 {
-            format!(
-                "{} turns between",
-                to_fixed(compaction.gap_turns / compaction.gaps, 1)
-            )
-        } else {
-            "no gap yet".to_owned()
-        };
+        let mean = |found: Option<f64>| found.map_or_else(|| "n/a".to_owned(), format_tokens);
+        let (before, after) = compaction_means(&compaction);
+        let gap = turns_between(&compaction).map_or_else(
+            || "no gap yet".to_owned(),
+            |turns| format!("{} turns between", to_fixed(turns, 1)),
+        );
 
         lines.push(format!(
             "  compact  {}× ({} auto, {} manual), context {} → {} mean, {gap}",
             js_str(compaction.count),
             js_str(compaction.auto),
             js_str(compaction.manual),
-            mean(compaction.before_sum),
-            mean(compaction.after_sum),
+            mean(before),
+            mean(after),
         ));
     }
 
@@ -342,7 +361,7 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
             "  subagent {}, {} (side by side), {} tokens over {} measured, cost {}",
             counted(agents.count, "run"),
             duration(agents.ms),
-            format_tokens(context_tokens(&agents.tokens) + agents.tokens.output),
+            format_tokens(subagent_tokens(&agents)),
             js_str(agents.measured),
             cost_label(&agents.cost),
         ));
@@ -351,7 +370,68 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
     lines
 }
 
-fn by_ms(map: &BTreeMap<String, Tally>) -> Vec<Named> {
+/// Every check run of the summary, added up.
+pub(crate) fn check_total(summary: &Summary) -> Tally {
+    summary
+        .checks
+        .values()
+        .fold(Tally::default(), |sum, tally| Tally {
+            count: sum.count + tally.count,
+            ms: sum.ms + tally.ms,
+        })
+}
+
+/// The time the split of Claude's time is a share of.
+pub(crate) fn active_ms(summary: &Summary) -> f64 {
+    summary.model_ms + summary.tool_ms + summary.blocked_ms + summary.idle_ms
+}
+
+/// Skills by the tokens they spent, most first.
+pub(crate) fn by_tokens(summary: &Summary) -> Vec<NamedSkill> {
+    let mut rows: Vec<NamedSkill> = summary
+        .skill_tokens
+        .iter()
+        .map(|(name, cost)| (name.clone(), *cost))
+        .collect();
+
+    rows.sort_by(|(first_name, first), (second_name, second)| {
+        second
+            .tokens
+            .total_cmp(&first.tokens)
+            .then_with(|| locale_cmp(first_name, second_name))
+    });
+
+    rows
+}
+
+/// Check groups by their time, most first.
+pub(crate) fn by_group_ms(summary: &Summary) -> Vec<NamedGroup> {
+    let mut groups: Vec<NamedGroup> = summary
+        .groups
+        .iter()
+        .map(|(name, group)| (name.clone(), *group))
+        .collect();
+
+    groups.sort_by(|(first_name, first), (second_name, second)| {
+        second
+            .ms
+            .total_cmp(&first.ms)
+            .then_with(|| locale_cmp(first_name, second_name))
+    });
+
+    groups
+}
+
+/// Skills by their runs, most first; equal runs by time.
+pub(crate) fn by_runs(summary: &Summary) -> Vec<Named> {
+    let mut skills = by_ms(&summary.skills);
+
+    skills.sort_by(|(_, first), (_, second)| second.count.total_cmp(&first.count));
+
+    skills
+}
+
+pub(crate) fn by_ms(map: &BTreeMap<String, Tally>) -> Vec<Named> {
     let mut rows: Vec<Named> = map
         .iter()
         .map(|(name, tally)| (name.clone(), *tally))
@@ -461,18 +541,7 @@ fn cost_section(builder: &mut Builder<'_>, summary: &Summary) {
 }
 
 fn skill_tokens_section(builder: &mut Builder<'_>, summary: &Summary) {
-    let mut rows: Vec<NamedSkill> = summary
-        .skill_tokens
-        .iter()
-        .map(|(name, cost)| (name.clone(), *cost))
-        .collect();
-
-    rows.sort_by(|(first_name, first), (second_name, second)| {
-        second
-            .tokens
-            .total_cmp(&first.tokens)
-            .then_with(|| locale_cmp(first_name, second_name))
-    });
+    let rows = by_tokens(summary);
 
     if rows.is_empty() {
         return;
@@ -567,18 +636,7 @@ fn bash_section(builder: &mut Builder<'_>, summary: &Summary) {
 }
 
 fn checks_section(builder: &mut Builder<'_>, summary: &Summary, check_ms: f64) {
-    let mut groups: Vec<NamedGroup> = summary
-        .groups
-        .iter()
-        .map(|(name, group)| (name.clone(), *group))
-        .collect();
-
-    groups.sort_by(|(first_name, first), (second_name, second)| {
-        second
-            .ms
-            .total_cmp(&first.ms)
-            .then_with(|| locale_cmp(first_name, second_name))
-    });
+    let groups = by_group_ms(summary);
 
     if groups.is_empty() {
         return;
@@ -624,13 +682,12 @@ fn checks_section(builder: &mut Builder<'_>, summary: &Summary, check_ms: f64) {
 }
 
 fn skills_section(builder: &mut Builder<'_>, summary: &Summary) {
-    let mut skills = by_ms(&summary.skills);
+    let skills = by_runs(summary);
 
     if skills.is_empty() {
         return;
     }
 
-    skills.sort_by(|(_, first), (_, second)| second.count.total_cmp(&first.count));
     builder.lines.push(String::new());
 
     for (name, tally) in builder
@@ -660,13 +717,7 @@ pub fn dashboard_view(
     workspaces: usize,
     extra: DashboardExtra<'_>,
 ) -> DashboardView {
-    let checks = summary
-        .checks
-        .values()
-        .fold(Tally::default(), |sum, tally| Tally {
-            count: sum.count + tally.count,
-            ms: sum.ms + tally.ms,
-        });
+    let checks = check_total(summary);
     let mut builder = Builder {
         lines: Vec::new(),
         tables: Vec::new(),
@@ -679,6 +730,7 @@ pub fn dashboard_view(
         && checks.count == 0.0
         && builder.extra.commands.is_empty()
         && builder.extra.stages.is_empty()
+        && builder.extra.tasks.is_empty()
         && builder.extra.reclaims.is_empty()
         && builder.extra.denials.is_empty()
     {
@@ -688,7 +740,7 @@ pub fn dashboard_view(
         };
     }
 
-    let active = summary.model_ms + summary.tool_ms + summary.blocked_ms + summary.idle_ms;
+    let active = active_ms(summary);
 
     totals_section(&mut builder, summary, workspaces, checks);
     time_section(&mut builder, summary, active);

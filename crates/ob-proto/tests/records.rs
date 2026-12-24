@@ -118,6 +118,7 @@ fn every_history_kind_has_a_typed_line_and_the_rest_stay_unknown() -> Outcome {
             "review-outcome",
             "stage",
             "subagent",
+            "tasks",
             "usage",
             "usage-sample",
         ]

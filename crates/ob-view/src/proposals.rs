@@ -13,6 +13,8 @@ use serde::Deserialize;
 pub struct Stored {
     pub id: u64,
     pub rev: u64,
+    #[serde(default)]
+    pub dir: Option<String>,
     pub file: String,
     pub kind: String,
     pub why: String,
@@ -47,6 +49,7 @@ pub fn proposals(input: Input) -> Proposals {
                     ws: ws.clone(),
                     id: proposal.id,
                     rev: proposal.rev,
+                    dir: proposal.dir,
                     file: proposal.file,
                     kind: proposal.kind,
                     why: proposal.why,

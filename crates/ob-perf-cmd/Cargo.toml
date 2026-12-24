@@ -13,7 +13,6 @@ publish.workspace = true
 ob-pane = { path = "../ob-pane" }
 ob-perf = { path = "../ob-perf" }
 ob-table = { path = "../ob-table" }
-serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

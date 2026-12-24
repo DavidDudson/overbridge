@@ -39,8 +39,7 @@ overbridge: app 5-fix-the-thing <- 6-add-more-things (or a stack or issue it tou
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     },
     "w9": {
       "created": "<at>",

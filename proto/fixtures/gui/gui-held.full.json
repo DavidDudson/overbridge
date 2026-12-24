@@ -1,0 +1,38 @@
+{
+  "ws": "app-review-7",
+  "slug": "acme/app",
+  "pr": 7,
+  "status": "ready",
+  "base": "feat/a",
+  "currentHead": "bbb222",
+  "held": {
+    "head": "aaa111",
+    "at": "2026-01-04T00:00:00.000Z",
+    "summary": "one blocker",
+    "findings": [
+      {
+        "id": 0,
+        "severity": "change-requested",
+        "persona": "correctness",
+        "file": "src/a.ts",
+        "line": 3,
+        "summary": "off by one",
+        "detail": "the loop skips the last row",
+        "suggestion": "use <=",
+        "send": true
+      },
+      {
+        "id": 1,
+        "severity": "nit",
+        "persona": "correctness",
+        "file": "src/a.ts",
+        "line": 9,
+        "summary": "name",
+        "detail": "",
+        "suggestion": "",
+        "send": false
+      }
+    ]
+  },
+  "newCommits": true
+}

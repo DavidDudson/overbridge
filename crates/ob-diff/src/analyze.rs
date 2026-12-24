@@ -8,8 +8,8 @@ use crate::js::trim;
 use crate::lexer::{self, Lang, is_directive};
 use crate::patterns::{Patterns, patterns};
 use crate::rules::{
-    is_docs_file, is_mirror_file, mirror_keys_in, modifiers_only, normalize_key, rename_pairs,
-    threaded_key,
+    changes_instructions, is_docs_file, is_mirror_file, mirror_keys_in, modifiers_only,
+    normalize_key, rename_pairs, threaded_key, touches_instructions,
 };
 use crate::types::{
     AnalyzedFile, AnalyzedHunk, Change, DiffLine, FileDiff, FileFacts, FileStatus, FocusOptions,
@@ -39,6 +39,7 @@ pub fn analyze(files: &[FileDiff], options: &FocusOptions) -> Result<Vec<Analyze
 
 fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) -> Vec<AnalyzedFile> {
     let keep = &options.keep;
+    let every_kind = HashSet::from(Noise::ALL);
 
     files
         .iter()
@@ -66,6 +67,23 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
                     hide_imports: false,
                 })
             };
+
+            // decided before any rule, so a new rule cannot hide an instruction file
+            if touches_instructions(&file.path, &file.old_path) {
+                return plain(
+                    None,
+                    analyze_hunks(&Scope {
+                        pred,
+                        file,
+                        lang,
+                        removed_pool: &empty,
+                        added_pool: &empty,
+                        keep: &every_kind,
+                        facts: None,
+                        hide_imports: false,
+                    }),
+                );
+            }
 
             if !file.binary && lexer::is_generated(pred, file, &options.generated) {
                 return plain(unless_kept(Noise::Generated), no_pools());
@@ -787,6 +805,7 @@ type Signature = Vec<(Vec<String>, Vec<String>)>;
 /// The edit a modified file carries; `None` when it has none worth comparing.
 fn signature(func: &AnalyzedFile) -> Option<Signature> {
     if func.noise.is_some()
+        || changes_instructions(func)
         || func.status != FileStatus::Modified
         || func.binary
         || func.mode_change

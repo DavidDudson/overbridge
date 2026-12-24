@@ -109,6 +109,28 @@
       ],
       "type": "object"
     },
+    "LimitWindow": {
+      "description": "One usage-limit window.",
+      "properties": {
+        "pct": {
+          "description": "The share used, 0 through 100.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "resetsAt": {
+          "description": "Epoch ms the window resets.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pct",
+        "resetsAt"
+      ],
+      "type": "object"
+    },
     "Priority": {
       "description": "The check-queue class of a workspace's claims.",
       "properties": {
@@ -173,7 +195,7 @@
           "description": "Absent without a fresh reading."
         },
         "group": {
-          "description": "The sidebar group's key (`comment-proposals`, `working`, ...); absent from a server that predates it.",
+          "description": "The sidebar group's key (`comment-proposals`, `burning-tokens`, ...); absent from a server that predates it.",
           "type": [
             "string",
             "null"
@@ -215,6 +237,17 @@
             }
           ],
           "description": "The workspace's state machine card; absent from a server that predates it."
+        },
+        "tasks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskCounts"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The workspace's task counts; absent with no task list."
         },
         "title": {
           "description": "The work item's title with no id or conventional prefix; absent when none is known.",
@@ -417,6 +450,44 @@
       ],
       "type": "object"
     },
+    "TaskCounts": {
+      "description": "How many tasks of a workspace are in each state. Counts only, so it is safe to store and show anywhere.",
+      "properties": {
+        "acsMet": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "acsOpen": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "acsSkipped": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blocked": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "left": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "left",
+        "blocked",
+        "acsMet",
+        "acsSkipped",
+        "acsOpen"
+      ],
+      "type": "object"
+    },
     "TurnSummary": {
       "additionalProperties": true,
       "description": "`agent/<ws>.turn.json`: the last turn's receipt, kept so the sidebar never scans history.",
@@ -463,11 +534,55 @@
         }
       },
       "type": "object"
+    },
+    "UsageLimits": {
+      "description": "Claude's usage limits; a window is absent without a fresh reading of it, or once it has reset.",
+      "properties": {
+        "fiveHour": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weekly": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "`GET /gui/sidebar`: every workspace the sidebar lists, in its order.",
   "properties": {
+    "limits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UsageLimits"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Absent when neither window is known."
+    },
+    "serverVersion": {
+      "description": "The server's version; absent from a server that predates it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "workspaces": {
       "items": {
         "$ref": "#/$defs/SidebarRow"

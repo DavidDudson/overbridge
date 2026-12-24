@@ -1,10 +1,13 @@
 //! Every input in `proto/fixtures/gui-input` (frozen from the TypeScript samples, now `test/helpers/gui-samples.ts`) goes through the
 //! Rust builder and must equal the model `src/gui-model.ts` built from it, `proto/fixtures/gui/<same name>.json`.
 
+use ob_perf::gui as perf_views;
+use ob_proto::gui::perf::{Perf, Procs};
 use ob_proto::gui::{
-    Agent, Proposals, Prs, Requests, Review, Sidebar, TaskStatus, Top, Turns, Worklist,
+    Agent, HeldReview, Proposals, Prs, Requests, Review, Sidebar, TaskStatus, Top, Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
+use ob_view::held::{self, held};
 use ob_view::proposals::{self, proposals};
 use ob_view::prs::{self, prs};
 use ob_view::requests::{self, requests};
@@ -70,8 +73,17 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             "gui-tasks" => build(&input, &file, |index: tasks::Input| -> TaskStatus {
                 tasks(&index)
             }),
+            "gui-held" => build(&input, &file, |index: held::Input| -> HeldReview {
+                held(index)
+            }),
             "gui-review" => build(&input, &file, |index: review::Input| -> Review {
                 review(index)
+            }),
+            "gui-perf" => build(&input, &file, |index: perf_views::Input| -> Perf {
+                perf_views::perf(index)
+            }),
+            "gui-procs" => build(&input, &file, |index: perf_views::ProcsInput| -> Procs {
+                perf_views::procs(index)
             }),
             other => Err(format!("{file}: no builder for {other}")),
         }?;
@@ -149,7 +161,7 @@ fn a_turn_with_no_files_lists_none_and_the_trees_stay_out() -> Result<(), String
     let got = build(&input, "turns", |index: turns::Input| turns(index))?;
     assert_eq!(
         got,
-        serde_json::json!({ "ws": "w", "turns": [{ "at": 3, "prompt": "go", "files": [] }] })
+        serde_json::json!({ "ws": "w", "turns": [{ "at": 3, "prompt": "go", "files": [], "running": false, "category": "other", "tools": [] }], "categories": [{ "category": "other", "turns": 1, "ms": 0, "tokens": 0, "output": 0 }] })
     );
     Ok(())
 }

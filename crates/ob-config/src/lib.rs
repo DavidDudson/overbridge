@@ -8,6 +8,7 @@
 //! (look-around) or reject with its own wording. It returns [`ConfigError::Defer`], and `ob config` refuses the file
 //! ("cannot judge this config").
 
+mod approvals;
 mod bindings;
 mod close_fully;
 mod error;
@@ -29,6 +30,7 @@ mod sections_docs;
 mod set;
 mod validate;
 
+pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
 pub use close_fully::{CloseFully, CloseSource, close_fully, explicit_close_fully};
 pub use error::ConfigError;
@@ -37,7 +39,7 @@ pub use js::Json;
 pub use layering::{get_config_value, overlay, resolve_config};
 pub use ob_section::SectionInfo;
 pub use repo::{Options, validate_config};
-pub use root::{RootLayers, root_layers_from};
+pub use root::{EFFORTS, RootLayers, root_layers_from};
 pub use schema::unknown_key_problem;
 pub use sections::{
     Effective, Layer, Registry, SECTION_NAMES, Source, layers_for, load as load_section,

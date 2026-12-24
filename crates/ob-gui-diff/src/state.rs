@@ -154,13 +154,14 @@ impl DiffState {
             | Row::Removed { id, .. }
             | Row::Added { id, .. }
             | Row::Pair { id, .. } => Some(id.file),
+            Row::Loose { .. } => None,
         }
     }
 
     /// Puts the cursor on the next file's header. False on the last file.
     pub fn next_file(&mut self, height: usize) -> bool {
-        let next = self.current_file().map(|file| file.saturating_add(1));
-        next.is_some_and(|file| self.goto_file(file, height))
+        let next = self.current_file().map_or(0, |file| file.saturating_add(1));
+        self.goto_file(next, height)
     }
 
     /// Puts the cursor on the header of the file it is in, or of the one before when it is already there.
@@ -299,6 +300,7 @@ impl DiffState {
     pub fn cursor_target(&self) -> Option<(usize, Option<usize>)> {
         let row = self.layout.row(self.cursor)?;
         match anchor_of(row) {
+            Anchor::Loose(_) => None,
             Anchor::File(file) => Some((file, None)),
             Anchor::Note(file, note) => Some((file, self.findings.get(note).map(|held| held.line))),
             Anchor::Hunk(id) => {
@@ -331,7 +333,8 @@ impl DiffState {
     fn relayout(&mut self, height: usize) {
         let anchor = self.layout.row(self.cursor).map(anchor_of);
         let notes = self.findings.notes(&self.files);
-        self.layout = Layout::build_noted(&self.files, self.mode, &self.folds, &notes);
+        let loose = self.findings.loose(&self.files);
+        self.layout = Layout::build_noted(&self.files, self.mode, &self.folds, &notes, &loose);
         self.mark = None;
         let found = anchor.and_then(|wanted: Anchor| {
             anchor::find(self.layout.window(0, self.layout.len()), wanted)
@@ -601,6 +604,8 @@ diff --git a/b.rs b/b.rs
         let mut diff = state();
         diff.move_cursor(Move::Down(4), 20); // the pair three -> THREE
         let held = vec![HeldMark {
+            repo: String::new(),
+            stale: false,
             file: "a.rs".to_owned(),
             line: 22,
             severity: Tier::Nit,

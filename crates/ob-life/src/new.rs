@@ -11,6 +11,7 @@ use crate::Ctx;
 use crate::add::{add_repo, get_repo, scaffold};
 use crate::args::parse_strict_short;
 use crate::failure::Failure;
+use crate::names;
 use crate::opening::{Opening, require_tab};
 use crate::state::{read_state_value, read_workspace, with_state, workspaces_of};
 
@@ -57,14 +58,22 @@ pub(crate) fn already_exists(name: &str) -> String {
     format!("workspace '{name}' already exists")
 }
 
-/// Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default), with
-/// zero-comments mode as `zero_comments` says (unset follows each repo's config).
+/// Why a workspace is being created.
+#[derive(Clone, Copy)]
+pub(crate) enum Origin<'topic> {
+    /// New work, under a name no workspace and no branch has had; `topic` says what it is for, when it is for something.
+    Fresh(Option<&'topic str>),
+    /// The watch bringing back the removed workspace its standing entry names.
+    Revive,
+}
+
+/// Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default).
 pub(crate) fn create_workspace(
     ctx: &mut Ctx<'_>,
     name: &str,
     repos: &[String],
     agent: Option<&str>,
-    zero_comments: Option<bool>,
+    origin: Origin<'_>,
 ) -> Result<(), Failure> {
     let agent = match agent {
         Some(kind) => kind.to_owned(),
@@ -84,7 +93,8 @@ pub(crate) fn create_workspace(
     }
     let folder = ctx.env.root.join(name);
 
-    if known || folder.exists() {
+    if known || folder.exists() || matches!(origin, Origin::Fresh(_)) && names::is_taken(ctx, name)?
+    {
         return Err(Failure::say(already_exists(name)));
     }
 
@@ -105,11 +115,18 @@ pub(crate) fn create_workspace(
     std::fs::create_dir_all(&root).map_err(|fault| Failure::say(fault.to_string()))?;
     // the claim: the name is checked, the folder made (exclusively) and the record written in one state change, so of
     // two creates of one name only the first goes on
-    with_state(ctx, |_ctx, state| {
+    with_state(ctx, |ctx, state| {
         let taken = Failure::say(already_exists(name));
 
         if workspaces_of(state)?.contains_key(name) {
             return Err(taken);
+        }
+        let meta = ctx.env.meta();
+        let fail = |fault: std::io::Error| Failure::say(fault.to_string());
+
+        // again under the state lock: another create may have had the name since it was checked
+        if matches!(origin, Origin::Fresh(_)) && names::used_before(&meta, name).map_err(fail)? {
+            return Err(Failure::say(already_exists(name)));
         }
         std::fs::DirBuilder::new()
             .create(&folder)
@@ -120,6 +137,12 @@ pub(crate) fn create_workspace(
                     Failure::say(fault.to_string())
                 }
             })?;
+
+        if let Err(fault) = names::remember(&meta, name) {
+            drop(std::fs::remove_dir(&folder));
+
+            return Err(fail(fault));
+        }
         let mut record = Map::new();
         record.insert("created".to_owned(), json!(created));
         record.insert("repos".to_owned(), json!({}));
@@ -128,8 +151,8 @@ pub(crate) fn create_workspace(
             record.insert("agent".to_owned(), json!(agent));
         }
 
-        if let Some(flag) = zero_comments {
-            record.insert("zeroComments".to_owned(), json!(flag));
+        if let Origin::Fresh(Some(topic)) = origin {
+            record.insert("topic".to_owned(), json!(topic));
         }
         state
             .get_mut("workspaces")
@@ -151,6 +174,10 @@ pub(crate) fn create_workspace(
             Ok(())
         }));
         drop(std::fs::remove_dir_all(&folder));
+
+        if matches!(origin, Origin::Fresh(_)) {
+            drop(names::forget(&ctx.env.meta(), name));
+        }
     }
 
     finished
@@ -196,7 +223,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         return Err(Failure::say(USAGE));
     };
 
-    create_workspace(ctx, name, parsed.all("repo"), agent, None)?;
+    create_workspace(ctx, name, parsed.all("repo"), agent, Origin::Fresh(None))?;
     let record = read_workspace(ctx, name)?;
 
     require_tab(

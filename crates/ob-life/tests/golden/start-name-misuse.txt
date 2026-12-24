@@ -39,8 +39,7 @@ overbridge: --name only goes with --stack
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

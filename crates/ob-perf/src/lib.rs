@@ -10,6 +10,7 @@ mod errors;
 mod findings;
 mod fmt;
 mod frame;
+pub mod gui;
 mod hooks;
 mod human;
 mod machine;
@@ -19,6 +20,7 @@ mod sessions;
 mod text;
 mod timeouts;
 mod usage;
+mod views;
 mod whole;
 
 pub use commands::{
@@ -27,7 +29,8 @@ pub use commands::{
 };
 pub use dash_builder::{DashTable, DashboardExtra};
 pub use dash_rows::{
-    CheckPressure, CycleRow, HourPressure, IdleWorkspace, PrRow, ReclaimRow, StageTally, WaitsMs,
+    CheckPressure, CycleRow, HourPressure, IdleWorkspace, PrRow, ReclaimRow, StageTally, TaskRow,
+    WaitsMs,
 };
 pub use dashboard::{
     Compaction, Cost, DashboardView, GroupTally, SkillCost, Subagents, Summary, Tally, Tokens,
@@ -74,3 +77,4 @@ pub use usage::{
     LimitLast, LimitStats, LimitsView, Stat, USAGE_COLUMNS, USAGE_DEFAULT, USAGE_PRESETS,
     UsageFrame, UsageRow, list_usage, render_usage,
 };
+pub use views::{Views, ViewsError, WINDOWS, Window};

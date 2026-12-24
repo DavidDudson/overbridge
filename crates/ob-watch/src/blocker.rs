@@ -451,7 +451,6 @@ mod tests {
             }),
             agent: None,
             launch: None,
-            zero_comments: None,
             lsp: None,
             tasks: Vec::new(),
             extra: ob_proto::Extra::new(),

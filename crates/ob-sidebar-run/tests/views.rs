@@ -76,8 +76,8 @@ mod cases {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut shown = views(dir.path(), Layout::Auto, &Rc::new(Cell::new(0)));
         let list = vec![
-            entry("a", "busy", "run.turn", "running"),
-            entry("b", "busy", "run.turn", "running"),
+            entry("a", "busy", "run.working", "running"),
+            entry("b", "busy", "run.working", "running"),
             entry("c", "waiting", "pending.plan", "pending"),
         ];
 
@@ -104,9 +104,9 @@ mod cases {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut shown = views(dir.path(), Layout::Auto, &Rc::new(Cell::new(0)));
         let mut list = vec![
-            entry("a", "busy", "run.turn", "running"),
-            entry("b", "busy", "run.turn", "running"),
-            entry("c", "busy", "run.turn", "running"),
+            entry("a", "busy", "run.working", "running"),
+            entry("b", "busy", "run.working", "running"),
+            entry("c", "busy", "run.working", "running"),
             entry("z", "waiting", "pending.plan", "pending"),
         ];
         let tabs = |shown: &Views, list: &[Entry], own: &str| -> Vec<String> {
@@ -120,7 +120,7 @@ mod cases {
 
         // the draw before the key tells the view how many cards the group has
         assert_eq!(tabs(&shown, &list, "z"), ["z", "a", "b", "c"]);
-        shown.toggle_fold("working");
+        shown.toggle_fold("burning-tokens");
         assert_eq!(tabs(&shown, &list, "z"), ["z", "a"]);
         assert_eq!(tabs(&shown, &list, "c"), ["z", "a", "c"]);
 
@@ -128,14 +128,14 @@ mod cases {
 
         assert_eq!(tabs(&restarted, &list, "z"), ["z", "a"]);
 
-        list.push(entry("d", "busy", "run.turn", "running"));
+        list.push(entry("d", "busy", "run.working", "running"));
         assert_eq!(tabs(&shown, &list, "z"), ["z", "a", "b", "c", "d"]);
         list.pop();
         assert_eq!(tabs(&shown, &list, "z"), ["z", "a", "b", "c"]);
 
-        shown.toggle_fold("working");
+        shown.toggle_fold("burning-tokens");
         assert_eq!(tabs(&shown, &list, "z"), ["z", "a"]);
-        shown.toggle_fold("working");
+        shown.toggle_fold("burning-tokens");
         assert_eq!(tabs(&shown, &list, "z"), ["z", "a", "b", "c"]);
     }
 

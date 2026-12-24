@@ -39,8 +39,7 @@ overbridge: workspace 'w1' already exists
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

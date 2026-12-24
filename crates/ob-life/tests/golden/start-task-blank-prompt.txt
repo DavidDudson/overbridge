@@ -39,8 +39,7 @@ overbridge: a task needs --prompt: say what the workspace's Claude should do
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     }
   }
 }

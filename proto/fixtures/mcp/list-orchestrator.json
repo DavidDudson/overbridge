@@ -242,14 +242,6 @@
                 "agent": {
                   "type": "string",
                   "description": "claude [string]"
-                },
-                "zero-comments": {
-                  "type": "boolean",
-                  "description": "The new workspace's agent adds no comments and edits no README or docs [boolean, e.g. true]"
-                },
-                "no-zero-comments": {
-                  "type": "boolean",
-                  "description": "Turn zero-comments mode off for the new workspace, over the repo's agent.zero-comments [boolean, e.g. true]"
                 }
               },
               "required": [
@@ -351,6 +343,14 @@
                 "force": {
                   "type": "boolean",
                   "description": "Remove despite unsaved work [boolean, e.g. true]"
+                },
+                "backup": {
+                  "type": "string",
+                  "description": "Push local-only work to backup branches first; the digest rm <ws> --local printed [string, e.g. \"9f2c4e1a\"]"
+                },
+                "local": {
+                  "type": "boolean",
+                  "description": "Print the local-only work and its digest; removes nothing [boolean, e.g. true]"
                 }
               },
               "required": [
@@ -470,17 +470,17 @@
           },
           {
             "name": "guard_propose",
-            "description": "Propose a change to the root config.yml (a guard rule, a default such as defaults.agent.zero-comments, any root-only block) for the user to apply. Read the root config.yml first with the Read tool, so the diff's context lines match. Use it whenever the user asks for a config.yml change or the same rule keeps blocking you: never tell the user to edit config.yml by hand, and never work around the rule. why is shown to the user labelled as yours. diff is the change as a unified diff of config.yml (headers --- a/config.yml and +++ b/config.yml); it is checked against the current file and parsed as a root config, and a bad diff still saves the reason: fix it with guard_draft, never by proposing again. Only the user applies it (overbridge guard apply <id>). Not for commands: a blocked command goes through overbridge request.",
+            "description": "Propose a change to the root config.yml (a guard rule, a default such as defaults.agent.approvals.docs, any root-only block) for the user to apply. Read the root config.yml first with the Read tool, so the diff's context lines match. Use it whenever the user asks for a config.yml change or the same rule keeps blocking you: never tell the user to edit config.yml by hand, and never work around the rule. why is shown to the user labelled as yours. diff is the change as a unified diff of config.yml (headers --- a/config.yml and +++ b/config.yml); it is checked against the current file and parsed as a root config, and a bad diff still saves the reason: fix it with guard_draft, never by proposing again. Only the user applies it (overbridge guard apply <id>). Not for commands: a blocked command goes through overbridge request.",
             "inputSchema": {
               "type": "object",
               "properties": {
                 "why": {
                   "type": "string",
-                  "description": "Which setting or rule, what it changes and why it is safe [string, e.g. \"Turn on defaults.agent.zero-comments: the user asked for it\"]"
+                  "description": "Which setting or rule, what it changes and why it is safe [string, e.g. \"Turn on defaults.agent.approvals.docs: the user asked for it\"]"
                 },
                 "diff": {
                   "type": "string",
-                  "description": "A unified diff of config.yml, as text [string, e.g. \"--- a/config.yml\\n+++ b/config.yml\\n@@ -1 +1,3 @@\\n version: 1\\n+defaults:\\n+  agent: { zero-comments: true }\\n\"]"
+                  "description": "A unified diff of config.yml, as text [string, e.g. \"--- a/config.yml\\n+++ b/config.yml\\n@@ -1 +1,3 @@\\n version: 1\\n+defaults:\\n+  agent: { approvals: { docs: true } }\\n\"]"
                 },
                 "patch": {
                   "type": "string",
@@ -856,7 +856,7 @@
           },
           {
             "name": "propose_add",
-            "description": "Propose a rules, docs, markdown or comment change for the user to approve instead of making it: CLAUDE.md, AGENTS.md, skills, README and docs, any .md file, or a comment-only change. Give the change as a unified diff of one file (it must apply to the file as it is now) and why it earns its place. Works from any folder, in or out of a workspace; dir names the folder the diff's paths are relative to (default: the current repo, else the current folder), so a dotfile or another repo can be proposed too. Inside a workspace a change that touches code is refused: make that edit directly. Outside it any change may be proposed, since the user approves each one. applied=true says the diff is already in the working tree, so approving keeps it and denying reverts it. Nothing is applied until propose_review.",
+            "description": "Propose a rules, docs, markdown or comment change for the user to approve instead of making it: CLAUDE.md, AGENTS.md, skills, README and docs, any .md file, or a comment-only change. Give the change as a unified diff of one file (it must apply to the file as it is now) and why it earns its place. Works from any folder, in or out of a workspace; dir names the folder the diff's paths are relative to (default: the current repo, else the current folder), so a dotfile or another repo can be proposed too. Inside a workspace a change that touches code, or one of a kind that needs no approval there (agent.approvals), is refused: make that edit directly. Outside it any change may be proposed, since the user approves each one. applied=true says the diff is already in the working tree, so approving keeps it and denying reverts it. Nothing is applied until propose_review.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -890,7 +890,7 @@
           },
           {
             "name": "propose_add_comments",
-            "description": "Propose comments from a JSON file ([{file, line, text, why}]) as one proposal each, three per file at most, for the user to approve with propose_review. The comment step of zero-comments mode.",
+            "description": "Propose comments from a JSON file ([{file, line, text, why}]) as one proposal each, three per file at most, for the user to approve with propose_review. The comment step, where comments need approval (agent.approvals.comments).",
             "inputSchema": {
               "type": "object",
               "properties": {

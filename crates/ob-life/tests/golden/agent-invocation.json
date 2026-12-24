@@ -266,7 +266,7 @@
       "claude-config/.claude.json": "{\n  \"projects\": {\n    \"@ROOT@/w1\": {\n      \"hasTrustDialogAccepted\": true\n    },\n    \"@ROOT@/w1/app\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}\n"
     },
     "hooks": [],
-    "stderr": "app: cannot read overbridge.yml for agent.zero-comments (@ROOT@/w1/app/overbridge.yml:\n  shell: expected a command prefix or a mapping with enter, env, key); zero-comments mode is off for it\nwarning: @ROOT@/w1/app/overbridge.yml:\n  shell: expected a command prefix or a mapping with enter, env, key\napp's ide is left out of the file links in CLAUDE.md"
+    "stderr": "app: cannot read overbridge.yml for agent.approvals (@ROOT@/w1/app/overbridge.yml:\n  shell: expected a command prefix or a mapping with enter, env, key); its repo file is left out of the approvals\nwarning: @ROOT@/w1/app/overbridge.yml:\n  shell: expected a command prefix or a mapping with enter, env, key\napp's ide is left out of the file links in CLAUDE.md"
   },
   "agy": {
     "ws": "w1",

@@ -15,6 +15,7 @@ name = "ob-history"
 path = "src/main.rs"
 
 [dependencies]
+ob-proto = { path = "../ob-proto" }
 ob-fs = { path = "../ob-fs" }
 indexmap.workspace = true
 thiserror.workspace = true

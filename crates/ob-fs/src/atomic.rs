@@ -141,6 +141,28 @@ where
     Item: Serialize + DeserializeOwned,
     Failure: Error + 'static,
 {
+    update_json_then(file, locking, pace, fallback, (change, |_: &Output| ()))
+}
+
+/// [`update_json`] with `(change, written)`: `written` runs under the same lock once the file holds the change.
+///
+/// # Errors
+///
+/// As [`update_json`]; `written` is not called on any of them.
+pub fn update_json_then<Item, Output, Failure>(
+    file: &Path,
+    locking: (&Path, LockPolicy),
+    pace: &impl Pace,
+    fallback: impl FnOnce() -> Item,
+    (change, written): (
+        impl FnOnce(&mut Item) -> Result<Output, Failure>,
+        impl FnOnce(&Output),
+    ),
+) -> Result<Output, UpdateError<Failure>>
+where
+    Item: Serialize + DeserializeOwned,
+    Failure: Error + 'static,
+{
     let (lock, policy) = locking;
     let guard = StateLock::acquire(lock, policy, pace)
         .map_err(|entry| UpdateError::Fs(FsError::from(entry)))?;
@@ -149,12 +171,14 @@ where
         .unwrap_or_else(fallback);
     let out = change(&mut value).map_err(UpdateError::Aborted)?;
     write_json(file, &value).map_err(UpdateError::Fs)?;
+    written(&out);
     drop(guard);
     Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::convert::Infallible;
     use std::io;
 
@@ -176,6 +200,31 @@ mod tests {
             file: dir.path().join("state.json"),
             lock: dir.path().join("state.lock"),
             _dir: dir,
+        }
+    }
+
+    #[test]
+    fn the_follow_up_runs_only_once_the_file_is_written() {
+        let func = files();
+        let cases = [((1, 1), false), ((0, 0), true)];
+
+        for (key, written) in cases {
+            let mut ran = false;
+            let done = update_json_then(
+                &func.file,
+                (&func.lock, LockPolicy::default()),
+                &SystemPace,
+                BTreeMap::<(u8, u8), u8>::new,
+                (
+                    |map: &mut BTreeMap<(u8, u8), u8>| {
+                        map.extend((key != (0, 0)).then_some((key, 1)));
+                        Ok::<_, Infallible>(())
+                    },
+                    |(): &()| ran = true,
+                ),
+            );
+
+            assert_eq!((done.is_ok(), ran), (written, written));
         }
     }
 

@@ -93,3 +93,42 @@ fn every_repeat_of_after_is_a_dependency() {
         json!([1, 2])
     );
 }
+
+#[test]
+fn a_task_change_never_cuts_a_full_history_file() {
+    let (dir, env) = root();
+    let file = dir.path().join(".overbridge/history/w.jsonl");
+    let old = "x".repeat(5 * 1024 * 1024) + "\nlast\n";
+    std::fs::create_dir_all(dir.path().join(".overbridge/history")).expect("folder");
+    std::fs::write(&file, &old).expect("seed");
+
+    go(&env, &["add", "one"]);
+
+    assert!(
+        std::fs::read_to_string(&file)
+            .expect("history")
+            .starts_with(&old)
+    );
+}
+
+#[test]
+fn history_gets_the_counts_only_when_they_change() {
+    let (dir, env) = root();
+
+    go(&env, &["add", "secret title"]);
+    go(&env, &["add", "--kind", "ac", "works"]);
+    go(&env, &["add", "--after", "9", "refused"]);
+    go(&env, &["start", "1"]);
+
+    let history =
+        std::fs::read_to_string(dir.path().join(".overbridge/history/w.jsonl")).expect("history");
+    assert_eq!(
+        history,
+        concat!(
+            r#"{"kind":"tasks","at":0,"counts":{"left":1,"blocked":0,"acsMet":0,"acsSkipped":0,"acsOpen":0}}"#,
+            "\n",
+            r#"{"kind":"tasks","at":0,"counts":{"left":1,"blocked":0,"acsMet":0,"acsSkipped":0,"acsOpen":1}}"#,
+            "\n",
+        )
+    );
+}

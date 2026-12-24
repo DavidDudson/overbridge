@@ -2,7 +2,7 @@
 //! read, a kept merge, a stalled stop, a local review waiting).
 
 use ob_proto::agent::AgentState;
-use ob_state::{Block, Group, GroupFacts, Rank, rank_of};
+use ob_state::{Block, Group, GroupFacts, Rank, busy_headline, rank_of};
 
 use crate::entry::{Entry, Finish, Section};
 
@@ -74,7 +74,7 @@ pub(crate) fn rank_of_entry(entry: &Entry) -> Option<Rank> {
 
     let headline = match (&entry.card, &entry.state) {
         (Some(card), _) => card.headline.key.as_str(),
-        (None, Some(AgentState::Busy)) => "run.working",
+        (None, Some(AgentState::Busy)) => busy_headline(entry.action.as_deref()),
         (None, Some(AgentState::Waiting)) => {
             pending.push(("question", at));
             ""

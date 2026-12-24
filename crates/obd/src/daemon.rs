@@ -685,13 +685,21 @@ async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Res
     }
 }
 
+/// `GET /view/local/<ws>`: what a removal of the workspace would lose.
+async fn local_view(handle: &crate::diff_run::DiffHandle, ws: &str) -> Reply {
+    crate::local_run::answer(handle.root().to_path_buf(), ws).await
+}
+
 /// `GET /view/diff/<ws>`: the diff of a workspace's repo folders.
 async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Response<Body> {
-    let answered = match (core.diffs(), crate::diff_run::diff_of(path)) {
-        (Some(handle), Some(ws)) => {
-            crate::diff_run::answer(handle, ws, crate::diff_run::scope_of(query)).await
-        }
-        _ => Reply::json(404, &serde_json::json!({ "error": "not found" })),
+    let diff = core.diffs().zip(crate::diff_run::diff_of(path));
+    let local = core.diffs().zip(crate::local_run::local_of(path));
+    let answered = if let Some((handle, ws)) = diff {
+        crate::diff_run::answer(handle, ws, query).await
+    } else if let Some((handle, ws)) = local {
+        local_view(handle, ws).await
+    } else {
+        Reply::json(404, &serde_json::json!({ "error": "not found" }))
     };
     reply(&answered)
 }
@@ -810,6 +818,9 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
 async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     let rest = crate::view_run::view_of(path)?;
 
+    if crate::perf_view::claims(rest) {
+        return crate::perf_view::answer(core.perf()?, core.events(), rest).await;
+    }
     crate::view_run::answer(core.view()?, rest.to_owned()).await
 }
 

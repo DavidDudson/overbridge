@@ -11,7 +11,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 6] = ["", "agent", "propose", "requests", "top", "turn"];
+const WATCHED_DIRS: [&str; 7] = [
+    "",
+    "agent",
+    "propose",
+    "requests",
+    "review-held",
+    "top",
+    "turn",
+];
 
 /// A burst of writes publishes each key once, this long after the first.
 const BATCH: Duration = Duration::from_millis(50);
@@ -36,17 +44,42 @@ fn agent_workspace(name: &str) -> Option<&str> {
     .then_some(ws)
 }
 
+fn root_keys(name: &str) -> Vec<String> {
+    match name {
+        "state.json" => vec![
+            "sidebar".to_owned(),
+            "review".to_owned(),
+            "prs:reviews".to_owned(),
+        ],
+        "silenced.json" | "mentions.json" => vec![
+            "worklist".to_owned(),
+            "prs:prs".to_owned(),
+            "prs:reviews".to_owned(),
+        ],
+        "usage.json" => vec!["procs".to_owned()],
+        "limits.json" => vec!["sidebar".to_owned()],
+        _ => Vec::new(),
+    }
+}
+
 /// The view keys a change to `dir/name` makes stale; none for a file no view reads.
 #[must_use]
 fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
     match dir {
-        "" if name == "state.json" => vec!["sidebar".to_owned(), "review".to_owned()],
+        "" => root_keys(name),
         "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
         "top" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
+        // a review workspace is named after its repo, which may hold a dot
+        "review-held" => name.strip_suffix(".json").map_or_else(Vec::new, |ws| {
+            let held = (!ws.is_empty() && !ws.starts_with('.')).then(|| format!("held:{ws}"));
+            std::iter::once("prs:reviews".to_owned())
+                .chain(held)
+                .collect()
+        }),
         "turn" => name
             .strip_suffix(".ring.json")
             .filter(|ws| !ws.is_empty())
@@ -345,7 +378,12 @@ mod tests {
     use rstest::rstest;
 
     #[rstest]
-    #[case("", "state.json", &["sidebar", "review"])]
+    #[case("", "state.json", &["sidebar", "review", "prs:reviews"])]
+    #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
+    #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
+    #[case("", "limits.json", &["sidebar"])]
+    #[case("review-held", "ws1.json", &["prs:reviews", "held:ws1"])]
+    #[case("review-held", "ws1.json.tmp", &[])]
     #[case("", "other.json", &[])]
     #[case("agent", "ws1.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]
@@ -357,9 +395,15 @@ mod tests {
     #[case("requests", "r1.tmp", &[])]
     #[case("top", "ws1.json", &["sidebar"])]
     #[case("top", "ws1.json.tmp", &[])]
+    #[case(
+        "review-held",
+        "app.js-review-3.json",
+        &["prs:reviews", "held:app.js-review-3"]
+    )]
     #[case("turn", "ws1.ring.json", &["turns:ws1"])]
     #[case("turn", "ws1.json", &[])]
     #[case("elsewhere", "state.json", &[])]
+    #[case("", "usage.json", &["procs"])]
     fn a_write_makes_stale_only_the_views_that_read_it(
         #[case] dir: &str,
         #[case] name: &str,
@@ -398,7 +442,7 @@ mod tests {
         std::fs::write(dir.path().join("state.json"), "{}").expect("write");
         assert_eq!(
             scanner.scan(dir.path()),
-            ["agent:ws1", "review", "sidebar"],
+            ["agent:ws1", "prs:reviews", "review", "sidebar"],
             "a file that went, and the state file that came"
         );
         std::fs::write(agent.join("ws1.launcher.json"), "{}").expect("write");

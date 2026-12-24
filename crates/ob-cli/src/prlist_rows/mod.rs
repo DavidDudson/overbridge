@@ -58,7 +58,7 @@ const REVIEW_FIELDS: &str = "
   } } }
   latestReviews(first: 20) { nodes { author { login } state submittedAt url commit { oid } } }
   comments(last: 30) { nodes { author { login } body createdAt url } }
-  reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }
+  reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { __typename login } } } } }
   commits(last: 1) { nodes { commit { statusCheckRollup {
     state
     contexts(first: 50) { pageInfo { hasNextPage } nodes {

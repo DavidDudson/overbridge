@@ -1,4 +1,4 @@
-//! The comments and docs an edit adds, for zero-comments mode. It reads the `+` lines of a unified diff; a hit
+//! The comments and docs an edit adds, for `agent.approvals`. It reads the `+` lines of a unified diff; a hit
 //! inside a string is accepted as a false positive.
 
 use std::sync::LazyLock;
@@ -51,6 +51,19 @@ static LICENCE: LazyLock<Regex> = LazyLock::new(|| {
 static DOCS_PATH: LazyLock<Regex> =
     LazyLock::new(|| js::re(r"(^|\/)((README|CHANGELOG)(\.\w+)?|docs?\/.*)$", "i"));
 
+static AGENT_FILE: LazyLock<Regex> = LazyLock::new(|| {
+    js::re(
+        r"(^|\/)(CLAUDE|AGENTS|GEMINI)\.md$|(^|\/)\.(claude|agents|cursor|windsurf)\/|(^|\/)\.cursorrules$|(^|\/)\.github\/(copilot-instructions\.md|instructions\/)|(^|\/)skills\/[^\/]+\/.+\.md$",
+        "i",
+    )
+});
+
+static README_PATH: LazyLock<Regex> =
+    LazyLock::new(|| js::re(r"(^|\/)(README|CHANGELOG)(\.\w+)?$", "i"));
+
+static PROSE_PATH: LazyLock<Regex> =
+    LazyLock::new(|| js::re(r"\.(md|mdx|markdown|rst|adoc)$", "i"));
+
 static DIRECTIVE: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
         r"^(#!|\/\/\s*@ts-(ignore|expect-error|nocheck|check)\b|\/\/\s*(eslint|prettier|biome)-\w+|\/\*\s*eslint(-\w+|\s+[\w@/-]+\s*:)|\/\/\/\s*<reference\b|#\s*(type:|noqa\b|pylint:|-\*-|shellcheck\s+\w+=|syntax=|pragma:)|\/\/\s*go:\w+|\/\/\s*#(end)?region\b)",
@@ -79,6 +92,42 @@ const fn block(family: Family) -> Option<(&'static str, &'static str)> {
         Family::Html => Some(("<!--", "-->")),
         Family::Hash | Family::Dashes => None,
     }
+}
+
+/// Files that instruct an agent: `CLAUDE.md`, skills, `.claude/` and their like.
+#[must_use]
+pub fn is_agent_file(path: &str) -> bool {
+    js::is_match(&AGENT_FILE, path)
+}
+
+/// A file with a comment syntax that is not prose: it counts as code wherever it sits.
+#[must_use]
+pub fn is_code_path(path: &str) -> bool {
+    family_of(path).is_some()
+        && !js::is_match(&PROSE_PATH, path)
+        && !js::is_match(&README_PATH, path)
+}
+
+/// The `agent.approvals` kind a change to `path` falls under; `None` for code and other files, whose comments are a kind of their own.
+#[must_use]
+pub fn prose_kind(path: &str) -> Option<&'static str> {
+    if is_code_path(path) {
+        None
+    } else if is_agent_file(path) {
+        Some("agent-files")
+    } else if js::is_match(&README_PATH, path) {
+        Some("readmes")
+    } else if is_docs_path(path) || js::is_match(&PROSE_PATH, path) {
+        Some("docs")
+    } else {
+        None
+    }
+}
+
+/// Build output, vendored code and lock files, which no one reviews line by line.
+#[must_use]
+pub fn is_generated_path(path: &str) -> bool {
+    js::is_match(&GENERATED_PATH, path)
 }
 
 /// README and docs files: a change to one is a docs edit.
@@ -286,7 +335,7 @@ fn is_skipped_diff_line(raw: &str) -> bool {
 /// The comments and docs change in `diff`, the unified diff of one edit to `path`.
 #[must_use]
 pub fn added_comments(path: &str, diff: &str) -> Added {
-    let docs = is_docs_path(path);
+    let docs = is_docs_path(path) && !is_code_path(path);
     let family = if docs { None } else { family_of(path) };
 
     if js::is_match(&GENERATED_PATH, path) {

@@ -36,6 +36,8 @@ overbridge: orphan w9 has uncommitted changes or unpushed commits in: app; nothi
 .
 ./.overbridge
 ./.overbridge/agent
+./.overbridge/agent/w1.approvals
+./.overbridge/agent/w1.approvals.seen.json
 ./.overbridge/agent/w1.json
 ./.overbridge/agent/w1.launcher.json
 ./.overbridge/agent/w1.relaunch.json
@@ -43,8 +45,6 @@ overbridge: orphan w9 has uncommitted changes or unpushed commits in: app; nothi
 ./.overbridge/agent/w1.sub
 ./.overbridge/agent/w1.sub/one
 ./.overbridge/agent/w1.turn.json
-./.overbridge/agent/w1.zero-comments
-./.overbridge/agent/w1.zero-comments.seen.json
 ./.overbridge/agent/w2.json
 ./.overbridge/agent/w9.json
 ./.overbridge/artifacts
@@ -72,6 +72,7 @@ overbridge: orphan w9 has uncommitted changes or unpushed commits in: app; nothi
 ./.overbridge/top
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
+./.overbridge/ws-names
 ./claude-config
 ./claude-config/.claude.json
 ./home

@@ -18,7 +18,6 @@ use crate::block::{read_prs, watch_enabled};
 use crate::failure::Failure;
 use crate::inbox_wake::tell_blocker;
 use crate::order::is_removing;
-use crate::start_branch::owner_repo;
 use crate::state::{read_state_value, with_state, workspace};
 use crate::watch_fault::said;
 
@@ -182,4 +181,35 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     }
 
     Ok(())
+}
+
+/// `owner/repo` of a GitHub remote url.
+fn owner_repo(url: &str) -> Option<String> {
+    // the userinfo may name the host too, so the first match need not be it
+    url.match_indices("github.com")
+        .find_map(|(at, host)| slug(url.get(at.saturating_add(host.len())..)?))
+}
+
+/// `owner/repo` of the part of a remote url after its host.
+fn slug(path: &str) -> Option<String> {
+    let path = path.strip_prefix([':', '/'])?;
+    let path = path.strip_suffix('/').unwrap_or(path);
+    let (owner, name) = path.strip_suffix(".git").unwrap_or(path).split_once('/')?;
+    let plain =
+        |text: &str| !text.is_empty() && !text.contains('/') && !text.contains(char::is_whitespace);
+
+    (plain(owner) && plain(name)).then(|| format!("{owner}/{name}"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[rstest::rstest]
+    #[case("git@github.com:o/r.git", Some("o/r"))]
+    #[case("https://github.com@github.com/o/r.git", Some("o/r"))]
+    #[case("https://github.com/o/r/", Some("o/r"))]
+    #[case("https://github.com/o/r/extra", None)]
+    #[case("https://example.com/o/r", None)]
+    fn the_slug_is_the_github_owner_and_repo(#[case] url: &str, #[case] want: Option<&str>) {
+        assert_eq!(super::owner_repo(url).as_deref(), want);
+    }
 }

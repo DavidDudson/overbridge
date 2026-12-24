@@ -93,6 +93,12 @@ values! {
     CARD = 58,
     /// A workspace card with a second block.
     CARD_TALL = 80,
+    /// Between a workspace card's plate and its lines, and after the lines.
+    CARD_GAP = 10,
+    /// The priority mark on a workspace card.
+    PRIORITY_ICON = 14,
+    /// The width of one step of a lifecycle track.
+    TRACK_STEP = 8,
     /// The side of the square state plate.
     STATE_PLATE = 28,
     /// A button or field.
@@ -114,6 +120,10 @@ values! {
     BLOCK_HEAD = 32,
     /// A folded block's badge for one state.
     BADGE = 20,
+    /// The column of the loading and no-workspaces screens.
+    VACANT = 560,
+    /// One column of the shortcuts sheet.
+    SHEET_COLUMN = 230,
     /// The sidebar as it opens.
     SIDEBAR = 304,
     /// The narrowest the sidebar drags to.

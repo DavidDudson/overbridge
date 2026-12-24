@@ -63,15 +63,19 @@ pub(crate) fn family_of(path: &str) -> Option<Family> {
     .find_map(|(exts, family)| exts.contains(&ext).then_some(family))
 }
 
-/// A README, CHANGELOG or a file under a `doc` or `docs` folder.
+/// A README, CHANGELOG or a file that is not code under a `doc` or `docs` folder.
 pub(crate) fn is_docs_path(path: &str) -> bool {
     let lower = path.to_lowercase();
     let mut segments = lower.split('/').collect::<Vec<_>>();
     let last = segments.pop().unwrap_or_default();
 
-    segments
-        .iter()
-        .any(|name| *name == "doc" || *name == "docs")
+    let prose = ["md", "mdx", "markdown", "rst", "adoc"].contains(&extension(path).as_str());
+    let code = family_of(path).is_some() && !prose;
+
+    !code
+        && segments
+            .iter()
+            .any(|name| *name == "doc" || *name == "docs")
         || is_readme_name(last)
 }
 
@@ -125,8 +129,9 @@ mod tests {
             ("CHANGELOG.txt", true),
             ("readme.draft.md", false),
             ("READMEFIRST.md", false),
-            ("docs/a.ts", true),
-            ("a/Doc/b/c.ts", true),
+            ("docs/a.md", true),
+            ("a/Doc/b/c.txt", true),
+            ("docs/a.ts", false),
             ("mydocs/a.ts", false),
             ("src/docs", false),
             ("src/a.ts", false),

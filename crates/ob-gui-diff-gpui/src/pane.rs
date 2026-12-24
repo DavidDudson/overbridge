@@ -5,13 +5,14 @@ use gpui::{
     AnyElement, Div, FontFeatures, IntoElement as _, ParentElement as _, SharedString, Styled as _,
     div, px, rgb,
 };
+use ob_action::{Scope, TurnSpan};
 use ob_diff::FileDiff;
 use ob_diffview::{Mode, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{DiffState, Findings, Mark};
 
-use crate::keys::{Effect, apply, command};
+use crate::keys::{Command, Effect, apply, command, next_scope};
 use crate::rows::{Cell, Flag, RowView, Tone, row_view};
 use crate::syntax::Syntax;
 
@@ -136,6 +137,11 @@ pub struct DiffPane {
     rows: usize,
     effects: Vec<Effect>,
     follow: bool,
+    scope: Scope,
+    /// A stage, unstage or revert key was pressed where the scope allows none.
+    refused: bool,
+    turn: Option<TurnSpan>,
+    note: Option<String>,
 }
 
 impl DiffPane {
@@ -153,6 +159,10 @@ impl DiffPane {
             rows: 1,
             effects: Vec::new(),
             follow: false,
+            scope: Scope::Branch,
+            refused: false,
+            turn: None,
+            note: None,
         }
     }
 
@@ -172,6 +182,59 @@ impl DiffPane {
     /// Shows the held review findings of the diff, which stay over later reloads. True when they differ from those shown.
     pub fn set_findings(&mut self, findings: Findings) -> bool {
         self.state.set_findings(findings, self.rows)
+    }
+
+    /// What the diff shown compares.
+    #[must_use]
+    pub const fn scope(&self) -> Scope {
+        self.scope
+    }
+
+    /// The turn shown, in the turn scope.
+    #[must_use]
+    pub const fn turn(&self) -> Option<&TurnSpan> {
+        self.turn.as_ref()
+    }
+
+    /// The turn a reload asks for: none in another scope, and none for the newest turn, which a reload follows.
+    #[must_use]
+    pub fn pinned(&self) -> Option<u64> {
+        self.turn
+            .as_ref()
+            .filter(|turn| !turn.latest)
+            .map(|turn| turn.at)
+    }
+
+    /// Why the diff shown is empty, when the server says.
+    #[must_use]
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
+    }
+
+    /// Takes what a read said about its diff beside the files. True when that changed.
+    pub fn describe(&mut self, turn: Option<TurnSpan>, note: Option<String>) -> bool {
+        let changed = (&self.turn, &self.note) != (&turn, &note);
+        self.turn = turn;
+        self.note = note;
+        changed
+    }
+
+    /// Puts the cursor on file number `file` of the diff.
+    pub fn goto_file(&mut self, file: usize) {
+        self.state.goto_file(file, self.rows);
+    }
+
+    /// Whether the last key asked to patch a hunk of a scope that cannot be patched.
+    #[must_use]
+    pub const fn refused(&self) -> bool {
+        self.refused
+    }
+
+    /// Shows the diff read for `scope`. The cursor stays on its file when the new diff has it.
+    pub fn show(&mut self, scope: Scope, files: Vec<FileDiff>) {
+        self.scope = scope;
+        self.refused = false;
+        self.refresh_in_place(files);
     }
 
     /// Whether follow mode is on.
@@ -354,6 +417,10 @@ impl DiffPane {
                     )
                     .children((*off > 0).then(|| part(Token::InkMuted, &format!("\u{25c7}{off}"))))
             }
+            RowView::Outside => wide
+                .pl(px(f32::from(space::S8)))
+                .text_color(self.colour(Token::InkBright))
+                .child(display("Findings outside this diff")),
             RowView::Note { flag, text } => wide
                 .whitespace_nowrap()
                 .pl(px(f32::from(space::S8)))
@@ -440,6 +507,24 @@ impl Pane<AnyElement> for DiffPane {
         let Some(command) = command(key) else {
             return KeyOutcome::Ignored;
         };
+        self.refused = matches!(command, Command::Patch(_)) && !self.scope.patchable();
+        if self.refused {
+            return KeyOutcome::Consumed;
+        }
+        let turn = self.turn.as_ref().filter(|_| self.scope == Scope::Turn);
+        let asked = if command == Command::SwitchScope {
+            Some(Effect::Scope(next_scope(self.scope)))
+        } else if command == Command::OlderTurn {
+            turn.and_then(|turn| turn.older).map(Effect::Turn)
+        } else if command == Command::NewerTurn {
+            turn.and_then(|turn| turn.newer).map(Effect::Turn)
+        } else {
+            None
+        };
+        if let Some(effect) = asked {
+            self.effects.push(effect);
+            return KeyOutcome::Consumed;
+        }
         let effect = apply(&mut self.state, command, self.rows);
         if effect == Effect::Follow {
             self.follow = !self.follow;
@@ -515,6 +600,77 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    fn press(pane: &mut DiffPane, name: &str, modifiers: ob_gui_api::Modifiers) -> Vec<Effect> {
+        pane.key(&Key {
+            name: name.to_owned(),
+            modifiers,
+        });
+        pane.take_effects()
+    }
+
+    #[test]
+    fn hunks_are_patched_only_in_the_uncommitted_scope() {
+        let files = vec![file("a.rs", "one")];
+        let mut pane = DiffPane::new(files.clone(), Theme::darcula(), DiffConfig::default());
+        let none = ob_gui_api::Modifiers::NONE;
+        press(&mut pane, "n", none);
+        let on_branch = (press(&mut pane, "s", none), pane.refused());
+        let switched = press(&mut pane, "t", none);
+        pane.show(Scope::Uncommitted, files);
+        let staged = press(&mut pane, "s", none);
+
+        assert_eq!(
+            (
+                on_branch,
+                switched,
+                matches!(
+                    staged.as_slice(),
+                    [Effect::Patch {
+                        action: ob_gui_diff::PatchAction::Stage,
+                        ..
+                    }]
+                )
+            ),
+            (
+                (Vec::new(), true),
+                vec![Effect::Scope(Scope::Uncommitted)],
+                true
+            )
+        );
+    }
+
+    #[test]
+    fn shifted_brackets_ask_for_the_turns_beside_the_one_shown() {
+        let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+        pane.show(Scope::Turn, Vec::new());
+        pane.describe(
+            Some(TurnSpan {
+                at: 2,
+                latest: false,
+                clock: "10:00".to_owned(),
+                older: Some(1),
+                newer: None,
+            }),
+            None,
+        );
+        let shift = ob_gui_api::Modifiers::SHIFT;
+
+        assert_eq!(
+            (
+                press(&mut pane, "[", shift),
+                press(&mut pane, "{", ob_gui_api::Modifiers::NONE),
+                press(&mut pane, "]", shift),
+                pane.pinned()
+            ),
+            (
+                vec![Effect::Turn(1)],
+                vec![Effect::Turn(1)],
+                Vec::new(),
+                Some(2)
+            )
+        );
+    }
 
     #[test]
     fn only_whole_rows_count_and_there_is_always_one() {

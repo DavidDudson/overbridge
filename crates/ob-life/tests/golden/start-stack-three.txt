@@ -43,8 +43,7 @@ gh-app-5-stack
       "repos": {},
       "admin": {
         "at": "<at>"
-      },
-      "zeroComments": true
+      }
     },
     "gh-app-5-stack": {
       "created": "<at>",
@@ -52,10 +51,13 @@ gh-app-5-stack
         "app": {
           "branch": "5-fix-the-thing"
         }
-      }
+      },
+      "topic": "stack:app:5,6,7"
     }
   }
 }
+--- file .overbridge/agent/gh-app-5-stack.approvals
+comments
 --- file .overbridge/workspaces/gh-app-5-stack.settings.json
 {
   "env": {
@@ -594,6 +596,15 @@ access to other workspaces and direct branch switching. Do not try to work aroun
 - Never wait on CI: no `gh pr checks --watch`, `gh run watch` or poll loop. The guard refuses them. Push, then stop: the watch takes
   every PR this workspace owns (each layer of a stack, each claimed branch) and brings it back when CI fails, a conflict appears or a
   review bot comments. Read the checks once with the `pr_checks` tool when you need them.
+
+## Approvals
+
+`overbridge ship prepare` prints these as `"approvals"`.
+The user approves these changes before they land:
+
+- Code comments: add none while you work (no `//`, `#`, block, `<!-- -->` or doc comments, no commented-out code), and leave existing ones unless the code they describe is deleted. Generated files and licence headers are exempt. Do not add one to satisfy a reviewer. The few worth keeping are proposed before shipping (`propose-changes`, comments mode).
+
+Edit these directly, with no proposal: agent files, READMEs and changelogs, docs.
 
 ## GitHub repos
 

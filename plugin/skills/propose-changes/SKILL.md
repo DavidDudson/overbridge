@@ -1,20 +1,25 @@
 ---
 name: propose-changes
-description: 'Approval gate for rules, docs, markdown and comment changes: submit diffs for the user to approve. Comments mode serves "comment-recommend". Use before changing CLAUDE.md, a skill, a README or any markdown.'
+description: 'Approval gate for the kinds of change agent.approvals marks (code comments by default; agent files, READMEs and docs when on): submit diffs for the user to approve. Comments mode serves "comment-recommend". Use before changing one of those kinds.'
 ---
 
 # Propose changes
 
-Some changes are the user's to approve, not yours to apply: agent rules (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/`), README and docs, any markdown file, and code comments. You propose them; the user reviews each one; you commit only what they accepted.
+Some changes are the user's to approve, not yours to apply. You propose them; the user reviews each one; you commit only what they accepted.
+
+Inside a workspace, `agent.approvals` in the root `config.yml` decides which kinds need approval; `overbridge ship prepare` prints them as `approvals`. By default only code comments do. Edit a kind that needs none directly: `propose_add` refuses it. Outside a workspace every change needs approval.
 
 ## What goes through it
 
-| Kind | Examples |
-| ---- | -------- |
-| `rules` | `CLAUDE.md`, `AGENTS.md`, `plugin/skills/**/*.md`, `.claude/`, `.cursorrules`, `.github/copilot-instructions.md` |
-| `docs` | `README`, `CHANGELOG`, `docs/`, `.rst`, `.adoc` |
-| `markdown` | any other `.md` or `.mdx` file |
+| `approvals` key | Covers |
+| --------------- | ------ |
+| `agent-files` | `CLAUDE.md`, `AGENTS.md`, `plugin/skills/**/*.md`, `.claude/`, `.cursorrules`, `.github/copilot-instructions.md` |
+| `readmes` | `README`, `CHANGELOG` |
+| `docs` | `docs/`, doc-site pages, any other `.md`, `.mdx`, `.rst` or `.adoc` file |
 | `comments` | a diff whose every added and removed line is a comment |
+
+| Also | |
+| ---- | --- |
 | code | anything else inside a workspace: **not** a proposal. `propose_add` refuses it; make the edit directly |
 | other | anything else **outside** a workspace (a dotfile, another repo, a plain folder): a proposal, since the user approves each change |
 
@@ -24,7 +29,7 @@ A diff that mixes a comment into a code change is code. Keep the comment out of 
 
 - A change you have not made yet: write it as a unified diff of **one file** in the current repo (or folder; pass `dir` for another one, such as a dotfiles repo), read from the file as it is now (read it first, so the context lines match), and call `propose_add` with `why` (what the user gains; they read it beside the diff) and `diff`. A diff you wrote to a file in your scratch folder goes in `patch`. Do not edit the file: nothing is applied until the user approves.
 - A change already in the working tree (a doc edit made earlier in the session): send `git diff -- <file>` with `applied: true`. Approving keeps it, denying reverts it.
-- Comments (zero-comments mode, the last step before shipping): read `comments.md` (beside this file) and follow it: it gates on the mode, picks the few comments worth adding, writes the proposals file and calls `propose_add_comments` with it, then comes back to steps 2 to 4 here.
+- Comments (the last step before shipping, when `approvals.comments` is `true`): read `comments.md` (beside this file) and follow it: it gates on that, picks the few comments worth adding, writes the proposals file and calls `propose_add_comments` with it, then comes back to steps 2 to 4 here.
 
 One proposal per file and topic; several small ones review faster than one large one. A refusal names the reason (code, a diff that does not apply, a diff that does not apply): fix that and submit again.
 
@@ -57,6 +62,6 @@ One line: how many proposals were approved, denied, edited and changed, and the 
 
 ## Rules
 
-- Never apply a rules, docs, markdown or comment change yourself when this skill is in play: propose it.
+- Never apply a change of a kind that needs approval yourself: propose it.
 - Never edit a file a proposal covers while it is open, and never commit one the user did not accept.
 - Never push. Committing is the caller's step.
