@@ -32,6 +32,7 @@ overbridge start <repo> <id>                      # workspace named for the item
                                           # one's tab, or opens it when it has none
 overbridge start <repo> --task <slug> --prompt <text>  # no item yet (a ticket to file, a spike): workspace <slug>
                                           # on branch task/<slug>, its Claude starting with <text>.
+                                          # (`<slug>-3f9a` or the like when the name was used: take the name `start` prints)
                                           # `overbridge start <repo> <id>` inside that workspace later
                                           # re-binds it to the item (claim moves, task branch deleted)
 overbridge start <repo> <id> --here               # re-bind the current workspace from any claim, when nothing

@@ -18,7 +18,8 @@ use crate::add::scaffold;
 use crate::checkout::{Options, checkout};
 use crate::failure::Failure;
 use crate::hosted::SessionApi as _;
-use crate::new::create_workspace;
+use crate::names::{self, free_name};
+use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
 use crate::order::pid_alive;
 use crate::rm::remove_workspace;
@@ -73,11 +74,10 @@ struct World<'run, 'ctx> {
 }
 
 impl World<'_, '_> {
-    /// Create the environment on the PR's branch and start its agent; the caller undoes it on failure.
+    /// Put the new environment on the PR's branch and start its agent; the caller undoes it on failure.
     fn build(ctx: &mut Ctx<'_>, open: &ReviewOpen, prompt: &str) -> Result<(), Failure> {
         let ReviewOpen { row, repo, ws } = open;
 
-        create_workspace(ctx, ws, std::slice::from_ref(repo), None, None)?;
         // creating the workspace just fetched the repo
         let options = Options {
             fetch: false,
@@ -131,6 +131,10 @@ fn fault(failure: Failure) -> PortError {
 }
 
 impl ReviewPort for World<'_, '_> {
+    fn name(&self, wanted: &str) -> Result<String, PortError> {
+        free_name(&self.ctx.borrow(), wanted).map_err(fault)
+    }
+
     fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError> {
         let mut held = self.ctx.borrow_mut();
         let ctx: &mut Ctx<'_> = &mut held;
@@ -140,6 +144,16 @@ impl ReviewPort for World<'_, '_> {
                 "no multiplexer session to open the review in",
             ));
         }
+
+        // a failed create undoes itself, and the name it lost may be another's
+        create_workspace(
+            ctx,
+            &open.ws,
+            std::slice::from_ref(&open.repo),
+            None,
+            (None, Origin::Fresh(None)),
+        )
+        .map_err(fault)?;
 
         Self::build(ctx, open, prompt).map_err(|failure| {
             // a half-opened environment would hold its name and a slot, and no tick would retry it: undo all of it
@@ -151,7 +165,9 @@ impl ReviewPort for World<'_, '_> {
             };
 
             match remove_workspace(ctx.env, &open.ws, true, &mut io) {
-                Ok(()) | Err(RemoveError::Failed(_)) => {}
+                // nothing is left of it, so the next tick may ask for the name again
+                Ok(()) => drop(names::forget(&ctx.env.meta(), &open.ws)),
+                Err(RemoveError::Failed(_)) => {}
             }
 
             fault(failure)

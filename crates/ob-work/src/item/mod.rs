@@ -341,6 +341,12 @@ fn brief(env: &Env, git: &dyn Git, seams: Seams<'_>, rest: &[&str], io: &mut Io<
             cli: seams.cli.unwrap_or(&proc),
             facts: seams.facts.unwrap_or(&world),
             own: env.name.clone(),
+            repo: dir
+                .strip_prefix(&env.root)
+                .ok()
+                .filter(|inside| inside.components().count() == 2)
+                .and_then(std::path::Path::file_name)
+                .map(|name| name.to_string_lossy().into_owned()),
         },
         (id, parsed.fresh),
         io,

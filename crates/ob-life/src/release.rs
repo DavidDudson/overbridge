@@ -61,6 +61,16 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             None => repo_names(record)?,
         };
 
+        // a workspace that gave up its topic's claim is no longer the one working on it; a topic is `<kind>:<repo>:<what>`
+        let owner = record
+            .get("topic")
+            .and_then(Value::as_str)
+            .and_then(|topic| topic.split(':').nth(1));
+
+        if repos.iter().any(|repo| Some(repo.as_str()) == owner) {
+            record.remove("topic");
+        }
+
         for repo in repos {
             let claims = record
                 .get_mut("repos")
