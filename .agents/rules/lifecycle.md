@@ -16,7 +16,7 @@ paths:
 - Change workspace state only inside one `with_state` closure. Check and write a claim in the same closure.
 - Never call `git worktree add` or `git worktree remove` directly. Use `ob_git::add_worktree` and `ob_git::remove_worktree`.
 - `rm::remove_workspace` takes no `Ctx`, so other commands (`start`) can call it. Keep it that way.
-- `rm --backup` (`rm_backup.rs`) removes nothing unless every push is confirmed by `ls-remote` and the digest is unchanged. It checks both before the push and after the agent is stopped. It ignores stashes, still stops on a failed `pre-remove` hook, never force-pushes, and refuses orchestration, admin, iceboxed and review workspaces.
+- `rm --backup` (`rm_backup.rs`) removes nothing unless every push is confirmed by `ls-remote` and the digest is unchanged. It checks the digest twice: before the push and after the agent is stopped. It ignores stashes, still stops on a failed `pre-remove` hook, never force-pushes, and refuses orchestration, admin, iceboxed and review workspaces.
 - Undo a half-made workspace with `rm::remove_workspace` (forced). A failed `start` child leaves no workspace behind.
 - `start --many` runs children through `ob_spawn::capture` with the `life.start-many.*` limits. Keep the scheduling pure in `start_many.rs`, tested on a virtual clock.
 - `branches` never force-deletes: keep unique unpushed work and report it. Keep claimed branches, their stack layers, checked-out branches and the default.
