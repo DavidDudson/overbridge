@@ -2549,9 +2549,7 @@ impl Shell {
                     .h_full()
                     .flex()
                     .flex_col()
-                    .children(top.map(|element| {
-                        top_row(&self.theme, sizes, element, turns, focus)
-                    }))
+                    .children(top.map(|element| top_row(&self.theme, sizes, element, turns, focus)))
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
     }
