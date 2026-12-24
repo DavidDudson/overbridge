@@ -75,7 +75,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 /// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 35] = [
+const WIDGETS: [Widget; 36] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
     ("Checkbox", checkboxes),
@@ -474,7 +474,7 @@ fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
         selected: false,
         ringed: true,
     };
-    let working = SidebarGroup::Working;
+    let working = SidebarGroup::BurningTokens;
 
     SidebarGroup::ALL
         .into_iter()
