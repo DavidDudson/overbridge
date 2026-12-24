@@ -1,0 +1,192 @@
+//! Notices that an app started, became ready, stopped or exited, and publishes the `apps` view key.
+//!
+//! An exit writes no file, so no file watch can see it. While an `/events` stream is open, a scan every `EVERY` compares the
+//! app records, their processes and their ready checks; with no stream open it reads nothing.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use ob_apps::{Ready, System};
+
+use crate::files::meta_dir;
+use crate::handler::Core;
+use crate::view_apps::{EXPLORE, config_of, recorded_ids, root_layers, workspaces};
+
+/// The view key a change publishes.
+const KEY: &str = "apps";
+/// How often the apps are looked at while someone listens.
+const EVERY: Duration = Duration::from_secs(2);
+
+/// What the scan asks of the machine.
+trait Live {
+    fn alive(&self, pid: u32) -> bool;
+    fn ready(&self, ready: &Ready, port: Option<u16>) -> bool;
+}
+
+impl Live for System {
+    fn alive(&self, pid: u32) -> bool {
+        ob_apps::Procs::alive(self, pid)
+    }
+
+    fn ready(&self, ready: &Ready, port: Option<u16>) -> bool {
+        ob_apps::Probe::ready(self, ready, port)
+    }
+}
+
+/// An app as the last scan saw it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Seen {
+    pid: u32,
+    port: Option<u16>,
+    alive: bool,
+    ready: bool,
+}
+
+/// Workspace, repo and app id.
+type Key = (String, String, String);
+type Apps = BTreeMap<Key, Seen>;
+
+/// Whether the config could say what makes an app ready.
+enum Check {
+    /// The app declares no ready check.
+    Nothing,
+    Ask(Ready),
+    /// The config or the app's entry cannot be read, so the next scan looks again.
+    Unreadable,
+}
+
+fn ready_of(root: &Path, ws: &str, repo: &str, id: &str) -> Check {
+    let spec = config_of(root, &root_layers(root), ws, repo)
+        .ok()
+        .and_then(|config| ob_apps::specs_of(&config))
+        .and_then(|specs| specs.into_iter().find(|spec| spec.id == id));
+
+    spec.map_or(Check::Unreadable, |spec| {
+        spec.ready.map_or(Check::Nothing, Check::Ask)
+    })
+}
+
+/// The record of `key` as it stands; none once it is gone. A process already seen ready is not asked again.
+fn seen_of(root: &Path, key: &Key, before: &Apps, live: &dyn Live) -> Option<Seen> {
+    let (ws, repo, id) = key;
+    let record = ob_apps::read_record(root, ws, repo, id)?;
+    let alive = live.alive(record.pid);
+    let was_ready = before
+        .get(key)
+        .is_some_and(|seen| seen.pid == record.pid && seen.ready);
+    let ready = alive
+        && (was_ready
+            || match ready_of(root, ws, repo, id) {
+                Check::Nothing => true,
+                Check::Ask(check) => live.ready(&check, record.port),
+                Check::Unreadable => false,
+            });
+
+    Some(Seen {
+        pid: record.pid,
+        port: record.port,
+        alive,
+        ready,
+    })
+}
+
+/// The keys of every app record of `ws`.
+fn keys_of(root: &Path, ws: &str) -> Vec<Key> {
+    let repos = std::fs::read_dir(root.join(ws).join(".overbridge/apps"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().into_string().ok());
+
+    repos
+        .flat_map(|repo| {
+            recorded_ids(root, ws, &repo)
+                .into_iter()
+                .map(move |id| (ws.to_owned(), repo.clone(), id))
+        })
+        .collect()
+}
+
+/// Every recorded app now.
+fn scan(root: &Path, before: &Apps, live: &dyn Live) -> Apps {
+    let mut names: Vec<String> = workspaces(&meta_dir(root))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(ws, _)| ws)
+        .filter(|ws| !ws.starts_with('@'))
+        .collect();
+
+    names.push(EXPLORE.to_owned());
+
+    names
+        .iter()
+        .flat_map(|ws| keys_of(root, ws))
+        .filter_map(|key| {
+            let seen = seen_of(root, &key, before, live)?;
+
+            Some((key, seen))
+        })
+        .collect()
+}
+
+/// The scan's memory: what the last one saw, none while nobody listens.
+#[derive(Debug, Default)]
+struct Watch {
+    seen: Option<Apps>,
+}
+
+impl Watch {
+    /// Look once; whether the apps view is stale. The first look after a stream opens says it is: a change between that
+    /// client's read and this look would otherwise go unseen.
+    fn tick(&mut self, root: &Path, listening: bool, live: &dyn Live) -> bool {
+        if !listening {
+            self.seen = None;
+
+            return false;
+        }
+        let empty = Apps::new();
+        let now = scan(root, self.seen.as_ref().unwrap_or(&empty), live);
+        let stale = self.seen.as_ref() != Some(&now);
+
+        self.seen = Some(now);
+
+        stale
+    }
+}
+
+/// Scan for as long as the daemon runs.
+pub fn start(root: PathBuf, core: Arc<Core>) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut watch = Watch::default();
+
+        loop {
+            tokio::time::sleep(EVERY).await;
+
+            let listening = core.events().count() > 0;
+            let root = root.clone();
+            let looked = tokio::task::spawn_blocking(move || {
+                let stale = watch.tick(&root, listening, &System);
+
+                (watch, stale)
+            })
+            .await;
+            let Ok((back, stale)) = looked else {
+                tracing::warn!("apps watch: a scan panicked; starting over");
+                watch = Watch::default();
+
+                continue;
+            };
+
+            watch = back;
+            if stale {
+                core.events().publish(KEY);
+            }
+        }
+    })
+}
+
+#[cfg(test)]
+#[path = "apps_watch_tests.rs"]
+mod tests;

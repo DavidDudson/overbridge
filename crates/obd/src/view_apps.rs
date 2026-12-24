@@ -1,0 +1,199 @@
+//! The reads behind `GET /view/apps`: every claimed repo and Explore checkout, its declared apps and their records.
+
+use std::path::Path;
+use std::time::Duration;
+
+use ob_apps::{Found, Status, System};
+use ob_config::{RootLayers, load_config_file, load_root_layers};
+use ob_proto::gui::RunStatus;
+use ob_view::apps::{AppIn, CheckoutIn, Input};
+use serde_json::{Value, json};
+
+/// The workspace key of the Explore checkouts, a folder of the root.
+pub(crate) const EXPLORE: &str = "@explore";
+/// How long the branch of a `when: feature-branch` checkout may take to read.
+const GIT_LIMIT: Duration = Duration::from_secs(10);
+
+/// The resolved config of `repo`'s checkout in `ws`, or why it cannot be read.
+pub(crate) fn config_of(
+    root: &Path,
+    layers: &Result<RootLayers, String>,
+    ws: &str,
+    repo: &str,
+) -> Result<Value, String> {
+    let layers = layers.as_ref().map_err(Clone::clone)?;
+    let env = ob_cli::Env {
+        root: root.to_path_buf(),
+        cwd: root.to_path_buf(),
+        name: None,
+    };
+    let owner = ob_cli::repos::owner_of(&env, layers, repo)
+        .ok_or_else(|| "cannot read the repo registry".to_owned())?;
+    let file = root.join(ws).join(repo).join("overbridge.yml");
+
+    load_config_file(&file, Some(repo), layers, owner.as_deref()).map_err(|why| why.to_string())
+}
+
+/// The root config's layers, or why they do not load.
+pub(crate) fn root_layers(root: &Path) -> Result<RootLayers, String> {
+    load_root_layers(&root.join("config.yml")).map_err(|why| why.to_string())
+}
+
+/// The ids `repo` of `ws` holds an app record for; a browser panel's record (`@...`) is not an app.
+pub(crate) fn recorded_ids(root: &Path, ws: &str, repo: &str) -> Vec<String> {
+    std::fs::read_dir(ob_apps::apps_dir(root, ws, repo))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let id = name.strip_suffix(".json")?;
+
+            (!id.starts_with('@')).then(|| id.to_owned())
+        })
+        .collect()
+}
+
+/// The folders under `dir` whose name does not start with a dot, sorted.
+fn folders(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+
+    names.sort();
+
+    names
+}
+
+const fn status_word(status: Status) -> RunStatus {
+    match status {
+        Status::Stopped => RunStatus::Stopped,
+        Status::Starting => RunStatus::Starting,
+        Status::Running => RunStatus::Running,
+        Status::Exited => RunStatus::Exited,
+    }
+}
+
+fn app_of(root: &Path, ws: &str, repo: &str, raw: &Value) -> Result<AppIn, String> {
+    let spec = ob_apps::spec_of(raw)
+        .ok_or_else(|| "apps: not in the shape the schema allows".to_owned())?;
+    let checkout = root.join(ws).join(repo);
+    let available =
+        !spec.feature_branch || ob_git::on_feature_branch(root, repo, &checkout, GIT_LIMIT);
+    let label = ob_apps::label_of(raw, &spec.id);
+    let found = Found {
+        repo: repo.to_owned(),
+        dir: checkout,
+        spec,
+    };
+    let status = ob_apps::status_of(root, &System, ws, &found);
+    let port = ob_apps::read_record(root, ws, repo, &found.spec.id).and_then(|record| record.port);
+    let url = (status != Status::Stopped)
+        .then(|| ob_apps::url_of(found.spec.ready_url(), port))
+        .flatten();
+
+    Ok(AppIn {
+        label,
+        status: status_word(status),
+        available,
+        port,
+        url,
+        dir: found
+            .dir
+            .join(&found.spec.dir)
+            .to_string_lossy()
+            .into_owned(),
+        log: ob_apps::log_path(root, ws, repo, &found.spec.id)
+            .to_string_lossy()
+            .into_owned(),
+        id: found.spec.id,
+    })
+}
+
+/// The checkout of `repo` in `ws`; none when it declares no app and reads fine.
+fn checkout(
+    root: &Path,
+    layers: &Result<RootLayers, String>,
+    ws: &str,
+    repo: &str,
+    set_aside: bool,
+) -> Option<CheckoutIn> {
+    let read = config_of(root, layers, ws, repo).and_then(|config| {
+        config
+            .get("apps")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|raw| app_of(root, ws, repo, raw))
+            .collect::<Result<Vec<_>, _>>()
+    });
+    let (apps, error) = match read {
+        Ok(apps) if apps.is_empty() => return None,
+        Ok(apps) => (apps, None),
+        Err(why) => (Vec::new(), Some(why)),
+    };
+
+    Some(CheckoutIn {
+        workspace: ws.to_owned(),
+        repo: repo.to_owned(),
+        set_aside,
+        recorded: !recorded_ids(root, ws, repo).is_empty(),
+        apps,
+        error,
+    })
+}
+
+/// The workspaces of `state.json`, in the order it lists them; none without the file.
+pub(crate) fn workspaces(meta: &Path) -> Result<Vec<(String, Value)>, String> {
+    let text = match std::fs::read_to_string(meta.join("state.json")) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(err.to_string()),
+    };
+    let mut state: Value = serde_json::from_str(&text).map_err(|err| err.to_string())?;
+    let found = state
+        .get_mut("workspaces")
+        .map_or_else(|| json!({}), Value::take);
+
+    match found {
+        Value::Object(map) => Ok(map.into_iter().collect()),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+            Err("workspaces: not an object".to_owned())
+        }
+    }
+}
+
+/// Everything `ob_view::apps` draws from, read now.
+pub(crate) fn input(meta: &Path, root: &Path) -> Result<Input, String> {
+    let layers = root_layers(root);
+    let mut checkouts = Vec::new();
+
+    for (ws, record) in workspaces(meta)? {
+        // an orchestration tab is not a workspace; the Explore checkouts are read below
+        if ws.starts_with('@') {
+            continue;
+        }
+        let set_aside = ["admin", "iceboxed", "review"]
+            .iter()
+            .any(|mark| record.get(mark).is_some_and(|set| !set.is_null()));
+        let repos = record.get("repos").and_then(Value::as_object);
+
+        for repo in repos.into_iter().flat_map(serde_json::Map::keys) {
+            checkouts.extend(checkout(root, &layers, &ws, repo, set_aside));
+        }
+    }
+    for repo in folders(&root.join(EXPLORE)) {
+        checkouts.extend(checkout(root, &layers, EXPLORE, &repo, false));
+    }
+
+    Ok(Input { checkouts })
+}
+
+#[cfg(test)]
+#[path = "view_apps_tests.rs"]
+mod tests;

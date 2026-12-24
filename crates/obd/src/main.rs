@@ -195,6 +195,7 @@ async fn main() -> anyhow::Result<ExitCode> {
             std::sync::Arc::new(move |key: &str| core.events().publish(key)),
         )
     };
+    let apps_watch = obd::apps_watch::start(cfg.root.clone(), daemon.core());
     let receiver = obd::webhook_run::start_for(&cfg).await;
     // after the socket is serving: reading the token spawns `gh`, and the route stays with the TS server until this is done
     tokio::spawn(obd::prlist_run::install(cfg.clone(), daemon.core()));
@@ -212,6 +213,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     if let Some(receiver) = receiver {
         receiver.stop();
     }
+    apps_watch.abort();
     drop(gui_watch);
     Ok(ExitCode::SUCCESS)
 }

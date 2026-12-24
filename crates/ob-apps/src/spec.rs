@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::host::{Host, Ready};
+use crate::host::{Host, Ready, with_port};
 
 /// One app of a repo's config.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +48,35 @@ impl Status {
             Self::Exited => "exited",
         }
     }
+}
+
+impl Spec {
+    /// The `ready: http:` url, with its `{port}`.
+    #[must_use]
+    pub fn ready_url(&self) -> Option<&str> {
+        match &self.ready {
+            Some(Ready::Http(url)) => Some(url),
+            Some(Ready::Tcp(_)) | None => None,
+        }
+    }
+}
+
+/// The name an app is drawn with: the config's `label`, else its id.
+#[must_use]
+pub fn label_of(app: &Value, id: &str) -> String {
+    app.get("label")
+        .and_then(Value::as_str)
+        .unwrap_or(id)
+        .to_owned()
+}
+
+/// Where a browser reaches an app: its ready url with the recorded port, else `localhost` on that port.
+#[must_use]
+pub fn url_of(ready_url: Option<&str>, port: Option<u16>) -> Option<String> {
+    ready_url.map_or_else(
+        || port.map(|part| format!("http://localhost:{part}")),
+        |url| Some(with_port(url, port)),
+    )
 }
 
 /// The apps of a resolved repo config, or None when one is not in the shape the schema allows.

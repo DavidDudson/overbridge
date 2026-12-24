@@ -2,7 +2,7 @@
 //! the Rust view models and write back unchanged.
 
 use ob_proto::gui::{
-    Agent, Changed, Diff, DiffNotes, HeldReview, Hello, LocalWork, Proposals, Prs, Requests,
+    Agent, Apps, Changed, Diff, DiffNotes, HeldReview, Hello, LocalWork, Proposals, Prs, Requests,
     Resync, Review, Sidebar, Snapshot, SpawnSpec, Stats, TaskStatus, Top, Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
@@ -57,6 +57,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-held" => round_trip::<HeldReview>(&json, &file),
             "gui-diff" => round_trip::<Diff>(&json, &file),
             "gui-tasks" => round_trip::<TaskStatus>(&json, &file),
+            "gui-apps" => round_trip::<Apps>(&json, &file),
             "gui-spawn" => round_trip::<SpawnSpec>(&json, &file),
             "gui-diff-notes" => round_trip::<DiffNotes>(&json, &file),
             "gui-local" => round_trip::<LocalWork>(&json, &file),

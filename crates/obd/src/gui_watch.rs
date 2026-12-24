@@ -47,6 +47,7 @@ fn agent_workspace(name: &str) -> Option<&str> {
 fn root_keys(name: &str) -> Vec<String> {
     match name {
         "state.json" => vec![
+            "apps".to_owned(),
             "sidebar".to_owned(),
             "review".to_owned(),
             "prs:reviews".to_owned(),
@@ -378,7 +379,7 @@ mod tests {
     use rstest::rstest;
 
     #[rstest]
-    #[case("", "state.json", &["sidebar", "review", "prs:reviews"])]
+    #[case("", "state.json", &["apps", "sidebar", "review", "prs:reviews"])]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "limits.json", &["sidebar"])]
@@ -442,7 +443,7 @@ mod tests {
         std::fs::write(dir.path().join("state.json"), "{}").expect("write");
         assert_eq!(
             scanner.scan(dir.path()),
-            ["agent:ws1", "prs:reviews", "review", "sidebar"],
+            ["agent:ws1", "apps", "prs:reviews", "review", "sidebar"],
             "a file that went, and the state file that came"
         );
         std::fs::write(agent.join("ws1.launcher.json"), "{}").expect("write");

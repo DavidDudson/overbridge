@@ -118,6 +118,30 @@ pub fn bare_git(
     must(None, &all, limit)
 }
 
+/// Whether `repo`'s checkout at `dir` is on a branch other than the repo's default; a detached or missing checkout is not.
+#[must_use]
+pub fn on_feature_branch(root: &Path, repo: &str, dir: &Path, limit: Duration) -> bool {
+    if !dir.exists() {
+        return false;
+    }
+    let mut command = Command::new("git");
+
+    command
+        .arg("-C")
+        .arg(dir)
+        .args(["branch", "--show-current"]);
+    let current = ob_spawn::capture(&mut command, limit)
+        .ok()
+        .filter(|got| got.success)
+        .map(|got| got.stdout.trim().to_owned())
+        .filter(|name| !name.is_empty());
+    let Some(current) = current else { return false };
+    let default = bare_git(root, repo, &["symbolic-ref", "--short", "HEAD"], limit)
+        .map(|out| out.trim().to_owned());
+
+    default.is_ok_and(|name| name != current)
+}
+
 /// The branch worktrees are cut from: the registered one, else the bare repo's HEAD.
 ///
 /// # Errors
