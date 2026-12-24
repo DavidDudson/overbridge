@@ -866,7 +866,7 @@
           "default": false
         },
         "list-width": {
-          "description": "The width of the workspace list, in logical pixels.",
+          "description": "The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272.",
           "type": "integer",
           "format": "uint16",
           "minimum": 0,
@@ -874,7 +874,7 @@
           "default": 360
         },
         "top-height": {
-          "description": "The height of the top pane above the terminal pane, in logical pixels.",
+          "description": "The tallest the top pane above the terminal pane gets, in logical pixels; it takes at most 45% of the window's height.",
           "type": "integer",
           "format": "uint16",
           "minimum": 0,

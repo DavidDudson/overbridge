@@ -33,11 +33,13 @@ pub enum Scenario {
     Vacant,
     /// The server still attaching to the running agents.
     Restoring,
+    /// One workspace per pane header case: no PR, draft, failing, stacked and multi-repo.
+    Headers,
 }
 
 impl Scenario {
     /// Every scenario, in the order the palette lists them.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -53,6 +55,7 @@ impl Scenario {
         Self::Requests,
         Self::Vacant,
         Self::Restoring,
+        Self::Headers,
     ];
 
     /// The name `OB_GUI_STUB` and the palette use.
@@ -74,6 +77,7 @@ impl Scenario {
             Self::Requests => "requests",
             Self::Vacant => "vacant",
             Self::Restoring => "restoring",
+            Self::Headers => "headers",
         }
     }
 
@@ -106,7 +110,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring"
+            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers"
         );
     }
 }
