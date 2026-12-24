@@ -33,6 +33,12 @@ pub(crate) enum Outcome {
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
 
+/// The list's keys that walk the tabs visited, whether each goes forward, and what the shortcuts sheet says it does.
+pub(crate) const HISTORY_KEYS: [(&str, bool, &str); 2] = [
+    ("h", false, "Back through the tabs visited"),
+    ("l", true, "Forward through the tabs visited"),
+];
+
 /// The chord that arms a top panel button press: `[keys] leader`, as `OB_GUI_LEADER` names it (`ctrl-space`, `alt-x`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Leader {
@@ -301,6 +307,10 @@ impl Controller {
         let action = resolve(&WORKSPACE_LIST, &name);
         if action != Some(Action::Delete) {
             self.armed_kill = None;
+        }
+        if let Some((_, forward, _)) = HISTORY_KEYS.iter().find(|(key, _, _)| *key == name) {
+            self.workspaces.travel(*forward);
+            return Outcome::Idle;
         }
         action.map_or(Outcome::Idle, |action| self.run(action))
     }
@@ -591,6 +601,23 @@ mod tests {
                 None
             )
         );
+    }
+
+    #[test]
+    fn h_and_l_walk_back_and_forward_through_the_tabs_visited() {
+        let mut controller = controller();
+        for name in ["enter", "j", "enter"] {
+            press(&mut controller, name, Modifiers::NONE, None);
+        }
+
+        for (name, expect) in [("h", "a"), ("l", "b")] {
+            assert_eq!(
+                press(&mut controller, name, Modifiers::NONE, None),
+                Outcome::Idle
+            );
+            assert_eq!(controller.workspaces().focused(), Some(expect), "{name}");
+            assert_eq!(selected(&controller), Some(expect), "{name}");
+        }
     }
 
     #[test]
