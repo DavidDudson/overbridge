@@ -101,7 +101,8 @@
   },
   "loop": {
     "pr": true,
-    "approve": "ask"
+    "approve": "ask",
+    "plan": true
   },
   "branch": {
     "unique": "collision"
