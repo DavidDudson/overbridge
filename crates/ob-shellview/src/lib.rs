@@ -18,7 +18,7 @@ mod tokens;
 
 pub use bash_pattern::{
     MAX_PATTERN, OutputSize, PatternResult, ScriptProfile, bash_pattern, collapse_word,
-    failure_class, output_size, running_segment, script_profile, tokenize,
+    failure_class, output_size, running_segment, script_profile, searches, tokenize,
 };
 pub use comments::blank_comment_quotes;
 pub use invocations::{Invocation, command_invocations, invocations, runner_in};
