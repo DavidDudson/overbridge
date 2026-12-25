@@ -2045,6 +2045,10 @@ impl Shell {
         {
             self.perf_scroll.scroll_to_item(at);
         }
+        if self.tabs.perf_shown().dashboard().is_some() {
+            self.perf_scroll
+                .scroll_to_item(self.tabs.perf_shown().section().saturating_add(1));
+        }
         if self.tabs.perf_shown().window() != window_before {
             self.read_tab(Tab::Perf, cx);
         }
