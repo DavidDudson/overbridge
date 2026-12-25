@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use ob_ids::github_slug;
+use ob_ids::GithubRepo;
 use serde::Serialize;
 
 pub(crate) use ob_stacks::{Layer, display_stacks, holder, local_stacks};
@@ -86,7 +86,10 @@ fn slugs_of(text: &str) -> Result<BTreeMap<String, Option<String>>, String> {
                 .filter(|unit| !unit.is_empty())
                 .ok_or_else(|| format!("repos.toml: repos.{name} has no url"))?;
 
-            Ok((name.clone(), github_slug(url)))
+            Ok((
+                name.clone(),
+                url.parse::<GithubRepo>().ok().map(|repo| repo.to_string()),
+            ))
         })
         .collect()
 }

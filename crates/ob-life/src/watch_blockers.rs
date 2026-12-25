@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::iso_text;
-use ob_ids::github_slug;
+use ob_ids::GithubRepo;
 use ob_proto::state::{State, Workspace};
 use ob_watch::{
     BlockEffect, BlockReads, BlockVerdict, MarkWait, block_actions, marks_waiting, pr_blocked,
@@ -90,7 +90,12 @@ fn waiting_marks<'state>(
         specs
             .iter()
             .find(|spec| spec.name == repo)
-            .and_then(|spec| github_slug(&spec.url))
+            .and_then(|spec| {
+                spec.url
+                    .parse::<GithubRepo>()
+                    .ok()
+                    .map(|repo| repo.to_string())
+            })
     };
 
     marks_waiting(state, slug_of, gone)
