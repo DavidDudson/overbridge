@@ -701,6 +701,7 @@ pub struct Settings {
     pub look: Registry,
     pub decorators: Vec<SidebarDecorator>,
     pub review_env: Option<bool>,
+    pub worklist: Option<std::sync::Arc<Value>>,
 }
 
 impl Settings {
@@ -711,6 +712,7 @@ impl Settings {
             look: look(root),
             decorators: decorators(root),
             review_env: Some(root.pointer("/review-env/enabled") == Some(&Value::Bool(true))),
+            worklist: None,
         }
     }
 }
@@ -879,7 +881,7 @@ pub fn view_with(
             model(&top::top(input))
         }
         ("worklist", None) => {
-            let mut input = caches::worklist(meta);
+            let mut input = caches::worklist(settings.worklist.as_deref());
 
             input.facts = facts(&input.cache.rows);
             model(&worklist::worklist(input))

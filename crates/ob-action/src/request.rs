@@ -39,6 +39,11 @@ pub enum Action {
     PrDraft,
     /// At the head commit the person was shown (a human decision).
     PrMerge,
+    PrUpdate,
+    PrRerun,
+    PrAuto,
+    PrNoAuto,
+    WatchWake,
     /// At the revision the person was shown (a human decision).
     ProposalDecide,
     /// Reruns one failed check of a PR, within the flake budget.
@@ -60,7 +65,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 31] = [
+const ALL: [Action; 36] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -81,6 +86,11 @@ const ALL: [Action; 31] = [
     Action::PrReady,
     Action::PrDraft,
     Action::PrMerge,
+    Action::PrUpdate,
+    Action::PrRerun,
+    Action::PrAuto,
+    Action::PrNoAuto,
+    Action::WatchWake,
     Action::ProposalDecide,
     Action::CiRerun,
     Action::LayoutChoose,
@@ -124,6 +134,11 @@ impl Action {
             Self::PrReady => "pr-ready",
             Self::PrDraft => "pr-draft",
             Self::PrMerge => "pr-merge",
+            Self::PrUpdate => "pr-update",
+            Self::PrRerun => "pr-rerun",
+            Self::PrAuto => "pr-auto",
+            Self::PrNoAuto => "pr-no-auto",
+            Self::WatchWake => "watch-wake",
             Self::ProposalDecide => "proposal-decide",
             Self::CiRerun => "ci-rerun",
             Self::LayoutChoose => "layout-choose",
@@ -149,6 +164,7 @@ impl Action {
                 | Self::ProposalApply
                 | Self::ProposalReject
                 | Self::PrMerge
+                | Self::PrAuto
                 | Self::ButtonRun
                 | Self::ProposalDecide
                 | Self::ReviewApprove
@@ -420,11 +436,17 @@ fn top_args(
             only(args, &["url"])?;
             line.push(word(args, "url")?.to_owned());
         }
-        Action::WatchToggle => {
+        Action::WatchToggle | Action::WatchWake => {
             only(args, &["ref"])?;
             line.push(pr_ref(args, "ref")?.to_owned());
         }
-        Action::PrReady | Action::PrDraft | Action::PrMerge => {
+        Action::PrReady
+        | Action::PrDraft
+        | Action::PrMerge
+        | Action::PrUpdate
+        | Action::PrRerun
+        | Action::PrAuto
+        | Action::PrNoAuto => {
             only(args, &["ref", "head"])?;
             line.push(pr_ref(args, "ref")?.to_owned());
             if args.contains_key("head") {
@@ -669,6 +691,11 @@ fn command_words(action: Action) -> Vec<String> {
         Action::PrReady => vec!["prs".to_owned(), "act".to_owned(), "ready".to_owned()],
         Action::PrDraft => vec!["prs".to_owned(), "act".to_owned(), "draft".to_owned()],
         Action::PrMerge => vec!["prs".to_owned(), "act".to_owned(), "merge".to_owned()],
+        Action::PrUpdate => vec!["prs".to_owned(), "act".to_owned(), "update".to_owned()],
+        Action::PrRerun => vec!["prs".to_owned(), "act".to_owned(), "rerun".to_owned()],
+        Action::PrAuto => vec!["prs".to_owned(), "act".to_owned(), "auto".to_owned()],
+        Action::PrNoAuto => vec!["prs".to_owned(), "act".to_owned(), "no-auto".to_owned()],
+        Action::WatchWake => vec!["watch".to_owned(), "wake".to_owned()],
         Action::ProposalDecide => vec!["propose-ui".to_owned(), "decide".to_owned()],
         Action::SilenceToggle => vec!["silence".to_owned(), "toggle".to_owned()],
     }
@@ -756,6 +783,11 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         | Action::PrReady
         | Action::PrDraft
         | Action::PrMerge
+        | Action::PrUpdate
+        | Action::PrRerun
+        | Action::PrAuto
+        | Action::PrNoAuto
+        | Action::WatchWake
         | Action::ProposalDecide => top_args(action, args, &mut line)?,
         Action::Start => {
             only(args, &["repo", "id", "prompt"])?;
@@ -891,10 +923,14 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
             put("ref", reference);
             Action::WatchToggle
         }
+        ["watch", "wake", reference] => {
+            put("ref", reference);
+            Action::WatchWake
+        }
         [
             "prs",
             "act",
-            verb @ ("ready" | "draft"),
+            verb @ ("ready" | "draft" | "update" | "rerun" | "no-auto"),
             reference,
             tail @ ..,
         ] => {
@@ -904,10 +940,12 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
                 ["--head", head] => put("head", head),
                 _ => return None,
             }
-            if *verb == "ready" {
-                Action::PrReady
-            } else {
-                Action::PrDraft
+            match *verb {
+                "ready" => Action::PrReady,
+                "draft" => Action::PrDraft,
+                "update" => Action::PrUpdate,
+                "rerun" => Action::PrRerun,
+                _ => Action::PrNoAuto,
             }
         }
         _ => return None,
@@ -1014,6 +1052,11 @@ mod tests {
     #[case("button-run", json!({"workspace": "w1", "repo": "app", "id": "deploy"}), &["top", "run", "deploy", "--ws", "w1", "--repo", "app"])]
     #[case("watch-toggle", json!({"ref": "acme/app#12"}), &["watch", "toggle", "acme/app#12"])]
     #[case("pr-ready", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "ready", "acme/app#12", "--head", "abc123"])]
+    #[case("pr-update", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "update", "acme/app#12", "--head", "abc123"])]
+    #[case("pr-rerun", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "rerun", "acme/app#12", "--head", "abc123"])]
+    #[case("pr-auto", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "auto", "acme/app#12", "--head", "abc123"])]
+    #[case("pr-no-auto", json!({"ref": "acme/app#12"}), &["prs", "act", "no-auto", "acme/app#12"])]
+    #[case("watch-wake", json!({"ref": "acme/app#12"}), &["watch", "wake", "acme/app#12"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "approve"}), &["propose-ui", "decide", "3", "2", "approve", "--ws", "w1"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "shorter"}), &["propose-ui", "decide", "3", "2", "change", "--note", "shorter", "--ws", "w1"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "edit"}), &["propose-ui", "decide", "3", "2", "edit", "--ws", "w1"])]
@@ -1108,6 +1151,11 @@ mod tests {
     #[case(&["top", "press", "r", "--ws", "w1"], true)]
     #[case(&["top", "run", "deploy", "--ws", "w1", "--repo", "app"], false)]
     #[case(&["watch", "toggle", "acme/app#12"], true)]
+    #[case(&["watch", "wake", "acme/app#12"], true)]
+    #[case(&["prs", "act", "update", "acme/app#12", "--head", "abc123"], true)]
+    #[case(&["prs", "act", "rerun", "acme/app#12", "--head", "abc123"], true)]
+    #[case(&["prs", "act", "no-auto", "acme/app#12"], true)]
+    #[case(&["prs", "act", "auto", "acme/app#12", "--head", "abc123"], false)]
     #[case(&["prs", "act", "ready", "acme/app#12", "--head", "abc123"], true)]
     #[case(&["prs", "act", "draft", "acme/app#12"], true)]
     #[case(&["prs", "act", "merge", "acme/app#12"], false)]

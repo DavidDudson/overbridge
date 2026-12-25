@@ -1507,6 +1507,36 @@ pub struct TopMenu {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept: Option<String>,
     pub buttons: Vec<TopMenuButton>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prs: Vec<TopMenuPr>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TopMenuPr {
+    pub url: String,
+    pub reference: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    pub entries: Vec<TopMenuPrEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TopMenuPrEntry {
+    pub act: TopMenuPrAct,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum TopMenuPrAct {
+    Update,
+    Rerun,
+    Auto,
+    NoAuto,
+    Watch,
+    Wake,
 }
 
 /// What starts a workspace's agent in a GUI-hosted terminal (`GET /ws/<ws>/spawn/agent`).

@@ -8,11 +8,11 @@ use ob_cli::git::Cli;
 use ob_proto::gui::WorkRow;
 use ob_view::read::{Probe, Settings, pid_alive, view_with};
 
-use crate::{Exit, Io, worklist_facts};
+use crate::{Exit, Io, Server, held_worklist, worklist_facts};
 
 const USAGE: &str = "usage: overbridge view sidebar|requests|worklist|prs [reviews]|agent <workspace>|top <workspace>|turns <workspace>";
 
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
     if args.is_empty() || args.len() > 2 {
         drop(writeln!(io.err, "overbridge: {USAGE}"));
 
@@ -29,15 +29,12 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
         .unwrap_or(serde_json::Value::Null);
 
+    let mut settings = Settings::of(&config);
+    settings.worklist = held_worklist(server).map(std::sync::Arc::new);
+
     let facts = |rows: &[WorkRow]| worklist_facts(env, &Cli, rows);
 
-    match view_with(
-        &env.meta(),
-        &args.join("/"),
-        probe,
-        &Settings::of(&config),
-        &facts,
-    ) {
+    match view_with(&env.meta(), &args.join("/"), probe, &settings, &facts) {
         Ok(model) => match writeln!(io.out, "{model}") {
             Ok(()) => Exit::Code(0),
             Err(_) => Exit::Code(1),
@@ -70,6 +67,7 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
             &env,
+            &crate::NoServer,
             words,
             &mut Io {
                 now_ms: 0,

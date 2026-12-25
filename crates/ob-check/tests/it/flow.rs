@@ -1,7 +1,7 @@
 //! The plain check flow end to end: `flow::run` against a temp root with a state file and a git worktree, running real commands.
 
 use crate::support::Fixture;
-use ob_check::{Exit, run};
+use ob_check::{Exit, Sources, run};
 use ob_cli::Env;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -42,7 +42,10 @@ impl Flow for Fixture {
         let exit = run(
             &env,
             &words,
-            &lookup,
+            Sources {
+                vars: &lookup,
+                worklist: || None,
+            },
             &mut |line| log.push(line.to_owned()),
             &mut sink,
         );
