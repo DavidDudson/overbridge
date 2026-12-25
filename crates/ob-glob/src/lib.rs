@@ -72,12 +72,15 @@ fn stand_in(found: char, wide: &[char]) -> char {
         return found;
     }
 
-    wide.binary_search(&found)
+    let rank = match wide.binary_search(&found) {
+        Ok(at) => at.saturating_mul(2).saturating_add(3),
+        Err(at) => at.saturating_mul(2).saturating_add(2),
+    };
+
+    u8::try_from(rank)
         .ok()
-        .and_then(|at| u8::try_from(at).ok())
-        .and_then(|at| at.checked_add(2))
         .filter(|byte| *byte < b' ')
-        .map_or('\u{1}', char::from)
+        .map_or('\u{1f}', char::from)
 }
 
 #[must_use]

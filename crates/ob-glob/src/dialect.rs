@@ -261,4 +261,13 @@ mod tests {
     fn a_generated_config_glob(#[case] pattern: &str, #[case] path: &str, #[case] want: bool) {
         assert_eq!(config(&[pattern]).is_match(path), want);
     }
+
+    #[rstest]
+    #[case("[à-é].ts", "â.ts", true)]
+    #[case("[à-é].ts", "é.ts", true)]
+    #[case("[à-é].ts", "ü.ts", false)]
+    #[case("[!à-é].ts", "â.ts", false)]
+    fn a_persona_guard_range(#[case] pattern: &str, #[case] path: &str, #[case] want: bool) {
+        assert_eq!(bun(pattern).expect("compiles").is_match(path), want);
+    }
 }
