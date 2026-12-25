@@ -452,7 +452,8 @@ pub fn supervise(
     clock: &dyn Fn() -> i64,
 ) -> io::Result<Finished> {
     let scoped = spec.usage_report.as_deref().and_then(|report| {
-        let cmd = cgroup::scoped(&spec.cmd, report)?;
+        let cmd = cgroup::resolved(&spec.cmd, spec.cwd.as_deref(), &spec.env)?;
+        let cmd = cgroup::scoped(&cmd, report)?;
 
         Some(Launch {
             cmd,
@@ -792,6 +793,33 @@ mod tests {
         assert!(usage.peak_bytes >= 90_000_000, "{usage:?}");
         assert!(usage.cpu_ms > 0, "{usage:?}");
         assert!(!report.exists());
+    }
+
+    #[test]
+    fn a_scoped_run_keeps_the_command_environment() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let report = dir.path().join("usage");
+        if !has_scope(&report) {
+            return;
+        }
+        let spec = Launch {
+            env: vec![("out".into(), "kept".into()), ("a//b".into(), "odd".into())],
+            ..measured("echo $out; env | grep a//b", &report)
+        };
+        let (res, _) = run(&spec, ROOMY);
+        assert_eq!(res.tail, "kept\na//b=odd");
+        assert!(res.usage.is_some());
+    }
+
+    #[test]
+    fn a_measured_missing_program_is_still_a_spawn_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let spec = Launch {
+            cmd: vec!["overbridge-no-such-program".into()],
+            usage_report: Some(dir.path().join("usage")),
+            ..Launch::default()
+        };
+        supervise(&spec, ROOMY, |_| (), &system_clock_ms).unwrap_err();
     }
 
     #[test]

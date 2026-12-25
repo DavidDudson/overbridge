@@ -337,9 +337,23 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
 }
 
 const RECORD_ORDER: [&str; 17] = [
-    "kind", "at", "repo", "command", "full", "group", "cls", "queuedMs", "runMs", "exit", "nx",
-    "limitS", "killed", "waitsMs", "heavy",
-    "peakBytes", "cpuMs",
+    "kind",
+    "at",
+    "repo",
+    "command",
+    "full",
+    "group",
+    "cls",
+    "queuedMs",
+    "runMs",
+    "exit",
+    "nx",
+    "limitS",
+    "killed",
+    "waitsMs",
+    "heavy",
+    "peakBytes",
+    "cpuMs",
 ];
 
 fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value> {

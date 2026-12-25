@@ -8,8 +8,8 @@ use super::{
     refused, skips_queue, supervise, system_clock_ms, wait_for_start,
 };
 use crate::nx_profile::{self, PROFILE_ENV};
-use ob_checkq::cgroup::Usage;
 use crate::progress_facts::{check_key, record_outcome};
+use ob_checkq::cgroup::Usage;
 use ob_proto::history::NxStats;
 
 const DAEMON_ENV: &str = "NX_DAEMON";

@@ -1,13 +1,13 @@
+use std::ffi::OsString;
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
-use std::fs;
 
 const PROBE_LIMIT: Duration = Duration::from_secs(5);
 
 const WRAPPER: &str = r#"trap : TERM INT HUP
-out=$1
-shift
 "$@"
 code=$?
 cg=
@@ -20,7 +20,7 @@ if [ -r "$dir/memory.peak" ] && [ -r "$dir/cpu.stat" ]; then
   while read -r key value; do
     [ "$key" = usage_usec ] && usec=$value
   done <"$dir/cpu.stat"
-  printf '%s %s\n' "$peak" "$usec" >"$out"
+  printf '%s %s\n' "$peak" "$usec" >"$0"
 fi
 exit "$code""#;
 
@@ -48,11 +48,12 @@ fn wrap(cmd: &[String], report: &Path) -> Vec<String> {
         "--collect",
         "--expand-environment=no",
         "--property=MemoryAccounting=yes",
+        "--property=OOMPolicy=continue",
         "--",
-        "/bin/sh",
+        "bash",
+        "-p",
         "-c",
         WRAPPER,
-        "sh",
     ];
 
     scope
@@ -68,6 +69,41 @@ pub(crate) fn take(report: &Path) -> Option<Usage> {
     drop(fs::remove_file(report));
 
     parse(&text)
+}
+
+fn is_program(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
+}
+
+pub(crate) fn resolved(
+    cmd: &[String],
+    cwd: Option<&Path>,
+    env: &[(String, String)],
+) -> Option<Vec<String>> {
+    let (program, args) = cmd.split_first()?;
+    let base = cwd.map_or_else(
+        || std::env::current_dir().ok(),
+        |dir| Some(dir.to_path_buf()),
+    )?;
+    let found = if program.contains('/') {
+        Some(base.join(program)).filter(|path| is_program(path))
+    } else {
+        let paths = env
+            .iter()
+            .rev()
+            .find(|(key, _)| key == "PATH")
+            .map(|(_, value)| OsString::from(value))
+            .or_else(|| std::env::var_os("PATH"))?;
+        std::env::split_paths(&paths)
+            .map(|dir| base.join(dir).join(program))
+            .find(|path| is_program(path))
+    }?;
+
+    Some(
+        std::iter::once(found.to_str()?.to_owned())
+            .chain(args.iter().cloned())
+            .collect(),
+    )
 }
 
 fn probe(report: &Path) -> bool {

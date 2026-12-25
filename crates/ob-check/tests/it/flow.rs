@@ -373,11 +373,18 @@ fn a_scoped_check_records_its_peak_memory_and_cpu_time() {
     if ob_checkq::cgroup::scoped(&["true".to_owned()], &report).is_none() {
         return;
     }
-    let script = counted(&file, "peak.sh", "head -c 50000000 /dev/zero | tail | wc -c");
+    let script = counted(
+        &file,
+        "peak.sh",
+        "head -c 50000000 /dev/zero | tail | wc -c",
+    );
     file.check(&["--", "sh", &script]);
     let history = file.history();
     let record = history.last().unwrap();
 
-    assert!(record["peakBytes"].as_u64().unwrap() >= 40_000_000, "{record}");
+    assert!(
+        record["peakBytes"].as_u64().unwrap() >= 40_000_000,
+        "{record}"
+    );
     assert!(record["cpuMs"].is_u64(), "{record}");
 }
