@@ -551,8 +551,23 @@ mod tests {
 
     use super::{
         Arrangement, Badge, Decorations, ListSort, arranged, badges, block_name, block_of, buttons,
-        cards, rail, view_caption,
+        cards, needs_you, rail, view_caption,
     };
+
+    #[test]
+    fn only_the_work_of_a_workspace_that_needs_you_is_listed() -> Result<(), serde_json::Error> {
+        let row = |ws: &str, group: &str, item: &str| {
+            json!({"ws": ws, "agent": {"state": "idle"}, "repos": [], "iceboxed": false,
+                "blocked": false, "group": group, "item": item})
+        };
+        let sidebar: Sidebar = serde_json::from_value(json!({"workspaces": [
+            row("a", "waiting-for-input", "#1"),
+            row("b", "done", "#2"),
+        ]}))?;
+
+        assert_eq!(needs_you(&sidebar).into_iter().collect::<Vec<_>>(), ["#1"]);
+        Ok(())
+    }
 
     #[test]
     fn the_rail_has_a_numbered_plate_per_card_that_needs_you_and_badges_for_the_rest() {
