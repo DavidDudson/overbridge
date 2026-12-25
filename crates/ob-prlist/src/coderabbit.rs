@@ -176,6 +176,7 @@ pub fn classify(
         })
 }
 
+/// `56 minutes` to `56m`, `1 hour 2 minutes` to `1h 2m`.
 #[must_use]
 pub fn short_duration(text: &str) -> String {
     static UNITS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {

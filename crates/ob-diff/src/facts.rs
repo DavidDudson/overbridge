@@ -51,8 +51,9 @@ pub(crate) fn spans_of(syntax: Syntax, hunk: &Hunk) -> Spans {
 
         lines
             .iter()
-            .map(|line| line.no)
             .zip(spanning_text(syntax, &texts))
+            .filter(|(line, _)| line.kind != LineKind::Context)
+            .map(|(line, text)| (line.no, text))
             .collect()
     };
 

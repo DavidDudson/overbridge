@@ -223,7 +223,10 @@ fn key_line(line: &str, key: &str, start: usize, end: usize) -> Option<KeyLine> 
         .and_then(|skip| bounds.nth(skip))?;
     let pad = line.get(..from)?;
 
-    if !pad.chars().all(char::is_whitespace) {
+    if !pad
+        .split_whitespace()
+        .all(|token| token.starts_with(['&', '!']))
+    {
         return None;
     }
     let key_text = line.get(from..to)?.trim_end();

@@ -91,7 +91,7 @@ impl Patterns {
             generated_dir: compile("generated_dir", r"(^|/)(dist|__generated__)/")?,
             generated_header: compile(
                 "generated_header",
-                r"(?i)^\s*(?://|/\*|\*|#|--|<!--|;)[\s/*#!<-]*(?:.*(?:@generated\b|(?-i:\bDO NOT EDIT\b))|(?:(?:this (?:file|code) (?:is|was|has been) )?(?:auto-?)?generated (?:by|file|code|from)|auto-?generated|code generated)\b|.*\b(?:file|code) (?:is|was|has been) (?:auto-?)?generated\b)",
+                r"(?i)^\s*(?://|/\*|\*|#|--|<!--|;)[\s/*#!<-]*(?:.*(?:@generated\b|(?-i:\bDO NOT EDIT\b))|(?:(?:this (?:file|code) (?:is|was|has been) )?(?:automatically |auto-?)?generated (?:by|file|code|from)|auto-?generated|code generated)\b|.*\b(?:file|code) (?:is|was|has been) (?:automatically |auto-?)?generated\b)",
             )?,
             test_dir: compile(
                 "test_dir",

@@ -115,20 +115,34 @@ fn repo(owner: &str, name: &str) -> Option<GithubRepo> {
     })
 }
 
-fn https_path(url: &str) -> Option<&str> {
-    let (authority, path) = url.strip_prefix("https://")?.split_once('/')?;
+fn is_github(authority: &str) -> bool {
     let host = match authority.split_once('@') {
-        Some((user, host)) if !user.contains(['?', '#', '\\']) => host,
-        Some(_) => return None,
+        Some((user, host)) if !user.contains(['/', '?', '#', '\\']) => host,
+        Some(_) => return false,
         None => authority,
     };
-    (host == "github.com").then_some(path)
+    host == "github.com"
+}
+
+fn path_after_authority(url: &str) -> Option<&str> {
+    let (authority, path) = url.split_once('/')?;
+    is_github(authority).then_some(path)
+}
+
+fn https_path(url: &str) -> Option<&str> {
+    path_after_authority(url.strip_prefix("https://")?)
+}
+
+fn scp_path(url: &str) -> Option<&str> {
+    let (authority, path) = url.split_once(':')?;
+    is_github(authority).then_some(path)
 }
 
 fn remote_path(url: &str) -> Option<&str> {
-    url.strip_prefix("git@github.com:")
-        .or_else(|| url.strip_prefix("ssh://git@github.com/"))
-        .or_else(|| https_path(url))
+    ["https://", "http://", "ssh://", "git://"]
+        .iter()
+        .find_map(|scheme| url.strip_prefix(scheme))
+        .map_or_else(|| scp_path(url), path_after_authority)
 }
 
 fn remote(url: &str) -> Option<GithubRepo> {
@@ -226,9 +240,15 @@ mod tests {
             ("https://a@b@github.com/o/r", false),
             ("https://evil.com\\@github.com/o/r", false),
             ("https://evil.com?@github.com/o/r", false),
-            ("http://github.com/o/r", false),
+            ("http://github.com/o/r", true),
+            ("git://github.com/o/r", true),
+            ("ssh://github.com/o/r", true),
+            ("org-123@github.com:o/r.git", true),
+            ("x/git@github.com:o/r", false),
+            ("git://notgithub.com/o/r", false),
+            ("ftp://github.com/o/r", false),
             ("github.com/o/r", false),
-            ("github.com:o/r", false),
+            ("github.com:o/r", true),
             ("ssh://git@github.com:22/o/r", false),
             ("ssh://git@ssh.github.com:443/o/r", false),
             ("see https://github.com/o/r", false),
