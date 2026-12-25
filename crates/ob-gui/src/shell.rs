@@ -1828,23 +1828,10 @@ impl Shell {
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
         let reply = Reply::of(tab, &call);
-        let starting = matches!(reply, Reply::Started { .. });
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    let pending = actions.lock().map_or_else(
-                        |_| Err("actions are unavailable".to_owned()),
-                        |mut actions| actions.prepare(&call),
-                    );
-                    pending.and_then(|pending| {
-                        if starting {
-                            pending.within(actions::START_WAIT).run()
-                        } else {
-                            pending.run()
-                        }
-                    })
-                })
+                .spawn(async move { actions::run_off_thread(&actions, &call) })
                 .await;
             this.update(cx, |shell, cx| {
                 shell.tab_answered(reply, result);
