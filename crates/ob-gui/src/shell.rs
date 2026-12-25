@@ -4501,4 +4501,60 @@ mod tests {
 
         assert_eq!((loaded, reloaded), (Some(1), Some(1)));
     }
+
+    #[gpui::test]
+    fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut TestAppContext) {
+        let sock =
+            std::path::PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
+        let _server =
+            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Errors).expect("binds");
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme: theme.clone(),
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let reborrowed = &mut *window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.toggle_tab(Tab::Perf, window, cx));
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("r");
+        cx.run_until_parked();
+        let without_server = shell.update(cx, |shell, _| shell.notice.clone());
+
+        shell.update(cx, |shell, _| {
+            shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+        });
+        cx.simulate_keystrokes("w");
+        cx.run_until_parked();
+        let notes = shell.update(cx, |shell, _| {
+            format!("{:?}", shell.tabs.perf_shown().notes())
+        });
+        std::fs::remove_file(&sock).unwrap_or_default();
+
+        assert_eq!(without_server.as_deref(), Some(DOWN));
+        assert!(
+            notes.contains("fails every read"),
+            "the new window was read: {notes}"
+        );
+    }
 }
