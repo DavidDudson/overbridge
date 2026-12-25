@@ -324,6 +324,44 @@ fn push_to_main_runs_everything() -> Result<(), String> {
     Ok(())
 }
 
+#[rstest]
+#[case::lockfile("Cargo.lock", "true")]
+#[case::crate_manifest("crates/ob/Cargo.toml", "true")]
+#[case::gui_linked_manifest("crates/ob-proto/Cargo.toml", "true")]
+#[case::caps("arch/budget.toml", "true")]
+#[case::workflow(".github/workflows/ci.yml", "true")]
+#[case::rust_source("crates/ob-work/src/lib.rs", "false")]
+#[case::readme("README.md", "false")]
+fn changes_decides_budget(#[case] path: &str, #[case] want: &str) -> Result<(), String> {
+    let (_, out, _) = run_script("changes.sh", &[], path, &[("CI_PR", "true")])?;
+
+    assert_eq!(
+        out.lines().find_map(|line| line.strip_prefix("budget=")),
+        Some(want)
+    );
+    Ok(())
+}
+
+#[test]
+fn ci_ok_needs_every_job() -> Result<(), String> {
+    let workflow = parse_yaml(&read(".github/workflows/ci.yml")?, "ci.yml")
+        .map_err(|error| error.to_string())?;
+    let jobs = workflow["jobs"].as_object().ok_or("no jobs")?;
+    let needs: Vec<&str> = jobs["ci-ok"]["needs"]
+        .as_array()
+        .ok_or("ci-ok has no needs")?
+        .iter()
+        .filter_map(|job| job.as_str())
+        .collect();
+    let missing: Vec<&String> = jobs
+        .keys()
+        .filter(|job| *job != "ci-ok" && !needs.contains(&job.as_str()))
+        .collect();
+
+    assert!(missing.is_empty(), "not in ci-ok needs: {missing:?}");
+    Ok(())
+}
+
 fn site_area(paths: &[&str]) -> Result<String, String> {
     let (_, out, _) = run_script("changes.sh", &[], &paths.join("\n"), &[("CI_PR", "true")])?;
 
@@ -396,7 +434,7 @@ fn needs(results: &[(&str, &str)]) -> String {
 
 #[rstest]
 #[case::intended_skips_pass(&[("changes", "success"), ("rs-test", "skipped"), ("nix-linux", "skipped")], "success", "false", 0)]
-#[case::the_version_check_skips_with_the_rust_area(&[("changes", "success"), ("version-check", "skipped")], "success", "false", 0)]
+#[case::the_static_job_skips_with_the_rust_area(&[("changes", "success"), ("rs-static", "skipped")], "success", "false", 0)]
 #[case::a_failed_job_fails(&[("changes", "success"), ("rs-test", "failure")], "success", "true", 1)]
 #[case::a_cancelled_job_fails(&[("changes", "success"), ("rs-test", "cancelled")], "success", "true", 1)]
 #[case::a_skipped_job_in_a_changed_area_fails(&[("changes", "success"), ("rs-test", "skipped")], "success", "true", 1)]
@@ -415,6 +453,25 @@ fn ci_ok_gates_on_the_changed_areas(
     ];
 
     assert_eq!(run_script("ci-ok.sh", &[], &needs(jobs), &env)?.0, code);
+    Ok(())
+}
+
+#[rstest]
+#[case::unchanged_manifests_skip("false", 0)]
+#[case::changed_manifests_run("true", 1)]
+fn ci_ok_gates_the_budget_on_manifests(
+    #[case] budget: &str,
+    #[case] code: i32,
+) -> Result<(), String> {
+    let env = [
+        ("CHANGES_RESULT", "success"),
+        ("RUST", "true"),
+        ("NIX", "false"),
+        ("BUDGET", budget),
+    ];
+    let jobs = needs(&[("changes", "success"), ("rust-budget", "skipped")]);
+
+    assert_eq!(run_script("ci-ok.sh", &[], &jobs, &env)?.0, code);
     Ok(())
 }
 
