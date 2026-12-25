@@ -31,7 +31,7 @@ use ob_proto::gui::WorkRow;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
-use crate::card_menu::pull_request;
+use crate::card_menu::{Choice as MenuChoice, more, pull_request};
 use crate::changes::Change;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_help, is_leave, is_next_waiting, is_open_editor, is_resume,
@@ -40,7 +40,7 @@ use crate::chords::{
     under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
-use crate::controller::{Controller, OPEN_PALETTE, Outcome, TOGGLE_SIDEBAR_KEY};
+use crate::controller::{Controller, MORE_KEY, OPEN_PALETTE, Outcome, TOGGLE_SIDEBAR_KEY};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
@@ -55,10 +55,12 @@ use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::options::Options;
 use crate::overlays::command_palette::{self, CommandPalette};
+use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice};
+use crate::pane_frame::PaneFrame;
 use crate::proposals_host::{self, ProposalsHost};
 use crate::rail;
 use crate::requests_host::{Job, RequestsHost};
@@ -268,6 +270,7 @@ pub(crate) struct Shell {
     composers: HashMap<String, ComposerHost>,
     /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
+    more: MoreMenu,
     /// Workspaces whose editor was opened from the diff: the diff comes back, reloaded, when it exits.
     diff_return: HashSet<String>,
     /// The file and line the diff's last key asked to edit, until the key handler opens it.
@@ -365,6 +368,7 @@ impl Shell {
             tabs: Tabs::default(),
             tab_actions,
             diff_open: HashSet::new(),
+            more: MoreMenu::default(),
             diff_return: HashSet::new(),
             edit_request: None,
             diff_error: None,
@@ -1963,34 +1967,38 @@ impl Shell {
             let rows = host.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
+        let content = self.tab_content(&workspace, cx);
+
+        Some(self.framed_pane(&workspace, content, cx))
+    }
+
+    fn tab_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
         if let Some(message) = &self.diff_error {
-            return Some(
-                div()
-                    .p(px(PAD))
-                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                    .child(format!("{workspace}: {message}"))
-                    .into_any_element(),
-            );
+            return div()
+                .p(px(PAD))
+                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                .child(format!("{workspace}: {message}"))
+                .into_any_element();
         }
-        if self.diff_open.contains(&workspace)
-            && let Some(area) = self.diff_area(&workspace, cx)
+        if self.diff_open.contains(workspace)
+            && let Some(area) = self.diff_area(workspace, cx)
         {
-            return Some(area);
+            return area;
         }
         let id = self
             .editors
-            .get(&workspace)
+            .get(workspace)
             .and_then(|stack| stack.last())
             .cloned()
-            .unwrap_or_else(|| session_id(&workspace, self.kind_of(&workspace)));
-        Some(match self.terminals.view(&id) {
+            .unwrap_or_else(|| session_id(workspace, self.kind_of(workspace)));
+        match self.terminals.view(&id) {
             Ok(view) => view,
             Err(message) => div()
                 .p(px(PAD))
                 .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
                 .child(format!("{workspace}: {message}"))
                 .into_any_element(),
-        })
+        }
     }
 
     /// The Alt chords that show, hide or hand over a pane; true when one matched.
@@ -2095,7 +2103,96 @@ impl Shell {
             Outcome::Link(url) => cx.open_url(&url),
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
+            Outcome::More => self.open_more(window, cx),
         }
+    }
+
+    fn open_more(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.more.open.is_some() {
+            return;
+        }
+        if self.overlay != Overlay::None || self.cover != Cover::None || self.open_tab().is_some() {
+            self.notice = Some("no agent pane is showing".to_owned());
+            return;
+        }
+        let focused = self.controller.workspaces().focused();
+        let Some(card) = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| Some(card.ws.as_str()) == focused)
+        else {
+            return;
+        };
+        let shell = cx.entity().downgrade();
+        let entries: Vec<Entry> = more(card)
+            .into_iter()
+            .map(|choice| more_entry(&card.ws, choice, shell.clone()))
+            .collect();
+        let ws = card.ws.clone();
+        let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
+            shell.more.open = None;
+            cx.notify();
+        });
+        self.more.open = Some((ws, menu));
+    }
+
+    fn click_more(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !std::mem::take(&mut self.more.was_open) {
+            self.open_more(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn restart_from_more(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let outcome = self.controller.restart_of(ws);
+        self.notice = None;
+        self.carry_out(outcome, window, cx);
+        self.focus_pane(window, cx);
+        cx.notify();
+    }
+
+    fn framed_pane(&mut self, ws: &str, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
+        if self.more.open.as_ref().is_some_and(|(open, _)| open != ws) {
+            self.more.open = None;
+        }
+        let name = self.controller.leader_name().map_or_else(
+            || "More".to_owned(),
+            |leader| format!("More · {leader} {MORE_KEY}"),
+        );
+        let shell = cx.entity().downgrade();
+        let button = IconButton::new("more", Lucide::Ellipsis, name, &self.theme).on_click(
+            move |_, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| {
+                    shell.click_more(window, cx);
+                });
+            },
+        );
+        let pressed = cx.weak_entity();
+        let button = div()
+            .capture_any_mouse_down(move |_, _, cx| {
+                let _gone = pressed.update(cx, |shell, _| {
+                    shell.more.was_open = shell.more.open.is_some();
+                });
+            })
+            .child(button);
+        let header = div()
+            .flex()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .child(ws.to_owned())
+            .child(
+                div().flex().flex_col().items_end().child(button).children(
+                    self.more
+                        .open
+                        .as_ref()
+                        .map(|(_, menu)| menu.hanging(&self.theme)),
+                ),
+            );
+
+        PaneFrame::new(&self.theme, header, content).into_any_element()
     }
 
     /// The leader chord and the button key after it, taken before any pane so a focused terminal never sees them; true
@@ -2287,6 +2384,7 @@ impl Shell {
                 width: u32::from(window.viewport_size().width),
                 height: u32::from(window.viewport_size().height)
                     .saturating_sub(u32::from(size::TITLE_BAR))
+                    .saturating_sub(u32::from(size::PANE_HEADER))
                     .saturating_sub(u32::from(DIFF_HEADER))
                     .saturating_sub(u32::from(above)),
             });
@@ -2629,6 +2727,28 @@ impl Shell {
             .children(self.shortcuts_layer(cx))
             .into_any_element()
     }
+}
+
+#[derive(Default)]
+struct MoreMenu {
+    open: Option<(String, Dropped)>,
+    was_open: bool,
+}
+
+fn more_entry(ws: &str, choice: MenuChoice, shell: WeakEntity<Shell>) -> Entry {
+    let ws = ws.to_owned();
+    let item = Item::new(choice.label)
+        .key(choice.action.key())
+        .on_click(move |window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.restart_from_more(&ws, window, cx);
+            });
+        });
+
+    Entry::Item(match choice.reason {
+        Some(reason) => item.disabled(reason),
+        None => item,
+    })
 }
 
 /// A text field that can be open.

@@ -7,7 +7,9 @@
 use ob_gui_api::{WORKSPACE_LIST, action_commands};
 
 use crate::chords::CHORDS;
-use crate::controller::{HISTORY_KEYS, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY};
+use crate::controller::{
+    HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY,
+};
 use crate::screens::{SCREENS, key_label};
 
 /// Where keys apply.
@@ -252,6 +254,11 @@ fn window(leader: Option<&str>) -> Group {
             TOGGLE_SIDEBAR_COMMAND,
             format!("{} {TOGGLE_SIDEBAR_KEY}", key_label(leader)),
             "Collapse or expand the sidebar",
+        ));
+        rows.push(binding(
+            MORE_COMMAND,
+            format!("{} {MORE_KEY}", key_label(leader)),
+            "Open the More menu",
         ));
     }
 
