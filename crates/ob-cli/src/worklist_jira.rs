@@ -406,6 +406,47 @@ fn search(ctx: &Ctx<'_>, jql: &str, what: &str) -> Result<Vec<Value>, Fail> {
     Ok(issues)
 }
 
+const SEARCH_PAGE: usize = 100;
+
+fn is_done(issue: &Value) -> bool {
+    let name = |field: &str| {
+        issue
+            .pointer(&format!("/fields/{field}/name"))
+            .and_then(Value::as_str)
+    };
+
+    status_from_column(name("status"), &Columns::default()) == "done"
+        || name("resolution").is_some_and(|resolution| !resolution.is_empty())
+}
+
+fn add_epic_progress(ctx: &Ctx<'_>, rows: &mut [Value]) {
+    let mut read: HashMap<String, Option<Value>> = HashMap::new();
+
+    for row in rows {
+        let Some(epic) = row.get("epic").and_then(Value::as_str).map(str::to_owned) else {
+            continue;
+        };
+        let progress = read.entry(epic).or_insert_with_key(|epic| {
+            let children = search(
+                ctx,
+                &format!("project IS NOT EMPTY AND parent = {epic}"),
+                epic,
+            )
+            .ok()?;
+            let total = children.len();
+            let done = children.iter().filter(|child| is_done(child)).count();
+
+            (1..SEARCH_PAGE)
+                .contains(&total)
+                .then(|| json!({"done": done, "total": total}))
+        });
+
+        if let (Some(progress), Value::Object(row)) = (progress.clone(), row) {
+            row.insert("epicProgress".to_owned(), progress);
+        }
+    }
+}
+
 /// Open tickets assigned to the signed-in user in `project`, one row per ticket.
 ///
 /// # Errors
@@ -445,6 +486,7 @@ pub(crate) fn jira_rows(
     for (issue, info) in issues.iter().zip(&listed) {
         rows.push(ticket_row(&listing, issue, info)?);
     }
+    add_epic_progress(ctx, &mut rows);
 
     Ok((rows, walk))
 }
@@ -627,6 +669,12 @@ mod tests {
         let runner = Fake {
             replies: vec![
                 (
+                    "project IS NOT EMPTY AND parent = ENG-0",
+                    ok(
+                        r#"[{"key":"ENG-1","fields":{"status":{"name":"Done"}}},{"key":"ENG-5","fields":{"status":{"name":"To Do"},"resolution":{"name":"Fixed"}}},{"key":"ENG-6","fields":{"status":{"name":"To Do"}}}]"#,
+                    ),
+                ),
+                (
                     "issue list",
                     ok(
                         r#"[{"key":"ENG-2","fields":{"summary":"Sub","status":{"name":"In Progress"},"priority":{"name":"High"},"issueType":{"name":"Sub-task"},"labels":["x"],"parent":{"key":"ENG-1"},"assignee":{"displayName":"Dee"},"updated":"t","issueLinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-9","fields":{"status":{"name":"To Do"}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-8","fields":{"status":{"name":"Done"}}}}]}}]"#,
@@ -671,7 +719,8 @@ mod tests {
                 "repo":"ENG","repos":["app"],"id":"ENG-2","title":"Sub",
                 "url":"https://j.example/browse/ENG-2","status":"in-progress","labels":["x"],
                 "blockedBy":["ENG-9"],"updatedAt":"t","parent":"ENG-1","level":"subtask","epic":"ENG-0",
-                "epicTitle":"The epic","priority":1,"type":"Sub-task","owner":"Dee"
+                "epicTitle":"The epic","priority":1,"type":"Sub-task","owner":"Dee",
+                "epicProgress":{"done":2,"total":3}
             })]
         );
         assert_eq!(

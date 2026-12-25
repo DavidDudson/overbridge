@@ -9,7 +9,9 @@
       "kind": "rule",
       "why": "a rule",
       "diff": "--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1 +1,2 @@\n x\n+y\n",
-      "status": "pending"
+      "status": "pending",
+      "applied": true,
+      "error": "patch does not apply"
     },
     {
       "ws": "ws1",
@@ -19,7 +21,7 @@
       "file": "README.md",
       "kind": "docs",
       "why": "document the flag",
-      "diff": "--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n a\n+b\n",
+      "diff": "--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n-Set the flag to turn it on.\n+Set the flag to turn it off.\n+It is off by default.\n",
       "status": "changed",
       "note": "shorter"
     }

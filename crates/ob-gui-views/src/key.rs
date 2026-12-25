@@ -40,6 +40,7 @@ pub enum ViewKey {
     /// Diff of the workspace's repo folders.
     Diff(String),
     Procs,
+    Thread,
 }
 
 /// Only one path segment of letters, digits, `.`, `_` and `-`, so a name cannot reach another view or change what the path
@@ -89,6 +90,7 @@ impl ViewKey {
             ("proposals", None) => Some(Self::Proposals),
             ("review", None) => Some(Self::Review),
             ("procs", None) => Some(Self::Procs),
+            ("thread", None) => Some(Self::Thread),
             ("stats" | "perf", None) => Some(Self::Stats),
             ("prs" | "prlist", Some(kind)) => PrKind::of(kind).map(Self::Prs),
             ("agent", Some(ws)) => workspace(ws).map(Self::Agent),
@@ -117,6 +119,7 @@ impl ViewKey {
             Self::Held(ws) => format!("/view/held/{ws}"),
             Self::Diff(ws) => format!("/view/diff/{ws}"),
             Self::Procs => "/view/procs".to_owned(),
+            Self::Thread => "/view/thread".to_owned(),
         }
     }
 }
@@ -130,6 +133,7 @@ mod tests {
 
     #[rstest]
     #[case::sidebar("sidebar", Some(ViewKey::Sidebar))]
+    #[case::thread("thread", Some(ViewKey::Thread))]
     #[case::apps("apps", Some(ViewKey::Apps))]
     #[case::top("top:w1", Some(ViewKey::Top("w1".to_owned())))]
     #[case::turns("turns:w1", Some(ViewKey::Turns("w1".to_owned())))]

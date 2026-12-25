@@ -75,6 +75,7 @@ use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::options::Options;
 use crate::orchestrator;
+use crate::orchestrator_thread::OrchestratorThread;
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::overlays::notification::{Chosen, NoticeStack};
@@ -108,7 +109,7 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::work_bar;
+use crate::work_bar::{group_switch, work_bar};
 use crate::work_table::work_table;
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
@@ -317,6 +318,7 @@ pub(crate) struct Shell {
     overlay: Overlay,
     apps: AppsMenu,
     heading: AgentHeading,
+    pub(crate) thread: OrchestratorThread,
     picker: PickerMenu,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
@@ -431,6 +433,7 @@ impl Shell {
             overlay: Overlay::None,
             apps: AppsMenu::default(),
             heading: AgentHeading::default(),
+            thread: OrchestratorThread::default(),
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
@@ -1182,6 +1185,7 @@ impl Shell {
         self.running.model.opened();
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
+            self.thread.show_terminal(false);
             self.controller.release();
             self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
             self.focus_overlay(window, cx);
@@ -1195,6 +1199,7 @@ impl Shell {
 
     fn focus_overlay(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && !self.thread_shown()
             && let Some(handle) = self
                 .terminals
                 .focus_handle(&Terminals::orchestrator_id(), cx)
@@ -1203,6 +1208,26 @@ impl Shell {
         } else {
             window.focus(&self.focus, cx);
         }
+    }
+
+    const fn thread_shown(&self) -> bool {
+        self.chat.enabled && self.thread.shown()
+    }
+
+    fn thread_read(&mut self, body: Result<String, FetchError>) -> bool {
+        let had = self.thread.has_thread();
+        let changed = self.thread.apply(body.map_err(|error| error.to_string()));
+        if !had && self.overlay == Overlay::Tab(Tab::Orchestrator) {
+            self.thread.show_terminal(true);
+        }
+
+        self.chat.enabled && changed
+    }
+
+    fn switch_thread(&mut self, terminal: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.thread.show_terminal(terminal);
+        self.focus_overlay(window, cx);
+        cx.notify();
     }
 
     fn leave_orchestrator(&mut self) {
@@ -1680,6 +1705,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        self.proposals.seen_top(self.panel.handle.top_item());
         let (outcome, job) = self.proposals.key(key, text);
         if let Some(job) = job {
             Self::run_proposals_job(job, cx);
@@ -1871,7 +1897,8 @@ impl Shell {
             outcome
         };
         if tab == Tab::Work && outcome == KeyOutcome::Consumed {
-            self.work_scroll.scroll_to_item(self.tabs.work().cursor());
+            self.work_scroll
+                .scroll_to_item(self.tabs.work().scroll_row());
             if self.tabs.work().take_refresh() {
                 self.refresh_worklist(cx);
             }
@@ -1894,6 +1921,7 @@ impl Shell {
             Event::Read(ViewKey::Review, body) => self.review.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
+            Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
                 self.apps_read(&key, &body, cx)
             }
@@ -2448,8 +2476,13 @@ impl Shell {
         }
         let now = i64::try_from(status_bar::epoch_ms()).unwrap_or_default();
         self.tabs.work().set_now(now);
+        self.tabs
+            .work()
+            .set_needs_you(self.controller.needs_you().clone());
         let shell = cx.entity().downgrade();
         let sorter = shell.clone();
+        let folder = shell.clone();
+        let grouper = shell.clone();
         let table = work_table(
             &self.tabs.work().table(),
             &self.theme,
@@ -2458,7 +2491,20 @@ impl Shell {
                 sorter
                     .update(cx, |shell, cx| {
                         shell.tabs.work().sort_by(column);
-                        shell.work_scroll.scroll_to_item(shell.tabs.work().cursor());
+                        shell
+                            .work_scroll
+                            .scroll_to_item(shell.tabs.work().scroll_row());
+                        cx.notify();
+                    })
+                    .unwrap_or_default();
+            },
+            move |epic, _, cx| {
+                folder
+                    .update(cx, |shell, cx| {
+                        shell.tabs.work().fold(epic);
+                        shell
+                            .work_scroll
+                            .scroll_to_item(shell.tabs.work().scroll_row());
                         cx.notify();
                     })
                     .unwrap_or_default();
@@ -2468,6 +2514,21 @@ impl Shell {
             self.tabs.work().chips(),
             &self.work_filter,
             &self.theme,
+            group_switch(
+                self.tabs.work().by_epic(),
+                &self.theme,
+                move |by_epic, _, cx| {
+                    grouper
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().set_by_epic(by_epic);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+            ),
             move |chip, _, cx| {
                 shell
                     .update(cx, |shell, cx| {
@@ -2494,13 +2555,24 @@ impl Shell {
             .terminals
             .focus_handle(&id, cx)
             .is_some_and(|handle| handle.contains_focused(window, cx));
-        let content = match self.terminals.view(&id) {
-            Ok(view) => view,
-            Err(message) => div()
-                .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                .child(message)
-                .into_any_element(),
+        let shown = self.thread_shown();
+        let content = if shown {
+            self.terminals.hide_all();
+            self.thread.render(&self.theme, &cx.weak_entity())
+        } else {
+            match self.terminals.view(&id) {
+                Ok(view) => view,
+                Err(message) => div()
+                    .p(px(PAD))
+                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                    .child(message)
+                    .into_any_element(),
+            }
+        };
+        let content = if self.chat.enabled && self.thread.has_thread() {
+            self.with_switch(shown, content, cx)
+        } else {
+            content
         };
 
         let shell = cx.entity().downgrade();
@@ -2515,6 +2587,23 @@ impl Shell {
         let width = agents_width(beside);
 
         orchestrator::screen(&self.theme, content, agents, width, keyboard)
+    }
+
+    fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
+        let label = if shown { "Terminal (Enter)" } else { "Thread" };
+        let switch = Button::new("orchestrator-switch", label, &self.theme)
+            .variant(Variant::Ghost)
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.switch_thread(shown, window, cx);
+            }));
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex().justify_end().child(switch))
+            .child(div().flex_1().min_h_0().child(content))
+            .into_any_element()
     }
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -4092,6 +4181,14 @@ impl Shell {
             self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
             return;
         }
+        if self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && self.thread_shown()
+            && key.name == "enter"
+            && !keystroke.modifiers.modified()
+        {
+            self.switch_thread(true, window, cx);
+            return;
+        }
         if let Some(workspace) = self.full_diff().map(str::to_owned) {
             self.full_diff_key(&workspace, &key, window, cx);
             cx.notify();
@@ -5366,6 +5463,57 @@ mod tests {
             (shell.open_tab(), focused)
         });
         assert_eq!(seen, (None, Some("work".to_owned())));
+    }
+
+    #[gpui::test]
+    fn the_orchestrator_screen_draws_the_thread_and_enter_returns_to_the_terminal(
+        cx: &mut TestAppContext,
+    ) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        shell.update(cx, |shell, cx| {
+            shell.chat.enabled = true;
+            let said = r#"{"events":[{"type":"user","text":"hi"}]}"#;
+            shell.thread_read(Ok(said.to_owned()));
+            cx.notify();
+        });
+        let mut after = |keys: &str| {
+            cx.simulate_keystrokes(keys);
+            cx.run_until_parked();
+            cx.debug_bounds("orchestrator-thread").is_some()
+        };
+        let opened = [after("f1"), after("enter")];
+        shell.update(cx, |shell, cx| {
+            shell.thread = OrchestratorThread::default();
+            let grown = r#"{"events":[{"type":"tool-start","id":"t1","name":"Bash"}]}"#;
+            shell.thread_read(Ok(grown.to_owned()));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let arrived = cx.debug_bounds("orchestrator-thread").is_some();
+
+        assert_eq!((opened, arrived), ([true, false], false));
     }
 
     #[gpui::test]

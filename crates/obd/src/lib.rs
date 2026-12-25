@@ -60,6 +60,7 @@ pub mod silence_run;
 mod spawn_run;
 pub use spawn_run::rebuilder;
 mod sweep_run;
+pub mod thread_run;
 pub mod ticker;
 mod top_run;
 pub mod upstream;

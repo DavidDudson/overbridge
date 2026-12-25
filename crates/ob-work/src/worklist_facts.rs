@@ -93,6 +93,7 @@ mod tests {
             parent: None,
             epic: None,
             epic_title: None,
+            epic_progress: None,
             level: None,
             initiative: None,
             initiative_title: None,
