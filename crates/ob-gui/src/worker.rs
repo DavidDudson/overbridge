@@ -35,6 +35,7 @@ pub(crate) enum Command {
 #[derive(Debug)]
 pub(crate) enum Event {
     Read(ViewKey, Result<String, FetchError>),
+    AppLogs,
     /// For the pane's message row.
     Note(String),
     /// Only the workspace list's threads send this.
@@ -190,6 +191,9 @@ impl Worker {
         match update {
             Update::Hello(_) => true,
             Update::Reload => self.read_all(),
+            Update::Changed(name) if name == "applogs" => {
+                self.ws.is_some() || self.tell(Event::AppLogs)
+            }
             Update::Changed(name) => {
                 let shown = watched(self.ws.as_deref());
                 ViewKey::from_changed(&name)
@@ -490,7 +494,8 @@ mod tests {
                     | ViewKey::Requests
                     | ViewKey::Proposals,
                     _,
-                ) => {}
+                )
+                | Event::AppLogs => {}
                 Event::Read(key, body) => reads.push((key, body)),
                 Event::Stream(signal) => signals.push(signal),
                 Event::Note(text) => panic!("unexpected note {text}"),

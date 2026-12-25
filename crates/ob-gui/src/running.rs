@@ -1,8 +1,11 @@
+use std::path::{Path, PathBuf};
+
 use ob_gui_api::{Key, KeyOutcome, Modifiers};
 use ob_gui_views::FetchError;
 use ob_proto::gui::{AppRow, Apps};
 
 use crate::apps_menu::{self, Row};
+use crate::pr_log::State;
 use crate::status_bar;
 
 pub(crate) const NO_APPS: &str = "No repo has apps to run.";
@@ -18,7 +21,32 @@ pub(crate) struct Entry {
 pub(crate) enum Intent {
     Open(String),
     Toggle(Box<Row>),
+    Restart(Box<Row>),
+    Select(Box<Row>),
+    Log(PathBuf),
     GoTo(String),
+}
+
+impl Entry {
+    pub(crate) fn title(&self) -> String {
+        self.app.port.map_or_else(
+            || self.app.label.clone(),
+            |port| format!("{} on :{port}", self.app.label),
+        )
+    }
+
+    pub(crate) fn facts(&self) -> Vec<(&'static str, String)> {
+        let address = self.app.url.as_deref().map(printable);
+
+        vec![
+            (
+                "Address",
+                address.unwrap_or_else(|| "not serving".to_owned()),
+            ),
+            ("Runs in", printable(&self.app.dir)),
+            ("Status", self.app.state.to_owned()),
+        ]
+    }
 }
 
 fn printable(text: &str) -> String {
@@ -52,6 +80,7 @@ pub(crate) struct Running {
     unreadable: bool,
     selected: Option<(String, String, String)>,
     failure: Option<String>,
+    log: Option<(PathBuf, State)>,
 }
 
 impl Running {
@@ -109,10 +138,38 @@ impl Running {
         self.failure.as_deref()
     }
 
-    pub(crate) fn failed(&mut self, row: &Row, said: &str) {
+    pub(crate) fn selected(&self) -> Option<Entry> {
+        let mut entries = self.entries();
+        let at = self.position(&entries)?;
+
+        Some(entries.swap_remove(at))
+    }
+
+    pub(crate) fn log_wanted(&self) -> Option<PathBuf> {
+        self.selected().map(|entry| entry.app.log)
+    }
+
+    pub(crate) fn tailed(&mut self, path: PathBuf, state: State) -> bool {
+        if self.log_wanted().as_ref() != Some(&path) {
+            return false;
+        }
+        let read = Some((path, state));
+        let changed = self.log != read;
+        self.log = read;
+
+        changed
+    }
+
+    pub(crate) fn log_of(&self, path: &Path) -> Option<&State> {
+        self.log
+            .as_ref()
+            .filter(|(read, _)| read == path)
+            .map(|(_, state)| state)
+    }
+
+    pub(crate) fn failed(&mut self, verb: &str, row: &Row, said: &str) {
         self.failure = Some(printable(&format!(
-            "{} {} failed: {}",
-            row.toggle.label(),
+            "{verb} {} failed: {}",
             row.label,
             said.trim_end()
         )));
@@ -174,6 +231,11 @@ impl Running {
                 self.select(&entry.app);
                 Intent::Toggle(Box::new(entry.app.clone()))
             }),
+            "r" => current.filter(|entry| entry.app.restartable).map(|entry| {
+                self.select(&entry.app);
+                Intent::Restart(Box::new(entry.app.clone()))
+            }),
+            "l" => current.map(|entry| Intent::Log(entry.app.log.clone())),
             "g" => current
                 .and_then(|entry| entry.goes_to.clone())
                 .map(Intent::GoTo),
@@ -308,7 +370,7 @@ mod tests {
         let mut running = loaded();
         let row = running.entries().swap_remove(3).app;
 
-        running.failed(&row, "port 3000 is taken\n\u{1b}[31mby node\n");
+        running.failed("Start", &row, "port 3000 is taken\n\u{1b}[31mby node\n");
 
         assert_eq!(
             running.failure(),
@@ -317,6 +379,57 @@ mod tests {
         running.pressed(&row);
         assert_eq!(running.failure(), None);
         assert_eq!(under_cursor(&running).1, "worker");
+    }
+
+    #[test]
+    fn restart_is_offered_only_for_a_running_app_and_the_log_for_any() {
+        let mut running = loaded();
+
+        let Some(Intent::Restart(row)) = press(&mut running, "r") else {
+            panic!("r restarts");
+        };
+        assert_eq!(row.restart_call().action, "app-restart");
+
+        for _ in 0..3 {
+            press(&mut running, "j");
+        }
+        assert_eq!(under_cursor(&running).1, "worker");
+        assert_eq!(press(&mut running, "r"), None);
+        let Some(Intent::Log(path)) = press(&mut running, "l") else {
+            panic!("l opens the log");
+        };
+        assert_eq!(Some(path), running.log_wanted());
+    }
+
+    #[test]
+    fn a_log_read_is_kept_only_for_the_selected_app_and_redraws_on_change() {
+        let mut running = loaded();
+        let first = running.log_wanted().expect("a selection");
+        let read = || State::Read("ready".to_owned());
+
+        assert_eq!(
+            [
+                running.tailed(first.clone(), read()),
+                running.tailed(first.clone(), read()),
+            ],
+            [true, false]
+        );
+        assert_eq!(running.log_of(&first), Some(&read()));
+
+        press(&mut running, "j");
+        assert!(!running.tailed(first.clone(), State::Read("late".to_owned())));
+        assert_eq!(running.log_of(&first), Some(&read()));
+    }
+
+    #[test]
+    fn the_panel_says_where_the_app_serves_and_runs() {
+        let entry = loaded().selected().expect("a selection");
+
+        assert_eq!(entry.title(), "Site on :3000");
+        assert_eq!(
+            entry.facts()[0],
+            ("Address", "http://localhost:3000/".to_owned())
+        );
     }
 
     #[test]

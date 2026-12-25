@@ -50,7 +50,7 @@ paths:
 - Refresh `top:<ws>` with `force=1` (`landed.rs`) when a fresh @prs read no longer holds a workspace's PR open or a gh write names the workspace (at most once per 5 s). `watch.landed-refresh: false` turns it off. Never add a poll for it.
 - Keep the merge decision pure in `automerge.rs`: only a claimed or watched PR, and only through `prs act automerge`, which re-checks it live and never walks a stack.
 - Publish `prlist:<kind>`, `prs:<kind>`, `top:<ws>`, `worklist`, `perf` and `stats` only on a fresh read, never on a hit or stale value.
-- Publish `apps` from `apps_watch.rs`: an app's exit and readiness write no file. It therefore scans records, processes and ready checks every 2 s, only while an `/events` stream is open. Keep it free of git calls, and never ask a ready app again.
+- Publish `apps`, and `applogs` when a recorded app's log changes, from `apps_watch.rs`: an app's exit and readiness write no file. It therefore scans records, processes and ready checks every 2 s, only while an `/events` stream is open. Keep it free of git calls, and never ask a ready app again.
 - Watch the GUI files with inotify through `rustix` and add no crate for it. Batch each key once 50 ms after the first change of a burst.
 
 - Answer `/session/*` in `session_route.rs` (pure) and `session_run.rs` (I/O); never proxy it.

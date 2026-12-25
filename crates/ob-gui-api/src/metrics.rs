@@ -173,6 +173,10 @@ pub mod running {
     pub const OWNER: f32 = 220.0;
     pub const STATUS: f32 = 170.0;
     pub const ACTIONS: f32 = 240.0;
+    pub const PANEL: f32 = 380.0;
+    pub const PANEL_BELOW: f32 = 280.0;
+    pub const FACT: f32 = 72.0;
+    pub const TABLE_MIN: f32 = 640.0;
 }
 
 #[cfg(test)]

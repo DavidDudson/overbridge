@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
+    App, ClickEvent, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use ob_gui_api::metrics::{running, space, text};
@@ -10,7 +10,9 @@ use ob_gui_api::{Theme, Token};
 use crate::controls::button::Button;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::layout::PanelPlace;
 use crate::running::{Entry, Intent, Running};
+use crate::running_panel_view::{self, Panel};
 
 pub(crate) type OnIntent = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
 
@@ -100,6 +102,14 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         )
     });
     let state = if app.on { Token::Ink } else { Token::InkMuted };
+    let select = {
+        let on_intent = Rc::clone(on_intent);
+        let row = app.clone();
+
+        move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            on_intent(Intent::Select(Box::new(row.clone())), window, cx);
+        }
+    };
 
     cells(
         ink(Token::InkBright, app.label.clone(), theme).typeset(text::LABEL_STRONG),
@@ -112,6 +122,8 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         ink(state, app.state, theme),
         div().children(open).child(toggle).children(go),
     )
+    .id(("running-row", index))
+    .on_click(select)
     .bg(paint(
         theme,
         Some(if Some(index) == cursor {
@@ -126,6 +138,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
 pub(crate) struct RunningScreen {
     pub(crate) model: Running,
     pub(crate) scroll: ScrollHandle,
+    pub(crate) log_scroll: ScrollHandle,
 }
 
 impl RunningScreen {
@@ -137,12 +150,26 @@ impl RunningScreen {
 }
 
 pub(crate) fn screen(
-    running: &Running,
+    shown: &RunningScreen,
     down: bool,
+    place: PanelPlace,
     theme: &Theme,
-    scroll: &ScrollHandle,
     on_intent: &OnIntent,
 ) -> impl IntoElement + use<> {
+    let running = &shown.model;
+    let scroll = &shown.scroll;
+    let selected = running.selected();
+    let panel = selected.as_ref().map(|entry| {
+        running_panel_view::panel(&Panel {
+            entry,
+            log: running.log_of(&entry.app.log),
+            scroll: &shown.log_scroll,
+            down,
+            place,
+            theme,
+            on_intent,
+        })
+    });
     let cursor = running.cursor();
     let count = running.count().map(|apps| match apps {
         1 => "1 app running".to_owned(),
@@ -163,8 +190,10 @@ pub(crate) fn screen(
         .collect();
     let said = |token: Token, value: String| ink(token, value, theme).px(px(f32::from(space::S8)));
 
-    div()
-        .size_full()
+    let table = div()
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
         .flex()
         .flex_col()
         .p(px(f32::from(space::S8)))
@@ -209,5 +238,12 @@ pub(crate) fn screen(
                         .into_iter()
                         .map(|problem| said(Token::StatusFailed, problem)),
                 ),
-        )
+        );
+    let frame = div().size_full().flex();
+    let frame = match place {
+        PanelPlace::Beside => frame,
+        PanelPlace::Below => frame.flex_col(),
+    };
+
+    frame.child(table).children(panel)
 }

@@ -87,6 +87,8 @@ const RUNNING: &[Row] = &[
     DOWN,
     UP,
     row(&["enter"], "Open its address"),
+    row(&["r"], "Restart it"),
+    row(&["l"], "Open its whole log"),
     row(&["s"], "Start or stop"),
     row(&["g"], "Go to the workspace"),
     CLOSE,

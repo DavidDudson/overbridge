@@ -41,6 +41,8 @@ pub(crate) struct Row {
     pub(crate) toggle: Toggle,
     pub(crate) blocked: bool,
     pub(crate) log: PathBuf,
+    pub(crate) dir: String,
+    pub(crate) restartable: bool,
     workspace: String,
     repo: String,
     id: String,
@@ -52,8 +54,16 @@ impl Row {
     }
 
     pub(crate) fn call(&self) -> ActionCall {
+        self.calling(self.toggle.action())
+    }
+
+    pub(crate) fn restart_call(&self) -> ActionCall {
+        self.calling("app-restart")
+    }
+
+    fn calling(&self, action: &'static str) -> ActionCall {
         ActionCall {
-            action: self.toggle.action(),
+            action,
             args: [
                 ("workspace", &self.workspace),
                 ("id", &self.id),
@@ -105,6 +115,8 @@ pub(crate) fn row(app: &AppRow, many_repos: bool) -> Row {
         toggle: if on { Toggle::Stop } else { Toggle::Start },
         blocked,
         log: PathBuf::from(&app.log),
+        dir: app.dir.clone(),
+        restartable: on && app.available,
         workspace: app.workspace.clone(),
         repo: app.repo.clone(),
         id: app.id.clone(),

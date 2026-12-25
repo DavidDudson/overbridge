@@ -31,6 +31,7 @@ pub enum Action {
     ProposalReject,
     AppStart,
     AppStop,
+    AppRestart,
     ButtonPress,
     /// The `run` of a button, by its id in the repo config. A human decision: a button may deploy.
     ButtonRun,
@@ -65,7 +66,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 36] = [
+const ALL: [Action; 37] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -80,6 +81,7 @@ const ALL: [Action; 36] = [
     Action::ProposalReject,
     Action::AppStart,
     Action::AppStop,
+    Action::AppRestart,
     Action::ButtonPress,
     Action::ButtonRun,
     Action::WatchToggle,
@@ -128,6 +130,7 @@ impl Action {
             Self::ProposalReject => "proposal-reject",
             Self::AppStart => "app-start",
             Self::AppStop => "app-stop",
+            Self::AppRestart => "app-restart",
             Self::ButtonPress => "button-press",
             Self::ButtonRun => "button-run",
             Self::WatchToggle => "watch-toggle",
@@ -405,17 +408,17 @@ fn top_args(
     line: &mut Vec<String>,
 ) -> Result<(), Refusal> {
     match action {
-        Action::AppStart | Action::AppStop => {
+        Action::AppStart | Action::AppStop | Action::AppRestart => {
             only(args, &["workspace", "id", "repo"])?;
             line.push(word(args, "id")?.to_owned());
-            line.push(
-                if action == Action::AppStart {
-                    "start"
-                } else {
-                    "stop"
-                }
-                .to_owned(),
-            );
+            let verb = if action == Action::AppStart {
+                "start"
+            } else if action == Action::AppStop {
+                "stop"
+            } else {
+                "restart"
+            };
+            line.push(verb.to_owned());
             line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
             if args.contains_key("repo") {
                 line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
@@ -684,7 +687,7 @@ fn command_words(action: Action) -> Vec<String> {
             vec![action.name().to_owned()]
         }
         Action::RmBackup => vec!["rm".to_owned()],
-        Action::AppStart | Action::AppStop => vec!["app".to_owned()],
+        Action::AppStart | Action::AppStop | Action::AppRestart => vec!["app".to_owned()],
         Action::ButtonPress => vec!["top".to_owned(), "press".to_owned()],
         Action::ButtonRun => vec!["top".to_owned(), "run".to_owned()],
         Action::WatchToggle => vec!["watch".to_owned(), "toggle".to_owned()],
@@ -776,6 +779,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         }
         Action::AppStart
         | Action::AppStop
+        | Action::AppRestart
         | Action::ButtonPress
         | Action::ButtonRun
         | Action::SilenceToggle
@@ -876,7 +880,7 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         [
             "app",
             id,
-            verb @ ("start" | "stop"),
+            verb @ ("start" | "stop" | "restart"),
             "--ws",
             workspace,
             tail @ ..,
@@ -888,10 +892,10 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
                 ["--repo", repo] => put("repo", repo),
                 _ => return None,
             }
-            if *verb == "start" {
-                Action::AppStart
-            } else {
-                Action::AppStop
+            match *verb {
+                "start" => Action::AppStart,
+                "stop" => Action::AppStop,
+                _ => Action::AppRestart,
             }
         }
         ["layout", "pane", workspace, pane, tail @ ..]
@@ -1048,6 +1052,7 @@ mod tests {
     #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
     #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]
     #[case("app-stop", json!({"workspace": "w1", "id": "web", "repo": "app"}), &["app", "web", "stop", "--ws", "w1", "--repo", "app"])]
+    #[case("app-restart", json!({"workspace": "w1", "id": "web", "repo": "app"}), &["app", "web", "restart", "--ws", "w1", "--repo", "app"])]
     #[case("button-press", json!({"workspace": "w1", "key": "r"}), &["top", "press", "r", "--ws", "w1"])]
     #[case("button-run", json!({"workspace": "w1", "repo": "app", "id": "deploy"}), &["top", "run", "deploy", "--ws", "w1", "--repo", "app"])]
     #[case("watch-toggle", json!({"ref": "acme/app#12"}), &["watch", "toggle", "acme/app#12"])]
@@ -1148,6 +1153,7 @@ mod tests {
     #[case(&["send", "w1"], false)]
     #[case(&["app", "web", "start", "--ws", "w1"], true)]
     #[case(&["app", "web", "stop", "--ws", "w1", "--repo", "app"], true)]
+    #[case(&["app", "web", "restart", "--ws", "w1"], true)]
     #[case(&["top", "press", "r", "--ws", "w1"], true)]
     #[case(&["top", "run", "deploy", "--ws", "w1", "--repo", "app"], false)]
     #[case(&["watch", "toggle", "acme/app#12"], true)]
