@@ -2,10 +2,9 @@
 
 use std::path::Path;
 
+use ob_glob::bun;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
-
-use super::glob::Glob;
 
 #[test]
 fn globs_match_what_bun_matched() {
@@ -20,7 +19,7 @@ fn globs_match_what_bun_matched() {
         .collect();
 
     for (pattern, matched) in golden["matches"].as_object().expect("matches") {
-        let Some(glob) = Glob::new(pattern) else {
+        let Some(glob) = bun(pattern) else {
             assert!(pattern.starts_with('!'), "{pattern} should compile");
             continue;
         };
@@ -33,7 +32,7 @@ fn globs_match_what_bun_matched() {
         let got: Vec<&str> = paths
             .iter()
             .copied()
-            .filter(|candidate| glob.matches(candidate))
+            .filter(|candidate| glob.is_match(candidate))
             .collect();
 
         assert_eq!(got, wanted, "{pattern}");

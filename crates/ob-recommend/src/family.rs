@@ -1,3 +1,7 @@
+use std::sync::LazyLock;
+
+use ob_glob::{Paths, before_word_ext};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Family {
     Slashes,
@@ -5,6 +9,11 @@ pub(crate) enum Family {
     Html,
     Dashes,
 }
+
+static PROSE: LazyLock<Paths> =
+    LazyLock::new(|| Paths::any_case(&["**/*.{md,mdx,markdown,rst,adoc}"]));
+static DOCS_DIR: LazyLock<Paths> = LazyLock::new(|| Paths::any_case(&["**/{doc,docs}/**"]));
+static README: LazyLock<Paths> = LazyLock::new(|| Paths::any_case(&["**/{README,CHANGELOG}"]));
 
 const SLASHES: &[&str] = &[
     "ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "jsonc", "java", "kt", "kts", "scala",
@@ -62,35 +71,12 @@ pub(crate) fn family_of(path: &str) -> Option<Family> {
 
 /// Takes no comment: a README, CHANGELOG, or non-code under a `doc` or `docs` folder.
 pub(crate) fn is_docs_path(path: &str) -> bool {
-    let lower = path.to_lowercase();
-    let mut segments = lower.split('/').collect::<Vec<_>>();
-    let last = segments.pop().unwrap_or_default();
-
-    let prose = ["md", "mdx", "markdown", "rst", "adoc"].contains(&extension(path).as_str());
+    let prose = PROSE.is_match(path);
     let code = family_of(path).is_some() && !prose;
 
-    !code
-        && segments
-            .iter()
-            .any(|name| *name == "doc" || *name == "docs")
-        || is_readme_name(last)
-}
-
-fn is_readme_name(name: &str) -> bool {
-    let stem = match name.split_once('.') {
-        Some((stem, ext)) if is_word(ext) => stem,
-        Some(_) => return false,
-        None => name,
-    };
-
-    stem == "readme" || stem == "changelog"
-}
-
-fn is_word(text: &str) -> bool {
-    !text.is_empty()
-        && text
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+    !code && DOCS_DIR.is_match(path)
+        || README.is_match(path)
+        || before_word_ext(path).is_some_and(|stem| README.is_match(stem))
 }
 
 #[cfg(test)]

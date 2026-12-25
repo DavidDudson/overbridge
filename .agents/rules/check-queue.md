@@ -41,7 +41,7 @@ paths:
 
 - Add a new periodic child command to `ob_cli::refresh::job_of`.
 - Call `markJobFailed()`/`ob_meter::mark_failed()` where a job exits 0 but keeps cached rows after an error.
-- Keep `ob-meter` at layer 0 (rustix only) and `ob-job` at layer 1.
+- Keep `ob-meter` at layer 1 (rustix only) and `ob-job` at layer 2.
 - Tag Rust job rows `impl: "rust"`.
 - Cover a new job row in `crates/ob/tests/job_rows.rs`.
 
