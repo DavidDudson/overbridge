@@ -1222,9 +1222,7 @@ impl Shell {
     }
 
     fn root_prompted(&self) -> bool {
-        self.cover == Cover::None
-            && self.overlay == Overlay::Tab(Tab::Orchestrator)
-            && self.thread_shown()
+        self.overlay == Overlay::Tab(Tab::Orchestrator) && self.thread_shown()
     }
 
     fn root_composer(&mut self) -> &mut ComposerHost {
@@ -1250,6 +1248,9 @@ impl Shell {
         let enter = key.name == "enter";
         if key.modifiers.contains(Modifiers::ALT) && !enter {
             return false;
+        }
+        if self.cover != Cover::None {
+            return true;
         }
         if enter && key.modifiers == Modifiers::NONE && self.root_composer().is_blank() {
             self.switch_thread(true, window, cx);
