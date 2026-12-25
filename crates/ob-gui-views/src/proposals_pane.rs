@@ -308,6 +308,26 @@ impl ProposalsPane {
             .map(|picked| (picked, String::new()));
     }
 
+    fn start_edit(&mut self) {
+        if !self.editable_reply() {
+            return;
+        }
+        let Some(body) = self.row().map(|row| reply_body(&row.diff)) else {
+            return;
+        };
+        self.note = None;
+        self.picked = None;
+        self.all = None;
+        self.noting = self
+            .pick(Verdict::Rewrite(String::new()))
+            .map(|picked| (picked, body));
+    }
+
+    fn editable_reply(&self) -> bool {
+        self.row()
+            .is_some_and(|row| row.kind == "reply" && row.status == "pending")
+    }
+
     fn confirm(&mut self) {
         if let Some(all) = self.all.take() {
             self.send_all(&all);
@@ -352,12 +372,22 @@ impl ProposalsPane {
         let Some((mut picked, text)) = self.noting.take() else {
             return;
         };
+        let rewrite = matches!(picked.verdict, Verdict::Rewrite(_));
         if text.trim().is_empty() {
-            self.note = Some("write what to change first".to_owned());
+            let asked = if rewrite {
+                "write the reply first"
+            } else {
+                "write what to change first"
+            };
+            self.note = Some(asked.to_owned());
             self.noting = Some((picked, text));
             return;
         }
-        picked.verdict = Verdict::Change(text);
+        picked.verdict = if rewrite {
+            Verdict::Rewrite(text)
+        } else {
+            Verdict::Change(text)
+        };
         self.send(&picked);
     }
 
@@ -381,7 +411,12 @@ impl ProposalsPane {
                 out.push(ViewLine::plain("", Token::Ink));
                 let listed = self.all.iter().flat_map(|all| &all.names);
                 out.extend(listed.map(|name| ViewLine::plain(name.clone(), Token::Ink)));
-                out.push(ViewLine::plain(self.prompt(), Token::InkBright));
+                let prompt = self.prompt();
+                out.extend(
+                    prompt
+                        .split('\n')
+                        .map(|line| ViewLine::plain(line, Token::InkBright)),
+                );
             }
         }
         if let Some(note) = &self.note {
@@ -391,17 +426,33 @@ impl ProposalsPane {
         out
     }
 
+    fn choices(&self) -> String {
+        let edit = if self.editable_reply() {
+            "e edit the reply  "
+        } else {
+            ""
+        };
+        format!(
+            "a approve  d deny  {edit}c ask for a change  Y approve all  [ ] previous, next  j k scroll"
+        )
+    }
+
     fn prompt(&self) -> String {
-        if let Some((_picked, text)) = &self.noting {
-            format!("change: {text}  (enter sends, esc cancels)")
+        if let Some((picked, text)) = &self.noting {
+            if matches!(picked.verdict, Verdict::Rewrite(_)) {
+                format!("reply: {text}  (enter saves, esc cancels)")
+            } else {
+                format!("change: {text}  (enter sends, esc cancels)")
+            }
         } else if let Some(all) = &self.all {
             all_prompt(all)
         } else {
             match self.picked.as_ref().map(|picked| &picked.verdict) {
-                None => "a approve  d deny  c ask for a change  Y approve all  [ ] previous, next  j k scroll".to_owned(),
+                None => self.choices(),
                 Some(Verdict::Approve) => "approve? y confirms, esc cancels".to_owned(),
                 Some(Verdict::Deny) => "deny? y confirms, esc cancels".to_owned(),
                 Some(Verdict::Change(_note)) => "ask for a change? y confirms".to_owned(),
+                Some(Verdict::Rewrite(_body)) => "save the reply? y confirms".to_owned(),
             }
         }
     }
@@ -455,6 +506,13 @@ fn header(row: &ProposalRow, index: usize, total: usize) -> Vec<ViewLine> {
     out
 }
 
+fn reply_body(diff: &str) -> String {
+    diff.lines()
+        .filter_map(|line| line.strip_prefix('+'))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 const UNDER_AGENT: &str = "an agent runs this window: proposals are for the user";
 
 fn call_for(picked: &Picked) -> ActionCall {
@@ -502,6 +560,7 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
             "Y" => self.choose_all(),
             "d" => self.choose(Verdict::Deny),
             "c" => self.start_note(),
+            "e" => self.start_edit(),
             "y" => self.confirm(),
             "escape" => {
                 self.note = None;
@@ -623,6 +682,37 @@ mod tests {
                 &Verdict::Change("shorter, pleas".to_owned())
             )]
         );
+        assert_eq!(pane.writing(), false);
+    }
+
+    #[test]
+    fn a_pending_reply_is_edited_in_place_and_saved_as_a_rewrite() {
+        let mut reply = row("ws1", 3, 2);
+        reply.kind = "reply".to_owned();
+        reply.diff = "@@ o/r#1 a.rs:3 @@\n bob wrote:\n   +1\n+Fixed.\n+Thanks".to_owned();
+        let mut pane = pane_with(vec![reply], false);
+
+        press(&mut pane, &["e"]);
+        pane.insert("!");
+        press(&mut pane, &["enter"]);
+
+        assert_eq!(
+            pane.take_call(),
+            [proposal_decide_call(
+                "ws1",
+                3,
+                2,
+                &Verdict::Rewrite("Fixed.\nThanks!".to_owned())
+            )]
+        );
+    }
+
+    #[test]
+    fn only_a_reply_can_be_edited() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+
+        press(&mut pane, &["e"]);
+
         assert_eq!(pane.writing(), false);
     }
 
