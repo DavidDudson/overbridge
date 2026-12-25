@@ -28,7 +28,7 @@ paths:
 - `rs-clippy` and `rs-doc` each run as one CI job behind `ci-ok`; `rs-fmt`, `rs-deny`, `rs-machete`, `rs-arch`, `rs-fixture` and `version-check` are steps of the `rust / static` job. Run the narrow forms: `overbridge check overbridge -- cargo clippy -p <crate> --all-targets -- -D warnings` and `overbridge check overbridge -- cargo test -p <crate> [filter]`. Keep them on the dev profile so they share artifacts.
 
 - Keep the app version only in `[workspace.package]` of the root `Cargo.toml`: crates inherit it and `flake.nix` reads it. The plugin JSON files carry none. The release job writes it (`cargo xtask version-set`). `just version-check` must pass.
-- Keep the toolchain in `rust-toolchain.toml`; `flake.nix` reads it. Add a Rust crate or dependency without breaking the `rust / nix` job (`rust-{fmt,clippy,test}` checks and the release package on every system).
+- Keep the toolchain in `rust-toolchain.toml`; `flake.nix` reads it. Add a Rust crate or dependency without breaking the `rust / nix` job: PRs build the x86_64-linux release package; main adds the test check and aarch64-linux, nightly aarch64-darwin.
 - Build the Nix `rust-clippy` and `rust-test` checks in the `ci` profile, and release dependencies without tests. A test that needs a host tool or locale gets it in `rust-test` (`nativeCheckInputs`, `preCheck`).
 - Leave `just rs-check` and `just rust-nix` to CI. Run one through `overbridge check` only to reproduce its failure.
 - Delete `crates/ob-smoke` once real crates cover its dependencies.

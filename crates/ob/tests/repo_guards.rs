@@ -329,6 +329,8 @@ fn push_to_main_runs_everything() -> Result<(), String> {
 #[case::crate_manifest("crates/ob/Cargo.toml", "true")]
 #[case::gui_linked_manifest("crates/ob-proto/Cargo.toml", "true")]
 #[case::caps("arch/budget.toml", "true")]
+#[case::budget_tool("xtask/src/budget/eval.rs", "true")]
+#[case::cargo_config(".cargo/config.toml", "true")]
 #[case::workflow(".github/workflows/ci.yml", "true")]
 #[case::rust_source("crates/ob-work/src/lib.rs", "false")]
 #[case::readme("README.md", "false")]
