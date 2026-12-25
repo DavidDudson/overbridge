@@ -26,7 +26,6 @@ jobs:
     outputs:
       version: ${{ steps.next.outputs.version }}
       last: ${{ steps.next.outputs.last }}
-      built: ${{ steps.next.outputs.built }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,7 +51,6 @@ jobs:
           echo "last=$last version=${version:-none}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "last=$last" >> "$GITHUB_OUTPUT"
-          echo "built=$(date +%s)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -85,7 +83,7 @@ jobs:
       - name: Build
         shell: bash
         run: |
-          OVERBRIDGE_VERSION="$VERSION" OVERBRIDGE_BUILD_TIME="${{ needs.version.outputs.built }}" \
+          OVERBRIDGE_VERSION="$VERSION" OVERBRIDGE_BUILD_TIME="$(git show -s --format=%ct HEAD)" \
             cargo build --release --locked -p ob -p obd -p ob-hook
       - name: Check the binaries report the version
         shell: bash
