@@ -35,7 +35,11 @@
         "at": "2026-01-03T00:00:00Z",
         "kept": 1,
         "held": 2
-      }
+      },
+      "change": [
+        { "repo": "acme/app", "number": 7, "url": "https://example.test/app/pull/7", "order": 1, "ci": "success", "listed": true },
+        { "repo": "acme/app", "number": 9, "url": "https://example.test/app/pull/9", "order": 2, "listed": true }
+      ]
     },
     {
       "repo": "acme/app",
@@ -64,7 +68,11 @@
         "head": "ccc",
         "kept": 0,
         "held": 0
-      }
+      },
+      "change": [
+        { "repo": "acme/app", "number": 7, "url": "https://example.test/app/pull/7", "order": 1, "ci": "success", "listed": true },
+        { "repo": "acme/app", "number": 9, "url": "https://example.test/app/pull/9", "order": 2, "listed": true }
+      ]
     }
   ]
 }

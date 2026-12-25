@@ -9,6 +9,7 @@ mod gates;
 mod hints;
 mod lists;
 mod notif;
+mod refs;
 mod reply;
 
 pub use ci::{CheckFact, CheckOutcome, ci_ignoring_rabbit, is_rabbit_check};
@@ -23,4 +24,5 @@ pub use notif::{
     DEFAULT_POLL_SECONDS, MAX_POLL_SECONDS, NOTIFS_PER_PAGE, NotifAnswer, NotifState, NotifVerdict,
     is_quiet, judge_notifs, notif_request, notif_state_path, read_notif_state, write_notif_state,
 };
+pub use refs::insert_refs;
 pub use reply::RestReply;

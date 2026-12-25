@@ -5869,6 +5869,7 @@ dependencies = [
  "jiff 1.1.1",
  "pretty_assertions",
  "regex",
+ "rstest",
  "serde_json",
  "tempfile",
 ]

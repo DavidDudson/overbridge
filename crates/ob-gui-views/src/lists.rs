@@ -13,7 +13,7 @@ use crate::fetch::Fetch;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::prs::sections;
-use crate::reviews::{Bucket, Sort, arranged, row_lines};
+use crate::reviews::{Bucket, Sort, arranged, change_lines, row_lines};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
@@ -645,6 +645,9 @@ impl PrsPane {
                 ));
             }
             out.extend(row_lines(pr, index == self.cursor));
+            if index == self.cursor {
+                out.extend(change_lines(pr));
+            }
         }
     }
 
@@ -1238,6 +1241,27 @@ mod tests {
             texts(&pane.lines()),
             ["[reviews] prs · sorted by status", "no pull requests"]
         );
+    }
+
+    #[test]
+    fn only_the_selected_review_lists_its_change() {
+        let change =
+            r#""change":[{"repo":"acme/api","number":1,"url":"u1","order":1,"listed":false}]"#;
+        let rows = format!(
+            r#"{{"kind":"reviews","at":1,"rows":[
+            {{"repo":"acme/app","number":7,"title":"a","url":"u7","author":"dev","draft":false,"updatedAt":"",{change}}},
+            {{"repo":"acme/app","number":8,"title":"b","url":"u8","author":"dev","draft":false,"updatedAt":"",{change}}}
+        ]}}"#
+        );
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(&rows), PrKind::Reviews);
+
+        let headings = texts(&pane.lines())
+            .iter()
+            .filter(|line| line.trim() == "merge order")
+            .count();
+
+        assert_eq!(headings, 1);
     }
 
     #[test]

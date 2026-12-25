@@ -94,6 +94,7 @@ paths:
 - Strip control bytes from any text an agent or server wrote before it becomes a `ViewLine`.
 - `confirm` of a request decision refuses under an agent and when nothing was picked. It also refuses when the request is gone, decided, expired or has another digest than the one shown.
 - Keep `stage_of` in `crates/ob-gui-views/src/prs.rs` in step with `stage_of` in `crates/ob-prs-cmd/src/stage.rs`.
+- Extract a review row's work items and "Depends on" / "Blocked by" refs only in `ob-prlist` (`refs.rs`), and group and order a change only in `ob-view` (`change.rs`). The GUI draws `PrRow.change` and never parses a PR body. Show no position where no body declares one or the declarations loop.
 - Add a tunable to `GuiViewsSection` or the `gui-chat` section (root `config.yml` only), the schema, the example file and the README.
 - `gui-chat.enabled` stays off by default.
 - Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).
