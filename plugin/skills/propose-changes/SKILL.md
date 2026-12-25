@@ -50,7 +50,7 @@ The call returns when every proposal is decided, or the moment the user asks for
 
 Each `changed` entry is `{id, file, note}`: the user's words. Rework that proposal to do what the note says, and read the file again. Send it with `propose_update` (`id`, `diff`, and `why` if the reason moved). The user sees the revised proposal again. Then call `propose_review` again. Repeat until `done` is true. Never resubmit a denied proposal.
 
-`notes` (left out when empty) holds `{id, file, note}` for approved and denied proposals: the user's words on single lines. Read them and act on what they ask; a denied proposal still stays denied.
+`notes` (left out when empty) holds `{id, file, note}` for approved and denied proposals: the user's words on single lines, numbered as in that proposal's diff. Act on them after step 4 has committed and cleared this batch: send what they ask as a new proposal with `propose_add`, or make it directly when its kind needs no approval. Never resubmit a denied proposal.
 
 ## 4. Commit
 
