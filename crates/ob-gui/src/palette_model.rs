@@ -229,13 +229,14 @@ impl Builder {
 
     fn more(&mut self, rows: &[MoreRow], leader: Option<&str>) {
         for row in rows {
-            if matches!(row.what, More::Button(_)) {
-                continue;
-            }
             let key = leader
                 .zip(row.what.leader_key())
                 .map(|(leader, key)| format!("{} {key}", key_label(leader)));
-            let id = format!("key:{}", row.what.id());
+            let id = if let More::Button(button) = &row.what {
+                format!("command:{button}")
+            } else {
+                format!("key:{}", row.what.id())
+            };
             self.actions
                 .push(entry(&id, &row.label, key, row.reason.clone()));
             self.choices.insert(id, Choice::More(row.what.clone()));
@@ -424,6 +425,23 @@ mod tests {
             .find(|entry| entry.id.as_ref() == id)
             .cloned()
             .expect(id)
+    }
+
+    #[test]
+    fn a_configured_button_the_top_view_does_not_list_still_has_an_entry() {
+        let rows = [MoreRow {
+            what: More::Button("api/deploy".to_owned()),
+            label: "Deploy".to_owned(),
+            reason: None,
+            note: None,
+        }];
+
+        let model = model(&State {
+            more: &rows,
+            ..state(Place::Window, &[])
+        });
+
+        assert_eq!(found(&model, "command:api/deploy").label.as_ref(), "Deploy");
     }
 
     #[test]
