@@ -1,5 +1,7 @@
 use ob_gui_api::{Header, HeaderPr, PrState, Token};
 
+use crate::pr_merge;
+
 pub(crate) const ROW: u16 = 32;
 pub(crate) const CARD_ROW: u16 = 24;
 
@@ -10,16 +12,18 @@ pub(crate) enum HeaderAction {
     Details,
     CopyLink,
     Open,
+    Merge,
 }
 
 impl HeaderAction {
-    pub(crate) const ALL: [Self; 3] = [Self::Details, Self::CopyLink, Self::Open];
+    pub(crate) const ALL: [Self; 4] = [Self::Details, Self::CopyLink, Self::Open, Self::Merge];
 
     pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::Details => "header:details",
             Self::CopyLink => "header:copy-link",
             Self::Open => "header:open",
+            Self::Merge => "header:merge",
         }
     }
 
@@ -28,6 +32,7 @@ impl HeaderAction {
             Self::Details => "Pull request details",
             Self::CopyLink => "Copy pull request link",
             Self::Open => "Open pull request in the browser",
+            Self::Merge => "Merge pull request",
         }
     }
 
@@ -36,6 +41,7 @@ impl HeaderAction {
             Self::Details => Some("i"),
             Self::CopyLink => Some("y"),
             Self::Open => None,
+            Self::Merge => Some("m"),
         }
     }
 
@@ -45,9 +51,14 @@ impl HeaderAction {
             .find(|action| action.leader_key() == Some(name))
     }
 
-    pub(crate) fn blocked(self, header: &Header) -> Option<&'static str> {
+    pub(crate) fn blocked(
+        self,
+        header: &Header,
+        refusal: Option<&'static str>,
+    ) -> Option<&'static str> {
         let lead = lead(header);
         let has = match self {
+            Self::Merge => return refusal.or_else(|| pr_merge::target(header).err()),
             Self::Details => lead.is_some(),
             Self::CopyLink | Self::Open => lead.is_some_and(|pr| !pr.url.is_empty()),
         };
@@ -187,8 +198,16 @@ mod tests {
         let header = read(BARE);
 
         for action in HeaderAction::ALL {
-            assert_eq!(action.blocked(&header), Some("no pull request"));
+            assert_eq!(action.blocked(&header, None), Some("no pull request"));
         }
+    }
+
+    #[test]
+    fn a_refused_merge_says_why_before_the_pr_does() {
+        assert_eq!(
+            HeaderAction::Merge.blocked(&read(STACKED), Some("server disconnected")),
+            Some("server disconnected")
+        );
     }
 
     #[test]

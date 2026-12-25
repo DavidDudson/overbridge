@@ -128,7 +128,10 @@ impl Actions {
         self.sent = self.sent.saturating_add(1);
         // A proposal id can come round again, and the daemon would answer it from the earlier decision.
         // Every ship press is its own request: a shared key would answer later ones from the first.
-        let repeats = !matches!(action, Action::ProposalDecide | Action::ShipRequest);
+        let repeats = !matches!(
+            action,
+            Action::ProposalDecide | Action::ShipRequest | Action::PrMerge
+        );
         let key = if action.needs_human() && repeats {
             decision_key(call)
         } else {
@@ -306,6 +309,30 @@ mod tests {
             ]
         );
         assert_ne!(sent[0]["idempotencyKey"], sent[1]["idempotencyKey"]);
+    }
+
+    #[test]
+    fn each_merge_press_has_its_own_key_and_carries_the_token() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-act-merge-{}", std::process::id()));
+        let (daemon, posted) = fake_obd(&dir, OK);
+        std::fs::create_dir_all(dir.join(META)).expect("meta");
+        std::fs::write(dir.join(META).join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
+        let call = ActionCall {
+            action: "pr-merge",
+            args: [("ref", "acme/app#7"), ("head", "abc123")]
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), Value::from(value)))
+                .collect(),
+        };
+
+        let mut gui = window(&dir, &daemon);
+        let results = [gui.post(&call), gui.post(&call)];
+
+        let sent = posted.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(results, [Ok(()), Ok(())]);
+        assert_ne!(sent[0]["idempotencyKey"], sent[1]["idempotencyKey"]);
+        assert!(sent.iter().all(|body| body["humanToken"] == "s3cret"));
     }
 
     #[test]

@@ -36,6 +36,7 @@ mod palette_model;
 mod pane_frame;
 mod pr_header;
 mod pr_header_view;
+mod pr_merge;
 mod proposals_host;
 mod rail;
 mod removal;

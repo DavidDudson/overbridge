@@ -65,7 +65,8 @@ use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice, HeaderEntry};
 use crate::pane_frame::PaneFrame;
 use crate::pr_header::{self, HeaderAction};
-use crate::pr_header_view::{self, OnPress, Press};
+use crate::pr_header_view::{self, MergeButton, OnPress, Press};
+use crate::pr_merge::{self, Merges, Target as MergeTarget};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::rail;
 use crate::removal;
@@ -103,6 +104,13 @@ const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
 const SETTLE: Duration = Duration::from_secs(3);
 /// Wait after the idle hold before a bench run prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
+
+const MERGE_TIMEOUT: Duration = Duration::from_secs(610);
+
+fn merge_actions(root: &Path, sock: Option<&Path>) -> Actions {
+    let daemon = sock.map(|sock| Daemon::new(sock.to_owned(), MERGE_TIMEOUT));
+    Actions::new(root.to_owned(), daemon)
+}
 
 fn hidden_label(files: usize, lines: u64) -> String {
     let file = if files == 1 { "file" } else { "files" };
@@ -224,6 +232,7 @@ pub(crate) struct Shell {
     section: GuiViewsSection,
     actions: Actions,
     removals: Removals,
+    merges: Merges,
     /// A prompt for the next key, or why an action failed.
     notice: Option<String>,
     notices: Entity<NoticeStack>,
@@ -303,7 +312,6 @@ impl Shell {
                 std_duration(GuiViewsSection::default().request_timeout),
             )
         });
-        let (root_for_actions, actions_daemon) = (root.clone(), daemon.clone());
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
@@ -353,6 +361,7 @@ impl Shell {
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
+            actions: Actions::new(root.clone(), daemon.clone()),
             root,
             daemon,
             tabs: Tabs::default(),
@@ -370,7 +379,7 @@ impl Shell {
             controller,
             settings: launch.settings,
             section,
-            actions: Actions::new(root_for_actions, actions_daemon),
+            merges: Merges::default(),
             removals: Removals::default(),
             notice: None,
             focus,
@@ -2314,7 +2323,7 @@ impl Shell {
             .map(|action| HeaderEntry {
                 action,
                 reason: if focused {
-                    action.blocked(&header)
+                    action.blocked(&header, self.merge_refusal())
                 } else {
                     Some(palette_model::NO_WORKSPACE)
                 },
@@ -2324,7 +2333,7 @@ impl Shell {
 
     fn header_action(&mut self, action: HeaderAction, cx: &Context<'_, Self>) {
         let header = self.header();
-        if let Some(reason) = action.blocked(&header) {
+        if let Some(reason) = action.blocked(&header, self.merge_refusal()) {
             self.notice = Some(reason.to_owned());
             return;
         }
@@ -2345,12 +2354,53 @@ impl Shell {
                     cx.open_url(&url);
                 }
             }
+            HeaderAction::Merge => self.merge_press(&header, cx),
         }
+    }
+
+    fn merge_refusal(&self) -> Option<&'static str> {
+        pr_merge::refusal(self.link.state(), under_agent())
+    }
+
+    fn merge_press(&mut self, header: &Header, cx: &Context<'_, Self>) {
+        let Ok(target) = pr_merge::target(header) else {
+            return;
+        };
+        let Some(target) = self.merges.press(target, Instant::now()) else {
+            return;
+        };
+        let (mut actions, call) = (
+            merge_actions(&self.root, self.settings.sock.as_deref()),
+            target.call(),
+        );
+        cx.spawn(async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { actions.post(&call) })
+                .await;
+            this.update(cx, |shell, cx| shell.merge_done(&target, done, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn merge_done(
+        &mut self,
+        target: &MergeTarget,
+        done: Result<(), String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.merges.finished(target, done.is_ok());
+        if let Err(refusal) = done {
+            self.notice = Some(refusal);
+        }
+        cx.notify();
     }
 
     fn header_press(&mut self, press: Press, cx: &mut Context<'_, Self>) {
         match press {
             Press::Toggle => self.header_action(HeaderAction::Details, cx),
+            Press::Merge => self.header_action(HeaderAction::Merge, cx),
             Press::Close => {
                 if let Some(top) = self.top.as_mut().filter(|top| !top.over_details) {
                     top.details_open = false;
@@ -2378,7 +2428,21 @@ impl Shell {
                 .unwrap_or_default();
         });
 
-        pr_header_view::header(&top.host.header(), top.details_open, &self.theme, &on_press)
+        let header = top.host.header();
+        let hint = self
+            .controller
+            .leader_name()
+            .map_or_default(|leader| format!("{leader} m"));
+        let merge = self
+            .merges
+            .button(&header, Instant::now(), self.merge_refusal())
+            .map(|button| MergeButton {
+                label: button.label,
+                hint: &hint,
+                disabled: button.disabled,
+            });
+
+        pr_header_view::header(&header, top.details_open, merge, &self.theme, &on_press)
     }
 
     /// Taken before any pane so a focused terminal never sees them; true when the key was part of the chord.
