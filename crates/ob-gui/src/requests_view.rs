@@ -38,26 +38,16 @@ pub(crate) fn panel(
         .border_1()
         .border_color(rgb(theme.color(Token::Line).hex()))
         .rounded(px(f32::from(radius::CONTROL)));
-    let asked = div()
+    let buttons = div()
         .flex()
         .flex_none()
-        .flex_col()
+        .flex_wrap()
         .gap(px(f32::from(space::S6)))
-        .child(card)
-        .child(
+        .children(sections.buttons.iter().enumerate().map(|(at, offered)| {
             div()
-                .flex()
-                .flex_wrap()
-                .gap(px(f32::from(space::S6)))
-                .children(
-                    sections
-                        .buttons
-                        .iter()
-                        .enumerate()
-                        .map(|(at, offered)| button(at, *offered, theme, on_press)),
-                ),
-        )
-        .child(lines(&sections.prompt, theme));
+                .debug_selector(move || format!("request-button-{at}"))
+                .child(button(at, *offered, theme, on_press))
+        }));
 
     div()
         .id("requests-panel")
@@ -68,7 +58,9 @@ pub(crate) fn panel(
         .p(px(f32::from(size::DRAWER_PAD)))
         .overflow_y_scroll()
         .track_scroll(scroll)
-        .child(asked)
+        .child(card)
+        .child(buttons)
+        .child(lines(&sections.prompt, theme))
         .child(lines(&sections.queue, theme))
         .into_any_element()
 }
@@ -89,7 +81,11 @@ fn button(at: usize, offered: RequestButton, theme: &Theme, on_press: &OnPress) 
     Button::new(("request-button", at), offered.label, theme)
         .variant(variant)
         .hint(hint)
-        .on_click(move |_, window, cx| press(offered.key, window, cx))
+        .on_click(move |event, window, cx| {
+            if event.click_count() <= 1 {
+                press(offered.key, window, cx);
+            }
+        })
 }
 
 fn lines(rows: &[ViewLine], theme: &Theme) -> Div {

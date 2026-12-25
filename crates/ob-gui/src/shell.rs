@@ -1835,8 +1835,9 @@ impl Shell {
         typed: Option<&str>,
         cx: &Context<'_, Self>,
     ) -> KeyOutcome {
-        self.requests
-            .set_whole(requests_view::card_in_view(&self.panel.handle));
+        self.requests.set_whole(
+            self.cover == Cover::None && requests_view::card_in_view(&self.panel.handle),
+        );
         let (outcome, job) = self.requests.key(key, typed);
         if let Some(job) = job {
             Self::run_job(job, cx);
@@ -5619,6 +5620,37 @@ mod tests {
         };
 
         assert_eq!([armed(1000.0), armed(160.0)], [true, false]);
+        assert!(armed(1000.0));
+
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let once = cx
+            .debug_bounds("request-button-0")
+            .expect("a button")
+            .center();
+        cx.simulate_click(once, gpui::Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_event(gpui::MouseDownEvent {
+            position: once,
+            click_count: 2,
+            ..Default::default()
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            position: once,
+            click_count: 2,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let repeated = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
+
+        shell.update(cx, |shell, cx| {
+            shell.press_request("escape", cx);
+            shell.cover = Cover::Gallery;
+            shell.press_request("a", cx);
+        });
+        let covered = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
+
+        assert_eq!([repeated, covered], [true, false]);
     }
 
     #[gpui::test]
