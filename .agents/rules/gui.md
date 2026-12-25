@@ -35,6 +35,7 @@ paths:
 - Add a PR header action as a `HeaderAction` in `pr_header.rs` and list it in `ALL`, which the palette, the leader chord and the shortcuts sheet read.
 - Give a new pane key a row in `key_groups.rs`, which the shortcuts sheet reads. A new pane is a `Place` and a case in its key test.
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
+- Show the `@root` terminal only on the Orchestrator screen, through obd's `/agent/ensure/@root`. It takes the keyboard while its screen is open, and opening a workspace leaves the screen.
 - Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`. When a row cannot be ranked, order by block alone and keep the server's order inside one.
 - Head the workspace list with `ob_state::Block`, only `NeedsYou` open at start. A folded head shows one badge per `ob_state::Group`, drawn with `PlateState::of`. A row without a group gets no head.
 - A list key (sort, focus, compact, group) changes only how `sidebar::arranged` and `Workspaces` lay the cards out, and every card stays in the list. A decorator sort takes the wait's place in `ob_state::order`. A decorator grouping replaces the state heads with its group names, all open at start. obd reads cached decorator records and never runs a decorator.

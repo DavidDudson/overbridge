@@ -71,6 +71,7 @@ pub struct Io<'a> {
     pub events: Option<PathBuf>,
     /// Pings the server within the given wait, starting it if none answers.
     pub ping: Arc<Ping>,
+    pub worklist: fn() -> Option<Value>,
     /// The server's `next` action; may block, so the pane runs it on a thread.
     pub next: Arc<dyn Fn() + Send + Sync>,
     /// Kills a workspace, unsaved work and all; returns why it was refused.
@@ -257,14 +258,20 @@ fn listing(root: &Path) -> Listing<'static> {
     )
 }
 
+#[derive(Clone, Copy)]
+struct Feeds<'a> {
+    worklist: fn() -> Option<Value>,
+    machine: &'a dyn Fn() -> Option<Value>,
+}
+
 fn polling<'a>(
     env: &Env,
     mux: &'a dyn Mux,
     program: &[String],
     meta: &Path,
-    fetch: &'a dyn Fn() -> Option<Value>,
+    feeds: Feeds<'a>,
 ) -> Polling<'a, Source<'a>, RootJudge<'a>, RootExtras<'a>> {
-    let machine = machine_view::shared(fetch, now_ms);
+    let machine = machine_view::shared(feeds.machine, now_ms);
     let state_file = meta.join("state.json");
     let meta = meta.to_path_buf();
     let config = Rc::new(RefCell::new(RootConfig::new(
@@ -311,7 +318,7 @@ fn polling<'a>(
             }),
         },
     );
-    let badges = badges(&meta, Rc::clone(&listing));
+    let badges = badges(&meta, Rc::clone(&listing), feeds.worklist);
     let cards = RootCards::new(
         agent,
         card_facts,
@@ -393,7 +400,11 @@ fn reach<'a>(meta: &Path, listing: &Rc<Listing<'a>>) -> SourceReach<'a> {
     }
 }
 
-fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
+fn badges<'a>(
+    meta: &Path,
+    listing: Rc<Listing<'a>>,
+    worklist: fn() -> Option<Value>,
+) -> TabBadges<'a> {
     let (cache, requests, state, meta) = (
         meta.to_path_buf(),
         meta.to_path_buf(),
@@ -402,6 +413,7 @@ fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
     );
 
     TabBadges::new(BadgeSources {
+        worklist: Box::new(worklist),
         read: Box::new(move |name| {
             let text = std::fs::read_to_string(cache.join(name)).ok()?;
 
@@ -464,8 +476,11 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     let meta = env.meta();
     let program = io.self_command.to_vec();
     let mux = io.mux;
-    let polling =
-        polling(env, mux, &program, &meta, io.machine).with_presence(presence(env, &io.ping));
+    let feeds = Feeds {
+        worklist: io.worklist,
+        machine: io.machine,
+    };
+    let polling = polling(env, mux, &program, &meta, feeds).with_presence(presence(env, &io.ping));
     let own_tab = own.to_owned();
     let next = {
         let next = Arc::clone(&io.next);

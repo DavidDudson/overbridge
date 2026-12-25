@@ -8,6 +8,7 @@ use ob_gui_views::{
 };
 
 use crate::daemon::Daemon;
+use crate::terminals::ORCHESTRATOR;
 use crate::top_host::Prefetched;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,10 +21,17 @@ pub(crate) enum Tab {
     Requests,
     /// `@perf`: the review statistics.
     Perf,
+    Orchestrator,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 4] = [Self::Work, Self::Prs, Self::Requests, Self::Perf];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Work,
+        Self::Prs,
+        Self::Requests,
+        Self::Perf,
+        Self::Orchestrator,
+    ];
 
     /// The tmux tab's name.
     pub(crate) const fn name(self) -> &'static str {
@@ -32,6 +40,7 @@ impl Tab {
             Self::Prs => "@prs",
             Self::Requests => "@requests",
             Self::Perf => "@perf",
+            Self::Orchestrator => ORCHESTRATOR,
         }
     }
 
@@ -41,6 +50,7 @@ impl Tab {
             Self::Prs => "Pull Requests",
             Self::Requests => "Requests",
             Self::Perf => "Stats",
+            Self::Orchestrator => "Orchestrator",
         }
     }
 
@@ -54,6 +64,7 @@ impl Tab {
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
             Self::Requests => vec![ViewKey::Requests],
             Self::Perf => vec![ViewKey::Stats],
+            Self::Orchestrator => Vec::new(),
         }
     }
 }
@@ -144,7 +155,7 @@ impl Tabs {
             Tab::Work => self.work.key(key),
             Tab::Prs => self.prs.key(key),
             Tab::Perf => self.stats.key(key),
-            Tab::Requests => KeyOutcome::Ignored,
+            Tab::Requests | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
 
@@ -153,7 +164,7 @@ impl Tabs {
             Tab::Work => self.work.view(),
             Tab::Prs => self.prs.view(),
             Tab::Perf => self.stats.view(),
-            Tab::Requests => Vec::new(),
+            Tab::Requests | Tab::Orchestrator => Vec::new(),
         }
     }
 }
@@ -181,6 +192,7 @@ mod tests {
                 "Tab: @prs Pull Requests",
                 "Tab: @requests Requests",
                 "Tab: @perf Stats",
+                "Tab: @root Orchestrator",
             ]
         );
         assert_eq!(

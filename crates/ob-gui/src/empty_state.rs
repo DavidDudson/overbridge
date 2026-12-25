@@ -114,14 +114,9 @@ pub(crate) fn no_workspaces(
     theme: &Theme,
     items: &[WorkRow],
     pressed: &dyn Fn(&WorkRow, Div) -> AnyElement,
-    start: Option<AnyElement>,
-    open: impl IntoElement,
+    actions: Vec<AnyElement>,
 ) -> Div {
-    let buttons = div()
-        .flex()
-        .gap(px(f32::from(space::S8)))
-        .children(start)
-        .child(open);
+    let buttons = div().flex().gap(px(f32::from(space::S8))).children(actions);
     if !items.is_empty() {
         let body = div()
             .flex()
