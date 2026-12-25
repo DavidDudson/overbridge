@@ -383,5 +383,6 @@ fn new_record(new: &NewRequest, id: &str, limits: &Limits, now: u64) -> Record {
         kind: new.kind,
         started_at: None,
         decided_at: None,
+        note: None,
     }
 }

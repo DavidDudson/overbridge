@@ -68,10 +68,17 @@ pub enum Answer {
 
 /// What Claude's `PermissionRequest` hook reads from stdout.
 #[must_use]
-pub fn prompt_output(answer: Answer) -> String {
+pub fn prompt_output(answer: Answer, note: Option<&str>) -> String {
     let decision = match answer {
         Answer::Allowed => json!({ "behavior": "allow" }),
-        Answer::Declined => json!({ "behavior": "deny", "message": DECLINED }),
+        Answer::Declined => {
+            let message = note.map_or_else(
+                || DECLINED.to_owned(),
+                |note| format!("{DECLINED} The user's note: {note}"),
+            );
+
+            json!({ "behavior": "deny", "message": message })
+        }
         Answer::Timeout | Answer::Gone => json!({ "behavior": "deny", "message": TIMEOUT }),
         Answer::TooLong => json!({ "behavior": "deny", "message": TOO_LONG }),
     };
@@ -233,7 +240,9 @@ fn ask_user(
         store.audit("prompt-timeout", &record, (ports.now)());
     }
 
-    Some(prompt_output(answer))
+    let note = store.read(&record.id).and_then(|decided| decided.note);
+
+    Some(prompt_output(answer, note.as_deref()))
 }
 
 /// What to print for `stdin`; nothing leaves Claude's own prompt in place, as does every failure.
@@ -255,7 +264,7 @@ pub fn run_hook(env: &Env, settings: &Settings, stdin: &str, ports: &Ports<'_>) 
     }
 
     if too_long(&input) {
-        return Some(prompt_output(Answer::TooLong));
+        return Some(prompt_output(Answer::TooLong, None));
     }
 
     ask_user(env, settings, &input, &ws, ports)

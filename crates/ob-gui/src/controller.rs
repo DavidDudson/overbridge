@@ -39,6 +39,7 @@ pub(crate) enum Outcome {
     Editor(String),
     /// Open the pull request of this workspace in the browser.
     PullRequest(String),
+    More,
 }
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
@@ -100,6 +101,10 @@ pub(crate) const TOGGLE_SIDEBAR_COMMAND: &str = "window:sidebar";
 
 /// The key after the leader that collapses or expands the sidebar, ahead of the top panel buttons.
 pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "s";
+
+pub(crate) const MORE_COMMAND: &str = "window:more";
+
+pub(crate) const MORE_KEY: &str = ".";
 
 /// Whether the last key moved the cursor, so the card under it shows its hover card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,6 +245,9 @@ impl Controller {
                 self.toggle_sidebar();
 
                 return Some(Outcome::Idle);
+            }
+            if name == MORE_KEY {
+                return Some(Outcome::More);
             }
             let ws = self.workspaces.focused().map(str::to_owned);
 
@@ -585,6 +593,7 @@ impl Controller {
 
                 Outcome::Idle
             }
+            Target::Button(key) if key == MORE_COMMAND => Outcome::More,
             Target::Button(key) if key == TOGGLE_COMMAND => Outcome::Slot(self.slot.toggle()),
             Target::Button(key) => Outcome::Press(key),
             Target::Tab(name) => Outcome::Tab(name),
@@ -681,13 +690,18 @@ impl Controller {
     }
 
     fn restart(&self) -> Outcome {
-        let Some(card) = self.workspaces.selected() else {
-            return Outcome::Idle;
-        };
-        if card.iceboxed {
-            return Outcome::Notice(format!("{} is frozen; thaw it first", card.ws));
-        }
-        Outcome::Act(relaunch_call(&card.ws))
+        self.workspaces
+            .selected()
+            .map_or(Outcome::Idle, restart_card)
+    }
+
+    pub(crate) fn restart_of(&mut self, ws: &str) -> Outcome {
+        self.armed_kill = None;
+        self.workspaces
+            .cards()
+            .iter()
+            .find(|card| card.ws == ws)
+            .map_or(Outcome::Idle, restart_card)
     }
 
     /// The keys that change how the list is drawn; any other action does nothing.
@@ -740,9 +754,16 @@ impl Controller {
     }
 }
 
+fn restart_card(card: &Card) -> Outcome {
+    if card.iceboxed {
+        return Outcome::Notice(format!("{} is frozen; thaw it first", card.ws));
+    }
+    Outcome::Act(relaunch_call(&card.ws))
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::controller::TOGGLE_SIDEBAR_COMMAND;
+    use crate::controller::{MORE_COMMAND, TOGGLE_SIDEBAR_COMMAND};
     use std::sync::LazyLock;
     use std::time::{Duration, Instant};
 
@@ -1081,6 +1102,30 @@ mod tests {
 
         controller.choose(Target::Button(TOGGLE_SIDEBAR_COMMAND.to_owned()));
         assert_eq!(controller.collapsed(), false);
+    }
+
+    #[test]
+    fn the_leader_then_a_dot_and_the_palette_open_the_more_menu() {
+        let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+        controller.leader_press(&key("space", Modifiers::CTRL));
+
+        let chord = controller.leader_press(&key(".", Modifiers::NONE));
+        let palette = controller.choose(Target::Button(MORE_COMMAND.to_owned()));
+
+        assert_eq!((chord, palette), (Some(Outcome::More), Outcome::More));
+    }
+
+    #[test]
+    fn a_restart_by_name_leaves_a_collapsed_sidebar_alone() {
+        let mut controller = controller();
+        controller.toggle_sidebar();
+
+        let outcome = controller.restart_of("c");
+
+        assert_eq!(
+            (outcome, controller.collapsed()),
+            (Outcome::Act(relaunch_call("c")), true)
+        );
     }
 
     #[test]

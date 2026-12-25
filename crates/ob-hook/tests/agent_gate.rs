@@ -10,11 +10,19 @@ use pretty_assertions::assert_eq;
 
 /// Run the gate in `root` with a wait of one second; gives its exit code and stderr.
 fn gate(root: &Path, stdin: &str) -> Result<(Option<i32>, String), Box<dyn Error>> {
+    ob_hook(root, &["agent-gate", "--wait-seconds", "1"], stdin)
+}
+
+fn ob_hook(
+    root: &Path,
+    args: &[&str],
+    stdin: &str,
+) -> Result<(Option<i32>, String), Box<dyn Error>> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ob-hook"))
-        .arg("agent-gate")
-        .args(["--wait-seconds", "1"])
+        .args(args)
         .env("OVERBRIDGE_ROOT", root)
         .env("OVERBRIDGE_NAME", "ws1")
+        .env("OVERBRIDGE_NO_SERVER", "1")
         .env("OVERBRIDGE_NO_HOOK_TIMING", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -66,6 +74,27 @@ fn a_start_the_gate_allowed_holds_the_next_at_the_cap() -> Result<(), Box<dyn Er
         "stderr was {stderr:?}"
     );
     assert_eq!(reservations(&root)?, 1, "a refused start reserves nothing");
+
+    Ok(())
+}
+
+#[test]
+fn a_started_subagent_counts_once_toward_the_cap() -> Result<(), Box<dyn Error>> {
+    let call = r#"{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_input":{"subagent_type":"Explore"}}"#;
+    let started = r#"{"hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}"#;
+
+    let (_dir, root) = fresh()?;
+
+    fs::write(
+        root.join("config.yml"),
+        "agent-gate:\n  max-running: 2\n  max-cpu-percent: 1000\n",
+    )?;
+
+    assert_eq!(gate(&root, call)?, (Some(0), String::new()));
+    assert_eq!(ob_hook(&root, &[], started)?.0, Some(0));
+    assert_eq!(reservations(&root)?, 0);
+    assert_eq!(gate(&root, call)?, (Some(0), String::new()));
+    assert_eq!(gate(&root, call)?.0, Some(2));
 
     Ok(())
 }

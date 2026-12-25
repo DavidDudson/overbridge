@@ -9,7 +9,7 @@ use std::io::{self, Read as _, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask arch [--report] | cargo xtask budget [--runs N] [--skip-time] [--enforce] | cargo xtask release-next <last-tag> [<manifest-version>] < git-log | cargo xtask version-get | cargo xtask version-check [--root <dir>] [<binary>...] | cargo xtask version-set <X.Y.Z> [--root <dir>]";
+const USAGE: &str = "usage: cargo xtask arch [--report] | cargo xtask budget [--runs N] [--skip-time] [--enforce] | cargo xtask release-next <auto|any> <last-tag> <YYYYMMDD> < git-log | cargo xtask version-check [--root <dir>] [<binary>...] | cargo xtask version-set <X.Y.Z[-pre]> [--root <dir>]";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -58,19 +58,15 @@ fn release_next(
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let (last_tag, manifest) = match rest {
-        [last_tag] => (last_tag, None),
-        [last_tag, manifest] => (last_tag, Some(manifest.as_str())),
-        _ => {
-            writeln!(err, "{USAGE}")?;
-            return Ok(ExitCode::from(2));
-        }
+    let [mode, last_tag, date] = rest else {
+        writeln!(err, "{USAGE}")?;
+        return Ok(ExitCode::from(2));
     };
     let mut log = String::new();
 
     io::stdin().read_to_string(&mut log)?;
 
-    match release::next_version(last_tag, &log, manifest) {
+    match release::next_version(mode, last_tag, date, &log) {
         Ok(Some(version)) => writeln!(out, "{version}")?,
         Ok(None) => {}
         Err(failure) => {
@@ -94,7 +90,6 @@ fn run() -> io::Result<ExitCode> {
         }
         Some((task, rest)) if task == "arch" && rest.is_empty() => arch(&mut out, &mut err),
         Some((task, rest)) if task == "release-next" => release_next(rest, &mut out, &mut err),
-        Some((task, _)) if task == "version-get" => version_run::get(&root(), &mut out),
         Some((task, rest)) if task == "version-check" => {
             version_run::check(rest, &root(), &mut out)
         }

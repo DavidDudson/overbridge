@@ -7,6 +7,7 @@ use ob_fs::SystemPace;
 use ob_fs::inbox::Once;
 use serde_json::Value;
 
+use crate::agent_gate;
 use crate::approvals::approvals_advice;
 use crate::asks::{self, Ask};
 use crate::calls;
@@ -475,12 +476,14 @@ fn track_subagents(meta: &Path, ws: &str, event: &str, input: &Value) {
     let agent = str_field(input, "agent_id").filter(|agent| !agent.is_empty());
 
     match (event, agent) {
-        ("SubagentStart", Some(id)) => drop(mark_subagent(
-            meta,
-            ws,
-            id,
-            str_field(input, "agent_type").unwrap_or(""),
-        )),
+        ("SubagentStart", Some(id)) => {
+            let agent_type = str_field(input, "agent_type").unwrap_or("");
+
+            // the marker goes first, so the start never counts zero times
+            if mark_subagent(meta, ws, id, agent_type).is_ok() {
+                agent_gate::release_start(meta, ws, agent_type);
+            }
+        }
         ("SubagentStop", Some(id)) => {
             clear_subagent(meta, ws, id);
             report_background(meta, ws, id);

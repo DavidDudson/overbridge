@@ -646,9 +646,17 @@ The app version is defined only in `[workspace.package] version` in the root `Ca
 
 ### Releases
 
-Each merge to `main` can release. `cargo xtask release-next` reads the conventional commits since the last `v*` tag: `fix:` and `perf:` release a patch, `feat:` a minor, and a `!` after the type or a `BREAKING CHANGE:` line a major. When `[workspace.package] version` in the root `Cargo.toml` is ahead of the last tag, the next release is that version instead (for manual major jumps). PRs are squash-merged, so it reads PR titles.
+Versions are CalVer, `YYYY.M.PATCH`: PATCH counts up within a month and restarts at 0 in the next. There are three channels:
 
-The release job writes the version into `Cargo.toml` and `Cargo.lock` (and any `version` in the plugin JSON files) in one `chore(release): vX.Y.Z` commit on main, builds from it and tags it, so main needs no manual edits. A release tags the commit and attaches `overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook` and `share/overbridge`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`) with a `.sha256` file each. The `tap` job then commits the formula to `DavidDudson/homebrew-tap` with the `HOMEBREW_TAP_TOKEN` secret (a fine-grained token with contents write on that repo only); without the secret it skips.
+| Channel | Released by | Breaking changes | Published as |
+| --- | --- | --- | --- |
+| main | every merge | off | nothing |
+| nightly | the daily schedule, when `main` has moved | on | a GitHub prerelease, `vYYYY.M.PATCH-nightly.YYYYMMDD` |
+| stable | a merge holding a compatible `fix:` or `perf:`, or a manual run of the release workflow | off | a GitHub release, the Homebrew formula and the docs site |
+
+A breaking change keeps its `!` and ships behind `next_major()`, so only nightly builds and `OVERBRIDGE_NEXT=1` see it. Removing the gate makes it stable.
+
+The release workflow writes the version into `Cargo.toml` and `Cargo.lock` on a commit that only the tag holds, so `main` stays at `0.1.0-dev`. A release attaches `overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook` and `share/overbridge`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`) with a `.sha256` file each. The `tap` job then commits the formula to `DavidDudson/homebrew-tap` with the `HOMEBREW_TAP_TOKEN` secret (a fine-grained token with contents write on that repo only); without the secret it skips.
 
 ## Platforms
 

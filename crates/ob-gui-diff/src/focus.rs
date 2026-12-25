@@ -2,7 +2,7 @@
 
 use ob_diff::{DiffLine, FileDiff, Hunk, LineKind};
 use ob_diffview::{HunkId, Shown};
-use ob_proto::gui::{FileNote, HunkNote};
+use ob_proto::gui::{FileNote, HideReason, HunkNote};
 
 /// What the analysis says of one file, with its repo's context settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,6 +12,21 @@ pub struct FileFocus {
     pub context: u32,
     /// The same once the context is relaxed.
     pub relaxed_context: u32,
+}
+
+#[must_use]
+pub fn reasons(note: &FileNote) -> Vec<&HideReason> {
+    if let Some(reason) = &note.reason {
+        return vec![reason];
+    }
+    let blocks = note.hunks.iter().flat_map(|hunk| &hunk.blocks);
+    let mut found: Vec<&HideReason> = Vec::new();
+    for reason in blocks.filter_map(|block| block.reason.as_ref()) {
+        if !found.contains(&reason) {
+            found.push(reason);
+        }
+    }
+    found
 }
 
 /// What of each file the focused view draws.
@@ -164,12 +179,12 @@ mod tests {
     use ob_action::{HeldMark, Tier};
     use ob_diff::parse_diff;
     use ob_diffview::{Mode, Row};
-    use ob_proto::gui::{BlockNote, HideReason};
+    use ob_proto::gui::BlockNote;
     use pretty_assertions::assert_eq;
 
     use super::*;
     use crate::findings::Findings;
-    use crate::state::DiffState;
+    use crate::state::{DiffState, Move};
 
     /// An import swap, five unchanged lines, then a real change.
     const DIFF: &str = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,7 +1,7 @@\n-import a\n+import b\n one\n two\n three\n four\n five\n-total = 1\n+total = 2\ndiff --git a/Cargo.lock b/Cargo.lock\n--- a/Cargo.lock\n+++ b/Cargo.lock\n@@ -1 +1 @@\n-x\n+y\n";
@@ -223,6 +238,9 @@ mod tests {
                 Row::Gap { lines, .. } => format!("G{lines}"),
                 Row::Pair { .. } => "P".to_owned(),
                 Row::Note { .. } | Row::Loose { .. } => "N".to_owned(),
+                Row::Hidden { file } => {
+                    file.map_or_else(|| "X".to_owned(), |file| format!("X{file}"))
+                }
             })
             .collect::<Vec<_>>()
             .join(" ")
@@ -239,8 +257,8 @@ mod tests {
         assert_eq!(
             (focused, relaxed, rows(&state)),
             (
-                "F H C - +".to_owned(),
-                "F H C C C - +".to_owned(),
+                "F H C - + X X1".to_owned(),
+                "F H C C C - + X X1".to_owned(),
                 "F H - + C C C C C - + F H - +".to_owned(),
             )
         );
@@ -254,6 +272,99 @@ mod tests {
             (state.next_file(80), state.goto_file(1, 80)),
             (false, false)
         );
+    }
+
+    #[test]
+    fn a_hidden_file_opens_from_its_row_stays_open_over_a_reload_and_closes_again() {
+        let mut state = state();
+        state.move_cursor(Move::Down(usize::MAX), 80);
+        state.toggle_hidden(80);
+        let opened = (rows(&state), state.current_file(), state.hidden());
+
+        let files = parse_diff(&format!(
+            "diff --git a/z.ts b/z.ts\n--- a/z.ts\n+++ b/z.ts\n@@ -1 +1 @@\n-p\n+q\n{DIFF}"
+        ))
+        .unwrap_or_default();
+        let mut focused = state.focus().to_vec();
+        focused.insert(0, None);
+        let mut reloaded = state.replaced(files, focused);
+        let after = rows(&reloaded);
+        reloaded.move_cursor(Move::Down(usize::MAX), 80);
+        reloaded.toggle_hidden(80);
+
+        assert_eq!(
+            (opened, after, rows(&reloaded)),
+            (
+                ("F H C - + F H - + X X1".to_owned(), Some(1), (0, 2)),
+                "F H - + F H C - + F H - + X X2".to_owned(),
+                "F H - + F H C - + X X2".to_owned(),
+            )
+        );
+    }
+
+    #[test]
+    fn a_file_is_hidden_for_its_own_reason_or_else_for_each_of_its_blocks() {
+        let blocks = [
+            Some(HideReason::Imports),
+            Some(HideReason::Format),
+            Some(HideReason::Imports),
+        ];
+        let mut own = focus("a.ts", true, &blocks).note;
+        let from_blocks = reasons(&own)
+            .into_iter()
+            .map(HideReason::as_str)
+            .collect::<Vec<_>>()
+            .join(",");
+        own.reason = Some(HideReason::Generated);
+
+        assert_eq!(
+            (from_blocks.as_str(), reasons(&own)),
+            ("imports,format", vec![&HideReason::Generated])
+        );
+    }
+
+    #[test]
+    fn file_steps_from_the_hidden_section_go_back_to_the_last_drawn_file_only() {
+        let mut state = state();
+        state.move_cursor(Move::Down(usize::MAX), 80);
+        state.move_cursor(Move::Up(1), 80);
+        let listed = state.cursor();
+
+        let onward = (state.next_file(80), state.cursor());
+        let back = state.prev_file(80);
+
+        assert_eq!(
+            (onward, back, state.current_file()),
+            ((false, listed), true, Some(0))
+        );
+    }
+
+    #[test]
+    fn enter_opens_nothing_off_a_hidden_row() {
+        let mut state = state();
+
+        assert!(!state.toggle_hidden(80));
+    }
+
+    #[test]
+    fn hidden_files_of_one_reason_are_listed_together() {
+        let diff = ["a.ts", "b.ts", "c.ts"]
+            .map(|path| {
+                format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-x\n+y\n")
+            })
+            .concat();
+        let hidden = |path, reason| Some(focus(path, true, &[Some(reason)]));
+        let mut state = DiffState::new(parse_diff(&diff).unwrap_or_default(), Mode::Inline);
+        state.set_focus(
+            vec![
+                hidden("a.ts", HideReason::Moved),
+                hidden("b.ts", HideReason::Format),
+                hidden("c.ts", HideReason::Moved),
+            ],
+            80,
+        );
+
+        assert_eq!(rows(&state), "X X1 X0 X2");
     }
 
     #[test]
