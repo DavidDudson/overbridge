@@ -1,5 +1,8 @@
 #![expect(clippy::unwrap_used, reason = "a test fails by panicking")]
-#![expect(clippy::result_large_err, reason = "rusqlite's row closures return its error")]
+#![expect(
+    clippy::result_large_err,
+    reason = "rusqlite's row closures return its error"
+)]
 
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -46,7 +49,7 @@ fn a_reopened_database_takes_only_the_new_complete_lines() {
     assert_eq!(
         Store::open(&db)
             .unwrap()
-            .ingest(Source::Jobs, &log)
+            .ingest(&Source::Jobs, &log)
             .unwrap(),
         1
     );
@@ -54,8 +57,8 @@ fn a_reopened_database_takes_only_the_new_complete_lines() {
     append(&log, tail);
     let mut store = Store::open(&db).unwrap();
 
-    assert_eq!(store.ingest(Source::Jobs, &log).unwrap(), 1);
-    assert_eq!(store.ingest(Source::Jobs, &log).unwrap(), 0);
+    assert_eq!(store.ingest(&Source::Jobs, &log).unwrap(), 1);
+    assert_eq!(store.ingest(&Source::Jobs, &log).unwrap(), 0);
     assert_eq!(
         store.summary().unwrap().jobs,
         [total("a", 1, 0, 5.0), total("b", 1, 1, 5.0)]
@@ -78,12 +81,12 @@ fn a_rewritten_log_adds_only_what_followed_the_last_row() {
         let mut store = Store::open(&path(dir.path())).unwrap();
         let line = |name: &str| job(name, u64::from(name.as_bytes()[0]), "ok");
         append(&log, &format!("{}{}", line("a"), line("b")));
-        store.ingest(Source::Jobs, &log).unwrap();
+        store.ingest(&Source::Jobs, &log).unwrap();
 
         let text: String = rewritten.iter().map(|name| line(name)).collect();
         fs::write(&log, text).unwrap();
 
-        assert_eq!(store.ingest(Source::Jobs, &log).unwrap(), added, "{case}");
+        assert_eq!(store.ingest(&Source::Jobs, &log).unwrap(), added, "{case}");
     }
 }
 
@@ -97,7 +100,7 @@ fn a_call_row_is_counted_under_its_command() {
     );
     let mut store = Store::open(&path(dir.path())).unwrap();
 
-    store.ingest(Source::Calls, &log).unwrap();
+    store.ingest(&Source::Calls, &log).unwrap();
 
     assert_eq!(
         store.summary().unwrap().calls,
@@ -118,7 +121,7 @@ fn a_database_from_a_newer_build_is_refused() {
 
     assert_eq!(
         refused,
-        "analytics database is at version 99, this build knows 2"
+        "analytics database is at version 99, this build knows 3"
     );
 }
 
@@ -128,7 +131,7 @@ fn upkeep_drops_old_raw_rows_and_keeps_their_totals_in_the_backup() {
     let (log, backup) = (dir.path().join("server.jsonl"), backup_path(dir.path()));
     let mut store = Store::open(&path(dir.path())).unwrap();
     append(&log, &job("a", 1000, "ok"));
-    store.ingest(Source::Jobs, &log).unwrap();
+    store.ingest(&Source::Jobs, &log).unwrap();
     let now = SystemTime::now();
 
     assert!(store.upkeep(&backup, now).unwrap());
@@ -142,5 +145,39 @@ fn upkeep_drops_old_raw_rows_and_keeps_their_totals_in_the_backup() {
     assert_eq!(
         Store::open(&backup).unwrap().summary().unwrap().jobs,
         [total("a", 1, 0, 5.0)]
+    );
+}
+
+#[test]
+fn each_history_file_is_stored_line_by_line_with_its_own_cursor() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&path(dir.path())).unwrap();
+    for ws in ["a", "b"] {
+        let log = dir.path().join(format!("{ws}.jsonl"));
+        append(&log, "{\"kind\":\"hook\",\"at\":1500}\nnot json\n");
+        let source = Source::Lines {
+            dir: "history",
+            ws: ws.to_owned(),
+        };
+
+        assert_eq!(store.ingest(&source, &log).unwrap(), 1);
+        assert_eq!(store.ingest(&source, &log).unwrap(), 0);
+    }
+
+    let stored: Vec<(i64, String, String)> = rusqlite::Connection::open(path(dir.path()))
+        .unwrap()
+        .prepare("SELECT ts, ws, line FROM record ORDER BY ws")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let line = "{\"kind\":\"hook\",\"at\":1500}";
+    assert_eq!(
+        stored,
+        [
+            (1, "a".to_owned(), line.to_owned()),
+            (1, "b".to_owned(), line.to_owned())
+        ]
     );
 }

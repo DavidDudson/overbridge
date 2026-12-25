@@ -9,6 +9,7 @@ use crate::{AnalyticsError, schema};
 
 const DAY: Duration = Duration::from_hours(24);
 const RAW_KEPT: Duration = Duration::from_hours(720);
+const LINES_KEPT_BYTES: i64 = 4 * 1024 * 1024;
 
 fn prune(db: &Connection, now: SystemTime) -> Result<(), AnalyticsError> {
     let since = now.duration_since(UNIX_EPOCH).unwrap_or_default();
@@ -19,6 +20,15 @@ fn prune(db: &Connection, now: SystemTime) -> Result<(), AnalyticsError> {
     ] {
         db.execute(sql, [cutoff])?;
     }
+    db.execute(
+        "DELETE FROM record WHERE rowid IN (
+            SELECT id FROM (
+                SELECT rowid AS id, sum(octet_length(line)) OVER (PARTITION BY dir, ws ORDER BY ts DESC, rowid DESC) AS bytes
+                FROM record
+            ) WHERE bytes > ?1
+        )",
+        [LINES_KEPT_BYTES],
+    )?;
     Ok(())
 }
 
@@ -60,4 +70,31 @@ pub(crate) fn upkeep(
     prune(db, now)?;
     back_up(db, backup)?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn history_lines_are_dropped_by_size_per_file_and_not_by_age() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE job (ts INTEGER); CREATE TABLE call (ts INTEGER);
+             CREATE TABLE record (ts INTEGER, dir TEXT, ws TEXT, line TEXT);
+             INSERT INTO record VALUES (1, 'history', 'small', 'old');
+             INSERT INTO record VALUES (2, 'history', 'big', 'oldest');
+             INSERT INTO record VALUES (3, 'history', 'big', printf('%.*c', 4194304, 'x'));",
+        )
+        .unwrap();
+
+        prune(&db, UNIX_EPOCH + DAY * 100).unwrap();
+
+        let kept: String = db
+            .query_row("SELECT group_concat(ts) FROM record", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(kept, "1,3");
+    }
 }
