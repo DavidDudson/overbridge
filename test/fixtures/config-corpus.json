@@ -9000,8 +9000,7 @@
         },
         "defaults": {
           "loop": {
-            "approve": "auto",
-          "plan": true
+            "approve": "auto"
           }
         }
       }
@@ -46178,8 +46177,7 @@
         },
         "defaults": {
           "loop": {
-            "approve": "auto",
-          "plan": true
+            "approve": "auto"
           }
         }
       }
