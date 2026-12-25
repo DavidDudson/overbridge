@@ -12,6 +12,7 @@ mod review;
 mod review_pane;
 mod risks;
 mod state;
+mod trail;
 
 pub use comments::{Comment, Comments, Side, locate};
 pub use findings::Findings;
@@ -27,3 +28,4 @@ pub use review::{
 pub use review_pane::{BodyLine, ChunkView, Effect, LineKind, ListLine, ReviewPane, ReviewView};
 pub use risks::Risks;
 pub use state::{DiffState, Move};
+pub use trail::Trail;

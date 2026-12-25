@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ob_action::{DiffHost, DiffView, Failure, Git as _, HeldMark, Scope, SystemGit, Tier};
+use ob_action::{
+    DiffHost, DiffView, EditedFile, Edits, Failure, Git as _, HeldMark, Scope, SystemGit, Tier,
+};
 use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
 use ob_findings::held::{Read, Severity, read_held};
@@ -92,6 +94,7 @@ impl DiffHandle {
                 .view_against(ws, scope, pr_base.as_deref(), Instant::now())?
         };
         self.annotate(ws, &mut view);
+        view.edits = edits_marks(self.host.root(), ws);
         serde_json::to_value(view).map_err(|error| Failure::new(error.to_string()))
     }
 
@@ -137,6 +140,35 @@ fn context_of(root: PathBuf) -> impl Fn(&Path) -> u32 + Send + Sync + 'static {
         let settings = settings_for(&env_of(&root), layers.as_ref(), dir, repo);
         settings.context.max(settings.relaxed)
     }
+}
+
+fn edits_marks(root: &Path, ws: &str) -> Option<Edits> {
+    let meta = crate::files::meta_dir(root);
+    let text = std::fs::read_to_string(meta.join("diff-focus").join(format!("{ws}.json"))).ok()?;
+    edits_in(&text, &root.join(ws))
+}
+
+fn edits_in(text: &str, ws_dir: &Path) -> Option<Edits> {
+    let signal = serde_json::from_str::<Value>(text).ok()?;
+    let recent = signal
+        .get("recent")?
+        .as_array()?
+        .iter()
+        .filter_map(|path| {
+            let inside = Path::new(path.as_str()?).strip_prefix(ws_dir).ok()?;
+            let mut parts = inside.components();
+            let repo = parts.next()?.as_os_str().to_str()?.to_owned();
+            let path = parts.as_path().to_str().filter(|path| !path.is_empty())?;
+            Some(EditedFile {
+                repo,
+                path: path.to_owned(),
+            })
+        })
+        .collect();
+    Some(Edits {
+        seq: signal.get("seq")?.as_u64()?,
+        recent,
+    })
 }
 
 fn risk_marks(root: &Path, ws: &str) -> Vec<Risk> {
@@ -308,6 +340,29 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[test]
+    fn edits_are_the_signalled_files_inside_the_workspace_newest_first() {
+        let signal = r#"{"seq":3,"recent":["/r/w/app/src/a.rs","/r/other/app/b.rs","/r/w/note","/r/w/lib/c.rs"]}"#;
+        let file = |repo: &str, path: &str| EditedFile {
+            repo: repo.to_owned(),
+            path: path.to_owned(),
+        };
+
+        assert_eq!(
+            (
+                edits_in(signal, Path::new("/r/w")),
+                edits_in("[", Path::new("/r/w"))
+            ),
+            (
+                Some(Edits {
+                    seq: 3,
+                    recent: vec![file("app", "src/a.rs"), file("lib", "c.rs")],
+                }),
+                None
+            )
+        );
+    }
 
     #[test]
     fn held_findings_name_the_repo_of_their_pr_and_say_when_the_checkout_left_their_commit() {

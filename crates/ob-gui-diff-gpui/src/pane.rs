@@ -12,8 +12,8 @@ use ob_diffview::{Mode, Row, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, Risks, list_rows,
-    repo_of,
+    DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, Risks, Trail,
+    list_rows, repo_of,
 };
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
@@ -173,6 +173,7 @@ pub struct DiffPane {
     listing: Option<usize>,
     effects: Vec<Effect>,
     follow: bool,
+    trail: Trail,
     scope: Scope,
     refused: Option<&'static str>,
     turn: Option<TurnSpan>,
@@ -197,6 +198,7 @@ impl DiffPane {
             listing: None,
             effects: Vec::new(),
             follow: false,
+            trail: Trail::default(),
             scope: Scope::Branch,
             refused: None,
             turn: None,
@@ -400,6 +402,21 @@ impl DiffPane {
         self.state.open_file(file, self.rows);
     }
 
+    pub fn set_trail(&mut self, trail: Trail) -> bool {
+        let fresh = trail.seq != self.trail.seq;
+        self.trail = trail;
+        fresh && self.goto_latest()
+    }
+
+    fn goto_latest(&mut self) -> bool {
+        let Some(file) = self.trail.latest.filter(|_| self.follow) else {
+            return false;
+        };
+        self.listing = None;
+        self.goto_file(file);
+        true
+    }
+
     #[must_use]
     pub const fn refused(&self) -> Option<&'static str> {
         self.refused
@@ -422,9 +439,9 @@ impl DiffPane {
         std::time::Duration::from_millis(self.config.follow_interval_ms)
     }
 
-    /// The cursor stays on its file when still present; in follow mode it moves to the first changed file, if any. True when the diff differs from the one shown.
+    /// The cursor stays on its file when still present; in follow mode with no edit signal it moves to the first changed file. True when the diff differs from the one shown.
     pub fn refresh(&mut self, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) -> bool {
-        self.refresh_with(files, focus, self.follow)
+        self.refresh_with(files, focus, self.follow && self.trail.seq.is_none())
     }
 
     /// [`Self::refresh`] without following a change, for a reload the user's own action caused.
@@ -952,9 +969,18 @@ impl Pane<AnyElement> for DiffPane {
             self.effects.push(effect);
             return KeyOutcome::Consumed;
         }
+        if matches!(command, Command::OlderEdit | Command::NewerEdit) {
+            let older = command == Command::OlderEdit;
+            match self.trail.step(self.state.current_file(), older) {
+                Some(file) => self.goto_file(file),
+                None => self.refused = Some("no recent edit in this diff"),
+            }
+            return KeyOutcome::Consumed;
+        }
         let effect = apply(&mut self.state, command, self.rows);
         if effect == Effect::Follow {
             self.follow = !self.follow;
+            self.goto_latest();
         }
         if effect != Effect::None {
             self.effects.push(effect);
@@ -1334,6 +1360,41 @@ mod tests {
         ))
         .unwrap_or_default()
         .remove(0)
+    }
+
+    #[test]
+    fn following_goes_to_the_signalled_edit_and_keys_step_through_the_earlier_ones() {
+        let none = ob_gui_api::Modifiers::NONE;
+        let trail = |seq, latest| Trail {
+            seq: Some(seq),
+            latest: Some(latest),
+            recent: vec![latest, 0],
+        };
+        let files = vec![file("a.rs", "x"), file("b.rs", "y"), file("c.rs", "z")];
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+        pane.set_trail(trail(1, 2));
+        let off = pane.state().current_file();
+        press(&mut pane, "f", none);
+        let turned_on = pane.state().current_file();
+        pane.set_trail(trail(2, 1));
+        let signalled = pane.state().current_file();
+        press(&mut pane, ",", none);
+        let older = pane.state().current_file();
+        pane.set_trail(trail(2, 1));
+        let unchanged = pane.state().current_file();
+        press(&mut pane, ".", none);
+
+        assert_eq!(
+            [
+                off,
+                turned_on,
+                signalled,
+                older,
+                unchanged,
+                pane.state().current_file()
+            ],
+            [Some(0), Some(2), Some(1), Some(0), Some(0), Some(1)]
+        );
     }
 
     #[test]

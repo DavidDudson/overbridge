@@ -31,6 +31,8 @@ pub enum Command {
     SwitchScope,
     OlderTurn,
     NewerTurn,
+    OlderEdit,
+    NewerEdit,
     Files,
     OpenHidden,
 }
@@ -109,6 +111,8 @@ pub fn command(key: &Key) -> Option<Command> {
         ("o", false, false) => Command::Edit,
         ("f", false, false) => Command::Follow,
         ("t", false, false) => Command::SwitchScope,
+        (",", false, false) => Command::OlderEdit,
+        (".", false, false) => Command::NewerEdit,
         ("l", false, false) => Command::Files,
         ("enter", false, false) => Command::OpenHidden,
         // a shifted bracket arrives as itself with shift, or as the brace it types
@@ -158,7 +162,12 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
         // the pane holds the scope, turn and file list, so it answers these itself
-        Command::SwitchScope | Command::OlderTurn | Command::NewerTurn | Command::Files => {}
+        Command::SwitchScope
+        | Command::OlderTurn
+        | Command::NewerTurn
+        | Command::OlderEdit
+        | Command::NewerEdit
+        | Command::Files => {}
         Command::Copy => {
             let text = state.selected_text();
             return if text.is_empty() {

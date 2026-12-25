@@ -4,11 +4,11 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ob_action::{Action, DiffView, HeldMark, Scope, TurnSpan};
+use ob_action::{Action, DiffView, Edits, HeldMark, Scope, TurnSpan};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
-use ob_gui_diff::{FileFocus, Findings, PatchAction, RepoSection, Risks};
+use ob_gui_diff::{FileFocus, Findings, PatchAction, RepoSection, Risks, Trail};
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
 use ob_gui_views::{ActionCall, Fetch as _};
 use ob_proto::gui::{DiffNotes, Risk};
@@ -28,6 +28,7 @@ pub(crate) struct Loaded {
     note: Option<String>,
     held: Vec<HeldMark>,
     risks: Vec<Risk>,
+    edits: Option<Edits>,
 }
 
 /// Nothing for a repo it could not read.
@@ -51,6 +52,29 @@ fn focus_of(files: &[FileDiff], notes: Option<DiffNotes>) -> Vec<Option<FileFocu
         .collect()
 }
 
+fn trail_of(edits: Option<Edits>, files: &[(PathBuf, FileDiff)]) -> Trail {
+    let Some(edits) = edits else {
+        return Trail::default();
+    };
+    let places: Vec<Option<usize>> = edits
+        .recent
+        .iter()
+        .map(|edited| {
+            files.iter().position(|(dir, file)| {
+                file.path == edited.path
+                    && dir
+                        .file_name()
+                        .is_some_and(|name| name == edited.repo.as_str())
+            })
+        })
+        .collect();
+    Trail {
+        seq: Some(edits.seq),
+        latest: places.first().copied().flatten(),
+        recent: places.into_iter().flatten().collect(),
+    }
+}
+
 struct Shown {
     files: Vec<FileDiff>,
     focus: Vec<Option<FileFocus>>,
@@ -59,6 +83,7 @@ struct Shown {
     note: Option<String>,
     findings: Findings,
     risks: Risks,
+    trail: Trail,
 }
 
 /// So a background thread can read without the shell.
@@ -115,6 +140,7 @@ impl Loader {
             note: view.note,
             held: view.held,
             risks: view.risks,
+            edits: view.edits,
         })
     }
 }
@@ -181,6 +207,7 @@ impl Diffs {
     }
 
     fn keep_folders(&mut self, workspace: &str, loaded: Loaded) -> Shown {
+        let trail = trail_of(loaded.edits, &loaded.files);
         let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) = loaded.files.into_iter().unzip();
         let repos: Vec<String> = folders
             .iter()
@@ -196,6 +223,7 @@ impl Diffs {
             repos: loaded.repos,
             turn: loaded.turn,
             note: loaded.note,
+            trail,
         }
     }
 
@@ -222,6 +250,7 @@ impl Diffs {
         pane.set_findings(shown.findings);
         pane.set_risks(shown.risks);
         pane.describe(shown.turn, shown.note);
+        pane.set_trail(shown.trail);
         Ok(pane)
     }
 
@@ -244,6 +273,7 @@ impl Diffs {
         pane.set_findings(shown.findings);
         pane.set_risks(shown.risks);
         pane.describe(shown.turn, shown.note);
+        pane.set_trail(shown.trail);
         Ok(())
     }
 
@@ -283,7 +313,13 @@ impl Diffs {
             let moved = pane.refresh(shown.files, shown.focus);
             let regrouped = pane.set_repos(shown.repos);
             let flagged = pane.set_risks(shown.risks);
-            pane.set_findings(shown.findings) || flagged || moved || regrouped || described
+            let followed = pane.set_trail(shown.trail);
+            pane.set_findings(shown.findings)
+                || followed
+                || flagged
+                || moved
+                || regrouped
+                || described
         })
     }
 
@@ -331,6 +367,7 @@ impl Diffs {
         pane.refresh_in_place(shown.files, shown.focus);
         pane.set_findings(shown.findings);
         pane.set_risks(shown.risks);
+        pane.set_trail(shown.trail);
         Ok(())
     }
 
@@ -467,6 +504,35 @@ mod tests {
                 .map(str::to_owned)
                 .to_vec()
             )
+        );
+    }
+
+    #[test]
+    fn signalled_edits_become_places_in_the_diff_and_only_the_newest_is_latest() {
+        let files = parse_diff(DIFF).expect("parses");
+        let files: Vec<(PathBuf, FileDiff)> = files
+            .into_iter()
+            .map(|file| (PathBuf::from("/w/repo"), file))
+            .collect();
+        let edited = |repo: &str, path: &str| ob_action::EditedFile {
+            repo: repo.to_owned(),
+            path: path.to_owned(),
+        };
+        let trail = trail_of(
+            Some(Edits {
+                seq: 4,
+                recent: vec![edited("other", "a.txt"), edited("repo", "a.txt")],
+            }),
+            &files,
+        );
+
+        assert_eq!(
+            trail,
+            Trail {
+                seq: Some(4),
+                latest: None,
+                recent: vec![0],
+            }
         );
     }
 

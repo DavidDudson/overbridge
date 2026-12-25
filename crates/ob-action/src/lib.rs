@@ -16,7 +16,8 @@ pub use request::{
 };
 pub use runner::{Git, SystemGit};
 pub use worktree::{
-    DiffHost, DiffView, HeldMark, PatchArgs, PatchKind, RepoDiff, RepoTrees, Scope, Tier, TurnSpan,
+    DiffHost, DiffView, EditedFile, Edits, HeldMark, PatchArgs, PatchKind, RepoDiff, RepoTrees,
+    Scope, Tier, TurnSpan,
 };
 
 /// A request of another version is refused.
