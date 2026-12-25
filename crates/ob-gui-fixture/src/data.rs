@@ -36,6 +36,7 @@ const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.fu
 const REQUEST_KINDS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.kinds.json");
 const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
 const REVIEW: &str = include_str!("../../../proto/fixtures/gui/gui-review.full.json");
+const MENU: &str = include_str!("../../../proto/fixtures/gui/gui-menu.full.json");
 const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.json");
 const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
 const APPS: &str = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
@@ -376,6 +377,9 @@ fn serve(views: &Views) -> Table {
         let mut local = views.local.clone();
         set(&mut local, "ws", json!(ws));
         put(format!("/view/local/{ws}"), &local);
+        let mut menu = load(MENU);
+        set(&mut menu, "ws", json!(ws));
+        put(format!("/view/menu/{ws}"), &menu);
         put(
             format!("/view/diff/{ws}"),
             &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH}]}),
@@ -404,6 +408,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/turns/ws1",
         "/view/agent/ws1",
         "/view/local/ws1",
+        "/view/menu/ws1",
         "/view/diff/ws1",
     ] {
         table.insert(
@@ -490,6 +495,8 @@ mod tests {
                 "/view/diff/ws2",
                 "/view/local/ws1",
                 "/view/local/ws2",
+                "/view/menu/ws1",
+                "/view/menu/ws2",
                 "/view/procs",
                 "/view/proposals",
                 "/view/prs/prs",
@@ -558,8 +565,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 15]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 15]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 16]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 16]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

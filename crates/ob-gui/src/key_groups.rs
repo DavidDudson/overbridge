@@ -8,6 +8,7 @@ use crate::chords::CHORDS;
 use crate::controller::{
     HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY,
 };
+use crate::more_menu::More;
 use crate::pr_header::HeaderAction;
 use crate::screens::{SCREENS, key_label};
 
@@ -270,6 +271,13 @@ fn window(leader: Option<&str>) -> Group {
             format!("{} {MORE_KEY}", key_label(leader)),
             "Open the More menu",
         ));
+        rows.extend(More::KEYED.into_iter().filter_map(|more| {
+            let key = more.leader_key()?;
+            let keys = format!("{} {key}", key_label(leader));
+            let mut row = binding(more.id(), keys, more.title());
+            row.header = true;
+            Some(row)
+        }));
         rows.extend(HeaderAction::ALL.into_iter().filter_map(|action| {
             let key = action.leader_key()?;
             let keys = format!("{} {key}", key_label(leader));
