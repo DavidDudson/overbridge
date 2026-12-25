@@ -46,6 +46,10 @@ fn placement(work: &WorkRow, lines: &mut Vec<Span>) {
     }
 }
 
+pub(crate) fn no_link(key: &str) -> String {
+    format!("{key} has no link: set project-management.url in overbridge.yml")
+}
+
 pub(crate) fn detail(list: &Worklist, row: &Row<'_>) -> WorkDetail {
     let work = row.work;
     let key = key_of(work);
@@ -81,10 +85,7 @@ pub(crate) fn detail(list: &Worklist, row: &Row<'_>) -> WorkDetail {
     }
     let link = Some(work.url.clone()).filter(|url| !url.is_empty());
     if link.is_none() {
-        lines.push(Span::new(
-            format!("{key} has no link: set project-management.url in overbridge.yml"),
-            Token::StatusAttention,
-        ));
+        lines.push(Span::new(no_link(&key), Token::StatusAttention));
     }
 
     WorkDetail { key, lines, link }

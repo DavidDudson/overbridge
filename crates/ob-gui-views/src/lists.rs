@@ -154,6 +154,17 @@ impl WorklistPane {
         work_table::sorted(list, &rows, self.sort)
     }
 
+    fn open_selected(&mut self) {
+        let Some(detail) = self.detail() else {
+            return;
+        };
+        self.refused = detail
+            .link
+            .is_none()
+            .then(|| work_detail::no_link(&detail.key));
+        self.open = detail.link.map(Goto::Url);
+    }
+
     fn silence_call(&self) -> Option<ActionCall> {
         let list = self.slot.model()?;
         let row = self.shown(list).get(self.cursor).map(|row| row.work)?;
@@ -301,7 +312,7 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
         } else if name == "r" {
             self.wants_refresh = true;
         } else if name == "o" {
-            self.open = self.detail().and_then(|detail| detail.link).map(Goto::Url);
+            self.open_selected();
         } else if work_table::SORT_KEYS.contains(&name.as_str()) {
             let kept = self.selected_key();
             if let Some(list) = self.slot.model() {
@@ -856,6 +867,22 @@ mod tests {
         assert_eq!(
             pane.take_open(),
             Some(Goto::Url("https://example.test/1".to_owned()))
+        );
+        assert_eq!(pane.take_open(), None);
+    }
+
+    #[test]
+    fn o_on_a_ticket_with_no_link_says_how_to_get_one() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(
+            r#"{"at":0,"notes":[],"rows":[{"repo":"app","id":"7","title":"seven","url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":""}]}"#,
+        ));
+
+        press(&mut pane, &["o"]);
+
+        assert_eq!(
+            texts(&pane.table().above),
+            ["! app#7 has no link: set project-management.url in overbridge.yml"]
         );
         assert_eq!(pane.take_open(), None);
     }
