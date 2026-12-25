@@ -59,10 +59,14 @@ pub(crate) fn binding_run_call(
             ("key", binding.key.as_str().into()),
             ("digest", binding.digest.as_str().into()),
             ("id", row.id.as_str().into()),
-            ("url", row.url.as_str().into()),
-            ("repo", row.repo.as_str().into()),
         ],
     );
+    let repos = row.repos.as_deref().unwrap_or_default().join(",");
+    for (name, value) in [("url", &row.url), ("repo", &row.repo), ("repos", &repos)] {
+        if !value.is_empty() {
+            call.args.insert(name.to_owned(), value.as_str().into());
+        }
+    }
     if let Some(text) = text {
         call.args.insert("text".to_owned(), text.into());
     }

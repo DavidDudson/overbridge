@@ -123,6 +123,10 @@ impl WorklistPane {
         self.call.take()
     }
 
+    pub fn ran(&mut self, result: Result<String, String>) {
+        self.bound.ran(result);
+    }
+
     pub fn posted(&mut self, result: Result<(), String>) {
         self.refused = result.err();
     }

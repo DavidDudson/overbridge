@@ -521,12 +521,22 @@ fn patch_text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Re
 }
 
 /// `diff patch <workspace> <repo> <kind> --patch <text>`.
+fn binding_key<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .filter(|text| matches!(text.as_bytes(), [only] if only.is_ascii_graphic()))
+        .ok_or_else(|| refused(400, format!("args.{key} must be one key")))
+}
+
 fn binding_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
-    only(args, &["key", "digest", "id", "url", "repo", "text"])?;
-    line.push(button_key(args, "key")?.to_owned());
+    only(
+        args,
+        &["key", "digest", "id", "url", "repo", "repos", "text"],
+    )?;
+    line.push(binding_key(args, "key")?.to_owned());
     line.push(word(args, "digest")?.to_owned());
     line.push(word(args, "id")?.to_owned());
-    for name in ["url", "repo"] {
+    for name in ["url", "repo", "repos"] {
         line.push(if args.contains_key(name) {
             text(args, name)?.to_owned()
         } else {
@@ -1075,7 +1085,8 @@ mod tests {
     #[case("app-stop", json!({"workspace": "w1", "id": "web", "repo": "app"}), &["app", "web", "stop", "--ws", "w1", "--repo", "app"])]
     #[case("button-press", json!({"workspace": "w1", "key": "r"}), &["top", "press", "r", "--ws", "w1"])]
     #[case("button-run", json!({"workspace": "w1", "repo": "app", "id": "deploy"}), &["top", "run", "deploy", "--ws", "w1", "--repo", "app"])]
-    #[case("binding-run", json!({"key": "N", "digest": "d1", "id": "12", "url": "https://x.test/12", "repo": "acme/app", "text": "-v"}), &["binding-run", "N", "d1", "12", "https://x.test/12", "acme/app", "-v"])]
+    #[case("binding-run", json!({"key": "N", "digest": "d1", "id": "12", "url": "https://x.test/12", "repo": "acme/app", "text": "-v"}), &["binding-run", "N", "d1", "12", "https://x.test/12", "acme/app", "", "-v"])]
+    #[case("binding-run", json!({"key": "-", "digest": "d1", "id": "12", "repos": "app,lib"}), &["binding-run", "-", "d1", "12", "", "", "app,lib"])]
     #[case("watch-toggle", json!({"ref": "acme/app#12"}), &["watch", "toggle", "acme/app#12"])]
     #[case("pr-ready", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "ready", "acme/app#12", "--head", "abc123"])]
     #[case("pr-update", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "update", "acme/app#12", "--head", "abc123"])]

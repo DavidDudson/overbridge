@@ -181,7 +181,7 @@ pub fn with_ship_requests(meta: PathBuf, inner: Runner) -> Runner {
 #[must_use]
 pub fn with_binding_runs(root: PathBuf, own: Vec<String>, inner: Runner) -> Runner {
     Arc::new(move |words, scene| {
-        let [name, key, digest, id, url, repo, typed @ ..] = words else {
+        let [name, key, digest, id, url, repo, repos, typed @ ..] = words else {
             return inner(words, scene);
         };
         if name != ob_action::Action::BindingRun.name() {
@@ -191,7 +191,12 @@ pub fn with_binding_runs(root: PathBuf, own: Vec<String>, inner: Runner) -> Runn
             root: &root,
             own: &own,
         };
-        let row = Row { id, url, repo };
+        let row = Row {
+            id,
+            url,
+            repo,
+            repos,
+        };
         let done = binding_run(host, key, digest, &row, typed.first().map(String::as_str));
 
         Ran {
@@ -210,6 +215,7 @@ struct Row<'a> {
     id: &'a str,
     url: &'a str,
     repo: &'a str,
+    repos: &'a str,
 }
 
 // obd runs the binding itself: a CLI path would let an agent run it without the human token
@@ -233,7 +239,12 @@ fn binding_run(
             }),
         };
     };
-    let repos = [row.repo.to_owned()];
+    let named = if row.repos.is_empty() {
+        row.repo
+    } else {
+        row.repos
+    };
+    let repos: Vec<String> = named.split(',').map(str::to_owned).collect();
     let target = ob_bindings_run::row_target(host.root, row.id, row.url, row.repo, &repos);
 
     match ob_bindings_run::start(host, binding, &target, typed) {
@@ -470,7 +481,7 @@ mod tests {
         });
         let runner = with_binding_runs(root.path().to_path_buf(), Vec::new(), never);
         let press = || {
-            let words = ["binding-run", "N", &shown, "7", "", "app"].map(str::to_owned);
+            let words = ["binding-run", "N", &shown, "7", "", "app", ""].map(str::to_owned);
             let ran = runner(&words, &Scene::default());
             (ran.ok, ran.error, root.path().join("ran").exists())
         };

@@ -35,7 +35,7 @@ use ob_gui_views::{
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
-use crate::actions::{Actions, DOWN};
+use crate::actions::{self, Actions, DOWN};
 use crate::agent_heading::AgentHeading;
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
@@ -1762,24 +1762,34 @@ impl Shell {
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
+        let bound = call.action == "binding-run";
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    actions.lock().map_or_else(
+                    let pending = actions.lock().map_or_else(
                         |_| Err("actions are unavailable".to_owned()),
-                        |mut actions| actions.post(&call),
-                    )
+                        |mut actions| actions.prepare(&call),
+                    );
+                    pending.and_then(actions::Pending::run)
                 })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(tab, result);
+                shell.tab_answered(tab, bound, result);
                 cx.notify();
             })
             .unwrap_or_default();
         })
         .detach();
     }
+    fn tab_answered(&mut self, tab: Tab, bound: bool, result: Result<String, String>) {
+        if bound {
+            self.tabs.work().ran(result);
+        } else {
+            self.tabs.posted(tab, result.map(drop));
+        }
+    }
+
     fn refresh_worklist(&self, cx: &Context<'_, Self>) {
         let daemon = self.daemon.clone().filter(|_| !self.link.down());
         cx.spawn(async move |this, cx| {

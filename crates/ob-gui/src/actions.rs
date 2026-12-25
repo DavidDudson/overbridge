@@ -57,6 +57,8 @@ fn digest(text: &str) -> String {
     format!("{hash:016x}")
 }
 
+const BINDING_WAIT: Duration = Duration::from_secs(35);
+
 /// The terminal frontend's key form, so a repeat from any frontend gets the first answer: `<id>:<digest>:<once|workspace|deny>`.
 /// A proposal decision has no such key: each press is its own request.
 fn decision_key(call: &ActionCall) -> String {
@@ -153,8 +155,13 @@ impl Actions {
         };
         let body = serde_json::to_string(&request).map_err(|error| error.to_string())?;
         let daemon = self.daemon.clone().ok_or_else(no_daemon)?;
+        let pending = Pending { daemon, body };
 
-        Ok(Pending { daemon, body })
+        Ok(if action == Action::BindingRun {
+            pending.within(BINDING_WAIT)
+        } else {
+            pending
+        })
     }
 }
 
@@ -170,6 +177,10 @@ impl Pending {
     }
 
     pub(crate) fn send(self) -> Result<(), String> {
+        self.run().map(drop)
+    }
+
+    pub(crate) fn run(self) -> Result<String, String> {
         let Self { daemon, body } = self;
         let reply = daemon.call_with("POST", ROUTE, &body).map_err(|error| {
             format!("{error} (actions come from obd, started with --action-arg)")
@@ -185,7 +196,7 @@ impl Pending {
         let reply: Response = serde_json::from_str(&reply.body)
             .map_err(|_unparsed| format!("obd answered {}", reply.body.trim()))?;
         if reply.status == Status::Ok {
-            return Ok(());
+            return Ok(reply.output.trim().to_owned());
         }
         if reply.status == Status::Running {
             return Err("the same decision is still running from another window".to_owned());
