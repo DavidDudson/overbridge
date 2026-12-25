@@ -1362,6 +1362,12 @@ pub struct SafeWork {
     pub commits: Option<u64>,
     /// The pull request the workspace claims.
     pub pr: Option<u64>,
+    #[serde(
+        rename = "reviewComments",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub review_comments: Option<u64>,
 }
 
 /// What of one repo exists only on this machine.

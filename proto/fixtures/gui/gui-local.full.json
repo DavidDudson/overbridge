@@ -36,7 +36,8 @@
       ],
       "safe": {
         "commits": 4,
-        "pr": 214
+        "pr": 214,
+        "reviewComments": 14
       },
       "blocked": null
     },

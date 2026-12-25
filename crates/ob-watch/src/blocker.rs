@@ -307,6 +307,7 @@ mod tests {
             review_decision: None,
             checks: checks.map(str::to_owned),
             unresolved: None,
+            review_comments: None,
             closes: None,
             closed_by: None,
             comments: None,

@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use ob_config::{ROOT_CONFIG_FILE, load_root_layers};
 use ob_gh::{
-    GhBulk, GhBulkPolicy, GhRequest, GraphQl, handle_invalidate_with, parse_invalidation,
-    parse_request, request_problem, run_gh_request,
+    GhBulk, GhBulkPolicy, GhRequest, GraphQl, Need, ReadOptions, handle_invalidate_with,
+    parse_invalidation, parse_request, request_problem, run_gh_request,
 };
 use serde_json::{Value, json};
 
@@ -38,7 +38,10 @@ pub const BULK_WINDOW: Duration = Duration::from_millis(100);
 /// How long the upstream may take to drop its context entries.
 const FORWARD_LIMIT: Duration = Duration::from_millis(800);
 
+const COUNT_LIMIT: Duration = Duration::from_secs(5);
+
 type Answering = Pin<Box<dyn Future<Output = Reply> + Send>>;
+type Counting = Pin<Box<dyn Future<Output = Option<u64>> + Send>>;
 
 /// What `gh-bulk` of the root config says: whether the store is on, and how long it holds things.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,7 +61,7 @@ fn seconds(block: &Value, key: &str, fallback: u64) -> u64 {
 
 impl Settings {
     /// The `ghBulk` block as the root config prints it; a missing key keeps its default.
-    fn from_json(block: &Value) -> Self {
+    pub(crate) fn from_json(block: &Value) -> Self {
         let base = GhBulkPolicy::default();
         Self {
             enabled: block.get("enabled") != Some(&Value::Bool(false)),
@@ -102,6 +105,7 @@ impl Settings {
 pub struct GhHandle {
     read: Arc<dyn Fn(String) -> Answering + Send + Sync>,
     invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync>,
+    comments: Arc<dyn Fn(String, u64) -> Counting + Send + Sync>,
 }
 
 /// What else a write drops, by repo and numbers: the PR context bundles. How many it touched.
@@ -250,18 +254,56 @@ impl GhHandle {
         links: Links,
     ) -> Self {
         let read_bulk = bulk.clone();
-        let read: Arc<dyn Fn(String) -> Answering + Send + Sync> = Arc::new(move |body| {
-            let store = if settings.enabled {
+        let store_of = Arc::new(move || {
+            if settings.enabled {
                 read_bulk.clone()
             } else {
                 fresh_bulk()
-            };
+            }
+        });
+        let count_store = Arc::clone(&store_of);
+        let comments: Arc<dyn Fn(String, u64) -> Counting + Send + Sync> =
+            Arc::new(move |repo, number| {
+                Box::pin(count_comments(
+                    count_store(),
+                    repo,
+                    number,
+                    !settings.enabled,
+                ))
+            });
+        let read: Arc<dyn Fn(String) -> Answering + Send + Sync> = Arc::new(move |body| {
+            let store = store_of();
             Box::pin(async move { read_body(&store, &body, !settings.enabled).await })
         });
         let invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync> =
             Arc::new(move |query| Box::pin(invalidate_call(bulk.clone(), links.clone(), query)));
-        Self { read, invalidate }
+        Self {
+            read,
+            invalidate,
+            comments,
+        }
     }
+
+    pub(crate) async fn review_comments(&self, repo: String, number: u64) -> Option<u64> {
+        (self.comments)(repo, number).await
+    }
+}
+
+async fn count_comments<Transport: GraphQl>(
+    bulk: GhBulk<Transport>,
+    repo: String,
+    number: u64,
+    live_read: bool,
+) -> Option<u64> {
+    let options = ReadOptions {
+        fresh: live_read,
+        links: true,
+        ..ReadOptions::new(Need::State)
+    };
+    let mut reply = tokio::time::timeout(COUNT_LIMIT, bulk.read(&repo, &[number], &options))
+        .await
+        .ok()?;
+    reply.items.remove(&number)?.item?.review_comments
 }
 
 /// One invalidation: the store's entries, then the upstream's (best effort).

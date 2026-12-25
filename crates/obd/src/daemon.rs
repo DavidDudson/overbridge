@@ -685,8 +685,12 @@ async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Res
 }
 
 /// `GET /view/local/<ws>`: what a removal of the workspace would lose.
-async fn local_view(handle: &crate::diff_run::DiffHandle, ws: &str) -> Reply {
-    crate::local_run::answer(handle.root().to_path_buf(), ws).await
+async fn local_view(
+    handle: &crate::diff_run::DiffHandle,
+    gh: Option<&crate::gh_run::GhHandle>,
+    ws: &str,
+) -> Reply {
+    crate::local_run::answer(handle.root().to_path_buf(), ws, gh).await
 }
 
 /// `GET /view/diff/<ws>`: the diff of a workspace's repo folders.
@@ -696,7 +700,7 @@ async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Respons
     let answered = if let Some((handle, ws)) = diff {
         crate::diff_run::answer(handle, ws, query).await
     } else if let Some((handle, ws)) = local {
-        local_view(handle, ws).await
+        local_view(handle, core.gh(), ws).await
     } else {
         Reply::json(404, &serde_json::json!({ "error": "not found" }))
     };

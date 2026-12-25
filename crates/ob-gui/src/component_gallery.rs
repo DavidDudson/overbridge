@@ -820,6 +820,7 @@ fn dialogs(theme: &Theme) -> Vec<AnyElement> {
             safe: SafeWork {
                 commits: Some(9),
                 pr: Some(214),
+                review_comments: Some(14),
             },
             blocked: None,
         }],

@@ -151,6 +151,7 @@ fn snapshot(git: &impl LocalGit, wt: &Path, claim: &LocalClaim) -> Snapshot {
         safe: SafeWork {
             commits: None,
             pr: claim.pr,
+            review_comments: None,
         },
         blocked: None,
     };
