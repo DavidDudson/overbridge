@@ -95,6 +95,26 @@ impl RequestsHost {
     pub(crate) const fn writing(&self) -> bool {
         self.pane.writing()
     }
+
+    pub(crate) fn select_workspace(&mut self, ws: &str) {
+        self.pane.select_workspace(ws);
+    }
+
+    pub(crate) fn waiting_in(&self, ws: &str) -> usize {
+        self.pane.waiting_in(ws)
+    }
+
+    pub(crate) const fn wants_escape(&self) -> bool {
+        self.pane.wants_escape()
+    }
+
+    pub(crate) const fn cursor(&self) -> usize {
+        self.pane.cursor()
+    }
+
+    pub(crate) fn anchor(&self) -> usize {
+        self.pane.anchor()
+    }
     /// Returns whether to redraw.
     pub(crate) fn apply(&mut self, body: Result<String, FetchError>) -> bool {
         let fetch = Prefetched {
