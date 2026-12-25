@@ -106,16 +106,21 @@ pub(crate) fn add_key_facts(
             Err(why) => failure = Some(why),
         }
     }
+    let repo_unread = failure.is_some();
     let unmatched: Vec<&str> = rows
         .iter()
         .filter_map(|row| row.get("id").and_then(Value::as_str))
         .filter(|key| picked(&found, key).is_none())
         .collect();
 
-    match search_merged(ctx, &listed, &unmatched) {
-        Ok(pulls) => found.extend(pulls),
-        Err(why) if rate_limited(&why) => return Err(why),
-        Err(why) => failure = Some(why),
+    let (pulls, unsearched) = search_merged(ctx, &listed, &unmatched);
+
+    found.extend(pulls);
+
+    match unsearched {
+        Some(why) if rate_limited(&why) => return Err(why),
+        Some(why) => failure = Some(why),
+        None => {}
     }
     let picks: Vec<Option<(String, u64)>> = rows
         .iter()
@@ -145,7 +150,10 @@ pub(crate) fn add_key_facts(
     }
 
     for (row, pick) in rows.iter_mut().zip(picks) {
-        let pr = pick.and_then(|pick| details.get(&pick)).and_then(pr_of);
+        let pr = pick
+            .and_then(|pick| details.get(&pick))
+            .and_then(pr_of)
+            .filter(|pr| !(repo_unread && pr.state == WorkPrState::Merged));
 
         set(row, None, pr);
     }
@@ -211,11 +219,12 @@ fn list_pulls(ctx: &Ctx<'_>, slug: &str) -> Result<Vec<Found>, String> {
     Ok(found)
 }
 
-fn search_merged(ctx: &Ctx<'_>, slugs: &[&str], keys: &[&str]) -> Result<Vec<Found>, String> {
+fn search_merged(ctx: &Ctx<'_>, slugs: &[&str], keys: &[&str]) -> (Vec<Found>, Option<String>) {
     let mut found = Vec::new();
+    let mut failure = None;
 
     if slugs.is_empty() {
-        return Ok(found);
+        return (found, failure);
     }
     let repos = slugs
         .iter()
@@ -226,7 +235,7 @@ fn search_merged(ctx: &Ctx<'_>, slugs: &[&str], keys: &[&str]) -> Result<Vec<Fou
     for batch in keys.chunks(SEARCH_BATCH) {
         let asked = batch
             .iter()
-            .flat_map(|key| [format!("head:{key}"), format!("\"{key}\" in:title")])
+            .flat_map(|key| [format!("head:{key}"), format!("\"{key}\" in:title,body")])
             .enumerate()
             .map(|(index, term)| {
                 let search = Value::String(format!(
@@ -234,17 +243,28 @@ fn search_merged(ctx: &Ctx<'_>, slugs: &[&str], keys: &[&str]) -> Result<Vec<Fou
                 ));
 
                 format!(
-                    "s{index}:search(type:ISSUE,first:20,query:{search}){{nodes{{...on PullRequest{{{LIGHT_FIELDS} repository{{nameWithOwner}}}}}}}} "
+                    "s{index}:search(type:ISSUE,first:{PAGE},query:{search}){{nodes{{...on PullRequest{{{LIGHT_FIELDS} repository{{nameWithOwner}}}}}}}} "
                 )
             })
             .collect::<Vec<_>>()
             .concat();
-        let data = graphql(ctx, &format!("query{{{asked}}}"), &[]).map_err(|why| {
-            format!(
-                "searching the merged pull requests of {} failed: {why}",
-                slugs.join(", ")
-            )
-        })?;
+        let data = match graphql(ctx, &format!("query{{{asked}}}"), &[]) {
+            Ok(data) => data,
+            Err(why) => {
+                let stop = rate_limited(&why);
+
+                failure = Some(format!(
+                    "searching the merged pull requests of {} failed: {why}",
+                    slugs.join(", ")
+                ));
+
+                if stop {
+                    break;
+                }
+
+                continue;
+            }
+        };
 
         for search in data.as_object().into_iter().flat_map(|data| data.values()) {
             found.extend(nodes(search, "/nodes").filter_map(|pr| {
@@ -258,7 +278,7 @@ fn search_merged(ctx: &Ctx<'_>, slugs: &[&str], keys: &[&str]) -> Result<Vec<Fou
         }
     }
 
-    Ok(found)
+    (found, failure)
 }
 
 fn read_pulls(ctx: &Ctx<'_>, slug: &str, numbers: &[u64]) -> Result<Vec<(u64, Value)>, String> {
@@ -706,6 +726,35 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_search_keeps_what_the_others_found() {
+        let runner = Script::new(vec![
+            (
+                "p1:pullRequest",
+                Ok(repository(&json!({ "p1": light(1, "MERGED", "ENG-1") }))),
+            ),
+            ("head:ENG-11", Err("HTTP 502")),
+            (
+                "search(",
+                Ok(
+                    json!({ "data": { "s0": { "nodes": [light(1, "MERGED", "ENG-1")] } } })
+                        .to_string(),
+                ),
+            ),
+        ]);
+        let keys = [
+            "ENG-1", "ENG-2", "ENG-3", "ENG-4", "ENG-5", "ENG-6", "ENG-7", "ENG-8", "ENG-9",
+            "ENG-10", "ENG-11",
+        ];
+        let (read, numbers) = linked(&runner, &keys);
+
+        assert_eq!(
+            read,
+            Err("searching the merged pull requests of acme/app failed: HTTP 502".to_owned())
+        );
+        assert_eq!(numbers.first(), Some(&Some(1)));
+    }
+
+    #[test]
     fn a_rate_limit_ends_the_reads() {
         let runner = Script::new(vec![("states:OPEN", Err("API rate limit exceeded"))]);
         let (read, numbers) = linked(&runner, &["ENG-1"]);
@@ -723,7 +772,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let values = Values::new(dir.path());
         let runner = OneRepo(
-            r#"{"data":{"repository":{"p7":{"number":7,"url":"u","state":"OPEN"},"open":{"nodes":[{"number":7,"state":"OPEN","headRefName":"ENG-2-fix"},{"number":8,"state":"OPEN","headRefName":"ENG-3-fork","isCrossRepository":true}]}}}}"#,
+            r#"{"data":{"repository":{"p7":{"number":7,"url":"u","state":"OPEN"},"p9":{"number":9,"url":"u","state":"MERGED"},"merged":{"nodes":[{"number":9,"state":"MERGED","headRefName":"ENG-4-done"}]},"open":{"nodes":[{"number":7,"state":"OPEN","headRefName":"ENG-2-fix"},{"number":8,"state":"OPEN","headRefName":"ENG-3-fork","isCrossRepository":true}]}}}}"#,
         );
         let vars = |_: &str| None;
         let now = || 1_000;
@@ -733,7 +782,7 @@ mod tests {
             vars: &vars,
             now: &now,
         };
-        let mut rows = [json!({ "id": "ENG-2" }), json!({ "id": "ENG-3" })];
+        let mut rows = ["ENG-2", "ENG-3", "ENG-4"].map(|key| json!({ "id": key }));
         let slugs = ["acme/gone".to_owned(), "acme/app".to_owned()];
         let found = add_key_facts(&ctx, &slugs, &mut rows);
 
@@ -743,7 +792,7 @@ mod tests {
         );
         assert_eq!(
             rows.map(|row| row.pointer("/pr/number").and_then(Value::as_u64)),
-            [Some(7), None]
+            [Some(7), None, None]
         );
     }
 
