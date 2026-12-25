@@ -17,8 +17,9 @@ mod tests;
 
 pub(crate) use ob_apps::System;
 use ob_apps::{
-    Found, Host, Ready, Record, Spec, Status, StopError, apps_dir, describe, log_path, read_record,
-    record_path, specs_of, status_of, stop_app, with_port, write_record,
+    Found, Host, Ready, Record, Spec, Status, StopError, apps_dir, describe, kill_recorded,
+    log_path, read_record, record_path, runs_under, specs_of, status_of, stop_app, with_port,
+    write_record,
 };
 
 /// The workspace that holds the explore tab's apps too, besides every workspace in the state.
@@ -318,10 +319,21 @@ fn run_words(env: &Env, host: &dyn Host, words: &[String], io: &mut Io<'_>) -> D
         .get("workspaces")
         .and_then(Value::as_object)
         .map_or_default(Clone::clone);
-    let Some(world) = all.get(&ws) else {
-        return fail(format!("no workspace '{ws}'"));
-    };
     let only = parsed.value("--repo").filter(|name| !name.is_empty());
+    let Some(world) = all.get(&ws) else {
+        let stopped = match (parsed.positionals(), only) {
+            ([id, action], Some(repo)) if action == "stop" => {
+                stop_gone(env, host, [&ws, repo, id], io)
+            }
+            _ => false,
+        };
+
+        return if stopped {
+            Ok(())
+        } else {
+            fail(format!("no workspace '{ws}'"))
+        };
+    };
     let repos: Vec<&String> = world
         .get("repos")
         .and_then(Value::as_object)
@@ -348,6 +360,23 @@ fn run_words(env: &Env, host: &dyn Host, words: &[String], io: &mut Io<'_>) -> D
         parsed.positionals().get(1).map_or("status", String::as_str),
         io,
     )
+}
+
+fn stop_gone(env: &Env, host: &dyn Host, names: [&str; 3], io: &mut Io<'_>) -> bool {
+    let [ws, repo, id] = names;
+    let plain = |name: &str| !name.starts_with(['.', '@']) && !name.contains('/');
+    let stopped = plain(ws)
+        && plain(repo)
+        && plain(id)
+        && read_record(&env.root, ws, repo, id)
+            .is_some_and(|record| runs_under(host, &env.root, ws, record.pid))
+        && kill_recorded(host, &env.root, ws, repo, id);
+
+    if stopped {
+        note(io, &format!("stopped {id}"));
+    }
+
+    stopped
 }
 
 fn discover(env: &Env, ws: &str, repos: &[&String]) -> Result<Vec<Found>, Fail> {

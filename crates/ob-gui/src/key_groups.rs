@@ -94,6 +94,7 @@ const RUNNING: &[Row] = &[
     row(&["l"], "Open its whole log"),
     row(&["s"], "Start or stop"),
     row(&["g"], "Go to the workspace"),
+    row(&["x"], "Stop the left over apps"),
     CLOSE,
 ];
 const PROPOSALS: &[Row] = &[

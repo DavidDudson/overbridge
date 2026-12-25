@@ -25,12 +25,13 @@ fn line() -> Div {
         .py(px(f32::from(space::S6)))
 }
 
-fn cells(app: Div, port: Div, owner: Div, status: Div, actions: Div) -> Div {
+fn cells([app, port, owner, status, problem, actions]: [Div; 6]) -> Div {
     line()
         .child(app.flex_1().min_w(px(running::APP_MIN)).truncate())
         .child(port.w(px(running::PORT)))
         .child(owner.w(px(running::OWNER)).min_w_0().truncate())
         .child(status.w(px(running::STATUS)).min_w_0().truncate())
+        .child(problem.w(px(running::PROBLEM)).min_w_0().truncate())
         .child(
             actions
                 .w(px(running::ACTIONS))
@@ -111,7 +112,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         }
     };
 
-    cells(
+    cells([
         ink(Token::InkBright, app.label.clone(), theme).typeset(text::LABEL_STRONG),
         ink(
             Token::InkMuted,
@@ -120,8 +121,13 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         ),
         ink(Token::Ink, entry.owner.clone(), theme),
         ink(state, app.state, theme),
+        ink(
+            Token::StatusFailed,
+            entry.problem.unwrap_or_default(),
+            theme,
+        ),
         div().children(open).child(toggle).children(go),
-    )
+    ])
     .id(("running-row", index))
     .on_click(select)
     .bg(paint(
@@ -132,6 +138,52 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
             Token::Deck
         }),
     ))
+}
+
+fn confirm(asking: &[Entry], look: &Look<'_>) -> Div {
+    let &Look {
+        down,
+        theme,
+        on_intent,
+        ..
+    } = look;
+    let said = |token: Token, value: String| ink(token, value, theme).px(px(f32::from(space::S8)));
+
+    div()
+        .flex()
+        .flex_col()
+        .child(said(Token::InkBright, "Stop these apps?".to_owned()))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .children(asking.iter().map(|entry| {
+                    said(Token::Ink, format!("{} · {}", entry.owner, entry.app.label))
+                }))
+                .id("running-confirm-list")
+                .max_h(px(running::SAID_MAX))
+                .overflow_y_scroll(),
+        )
+        .child(
+            line()
+                .child(
+                    button(
+                        ("running-confirm", 0),
+                        "Stop",
+                        Intent::Confirm,
+                        theme,
+                        on_intent,
+                    )
+                    .disabled(down),
+                )
+                .child(button(
+                    ("running-cancel", 0),
+                    "Cancel",
+                    Intent::Cancel,
+                    theme,
+                    on_intent,
+                )),
+        )
 }
 
 #[derive(Default)]
@@ -190,6 +242,21 @@ pub(crate) fn screen(
         .collect();
     let said = |token: Token, value: String| ink(token, value, theme).px(px(f32::from(space::S8)));
 
+    let asking = running.asking();
+    let left = running.left_over().len();
+    let stop_left = (left > 0 && asking.is_empty()).then(|| {
+        Button::new(
+            ("running-stop-left", 0_usize),
+            format!("Stop the {left} left over"),
+            theme,
+        )
+        .on_click({
+            let on_intent = Rc::clone(on_intent);
+            move |_, window, cx| on_intent(Intent::AskStop, window, cx)
+        })
+        .disabled(down)
+    });
+
     let table = div()
         .flex_1()
         .min_w_0()
@@ -198,21 +265,26 @@ pub(crate) fn screen(
         .flex_col()
         .p(px(f32::from(space::S8)))
         .children(count.map(|count| {
-            line().child(ink(Token::InkBright, count, theme).typeset(text::LABEL_STRONG))
+            line()
+                .child(ink(Token::InkBright, count, theme).typeset(text::LABEL_STRONG))
+                .child(div().flex_1())
+                .children(stop_left)
         }))
+        .children((!asking.is_empty()).then(|| confirm(&asking, &look)))
         .children(running.failure().map(|failure| {
             said(Token::StatusFailed, failure.to_owned())
                 .id("running-failure")
                 .max_h(px(running::SAID_MAX))
                 .overflow_y_scroll()
         }))
-        .child(cells(
+        .child(cells([
             head("App"),
             head("Port"),
             head("Owner"),
             head("Status"),
+            head("Problem"),
             div(),
-        ))
+        ]))
         .child(
             div()
                 .id("running-rows")

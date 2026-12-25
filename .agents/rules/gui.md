@@ -35,6 +35,7 @@ paths:
 - Show requests (Alt-R) and proposals (Alt-P) in the side panel beside the pane, never over it. The panel takes the diff column's place, lands on the selected workspace's rows; requests list every workspace's, proposals show one at a time with its position. It wraps its lines, so what is approved is never cut. A title bar button shows only while the selected workspace has one waiting.
 - Add a PR header action as a `HeaderAction` in `pr_header.rs` and list it in `ALL`, which the palette, the leader chord and the shortcuts sheet read.
 - Give a new pane key a row in `key_groups.rs`, which the shortcuts sheet reads. A new pane is a `Place` and a case in its key test.
+- Take the Work screen's config keys from `GET /view/bindings`, listed on screen instead of in `key_groups.rs`. Run one with the `binding-run` action, naming the digest shown; a pane key wins over a config key.
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
 - Show the `@root` terminal only on the Orchestrator screen, through obd's `/agent/ensure/@root`. It takes the keyboard while its screen is open, and opening a workspace leaves the screen.
 - Draw the Orchestrator agent list only in `agent_list.rs`, one row per card in the sidebar's order, worded by `CardLook`.

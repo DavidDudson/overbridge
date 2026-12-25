@@ -32,7 +32,8 @@ fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
     let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
     let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
 
-    fs::write(file, format!("{kept}\n"))
+    ob_fs::write_atomic_mode(file, format!("{kept}\n").as_bytes(), 0o600)
+        .map_err(std::io::Error::other)
 }
 
 /// The fields of a record the folds read. Every other field, and every other kind, is ignored.
@@ -113,6 +114,32 @@ pub fn workspaces(dir: &Path) -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+pub trait Logs: Sync {
+    fn workspaces(&self, dir: &str) -> Vec<String>;
+    fn lines(&self, dir: &str, ws: &str) -> Vec<u8>;
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Files<'a>(pub &'a Path);
+
+impl Logs for Files<'_> {
+    fn workspaces(&self, dir: &str) -> Vec<String> {
+        workspaces(&self.0.join(dir))
+    }
+
+    fn lines(&self, dir: &str, ws: &str) -> Vec<u8> {
+        fs::read(file_for(&self.0.join(dir), ws)).unwrap_or_default()
+    }
+}
+
+#[must_use]
+pub fn records_in(logs: &dyn Logs, dir: &str, ws: &str) -> Vec<Record> {
+    logs.lines(dir, ws)
+        .split(|byte| *byte == b'\n')
+        .filter_map(|line| serde_json::from_str(String::from_utf8_lossy(line).trim_end()).ok())
+        .collect()
 }
 
 /// Calls `f` for each record of `ws` at or after `since` (epoch ms), oldest first.

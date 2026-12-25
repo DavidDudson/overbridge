@@ -6,6 +6,7 @@ use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{PrRow, Prs, Worklist};
 use ob_worklist::{SortState, age_since};
 
+use crate::bound::Bound;
 use crate::call::{ActionCall, silence_toggle_call};
 use crate::epics::{self, EpicHead};
 use crate::fetch::Fetch;
@@ -18,6 +19,13 @@ use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
     Chip, ChipState, Query, Row, chip_states, row_key, selected_after, ticket_rows,
 };
+
+fn own_key(name: &str) -> bool {
+    delta(name).is_some()
+        || Chip::ALL.into_iter().any(|chip| chip.key() == name)
+        || matches!(name, "/" | "x" | "r" | "q" | "e" | "z" | "Z")
+        || work_table::SORT_KEYS.contains(&name)
+}
 
 fn delta(name: &str) -> Option<isize> {
     match name {
@@ -62,6 +70,7 @@ pub struct WorklistPane {
     sort: SortState,
     now_ms: i64,
     wants_refresh: bool,
+    bound: Bound,
     by_epic: bool,
     folded: BTreeSet<String>,
     reopen: Option<(String, usize)>,
@@ -81,6 +90,7 @@ impl Default for WorklistPane {
             sort: DEFAULT_SORT,
             now_ms: 0,
             wants_refresh: false,
+            bound: Bound::default(),
             by_epic: false,
             folded: BTreeSet::new(),
             reopen: None,
@@ -105,8 +115,25 @@ impl WorklistPane {
         changed
     }
 
+    pub fn refresh_bindings(&mut self, fetch: &dyn Fetch) -> bool {
+        self.bound.refresh(fetch)
+    }
+
+    #[must_use]
+    pub const fn prompting(&self) -> bool {
+        self.bound.prompting()
+    }
+
+    pub fn prompt_key(&mut self, key: &Key, typed: Option<&str>) {
+        self.call = self.bound.typed(key, typed);
+    }
+
     pub const fn take_call(&mut self) -> Option<ActionCall> {
         self.call.take()
+    }
+
+    pub fn ran(&mut self, result: Result<String, String>) {
+        self.bound.ran(result);
     }
 
     pub fn posted(&mut self, result: Result<(), String>) {
@@ -325,6 +352,9 @@ impl WorklistPane {
                 Token::InkMuted,
             ));
         }
+        table
+            .above
+            .extend(self.bound.lines(own_key, self.slot.error().is_some()));
         table.heads = work_table::heads(list, self.sort);
         let (shown, groups) = self.arranged(list);
         table.groups = groups;
@@ -401,6 +431,12 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
                 self.sort = work_table::key_sort(list, self.sort, &name);
             }
             self.reselect(kept.as_deref());
+        } else if self.bound.takes(&name) && !own_key(&name) {
+            let row = self
+                .slot
+                .model()
+                .and_then(|list| self.shown(list).get(self.cursor).map(|row| row.work));
+            self.call = self.bound.press(&name, row);
         } else {
             return KeyOutcome::Ignored;
         }

@@ -242,6 +242,9 @@ impl Daemon {
         if !over && let Some(keeper) = self.core.keep() {
             keeper.tick();
         }
+        if !over && let Some(analytics) = self.core.analytics() {
+            analytics.tick();
+        }
 
         over
     }
@@ -460,6 +463,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::PrChecks
         | Route::CiLogs
         | Route::Sweep
+        | Route::Analytics
         | Route::WatchExpire
         | Route::WatchWake
         | Route::AgentEnsure
@@ -788,23 +792,34 @@ async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Respons
     reply(&answered)
 }
 
+async fn local_read(core: &Core, route: &Route) -> Response<Body> {
+    let found = if matches!(route, Route::Analytics) {
+        match core.analytics() {
+            Some(analytics) => Some(analytics.read().await),
+            None => None,
+        }
+    } else {
+        core.sweep().map(crate::sweep_run::SweepHandle::reply)
+    };
+    reply(&found.unwrap_or_else(|| Reply::json(404, &serde_json::json!({ "error": "not found" }))))
+}
+
+async fn pr_read(core: &Arc<Core>, route: &Route, req: &Request<Incoming>) -> Response<Body> {
+    if matches!(route, Route::PrChecks) {
+        pr_checks(core, req).await
+    } else {
+        pr_context(core, req).await
+    }
+}
+
 async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
     match route {
         Route::GhInvalidate => gh_invalidate(core, &req).await,
-        Route::PrContext => pr_context(core, &req).await,
-        Route::PrChecks => pr_checks(core, &req).await,
+        Route::PrContext | Route::PrChecks => pr_read(core, route, &req).await,
         Route::CiLogs => ci_logs(core, req).await,
         Route::WatchExpire => watch_expire(core),
         Route::WatchWake => watch_wake(core).await,
-        Route::Sweep => core.sweep().map_or_else(
-            || {
-                reply(&Reply::json(
-                    404,
-                    &serde_json::json!({ "error": "not found" }),
-                ))
-            },
-            |sweeper| reply(&sweeper.reply()),
-        ),
+        Route::Sweep | Route::Analytics => local_read(core, route).await,
         Route::GhRead => gh_read(core, req).await,
         Route::Action | Route::DiffView | Route::AgentEnsure => actions(core, route, req).await,
         Route::Lsp(call) => lsp(core, *call, req).await,

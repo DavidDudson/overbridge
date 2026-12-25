@@ -15,6 +15,7 @@
 [layers]
 ob = 7
 ob-action = 2
+ob-analytics = 2
 ob-apps = 2
 ob-browser = 2
 ob-cache = 2
@@ -64,6 +65,7 @@ ob-pane = 2
 ob-explore = 4
 ob-decor = 2
 ob-bindings = 3
+ob-bindings-run = 4
 ob-worklist = 2
 ob-worklist-cmd = 4
 ob-prs-cmd = 4        # the Pull Requests tab's rows, stacks, stages and table

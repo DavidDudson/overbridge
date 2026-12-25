@@ -1,7 +1,6 @@
 //! Usage, machine and limits views.
 
 use std::cmp::Ordering;
-use std::fs;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -9,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::num::{num, to_f64, to_usize};
 use crate::record::{LimitPoint, LimitSample, MachineSample, Record, UsageSample};
-use crate::store;
+use crate::store::{self, Files, Logs};
 
 /// The store key of the machine's series.
 /// `left * right` rounded as its own step: a fused multiply-add would change the last bit of the output.
@@ -46,13 +45,18 @@ pub struct Series {
 /// Read the usage store at `dir` (`<meta>/usage-history`).
 #[must_use]
 pub fn read(dir: &Path) -> Series {
+    read_from(&Files(dir), "")
+}
+
+#[must_use]
+pub fn read_from(logs: &dyn Logs, dir: &str) -> Series {
     let mut series = Series::default();
-    for key in store::workspaces(dir) {
+    for key in logs.workspaces(dir) {
         if key == MACHINE_KEY {
-            read_machine(dir, &mut series);
+            read_machine(&logs.lines(dir, MACHINE_KEY), &mut series);
             continue;
         }
-        let records = store::read_records(dir, &key, 0.0);
+        let records = store::records_in(logs, dir, &key);
         if key == LIMITS_KEY {
             series.limits = records
                 .into_iter()
@@ -87,11 +91,8 @@ const fn usage_sample(row: &Record) -> Option<UsageSample> {
     }
 }
 
-fn read_machine(dir: &Path, series: &mut Series) {
-    let Ok(bytes) = fs::read(store::file_for(dir, MACHINE_KEY)) else {
-        return;
-    };
-    let text = String::from_utf8_lossy(&bytes);
+fn read_machine(bytes: &[u8], series: &mut Series) {
+    let text = String::from_utf8_lossy(bytes);
     for line in text.lines() {
         let line = line.trim_end();
         if line.is_empty() {

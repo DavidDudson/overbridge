@@ -19,6 +19,7 @@ use crate::record::{Record, WsRecords};
 use crate::report::{
     command_line, denial_table_lines, field, merge_denials, repo_lines, summary_lines, text,
 };
+use crate::store::Files;
 use crate::{
     asks, blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, usage_view,
 };
@@ -183,7 +184,7 @@ fn array(val: Value) -> Vec<Value> {
 fn read(env: &Env<'_>, ws: Option<&str>) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
     let dir = env.meta.join("history");
     ws.map_or_else(
-        || perf::read_all(&dir),
+        || perf::read_all(&Files(env.meta), "history"),
         |ws| Ok(vec![(ws.to_owned(), store::read_records(&dir, ws, 0.0))]),
     )
 }
@@ -472,7 +473,7 @@ pub fn review_stats(
 ) -> Result<String, HistoryError> {
     let dir = meta.join("history");
     let all = window.ws.map_or_else(
-        || perf::read_all(&dir),
+        || perf::read_all(&Files(meta), "history"),
         |ws| Ok(vec![(ws.to_owned(), store::read_records(&dir, ws, 0.0))]),
     )?;
     let since = window.days.mul_add(-86_400_000.0, window.now);

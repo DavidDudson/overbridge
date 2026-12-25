@@ -7,6 +7,7 @@
 
 pub mod action_run;
 mod agent_run;
+mod analytics_run;
 pub mod apps_watch;
 mod automerge;
 mod batch_run;
