@@ -160,6 +160,11 @@ mod tests {
     #[case::array(r#"sent {"tokens": ["hunter2"]}"#)]
     #[case::array_second(r#"sent {"tokens": ["a", "hunter2"]}"#)]
     #[case::escaped_array(r#"-d "{\"tokens\":[\"a\",\"hunter2\"]}""#)]
+    #[case::unterminated_json(r#"sent {"token": "hunter2"#)]
+    #[case::unterminated_flag(r#"run --token "ab hunter2"#)]
+    #[case::spaced_user(r#"curl -u "John Doe:hunter2" x"#)]
+    #[case::user_escaped_quote(r#"curl -u "bob:ab\"hunter2" x"#)]
+    #[case::private_key_flag("run --private-key hunter2 x")]
     fn leaks_nothing(#[case] text: &str) {
         assert!(
             !redact_output(text).contains("hunter2"),

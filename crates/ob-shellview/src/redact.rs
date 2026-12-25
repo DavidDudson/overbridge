@@ -19,7 +19,7 @@ macro_rules! key_shapes {
 
 macro_rules! json_string {
     () => {
-        r#""(?:[^"\\]|\\.)*"|'[^']*'|\\"(?:\\\\(?:\\"|\\\\|[^\\\r\n])|\\[^"\\\r\n]|[^\\"\r\n])*\\"|\\+["'][^\r\n]*"#
+        r#""(?:[^"\\]|\\.)*"|'[^']*'|\\"(?:\\\\(?:\\"|\\\\|[^\\\r\n])|\\[^"\\\r\n]|[^\\"\r\n])*\\"|\\*["'][^\r\n]*"#
     };
 }
 
@@ -32,8 +32,8 @@ pub const JSON_SECRET: &str = concat!(
     json_string!(),
     r#"|[^\s,}'"]+)"#
 );
-pub const USER_PASS: &str = r#"((?:^|\s)(?:-u|--user)(?:\s+|=)?)(?:"[^"\s]*:[^"]*"|'[^'\s]*:[^']*'|[^\s'"]*:(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s'"])*)"#;
-pub const SECRET_ARG: &str = r#"(--[\w-]*(?:token|secret|passw|api[_-]?key)[\w-]*(?:\s+|=))(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s'"-][^\s'"]*)"#;
+pub const USER_PASS: &str = r#"((?:^|\s)(?:-u|--user)(?:\s+|=)?)(?:"[^":\\]*:(?:[^"\\]|\\.)*"|'[^':]*:[^']*'|[^\s'"]*:(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s'"])*)"#;
+pub const SECRET_ARG: &str = r#"(--[\w-]*(?:token|secret|passw|api[_-]?key|private[_-]?key|credential)[\w-]*(?:\s+|=))(?:"(?:[^"\\]|\\.)*"|'[^']*'|["'][^\r\n]*|[^\s'"-][^\s'"]*)"#;
 
 /// `$1` and `$2` in `to` are the match's groups.
 struct Redaction {
@@ -73,7 +73,7 @@ static REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
             "$1$2=***",
         ),
         rule(
-            &format!(r"({SECRET_FLAG})(=|\s+)(?!-)(?:{VALUE})"),
+            &format!(r#"({SECRET_FLAG})(=|\s+)(?!-)(?:{VALUE}|["'][^\r\n]*)"#),
             "gi",
             "$1$2***",
         ),

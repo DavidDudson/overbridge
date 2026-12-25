@@ -74,6 +74,11 @@ fn redaction_is_cut_at_500_code_units() {
 #[case::array(r#"sent {"tokens": ["hunter2"]}"#)]
 #[case::array_second(r#"sent {"tokens": ["a", "hunter2"]}"#)]
 #[case::escaped_array(r#"-d "{\"tokens\":[\"a\",\"hunter2\"]}""#)]
+#[case::unterminated_json(r#"sent {"token": "hunter2"#)]
+#[case::unterminated_flag(r#"run --token "ab hunter2"#)]
+#[case::spaced_user(r#"curl -u "John Doe:hunter2" x"#)]
+#[case::user_escaped_quote(r#"curl -u "bob:ab\"hunter2" x"#)]
+#[case::private_key_flag("run --private-key hunter2 x")]
 fn no_redactor_leaks_a_command_secret(#[case] command: &str) {
     let out = redact_command(command);
 
@@ -92,6 +97,11 @@ fn no_redactor_leaks_a_command_secret(#[case] command: &str) {
 #[case::array(r#"sent {"tokens": ["hunter2"]}"#)]
 #[case::array_second(r#"sent {"tokens": ["a", "hunter2"]}"#)]
 #[case::escaped_array(r#"-d "{\"tokens\":[\"a\",\"hunter2\"]}""#)]
+#[case::unterminated_json(r#"sent {"token": "hunter2"#)]
+#[case::unterminated_flag(r#"run --token "ab hunter2"#)]
+#[case::spaced_user(r#"curl -u "John Doe:hunter2" x"#)]
+#[case::user_escaped_quote(r#"curl -u "bob:ab\"hunter2" x"#)]
+#[case::private_key_flag("run --private-key hunter2 x")]
 fn no_redactor_leaks_a_message_secret(#[case] message: &str) {
     let out = redact_message(message);
 

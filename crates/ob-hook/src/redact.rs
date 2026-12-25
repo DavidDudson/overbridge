@@ -55,7 +55,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             "$1***",
         ),
         rule(r"\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}", "i", "$1 ***"),
-        rule(KEY_SHAPES, "", "***"),
+        rule(&format!(r"\b{KEY_SHAPES}"), "", "***"),
         rule(JSON_SECRET, "i", "$1***"),
         rule(USER_PASS, "", "$1***"),
         rule(SECRET_ARG, "i", "$1***"),
@@ -108,6 +108,7 @@ mod tests {
 
     #[rstest]
     #[case("plain words", "plain words")]
+    #[case("run task_test_integration", "run task_test_integration")]
     #[case("\u{1b}[31mred\u{1b}[0m\u{7}x", "redx")]
     #[case("token ghp_abcdefghijklmnopqrstuvwx here", "token *** here")]
     #[case("API_KEY=abc123 next", "API_KEY=*** next")]
@@ -135,6 +136,11 @@ mod tests {
     #[case::array(r#"sent {"tokens": ["hunter2"]}"#)]
     #[case::array_second(r#"sent {"tokens": ["a", "hunter2"]}"#)]
     #[case::escaped_array(r#"-d "{\"tokens\":[\"a\",\"hunter2\"]}""#)]
+    #[case::unterminated_json(r#"sent {"token": "hunter2"#)]
+    #[case::unterminated_flag(r#"run --token "ab hunter2"#)]
+    #[case::spaced_user(r#"curl -u "John Doe:hunter2" x"#)]
+    #[case::user_escaped_quote(r#"curl -u "bob:ab\"hunter2" x"#)]
+    #[case::private_key_flag("run --private-key hunter2 x")]
     fn leaks_nothing(#[case] text: &str) {
         assert!(
             !redact_output(text).contains("hunter2"),
