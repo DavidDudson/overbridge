@@ -92,6 +92,7 @@ fn ticket(index: usize) -> WorkRow {
         parent: None,
         epic: Some(format!("EPIC-{}", index % 20)),
         epic_title: Some(format!("epic {}", index % 20)),
+        epic_progress: None,
         level: None,
         initiative: None,
         initiative_title: None,

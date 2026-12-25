@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-diffview = { path = "../ob-diffview" }
 ob-gui-api = { path = "../ob-gui-api" }
 ob-proto = { path = "../ob-proto" }
 ob-section = { path = "../ob-section" }
