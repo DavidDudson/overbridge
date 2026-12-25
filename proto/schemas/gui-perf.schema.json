@@ -1402,6 +1402,12 @@
         "load": {
           "type": "number"
         },
+        "memory": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "overhead": {
           "type": "number"
         },

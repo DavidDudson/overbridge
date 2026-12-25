@@ -6,13 +6,14 @@ use crate::num::{js_str, to_fixed};
 use crate::report::{duration, field, pad_start};
 
 /// The wait causes with the label each is printed under.
-const CAUSES: [(&str, &str); 8] = [
+const CAUSES: [(&str, &str); 9] = [
     ("queue", "queue order"),
     ("headOfLine", "behind a waiting heavy check"),
     ("parallel", "max-parallel"),
     ("heavy", "heavy slot (heavy-max-parallel)"),
     ("load", "load"),
     ("cpu", "CPU"),
+    ("memory", "memory floor"),
     ("overhead", "queue bookkeeping"),
     ("detached", "detached run's inherited wait"),
 ];

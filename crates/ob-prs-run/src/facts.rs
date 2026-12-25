@@ -11,6 +11,7 @@ use ob_watch::{PrFacts, find_watch_key, watch_marks};
 use serde_json::Value;
 
 use crate::held;
+use ob_prlist::Lists;
 
 pub(crate) fn read_state(env: &Env) -> Option<State> {
     serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()
@@ -180,9 +181,9 @@ pub(crate) fn workspaces_of(
     out
 }
 
-pub(crate) fn facts(env: &Env, rows: &[PrRow], now_ms: u64) -> Facts {
+pub(crate) fn facts(env: &Env, lists: &Lists, rows: &[PrRow], now_ms: u64) -> Facts {
     let urls: Vec<String> = rows.iter().map(|row| row.url.clone()).collect();
-    let silenced = ob_work::silenced_among(&env.meta(), None, &urls);
+    let silenced = ob_work::silenced_among(&env.meta(), lists, None, &urls);
 
     let Some(state) = read_state(env) else {
         return Facts {

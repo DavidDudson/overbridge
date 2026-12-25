@@ -7,6 +7,7 @@
 
 use crate::live::MachineStore;
 use crate::pass;
+use crate::prlist_store::PrListStore;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -15,9 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_fs::{LockPolicy, SystemPace, UpdateError, read_json, update_json};
-use ob_gh::{
-    MAX_PAGE_SIZE, PrListKind, bundle_file, context_dir, parse_utc, read_prlist, read_stored,
-};
+use ob_gh::{MAX_PAGE_SIZE, PrListKind, bundle_file, context_dir, parse_utc, read_stored};
 use ob_proto::agent::AgentState;
 use ob_proto::state::{State, WatchEntry, Workspace};
 use ob_watch::{
@@ -212,6 +211,7 @@ pub(crate) struct WatchRunner {
     /// The command that starts `overbridge`.
     pub shim: Vec<String>,
     pub machine: Arc<MachineStore>,
+    pub lists: PrListStore,
 }
 
 struct Port<'a> {
@@ -311,7 +311,7 @@ impl WatchStore for Port<'_> {
 
 impl WatchPrs for Port<'_> {
     fn rows(&self) -> Option<WatchRows> {
-        let list = read_prlist(&self.run.meta, PrListKind::Prs);
+        let list = self.run.lists.get(PrListKind::Prs)?;
         let age = epoch_ms().saturating_sub(list.at);
         if list.error.is_some() || list.at == 0 || age > WATCH_ROWS_MAX_AGE_MS {
             return None;
@@ -803,6 +803,7 @@ mod tests {
             pid: std::process::id().saturating_add(1),
             shim: recording_shim(dir.path()),
             machine: Arc::default(),
+            lists: PrListStore::default(),
         };
         (dir, run)
     }

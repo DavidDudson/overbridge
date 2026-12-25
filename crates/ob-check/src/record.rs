@@ -183,6 +183,7 @@ pub enum WaitCause {
     Load,
     /// The CPU was over the limit.
     Cpu,
+    Memory,
     /// The queue's own bookkeeping.
     Overhead,
     /// The check was detached and left waiting.
@@ -191,13 +192,14 @@ pub enum WaitCause {
 
 impl WaitCause {
     /// Every cause, in key order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Queue,
         Self::HeadOfLine,
         Self::Parallel,
         Self::Heavy,
         Self::Load,
         Self::Cpu,
+        Self::Memory,
         Self::Overhead,
         Self::Detached,
     ];
@@ -212,6 +214,7 @@ impl WaitCause {
             Self::Heavy => "heavy",
             Self::Load => "load",
             Self::Cpu => "cpu",
+            Self::Memory => "memory",
             Self::Overhead => "overhead",
             Self::Detached => "detached",
         }

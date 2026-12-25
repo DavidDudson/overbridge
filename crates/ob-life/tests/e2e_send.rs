@@ -3,11 +3,13 @@
 //! obd is a fake on a private socket and tmux a private server, so the user's sessions are untouched.
 
 mod common;
+mod fake_list;
 mod tmux;
 
 use std::path::Path;
 
 use common::{Opts, Ran, Res, drive, drive_with, world};
+use fake_list::FakeList;
 use ob_mux::exec::System;
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
@@ -242,7 +244,7 @@ fn set_at(root: &mut serde_json::Value, path: &[&str], value: serde_json::Value)
 }
 
 /// `w3` watches PR 7 of `o/r` on `feat/w`, its agent idle, and the PR conflicts on the @prs list.
-fn watched_conflict(root: &Path) -> Res<()> {
+fn watched_conflict(root: &Path) -> Res<FakeList> {
     let meta = root.join(".overbridge");
     let state_file = meta.join("state.json");
     let mut state: serde_json::Value =
@@ -267,12 +269,9 @@ fn watched_conflict(root: &Path) -> Res<()> {
         meta.join("agent/w3.json"),
         r#"{"state":"idle","at":9999999999999}"#,
     )?;
-    std::fs::write(
-        meta.join("prlist-prs.json"),
-        r#"{"at":1,"rows":[{"repo":"o/r","number":7,"url":"https://github.com/o/r/pull/7","title":"t","draft":false,"merged":false,"mergeable":"CONFLICTING","head":"abc"}]}"#,
-    )?;
+    let list = r#"{"at":1,"rows":[{"repo":"o/r","number":7,"url":"https://github.com/o/r/pull/7","title":"t","draft":false,"merged":false,"mergeable":"CONFLICTING","head":"abc"}]}"#;
 
-    Ok(())
+    Ok(FakeList::start("prs", list.to_owned())?)
 }
 
 #[test]
@@ -280,7 +279,7 @@ fn a_wake_sends_the_conflict_task_and_marks_it_fired() -> Res<()> {
     let server = Server::start("wake-conflict");
     open_agent_pane(&server, "w3")?;
     let world = world("send")?;
-    watched_conflict(&world.root)?;
+    let list = watched_conflict(&world.root)?;
 
     let ran = drive_with(
         &world,
@@ -288,7 +287,7 @@ fn a_wake_sends_the_conflict_task_and_marks_it_fired() -> Res<()> {
         &args(&["watch", "wake", "o/r#7"]),
         &server.client("ob"),
         Opts {
-            extra: &[],
+            obd: Some(&list.api),
             ..Opts::default()
         },
     )?;
