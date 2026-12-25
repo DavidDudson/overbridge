@@ -1,6 +1,4 @@
 use std::cell::Cell;
-use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use ob_pane::{Flow, Input, Pane, Size};
 use ob_perf::{
@@ -14,7 +12,7 @@ use ob_perf::{
 };
 use ob_table::{SortState, flip_direction, keep_selected, step_column};
 
-use crate::views::{Views, Window, load};
+use crate::views::{Views, Window};
 
 // index of the day window
 const START_WINDOW: usize = 1;
@@ -22,7 +20,7 @@ const START_WINDOW: usize = 1;
 /// How often a pane that is not the focused tab asks obd for fresh views.
 const HIDDEN_POLL_MS: i64 = 30_000;
 
-const UNREADABLE: &str = "perf.json unreadable";
+const UNREADABLE: &str = "perf views unreadable";
 
 pub trait Host {
     fn now_ms(&self) -> i64;
@@ -33,6 +31,8 @@ pub trait Host {
     /// The message when obd cannot be reached or could not build.
     fn refresh(&mut self, force: bool) -> Result<(), String>;
     fn focused(&self) -> bool;
+    fn perf(&mut self) -> Option<String>;
+    fn usage(&mut self) -> Option<String>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,13 +62,10 @@ enum Step {
 
 pub struct PerfPane<'a> {
     host: &'a mut dyn Host,
-    file: PathBuf,
-    usage_file: PathBuf,
-    usage_loaded: Option<SystemTime>,
     usage: Option<UsageSnapshot>,
     expanded: Vec<String>,
     tree: bool,
-    loaded: Option<SystemTime>,
+    loaded: String,
     views: Views,
     empty: Window,
     window: usize,
@@ -92,19 +89,14 @@ impl std::fmt::Debug for PerfPane<'_> {
 }
 
 impl<'a> PerfPane<'a> {
-    pub fn new(meta: &Path, host: &'a mut dyn Host) -> Self {
-        let file = meta.join("perf.json");
-        let usage_file = meta.join("usage.json");
+    pub fn new(host: &'a mut dyn Host) -> Self {
         let polled_at = host.now_ms();
         let mut pane = Self {
             host,
-            file,
-            usage_file,
-            usage_loaded: None,
             usage: None,
             expanded: Vec::new(),
             tree: false,
-            loaded: None,
+            loaded: String::new(),
             views: Views::default(),
             empty: Window::default(),
             window: START_WINDOW,
@@ -291,19 +283,19 @@ impl<'a> PerfPane<'a> {
     fn reload(&mut self) {
         self.reload_usage();
 
-        let modified = std::fs::metadata(&self.file)
-            .and_then(|meta| meta.modified())
-            .ok();
+        let Some(text) = self.host.perf() else {
+            return;
+        };
 
-        if modified.is_none() || modified == self.loaded {
+        if text == self.loaded {
             return;
         }
         let before = self.keys();
 
-        match load(&self.file) {
+        match Views::parse(&text) {
             Ok(views) => {
                 self.views = views;
-                self.loaded = modified;
+                self.loaded = text;
                 if self.notice.starts_with(UNREADABLE) {
                     self.notice.clear();
                 }
@@ -315,21 +307,15 @@ impl<'a> PerfPane<'a> {
 
     // a bad file keeps the last sample
     fn reload_usage(&mut self) {
-        let modified = std::fs::metadata(&self.usage_file)
-            .and_then(|meta| meta.modified())
-            .ok();
+        let Some(text) = self.host.usage() else {
+            self.usage = None;
 
-        if modified.is_none() || modified == self.usage_loaded {
             return;
-        }
-        let read = std::fs::read_to_string(&self.usage_file)
-            .ok()
-            .and_then(|text| serde_json::from_str::<UsageSnapshot>(&text).ok());
+        };
 
-        if let Some(snapshot) = read {
-            self.usage = Some(snapshot);
+        if let Ok(snapshot) = serde_json::from_str(&text) {
+            self.usage = snapshot;
         }
-        self.usage_loaded = modified;
     }
 
     fn proc_rows(&self) -> Vec<ob_perf::ProcRow> {
@@ -584,7 +570,7 @@ impl Pane for PerfPane<'_> {
         match self.host.refresh(true) {
             Ok(()) => {
                 self.notice.clear();
-                self.loaded = None;
+                self.loaded.clear();
                 self.reload();
             }
             Err(message) => self.notice = message,
@@ -602,8 +588,8 @@ impl Pane for PerfPane<'_> {
                 Ok(()) => {}
                 Err(message) => self.notice = message,
             }
+            self.reload();
         }
-        self.reload();
     }
 }
 

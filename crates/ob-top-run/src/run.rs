@@ -124,7 +124,7 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
                 return Some(1);
             };
             let never = |_: &str| false;
-            let system = System::new(env, &never);
+            let system = System::new(env, &never, &|| None);
             let scope = workspace_scope(env, &ws);
             let found = custom_button_for(&ws, &scope, &system.cache(&ws), &system, (&repo, &id));
             let done = run_button(found, &repo, &id, &Detached);
@@ -157,6 +157,7 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
                 serve: std::sync::Arc::clone(&io.serve),
                 remove: io.remove,
                 cleanable: io.cleanable,
+                sample: io.sample,
                 panel: None,
             });
             let mut pane = TopPane::new(machine, &ws, false, None);

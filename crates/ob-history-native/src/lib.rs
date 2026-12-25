@@ -304,7 +304,7 @@ fn task_counts(
 ///
 /// # Errors
 /// `state.json` cannot be read, or a view or the write failed.
-pub fn refresh_perf(meta: &Path, count: CountTasks) -> Result<(), Declined> {
+pub fn fold_perf(meta: &Path, count: CountTasks) -> Result<String, Declined> {
     let root = meta
         .parent()
         .ok_or_else(|| Declined("no root".to_owned()))?;
@@ -339,12 +339,7 @@ pub fn refresh_perf(meta: &Path, count: CountTasks) -> Result<(), Declined> {
     };
     let views =
         ob_history::perf::compute(meta, &deps, now).map_err(|err| Declined(err.to_string()))?;
-    let text = serde_json::to_string(&views).map_err(|err| Declined(err.to_string()))?;
-
-    std::fs::create_dir_all(meta)
-        .map_err(|err| Declined(format!("cannot create {}: {err}", meta.display())))?;
-    ob_fs::write_atomic_mode(&meta.join("perf.json"), text.as_bytes(), 0o600)
-        .map_err(|err| Declined(format!("cannot write perf.json: {err}")))
+    serde_json::to_string(&views).map_err(|err| Declined(err.to_string()))
 }
 
 /// No `gh` lookups. Keeps the snapshot so the stats retain a removed workspace's PRs and items.

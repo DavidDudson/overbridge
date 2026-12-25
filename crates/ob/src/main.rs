@@ -615,6 +615,29 @@ struct PerfHost {
     client: obd_client::Client,
     meta: std::path::PathBuf,
     mux: Box<dyn ob_mux::Mux>,
+    local: ob_perf_cmd::Local,
+}
+
+impl PerfHost {
+    fn get(&self, path: &str) -> Option<obd_client::Reply> {
+        let opts = obd_client::CallOptions {
+            timeout: Some(std::time::Duration::from_secs(20)),
+            body: None,
+        };
+
+        self.client.call("GET", path, &opts)
+    }
+
+    fn fold(&mut self, force: bool) -> Result<(), String> {
+        let now = ob_perf_cmd::Host::now_ms(self);
+        let meta = &self.meta;
+
+        self.local
+            .refresh(now, force, || {
+                ob_history_native::fold_perf(meta, ob_task::counts_of).map_err(|why| why.0)
+            })
+            .map_err(|why| format!("perf views not rebuilt: {why}"))
+    }
 }
 
 impl ob_perf_cmd::Host for PerfHost {
@@ -638,8 +661,23 @@ impl ob_perf_cmd::Host for PerfHost {
 
         match self.client.call("POST", path, &opts) {
             Some(reply) => ob_perf_cmd::refresh_outcome(reply.status, &reply.body),
-            None => Err("server unavailable. Showing the last views".to_owned()),
+            None => self.fold(force),
         }
+    }
+
+    fn perf(&mut self) -> Option<String> {
+        if let Some(reply) = self.get("/view/perf") {
+            return (reply.status == 200).then_some(reply.body);
+        }
+        let _kept_the_last = self.fold(false);
+
+        self.local.text()
+    }
+
+    fn usage(&mut self) -> Option<String> {
+        self.get("/view/usage")
+            .filter(|reply| reply.status == 200)
+            .map(|reply| reply.body)
     }
 
     fn focused(&self) -> bool {
@@ -665,11 +703,12 @@ fn perf(args: &[std::ffi::OsString]) -> Handled {
             Vec::new(),
             std::time::SystemTime::now(),
         ),
-        meta: meta.clone(),
+        meta,
         mux: Box::new(ob_life::tmux(&var, None)),
+        local: ob_perf_cmd::Local::default(),
     };
 
-    Some(match ob_perf_cmd::run(&meta, &mut host) {
+    Some(match ob_perf_cmd::run(&mut host) {
         Ok(()) => 0,
         Err(err) => {
             writeln!(std::io::stderr(), "overbridge: perf: {err}").unwrap_or_default();

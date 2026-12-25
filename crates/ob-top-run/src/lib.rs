@@ -16,7 +16,7 @@ mod wake;
 
 pub use host::{Remove, Serve};
 pub use io::RunIo;
-pub use read::{Cleanable, System, read_cache, workspace_scope};
+pub use read::{Cleanable, Sample, System, read_cache, workspace_scope};
 pub use run::run;
 pub use snapshot::{
     AppRead, ButtonSpec, ButtonState, Cache, Claim, CustomButton, EditorEnv, Extras, Reads, RepoAt,

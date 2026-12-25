@@ -59,7 +59,6 @@ fn root_keys(name: &str) -> Vec<String> {
             "prs:prs".to_owned(),
             "prs:reviews".to_owned(),
         ],
-        "usage.json" => vec!["procs".to_owned()],
         "limits.json" | "prlist-prs.json" => vec!["sidebar".to_owned()],
         _ => Vec::new(),
     }
@@ -424,7 +423,6 @@ mod tests {
     #[case("turn", "ws1.ring.json", &["turns:ws1"])]
     #[case("turn", "ws1.json", &[])]
     #[case("elsewhere", "state.json", &[])]
-    #[case("", "usage.json", &["procs"])]
     fn a_write_makes_stale_only_the_views_that_read_it(
         #[case] dir: &str,
         #[case] name: &str,

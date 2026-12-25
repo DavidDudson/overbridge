@@ -1,110 +1,67 @@
 //! `GET /view/perf/<window>` and `GET /view/procs` answered in obd.
-//!
-//! The last `perf.json` and `usage.json` that parsed stay in memory, so a file that stops parsing
-//! still answers with what it held, and says why.
 
-use std::io::ErrorKind;
-use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_perf::gui::{perf_of, procs_of};
 use ob_perf::{UsageSnapshot, Views, WINDOWS};
+use ob_proc::usage::Snapshot;
 use serde::Serialize;
 use serde_json::json;
 
 use crate::events::Events;
 use crate::handler::Reply;
 use crate::perf_run::PerfHandle;
-use crate::view_extra::PERF_MAX_AGE_MS;
+use crate::view_extra::{self, PERF_MAX_AGE_MS};
 
 const PROCS: &str = "procs";
 const PERF: &str = "perf";
+const STATS: &str = "stats";
+const USAGE: &str = "usage";
 
-#[derive(Debug)]
-struct Kept<T> {
-    /// Modified time and length as of the last parse.
-    stamp: Option<(SystemTime, u64)>,
-    value: Arc<T>,
-    problem: Option<String>,
-}
+#[derive(Debug, Default)]
+pub(crate) struct UsageStore(Mutex<Option<Arc<Snapshot>>>);
 
-impl<T: Default> Default for Kept<T> {
-    fn default() -> Self {
-        Self {
-            stamp: None,
-            value: Arc::default(),
-            problem: None,
-        }
+impl UsageStore {
+    pub(crate) fn keep(&self, snapshot: Snapshot) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(snapshot));
+    }
+
+    pub(crate) fn last(&self) -> Option<Arc<Snapshot>> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
-impl<T> Kept<T> {
-    /// Parse `file` again when it changed. One that does not read or parse leaves the value; a
-    /// missing one is no problem.
-    fn read(&mut self, file: &Path, parse: impl FnOnce(&str) -> Result<T, String>) {
-        let name = file.file_name().unwrap_or_default().display();
-        let stamp = match std::fs::metadata(file) {
-            Ok(found) => found.modified().ok().map(|at| (at, found.len())),
-            Err(err) => {
-                self.stamp = None;
-                self.problem =
-                    (err.kind() != ErrorKind::NotFound).then(|| format!("{name}: {err}"));
-                return;
-            }
-        };
-
-        if stamp.is_some() && stamp == self.stamp {
-            return;
-        }
-        self.stamp = stamp;
-        match std::fs::read_to_string(file)
-            .map_err(|err| err.to_string())
-            .and_then(|text| parse(&text))
-        {
-            Ok(value) => {
-                self.value = Arc::new(value);
-                self.problem = None;
-            }
-            Err(why) => self.problem = Some(format!("{name}: {why}")),
-        }
-    }
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Folded {
+    text: Arc<str>,
+    views: Arc<Views>,
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct PerfViews {
-    perf: Mutex<Kept<Views>>,
-    procs: Mutex<Kept<Option<UsageSnapshot>>>,
-}
+pub(crate) struct PerfViews(Mutex<Folded>);
 
-fn load_perf(handle: &PerfHandle) -> (Arc<Views>, Option<String>) {
-    let mut kept = handle
-        .views()
-        .perf
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+impl PerfViews {
+    pub(crate) fn keep(&self, text: String) -> Result<(), String> {
+        let views = Views::parse(&text).map_err(|err| err.to_string())?;
 
-    kept.read(&handle.meta().join("perf.json"), |text| {
-        Views::parse(text).map_err(|err| err.to_string())
-    });
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Folded {
+            text: text.into(),
+            views: Arc::new(views),
+        };
 
-    (Arc::clone(&kept.value), kept.problem.clone())
-}
+        Ok(())
+    }
 
-fn load_procs(handle: &PerfHandle) -> (Arc<Option<UsageSnapshot>>, Option<String>) {
-    let mut kept = handle
-        .views()
-        .procs
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-
-    kept.read(&handle.meta().join("usage.json"), |text| {
-        serde_json::from_str(text)
-            .map(Some)
-            .map_err(|err| err.to_string())
-    });
-
-    (Arc::clone(&kept.value), kept.problem.clone())
+    fn last(&self) -> Folded {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
 }
 
 fn stale(views: &Views) -> bool {
@@ -134,33 +91,84 @@ async fn blocking<T: Send + 'static>(
         .ok()
 }
 
-async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str) -> Option<Reply> {
-    let (mut views, mut problem) = blocking(handle, load_perf).await?;
-
-    if stale(&views) {
+async fn current(handle: &PerfHandle, events: &Events) -> Folded {
+    if stale(&handle.views().last().views) {
         handle.refresh(events).await;
-        (views, problem) = blocking(handle, load_perf).await?;
     }
-    let problem = problem.or_else(|| handle.last_error());
+
+    handle.views().last()
+}
+
+async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str) -> Option<Reply> {
+    let views = current(handle, events).await.views;
+    let problem = handle.last_error();
 
     blocking(handle, move |_| model(&perf_of(window, &views, problem))).await
+}
+
+async fn folded_reply(handle: &PerfHandle, events: &Events) -> Reply {
+    let folded = current(handle, events).await;
+
+    if folded.text.is_empty() {
+        let why = handle
+            .last_error()
+            .unwrap_or_else(|| "no perf views yet".to_owned());
+
+        return Reply::json(502, &json!({ "error": why }));
+    }
+
+    Reply {
+        status: 200,
+        body: folded.text.to_string(),
+    }
+}
+
+async fn stats_reply(handle: &PerfHandle, events: &Events) -> Option<Reply> {
+    let text = current(handle, events).await.text;
+
+    blocking(handle, move |found| {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| {
+                u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+            });
+
+        match view_extra::stats(found.meta(), now, &text) {
+            Ok(value) => Reply::json(200, &value),
+            Err(why) => Reply::json(502, &json!({ "error": why.0 })),
+        }
+    })
+    .await
 }
 
 /// Whether `rest` (the path past `/view/`) is one of these views.
 #[must_use]
 pub(crate) fn claims(rest: &str) -> bool {
-    rest == PROCS || rest.split('/').next() == Some(PERF)
+    rest == STATS || rest.split('/').next() == Some(PERF)
+}
+
+pub(crate) fn sample_reply(usage: &UsageStore, rest: &str) -> Option<Reply> {
+    match rest {
+        PROCS => {
+            let seen: Option<UsageSnapshot> = usage
+                .last()
+                .and_then(|snapshot| serde_json::to_value(&*snapshot).ok())
+                .and_then(|value| serde_json::from_value(value).ok());
+
+            Some(model(&procs_of(seen.as_ref(), None)))
+        }
+        USAGE => Some(model(&usage.last().as_deref())),
+        _ => None,
+    }
 }
 
 /// `rest` is one [`claims`] took; 404 for a window `perf.json` does not have.
 pub(crate) async fn answer(handle: &PerfHandle, events: &Events, rest: &str) -> Option<Reply> {
-    if rest == PROCS {
-        return blocking(handle, |found| {
-            let (snapshot, problem) = load_procs(found);
-
-            model(&procs_of(snapshot.as_ref().as_ref(), problem))
-        })
-        .await;
+    if rest == STATS {
+        return stats_reply(handle, events).await;
+    }
+    if rest == PERF {
+        return Some(folded_reply(handle, events).await);
     }
     let asked = rest.strip_prefix("perf/");
 
@@ -188,11 +196,6 @@ mod tests {
         (dir, handle)
     }
 
-    fn write(handle: &PerfHandle, name: &str, text: &str) {
-        std::fs::write(handle.meta().join(name), text).expect("write");
-    }
-
-    /// A `perf.json` computed now, holding one error in its `all` window.
     fn kept_error(handle: &PerfHandle) {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -200,11 +203,12 @@ mod tests {
             .as_millis();
         let row = r#"{"component":"server","message":"kept","count":1,"firstAt":1,"lastAt":2,"workspaces":[]}"#;
 
-        write(
-            handle,
-            "perf.json",
-            &format!(r#"{{"at":{now},"windows":{{"all":{{"errors":[{row}]}}}}}}"#),
-        );
+        handle
+            .views()
+            .keep(format!(
+                r#"{{"at":{now},"windows":{{"all":{{"errors":[{row}]}}}}}}"#
+            ))
+            .expect("views");
     }
 
     async fn get(handle: &PerfHandle, rest: &str) -> (u16, Value) {
@@ -261,7 +265,7 @@ mod tests {
             statuses.push(get(&handle, rest).await.0);
         }
 
-        assert_eq!(statuses, [200, 200, 200, 200, 404, 404]);
+        assert_eq!(statuses, [200, 200, 200, 200, 404, 200]);
     }
 
     #[tokio::test]
@@ -280,57 +284,68 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_broken_perf_json_keeps_the_last_views_and_says_why() {
-        let (_dir, handle) = root();
-        kept_error(&handle);
-        get(&handle, "perf/all").await;
+    async fn a_failed_rebuild_keeps_the_last_views_and_says_why() {
+        let (dir, handle) = root();
+        handle
+            .views()
+            .keep(r#"{"at":1,"windows":{}}"#.to_owned())
+            .expect("views");
+        std::fs::write(meta_dir(dir.path()).join("state.json"), "{").expect("state");
 
-        write(&handle, "perf.json", "{");
+        let (status, body) = get(&handle, "perf").await;
 
         assert_eq!(
-            errors_and_problem(&handle).await,
             (
-                json!("kept"),
-                json!("perf.json: EOF while parsing an object at line 1 column 1")
-            )
+                status,
+                body,
+                errors_and_problem(&handle).await.1.is_string()
+            ),
+            (200, json!({ "at": 1, "windows": {} }), true)
         );
     }
 
     #[tokio::test]
-    async fn with_nothing_kept_a_broken_perf_json_is_empty_and_says_why() {
-        let (_dir, handle) = root();
-        // a rebuild would replace the broken file, so make it fail
-        write(&handle, "state.json", "{");
-        write(&handle, "perf.json", "[");
+    async fn nothing_folded_answers_why_and_writes_no_file() {
+        let (dir, handle) = root();
+        std::fs::write(meta_dir(dir.path()).join("state.json"), "{").expect("state");
+        let failed = get(&handle, "perf").await.0;
+
+        std::fs::remove_file(meta_dir(dir.path()).join("state.json")).expect("state");
+        crate::perf_run::answer(&handle, &Events::default(), Some("force=1")).await;
 
         assert_eq!(
-            errors_and_problem(&handle).await,
             (
-                Value::Null,
-                json!("perf.json: EOF while parsing a list at line 1 column 1")
-            )
+                failed,
+                get(&handle, "perf").await.0,
+                meta_dir(dir.path()).join("perf.json").exists()
+            ),
+            (502, 200, false)
         );
     }
 
-    #[tokio::test]
-    async fn a_broken_usage_json_keeps_the_last_sample_and_says_why() {
-        let (_dir, handle) = root();
-        let none = get(&handle, "procs").await.1;
-        write(&handle, "usage.json", r#"{"at":7,"groups":[]}"#);
-        get(&handle, "procs").await;
-        write(&handle, "usage.json", "{");
-        let broken = get(&handle, "procs").await.1;
+    #[test]
+    fn the_usage_views_show_the_kept_sample() {
+        let usage = UsageStore::default();
+        let body = |rest| {
+            let reply = sample_reply(&usage, rest).expect("claimed");
+
+            serde_json::from_str::<Value>(&reply.body).expect("json body")
+        };
+        let none = (body("usage"), body("procs"));
+
+        usage.keep(Snapshot {
+            at: 7.0,
+            groups: Vec::new(),
+            cpu_seconds: std::collections::BTreeMap::new(),
+        });
 
         assert_eq!(
-            (none, broken),
             (
-                json!({ "groups": [] }),
-                json!({
-                    "at": 7,
-                    "problem": "usage.json: EOF while parsing an object at line 1 column 1",
-                    "groups": []
-                })
-            )
+                none,
+                body("usage")["at"].as_f64(),
+                body("procs")["at"].as_f64()
+            ),
+            ((Value::Null, json!({ "groups": [] })), Some(7.0), Some(7.0))
         );
     }
 }

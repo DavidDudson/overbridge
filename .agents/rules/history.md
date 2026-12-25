@@ -15,7 +15,7 @@ paths:
 - Add a view as a module beside `hooks.rs`, a `views.rs` arm and a golden case. A view that `run` does not fold returns `Ran::NotPorted` (exit 3).
 - Make `serve_cli` always answer `Served { code, out, err }`. Print usage errors, unknown flags and unreadable files as `overbridge: <message>` on stderr with exit 1.
 - Keep `links.rs` free of `gh` lookups outside the online export. Bound every `gh` call (`run_gh`, 30 s). A failing `gh` keeps the snapshot's earlier value.
-- Write `export` and `perf.json` by tmp and rename, mode 0600 (folder 0700). `ob-history perf` takes its prices, links, working hours and claims from the `--deps` file; keep `tests/perf_golden.rs` green.
+- Write `export` by tmp and rename, mode 0600 (folder 0700). Never write the perf views to disk. `ob-history perf` takes its prices, links, working hours and claims from the `--deps` file; keep `tests/perf_golden.rs` green.
 - Keep `tests/native_golden.rs` replaying every `ob-history` golden through `serve_with`.
 
 - Build the worktree tree object through a throwaway `GIT_INDEX_FILE`; never touch the repo's own index. Put every git call under a 10 s limit and the repos under a 15 s budget.
@@ -31,9 +31,9 @@ paths:
 - Keep `docs/stats-export.md` and its sample in step with `DenialRecord` and the export lines.
 - Add a Tickets sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.
 
-- Never store prompt text, Bash text or secrets in history, `perf.json` or the export. Human input wording lives only in `<meta>/human-input/<ws>.jsonl` and ask wording (questions, options, answers) only in `<meta>/asks/<ws>.jsonl` (both 0600), redacted and size-capped; `OVERBRIDGE_NO_HUMAN_TEXT` stores none.
-- Keep the `tasks` record and the `tasks` rows of `perf.json` to counts. Live rows come from `state.json` through the counter the caller passes to `refresh_perf`; history serves only removed workspaces.
+- Never store prompt text, Bash text or secrets in history, the perf views or the export. Human input wording lives only in `<meta>/human-input/<ws>.jsonl` and ask wording (questions, options, answers) only in `<meta>/asks/<ws>.jsonl` (both 0600), redacted and size-capped; `OVERBRIDGE_NO_HUMAN_TEXT` stores none.
+- Keep the `tasks` record and the `tasks` rows of the perf views to counts. Live rows come from `state.json` through the counter the caller passes to `fold_perf`; history serves only removed workspaces.
 - Keep usage and machine samples in `usageStore()`, never in workspace history. The hook never imports it.
 - A sample covers at most `GAP_INTERVALS` intervals; never fill a gap.
-- A new field on `WindowView` or the export needs `docs/stats-export.md` and its sample updated in the same PR. `WindowView.limits` is required in `perf.json`.
+- A new field on `WindowView` or the export needs `docs/stats-export.md` and its sample updated in the same PR. `WindowView.limits` is required in the perf views.
 - The usage interval is the root-only `perf.usage-interval-seconds`.

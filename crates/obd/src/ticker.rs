@@ -12,6 +12,7 @@ use ob_proc::model::ProcInfo;
 use ob_proc::{ProcCache, Procs};
 use tokio::runtime::Handle;
 
+use crate::handler::Core;
 use crate::job_record::{self, JobUse};
 use crate::pass::{self, Marker, TickDeps, clear_marker, due_passes, run_passes, write_marker};
 use crate::reclaim_run::{self, Taken};
@@ -50,6 +51,7 @@ struct SystemDeps {
     interval_ms: f64,
     rt: Handle,
     caches: Arc<ScanCaches>,
+    core: Arc<Core>,
     started: Instant,
     /// The usage pass's sample of this tick, which the reclaim pass reuses.
     taken: Option<Taken>,
@@ -76,13 +78,16 @@ impl TickDeps for SystemDeps {
         match (pass, procs) {
             (pass::Name::Usage, Some(procs)) => {
                 let now = now_ms();
-                let measured = reclaim_run::measured(&self.meta, now);
-                let snapshot = usage_pass::sample(&self.root, &self.meta, procs, now);
+                let previous = self.core.usage().last();
+                let measured = reclaim_run::measured(previous.as_deref(), now);
+                let snapshot =
+                    usage_pass::sample(&self.root, &self.meta, procs, now, previous.as_deref());
                 self.taken = Some(Taken {
                     snapshot: snapshot.clone(),
                     measured,
                 });
-                usage_pass::write_usage(&self.meta, &snapshot).map_err(|err| err.to_string())?;
+                self.core.usage().keep(snapshot.clone());
+                self.core.events().publish("procs");
                 // the series is a view: a failing append never fails the pass that writes usage.json
                 let deps = usage_record::RecordDeps {
                     meta: &self.meta,
@@ -102,6 +107,7 @@ impl TickDeps for SystemDeps {
                 rt: &self.rt,
                 procs,
                 taken: self.taken.as_ref(),
+                previous: self.core.usage().last().as_deref(),
                 now: now_ms(),
                 dry_run: false,
             })
@@ -214,6 +220,7 @@ impl Ticker {
     /// are tried again at the next one.
     pub fn tick(
         self: &Arc<Self>,
+        core: Arc<Core>,
         busy: &Arc<AtomicBool>,
         last: &Arc<Mutex<HashMap<pass::Name, Duration>>>,
         epoch: Instant,
@@ -232,7 +239,7 @@ impl Ticker {
             let failed = if due.is_empty() {
                 0
             } else {
-                this.run_due(&due, rt)
+                this.run_due(&due, rt, core)
             };
             if failed > 0 {
                 release_due(&last, &due);
@@ -257,13 +264,14 @@ impl Ticker {
     }
 
     /// Run `due` against the real system; returns the failure count.
-    fn run_due(&self, due: &[pass::Name], rt: Handle) -> usize {
+    fn run_due(&self, due: &[pass::Name], rt: Handle, core: Arc<Core>) -> usize {
         let mut deps = SystemDeps {
             root: self.root.clone(),
             meta: self.meta.clone(),
             interval_ms: self.interval_ms,
             rt,
             caches: Arc::clone(&self.caches),
+            core,
             started: Instant::now(),
             taken: None,
         };

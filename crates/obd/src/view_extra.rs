@@ -41,23 +41,8 @@ struct PerfIn {
     idle: Vec<IdleWorkspace>,
 }
 
-fn perf_at(meta: &Path, now_ms: u64) -> Option<PerfIn> {
-    let text = std::fs::read_to_string(meta.join("perf.json")).ok()?;
-    let perf: PerfIn = serde_json::from_str(&text).ok()?;
-
-    perf.at
-        .filter(|at| now_ms.saturating_sub(*at) <= PERF_MAX_AGE_MS)
-        .map(|_| perf)
-}
-
-pub(crate) fn stats(meta: &Path, now_ms: u64) -> Result<Value, Unreadable> {
-    let perf = perf_at(meta, now_ms).or_else(|| {
-        // a rebuild that declines leaves the file as it is
-        ob_history_native::refresh_perf(meta, ob_task::counts_of)
-            .inspect_err(|why| tracing::warn!(error = %why, "could not rebuild perf.json"))
-            .ok()?;
-        perf_at(meta, u64::MAX / 2)
-    });
+pub(crate) fn stats(meta: &Path, now_ms: u64, text: &str) -> Result<Value, Unreadable> {
+    let perf: Option<PerfIn> = serde_json::from_str(text).ok();
     let findings = findings(meta, now_ms)?;
     let model = Stats {
         at: perf.as_ref().and_then(|read| read.at).unwrap_or(now_ms),
@@ -344,17 +329,13 @@ mod tests {
     }
 
     #[test]
-    fn stats_reads_idle_from_a_young_perf_file_and_findings_from_the_store() {
+    fn stats_reads_idle_from_the_perf_views_and_findings_from_the_store() {
         let dir = tempfile::tempdir().expect("tempdir");
         let meta = dir.path().join(".overbridge");
 
         std::fs::create_dir_all(&meta).expect("meta");
-        std::fs::write(
-            meta.join("perf.json"),
-            json!({ "at": NOW - 1_000, "idleDays": 3, "idle": [{ "ws": "old", "idleDays": 9, "lastTurnAt": 5 }], "windows": {} }).to_string(),
-        )
-        .expect("perf");
-        let model = stats(&meta, NOW).expect("stats");
+        let perf = json!({ "at": NOW - 1_000, "idleDays": 3, "idle": [{ "ws": "old", "idleDays": 9, "lastTurnAt": 5 }], "windows": {} }).to_string();
+        let model = stats(&meta, NOW, &perf).expect("stats");
 
         assert_eq!(
             (

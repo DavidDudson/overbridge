@@ -6,7 +6,7 @@ use ob_cli::Env;
 use ob_fs::{Pace, SystemPace};
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{Group, Snapshot};
-use obd::usage_pass::{COMPARABLE_MS, read_usage, sample_against};
+use obd::usage_pass::sample;
 
 use crate::{Exit, Io, jsnum, scan};
 
@@ -104,40 +104,31 @@ pub(crate) fn format_usage(snapshot: &Snapshot) -> String {
 /// What reads the process list: a real scan, or a fixed list in a test.
 pub(crate) type Lister<'list> = &'list mut dyn FnMut() -> Option<Vec<ProcInfo>>;
 
-/// A sample with CPU shares: against the last stored one when recent, else against a sample of its own a second ago.
 fn sample_with_baseline(
     env: &Env,
     now_ms: f64,
     list: Lister<'_>,
     pace: &dyn Pace,
 ) -> Option<Snapshot> {
-    let meta = env.meta();
-    let previous = read_usage(&meta).filter(|item| now_ms - item.at < COMPARABLE_MS);
+    let (procs, later, first) = baseline(env, now_ms, list, pace)?;
 
-    if previous.is_some() {
-        return Some(sample_against(
-            &env.root,
-            &meta,
-            &list()?,
-            now_ms,
-            previous.as_ref(),
-        ));
-    }
+    Some(sample(&env.root, &env.meta(), &procs, later, Some(&first)))
+}
 
+pub(crate) fn baseline(
+    env: &Env,
+    now_ms: f64,
+    list: Lister<'_>,
+    pace: &dyn Pace,
+) -> Option<(Vec<ProcInfo>, f64, Snapshot)> {
     // Linux gives no CPU share from one sample, so take two
-    let first = sample_against(&env.root, &meta, &list()?, now_ms, None);
+    let first = sample(&env.root, &env.meta(), &list()?, now_ms, None);
 
     pace.pause(BASELINE);
 
     let later = BASELINE.as_secs_f64().mul_add(1000.0, now_ms);
 
-    Some(sample_against(
-        &env.root,
-        &meta,
-        &list()?,
-        later,
-        Some(&first),
-    ))
+    Some((list()?, later, first))
 }
 
 /// Run `args` (the words after `usage`) over `list`.

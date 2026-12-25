@@ -4,12 +4,13 @@
 //! with `v`: dashboard, sessions, commands, denials, usage, machine, errors, procs. The hooks, timeouts, findings, human and
 //! review views of `ob-perf` are not mounted: their rows are not in `perf.json`.
 
+mod local;
 mod pane;
 mod views;
 
 use std::io;
-use std::path::Path;
 
+pub use local::Local;
 pub use pane::{Host, PerfPane};
 
 pub const ROUTES: &[&[&str]] = &[&["perf"]];
@@ -29,17 +30,17 @@ pub fn refresh_outcome(status: u16, body: &str) -> Result<(), String> {
         .and_then(|reply| reply.get("error")?.as_str().map(str::to_owned));
 
     match why {
-        Some(why) => Err(format!("perf.json not rebuilt: {why}")),
+        Some(why) => Err(format!("perf views not rebuilt: {why}")),
         None if matches!(status, 200 | 202) => Ok(()),
-        None => Err("perf.json could not be rebuilt. Showing the last views".to_owned()),
+        None => Err("perf views could not be rebuilt. Showing the last views".to_owned()),
     }
 }
 
 /// # Errors
 ///
 /// The terminal cannot be put in raw mode.
-pub fn run(meta: &Path, host: &mut dyn Host) -> io::Result<()> {
-    let mut pane = PerfPane::new(meta, host);
+pub fn run(host: &mut dyn Host) -> io::Result<()> {
+    let mut pane = PerfPane::new(host);
 
     ob_pane::run(&mut pane, TICK_MS)
 }

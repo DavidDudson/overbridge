@@ -187,23 +187,31 @@ async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
     item.passes = vec![crate::pass::Name::Usage];
     let meta = meta_dir(dir.path());
     let entry = start(&item, true).unwrap();
+    entry
+        .core()
+        .set_view(crate::view_run::ViewHandle::new(dir.path()));
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let run = tokio::spawn(entry.run(async move {
         drop(stopped.await);
     }));
 
-    let usage = crate::usage_pass::usage_path(&meta);
     let marker = crate::pass::marker_path(&meta);
+    let mut usage = String::new();
     let mut waited = 0;
-    while !(usage.exists() && marker.exists()) && waited < 500 {
+    while !(usage.contains("\"at\"") && marker.exists()) && waited < 500 {
         tokio::time::sleep(Duration::from_millis(20)).await;
+        usage = call(&item.sock(), "GET", "/view/usage", "", "").await.1;
         waited += 1;
     }
     let marker = fs::read_to_string(marker).unwrap();
     stop.send(()).unwrap();
     run.await.unwrap();
 
-    assert!(usage.exists(), "the first tick samples usage");
+    assert!(
+        usage.contains("\"at\""),
+        "the first tick samples usage: {usage}"
+    );
+    assert!(!meta.join("usage.json").exists());
     let marker: crate::pass::Marker = serde_json::from_str(&marker).unwrap();
     assert_eq!(
         (marker.pid, marker.passes, marker.at > 0),
@@ -616,10 +624,16 @@ async fn the_perf_views_are_read_over_the_socket() {
     let task = tokio::spawn(entry.run(std::future::pending()));
 
     let mut statuses = Vec::new();
-    for path in ["/view/perf/all", "/view/procs", "/view/perf/2h"] {
+    for path in [
+        "/view/perf/all",
+        "/view/procs",
+        "/view/perf/2h",
+        "/view/stats",
+        "/view/usage",
+    ] {
         statuses.push(call(&item.sock(), "GET", path, "", "").await.0);
     }
     task.abort();
 
-    assert_eq!(statuses, [200, 200, 404]);
+    assert_eq!(statuses, [200, 200, 404, 200, 200]);
 }

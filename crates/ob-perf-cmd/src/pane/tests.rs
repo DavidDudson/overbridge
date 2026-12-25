@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use ob_pane::{Flow, Input, Pane as _, Size};
@@ -29,6 +30,8 @@ struct Fake {
     now: i64,
     focused: bool,
     answer: Result<(), String>,
+    perf: PathBuf,
+    usage: Option<String>,
 }
 
 impl Host for Fake {
@@ -45,6 +48,14 @@ impl Host for Fake {
     fn focused(&self) -> bool {
         self.focused
     }
+
+    fn perf(&mut self) -> Option<String> {
+        std::fs::read_to_string(&self.perf).ok()
+    }
+
+    fn usage(&mut self) -> Option<String> {
+        self.usage.clone()
+    }
 }
 
 fn fake(focused: bool) -> (Fake, Rc<RefCell<Calls>>) {
@@ -54,6 +65,8 @@ fn fake(focused: bool) -> (Fake, Rc<RefCell<Calls>>) {
         now: 1_000,
         focused,
         answer: Ok(()),
+        perf: PathBuf::new(),
+        usage: None,
     };
 
     (host, calls)
@@ -101,7 +114,8 @@ fn screen(pane: &PerfPane<'_>) -> String {
 fn opens_on_the_day_dashboard() {
     let dir = meta(PERF);
     let (mut host, _) = fake(true);
-    let pane = PerfPane::new(dir.path(), &mut host);
+    host.perf = dir.path().join("perf.json");
+    let pane = PerfPane::new(&mut host);
 
     assert!(screen(&pane).contains("Stats dashboard · 24h"));
 }
@@ -110,7 +124,8 @@ fn opens_on_the_day_dashboard() {
 fn v_shows_sessions_by_time_in_turns_and_b_the_repos() {
     let dir = meta(PERF);
     let (mut host, _) = fake(true);
-    let mut pane = PerfPane::new(dir.path(), &mut host);
+    host.perf = dir.path().join("perf.json");
+    let mut pane = PerfPane::new(&mut host);
 
     press(&mut pane, &["v"]);
     let sessions = screen(&pane);
@@ -135,7 +150,8 @@ fn v_reaches_the_commands_and_denials_views_and_an_empty_one_says_so() {
     ] {
         let dir = meta(file);
         let (mut host, _) = fake(true);
-        let mut pane = PerfPane::new(dir.path(), &mut host);
+        host.perf = dir.path().join("perf.json");
+        let mut pane = PerfPane::new(&mut host);
 
         press(&mut pane, &["v", "v"]);
         let commands = screen(&pane);
@@ -159,7 +175,8 @@ fn v_reaches_usage_machine_and_errors_and_an_empty_file_never_renders_blank() {
     ] {
         let dir = meta(file);
         let (mut host, _) = fake(true);
-        let mut pane = PerfPane::new(dir.path(), &mut host);
+        host.perf = dir.path().join("perf.json");
+        let mut pane = PerfPane::new(&mut host);
         let mut seen = Vec::new();
 
         press(&mut pane, &["v", "v", "v", "v"]);
@@ -176,17 +193,15 @@ fn v_reaches_usage_machine_and_errors_and_an_empty_file_never_renders_blank() {
 }
 
 #[test]
-fn v_reaches_procs_from_usage_json_and_without_one_says_no_sample() {
+fn v_reaches_procs_from_the_sample_and_without_one_says_no_sample() {
     let usage = r#"{"at":1.5,"groups":[{"name":"alpha","kind":"workspace","cpuPercent":12.5,"rssKb":2048,"procs":2,"roots":[],"subagents":[]}]}"#;
 
     for (sample, expect) in [(Some(usage), "alpha"), (None, "no sample yet")] {
         let dir = meta(PERF);
-        if let Some(text) = sample {
-            std::fs::write(dir.path().join("usage.json"), text)
-                .unwrap_or_else(|err| panic!("{err}"));
-        }
         let (mut host, _) = fake(true);
-        let mut pane = PerfPane::new(dir.path(), &mut host);
+        host.usage = sample.map(str::to_owned);
+        host.perf = dir.path().join("perf.json");
+        let mut pane = PerfPane::new(&mut host);
 
         press(&mut pane, &["v", "v", "v", "v", "v", "v", "v"]);
         let text = screen(&pane);
@@ -199,7 +214,8 @@ fn v_reaches_procs_from_usage_json_and_without_one_says_no_sample() {
 fn a_sort_key_resorts_and_keeps_the_cursor_on_its_row() {
     let dir = meta(PERF);
     let (mut host, _) = fake(true);
-    let mut pane = PerfPane::new(dir.path(), &mut host);
+    host.perf = dir.path().join("perf.json");
+    let mut pane = PerfPane::new(&mut host);
 
     press(&mut pane, &["v", "j", ">"]);
     let sessions = screen(&pane);
@@ -212,7 +228,8 @@ fn a_sort_key_resorts_and_keeps_the_cursor_on_its_row() {
 fn w_steps_the_window_and_an_empty_window_says_so() {
     let dir = meta(PERF);
     let (mut host, _) = fake(true);
-    let mut pane = PerfPane::new(dir.path(), &mut host);
+    host.perf = dir.path().join("perf.json");
+    let mut pane = PerfPane::new(&mut host);
 
     press(&mut pane, &["v", "w"]);
 
@@ -228,7 +245,8 @@ fn r_asks_obd_to_force_a_rebuild_and_a_failure_is_shown() {
     let (mut host, calls) = fake(true);
 
     host.answer = Err("server unavailable. Showing the last views".to_owned());
-    let mut pane = PerfPane::new(dir.path(), &mut host);
+    host.perf = dir.path().join("perf.json");
+    let mut pane = PerfPane::new(&mut host);
     let flow = press(&mut pane, &["r"]);
 
     let waiting = screen(&pane);
@@ -243,12 +261,11 @@ fn r_asks_obd_to_force_a_rebuild_and_a_failure_is_shown() {
 
 #[test]
 fn a_hidden_pane_polls_rarely_and_a_focused_one_every_tick() {
-    let dir = meta(PERF);
     let (mut hidden, hidden_calls) = fake(false);
     let (mut shown, shown_calls) = fake(true);
 
-    PerfPane::new(dir.path(), &mut hidden).tick();
-    PerfPane::new(dir.path(), &mut shown).tick();
+    PerfPane::new(&mut hidden).tick();
+    PerfPane::new(&mut shown).tick();
 
     assert_eq!(hidden_calls.borrow().refreshes, Vec::<bool>::new());
     assert_eq!(shown_calls.borrow().refreshes, vec![false]);
@@ -258,28 +275,32 @@ fn a_hidden_pane_polls_rarely_and_a_focused_one_every_tick() {
 fn an_unreadable_file_keeps_the_last_views_and_says_so() {
     let dir = meta(PERF);
     let (mut host, _) = fake(true);
-    let mut pane = PerfPane::new(dir.path(), &mut host);
+    host.perf = dir.path().join("perf.json");
+    let mut pane = PerfPane::new(&mut host);
 
     std::fs::write(dir.path().join("perf.json"), "{").unwrap_or_else(|err| panic!("{err}"));
     pane.tick();
 
     let shown = screen(&pane);
 
-    assert!(shown.contains("perf.json unreadable: EOF while parsing an object at line 1 column 1"));
+    assert!(
+        shown.contains("perf views unreadable: EOF while parsing an object at line 1 column 1")
+    );
     assert!(shown.contains("Stats dashboard · 24h"));
 
     // A later successful rebuild must not clear it while there is nothing better to show.
     std::fs::remove_file(dir.path().join("perf.json")).unwrap_or_else(|err| panic!("{err}"));
     pane.tick();
 
-    assert!(screen(&pane).contains("perf.json unreadable"));
+    assert!(screen(&pane).contains("perf views unreadable"));
 }
 
 #[test]
 fn q_quits() {
     let dir = meta(PERF);
     let (mut host, _) = fake(true);
-    let mut pane = PerfPane::new(dir.path(), &mut host);
+    host.perf = dir.path().join("perf.json");
+    let mut pane = PerfPane::new(&mut host);
 
     assert_eq!(press(&mut pane, &["q"]), vec![Flow::Quit]);
 }

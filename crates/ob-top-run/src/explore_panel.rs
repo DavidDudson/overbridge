@@ -81,6 +81,7 @@ pub(crate) fn run(env: &Env, repo: &str, io: &mut RunIo<'_>) -> i32 {
         serve: Arc::clone(&io.serve),
         remove: io.remove,
         cleanable: io.cleanable,
+        sample: io.sample,
         panel: Some(Panel::new(repo, panes, sync, now)),
     });
     let mut pane = TopPane::new(machine, EXPLORE_TAB, true, note);

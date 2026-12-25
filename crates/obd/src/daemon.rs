@@ -281,7 +281,12 @@ impl Daemon {
             Beat::Keepalive => self.keep_upstream_alive(),
             Beat::Pass => {
                 if let Some(item) = &self.ticker {
-                    item.tick(&passes.busy, &passes.last, passes.epoch);
+                    item.tick(
+                        Arc::clone(&self.core),
+                        &passes.busy,
+                        &passes.last,
+                        passes.epoch,
+                    );
                 }
             }
             Beat::Watch => {
@@ -823,6 +828,9 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
 async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     let rest = crate::view_run::view_of(path)?;
 
+    if let Some(found) = crate::perf_view::sample_reply(core.usage(), rest) {
+        return Some(found);
+    }
     if crate::perf_view::claims(rest) {
         return crate::perf_view::answer(core.perf()?, core.events(), rest).await;
     }

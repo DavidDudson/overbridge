@@ -1,13 +1,14 @@
 //! `overbridge reclaim [apply [--dry-run] | resume] [--json]`: the streaks the server counted, a pass now, or waking what is asleep.
 
 use ob_cli::Env;
+use ob_fs::SystemPace;
 use obd::pass;
 use obd::pressure::{describe_action, machine_line};
 use obd::pressure_state::{read_pressure, read_reclaim};
 use obd::reclaim_run::{self, RunReport, iso};
 use serde_json::json;
 
-use crate::{Exit, Io, jsnum, scan};
+use crate::{Exit, Io, jsnum, scan, usage};
 
 const USAGE: &str = "usage: overbridge reclaim [apply [--dry-run] | resume] [--json]";
 const OFF: &str = "reclaim: off (reclaim.enabled: false) or the process list could not be read. Nothing was changed";
@@ -107,7 +108,11 @@ fn apply(env: &Env, now_ms: u64, mode: Mode) -> Result<String, pass::Failure> {
         .enable_all()
         .build()
         .map_err(|err| pass::Failure::from(format!("cannot start a runtime: {err}")))?;
-    let Some(procs) = scan::list(&runtime) else {
+    // the clock is whole milliseconds, well inside what a float holds exactly
+    let now = now_ms.to_string().parse().unwrap_or(0.0);
+    let Some((procs, now, first)) =
+        usage::baseline(env, now, &mut || scan::list(&runtime), &SystemPace)
+    else {
         return Ok(OFF.to_owned());
     };
     let report = reclaim_run::run_reported(&reclaim_run::Pass {
@@ -116,8 +121,8 @@ fn apply(env: &Env, now_ms: u64, mode: Mode) -> Result<String, pass::Failure> {
         rt: runtime.handle(),
         procs: &procs,
         taken: None,
-        // the clock is whole milliseconds, well inside what a float holds exactly
-        now: now_ms.to_string().parse().unwrap_or(0.0),
+        previous: Some(&first),
+        now,
         dry_run: mode.dry_run,
     })?;
     Ok(describe(&report, mode))

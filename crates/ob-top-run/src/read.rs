@@ -17,11 +17,13 @@ use crate::usage::{fresh, parse_usage, usage_title};
 
 /// Whether a workspace can be wiped now. Supplied by the front: the check lives above this crate.
 pub type Cleanable<'cleanable> = &'cleanable dyn Fn(&str) -> bool;
+pub type Sample<'sample> = &'sample dyn Fn() -> Option<Value>;
 
 pub struct System<'sys> {
     env: &'sys Env,
     root: RefCell<RootCache<'static>>,
     cleanable: Cleanable<'sys>,
+    sample: Sample<'sys>,
 }
 
 impl std::fmt::Debug for System<'_> {
@@ -157,11 +159,12 @@ fn app_read(
 
 impl<'sys> System<'sys> {
     #[must_use]
-    pub fn new(env: &'sys Env, cleanable: Cleanable<'sys>) -> Self {
+    pub fn new(env: &'sys Env, cleanable: Cleanable<'sys>, sample: Sample<'sys>) -> Self {
         Self {
             env,
             root: RefCell::new(RootCache::new(env.root.join("config.yml"))),
             cleanable,
+            sample,
         }
     }
 
@@ -174,8 +177,7 @@ impl<'sys> System<'sys> {
         if std::env::var_os("OVERBRIDGE_NO_SERVER").is_some_and(|set| !set.is_empty()) {
             return None;
         }
-        let sample =
-            json_file(&self.env.meta().join("usage.json")).and_then(|raw| parse_usage(&raw));
+        let sample = (self.sample)().and_then(|raw| parse_usage(&raw));
 
         Some(usage_title(fresh(sample, now_ms()).as_ref(), ws))
     }

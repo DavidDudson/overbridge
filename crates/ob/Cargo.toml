@@ -42,6 +42,7 @@ ob-explore = { path = "../ob-explore" }
 ob-perf-cmd = { path = "../ob-perf-cmd" }
 ob-sidebar-run = { path = "../ob-sidebar-run" }
 ob-prs-run = { path = "../ob-prs-run" }
+ob-task = { path = "../ob-task" }
 ob-top-run = { path = "../ob-top-run" }
 ob-worklist-run = { path = "../ob-worklist-run" }
 ob-request-cmd = { path = "../ob-request-cmd" }
