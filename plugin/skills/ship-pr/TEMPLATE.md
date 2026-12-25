@@ -8,23 +8,18 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 <why: the problem or need, one or two sentences>
 
 - <change in behaviour, one bullet per change>
-- **Users:** <what they see once this merges>
 - **Flag `<flag-key>`:** <state in production and staging>
 
 <type block>
 
 <!-- receipts -->
 
-**Verified:** <what proves it>
-
-[Acceptance criteria](<artifact url>)
-
 <Closes #123>
 ````
 
 ## Filling rules
 
-- **Write for the reviewer.** Say why, what changed and what proves it. No first person, no account of how the work went, nothing addressed to the author.
+- **Write for the reviewer.** Say why and what changed. No first person, no account of how the work went, nothing addressed to the author.
 - **The diff covers how.** No file list or code walkthrough.
 - Include a line only if it changes the review. Drop it otherwise: no "None", "N/A" or empty label.
 - Aim for under 15 visible lines, not counting tables and images.
@@ -36,10 +31,8 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 ### Core
 
 - **Why:** first, unlabelled. State what is wrong or missing today, not what the PR does.
-- **Bullets:** plain words a product manager would follow. A refactor, test, tooling or docs PR says which it is in the first bullet.
-- **Users:** only when someone sees a difference on merge. Start the bullet that says it with `**Users:**`; don't repeat the change in a second bullet.
+- **Bullets:** plain words a product manager would follow. Where someone sees a difference, say it in the bullet itself ("selecting a row now…"), with no audience label. A refactor, test, tooling or docs PR says which it is in the first bullet.
 - **Flag:** `feat` PRs only, and only when the diff adds or reads a flag. Read the state from wherever the repo keeps it. A new flag is "new, off everywhere".
-- **Verified:** one line naming the tests that fail without the change, or the before and after run. Add the variations covered when the change spans two or more (role, flag, state, locale). Drop it for docs-only and chore PRs.
 - **Risk:** a `**Risk:**` line for a migration, a breaking change, a rollback that is more than a revert, or a rejected alternative the reviewer needs.
 
 ### Type blocks
@@ -59,22 +52,7 @@ A PR that changes visible UI or does performance work carries receipts and one t
 
 - The `<!-- receipts -->` marker, straight after the type block. `overbridge pr receipts` fills it with screenshots, recordings and benchmark tables (`receipts.md`). Never write that block by hand.
 - No manifest → omit the marker. The reason goes in the chat summary to the user, not the body.
-- Performance targets and verdicts stay in the published table, outside every collapsed block; **Verified** can point to it ("see Receipts").
-
-### Acceptance criteria
-
-The table lives on its own page, not in the body. Publish it as a private artifact with the session's artifact tool and link it. With no artifact tool or no criteria, leave the link out and say so in the chat summary. The page starts private: tell the user in the summary to share it with reviewers.
-
-| # | AC | Tested by |
-| --- | --- | --- |
-| A | <AC, verbatim from the item> | <Unit / Integration / E2E>: `<test file>` › <test name> |
-
-- One row per AC, keyed by the item's letters (`A`, `A.1`); letter an unlettered item in its own order.
-- Sub-ACs get a row only when tested differently from their parent.
-- Dropped: `Out of scope: <item>`. Delivered elsewhere: `Delivered in <PR link>`.
-- A `—` row for each material behaviour the diff adds that no AC covers (a user-facing state, a flag gate, a permission check).
-- Every row has an automated test before the PR opens.
-- Republish to the same page when the criteria or tests change.
+- Performance targets and verdicts stay in the published table, outside every collapsed block.
 
 ### Closing and follow-ups
 
@@ -93,7 +71,7 @@ The table lives on its own page, not in the body. Publish it as a private artifa
 </details>
 ```
 
-A PR from `update-library` embeds that skill's filled template, checklists and criteria included, without unfiled follow-ups or unfinished work, and has no criteria page.
+A PR from `update-library` embeds that skill's filled template, checklists and criteria included, without unfiled follow-ups or unfinished work.
 
 Keep a blank line after `<summary>` and before `</details>`. Per dependency:
 
