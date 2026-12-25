@@ -207,6 +207,22 @@ enum Overlay {
     Tab(Tab),
 }
 
+impl Overlay {
+    const fn is_panel(self) -> bool {
+        matches!(self, Self::Requests | Self::Proposals)
+    }
+
+    const fn covers(self) -> bool {
+        !matches!(self, Self::None) && !self.is_panel()
+    }
+}
+
+#[derive(Default)]
+struct PanelScroll {
+    handle: ScrollHandle,
+    anchor: Option<(&'static str, usize)>,
+}
+
 struct PaletteState {
     choices: BTreeMap<String, Choice>,
     _picked: Subscription,
@@ -281,6 +297,7 @@ pub(crate) struct Shell {
     diffs: Diffs,
     requests: RequestsHost,
     proposals: ProposalsHost,
+    panel: PanelScroll,
     review: ReviewHost,
     overlay: Overlay,
     apps: AppsMenu,
@@ -388,6 +405,7 @@ impl Shell {
                 .map(|changes| watch_themes(changes, cx)),
             requests,
             proposals,
+            panel: PanelScroll::default(),
             review,
             overlay: Overlay::None,
             apps: AppsMenu::default(),
@@ -614,6 +632,13 @@ impl Shell {
         self.diff_error = None;
         self.switch_error = None;
         let before = self.placement(&workspace);
+        if self.overlay.is_panel() {
+            self.overlay = Overlay::None;
+            if before == Placement::Column {
+                self.diff_column.focus(&workspace);
+                return;
+            }
+        }
         self.diff_column
             .toggle(&workspace, self.diff_column.width());
         let after = self.placement(&workspace);
@@ -932,6 +957,7 @@ impl Shell {
         if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
             return;
         }
+        self.select_in_panels();
         let link = worker::start(Some(&ws), &self.settings);
         let mut host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
         host.set_down(self.link.down());
@@ -1027,6 +1053,9 @@ impl Shell {
 
     /// Only when the focused tab is that workspace's.
     fn show_turn_diff(&mut self, target: &DiffTarget) {
+        if self.overlay.is_panel() {
+            self.overlay = Overlay::None;
+        }
         if self.diff_on_screen().is_none() {
             self.flip_diff();
         }
@@ -1056,6 +1085,7 @@ impl Shell {
         self.overlay = target;
         window.focus(&self.focus, cx);
         if tab == Tab::Requests {
+            self.take_panel_keyboard();
             Self::run_job(self.requests.reader(), cx);
         } else {
             self.read_tab(tab, cx);
@@ -1273,14 +1303,61 @@ impl Shell {
             .collect();
         let select = cx.entity().downgrade();
         let help = select.clone();
+        let waiting = self.waiting_buttons(cx);
 
         TitleBar::new(items, screens::active(self.open_tab()), &self.theme)
+            .trailing(waiting)
             .on_screen(move |index, window, cx| {
                 let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
             })
             .on_help(move |_, window, cx| {
                 let _gone = help.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
             })
+    }
+
+    fn waiting_buttons(&self, cx: &Context<'_, Self>) -> Div {
+        let row = div().flex().flex_none().gap(px(f32::from(space::S4)));
+        let Some(ws) = self.controller.workspaces().focused() else {
+            return row;
+        };
+        let buttons = [
+            (
+                "title-requests",
+                "Requests",
+                "Alt-R",
+                Overlay::Requests,
+                self.requests.waiting_in(ws),
+            ),
+            (
+                "title-proposals",
+                "Proposals",
+                "Alt-P",
+                Overlay::Proposals,
+                self.proposals.waiting_in(ws),
+            ),
+        ];
+
+        row.children(buttons.into_iter().filter(|(.., count)| *count > 0).map(
+            |(id, label, key, overlay, count)| {
+                Button::new(id, format!("{label} {count}"), &self.theme)
+                    .hint(key)
+                    .on_click(Self::opens(overlay, cx))
+            },
+        ))
+    }
+
+    fn opens(
+        overlay: Overlay,
+        cx: &Context<'_, Self>,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let shell = cx.entity().downgrade();
+
+        move |_, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.toggle_overlay(overlay, window, cx);
+                cx.notify();
+            });
+        }
     }
 
     fn shortcuts_layer(&self, cx: &Context<'_, Self>) -> Option<Shortcuts> {
@@ -1376,9 +1453,25 @@ impl Shell {
         };
         if self.overlay == Overlay::Proposals {
             window.focus(&self.focus, cx);
+            self.take_panel_keyboard();
             Self::run_proposals_job(self.proposals.reader(), cx);
         } else {
             self.focus_tab(window, cx);
+        }
+    }
+
+    fn take_panel_keyboard(&mut self) {
+        self.focus_top(false);
+        self.focus_turns(false);
+        self.diff_column.blur();
+        self.panel.anchor = None;
+        self.select_in_panels();
+    }
+
+    fn select_in_panels(&mut self) {
+        if let Some(ws) = self.controller.workspaces().focused() {
+            self.requests.select_workspace(ws);
+            self.proposals.select_workspace(ws);
         }
     }
 
@@ -1758,7 +1851,9 @@ impl Shell {
             return;
         }
         // Whatever covers the tab would hide the pane the keyboard goes to.
-        self.overlay = Overlay::None;
+        if self.overlay.covers() {
+            self.overlay = Overlay::None;
+        }
         self.over.full = None;
         self.diff_column.close_full(ws);
         self.diff_error = None;
@@ -1849,7 +1944,7 @@ impl Shell {
                 .iter()
                 .filter(|card| card.activity == Activity::Waiting && !card.iceboxed)
                 .count(),
-            covered: self.overlay != Overlay::None,
+            covered: self.overlay.covers(),
             server: self.link.state(),
             setup: palette_model::Setup {
                 chat: self.chat.enabled,
@@ -2068,10 +2163,10 @@ impl Shell {
     fn overlay_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
-            Overlay::Proposals => self.proposals.lines(),
-            Overlay::Requests => self.requests.lines(),
             Overlay::Tab(tab) => self.tabs.lines(tab),
-            Overlay::None | Overlay::Composer => return None,
+            Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
+                return None;
+            }
         };
         let lines = lines_view::lines(&rows, &self.theme);
         if self.overlay != Overlay::Tab(Tab::Work) {
@@ -2390,10 +2485,69 @@ impl Shell {
         Some((header, body))
     }
 
-    fn pane_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    fn pane_area(
+        &mut self,
+        width: f32,
+        keyboard: bool,
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
         if let Some(rows) = self.overlay_area(cx) {
             return Some(rows);
         }
+        let main = self.main_area(cx);
+        let Some(panel) = self.side_panel(width, keyboard, cx) else {
+            return main;
+        };
+
+        Some(
+            div()
+                .size_full()
+                .flex()
+                .child(div().flex_1().min_w_0().children(main))
+                .child(panel)
+                .into_any_element(),
+        )
+    }
+
+    fn side_panel(
+        &mut self,
+        width: f32,
+        keyboard: bool,
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
+        let (title, rows, anchor) = match self.overlay {
+            Overlay::Requests => ("Requests", self.requests.lines(), self.requests.anchor()),
+            Overlay::Proposals => ("Proposals", self.proposals.lines(), self.proposals.anchor()),
+            Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => return None,
+        };
+        if self.panel.anchor != Some((title, anchor)) {
+            self.panel.anchor = Some((title, anchor));
+            self.panel.handle.scroll_to_top_of_item(anchor);
+        }
+        let content = lines_view::wrapped(&rows, &self.theme, &self.panel.handle);
+
+        Some(
+            div()
+                .w(px(width))
+                .flex_none()
+                .min_h_0()
+                .border_l_1()
+                .border_color(rgb(self.theme.color(Token::Line).hex()))
+                .capture_any_mouse_down(cx.listener(|shell, _, window, cx| {
+                    shell.focus_top(false);
+                    shell.focus_turns(false);
+                    window.focus(&shell.focus, cx);
+                    cx.notify();
+                }))
+                .child(
+                    PaneFrame::new(&self.theme, title.to_owned(), content.into_any_element())
+                        .keyboard(keyboard),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn main_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return self.vacant_area(cx);
         };
@@ -2405,7 +2559,7 @@ impl Shell {
         }
         let content = self.tab_content(&workspace, cx);
         let pane = self.framed_pane(&workspace, content, cx);
-        if self.placement(&workspace) != Placement::Column {
+        if self.overlay.is_panel() || self.placement(&workspace) != Placement::Column {
             return Some(pane);
         }
         let column = self.column_pane(&workspace, cx);
@@ -2701,7 +2855,7 @@ impl Shell {
         if self.more.open.is_some() {
             return;
         }
-        if self.overlay != Overlay::None || self.cover != Cover::None || self.open_tab().is_some() {
+        if self.overlay.covers() || self.cover != Cover::None {
             self.notice = Some("no agent pane is showing".to_owned());
             return;
         }
@@ -3198,7 +3352,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if self.overlay != Overlay::None {
+        if self.overlay.covers() {
             return false;
         }
         let key = key_of(&event.keystroke);
@@ -3340,7 +3494,7 @@ impl Shell {
         let Some(workspace) = self.diff_workspace() else {
             return false;
         };
-        if self.open_tab().is_some() {
+        if self.open_tab().is_some() || self.overlay.is_panel() {
             return false;
         }
         let outcome = self.diff_key(&workspace, key, cx);
@@ -3738,7 +3892,6 @@ impl Shell {
     }
 
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
-        let pane = self.pane_area(cx);
         let header = self.header_bar(cx);
         let viewport = window.viewport_size();
         let sizes = layout(
@@ -3748,6 +3901,8 @@ impl Shell {
             self.section.top_height,
             self.controller.collapsed(),
         );
+        let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
+        let pane = self.pane_area(sizes.panel, keyboard, cx);
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| {
             let rows = top.turns.lines();

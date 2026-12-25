@@ -9,7 +9,6 @@ pub(crate) enum Screen {
     Fleet,
     Reviews,
     Work,
-    Requests,
     Perf,
 }
 
@@ -23,7 +22,7 @@ pub(crate) struct Row {
     pub(crate) tab: Option<Tab>,
 }
 
-pub(crate) const SCREENS: [Row; 5] = [
+pub(crate) const SCREENS: [Row; 4] = [
     Row {
         screen: Screen::Fleet,
         label: "Fleet",
@@ -41,12 +40,6 @@ pub(crate) const SCREENS: [Row; 5] = [
         label: "Work",
         key: "f4",
         tab: Some(Tab::Work),
-    },
-    Row {
-        screen: Screen::Requests,
-        label: "Requests",
-        key: "alt-r",
-        tab: Some(Tab::Requests),
     },
     Row {
         screen: Screen::Perf,
@@ -106,7 +99,6 @@ mod tests {
                 ("Fleet", "F2".to_owned()),
                 ("Reviews", "F3".to_owned()),
                 ("Work", "F4".to_owned()),
-                ("Requests", "Alt-R".to_owned()),
                 ("Perf", "F9".to_owned()),
             ]
         );
@@ -140,8 +132,8 @@ mod tests {
             (None, 0),
             (Some(Tab::Prs), 1),
             (Some(Tab::Work), 2),
-            (Some(Tab::Requests), 3),
-            (Some(Tab::Perf), 4),
+            (Some(Tab::Requests), 0),
+            (Some(Tab::Perf), 3),
         ];
 
         for (open, expect) in cases {

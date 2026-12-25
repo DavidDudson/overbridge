@@ -38,6 +38,7 @@ pub struct ProposalsPane {
     under_agent: bool,
     calls: Vec<ActionCall>,
     note: Option<String>,
+    wanted: Option<String>,
 }
 
 impl ProposalsPane {
@@ -54,6 +55,7 @@ impl ProposalsPane {
             under_agent,
             calls: Vec::new(),
             note: None,
+            wanted: None,
         }
     }
 
@@ -101,8 +103,60 @@ impl ProposalsPane {
         {
             self.noting = None;
         }
+        self.land();
 
         changed
+    }
+
+    pub fn select_workspace(&mut self, ws: &str) {
+        self.wanted = Some(ws.to_owned());
+        self.land();
+    }
+
+    fn land(&mut self) {
+        if self.noting.is_some() {
+            return;
+        }
+        let Some(model) = self.slot.model() else {
+            return;
+        };
+        let Some(ws) = self.wanted.take() else {
+            return;
+        };
+        let of_ws = |row: &ProposalRow| row.ws == ws;
+        let found = model
+            .rows
+            .iter()
+            .position(|row| of_ws(row) && row.status == "pending")
+            .or_else(|| model.rows.iter().position(of_ws));
+        if let Some(index) = found.filter(|index| *index != self.cursor) {
+            self.cursor = index;
+            self.picked = None;
+            self.all = None;
+        }
+    }
+
+    #[must_use]
+    pub fn waiting_in(&self, ws: &str) -> usize {
+        self.slot.model().map_or(0, |model| {
+            model
+                .rows
+                .iter()
+                .filter(|row| row.ws == ws && row.status == "pending")
+                .count()
+        })
+    }
+
+    #[must_use]
+    pub fn anchor(&self) -> usize {
+        let above = usize::from(self.slot.error().is_some());
+        let rows = self.slot.model().map_or(0, |model| model.rows.len());
+
+        above.saturating_add(if self.reviewing {
+            rows.saturating_add(1)
+        } else {
+            self.cursor
+        })
     }
 
     /// The decision the user confirmed since the last call, once.
@@ -572,6 +626,22 @@ mod tests {
                 "a approve  d deny  c ask for a change  Y approve all  esc close",
             ]
         );
+    }
+
+    #[test]
+    fn selecting_a_workspace_moves_to_its_first_pending_proposal_and_counts_them() {
+        let mut changed = row("ws2", 1, 1);
+        changed.status = "changed".to_owned();
+        let rows = vec![row("ws1", 1, 1), changed, row("ws2", 2, 1)];
+        let mut pane = pane_with(rows, false);
+        press(&mut pane, &["enter", "a"]);
+
+        pane.select_workspace("ws2");
+        press(&mut pane, &["y"]);
+
+        assert_eq!(pane.take_call(), []);
+        assert_eq!(pane.lines().iter().position(|line| line.selected), Some(2));
+        assert_eq!([pane.waiting_in("ws1"), pane.waiting_in("ws2")], [1, 1]);
     }
 
     fn approval(ws: &str, id: u64, rev: u64) -> ActionCall {
