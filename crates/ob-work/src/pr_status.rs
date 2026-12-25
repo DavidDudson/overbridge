@@ -70,7 +70,7 @@ pub(crate) fn gates_regex(patterns: &[String]) -> Result<Option<Regex>, ReadErro
         .collect::<Vec<_>>()
         .join("|");
 
-    Regex::with_flags(&joined, "i")
+    Regex::with_flags(&joined, ob_config::gate_flags(&joined))
         .map(Some)
         .map_err(ReadError::of)
 }
@@ -450,6 +450,16 @@ mod tests {
                 regex.find("build").is_some()
             )),
             Some((true, true, false))
+        );
+    }
+
+    #[test]
+    fn a_unicode_property_gate_matches_letters() {
+        let found = gates_regex(&["^\\p{Lu}+ lint$".to_owned()]).unwrap_or_default();
+
+        assert_eq!(
+            found.map(|regex| regex.find("CI lint").is_some()),
+            Some(true)
         );
     }
 

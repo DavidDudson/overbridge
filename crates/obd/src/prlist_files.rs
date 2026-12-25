@@ -21,7 +21,9 @@ pub(crate) fn gate_lookup<'a>(
     layers: &'a RootLayers,
     root: &Path,
 ) -> impl Fn(&str) -> Option<Regex> + 'a {
-    ob_config::gate_lookup(layers, root, |pattern| Regex::with_flags(pattern, "i").ok())
+    ob_config::gate_lookup(layers, root, |pattern| {
+        Regex::with_flags(pattern, ob_config::gate_flags(pattern)).ok()
+    })
 }
 
 #[cfg(test)]
@@ -32,7 +34,7 @@ mod tests {
     fn a_gate_matches_as_the_cli_matches_it() {
         let root = tempfile::tempdir().unwrap();
         let yaml = ob_config::parse_yaml(
-            "owners:\n  acme:\n    ci:\n      gates: ['^build \\d$']\n",
+            "owners:\n  acme:\n    ci:\n      gates: ['^build \\d$', '^\\p{L}+ bot$']\n",
             "config.yml",
         )
         .unwrap();
@@ -41,6 +43,7 @@ mod tests {
         let hit = |check: &str| gate.find(check).is_some();
 
         assert!(hit("Build 3"));
+        assert!(hit("Policy bot"));
         assert!(!hit("build \u{663}"));
     }
 }

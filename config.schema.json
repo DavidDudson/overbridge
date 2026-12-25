@@ -541,7 +541,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "gates": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Case-insensitive regexes of check names that wait for a person (a policy or approval bot). pr status reports them separately, and PR lists do not show CI as running when only these are pending." }
+        "gates": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Case-insensitive JavaScript regexes of check names that wait for a person (a policy or approval bot). pr status reports them separately, and PR lists do not show CI as running when only these are pending." }
       }
     },
     "diff": {

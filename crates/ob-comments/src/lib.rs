@@ -41,6 +41,13 @@ static GENERATED_TEXT: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
+static HEADER_MARKER: LazyLock<Regex> = LazyLock::new(|| {
+    js::re(
+        r"@generated\b|^\W*(?:(?:this (?:file|code) (?:is |was )?)?auto-?generated\b.*\bdo not (?:edit|modify)|code generated\b.*\bdo not (?:edit|modify))",
+        "i",
+    )
+});
+
 static LICENCE: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
         r"\b(SPDX-License-Identifier|Copyright\b|\(c\)|licen[sc]ed under|all rights reserved)",
@@ -265,7 +272,7 @@ fn is_marker(text: &str, line: u64) -> bool {
         && ["//", "#", "/*", "*", "<!--", "--"]
             .iter()
             .any(|marker| text.starts_with(marker))
-        && js::is_match(&GENERATED_TEXT, text)
+        && js::is_match(&HEADER_MARKER, text)
 }
 
 #[derive(Default)]
@@ -298,7 +305,10 @@ impl Collect {
         let header = first.line <= HEADER_LINES;
 
         let marked = header && js::is_match(&GENERATED_TEXT, &text);
-        self.markers.added |= marked;
+        self.markers.added |= self
+            .run
+            .iter()
+            .any(|comment| is_marker(&comment.text, comment.line));
 
         if marked && self.new_file {
             self.generated = true;
