@@ -79,6 +79,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
         || {
             vec![
                 ViewKey::Sidebar,
+                ViewKey::Apps,
                 ViewKey::Prs(PrKind::Prs),
                 ViewKey::Prs(PrKind::Reviews),
             ]
@@ -422,7 +423,10 @@ mod tests {
                 .expect("writes");
             let mut rest = String::new();
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
-        } else if path == "/view/config/gui-views" || path.starts_with("/view/prs") {
+        } else if path == "/view/config/gui-views"
+            || path == "/view/apps"
+            || path.starts_with("/view/prs")
+        {
             out.write_all(b"HTTP/1.0 200 OK\r\n\r\n{}").expect("writes");
         } else {
             let body = if reads.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -466,7 +470,7 @@ mod tests {
         let mut signals = Vec::new();
         while reads.len() < 2 {
             match link.events.recv_blocking().expect("an event") {
-                Event::Read(ViewKey::Prs(_), _) => {}
+                Event::Read(ViewKey::Apps | ViewKey::Prs(_), _) => {}
                 Event::Read(key, body) => reads.push((key, body)),
                 Event::Stream(signal) => signals.push(signal),
                 Event::Note(text) => panic!("unexpected note {text}"),
