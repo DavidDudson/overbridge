@@ -224,6 +224,7 @@ fn unreachable_item() -> &'static GhItem {
         review_decision: None,
         checks: None,
         unresolved: None,
+        review_comments: None,
         closes: None,
         closed_by: None,
         comments: None,

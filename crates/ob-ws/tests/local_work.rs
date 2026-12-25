@@ -117,7 +117,8 @@ fn every_kind_of_local_work_is_listed() {
         repo.safe,
         SafeWork {
             commits: Some(1),
-            pr: Some(7)
+            pr: Some(7),
+            review_comments: None
         }
     );
     assert_eq!(repo.blocked, None);

@@ -115,6 +115,14 @@
             "integer",
             "null"
           ]
+        },
+        "reviewComments": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "type": "object"

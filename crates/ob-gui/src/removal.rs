@@ -114,11 +114,18 @@ fn safe(work: &LocalWork) -> Option<String> {
         let noun = if commits == 1 { "commit" } else { "commits" };
         format!("{commits} pushed {noun}")
     });
-    let pulls = work
-        .repos
-        .iter()
-        .filter_map(|repo| repo.safe.pr)
-        .map(|number| format!("pull request #{number}"));
+    let pulls = work.repos.iter().flat_map(|repo| {
+        let pull = repo.safe.pr.map(|number| format!("pull request #{number}"));
+        let comments = repo
+            .safe
+            .review_comments
+            .filter(|count| *count > 0)
+            .map(|count| {
+                let noun = if count == 1 { "comment" } else { "comments" };
+                format!("{count} review {noun}")
+            });
+        pull.into_iter().chain(comments)
+    });
     let parts: Vec<String> = pushed.into_iter().chain(pulls).collect();
 
     (!parts.is_empty()).then(|| format!("Safe on GitHub: {}", parts.join(", ")))
@@ -263,7 +270,7 @@ mod tests {
             (
                 "Remove #7?",
                 "Store preferences. This deletes the worktree and stops its agent. The pull request is left as it is.",
-                Some("Safe on GitHub: 4 pushed commits, pull request #214"),
+                Some("Safe on GitHub: 4 pushed commits, pull request #214, 14 review comments"),
                 vec![
                     loss(2, "commits not pushed", "3f9c1a7, b81d4e2"),
                     loss(2, "files with uncommitted changes", "+41 \u{2212}7"),
@@ -271,6 +278,28 @@ mod tests {
                 ]
             )
         );
+    }
+
+    #[test]
+    fn the_safe_line_counts_review_comments() {
+        let cases = [
+            (None, "Safe on GitHub: 4 pushed commits, pull request #214"),
+            (
+                Some(0),
+                "Safe on GitHub: 4 pushed commits, pull request #214",
+            ),
+            (
+                Some(1),
+                "Safe on GitHub: 4 pushed commits, pull request #214, 1 review comment",
+            ),
+        ];
+
+        for (count, want) in cases {
+            let mut work = backable();
+            work.repos[0].safe.review_comments = count;
+
+            assert_eq!(removal("#7", None, &work).safe.as_deref(), Some(want));
+        }
     }
 
     #[test]

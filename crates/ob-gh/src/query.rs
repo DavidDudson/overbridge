@@ -23,7 +23,7 @@ fn issue_fields() -> String {
 
 fn pr_fields() -> String {
     format!(
-        "number title state url closedAt mergedAt updatedAt body isDraft headRefName baseRefName headRefOid mergeable mergeStateStatus reviewDecision author{{login}} repository{{nameWithOwner}} {LABELS} closingIssuesReferences(first:10){{nodes{{number}}}} reviewThreads(first:100){{nodes{{isResolved}}}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}"
+        "number title state url closedAt mergedAt updatedAt body isDraft headRefName baseRefName headRefOid mergeable mergeStateStatus reviewDecision author{{login}} repository{{nameWithOwner}} {LABELS} closingIssuesReferences(first:10){{nodes{{number}}}} reviewThreads(first:100){{pageInfo{{hasNextPage}} nodes{{isResolved comments{{totalCount}}}}}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}"
     )
 }
 
@@ -195,12 +195,26 @@ fn fill_pr(item: &mut GhItem, node: &Value) {
             .try_into()
             .unwrap_or(u64::MAX),
     );
+    item.review_comments = review_comments(node);
     item.closes = Some(
         nodes_of(node.get("closingIssuesReferences"))
             .iter()
             .filter_map(|node| node.get("number").and_then(Value::as_u64))
             .collect(),
     );
+}
+
+fn review_comments(node: &Value) -> Option<u64> {
+    let threads = obj_of(node, "reviewThreads")?;
+    if threads.pointer("/pageInfo/hasNextPage") != Some(&Value::Bool(false)) {
+        return None;
+    }
+    nodes_of(Some(threads))
+        .iter()
+        .try_fold(0_u64, |sum, thread| {
+            let count = thread.pointer("/comments/totalCount")?.as_u64()?;
+            Some(sum.saturating_add(count))
+        })
 }
 
 fn fill_issue(item: &mut GhItem, node: &Value) {
@@ -276,6 +290,7 @@ pub fn map_item(node: &Value, repo: &str) -> Option<GhItem> {
         review_decision: None,
         checks: None,
         unresolved: None,
+        review_comments: None,
         closes: None,
         closed_by: None,
         comments: None,
@@ -465,4 +480,38 @@ pub(crate) fn heads_object(heads: &[(String, Vec<GhItem>)]) -> Map<String, Value
             )
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::{Value, json};
+
+    use super::map_item;
+
+    #[rstest]
+    #[case::summed(false, &[3, 2], Some(5))]
+    #[case::no_threads(false, &[], Some(0))]
+    #[case::cut_short(true, &[3], None)]
+    fn review_comments_are_summed_over_every_thread(
+        #[case] more: bool,
+        #[case] counts: &[u64],
+        #[case] want: Option<u64>,
+    ) {
+        let threads: Vec<Value> = counts
+            .iter()
+            .map(|count| json!({ "isResolved": false, "comments": { "totalCount": count } }))
+            .collect();
+        let node = json!({
+            "number": 7,
+            "headRefName": "b",
+            "reviewThreads": { "pageInfo": { "hasNextPage": more }, "nodes": threads },
+        });
+
+        assert_eq!(
+            map_item(&node, "o/r").and_then(|item| item.review_comments),
+            want
+        );
+    }
 }
