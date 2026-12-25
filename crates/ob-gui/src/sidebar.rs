@@ -42,7 +42,7 @@ fn main_ci(read: &ob_proto::gui::MainCi) -> Option<MainCi> {
         MainCiState::Passing => MainState::Passing,
         MainCiState::Failing => MainState::Failing,
         MainCiState::Running => MainState::Running,
-        MainCiState::Unrecognized(_) => return None,
+        MainCiState::Unknown => return None,
     };
 
     Some(MainCi {

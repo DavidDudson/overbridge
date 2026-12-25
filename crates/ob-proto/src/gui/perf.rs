@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Figure;
 
-open_enum! {
+wire_enum! {
     /// What a group of processes belongs to.
     ProcKind {
         Workspace => "workspace",

@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use ob_proto::agent::{AgentState, TurnSummary};
+use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    Agent, AgentSettings, BrowserCard, ContextUse, Figure, LimitWindow, MainCi, Priority,
-    RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard,
-    UsageLimits,
+    Agent, AgentSettings, AgentState, BrowserCard, ContextUse, Figure, LimitWindow, MainCi,
+    Priority, RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator, SidebarRow,
+    StateCard, UsageLimits,
 };
 use ob_state::{
     Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
@@ -83,7 +83,7 @@ pub struct StateIn {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentIn {
-    pub state: AgentState,
+    pub state: ob_proto::agent::AgentState,
     #[serde(default)]
     pub since: Option<u64>,
     #[serde(default)]
@@ -223,7 +223,7 @@ pub struct AgentInput {
 /// None reads as `empty`.
 fn row_agent(agent: Option<&AgentIn>) -> RowAgent {
     let (state, rest) = agent.map_or((AgentState::Empty, None), |arg| {
-        (arg.state.clone(), Some(arg))
+        (AgentState::from(&arg.state), Some(arg))
     });
 
     RowAgent {

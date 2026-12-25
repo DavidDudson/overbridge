@@ -36,7 +36,8 @@
         "ack",
         "ci",
         "conflict",
-        "ac"
+        "ac",
+        "unknown"
       ],
       "type": "string"
     },

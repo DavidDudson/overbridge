@@ -80,7 +80,7 @@ fn row(app: &AppRow, many_repos: bool) -> Row {
         RunStatus::Starting => ("starting", true),
         RunStatus::Exited => ("exited", false),
         RunStatus::Stopped => ("stopped", false),
-        RunStatus::Unrecognized(_) => ("unknown", false),
+        RunStatus::Unknown => ("unknown", false),
     };
     let blocked = !on && !app.available;
 

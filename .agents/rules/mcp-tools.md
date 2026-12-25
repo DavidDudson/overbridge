@@ -38,6 +38,7 @@ paths:
 - Edit `proto/fixtures/**` by hand in the same PR as the behaviour change. Fixtures are frozen; inputs are synthetic.
 - Give every stored record struct an `extra` map for unnamed fields. Make its string-union enums `open_enum!` with an `Unrecognized` variant, so an older reader never drops a newer writer's value.
 - Never put a stored record or an `extra` map in an `ob_proto::gui` type. Give it a wire struct with the named fields, converted by a `From` that destructures the stored one.
+- Declare a string union in `ob_proto::gui` with `wire_enum!`, never `open_enum!`: the client and server are one build, so a value it does not name reads as `Unknown`. Build one from a stored enum with the `Name from Stored` arm.
 - Store durations and percentages as `serde_json::Number`, not `f64`. In an `ob_proto::gui` type use `gui::Figure` instead.
 - Use `Doc<T>` for files written back so unchanged files serialize byte-identically.
 - Add a new history `kind` to the `records!` table in `history/mod.rs`. A new field goes in its struct.
