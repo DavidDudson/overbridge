@@ -73,7 +73,19 @@ const REVIEWS: &[Row] = &[
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
 ];
-const PERF: &[Row] = &[row(&["tab"], "Next table"), row(&["s"], "Sort"), CLOSE];
+const PERF: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["g"], "First row"),
+    row(&["G"], "Last row"),
+    row(&["<", ">"], "Sort column"),
+    row(&["S"], "Reverse the sort"),
+    row(&["v"], "Next view"),
+    row(&["w"], "Next window"),
+    row(&["r"], "Reload"),
+    row(&["tab"], "Next findings table"),
+    CLOSE,
+];
 const REQUESTS: &[Row] = &[
     DOWN,
     UP,
@@ -407,7 +419,7 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        ProposalsPane, PrsPane, RequestsPane, StatsPane, TopPane, TurnsPane, WorklistPane,
+        PerfPane, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -487,7 +499,7 @@ mod tests {
             ),
             (
                 Place::Perf,
-                taken(true, consumes(|| Box::new(StatsPane::default()))),
+                taken(true, consumes(|| Box::new(PerfPane::default()))),
             ),
             (
                 Place::Top,

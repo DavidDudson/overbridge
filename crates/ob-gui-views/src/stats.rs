@@ -14,18 +14,6 @@ pub enum Which {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Column {
-    Key,
-    Findings,
-    Actioned,
-    NotActioned,
-    /// Not decided yet.
-    Pending,
-    /// Not actioned as noise.
-    Noise,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatLine<'model> {
     pub row: &'model StatsRow,
     /// Percent of decided findings actioned; none before any is decided.
@@ -61,38 +49,15 @@ fn line(row: &StatsRow) -> StatLine<'_> {
     }
 }
 
-const fn count(row: &StatsRow, column: Column) -> u64 {
-    match column {
-        Column::Findings => row.findings,
-        Column::Actioned => row.actioned,
-        Column::NotActioned => row.not_actioned,
-        Column::Pending => row.pending,
-        Column::Noise => row.noise,
-        Column::Key => 0,
-    }
-}
-
-/// No `sort` keeps server order; sorts are stable. `descending` puts the largest count first (Z first for the key).
 #[must_use]
-pub fn table(stats: &Stats, which: Which, sort: Option<(Column, bool)>) -> Vec<StatLine<'_>> {
+pub fn table(stats: &Stats, which: Which) -> Vec<StatLine<'_>> {
     let source = match which {
         Which::Sources => &stats.findings.sources,
         Which::Reviewers => &stats.findings.reviewers,
         Which::Categories => &stats.findings.categories,
     };
-    let mut rows: Vec<StatLine<'_>> = source.iter().map(line).collect();
-    if let Some((column, descending)) = sort {
-        rows.sort_by(|left, right| {
-            let order = if column == Column::Key {
-                left.row.key.cmp(&right.row.key)
-            } else {
-                count(left.row, column).cmp(&count(right.row, column))
-            };
-            if descending { order.reverse() } else { order }
-        });
-    }
 
-    rows
+    source.iter().map(line).collect()
 }
 
 /// Most given first, ties by name.
@@ -224,22 +189,13 @@ mod tests {
     }
 
     #[test]
-    fn rates_come_from_decided_findings_and_a_table_keeps_server_order_unless_sorted() {
+    fn rates_come_from_decided_findings_and_a_table_keeps_server_order() {
         let stats = model();
 
-        let unsorted: Vec<(&str, Option<u8>, Option<u8>)> = table(&stats, Which::Sources, None)
+        let unsorted: Vec<(&str, Option<u8>, Option<u8>)> = table(&stats, Which::Sources)
             .iter()
             .map(|row| (row.row.key.as_str(), row.actioned_pct, row.noise_pct))
             .collect();
-        let by_noise: Vec<&str> = table(&stats, Which::Sources, Some((Column::Noise, true)))
-            .iter()
-            .map(|row| row.row.key.as_str())
-            .collect();
-        let by_key: Vec<&str> = table(&stats, Which::Sources, Some((Column::Key, false)))
-            .iter()
-            .map(|row| row.row.key.as_str())
-            .collect();
-
         assert_eq!(
             unsorted,
             [
@@ -248,8 +204,6 @@ mod tests {
                 ("cli", None, None)
             ]
         );
-        assert_eq!(by_noise, ["bot", "panel", "cli"]);
-        assert_eq!(by_key, ["bot", "cli", "panel"]);
     }
 
     #[test]
@@ -272,7 +226,7 @@ mod tests {
         let stats: Stats = serde_json::from_str(text).expect("fixture parses");
 
         assert_eq!(
-            table(&stats, Which::Sources, None).len(),
+            table(&stats, Which::Sources).len(),
             stats.findings.sources.len()
         );
     }

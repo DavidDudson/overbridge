@@ -5,7 +5,7 @@ use std::io::Write as _;
 use std::time::Instant;
 
 use ob_gui_api::{Key, Modifiers, Pane as _};
-use ob_gui_views::{Fetch, FetchError, Query, Sort, StatsPane, TurnsPane, rows};
+use ob_gui_views::{Fetch, FetchError, PerfPane, PerfView, Query, Sort, TurnsPane, rows};
 use ob_proto::gui::{WorkRow, WorkStatus, Worklist};
 
 const RUNS: usize = 50;
@@ -158,10 +158,11 @@ fn main() -> Result<(), std::io::Error> {
         out,
         "turns     {TURNS} turns, one open of {FILES} files, view p50 {turns_ms:.3} ms"
     )?;
-    let mut stats = StatsPane::new();
-    stats.refresh(&Body(stats_body()));
-    press(&mut stats, "s");
-    press(&mut stats, "s");
+    let mut stats = PerfPane::default();
+    stats.show(PerfView::Findings);
+    stats.refresh(&Body(stats_body()), &ob_gui_views::ViewKey::Stats);
+    press(&mut stats, ">");
+    press(&mut stats, "S");
     let stats_ms = p50(|| {
         std::hint::black_box(stats.view());
     });

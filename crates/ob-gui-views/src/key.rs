@@ -22,6 +22,38 @@ impl PrKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum PerfWindow {
+    Hour,
+    #[default]
+    Day,
+    Week,
+    All,
+}
+
+impl PerfWindow {
+    pub const ALL: [Self; 4] = [Self::Hour, Self::Day, Self::Week, Self::All];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Hour => "1h",
+            Self::Day => "24h",
+            Self::Week => "7d",
+            Self::All => "all",
+        }
+    }
+
+    pub(crate) const fn next(self) -> Self {
+        match self {
+            Self::Hour => Self::Day,
+            Self::Day => Self::Week,
+            Self::Week => Self::All,
+            Self::All => Self::Hour,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ViewKey {
     Sidebar,
@@ -32,6 +64,7 @@ pub enum ViewKey {
     Bindings,
     Prs(PrKind),
     Stats,
+    Perf(PerfWindow),
     Turns(String),
     Requests,
     Proposals,
@@ -115,6 +148,7 @@ impl ViewKey {
             Self::Bindings => "/view/bindings".to_owned(),
             Self::Prs(kind) => format!("/view/prs/{}", kind.name()),
             Self::Stats => "/view/stats".to_owned(),
+            Self::Perf(window) => format!("/view/perf/{}", window.name()),
             Self::Turns(ws) => format!("/view/turns/{ws}"),
             Self::Requests => "/view/requests".to_owned(),
             Self::Proposals => "/view/proposals".to_owned(),

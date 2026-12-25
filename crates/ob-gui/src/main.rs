@@ -48,6 +48,7 @@ mod orchestrator_thread;
 mod overlays;
 mod palette_model;
 mod pane_frame;
+mod perf_view;
 mod pr_header;
 mod pr_header_view;
 mod pr_log;
@@ -70,6 +71,7 @@ mod status_bar;
 mod stderr_log;
 mod stub;
 mod tab_strip;
+mod table_view;
 mod tabs;
 mod terminals;
 #[cfg(test)]
