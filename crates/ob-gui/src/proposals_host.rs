@@ -117,6 +117,10 @@ impl ProposalsHost {
         self.pane.waiting_in(ws)
     }
 
+    pub(crate) const fn wants_escape(&self) -> bool {
+        self.pane.wants_escape()
+    }
+
     pub(crate) const fn cursor(&self) -> usize {
         self.pane.cursor()
     }

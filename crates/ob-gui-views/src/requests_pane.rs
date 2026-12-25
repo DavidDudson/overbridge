@@ -150,6 +150,11 @@ impl RequestsPane {
     }
 
     #[must_use]
+    pub const fn wants_escape(&self) -> bool {
+        self.inbox.reviewing() || self.noting.is_some()
+    }
+
+    #[must_use]
     pub const fn cursor(&self) -> usize {
         self.cursor
     }

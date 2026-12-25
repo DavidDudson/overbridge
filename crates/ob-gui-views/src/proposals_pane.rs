@@ -149,6 +149,11 @@ impl ProposalsPane {
     }
 
     #[must_use]
+    pub const fn wants_escape(&self) -> bool {
+        self.reviewing || self.picked.is_some() || self.all.is_some() || self.noting.is_some()
+    }
+
+    #[must_use]
     pub const fn cursor(&self) -> usize {
         self.cursor
     }
@@ -658,10 +663,11 @@ mod tests {
         press(&mut pane, &["enter", "c"]);
 
         pane.select_workspace("ws2");
+        let asked = pane.wants_escape();
         press(&mut pane, &["escape"]);
         pane.refresh(&Served(served));
 
-        assert_eq!(pane.cursor(), 0);
+        assert_eq!((asked, pane.cursor()), (true, 0));
     }
 
     fn approval(ws: &str, id: u64, rev: u64) -> ActionCall {

@@ -3375,8 +3375,22 @@ impl Shell {
         true
     }
 
+    fn panel_left(&self) -> bool {
+        self.overlay.is_panel() && (self.top_focused || self.turns_focused())
+    }
+
+    fn panel_wants_escape(&self) -> bool {
+        !self.panel_left()
+            && match self.overlay {
+                Overlay::Requests => self.requests.wants_escape(),
+                Overlay::Proposals => self.proposals.wants_escape(),
+                Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => false,
+            }
+    }
+
     fn on_log_escape(&mut self, event: &KeyDownEvent) -> bool {
         !self.overlay.covers()
+            && !self.panel_wants_escape()
             && self.cover == Cover::None
             && self.full_diff().is_none()
             && key_of(&event.keystroke).name == "escape"
@@ -3468,7 +3482,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        let panel_left = self.overlay.is_panel() && (self.top_focused || self.turns_focused());
+        let panel_left = self.panel_left();
         if self.overlay == Overlay::Proposals
             && !panel_left
             && self.proposals_key(&key, keystroke.key_char.as_deref(), window, cx)
