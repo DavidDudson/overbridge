@@ -14,6 +14,7 @@
       "head": "bbb",
       "group": "direct",
       "ci": "success",
+      "items": ["acme/app#1"],
       "mergeable": "MERGEABLE",
       "humanThreads": 2,
       "botThreads": 1,
@@ -49,7 +50,9 @@
       "author": "dev",
       "draft": false,
       "updatedAt": "2026-01-04T00:00:00Z",
-      "group": "direct"
+      "group": "direct",
+      "items": ["acme/app#1"],
+      "after": ["acme/app#7"]
     }
   ],
   "silence": {

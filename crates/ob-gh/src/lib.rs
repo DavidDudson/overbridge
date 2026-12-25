@@ -7,6 +7,7 @@
 
 mod api;
 mod bulk;
+mod change_refs;
 mod checks;
 mod ci_logs;
 mod client;

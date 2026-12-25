@@ -3,7 +3,7 @@
 use ob_proto::gui::{PrReviewEnv, PrRow, Prs};
 use serde::Deserialize;
 
-use crate::Silence;
+use crate::{Silence, change};
 
 /// The inputs of `GET /view/prs/<kind>`; row fields beyond the model are ignored.
 #[derive(Debug, Clone, Deserialize)]
@@ -25,6 +25,10 @@ pub struct Row {
     pub row: PrRow,
     #[serde(default, rename = "seenAt")]
     pub seen_at: Option<String>,
+    #[serde(default)]
+    pub items: Vec<String>,
+    #[serde(default)]
+    pub after: Vec<String>,
 }
 
 /// Workspace opened to review a PR, with its findings.
@@ -92,9 +96,16 @@ pub fn prs(input: Input) -> Prs {
         review_env,
     } = input;
     let reviews = kind == "reviews";
+    let changed = if reviews {
+        change::changes(&rows)
+    } else {
+        Vec::new()
+    };
+    let mut changed = changed.into_iter();
     let rows = rows
         .into_iter()
-        .map(|Row { mut row, seen_at }| {
+        .map(|Row { mut row, seen_at, .. }| {
+            row.change = changed.next().unwrap_or_default();
             let team = row.group.as_deref() == Some("team");
 
             row.silenced = silence

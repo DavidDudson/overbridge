@@ -1,5 +1,5 @@
 use ob_gui_api::Token;
-use ob_proto::gui::{PrReviewEnv, PrRow};
+use ob_proto::gui::{PrChange, PrReviewEnv, PrRow};
 
 use crate::lines::{Mark, Span, ViewLine};
 
@@ -114,8 +114,8 @@ pub(crate) fn arranged(rows: &[PrRow], sort: Sort) -> Vec<(Bucket, &PrRow)> {
     out
 }
 
-fn ci_span(pr: &PrRow) -> Option<Span> {
-    let (text, token) = match pr.ci.as_deref()? {
+fn ci_span(ci: Option<&str>) -> Option<Span> {
+    let (text, token) = match ci? {
         "success" => ("CI passed", Token::StatusDone),
         "failure" => ("CI failed", Token::StatusFailed),
         "pending" => ("CI running", Token::StatusRunning),
@@ -158,7 +158,7 @@ fn details(pr: &PrRow) -> Vec<Span> {
             .as_ref()
             .map(|teams| Span::new(format!("via {teams}"), Token::InkMuted)),
     );
-    out.extend(ci_span(pr));
+    out.extend(ci_span(pr.ci.as_deref()));
     out.extend(merge_span(pr));
     out.extend(pr.bots.iter().flatten().map(|bot| {
         let note = bot
@@ -217,6 +217,44 @@ pub(crate) fn row_lines(pr: &PrRow, selected: bool) -> [ViewLine; 2] {
     ]
 }
 
+fn change_line(entry: &PrChange, current: &str) -> ViewLine {
+    let place = entry
+        .order
+        .map_or_else(|| "-".to_owned(), |order| format!("{order}."));
+    let mut spans = vec![Span::new(
+        format!("      {place} {}#{}", entry.repo, entry.number),
+        Token::Ink,
+    )];
+    if let Some(mut ci) = ci_span(entry.ci.as_deref()) {
+        ci.text.insert_str(0, "  ");
+        spans.push(ci);
+    }
+    if entry.url == current {
+        spans.push(Span::new("  this PR", Token::InkMuted));
+    } else if !entry.listed {
+        spans.push(Span::new("  not in your reviews", Token::InkMuted));
+    }
+
+    ViewLine {
+        spans,
+        selected: false,
+    }
+}
+
+pub(crate) fn change_lines(pr: &PrRow) -> Vec<ViewLine> {
+    if pr.change.is_empty() {
+        return Vec::new();
+    }
+    let heading = if pr.change.iter().all(|entry| entry.order.is_none()) {
+        "    same change · order unknown"
+    } else {
+        "    merge order"
+    };
+    let mut lines = vec![ViewLine::plain(heading, Token::InkMuted)];
+    lines.extend(pr.change.iter().map(|entry| change_line(entry, &pr.url)));
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
@@ -241,6 +279,40 @@ mod tests {
             kept: 0,
             held: 0,
         }
+    }
+
+    #[rstest]
+    #[case::declared(
+        Some(1),
+        "    merge order",
+        "      1. acme/api#1  CI failed  not in your reviews"
+    )]
+    #[case::undeclared(
+        None,
+        "    same change · order unknown",
+        "      - acme/api#1  CI failed  not in your reviews"
+    )]
+    fn a_change_lists_its_prs(
+        #[case] order: Option<u32>,
+        #[case] heading: &str,
+        #[case] line: &str,
+    ) {
+        let mut row = pr(2);
+        row.change = vec![PrChange {
+            repo: "acme/api".to_owned(),
+            number: 1,
+            url: "other".to_owned(),
+            order,
+            ci: Some("failure".to_owned()),
+            listed: false,
+        }];
+
+        let lines: Vec<String> = change_lines(&row)
+            .iter()
+            .map(|line| line.spans.iter().map(|span| span.text.as_str()).collect())
+            .collect();
+
+        assert_eq!(lines, [heading, line]);
     }
 
     #[rstest]

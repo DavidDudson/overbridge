@@ -990,6 +990,18 @@ pub struct PrBot {
     pub detail: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrChange {
+    pub repo: String,
+    pub number: u64,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci: Option<String>,
+    pub listed: bool,
+}
+
 /// The review environment of a listed PR.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PrReviewEnv {
@@ -1062,6 +1074,8 @@ pub struct PrRow {
     /// Reviews list: the review environment opened for this PR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<PrReviewEnv>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub change: Vec<PrChange>,
 }
 
 /// `GET /gui/prs/<kind>`: `prs` (yours) or `reviews` (asked of you).

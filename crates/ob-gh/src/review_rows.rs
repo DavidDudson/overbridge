@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 
 use crate::bulk::GraphQl;
+use crate::change_refs::{after_of, items_of};
 use crate::gates::{ci_of_checks, pending_checks};
 use crate::probe::{REVIEW_PAGE_SIZE, review_search_string};
 use crate::query::{nodes_of, obj_of, str_of};
@@ -18,6 +19,7 @@ use crate::time::parse_utc;
 /// A review request PR's fields. `review-requested:<me>` matches me and my teams, so `reviewRequests` tells them apart.
 pub(crate) const REVIEW_FIELDS: &str = r"
   number title url isDraft updatedAt mergeable reviewDecision headRefOid headRefName baseRefName isCrossRepository
+  body closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } }
   author { login }
   repository { nameWithOwner }
   reviewRequests(first: 20) { nodes { requestedReviewer {
@@ -225,7 +227,22 @@ pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
     if !reviews.is_empty() {
         row.insert("reviews".into(), Value::Array(reviews));
     }
+    insert_refs(&mut row, node);
     Value::Object(row)
+}
+
+fn insert_refs(row: &mut Map<String, Value>, node: &Value) {
+    let repo = obj_of(node, "repository")
+        .and_then(|node| str_of(node, "nameWithOwner"))
+        .unwrap_or("");
+    for (key, refs) in [
+        ("items", items_of(node, repo)),
+        ("after", after_of(node, repo)),
+    ] {
+        if !refs.is_empty() {
+            row.insert(key.into(), refs.into());
+        }
+    }
 }
 
 /// Each reviewer's latest review as a row keeps it: who, what they said, when, and the commit reviewed (for decorators).

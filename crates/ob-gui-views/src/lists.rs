@@ -11,7 +11,7 @@ use crate::fetch::Fetch;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::prs::sections;
-use crate::reviews::{Bucket, Sort, arranged, row_lines};
+use crate::reviews::{Bucket, Sort, arranged, change_lines, row_lines};
 use crate::slot::Slot;
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
@@ -451,6 +451,9 @@ impl PrsPane {
                 ));
             }
             out.extend(row_lines(pr, index == self.cursor));
+            if index == self.cursor {
+                out.extend(change_lines(pr));
+            }
         }
     }
 
