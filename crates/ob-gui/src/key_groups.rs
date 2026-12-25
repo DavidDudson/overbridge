@@ -61,6 +61,7 @@ const REQUESTS: &[Row] = &[
     row(&["a"], "Approve once"),
     row(&["w"], "Approve for the workspace"),
     row(&["d"], "Deny"),
+    row(&["N"], "Deny with a note"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Cancel"),
     CLOSE,
