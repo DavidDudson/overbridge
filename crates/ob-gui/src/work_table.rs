@@ -7,7 +7,7 @@ use gpui::{
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{Mark, Span, TableHead, ViewLine, WorkTable};
+use ob_gui_views::{Mark, Span, TableHead, WorkLine, WorkTable};
 
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -25,7 +25,7 @@ fn title(head: &TableHead) -> String {
     match head.sorted {
         Some(true) => format!("{} ↓", head.label),
         Some(false) => format!("{} ↑", head.label),
-        None => head.label.to_owned(),
+        None => head.label.clone(),
     }
 }
 
@@ -51,21 +51,28 @@ pub(crate) fn work_table(
         .flex_none()
         .border_b_1()
         .border_color(paint(Token::Line))
-        .children(table.heads.iter().zip(&widths).map(|(head, share)| {
-            let sort = Rc::clone(&sort);
-            let id = head.id;
-            let ink = if head.sorted.is_some() {
-                Token::InkBright
-            } else {
-                Token::InkMuted
-            };
-            cell(*share)
-                .id(SharedString::from(format!("work-head-{id}")))
-                .text_color(paint(ink))
-                .hover(|style| style.bg(paint(Token::Hull)))
-                .on_click(move |_, window, cx| sort(id, window, cx))
-                .child(title(head))
-        }));
+        .children(
+            table
+                .heads
+                .iter()
+                .zip(&widths)
+                .enumerate()
+                .map(|(index, (head, share))| {
+                    let sort = Rc::clone(&sort);
+                    let id = head.id;
+                    let ink = if head.sorted.is_some() {
+                        Token::InkBright
+                    } else {
+                        Token::InkMuted
+                    };
+                    cell(*share)
+                        .id(SharedString::from(format!("work-head-{index}")))
+                        .text_color(paint(ink))
+                        .hover(|style| style.bg(paint(Token::Hull)))
+                        .on_click(move |_, window, cx| sort(id, window, cx))
+                        .child(title(head))
+                }),
+        );
     let span = |span: &Span| {
         let mark = span.mark.map(|mark| match mark {
             Mark::Silenced => Icon::new(Lucide::BellOff)
@@ -77,25 +84,37 @@ pub(crate) fn work_table(
             div().text_color(paint(span.token)).child(span.text.clone()),
         )
     };
-    let row =
-        |row: &ViewLine| {
-            let background = if row.selected {
-                Token::Selected
-            } else {
-                Token::Deck
-            };
-            div().flex().flex_none().bg(paint(background)).children(
-                row.spans.iter().zip(&widths).map(|(cell_span, share)| {
+    let title_at = table.heads.iter().position(|head| head.id == "title");
+    let row = |work: &WorkLine| {
+        let (row, badges) = (&work.line, &work.badges);
+        let background = if row.selected {
+            Token::Selected
+        } else {
+            Token::Deck
+        };
+        div().flex().flex_none().bg(paint(background)).children(
+            row.spans
+                .iter()
+                .zip(&widths)
+                .enumerate()
+                .map(|(index, (cell_span, share))| {
                     let (mark, text) = span(cell_span);
+                    let badges = badges.iter().filter(|_| Some(index) == title_at);
                     cell(*share)
                         .flex()
                         .items_center()
                         .gap(px(f32::from(space::S6)))
-                        .child(text)
+                        .child(text.min_w_0().overflow_hidden().text_ellipsis())
                         .children(mark)
+                        .children(badges.map(|badge| {
+                            div()
+                                .flex_none()
+                                .text_color(paint(badge.token))
+                                .child(badge.text.clone())
+                        }))
                 }),
-            )
-        };
+        )
+    };
 
     div()
         .flex()

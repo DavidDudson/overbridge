@@ -6,28 +6,37 @@ use ob_worklist::{
 };
 
 use crate::lines::{Mark, Span, ViewLine};
+use crate::work_decor;
 use crate::worklist::{Ready, Row, epic_text, has_epic, natural_key};
 
 const LOWEST_PRIORITY: u8 = 3;
+const FIELD_WEIGHT: u8 = 8;
+const TITLE: &str = "title";
 
 pub(crate) const DEFAULT_SORT: SortState = SortState {
     column: "rank",
     desc: false,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableHead {
     pub id: &'static str,
-    pub label: &'static str,
+    pub label: String,
     pub weight: u8,
     pub sorted: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkLine {
+    pub line: ViewLine,
+    pub badges: Vec<Span>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WorkTable {
     pub above: Vec<ViewLine>,
     pub heads: Vec<TableHead>,
-    pub rows: Vec<ViewLine>,
+    pub rows: Vec<WorkLine>,
     pub below: Vec<ViewLine>,
 }
 
@@ -140,7 +149,7 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
         TicketColumn {
             weight: 40,
             sort: Column {
-                id: "title",
+                id: TITLE,
                 label: "Title",
                 kind: Kind::Text,
                 starts_asc: true,
@@ -236,32 +245,63 @@ pub(crate) fn head_sort(list: &Worklist, sort: SortState, id: &str) -> SortState
 }
 
 pub(crate) fn heads(list: &Worklist, sort: SortState) -> Vec<TableHead> {
-    visible(list)
-        .into_iter()
-        .map(|column| TableHead {
+    let mut heads = Vec::new();
+
+    for column in visible(list) {
+        if column.sort.id == TITLE {
+            heads.extend(list.columns.iter().map(|name| TableHead {
+                id: "",
+                label: name.clone(),
+                weight: FIELD_WEIGHT,
+                sorted: None,
+            }));
+        }
+        heads.push(TableHead {
             id: column.sort.id,
-            label: column.sort.label,
+            label: column.sort.label.to_owned(),
             weight: column.weight,
             sorted: (sort.column == column.sort.id).then_some(sort.desc),
-        })
-        .collect()
+        });
+    }
+
+    heads
 }
 
 pub(crate) fn cells(list: &Worklist, row: &Row<'_>, now_ms: i64) -> ViewLine {
     let silenced = row.work.ranking.as_ref().is_some_and(|rank| rank.silenced);
-    let spans = visible(list)
-        .into_iter()
-        .map(|column| {
-            let mut span = (column.cell)(row, now_ms);
-            if silenced {
-                span.token = Token::InkMuted;
-            }
-            span
-        })
-        .collect();
+    let mut spans = Vec::new();
+
+    for column in visible(list) {
+        if column.sort.id == TITLE {
+            spans.extend(
+                list.columns
+                    .iter()
+                    .map(|name| work_decor::field(row.work, name)),
+            );
+        }
+        spans.push((column.cell)(row, now_ms));
+    }
+    if silenced {
+        for span in &mut spans {
+            span.token = Token::InkMuted;
+        }
+    }
 
     ViewLine {
         spans,
         selected: false,
     }
+}
+
+pub(crate) fn badges(row: &Row<'_>) -> Vec<Span> {
+    let silenced = row.work.ranking.as_ref().is_some_and(|rank| rank.silenced);
+    let mut spans = work_decor::badges(row.work);
+
+    if silenced {
+        for span in &mut spans {
+            span.token = Token::InkMuted;
+        }
+    }
+
+    spans
 }
