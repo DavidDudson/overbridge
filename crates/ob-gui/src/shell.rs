@@ -88,6 +88,7 @@ use crate::rail;
 use crate::removal;
 use crate::removal_view;
 use crate::requests_host::{Job, RequestsHost};
+use crate::requests_view;
 use crate::review_host::{self, ReviewHost};
 use crate::running;
 use crate::running_view::{self, RunningScreen};
@@ -1834,6 +1835,8 @@ impl Shell {
         typed: Option<&str>,
         cx: &Context<'_, Self>,
     ) -> KeyOutcome {
+        self.requests
+            .set_whole(requests_view::card_in_view(&self.panel.handle));
         let (outcome, job) = self.requests.key(key, typed);
         if let Some(job) = job {
             Self::run_job(job, cx);
@@ -2827,32 +2830,49 @@ impl Shell {
         )
     }
 
+    fn press_request(&mut self, name: &str, cx: &mut Context<'_, Self>) {
+        let key = Key {
+            name: name.to_owned(),
+            modifiers: Modifiers::NONE,
+        };
+        self.requests_key(&key, None, cx);
+        cx.notify();
+    }
+
+    fn scroll_panel(&mut self, title: &'static str, anchor: usize, cursor: usize) {
+        if self.panel.anchor != Some((title, anchor, cursor)) {
+            self.panel.anchor = Some((title, anchor, cursor));
+            self.panel.handle.scroll_to_top_of_item(anchor);
+        }
+    }
+
     fn side_panel(
         &mut self,
         width: f32,
         keyboard: bool,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
-        let (title, rows, anchor, cursor) = match self.overlay {
-            Overlay::Requests => (
-                "Requests",
-                self.requests.lines(),
-                self.requests.anchor(),
-                self.requests.cursor(),
-            ),
-            Overlay::Proposals => (
-                "Proposals",
-                self.proposals.lines(),
-                self.proposals.anchor(),
-                self.proposals.cursor(),
-            ),
+        let (title, content) = match self.overlay {
+            Overlay::Requests => {
+                let sections = self.requests.sections();
+                self.scroll_panel("Requests", 0, self.requests.cursor());
+                let on_press = request_presses(cx.entity().downgrade());
+                let content =
+                    requests_view::panel(&sections, &self.theme, &self.panel.handle, &on_press);
+                ("Requests", content)
+            }
+            Overlay::Proposals => {
+                let rows = self.proposals.lines();
+                self.scroll_panel(
+                    "Proposals",
+                    self.proposals.anchor(),
+                    self.proposals.cursor(),
+                );
+                let content = lines_view::wrapped(&rows, &self.theme, &self.panel.handle);
+                ("Proposals", content.into_any_element())
+            }
             Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => return None,
         };
-        if self.panel.anchor != Some((title, anchor, cursor)) {
-            self.panel.anchor = Some((title, anchor, cursor));
-            self.panel.handle.scroll_to_top_of_item(anchor);
-        }
-        let content = lines_view::wrapped(&rows, &self.theme, &self.panel.handle);
 
         Some(
             div()
@@ -2867,10 +2887,7 @@ impl Shell {
                     window.focus(&shell.focus, cx);
                     cx.notify();
                 }))
-                .child(
-                    PaneFrame::new(&self.theme, title.to_owned(), content.into_any_element())
-                        .keyboard(keyboard),
-                )
+                .child(PaneFrame::new(&self.theme, title.to_owned(), content).keyboard(keyboard))
                 .into_any_element(),
         )
     }
@@ -4704,7 +4721,7 @@ impl Shell {
                     .children(header)
                     .children(orchestrating.then(|| self.list_status()).flatten())
                     .children(turns)
-                    .children(pane.map(|pane| div().flex_1().w_full().child(pane)))
+                    .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
                     .children(orchestrating.then(|| self.prompt_line()).flatten())
                     .children(orchestrating.then(|| self.list_note()).flatten()),
             )
@@ -5039,6 +5056,14 @@ fn request_daemon(settings: &Settings) -> Option<Daemon> {
             sock,
             std_duration(GuiViewsSection::default().request_timeout),
         )
+    })
+}
+
+fn request_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
+    Rc::new(move |name, _, cx| {
+        shell
+            .update(cx, |shell, cx| shell.press_request(name, cx))
+            .unwrap_or_default();
     })
 }
 
@@ -5564,7 +5589,7 @@ mod tests {
                 shell.overlay.is_panel(),
                 shell.overlay.covers(),
                 shell.requests.waiting_in(&ws),
-                shell.requests.anchor(),
+                shell.requests.cursor(),
             )
         };
 
@@ -5582,6 +5607,18 @@ mod tests {
 
         assert_eq!((opened, closed), ((true, false, 1, 1), false));
         assert_eq!(moved, [1, 0]);
+
+        cx.simulate_keystrokes("alt-r");
+        cx.run_until_parked();
+        let mut armed = |height: f32| {
+            cx.simulate_resize(gpui::size(px(1600.0), px(height)));
+            cx.run_until_parked();
+            cx.simulate_keystrokes("escape a");
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| shell.requests.wants_escape())
+        };
+
+        assert_eq!([armed(1000.0), armed(160.0)], [true, false]);
     }
 
     #[gpui::test]

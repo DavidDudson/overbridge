@@ -33,6 +33,7 @@ paths:
 - Add a work list column as one `TicketColumn` in `crates/ob-gui-views/src/work_table.rs`; the sort keys, the heads and the drawing in `work_table.rs` of `ob-gui` follow from it.
 - Mount a data pane in the shell as a host module (`TopHost`, `RequestsHost`, `TurnsHost`) that takes a read and a key and returns lines or an intent. Alt-T and Alt-N hand the keyboard to the top pane and the turns drawer. Alt-M (and the palette entries `Tab: @<name>`) shows an orchestration tab (`tabs.rs`) over the pane; add each tab to `Tab::ALL`.
 - Show requests (Alt-R) and proposals (Alt-P) in the side panel beside the pane, never over it. The panel takes the diff column's place, lists every workspace's rows and lands on the selected workspace's. It wraps its lines, so what is approved is never cut. A title bar button shows only while the selected workspace has one waiting.
+- Draw the requests panel as the picked request's card, its buttons, then the queue (`requests_view.rs`). A button presses the pane's own key. Offer approval only while the whole card is in view.
 - Add a PR header action as a `HeaderAction` in `pr_header.rs` and list it in `ALL`, which the palette, the leader chord and the shortcuts sheet read.
 - Give a new pane key a row in `key_groups.rs`, which the shortcuts sheet reads. A new pane is a `Place` and a case in its key test.
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.

@@ -55,6 +55,7 @@ mod rail;
 mod removal;
 mod removal_view;
 mod requests_host;
+mod requests_view;
 mod review_host;
 mod running;
 mod running_view;

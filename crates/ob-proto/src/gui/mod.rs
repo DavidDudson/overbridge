@@ -1330,6 +1330,20 @@ pub struct RequestRow {
     pub digest: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<RequestShown>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RequestShown {
+    pub heading: String,
+    pub argv: Vec<String>,
+    pub line: String,
+    pub cwd: String,
+    pub ws: String,
+    pub origin: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 /// `GET /gui/requests`: what waits on the user, oldest first.

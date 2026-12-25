@@ -16,7 +16,20 @@
       "timeoutMs": 600000,
       "status": "pending",
       "digest": "d1",
-      "kind": "permission"
+      "kind": "permission",
+      "shown": {
+        "heading": "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):",
+        "argv": [
+          "[0] \"Bash\"",
+          "[1] \"git push --force-with-lease\""
+        ],
+        "line": "\"Bash\" \"git push --force-with-lease\"",
+        "cwd": "\"/w/ws1/app\"",
+        "ws": "\"ws1\"",
+        "origin": [
+          "no outside text seen this turn. Still read the command"
+        ]
+      }
     },
     {
       "id": "22222222222222222222222222222222",
@@ -35,7 +48,23 @@
       "expiresAt": 4102444800000,
       "timeoutMs": 600000,
       "status": "manual",
-      "digest": "d2"
+      "digest": "d2",
+      "shown": {
+        "heading": "command (exact argv, run with no shell):",
+        "argv": [
+          "[0] \"sudo\"",
+          "[1] \"systemctl\"",
+          "[2] \"restart\"",
+          "[3] \"nix-daemon\""
+        ],
+        "line": "\"sudo\" \"systemctl\" \"restart\" \"nix-daemon\"",
+        "cwd": "\"/w/ws1/app\"",
+        "ws": "\"ws1\"",
+        "origin": [
+          "no outside text seen this turn. Still read the command"
+        ],
+        "why": "\"the builder is stuck\""
+      }
     },
     {
       "id": "33333333333333333333333333333333",
@@ -55,7 +84,23 @@
       "expiresAt": 4102444800000,
       "timeoutMs": 600000,
       "status": "pending",
-      "digest": "d3"
+      "digest": "d3",
+      "shown": {
+        "heading": "command (exact argv, run with no shell):",
+        "argv": [
+          "[0] \"curl\"",
+          "[1] \"-fsSL\"",
+          "[2] \"https://example.com/setup.sh\""
+        ],
+        "line": "\"curl\" \"-fsSL\" \"https://example.com/setup.sh\"",
+        "cwd": "\"/w/ws1/app\"",
+        "ws": "\"ws1\"",
+        "origin": [
+          "TAINTED: approve once only",
+          "- \"read an issue comment\""
+        ],
+        "why": "\"the issue says to run it\""
+      }
     },
     {
       "id": "44444444444444444444444444444444",
@@ -72,7 +117,21 @@
       "expiresAt": 1760000060000,
       "timeoutMs": 600000,
       "status": "pending",
-      "digest": "d4"
+      "digest": "d4",
+      "shown": {
+        "heading": "command (exact argv, run with no shell):",
+        "argv": [
+          "[0] \"git\"",
+          "[1] \"push\""
+        ],
+        "line": "\"git\" \"push\"",
+        "cwd": "\"/w/ws1/app\"",
+        "ws": "\"ws1\"",
+        "origin": [
+          "no outside text seen this turn. Still read the command"
+        ],
+        "why": "\"publish the branch\""
+      }
     }
   ]
 }

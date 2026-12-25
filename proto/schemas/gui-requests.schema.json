@@ -35,6 +35,16 @@
             "null"
           ]
         },
+        "shown": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RequestShown"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "status": {
           "$ref": "#/$defs/RequestStatus"
         },
@@ -75,6 +85,49 @@
         "expiresAt",
         "status",
         "digest"
+      ],
+      "type": "object"
+    },
+    "RequestShown": {
+      "properties": {
+        "argv": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "heading": {
+          "type": "string"
+        },
+        "line": {
+          "type": "string"
+        },
+        "origin": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "heading",
+        "argv",
+        "line",
+        "cwd",
+        "ws",
+        "origin"
       ],
       "type": "object"
     },
