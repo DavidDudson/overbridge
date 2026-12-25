@@ -7,6 +7,11 @@ mod ingest;
     clippy::result_large_err,
     reason = "rusqlite's row closures return its error"
 )]
+mod read;
+#[expect(
+    clippy::result_large_err,
+    reason = "rusqlite's row closures return its error"
+)]
 mod schema;
 #[expect(
     clippy::result_large_err,
@@ -109,6 +114,18 @@ impl Store {
         let mut db = rusqlite::Connection::open(path)?;
         schema::migrate(&mut db)?;
         Ok(Self { db })
+    }
+
+    /// # Errors
+    /// The database cannot be read.
+    pub fn workspaces(&self, dir: &str) -> Result<Vec<String>, AnalyticsError> {
+        read::workspaces(&self.db, dir)
+    }
+
+    /// # Errors
+    /// The database cannot be read.
+    pub fn lines(&self, dir: &str, ws: &str) -> Result<Vec<u8>, AnalyticsError> {
+        read::lines(&self.db, dir, ws)
     }
 
     /// # Errors
