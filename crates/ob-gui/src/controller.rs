@@ -21,6 +21,7 @@ use crate::workspace_list::{self, ListState, Shown};
 pub(crate) enum Outcome {
     /// Redraw or nothing: the state already changed.
     Idle,
+    Opened,
     Quit,
     /// A top-panel button was chosen; its `<repo>/<id>` key.
     Press(String),
@@ -530,11 +531,20 @@ impl Controller {
             if self.collapsed() {
                 self.toggle_sidebar();
             } else if self.list_keyboard {
-                self.workspaces.travel(*forward);
+                return self.travel(*forward);
             }
             return Outcome::Idle;
         }
         action.map_or(Outcome::Idle, |action| self.run(action))
+    }
+
+    fn travel(&mut self, forward: bool) -> Outcome {
+        let left = self.workspaces.focused().map(str::to_owned);
+        self.workspaces.travel(forward);
+        if self.workspaces.focused() == left.as_deref() {
+            return Outcome::Idle;
+        }
+        Outcome::Opened
     }
 
     fn press_in_prompt(&mut self, name: &str, text: Option<&str>) -> Outcome {
@@ -608,7 +618,9 @@ impl Controller {
             self.release();
             self.workspaces.toggle_fold();
         } else if action == Action::Enter {
-            self.workspaces.open_selected();
+            if self.workspaces.open_selected().is_some() {
+                return Outcome::Opened;
+            }
         } else if action == Action::Item {
             return self.open_item();
         } else if action == Action::New {
@@ -801,6 +813,32 @@ mod tests {
     }
 
     #[test]
+    fn only_a_key_that_opens_a_workspace_says_so() {
+        let mut controller = controller();
+        controller.set_list_keyboard(true);
+        let presses = [
+            ("j", Outcome::Idle),
+            ("enter", Outcome::Opened),
+            ("k", Outcome::Idle),
+            ("v", Outcome::Idle),
+            ("enter", Outcome::Opened),
+            ("enter", Outcome::Opened),
+            ("h", Outcome::Opened),
+            ("h", Outcome::Idle),
+            ("l", Outcome::Opened),
+            ("s", Outcome::Idle),
+            ("f", Outcome::Idle),
+        ];
+        for (name, expect) in presses {
+            assert_eq!(
+                press(&mut controller, name, Modifiers::NONE, None),
+                expect,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn list_keys_move_open_and_quit() {
         let mut controller = controller();
         let moves = [
@@ -962,7 +1000,7 @@ mod tests {
         for (name, expect) in [("h", "a"), ("l", "b")] {
             assert_eq!(
                 press(&mut controller, name, Modifiers::NONE, None),
-                Outcome::Idle
+                Outcome::Opened
             );
             assert_eq!(controller.workspaces().focused(), Some(expect), "{name}");
             assert_eq!(selected(&controller), Some(expect), "{name}");

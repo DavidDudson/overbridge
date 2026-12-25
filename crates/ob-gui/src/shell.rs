@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -23,7 +24,9 @@ use ob_gui_api::{
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
-use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, start_call, std_duration};
+use ob_gui_views::{
+    ActionCall, DiffTarget, FetchError, GuiViewsSection, ViewLine, start_call, std_duration,
+};
 use ob_proto::gui::WorkRow;
 use ob_terminal_gpui::{PaneKind, session_id};
 
@@ -261,6 +264,7 @@ pub(crate) struct Shell {
     daemon: Option<Daemon>,
     /// The other orchestration tabs' panes.
     tabs: Tabs,
+    tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
@@ -307,6 +311,7 @@ impl Shell {
             )
         });
         let (root_for_actions, actions_daemon) = (root.clone(), daemon.clone());
+        let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
@@ -358,6 +363,7 @@ impl Shell {
             root,
             daemon,
             tabs: Tabs::default(),
+            tab_actions,
             diff_open: HashSet::new(),
             diff_return: HashSet::new(),
             edit_request: None,
@@ -1220,6 +1226,27 @@ impl Shell {
         .detach();
     }
 
+    fn post_tab_call(&self, call: ActionCall, cx: &Context<'_, Self>) {
+        let actions = Arc::clone(&self.tab_actions);
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    actions.lock().map_or_else(
+                        |_| Err("actions are unavailable".to_owned()),
+                        |mut actions| actions.post(&call),
+                    )
+                })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.tabs.posted(result);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
     /// Gives `key` to the pane of the open orchestration tab; true when the pane used it.
     fn tab_key(
         &mut self,
@@ -1235,7 +1262,11 @@ impl Shell {
             }
             outcome
         } else {
-            self.tabs.key(tab, key)
+            let outcome = self.tabs.key(tab, key);
+            if let Some(call) = self.tabs.take_call() {
+                self.post_tab_call(call, cx);
+            }
+            outcome
         };
         if outcome == KeyOutcome::Ignored && key.name == "q" {
             self.toggle_tab(tab, window, cx);
@@ -1575,6 +1606,7 @@ impl Shell {
         let Some(keystroke) = palette_model::keystroke(key) else {
             return;
         };
+        let from_list = self.list_has_keyboard(window);
         self.cover = Cover::None;
         self.overlay = Overlay::None;
         self.focus_top(false);
@@ -1586,6 +1618,9 @@ impl Shell {
             window,
             cx,
         );
+        if !from_list && self.controller.prompt().is_none() && !self.controller.awaiting_confirm() {
+            self.focus_pane(window, cx);
+        }
     }
 
     /// The line under the workspace list.
@@ -2044,7 +2079,7 @@ impl Shell {
     /// Does what a key press asked of the window.
     fn carry_out(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
         match outcome {
-            Outcome::Idle | Outcome::Tab(_) => {}
+            Outcome::Idle | Outcome::Opened | Outcome::Tab(_) => {}
             Outcome::Quit => cx.quit(),
             Outcome::Slot(action) => {
                 let shown = match action {
@@ -2148,7 +2183,7 @@ impl Shell {
         self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
     }
 
-    /// Gives `key` to the workspace list, and the keyboard to the tab it leaves open.
+    /// Gives `key` to the workspace list, and the keyboard to the tab it opens.
     fn press_list(
         &mut self,
         key: &Key,
@@ -2168,6 +2203,7 @@ impl Shell {
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
         let outcome = self.controller.press(key, text);
+        let opened = outcome == Outcome::Opened;
         if let Outcome::Tab(name) = outcome {
             if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab)) {
                 self.toggle_tab(tab, window, cx);
@@ -2177,7 +2213,7 @@ impl Shell {
         }
         self.follow_cursor();
         self.sync_top(cx);
-        if self.controller.workspaces().focused().is_some()
+        if opened
             && !self.top_focused
             && !self.turns_focused()
             && self.diff_workspace().is_none()

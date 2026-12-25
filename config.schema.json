@@ -188,6 +188,15 @@
         "max-age": { "description": "How long a file is kept after its last write, such as 14d, 12h or a number of days. Default: 14d.", "type": ["string", "number"] }
       }
     },
+    "armada": {
+      "description": "How armadas run: work items started workspace by workspace as their blockers allow. Root-only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "description": "The mode `armada create` uses without --mode. merge: a blocker must merge. pr: its open PR is enough, and work is based on its branch. Default: merge.", "enum": ["merge", "pr"] },
+        "max-parallel": { "description": "Armada workspaces running at once, fewer while the machine is loaded. Default: 4.", "type": "integer", "minimum": 1 }
+      }
+    },
     "watch": {
       "description": "How overbridge watches the open PR of a finished workspace. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",

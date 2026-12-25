@@ -185,7 +185,7 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
 }
 
 /// `owner/repo` of a GitHub remote url.
-fn owner_repo(url: &str) -> Option<String> {
+pub(crate) fn owner_repo(url: &str) -> Option<String> {
     // the userinfo may name the host too, so the first match need not be it
     url.match_indices("github.com")
         .find_map(|(at, host)| slug(url.get(at.saturating_add(host.len())..)?))
