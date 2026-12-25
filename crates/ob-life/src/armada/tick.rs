@@ -1,7 +1,7 @@
 //! One scheduling pass: read what became of each item, plan with `ob_armada`, then start, thaw, link and
 //! retarget. Each step is recorded as soon as it is done, so a pass cut short repeats nothing.
 
-use ob_ids::github_slug;
+use ob_ids::GithubRepo;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
@@ -111,7 +111,11 @@ fn gh_ran(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<ob_spawn::Captured
 fn slug_of(ctx: &Ctx<'_>, repo: &str) -> Result<String, Failure> {
     let spec = get_repo(ctx, repo)?;
 
-    github_slug(&spec.url).ok_or_else(|| Failure::say(format!("{repo} is not a GitHub repo")))
+    spec.url
+        .parse::<GithubRepo>()
+        .ok()
+        .map(|repo| repo.to_string())
+        .ok_or_else(|| Failure::say(format!("{repo} is not a GitHub repo")))
 }
 
 /// What GitHub says of the items of `repo` that are not landed.

@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
-use ob_ids::github_slug;
+use ob_ids::GithubRepo;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -100,7 +100,11 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
         .iter()
         .filter(|(_, pm)| pm.name == "github")
         .map(|(result, pm)| {
-            let slug = github_slug(&result.url)
+            let slug = result
+                .url
+                .parse::<GithubRepo>()
+                .ok()
+                .map(|repo| repo.to_string())
                 .or_else(|| is_slug(&pm.project).then(|| pm.project.clone()));
 
             (*result, *pm, slug)
@@ -170,7 +174,12 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
             slugs: group
                 .iter()
                 .filter_map(|(result, _)| {
-                    github_slug(&result.url).map(|slug| (result.repo.clone(), slug))
+                    result
+                        .url
+                        .parse::<GithubRepo>()
+                        .ok()
+                        .map(|repo| repo.to_string())
+                        .map(|slug| (result.repo.clone(), slug))
                 })
                 .collect(),
             project,
