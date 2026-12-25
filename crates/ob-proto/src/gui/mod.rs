@@ -946,6 +946,8 @@ pub struct Prs {
     pub kind: String,
     pub at: u64,
     pub rows: Vec<PrRow>,
+    #[serde(default, rename = "reviewEnv", skip_serializing_if = "Option::is_none")]
+    pub review_env: Option<bool>,
 }
 
 /// Findings and their dispositions for one key (a source, a reviewer or a category).

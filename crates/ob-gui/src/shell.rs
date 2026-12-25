@@ -29,7 +29,7 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, GuiViewsSection, ViewLine, cleanup_call, start_call,
+    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, ViewLine, cleanup_call, start_call,
     std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
@@ -83,7 +83,7 @@ use crate::removal;
 use crate::removal_view;
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
-use crate::screens::{self, SCREENS};
+use crate::screens::{self, SCREENS, Screen};
 use crate::server_link::ServerLink;
 use crate::server_log;
 use crate::sidebar::view_caption;
@@ -1269,7 +1269,15 @@ impl Shell {
     fn title_bar(&self, cx: &Context<'_, Self>) -> TitleBar {
         let items = SCREENS
             .iter()
-            .map(|row| TabItem::new(row.label).hint(screens::key_label(row.key)))
+            .map(|row| {
+                let item = TabItem::new(row.label).hint(screens::key_label(row.key));
+                let waiting = u32::try_from(self.tabs.reviews_waiting()).unwrap_or(u32::MAX);
+                if row.screen == Screen::Reviews && waiting > 0 {
+                    item.badge(waiting)
+                } else {
+                    item
+                }
+            })
             .collect();
         let select = cx.entity().downgrade();
         let help = select.clone();
@@ -1532,6 +1540,9 @@ impl Shell {
             if let Some(call) = self.tabs.take_call() {
                 self.post_tab_call(call, cx);
             }
+            if let Some(goto) = self.tabs.take_open() {
+                self.follow(goto, window, cx);
+            }
             outcome
         };
         if tab == Tab::Work && self.tabs.work().take_filter_focus() {
@@ -1751,6 +1762,16 @@ impl Shell {
                 }
             }
         });
+    }
+
+    fn follow(&mut self, goto: Goto, window: &mut Window, cx: &mut Context<'_, Self>) {
+        match goto {
+            Goto::Url(url) => cx.open_url(&url),
+            Goto::Workspace(ws) if self.controller.open_workspace(&ws) => {
+                self.go_to(&ws, window, cx);
+            }
+            Goto::Workspace(ws) => self.notice = Some(format!("workspace {ws} is not listed")),
+        }
     }
 
     fn go_to(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {

@@ -3,13 +3,14 @@
 use std::collections::BTreeSet;
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
-use ob_proto::gui::{Prs, Worklist};
+use ob_proto::gui::{PrRow, Prs, Worklist};
 
 use crate::call::{ActionCall, silence_toggle_call};
 use crate::fetch::Fetch;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Mark, Span, ViewLine, error_line, step};
 use crate::prs::sections;
+use crate::reviews::{Bucket, Sort, arranged, row_lines};
 use crate::slot::Slot;
 use crate::worklist::{
     Chip, ChipState, Query, Ready, chip_states, epic_text, has_epic, row_key, selected_after,
@@ -218,13 +219,23 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Goto {
+    Url(String),
+    Workspace(String),
+}
+
 /// Grouped by what to do about each.
 #[derive(Debug, Default)]
 pub struct PrsPane {
     mine: Slot<Prs>,
     asked: Slot<Prs>,
-    reviews: bool,
+    yours: bool,
+    sort: Sort,
     cursor: usize,
+    call: Option<ActionCall>,
+    open: Option<Goto>,
+    refused: Option<String>,
 }
 
 impl PrsPane {
@@ -236,15 +247,64 @@ impl PrsPane {
 
     /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch, kind: PrKind) -> bool {
+        let kept = self.selected().map(|row| row.url.clone());
         let slot = match kind {
             PrKind::Prs => &mut self.mine,
             PrKind::Reviews => &mut self.asked,
         };
         let changed = slot.refresh(fetch, &ViewKey::Prs(kind));
-        let len = self.count();
-        self.cursor = step(self.cursor, 0, len);
+        self.reselect(kept.as_deref());
 
         changed
+    }
+
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.asked.model().map_or(0, |list| {
+            arranged(&list.rows, self.sort)
+                .iter()
+                .filter(|(bucket, _)| *bucket == Bucket::Ready)
+                .count()
+        })
+    }
+
+    pub const fn take_call(&mut self) -> Option<ActionCall> {
+        self.call.take()
+    }
+
+    pub const fn take_open(&mut self) -> Option<Goto> {
+        self.open.take()
+    }
+
+    pub fn posted(&mut self, result: Result<(), String>) {
+        self.refused = result.err();
+    }
+
+    fn ordered(&self) -> Vec<&PrRow> {
+        let Some(list) = self.shown().model() else {
+            return Vec::new();
+        };
+        if self.yours {
+            sections(list)
+                .into_iter()
+                .flat_map(|section| section.rows)
+                .collect()
+        } else {
+            arranged(&list.rows, self.sort)
+                .into_iter()
+                .map(|(_, row)| row)
+                .collect()
+        }
+    }
+
+    fn selected(&self) -> Option<&PrRow> {
+        self.ordered().get(self.cursor).copied()
+    }
+
+    fn reselect(&mut self, url: Option<&str>) {
+        let rows = self.ordered();
+        let found = url.and_then(|url| rows.iter().position(|row| row.url == url));
+        self.cursor = found.unwrap_or_else(|| step(self.cursor, 0, rows.len()));
     }
 
     /// None until a list naming the PR has been read.
@@ -259,11 +319,7 @@ impl PrsPane {
     }
 
     const fn shown(&self) -> &Slot<Prs> {
-        if self.reviews {
-            &self.asked
-        } else {
-            &self.mine
-        }
+        if self.yours { &self.mine } else { &self.asked }
     }
 
     fn count(&self) -> usize {
@@ -272,19 +328,57 @@ impl PrsPane {
 
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
-        let (mine, asked) = if self.reviews {
-            ("prs", "[reviews]")
+        let tabs = if self.yours {
+            "reviews [prs]".to_owned()
         } else {
-            ("[prs]", "reviews")
+            format!("[reviews] prs · sorted {}", self.sort.label())
         };
-        let mut out = vec![ViewLine::plain(format!("{mine} {asked}"), Token::InkMuted)];
-        out.extend(self.shown().error().map(error_line));
+        let mut out = vec![ViewLine::plain(tabs, Token::InkMuted)];
+        out.extend(
+            self.shown()
+                .error()
+                .into_iter()
+                .chain(self.refused.as_deref())
+                .map(error_line),
+        );
         let Some(list) = self.shown().model() else {
             return out;
         };
+        if list.review_env == Some(false) {
+            out.push(ViewLine::plain(
+                "review-env is off: no agent reads these",
+                Token::StatusAttention,
+            ));
+        }
         if list.rows.is_empty() {
             out.push(ViewLine::plain("no pull requests", Token::InkMuted));
         }
+        if self.yours {
+            self.push_yours(list, &mut out);
+        } else {
+            self.push_reviews(list, &mut out);
+        }
+
+        out
+    }
+
+    fn push_reviews(&self, list: &Prs, out: &mut Vec<ViewLine>) {
+        let rows = arranged(&list.rows, self.sort);
+        let mut head = None;
+        for (index, (bucket, pr)) in rows.iter().enumerate() {
+            if head != Some(*bucket) {
+                head = Some(*bucket);
+                let count = rows.iter().filter(|(other, _)| other == bucket).count();
+                out.push(ViewLine::plain(
+                    format!("{} ({count})", bucket.title()),
+                    Token::InkBright,
+                ));
+            }
+            out.extend(row_lines(pr, index == self.cursor));
+        }
+    }
+
+    fn push_yours(&self, list: &Prs, out: &mut Vec<ViewLine>) {
         let mut index = 0_usize;
         for section in sections(list) {
             out.push(ViewLine::plain(
@@ -306,8 +400,28 @@ impl PrsPane {
                 index = index.saturating_add(1);
             }
         }
+    }
 
-        out
+    fn act(&mut self, name: &str) -> bool {
+        let review_key = !self.yours && matches!(name, "x" | "enter");
+        if name != "o" && !review_key {
+            return false;
+        }
+        let Some(row) = self.selected() else {
+            return true;
+        };
+        let url = row.url.clone();
+        let ws = row.review.as_ref().map(|env| env.ws.clone());
+        match name {
+            "o" => self.open = Some(Goto::Url(url)),
+            "x" => self.call = Some(silence_toggle_call(&url)),
+            _enter => match ws {
+                Some(ws) => self.open = Some(Goto::Workspace(ws)),
+                None => self.refused = Some("this PR has no review workspace".to_owned()),
+            },
+        }
+
+        true
     }
 }
 
@@ -321,9 +435,13 @@ impl Pane<Vec<ViewLine>> for PrsPane {
         if let Some(by) = delta(&name) {
             self.cursor = step(self.cursor, by, self.count());
         } else if name == "tab" {
-            self.reviews = !self.reviews;
+            self.yours = !self.yours;
             self.cursor = 0;
-        } else {
+        } else if name == "s" && !self.yours {
+            let kept = self.selected().map(|row| row.url.clone());
+            self.sort = self.sort.next();
+            self.reselect(kept.as_deref());
+        } else if !self.act(&name) {
             return KeyOutcome::Ignored;
         }
 
@@ -512,11 +630,12 @@ mod tests {
     fn prs_group_by_stage_and_tab_switches_to_the_reviews_list() {
         let mut pane = PrsPane::new();
         pane.refresh(&served(PRS), PrKind::Prs);
+        press(&mut pane, &["tab"]);
 
         assert_eq!(
             texts(&pane.lines()),
             [
-                "[prs] reviews",
+                "reviews [prs]",
                 "Ready to merge (1)",
                 "  app#7 feat: x  dev",
                 "Merge queue (1)",
@@ -527,13 +646,66 @@ mod tests {
         assert_eq!(selected(&pane.lines()), [4]);
 
         press(&mut pane, &["tab"]);
-        assert_eq!(texts(&pane.lines()), ["prs [reviews]"]);
+        assert_eq!(texts(&pane.lines()), ["[reviews] prs · sorted by status"]);
         assert!(pane.refresh(
             &served(r#"{"kind":"reviews","at":1,"rows":[]}"#),
             PrKind::Reviews
         ));
-        assert_eq!(texts(&pane.lines()), ["prs [reviews]", "no pull requests"]);
+        assert_eq!(
+            texts(&pane.lines()),
+            ["[reviews] prs · sorted by status", "no pull requests"]
+        );
     }
+
+    #[test]
+    fn the_reviews_list_counts_what_waits_on_you_and_says_when_no_agent_reads() {
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(REVIEWS), PrKind::Reviews);
+
+        assert_eq!(pane.waiting(), 1);
+        assert_eq!(
+            texts(&pane.lines()),
+            [
+                "[reviews] prs · sorted by status",
+                "review-env is off: no agent reads these",
+                "Ready for you (1)",
+                "  acme/app#7 feat: seven",
+                "    dev · CI passed · Copilot reviewed · 3 threads",
+                "Agent is reading (1)",
+                "  acme/app#9 feat: nine",
+                "    dev",
+                "Silenced (1)",
+                "  acme/app#8 feat: eight",
+                "    dev · via acme/core",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_review_row_silences_opens_on_github_and_opens_its_workspace() {
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(REVIEWS), PrKind::Reviews);
+
+        press(&mut pane, &["enter"]);
+        assert_eq!(pane.take_open(), None);
+        assert!(texts(&pane.lines())[1].starts_with("! this PR has no review workspace"));
+
+        press(&mut pane, &["o", "x"]);
+        assert_eq!(pane.take_open(), Some(Goto::Url("u7".to_owned())));
+        assert_eq!(pane.take_call(), Some(silence_toggle_call("u7")));
+
+        press(&mut pane, &["j", "enter"]);
+        assert_eq!(
+            pane.take_open(),
+            Some(Goto::Workspace("review-9".to_owned()))
+        );
+    }
+
+    const REVIEWS: &str = r#"{"kind":"reviews","at":1,"reviewEnv":false,"rows":[
+        {"repo":"acme/app","number":7,"title":"feat: seven","url":"u7","author":"dev","draft":false,"updatedAt":"2026-01-01T00:00:00Z","ci":"success","humanThreads":2,"botThreads":1,"bots":[{"name":"Copilot","state":"reviewed"}]},
+        {"repo":"acme/app","number":8,"title":"feat: eight","url":"u8","author":"dev","draft":false,"updatedAt":"2026-01-01T00:00:00Z","via":"acme/core","silenced":true},
+        {"repo":"acme/app","number":9,"title":"feat: nine","url":"u9","author":"dev","draft":false,"updatedAt":"2026-01-01T00:00:00Z","review":{"ws":"review-9","status":"preparing","kept":0,"held":0}}
+    ]}"#;
 
     #[test]
     fn a_pr_address_is_found_under_the_repo_name_with_or_without_its_owner() {

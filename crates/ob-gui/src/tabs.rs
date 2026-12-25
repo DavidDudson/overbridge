@@ -4,7 +4,7 @@
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, Fetch as _, FetchError, PrKind, PrsPane, StatsPane, ViewKey, ViewLine, WorklistPane,
+    ActionCall, Fetch as _, FetchError, Goto, PrKind, PrsPane, StatsPane, ViewKey, ViewLine, WorklistPane,
 };
 
 use crate::daemon::Daemon;
@@ -95,6 +95,7 @@ pub(crate) struct Tabs {
     work: WorklistPane,
     prs: PrsPane,
     stats: StatsPane,
+    posting: Option<Tab>,
 }
 
 impl Tabs {
@@ -132,12 +133,30 @@ impl Tabs {
         }
     }
 
-    pub(crate) const fn take_call(&mut self) -> Option<ActionCall> {
-        self.work.take_call()
+    pub(crate) fn take_call(&mut self) -> Option<ActionCall> {
+        if let Some(call) = self.work.take_call() {
+            self.posting = Some(Tab::Work);
+            return Some(call);
+        }
+        let call = self.prs.take_call()?;
+        self.posting = Some(Tab::Prs);
+
+        Some(call)
+    }
+
+    pub(crate) const fn take_open(&mut self) -> Option<Goto> {
+        self.prs.take_open()
+    }
+
+    pub(crate) fn reviews_waiting(&self) -> usize {
+        self.prs.waiting()
     }
 
     pub(crate) fn posted(&mut self, result: Result<(), String>) {
-        self.work.posted(result);
+        match self.posting {
+            Some(Tab::Prs) => self.prs.posted(result),
+            _other => self.work.posted(result),
+        }
     }
     pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {
         match tab {
@@ -201,8 +220,8 @@ mod tests {
                 Tab::Work,
             ),
             (
-                ViewKey::Prs(PrKind::Prs),
-                include_str!("../../../proto/fixtures/gui/gui-prs.full.json"),
+                ViewKey::Prs(PrKind::Reviews),
+                include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json"),
                 Tab::Prs,
             ),
         ];
