@@ -7,6 +7,7 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use ob_checkq::cgroup::Usage;
 use ob_checkq::ticket::Ticket;
 use ob_fs::FsError;
 use ob_proto::history::{
@@ -280,6 +281,7 @@ pub struct Run<'a> {
     pub waits_ms: &'a WaitsMs,
     /// How it ended.
     pub ended: Ended,
+    pub usage: Option<Usage>,
 }
 
 /// The `check` record of `run`.
@@ -328,13 +330,30 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         killed,
         limit_s,
         nx,
+        peak_bytes: run.usage.map(|used| Number::from(used.peak_bytes)),
+        cpu_ms: run.usage.map(|used| Number::from(used.cpu_ms)),
         extra: Map::new(),
     }
 }
 
-const RECORD_ORDER: [&str; 15] = [
-    "kind", "at", "repo", "command", "full", "group", "cls", "queuedMs", "runMs", "exit", "nx",
-    "limitS", "killed", "waitsMs", "heavy",
+const RECORD_ORDER: [&str; 17] = [
+    "kind",
+    "at",
+    "repo",
+    "command",
+    "full",
+    "group",
+    "cls",
+    "queuedMs",
+    "runMs",
+    "exit",
+    "nx",
+    "limitS",
+    "killed",
+    "waitsMs",
+    "heavy",
+    "peakBytes",
+    "cpuMs",
 ];
 
 fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value> {

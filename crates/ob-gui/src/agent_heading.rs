@@ -4,6 +4,7 @@ use gpui::{
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Claim, ContextUse, Theme, Token};
 use ob_proto::gui::perf::{PerfProcGroup, ProcKind, Procs};
+use ob_proto::gui::{Agent, AgentSettings};
 
 use crate::context_gauge::hot;
 use crate::context_ring::ContextRing;
@@ -27,9 +28,28 @@ pub(crate) struct Heading {
 #[derive(Debug, Default)]
 pub(crate) struct AgentHeading {
     procs: Option<Procs>,
+    settings: Option<(String, AgentSettings)>,
 }
 
 impl AgentHeading {
+    pub(crate) fn apply_agent(&mut self, body: &str) -> bool {
+        let Ok(agent) = serde_json::from_str::<Agent>(body) else {
+            return false;
+        };
+        let read = agent.settings.map(|settings| (agent.ws, settings));
+        let changed = self.settings != read;
+        self.settings = read;
+
+        changed
+    }
+
+    pub(crate) fn settings(&self, ws: &str) -> Option<&AgentSettings> {
+        self.settings
+            .as_ref()
+            .filter(|(read, _)| read == ws)
+            .map(|(_, settings)| settings)
+    }
+
     pub(crate) fn apply(&mut self, body: &str, shown: Option<&str>) -> bool {
         let Ok(procs) = serde_json::from_str::<Procs>(body) else {
             return false;
@@ -114,7 +134,7 @@ fn percent(context: ContextUse) -> String {
 }
 
 impl Heading {
-    pub(crate) fn element(self, theme: &Theme) -> AnyElement {
+    pub(crate) fn element(self, theme: &Theme, picker: Option<AnyElement>) -> AnyElement {
         let muted = rgb(theme.color(Token::InkMuted).hex());
         let fact = |words: String| {
             div()
@@ -161,6 +181,7 @@ impl Heading {
                     .text_color(muted)
                     .children(self.branch),
             )
+            .children(picker)
             .children(self.running.subagents.map(fact))
             .children(self.running.usage.map(fact))
             .children(context)
