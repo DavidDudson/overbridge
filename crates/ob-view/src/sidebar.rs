@@ -4,8 +4,8 @@ use std::time::Duration;
 use ob_proto::agent::{self, AgentState, TurnSummary};
 use ob_proto::extra::Extra;
 use ob_proto::gui::{
-    Agent, AgentSettings, BrowserCard, ContextUse, LimitWindow, Priority, RecentTool, RepoClaim,
-    RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard, UsageLimits,
+    Agent, AgentSettings, BrowserCard, ContextUse, LimitWindow, MainCi, Priority, RecentTool,
+    RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard, UsageLimits,
 };
 use ob_state::{
     Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
@@ -14,6 +14,8 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::Ordered;
+
+const MAINS_FRESH_MS: u64 = 1_800_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ClaimIn {
@@ -175,6 +177,8 @@ pub struct Input {
     /// Stale or not.
     #[serde(default)]
     pub limits: Option<Value>,
+    #[serde(default)]
+    pub mains: Option<MainsIn>,
     /// Epoch ms the limits are judged at.
     #[serde(default)]
     pub now: u64,
@@ -186,6 +190,18 @@ pub struct Input {
     /// By id.
     #[serde(default)]
     pub records: BTreeMap<String, DecorRecordIn>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct MainsIn {
+    pub at: u64,
+    #[serde(default)]
+    pub repos: Vec<MainCi>,
+}
+
+fn mains_of(raw: Option<&MainsIn>, now: u64) -> Vec<MainCi> {
+    raw.filter(|read| now.saturating_sub(read.at) <= MAINS_FRESH_MS)
+        .map_or_default(|read| read.repos.clone())
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -345,6 +361,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
     Sidebar {
         restore: None,
         limits: usage(input.limits.as_ref(), input.now),
+        mains: mains_of(input.mains.as_ref(), input.now),
         server_version: input.version.clone(),
         decorators: input.decorators.clone(),
         workspaces: input

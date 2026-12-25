@@ -14,6 +14,8 @@ regress.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+tree-sitter.workspace = true
+tree-sitter-bash.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true

@@ -1,11 +1,11 @@
 //! ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
 
 use ob_gui_api::{
-    Activity, Card, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitWindow, Priority,
-    Progress, ServerFacts, Target,
+    Activity, Card, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitWindow, MainCi, MainState,
+    Priority, Progress, ServerFacts, Target,
 };
 use ob_proto::gui::{
-    Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top,
+    MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top,
 };
 use std::collections::BTreeMap;
 
@@ -33,7 +33,22 @@ pub(crate) fn server_facts(sidebar: &Sidebar) -> ServerFacts {
             .and_then(|limits| limits.five_hour)
             .map(window),
         weekly: sidebar.limits.and_then(|limits| limits.weekly).map(window),
+        mains: sidebar.mains.iter().filter_map(main_ci).collect(),
     }
+}
+
+fn main_ci(read: &ob_proto::gui::MainCi) -> Option<MainCi> {
+    let state = match read.state {
+        MainCiState::Passing => MainState::Passing,
+        MainCiState::Failing => MainState::Failing,
+        MainCiState::Running => MainState::Running,
+        MainCiState::Unrecognized(_) => return None,
+    };
+
+    Some(MainCi {
+        repo: read.repo.clone(),
+        state,
+    })
 }
 
 /// None for no group or one this build does not know.

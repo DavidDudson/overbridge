@@ -161,12 +161,26 @@ pub struct LimitWindow {
     pub resets_at: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MainState {
+    Passing,
+    Failing,
+    Running,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MainCi {
+    pub repo: String,
+    pub state: MainState,
+}
+
 /// Each part is absent when the server does not know it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ServerFacts {
     pub version: Option<String>,
     pub five_hour: Option<LimitWindow>,
     pub weekly: Option<LimitWindow>,
+    pub mains: Vec<MainCi>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

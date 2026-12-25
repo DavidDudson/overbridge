@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use ob_prlist::{CheckFact, CheckOutcome, ci_ignoring_rabbit, is_rabbit_check};
-use regex::Regex;
+use regress::Regex;
 use serde_json::Value;
 
 use crate::reviewers::Check;
@@ -86,7 +86,7 @@ pub(crate) fn pending_checks(checks: &[Check]) -> Vec<String> {
 /// `rows` with each repo's gates applied; `gate_of` gives the pattern of a repo slug (`owner/name`).
 #[must_use]
 pub fn gate_rows(rows: &[Value], gate_of: impl Fn(&str) -> Option<Regex>) -> Vec<Value> {
-    ob_prlist::gate_rows(rows, gate_of, |re: &Regex, name| re.is_match(name))
+    ob_prlist::gate_rows(rows, gate_of, |re: &Regex, name| re.find(name).is_some())
 }
 
 /// `rows` with each one's first sighting: kept from `previous` for a URL already listed, else `now` (ISO).

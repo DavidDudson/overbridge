@@ -95,7 +95,7 @@ fn warm_pr_status_latency() {
     let bundle: ob_gh::PrContext = serde_json::from_value(case["bundle"].clone()).unwrap();
     let dir = tempfile::tempdir().unwrap();
     ob_gh::write_stored(dir.path(), &bundle).unwrap();
-    let gates = regex::Regex::new("(?i)^gate").unwrap();
+    let gates = regress::Regex::with_flags("^gate", "i").unwrap();
     let spent = |_: &str| 0;
     let mut times = Vec::new();
     for _ in 0..3000 {

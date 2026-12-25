@@ -153,7 +153,7 @@ pub struct ChunkNote {
     pub note: String,
 }
 
-fn flat_line(text: &str) -> String {
+pub(crate) fn flat_line(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut in_run = false;
     for ch in text.chars() {

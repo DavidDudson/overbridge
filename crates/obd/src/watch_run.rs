@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_fs::{LockPolicy, SystemPace, UpdateError, read_json, update_json, write_atomic};
@@ -51,36 +51,10 @@ const MAIN_RED_MS: u64 = 30_000;
 /// How long a removal mark hides the workspace before its worker has written its pid.
 const REMOVING_GRACE_MS: u64 = 30_000;
 
-/// `<meta>/obd-watch.json`: written by the daemon that runs the watch, read by the sidebars so they
-/// stop starting a tick.
-#[must_use]
-pub(crate) fn marker_path(meta: &Path) -> PathBuf {
-    meta.join("obd-watch.json")
-}
-
 /// `<meta>/watch-status.json`: what the last tick left unwatched, for `overbridge watch ls`.
 #[must_use]
 pub(crate) fn status_path(meta: &Path) -> PathBuf {
     meta.join("watch-status.json")
-}
-
-/// Publish the marker with a fresh heartbeat.
-pub(crate) fn write_marker(meta: &Path, pid: u32, at: u64) {
-    let text = json!({ "pid": pid, "at": at }).to_string();
-    if let Err(err) = write_atomic(&marker_path(meta), text.as_bytes()) {
-        tracing::warn!(error = %err, "could not write the watch marker");
-    }
-}
-
-/// Remove the marker while it is still ours.
-pub(crate) fn clear_marker(meta: &Path, pid: u32) {
-    let ours = std::fs::read_to_string(marker_path(meta))
-        .ok()
-        .and_then(|ticket| serde_json::from_str::<Value>(&ticket).ok())
-        .is_some_and(|value| value.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)));
-    if ours {
-        let _removed = std::fs::remove_file(marker_path(meta));
-    }
 }
 
 fn epoch_ms() -> u64 {
@@ -252,6 +226,27 @@ struct Port<'a> {
 }
 
 impl Port<'_> {
+    fn graphql(&self, query: &str) -> String {
+        let argv = ["gh", "api", "graphql", "-f", &format!("query={query}")].map(str::to_owned);
+        // gh exits 1 when one repo errors yet still prints the others
+        exec_any(self.rt, &argv, MAIN_RED_MS)
+    }
+
+    fn refresh_main_ci(&self) {
+        let Some(slugs) = self
+            .run
+            .meta
+            .parent()
+            .and_then(|root| repo_slugs(root).ok())
+        else {
+            return;
+        };
+
+        crate::main_ci::refresh(&self.run.meta, epoch_ms(), &self.state(), &slugs, |query| {
+            self.graphql(query)
+        });
+    }
+
     /// Run an effect whose failure only costs this beat that extra: it is logged and the tick goes on.
     fn soft(&self, kind: &str, what: &str) {
         if let Err(err) = self.effect(kind, &json!({}), EXTRA_MS) {
@@ -352,11 +347,7 @@ impl WatchPrs for Port<'_> {
         })
     }
     fn main_red(&self, slugs: &[String]) -> BTreeMap<String, MainBreak> {
-        read_main_red(slugs, |query| {
-            let argv = ["gh", "api", "graphql", "-f", &format!("query={query}")].map(str::to_owned);
-            // gh exits 1 when one repo errors yet still prints the others
-            exec_any(self.rt, &argv, MAIN_RED_MS)
-        })
+        read_main_red(slugs, |query| self.graphql(query))
     }
     fn cache(&self, ws: &str) -> WsCache {
         self.ws(ws).map_or_else(WsCache::default, |writer| WsCache {
@@ -644,8 +635,6 @@ pub(crate) enum Beat {
     Skipped,
     /// The tick ran.
     Ran(Box<WatchReport>),
-    /// The tick could not start: no snapshot, or no multiplexer session to act in.
-    Failed,
 }
 
 /// Wake each workspace its inbox calls for; the effect holds the gates.
@@ -706,14 +695,14 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
                 error = err,
                 "watch: could not read the snapshot; no tick this beat"
             );
-            return Beat::Failed;
+            return Beat::Skipped;
         }
     }
     if !port.facts.in_session {
         tracing::warn!(
             "watch: no multiplexer session, so nothing can be typed or removed; no tick this beat"
         );
-        return Beat::Failed;
+        return Beat::Skipped;
     }
     let enabled = port.config().enabled;
     if !enabled && !port.facts.reviews_on {
@@ -723,6 +712,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     let report = enabled.then(|| {
         let report = watch_tick(&mut port);
         write_status(&run.meta, &port.state(), &report, epoch_ms());
+        port.refresh_main_ci();
         report
     });
     port.soft("blockers", "the PR blocker pass");
@@ -731,20 +721,6 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     // last, so an event written this beat wakes this beat
     wake_from_inbox(&port, &run.meta, enabled);
     report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
-}
-
-/// A beat running longer than this is wedged: the marker stops, so the sidebars' tick takes over.
-const WEDGED_MS: u64 = 600_000;
-/// Failed beats in a row after which the daemon hands the watch back.
-const MAX_FAILED_BEATS: u32 = 3;
-
-/// Count one more failed beat, and say so when the run of them reaches the limit.
-fn note_failed_beat(failed: &AtomicU32) {
-    if failed.fetch_add(1, Ordering::AcqRel).saturating_add(1) == MAX_FAILED_BEATS {
-        tracing::warn!(
-            "watch: {MAX_FAILED_BEATS} failed beats in a row; handing the watch back to the sidebars"
-        );
-    }
 }
 
 /// Clears the busy flag when the beat ends, even by a panic.
@@ -762,8 +738,6 @@ pub(crate) struct WatchTimer {
     run: WatchRunner,
     busy: Arc<AtomicBool>,
     started: Arc<AtomicBool>,
-    failed: Arc<AtomicU32>,
-    began: Arc<AtomicU64>,
 }
 
 impl WatchTimer {
@@ -774,57 +748,32 @@ impl WatchTimer {
             run,
             busy: Arc::new(AtomicBool::new(false)),
             started: Arc::new(AtomicBool::new(false)),
-            failed: Arc::new(AtomicU32::new(0)),
-            began: Arc::new(AtomicU64::new(0)),
         }
     }
 
-    /// Keep the marker fresh while the watch works, and start a beat on a blocking thread unless the last one is still running.
-    /// Failing or wedged beats stop the marker, so a sidebar's tick takes the watch back.
+    /// Start a beat on a blocking thread unless the last one is still running.
     pub(crate) fn poll(&self) {
-        let now = epoch_ms();
-        let began = self.began.load(Ordering::Acquire);
-        let wedged = began != 0 && now.saturating_sub(began) > WEDGED_MS;
-        if self.failed.load(Ordering::Acquire) < MAX_FAILED_BEATS && !wedged {
-            write_marker(&self.run.meta, self.run.pid, now);
-        }
         if self.busy.swap(true, Ordering::AcqRel) {
             return;
         }
         let run = self.run.clone();
         let busy = Busy(Arc::clone(&self.busy));
-        let (started, failed, began) = (
-            Arc::clone(&self.started),
-            Arc::clone(&self.failed),
-            Arc::clone(&self.began),
-        );
+        let started = Arc::clone(&self.started);
         let rt = Handle::current();
         tokio::task::spawn_blocking(move || {
             let _busy = busy;
-            began.store(now, Ordering::Release);
             let first = !started.swap(true, Ordering::AcqRel);
-            match beat(&run, &rt, first) {
-                Beat::Ran(report) => {
-                    failed.store(0, Ordering::Release);
-                    tracing::info!(
-                        enrolled = report.enrolled.len(),
-                        fired = report.fired.len(),
-                        removed = report.removed.len(),
-                        dropped = report.dropped.len(),
-                        nudged = report.nudge.nudged.len(),
-                        "watch tick"
-                    );
-                }
-                Beat::Failed => note_failed_beat(&failed),
-                Beat::Skipped => {}
+            if let Beat::Ran(report) = beat(&run, &rt, first) {
+                tracing::info!(
+                    enrolled = report.enrolled.len(),
+                    fired = report.fired.len(),
+                    removed = report.removed.len(),
+                    dropped = report.dropped.len(),
+                    nudged = report.nudge.nudged.len(),
+                    "watch tick"
+                );
             }
-            began.store(0, Ordering::Release);
         });
-    }
-
-    /// Hand the watch back to the sidebars.
-    pub(crate) fn retire(&self) {
-        clear_marker(&self.run.meta, self.run.pid);
     }
 }
 
@@ -1013,21 +962,5 @@ mod tests {
 
         assert!(result.is_err());
         assert!(!flag.load(Ordering::Acquire));
-    }
-
-    #[test]
-    fn the_marker_names_this_daemon_until_it_retires() {
-        let dir = tempfile::tempdir().unwrap();
-
-        write_marker(dir.path(), 77, 1234);
-        assert_eq!(
-            std::fs::read_to_string(marker_path(dir.path())).unwrap(),
-            r#"{"pid":77,"at":1234}"#
-        );
-
-        clear_marker(dir.path(), 78);
-        assert!(marker_path(dir.path()).exists());
-        clear_marker(dir.path(), 77);
-        assert!(!marker_path(dir.path()).exists());
     }
 }
