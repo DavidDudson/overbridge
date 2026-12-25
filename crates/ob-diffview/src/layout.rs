@@ -47,6 +47,13 @@ pub enum Row {
     Hidden {
         file: Option<usize>,
     },
+    Why {
+        file: usize,
+    },
+    Risk {
+        file: usize,
+        risk: usize,
+    },
     Hunk {
         id: HunkId,
         folded: bool,
@@ -88,6 +95,8 @@ pub struct Extras<'a> {
     pub notes: &'a [Vec<usize>],
     pub loose: &'a [usize],
     pub hidden: &'a [usize],
+    pub why: &'a [usize],
+    pub risks: &'a [Vec<(Option<usize>, usize)>],
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -114,6 +123,8 @@ impl Layout {
             notes,
             loose,
             hidden,
+            why,
+            risks,
         } = extras;
         let mut layout = Self::default();
         if !loose.is_empty() {
@@ -137,6 +148,14 @@ impl Layout {
             layout
                 .rows
                 .extend(under.iter().map(|&note| Row::Note { file, note }));
+            let flagged = risks.get(file).map_or(&[][..], Vec::as_slice);
+            let at = |hunk: Option<usize>| {
+                flagged
+                    .iter()
+                    .filter(move |(under, _)| *under == hunk)
+                    .map(move |&(_, risk)| Row::Risk { file, risk })
+            };
+            layout.rows.extend(at(None));
             let drawn = diff
                 .hunks
                 .iter()
@@ -146,14 +165,19 @@ impl Layout {
             for (hunk, body, mask) in drawn {
                 let id = HunkId { file, hunk };
                 let folded = folds.contains(&id);
+                let header = layout.rows.len().saturating_add(1);
                 push_hunk(&mut layout.rows, id, body, (mode, folded), mask);
+                layout.rows.splice(header..header, at(Some(hunk)));
             }
         }
         if !hidden.is_empty() {
             layout.rows.push(Row::Hidden { file: None });
-            layout
-                .rows
-                .extend(hidden.iter().map(|&file| Row::Hidden { file: Some(file) }));
+            layout.rows.extend(hidden.iter().flat_map(|&file| {
+                let heading = why.contains(&file).then_some(Row::Why { file });
+                heading
+                    .into_iter()
+                    .chain([Row::Hidden { file: Some(file) }])
+            }));
         }
         layout
     }
@@ -315,6 +339,8 @@ diff --git a/b.rs b/b.rs
             Row::Context { line, old, .. } => format!("C{line}/{old}"),
             Row::Hidden { file } => file.map_or_else(|| "X".to_owned(), |file| format!("X{file}")),
             Row::Gap { lines, .. } => format!("G{lines}"),
+            Row::Why { file } => format!("Y{file}"),
+            Row::Risk { file, risk } => format!("R{file}.{risk}"),
             Row::Removed { line, .. } => format!("-{line}"),
             Row::Added { line, .. } => format!("+{line}"),
             Row::Pair { removed, added, .. } => {
@@ -387,6 +413,41 @@ diff --git a/b.rs b/b.rs
             },
         );
         assert_eq!(tags(&layout)[10..], ["X", "X1"]);
+    }
+
+    #[test]
+    fn risks_sit_under_their_file_or_hunk_header_even_when_folded() {
+        let layout = Layout::build_noted(
+            &files(),
+            Mode::Split,
+            &Folds::from([HunkId { file: 0, hunk: 1 }]),
+            Extras {
+                risks: &[vec![(None, 0), (Some(1), 1)], vec![(Some(0), 2)]],
+                ..Extras::default()
+            },
+        );
+        let tags = tags(&layout);
+        assert_eq!(tags[..3], ["F0", "R0.0", "H0.0"]);
+        assert_eq!(
+            tags[8..],
+            ["H0.1!", "R0.1", "F1", "H1.0", "R1.2", "P0:_", "C1/2"]
+        );
+    }
+
+    #[test]
+    fn a_reason_heading_sits_above_the_first_hidden_file_of_its_group() {
+        let layout = Layout::build_noted(
+            &files(),
+            Mode::Split,
+            &Folds::new(),
+            Extras {
+                shown: &[Shown::Hidden, Shown::Hidden],
+                hidden: &[0, 1],
+                why: &[0],
+                ..Extras::default()
+            },
+        );
+        assert_eq!(tags(&layout), ["X", "Y0", "X0", "X1"]);
     }
 
     #[test]

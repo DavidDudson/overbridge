@@ -12,6 +12,8 @@ use ob_action::{DiffHost, DiffView, Failure, Git as _, HeldMark, Scope, SystemGi
 use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
 use ob_findings::held::{Read, Severity, read_held};
+use ob_proto::gui::Risk;
+use serde::Deserialize as _;
 use serde_json::{Value, json};
 
 use crate::diff_notes::notes_of;
@@ -60,9 +62,11 @@ impl DiffHandle {
     #[must_use]
     pub fn new(root: PathBuf) -> Self {
         let held_root = root.clone();
+        let risk_root = root.clone();
         let host = DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)
             .with_context(context_of(root.clone()))
-            .with_held(move |ws| held_marks(&held_root, ws));
+            .with_held(move |ws| held_marks(&held_root, ws))
+            .with_risks(move |ws| risk_marks(&risk_root, ws));
         Self {
             host: Arc::new(host),
             root,
@@ -133,6 +137,61 @@ fn context_of(root: PathBuf) -> impl Fn(&Path) -> u32 + Send + Sync + 'static {
         let settings = settings_for(&env_of(&root), layers.as_ref(), dir, repo);
         settings.context.max(settings.relaxed)
     }
+}
+
+fn risk_marks(root: &Path, ws: &str) -> Vec<Risk> {
+    let Ok(text) = std::fs::read_to_string(crate::files::meta_dir(root).join("state.json")) else {
+        return Vec::new();
+    };
+    let Ok(state) = serde_json::from_str::<Value>(&text) else {
+        return Vec::new();
+    };
+    let Some(record) = state.get("workspaces").and_then(|all| all.get(ws)) else {
+        return Vec::new();
+    };
+    let git = SystemGit::new(GIT_LIMIT);
+    let run = |repo: &str, args: &[&str]| git.run(&root.join(ws).join(repo), args, "");
+    current_risks(
+        record,
+        &|repo| run(repo, &["rev-parse", "HEAD"]).ok(),
+        &|repo, file| run(repo, &["diff", "--quiet", "HEAD", "--", file]).is_err(),
+    )
+}
+
+fn current_risks(
+    record: &Value,
+    head_of: &dyn Fn(&str) -> Option<String>,
+    edited: &dyn Fn(&str, &str) -> bool,
+) -> Vec<Risk> {
+    let Some(mark) = record.get("localReview") else {
+        return Vec::new();
+    };
+    let Some(risks) = mark
+        .get("risks")
+        .and_then(|list| Vec::<Risk>::deserialize(list).ok())
+    else {
+        return Vec::new();
+    };
+    let stale = |repo: &str| {
+        let shipped = record
+            .get("repos")
+            .and_then(|repos| repos.get(repo))
+            .and_then(|claim| claim.get("pr"))
+            .is_some_and(|pr| !pr.is_null());
+        let marked = mark
+            .get("heads")
+            .and_then(|heads| heads.get(repo))
+            .and_then(Value::as_str);
+        shipped || marked.is_some_and(|sha| head_of(repo).is_some_and(|head| head.trim() != sha))
+    };
+    risks
+        .into_iter()
+        .filter(|risk| !stale(&risk.repo))
+        .map(|risk| {
+            let lines = risk.lines.filter(|_| !edited(&risk.repo, &risk.file));
+            Risk { lines, ..risk }
+        })
+        .collect()
 }
 
 /// The findings held for `ws`, on the repo folder their PR is from.
@@ -285,6 +344,37 @@ mod tests {
                 stale: true,
                 summary: "s".to_owned(),
             }]
+        );
+    }
+
+    #[test]
+    fn risks_leave_with_a_moved_head_or_a_pr_and_lose_their_lines_in_an_edited_file() {
+        let mark = |repo: &str, file: &str| json!({ "repo": repo, "file": file, "lines": [1, 4], "why": "w" });
+        let record = json!({
+            "repos": { "app": {}, "moved": {}, "shipped": { "pr": 7 } },
+            "localReview": {
+                "heads": { "app": "aaa", "moved": "aaa", "shipped": "aaa" },
+                "risks": [
+                    mark("app", "same.rs"),
+                    mark("app", "edited.rs"),
+                    mark("moved", "a.rs"),
+                    mark("shipped", "a.rs"),
+                ],
+            },
+        });
+
+        let found = current_risks(
+            &record,
+            &|repo| Some(if repo == "moved" { "bbb\n" } else { "aaa\n" }.to_owned()),
+            &|_, file| file == "edited.rs",
+        );
+
+        assert_eq!(
+            found
+                .iter()
+                .map(|risk| (risk.file.as_str(), risk.lines))
+                .collect::<Vec<_>>(),
+            [("same.rs", Some((1, 4))), ("edited.rs", None)]
         );
     }
 

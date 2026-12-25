@@ -3,7 +3,7 @@
 use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
 use ob_diffview::{HunkId, Mode, Row, Span, SpanCache, line_of};
 use ob_gui_api::Token;
-use ob_gui_diff::{DiffState, Findings, HeldMark, Tier, reasons};
+use ob_gui_diff::{DiffState, Findings, HeldMark, Tier, reasons, safe_to_skip};
 
 use crate::syntax::{Colour, Syntax};
 
@@ -100,8 +100,34 @@ pub(crate) fn hidden_view(state: &DiffState, file: Option<usize>) -> Option<RowV
         }),
     })
 }
+pub(crate) fn why_view(state: &DiffState, file: usize) -> Option<RowView> {
+    let note = &state.focus().get(file)?.as_ref()?.note;
+    let text: Vec<&str> = reasons(note).into_iter().filter_map(safe_to_skip).collect();
+    Some(RowView::Why {
+        text: text.join(" "),
+    })
+}
+
+pub(crate) fn risk_view(state: &DiffState, index: usize) -> Option<RowView> {
+    let risk = state.risks().get(index)?;
+    let lines = match risk.lines {
+        Some((from, to)) if from == to => format!("L{from} "),
+        Some((from, to)) => format!("L{from}\u{2013}{to} "),
+        None => String::new(),
+    };
+    Some(RowView::Risk {
+        text: format!("\u{25b2} {lines}risk: {}", risk.why),
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowView {
+    Why {
+        text: String,
+    },
+    Risk {
+        text: String,
+    },
     /// Lines the focused view left out.
     Gap {
         lines: usize,
@@ -334,6 +360,8 @@ fn flagged(mut view: RowView, file: usize, path: &str, findings: &Findings) -> R
         | RowView::Gap { .. }
         | RowView::Note { .. }
         | RowView::Hidden { .. }
+        | RowView::Why { .. }
+        | RowView::Risk { .. }
         | RowView::Outside => {}
     }
     view
@@ -379,7 +407,7 @@ pub fn row_view(
 ) -> Option<RowView> {
     let file = match *row {
         Row::Note { note: at, .. } => return findings.get(at).map(|held| note(held, "")),
-        Row::Hidden { .. } => return None,
+        Row::Hidden { .. } | Row::Why { .. } | Row::Risk { .. } => return None,
         Row::Loose { note: None } => return Some(RowView::Outside),
         Row::Loose { note: Some(at) } => {
             return findings
@@ -396,7 +424,11 @@ pub fn row_view(
     };
     let path = files.get(file)?.path.as_str();
     let view = match *row {
-        Row::Note { .. } | Row::Loose { .. } | Row::Hidden { .. } => return None,
+        Row::Note { .. }
+        | Row::Loose { .. }
+        | Row::Hidden { .. }
+        | Row::Why { .. }
+        | Row::Risk { .. } => return None,
         Row::File { file } => file_header(files.get(file)?),
         Row::Hunk { id, folded } => RowView::Hunk {
             header: files.get(id.file)?.hunks.get(id.hunk)?.header.clone(),
@@ -538,7 +570,9 @@ mod tests {
                 | RowView::Note { .. }
                 | RowView::Outside
                 | RowView::Split { .. }
-                | RowView::Hidden { .. } => None,
+                | RowView::Hidden { .. }
+                | RowView::Why { .. }
+                | RowView::Risk { .. } => None,
             })
             .collect();
         assert_eq!(
@@ -644,7 +678,9 @@ mod tests {
             | RowView::Line { .. }
             | RowView::Gap { .. }
             | RowView::Split { .. }
-            | RowView::Hidden { .. } => None,
+            | RowView::Hidden { .. }
+            | RowView::Why { .. }
+            | RowView::Risk { .. } => None,
         });
         let notes: Vec<&str> = rows
             .iter()
@@ -656,7 +692,9 @@ mod tests {
                 | RowView::Line { .. }
                 | RowView::Gap { .. }
                 | RowView::Split { .. }
-                | RowView::Hidden { .. } => None,
+                | RowView::Hidden { .. }
+                | RowView::Why { .. }
+                | RowView::Risk { .. } => None,
             })
             .collect();
         let marked: Vec<(usize, Flag, bool)> = rows
@@ -672,7 +710,9 @@ mod tests {
                 | RowView::Hunk { .. }
                 | RowView::Line { .. }
                 | RowView::Gap { .. }
-                | RowView::Hidden { .. } => None,
+                | RowView::Hidden { .. }
+                | RowView::Why { .. }
+                | RowView::Risk { .. } => None,
             })
             .collect();
         let flag = |tier, keep| Flag { tier, keep };

@@ -9,9 +9,10 @@ use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comments, Side};
 use crate::copy::rows_text;
 use crate::findings::Findings;
-use crate::focus::{FileFocus, hidden, hides_change, reasons, shown};
+use crate::focus::{FileFocus, hidden, hides_change, reasons, safe_to_skip, shown};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
+use crate::risks::Risks;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Move {
@@ -37,6 +38,7 @@ pub struct DiffState {
     mark: Option<usize>,
     comments: Comments,
     findings: Findings,
+    risks: Risks,
 }
 
 impl DiffState {
@@ -59,6 +61,7 @@ impl DiffState {
             mark: None,
             comments: Comments::default(),
             findings: Findings::default(),
+            risks: Risks::default(),
         }
     }
 
@@ -70,6 +73,7 @@ impl DiffState {
         next.relaxed = self.relaxed;
         next.opened.clone_from(&self.opened);
         next.set_findings(self.findings.clone(), 1);
+        next.set_risks(self.risks.clone(), 1);
         next.set_focus(focus, 1);
         next
     }
@@ -133,12 +137,15 @@ impl DiffState {
     pub fn on_hidden_file(&self) -> bool {
         matches!(
             self.layout.row(self.cursor),
-            Some(Row::Hidden { file: Some(_) })
+            Some(Row::Hidden { file: Some(_) } | Row::Why { .. })
         )
     }
 
     fn in_hidden_section(&self) -> bool {
-        matches!(self.layout.row(self.cursor), Some(Row::Hidden { .. }))
+        matches!(
+            self.layout.row(self.cursor),
+            Some(Row::Hidden { .. } | Row::Why { .. })
+        )
     }
 
     pub fn goto_hidden(&mut self, file: usize, height: usize) -> bool {
@@ -194,13 +201,42 @@ impl DiffState {
             .filter(|(_, shown)| **shown == Shown::Hidden)
             .map(|(file, _)| file)
             .collect();
-        hidden.sort_by_key(|&file| {
-            let focus = self.focus.get(file).and_then(Option::as_ref);
-            focus
-                .and_then(|focus| reasons(&focus.note).first().map(|reason| reason.as_str()))
-                .unwrap_or_default()
-        });
+        hidden.sort_by_cached_key(|&file| (self.has_sentence(file), self.reason_key(file)));
         hidden
+    }
+
+    fn reason_key(&self, file: usize) -> Vec<String> {
+        let focus = self.focus.get(file).and_then(Option::as_ref);
+        let mut key: Vec<String> = focus
+            .map_or_default(|focus| reasons(&focus.note))
+            .iter()
+            .map(|reason| reason.as_str().to_owned())
+            .collect();
+        key.sort_unstable();
+        key
+    }
+
+    fn has_sentence(&self, file: usize) -> bool {
+        let focus = self.focus.get(file).and_then(Option::as_ref);
+        focus.is_some_and(|focus| {
+            reasons(&focus.note)
+                .into_iter()
+                .any(|reason| safe_to_skip(reason).is_some())
+        })
+    }
+
+    fn group_heads(&self, listed: &[usize]) -> Vec<usize> {
+        let mut last = Vec::new();
+        listed
+            .iter()
+            .filter(|&&file| {
+                let key = self.reason_key(file);
+                let opens = self.has_sentence(file) && key != last;
+                last = key;
+                opens
+            })
+            .copied()
+            .collect()
     }
     /// Counted whichever view is drawn.
     #[must_use]
@@ -226,6 +262,20 @@ impl DiffState {
     #[must_use]
     pub const fn findings(&self) -> &Findings {
         &self.findings
+    }
+
+    #[must_use]
+    pub const fn risks(&self) -> &Risks {
+        &self.risks
+    }
+
+    pub fn set_risks(&mut self, risks: Risks, height: usize) -> bool {
+        if risks == self.risks {
+            return false;
+        }
+        self.risks = risks;
+        self.relayout(height);
+        true
     }
 
     /// The cursor stays on its line. True when they differ from those shown.
@@ -313,7 +363,10 @@ impl DiffState {
     #[must_use]
     pub fn current_file(&self) -> Option<usize> {
         match self.layout.row(self.cursor)? {
-            Row::File { file } | Row::Note { file, .. } => Some(*file),
+            Row::File { file }
+            | Row::Note { file, .. }
+            | Row::Why { file }
+            | Row::Risk { file, .. } => Some(*file),
             Row::Hidden { file } => *file,
             Row::Hunk { id, .. }
             | Row::Context { id, .. }
@@ -468,8 +521,12 @@ impl DiffState {
     pub fn cursor_target(&self) -> Option<(usize, Option<usize>)> {
         let row = self.layout.row(self.cursor)?;
         match anchor_of(row) {
-            Anchor::Loose(_) | Anchor::Hidden(_) => None,
+            Anchor::Loose(_) | Anchor::Hidden(_) | Anchor::Why(_) => None,
             Anchor::File(file) => Some((file, None)),
+            Anchor::Risk(file, risk) => {
+                let lines = self.risks.get(risk).and_then(|risk| risk.lines);
+                Some((file, lines.and_then(|(from, _)| usize::try_from(from).ok())))
+            }
             Anchor::Note(file, note) => Some((file, self.findings.get(note).map(|held| held.line))),
             Anchor::Hunk(id) => {
                 let first = self.files.get(id.file)?.hunks.get(id.hunk)?.lines.first()?;
@@ -504,8 +561,9 @@ impl DiffState {
         let loose = self.findings.loose(&self.files);
         let mut mask = shown(&self.files, &self.focus, self.relaxed);
         // A file with a held finding is drawn whole: focus must not hide what a review flagged.
-        for (file, under) in mask.iter_mut().zip(&notes) {
-            if !under.is_empty() {
+        let risks = self.risks.placed(&self.files);
+        for ((file, under), flagged) in mask.iter_mut().zip(&notes).zip(&risks) {
+            if !under.is_empty() || !flagged.is_empty() {
                 *file = Shown::All;
             }
         }
@@ -526,6 +584,8 @@ impl DiffState {
             notes: &notes,
             loose: &loose,
             hidden: listed,
+            why: &self.group_heads(listed),
+            risks: &risks,
         };
         self.layout = Layout::build_noted(&self.files, self.mode, &self.folds, extras);
         self.mark = None;

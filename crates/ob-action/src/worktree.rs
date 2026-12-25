@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use ob_proto::gui::DiffNotes;
+use ob_proto::gui::{DiffNotes, Risk};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
@@ -115,6 +115,8 @@ pub struct DiffView {
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<HeldMark>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub risks: Vec<Risk>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -144,6 +146,7 @@ pub struct HeldMark {
 }
 
 type HeldReader = Box<dyn Fn(&str) -> Vec<HeldMark> + Send + Sync>;
+type RiskReader = Box<dyn Fn(&str) -> Vec<Risk> + Send + Sync>;
 
 /// Turns are named by when they began (ms).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,6 +190,7 @@ pub struct DiffHost<G: Git> {
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
     watched: Mutex<HashMap<(String, Scope), Watch>>,
     held: HeldReader,
+    risks: RiskReader,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -207,6 +211,7 @@ fn fingerprint(view: &DiffView) -> u64 {
         repo.error.hash(&mut hasher);
     }
     view.held.hash(&mut hasher);
+    view.risks.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -230,6 +235,7 @@ impl<G: Git> DiffHost<G> {
             locks: Mutex::new(HashMap::new()),
             watched: Mutex::new(HashMap::new()),
             held: Box::new(|_| Vec::new()),
+            risks: Box::new(|_| Vec::new()),
         }
     }
 
@@ -247,6 +253,12 @@ impl<G: Git> DiffHost<G> {
         held: impl Fn(&str) -> Vec<HeldMark> + Send + Sync + 'static,
     ) -> Self {
         self.held = Box::new(held);
+        self
+    }
+
+    #[must_use]
+    pub fn with_risks(mut self, risks: impl Fn(&str) -> Vec<Risk> + Send + Sync + 'static) -> Self {
+        self.risks = Box::new(risks);
         self
     }
 
@@ -275,6 +287,7 @@ impl<G: Git> DiffHost<G> {
         let view = self.compare(ws, scope, pr_base)?;
         Ok(DiffView {
             held: (self.held)(ws),
+            risks: (self.risks)(ws),
             ..view
         })
     }
