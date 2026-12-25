@@ -329,6 +329,12 @@ const fn is_blank(ch: char) -> bool {
     matches!(ch, ' ' | '\t' | '\n')
 }
 
+fn ends_in_operator(before: &str) -> bool {
+    before
+        .strip_suffix(['&', '|', ';'])
+        .is_some_and(|head| head.len().saturating_sub(head.trim_end_matches('\\').len()) % 2 == 0)
+}
+
 fn continues_a_word(root: Node<'_>, source: &str) -> bool {
     source.match_indices("\\\n").any(|(at, found)| {
         let after = source
@@ -346,7 +352,7 @@ fn continues_a_word(root: Node<'_>, source: &str) -> bool {
             && escapes % 2 == 0
             && before.chars().next_back().is_some_and(|last| {
                 !is_blank(last)
-                    && (!"&|;".contains(last) || after.starts_with(['&', '|', ';', '<', '>']))
+                    && (!ends_in_operator(before) || after.starts_with(['&', '|', ';', '<', '>']))
             })
     })
 }

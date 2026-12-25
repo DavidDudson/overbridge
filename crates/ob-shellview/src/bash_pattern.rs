@@ -671,6 +671,16 @@ fn cut_at_separators(command: &str) -> Vec<&str> {
     segments
 }
 
+fn runs_a_program(program: &str, flag: &str) -> bool {
+    matches!(flag, "-exec" | "-execdir" | "-ok" | "-okdir" | "--pre")
+        || flag.starts_with("--exec")
+        || flag.starts_with("--pre=")
+        || (program == "fd"
+            && flag.starts_with('-')
+            && !flag.starts_with("--")
+            && flag.contains(['x', 'X']))
+}
+
 #[must_use]
 pub fn searches(command: &str) -> bool {
     if ["$(", "`", "<(", ">("]
@@ -683,26 +693,12 @@ pub fn searches(command: &str) -> bool {
     command_pieces(command, true).is_some_and(|pieces| {
         pieces.iter().all(|piece| {
             let program = words(piece).next().unwrap_or_default();
+            let name = program.rsplit('/').next().unwrap_or_default();
 
             matches!(
-                program.rsplit('/').next(),
-                Some(
-                    "cd" | "rg" | "grep" | "fd" | "find" | "head" | "tail" | "wc" | "sort" | "uniq"
-                )
-            ) && !words(piece).any(|word| {
-                matches!(
-                    word,
-                    "-exec"
-                        | "-execdir"
-                        | "-ok"
-                        | "-okdir"
-                        | "-x"
-                        | "-X"
-                        | "--exec"
-                        | "--exec-batch"
-                        | "--pre"
-                )
-            })
+                name,
+                "cd" | "rg" | "grep" | "fd" | "find" | "head" | "tail" | "wc" | "sort" | "uniq"
+            ) && !words(piece).any(|word| runs_a_program(name, word))
         })
     })
 }

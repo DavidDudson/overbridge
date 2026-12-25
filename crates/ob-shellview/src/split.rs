@@ -81,6 +81,7 @@ mod tests {
     #[case::newline_after_herestring_dollar("ls <<<$\nrm x", Refused::Unparsed)]
     #[case::newline_after_assigned_dollar("X=$\nrm x", Refused::Unparsed)]
     #[case::continued_word("tr\\\nuncate f", Refused::Unparsed)]
+    #[case::continued_escaped_operator("A=\\;\\\nls rm x", Refused::Unparsed)]
     #[case::spaced_dollar("X=$ rm x", Refused::Unparsed)]
     #[case::equals_token("ls ==;rm x", Refused::Unparsed)]
     #[case::named_descriptor("X=1 {v}>/dev/null rm x", Refused::Unparsed)]

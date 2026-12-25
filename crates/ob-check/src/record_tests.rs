@@ -51,6 +51,8 @@ const LOW: &str = "\u{f072e}";
 )]
 #[case("find . -execdir make build", "find .", "build", CommandClass::Build)]
 #[case("rg -l x $(cargo build)", "rg", "rg", CommandClass::Build)]
+#[case("fd -Hx make build", "fd", "build", CommandClass::Build)]
+#[case("rg --pre=./build.sh x", "rg", "rg", CommandClass::Build)]
 #[case("A_1=2 npm run build", "npm run build", "build", CommandClass::Build)]
 #[case("a-b=1 ls", "", "a-b=1", CommandClass::Other)]
 #[case("echo a:b", "echo", "echo", CommandClass::Other)]
