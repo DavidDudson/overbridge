@@ -27,7 +27,7 @@ const RECENT: &str = "Recent";
 pub(crate) struct Entry {
     pub(crate) id: SharedString,
     pub(crate) label: SharedString,
-    /// Such as a pull request number.
+    /// Drawn before the label, such as a pull request number.
     pub(crate) lead: Option<SharedString>,
     pub(crate) key: Option<SharedString>,
     /// An entry with a reason still shows.

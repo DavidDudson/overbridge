@@ -46,7 +46,7 @@ fn joined(call: &ActionCall, names: &[&str]) -> String {
         .join(":")
 }
 
-/// FNV-1a, which keeps a note to the word characters a key allows.
+/// FNV-1a digest, so a note can be part of a key made only of word characters.
 fn digest(text: &str) -> String {
     let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)

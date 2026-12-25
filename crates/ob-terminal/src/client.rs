@@ -152,6 +152,8 @@ impl PtydClient {
         }))
     }
 
+    /// Returns the process id.
+    ///
     /// # Errors
     /// [`SessionError`] when the daemon cannot be reached, or refuses (an id already running, a command that will not
     /// start).

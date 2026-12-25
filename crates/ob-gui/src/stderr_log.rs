@@ -28,7 +28,7 @@ impl Log for Stderr {
     fn flush(&self) {}
 }
 
-/// Their warnings are about optional services (the D-Bus settings portal is absent without a desktop session), so they show
+/// Caps the level of some dependencies: their warnings are about optional services (the D-Bus settings portal is absent without a desktop session), so they show
 /// only at `OB_GUI_LOG=debug`; errors still show.
 fn quiet_ceiling(target: &str) -> Level {
     if target == "zbus" || target.starts_with("zbus::") {

@@ -236,7 +236,7 @@ impl Decorations {
             )
     }
 
-    /// So a sort can use a decorator's values as a wait.
+    /// Each workspace's place among a decorator's values, so a sort can use them as a wait.
     fn places(&self, id: &str) -> BTreeMap<&str, u64> {
         let mut values: Vec<(f64, &str)> = self
             .rows

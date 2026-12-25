@@ -69,7 +69,7 @@ impl Ask {
     }
 }
 
-/// So two different texts look the same.
+/// Zero-width characters make two different texts look the same.
 const fn zero_width(letter: char) -> bool {
     matches!(letter, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}')
 }

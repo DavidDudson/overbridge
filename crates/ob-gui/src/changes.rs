@@ -8,7 +8,7 @@ use ob_state::{Block, Group};
 
 /// CI queued or running: the agent is parked on checks, whatever group that sorts into.
 const ON_CI: [&str; 2] = ["wait.ci", "run.ci"];
-/// Its group is shared with a local review to read.
+/// A mergeable PR's headline; its group is shared with a local review to read.
 const MERGEABLE: &str = "ready.mergeable";
 const GO_THERE: &str = "Go there";
 

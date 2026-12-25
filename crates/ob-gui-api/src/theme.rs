@@ -247,7 +247,7 @@ const RING: Shadow = Shadow {
     spread: 1,
 };
 
-/// In [`Token::all`] order. `status_running` is lighter than the artboard's `#3f7cbc`, which is under the contrast floor on `hull`.
+/// In [`Token::all`] order: artboard greys, blues and statuses; JetBrains syntax and ANSI. `status_running` is lighter than the artboard's `#3f7cbc`, which is under the contrast floor on `hull`.
 const DARCULA: [u32; TOKEN_COUNT] = [
     0x002b_2b2b, // deck
     0x003c_3f41, // hull

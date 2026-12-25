@@ -2,7 +2,7 @@
 pub(crate) struct Options {
     pub(crate) exit_after_first_frame: bool,
     pub(crate) report_first_frame: bool,
-    /// Then print the render counts on stderr and quit.
+    /// Holds the window open this long after it settles, then prints the render counts on stderr and quits.
     pub(crate) idle_seconds: Option<u64>,
     /// Off by default: it keeps a thread looking at the file, which a window used for work does not need.
     pub(crate) watch_theme: bool,

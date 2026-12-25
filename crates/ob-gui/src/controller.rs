@@ -88,7 +88,7 @@ enum Column {
 
 pub(crate) const TOGGLE_SIDEBAR_COMMAND: &str = "window:sidebar";
 
-/// Takes precedence over the top panel buttons.
+/// After the leader, toggles the sidebar; takes precedence over the top panel buttons.
 pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "s";
 
 /// A moved cursor shows the hover card of its card.
@@ -554,7 +554,7 @@ impl Controller {
         }
     }
 
-    /// A list key must never act on a selection the rail does not show.
+    /// True when `action` only brought the list back: a list key must never act on a selection the rail does not show.
     fn expand_for(&mut self, action: Action) -> bool {
         let hidden = self.collapsed() && !matches!(action, Action::New | Action::Quit);
         if hidden {

@@ -27,7 +27,7 @@ pub(crate) fn is_toggle_turns(event: &KeyDownEvent) -> bool {
     plain_alt(event) && event.keystroke.key == "n"
 }
 
-/// The review statistics.
+/// Alt-M: the review statistics.
 pub(crate) fn is_toggle_perf(event: &KeyDownEvent) -> bool {
     plain_alt(event) && event.keystroke.key == "m"
 }
@@ -73,7 +73,7 @@ pub(crate) fn is_toggle_composer(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "i"
 }
 
-/// The work waiting for local review.
+/// Alt-L: the work waiting for local review.
 pub(crate) fn is_toggle_review(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "l"
 }
@@ -155,7 +155,7 @@ pub(crate) enum TabMove {
     Goto(usize),
 }
 
-/// The workspace chords match the tmux bindings; Alt-] and Alt-[ cycle the opened tabs.
+/// Alt-. and Alt-, step workspaces and Alt-1 to Alt-9 pick one, as in tmux; Alt-] and Alt-[ cycle the opened tabs.
 pub(crate) fn tab_move(alt: bool, key: &str) -> Option<TabMove> {
     if !alt {
         return None;

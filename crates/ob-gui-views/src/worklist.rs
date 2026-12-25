@@ -165,7 +165,6 @@ pub fn has_epic(list: &Worklist) -> bool {
 }
 
 /// The row with `key` if present, else the same index clamped to the list.
-/// clamped to the list.
 #[must_use]
 pub fn selected_after(rows: &[Row<'_>], key: Option<&str>, index: usize) -> usize {
     key.and_then(|wanted| rows.iter().position(|row| row_key(row.work) == wanted))

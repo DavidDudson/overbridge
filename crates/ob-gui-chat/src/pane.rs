@@ -1,4 +1,4 @@
-//! Blocks render once per change and are cached; the view follows the tail until the user scrolls up. Sizes are character cells: the width wraps text, the height is the rows shown.
+//! Blocks render once per change and are cached, only the lines in the viewport are handed out, and the view follows the tail until the user scrolls up. Sizes are character cells: the width wraps text, the height is the rows shown.
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, key_name};
 use ob_gui_views::ViewLine;

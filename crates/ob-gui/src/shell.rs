@@ -85,7 +85,7 @@ const NOTICES_RIGHT: f32 = 12.0;
 const NOTICES_BOTTOM: f32 = 68.0;
 const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
 const SETTLE: Duration = Duration::from_secs(3);
-/// So the sampler's last reading finds the process alive.
+/// Wait after the idle hold before a bench run prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
 
 fn hidden_label(files: usize, lines: u64) -> String {
@@ -239,7 +239,7 @@ pub(crate) struct Shell {
     diff_error: Option<String>,
     /// The diff it showed stays up.
     switch_error: Option<(String, String)>,
-    /// So the platform is told only when it changes.
+    /// The window title last set, so the platform is told only when it changes.
     title: String,
     /// Dropping a task stops its loop.
     follows: HashMap<String, Task<()>>,
@@ -865,7 +865,7 @@ impl Shell {
         self.shortcuts_scroll.set_offset(gpui::Point::default());
     }
 
-    /// So `?` is typed into it.
+    /// True when a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
         let popup = self.controller.prompt().is_some();
@@ -1249,7 +1249,7 @@ impl Shell {
         }
     }
 
-    /// Read once; later changes arrive on their own.
+    /// Reads the work list while the list is empty and nothing is suggested; later changes arrive on their own.
     fn suggest_when_empty(&self, cx: &Context<'_, Self>) {
         if self.list_state == ListState::Ready
             && self.controller.workspaces().cards().is_empty()
@@ -2071,7 +2071,7 @@ impl Shell {
         self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
     }
 
-    /// Also gives the keyboard to the tab it leaves open.
+    /// Sends a key to the workspace list; also gives the keyboard to the tab it leaves open.
     fn press_list(
         &mut self,
         key: &Key,
@@ -2213,7 +2213,7 @@ impl Shell {
         )
     }
 
-    /// So its hover card has a card beside it.
+    /// Scrolls to the cursor's card so its hover card has a card beside it.
     fn follow_cursor(&self) {
         if self.controller.peek(true).is_none() {
             return;
@@ -2256,7 +2256,7 @@ impl Shell {
         .into_any_element()
     }
 
-    /// Those whose address the PR list holds.
+    /// Pull requests whose address the PR list holds.
     fn listed_pull_requests(&self) -> BTreeSet<(String, u64)> {
         self.controller
             .workspaces()

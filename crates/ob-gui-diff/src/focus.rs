@@ -125,7 +125,7 @@ fn hunk_lines(hunk: &Hunk, note: Option<&HunkNote>, context: usize) -> Vec<bool>
     shown
 }
 
-/// Walks `order`. A noise line resets nothing and uses up none of the distance.
+/// Marks up to `context` context lines after each shown change, walking `order`. A noise line resets nothing and uses up none of the distance.
 fn near(
     hunk: &Hunk,
     noise: &[bool],

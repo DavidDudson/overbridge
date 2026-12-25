@@ -37,7 +37,7 @@ pub struct Rect {
     pub height: u32,
 }
 
-/// Shares are per mille of the parent; the second child gets the rest.
+/// Shares are per mille of the parent: the first child gets `share`, the second the rest.
 const FULL_SHARE: u16 = 1000;
 
 fn part(total: u32, share: u16) -> u32 {
