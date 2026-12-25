@@ -76,7 +76,7 @@ use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::options::Options;
 use crate::orchestrator;
-use crate::orchestrator_thread::OrchestratorThread;
+use crate::orchestrator_thread::{Answering, OrchestratorThread};
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::overlays::notification::{Chosen, NoticeStack};
@@ -121,6 +121,7 @@ use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
 
 const PAD: f32 = 8.0;
+const NO_ORCHESTRATOR: &str = "no orchestrator terminal to answer in";
 const PERF_REFRESH: &str = "/refresh/perf?force=1&async=1";
 const RECENTS: usize = 5;
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
@@ -1235,6 +1236,51 @@ impl Shell {
         self.thread.show_terminal(terminal);
         self.focus_overlay(window, cx);
         cx.notify();
+    }
+
+    fn thread_key(
+        &mut self,
+        key: &Key,
+        keystroke: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if self.overlay != Overlay::Tab(Tab::Orchestrator)
+            || !self.thread_shown()
+            || keystroke.modifiers.modified()
+        {
+            return false;
+        }
+        if key.name == "enter" {
+            self.switch_thread(true, window, cx);
+            return true;
+        }
+
+        key.name
+            .parse()
+            .is_ok_and(|number| self.answer_question(number, window, cx))
+    }
+
+    pub(crate) fn answer_question(
+        &mut self,
+        number: usize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let id = Terminals::orchestrator_id();
+        let terminals = &self.terminals;
+        match self
+            .thread
+            .choose(number, |keys| terminals.type_into(&id, keys))
+        {
+            Answering::Ignored => return false,
+            Answering::Failed => self.notice = Some(NO_ORCHESTRATOR.to_owned()),
+            Answering::Answered => {}
+            Answering::Typing => self.switch_thread(true, window, cx),
+        }
+        cx.notify();
+
+        true
     }
 
     fn leave_orchestrator(&mut self) {
@@ -4432,12 +4478,7 @@ impl Shell {
             self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
             return;
         }
-        if self.overlay == Overlay::Tab(Tab::Orchestrator)
-            && self.thread_shown()
-            && key.name == "enter"
-            && !keystroke.modifiers.modified()
-        {
-            self.switch_thread(true, window, cx);
+        if self.thread_key(&key, keystroke, window, cx) {
             return;
         }
         if let Some(workspace) = self.full_diff().map(str::to_owned) {
@@ -5776,6 +5817,48 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_digit_on_the_thread_answers_the_pending_question(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.simulate_keystrokes("f1");
+        shell.update(cx, |shell, cx| {
+            let asked = r#"{"events":[{"type":"tool-start","id":"q1","name":"AskUserQuestion","input":"{\"questions\":[{\"question\":\"Go?\",\"options\":[{\"label\":\"Yes\"}]}]}"}]}"#;
+            shell.thread = OrchestratorThread::default();
+            shell.thread_read(Ok(asked.to_owned()));
+            shell.thread.show_terminal(false);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let listed = cx.debug_bounds("orchestrator-choice-2").is_some();
+        cx.simulate_keystrokes("1");
+        cx.run_until_parked();
+        let told = shell.read_with(cx, |shell, _| shell.notice.clone());
+
+        assert_eq!((listed, told.as_deref()), (true, Some(NO_ORCHESTRATOR)));
+    }
+
+    #[gpui::test]
     fn a_count_on_the_orchestrator_screen_opens_the_fleet(cx: &mut TestAppContext) {
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
@@ -6156,7 +6239,7 @@ mod tests {
     #[gpui::test]
     fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut TestAppContext) {
         let sock =
-            std::path::PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
+            PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
         let _server =
             ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Errors).expect("binds");
         let theme = Theme::darcula();

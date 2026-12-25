@@ -303,6 +303,16 @@ impl Terminals {
         Ok(())
     }
 
+    pub(crate) fn type_into(&self, id: &str, keys: &str) -> bool {
+        match self.slots.get(id) {
+            Some(Slot::Live(pane)) if !pane.has_exited() => {
+                pane.type_keys(keys);
+                true
+            }
+            Some(Slot::Live(_) | Slot::Failed(_)) | None => false,
+        }
+    }
+
     pub(crate) fn focus_handle(&self, id: &str, cx: &App) -> Option<FocusHandle> {
         match self.slots.get(id)? {
             Slot::Live(pane) => Some(pane.focus_handle(cx)),
