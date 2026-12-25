@@ -739,6 +739,8 @@ async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Respons
         local_view(handle, core.gh(), ws).await
     } else if let Some((handle, ws)) = menu {
         crate::menu_run::answer(handle.root().to_path_buf(), ws).await
+    } else if let Some(handle) = core.diffs().filter(|_| path == crate::thread_run::PATH) {
+        crate::thread_run::answer(handle.root().to_path_buf()).await
     } else {
         Reply::json(404, &serde_json::json!({ "error": "not found" }))
     };

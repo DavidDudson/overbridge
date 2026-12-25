@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
     FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, SharedString,
-    Stateful, Subscription, Task, WeakEntity, Window, div, px, rgb,
+    Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -37,6 +37,8 @@ use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{Actions, DOWN};
 use crate::agent_heading::AgentHeading;
+use crate::agent_picker;
+use crate::agent_picker_view::{self, PickerPress};
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::card_menu::pull_request;
@@ -70,6 +72,7 @@ use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::options::Options;
 use crate::orchestrator;
+use crate::orchestrator_thread::OrchestratorThread;
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::overlays::notification::{Chosen, NoticeStack};
@@ -103,9 +106,9 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::work_bar;
+use crate::work_bar::{group_switch, work_bar};
 use crate::work_detail::work_detail;
-use crate::work_table::work_table;
+use crate::work_table::{Clicks, work_table};
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
@@ -313,6 +316,8 @@ pub(crate) struct Shell {
     overlay: Overlay,
     apps: AppsMenu,
     heading: AgentHeading,
+    pub(crate) thread: OrchestratorThread,
+    picker: PickerMenu,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
     root: std::path::PathBuf,
@@ -426,6 +431,7 @@ impl Shell {
             overlay: Overlay::None,
             apps: AppsMenu::default(),
             heading: AgentHeading::default(),
+            thread: OrchestratorThread::default(),
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
@@ -436,6 +442,7 @@ impl Shell {
             tab_actions,
             diff_column: DiffColumn::default(),
             more: MoreMenu::default(),
+            picker: PickerMenu::default(),
             top_menu: None,
             cleanup_armed: None,
             over: DiffOver::default(),
@@ -1176,6 +1183,7 @@ impl Shell {
         self.running.model.opened();
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
+            self.thread.show_terminal(false);
             self.controller.release();
             self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
             self.focus_overlay(window, cx);
@@ -1189,6 +1197,7 @@ impl Shell {
 
     fn focus_overlay(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && !self.thread_shown()
             && let Some(handle) = self
                 .terminals
                 .focus_handle(&Terminals::orchestrator_id(), cx)
@@ -1197,6 +1206,26 @@ impl Shell {
         } else {
             window.focus(&self.focus, cx);
         }
+    }
+
+    const fn thread_shown(&self) -> bool {
+        self.chat.enabled && self.thread.shown()
+    }
+
+    fn thread_read(&mut self, body: Result<String, FetchError>) -> bool {
+        let had = self.thread.has_thread();
+        let changed = self.thread.apply(body.map_err(|error| error.to_string()));
+        if !had && self.overlay == Overlay::Tab(Tab::Orchestrator) {
+            self.thread.show_terminal(true);
+        }
+
+        self.chat.enabled && changed
+    }
+
+    fn switch_thread(&mut self, terminal: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.thread.show_terminal(terminal);
+        self.focus_overlay(window, cx);
+        cx.notify();
     }
 
     fn leave_orchestrator(&mut self) {
@@ -1674,6 +1703,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        self.proposals.seen_top(self.panel.handle.top_item());
         let (outcome, job) = self.proposals.key(key, text);
         if let Some(job) = job {
             Self::run_proposals_job(job, cx);
@@ -1865,7 +1895,8 @@ impl Shell {
             outcome
         };
         if tab == Tab::Work && outcome == KeyOutcome::Consumed {
-            self.work_scroll.scroll_to_item(self.tabs.work().cursor());
+            self.work_scroll
+                .scroll_to_item(self.tabs.work().scroll_row());
             if self.tabs.work().take_refresh() {
                 self.refresh_worklist(cx);
             }
@@ -1888,6 +1919,7 @@ impl Shell {
             Event::Read(ViewKey::Review, body) => self.review.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
+            Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
                 self.apps_read(&key, &body, cx)
             }
@@ -1919,12 +1951,19 @@ impl Shell {
         }
         if let Event::Read(ViewKey::Agent(ws), body) = event {
             if let Ok(text) = body {
-                self.reload_after_agent(ws, text, cx);
+                self.apply_agent(ws, text, cx);
             }
             return None;
         }
 
         Some(event)
+    }
+
+    fn apply_agent(&mut self, ws: String, view: String, cx: &mut Context<'_, Self>) {
+        if self.heading.apply_agent(&view) {
+            cx.notify();
+        }
+        self.reload_after_agent(ws, view, cx);
     }
 
     fn reload_after_turn(&mut self, ws: String, cx: &Context<'_, Self>) {
@@ -2413,6 +2452,50 @@ impl Shell {
     }
 
     /// Drawn whether or not a workspace is focused.
+    fn work_rows(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let sorter = shell.clone();
+        let selector = shell.clone();
+        let folder = shell;
+        work_table(
+            &self.tabs.work().table(),
+            &self.theme,
+            &self.work_scroll,
+            Clicks {
+                sort: move |column, _: &mut Window, cx: &mut App| {
+                    sorter
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().sort_by(column);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+                fold: move |epic: &str, _: &mut Window, cx: &mut App| {
+                    folder
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().fold(epic);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+                select: move |index, _: &mut Window, cx: &mut App| {
+                    selector
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().select(index);
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+            },
+        )
+    }
+
     fn overlay_area(
         &mut self,
         window: &Window,
@@ -2434,37 +2517,17 @@ impl Shell {
             let lines = lines_view::scrolled(&rows, &self.theme, &self.reviews_scroll);
             return Some(lines.into_any_element());
         }
-        let lines = lines_view::lines(&rows, &self.theme);
         if self.overlay != Overlay::Tab(Tab::Work) {
-            return Some(lines.into_any_element());
+            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
         let now = i64::try_from(status_bar::epoch_ms()).unwrap_or_default();
         self.tabs.work().set_now(now);
+        self.tabs
+            .work()
+            .set_needs_you(self.controller.needs_you().clone());
+        let table = self.work_rows(cx);
         let shell = cx.entity().downgrade();
-        let sorter = shell.clone();
-        let selector = shell.clone();
-        let table = work_table(
-            &self.tabs.work().table(),
-            &self.theme,
-            &self.work_scroll,
-            move |column, _, cx| {
-                sorter
-                    .update(cx, |shell, cx| {
-                        shell.tabs.work().sort_by(column);
-                        shell.work_scroll.scroll_to_item(shell.tabs.work().cursor());
-                        cx.notify();
-                    })
-                    .unwrap_or_default();
-            },
-            move |index, _, cx| {
-                selector
-                    .update(cx, |shell, cx| {
-                        shell.tabs.work().select(index);
-                        cx.notify();
-                    })
-                    .unwrap_or_default();
-            },
-        );
+        let grouper = shell.clone();
         let panel = detail_width
             .zip(self.tabs.work().detail())
             .map(|(width, detail)| {
@@ -2476,6 +2539,21 @@ impl Shell {
             self.tabs.work().chips(),
             &self.work_filter,
             &self.theme,
+            group_switch(
+                self.tabs.work().by_epic(),
+                &self.theme,
+                move |by_epic, _, cx| {
+                    grouper
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().set_by_epic(by_epic);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+            ),
             move |chip, _, cx| {
                 shell
                     .update(cx, |shell, cx| {
@@ -2516,16 +2594,44 @@ impl Shell {
             .terminals
             .focus_handle(&id, cx)
             .is_some_and(|handle| handle.contains_focused(window, cx));
-        let content = match self.terminals.view(&id) {
-            Ok(view) => view,
-            Err(message) => div()
-                .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                .child(message)
-                .into_any_element(),
+        let shown = self.thread_shown();
+        let content = if shown {
+            self.terminals.hide_all();
+            self.thread.render(&self.theme, &cx.weak_entity())
+        } else {
+            match self.terminals.view(&id) {
+                Ok(view) => view,
+                Err(message) => div()
+                    .p(px(PAD))
+                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                    .child(message)
+                    .into_any_element(),
+            }
+        };
+        let content = if self.chat.enabled && self.thread.has_thread() {
+            self.with_switch(shown, content, cx)
+        } else {
+            content
         };
 
         orchestrator::screen(&self.theme, content, keyboard)
+    }
+
+    fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
+        let label = if shown { "Terminal (Enter)" } else { "Thread" };
+        let switch = Button::new("orchestrator-switch", label, &self.theme)
+            .variant(Variant::Ghost)
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.switch_thread(shown, window, cx);
+            }));
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex().justify_end().child(switch))
+            .child(div().flex_1().min_h_0().child(content))
+            .into_any_element()
     }
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -3236,6 +3342,12 @@ impl Shell {
         self.overlay.covers() || self.cover != Cover::None
     }
 
+    fn drop_hidden_picker(&mut self) {
+        if self.agent_pane_hidden() {
+            self.picker.open = None;
+        }
+    }
+
     fn leader_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let editing = self
             .controller
@@ -3319,6 +3431,7 @@ impl Shell {
         if self.more.open.is_some() {
             return;
         }
+        self.picker.open = None;
         if self.agent_pane_hidden() {
             self.notice = Some("no agent pane is showing".to_owned());
             return;
@@ -3348,6 +3461,128 @@ impl Shell {
         cx.notify();
     }
 
+    fn open_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.agent_pane_hidden() {
+            self.notice = Some("no agent pane is showing".to_owned());
+        } else if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
+            let held = self
+                .more_rows(&ws)
+                .into_iter()
+                .find(|row| row.what == More::Model)
+                .and_then(|row| row.reason);
+            if let Some(why) = held {
+                self.notice = Some(why);
+            } else {
+                let focus = cx.focus_handle();
+                window.focus(&focus, cx);
+                self.more.open = None;
+                self.picker.open = Some((ws, focus));
+            }
+        }
+        cx.notify();
+    }
+
+    fn click_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !std::mem::take(&mut self.picker.was_open) {
+            self.open_picker(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn picker_press(
+        &mut self,
+        press: PickerPress,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some((ws, _)) = self.picker.open.as_ref() else {
+            return;
+        };
+        let ws = ws.clone();
+        let call = match press {
+            PickerPress::Choose(field, value) => self
+                .heading
+                .settings(&ws)
+                .and_then(|settings| agent_picker::choose(&ws, settings, field, value)),
+            PickerPress::GoBack => Some(agent_picker::go_back(&ws)),
+            PickerPress::Close => {
+                self.picker.open = None;
+                self.focus_pane(window, cx);
+                None
+            }
+        };
+        if let Some(call) = call {
+            self.notice = self.actions.post(&call).err();
+        }
+        cx.notify();
+    }
+
+    fn picker_button(&self, ws: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let shown = agent_picker::picker(self.heading.settings(ws)?, None);
+        let shell = cx.entity().downgrade();
+        let button = Button::new("agent-model", shown.words(), &self.theme)
+            .variant(Variant::Ghost)
+            .icon(Lucide::ChevronDown)
+            .on_click(move |_, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.click_picker(window, cx));
+            });
+        let pressed = cx.weak_entity();
+        let own = shown.own.then(|| {
+            div()
+                .size(px(f32::from(space::S6)))
+                .bg(rgb(self.theme.color(Token::Focus).hex()))
+        });
+
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(f32::from(space::S4)))
+                .capture_any_mouse_down(move |_, _, cx| {
+                    let _gone = pressed.update(cx, |shell, _| {
+                        shell.picker.was_open = shell.picker.open.is_some();
+                    });
+                })
+                .child(button)
+                .children(own)
+                .into_any_element(),
+        )
+    }
+
+    fn picker_panel(&self, ws: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let (_, focus) = self.picker.open.as_ref().filter(|(open, _)| open == ws)?;
+        let repo = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| card.ws == ws)
+            .and_then(|card| card.claims.first())
+            .map(|claim| claim.repo.clone());
+        let shown = agent_picker::picker(self.heading.settings(ws)?, repo.as_deref());
+        let shell = cx.weak_entity();
+        let on_press: agent_picker_view::OnPress = Rc::new(move |press, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.picker_press(press, window, cx));
+        });
+
+        Some(
+            deferred(
+                div()
+                    .absolute()
+                    .top_full()
+                    .right_0()
+                    .child(agent_picker_view::panel(
+                        &shown,
+                        focus,
+                        &self.theme,
+                        &on_press,
+                    )),
+            )
+            .into_any_element(),
+        )
+    }
+
     fn more_rows(&self, ws: &str) -> Vec<MoreRow> {
         let cards = self.controller.workspaces().cards();
         let Some(card) = cards.iter().find(|card| card.ws == ws) else {
@@ -3360,6 +3595,7 @@ impl Shell {
             card,
             server: self.link.state(),
             header: &header,
+            settings: self.heading.settings(ws),
             menu: menu.map(|(_, menu)| menu),
             armed: more_menu::armed(self.cleanup_armed.as_ref(), ws, Instant::now()),
             under_agent: under_agent(),
@@ -3404,7 +3640,7 @@ impl Shell {
     ) {
         self.notice = None;
         self.more_action(ws, what, window, cx);
-        if *what != More::CleanUp {
+        if !matches!(what, More::CleanUp | More::Model) {
             self.focus_pane(window, cx);
         }
         cx.notify();
@@ -3443,6 +3679,7 @@ impl Shell {
                 }
             }
             More::Button(key) => self.press_button(key, cx),
+            More::Model => cx.defer_in(window, Self::open_picker),
             More::Restart => {
                 let outcome = self.controller.restart_of(ws);
                 self.carry_out(outcome, window, cx);
@@ -3489,6 +3726,14 @@ impl Shell {
         if self.more.open.as_ref().is_some_and(|(open, _)| open != ws) {
             self.more.open = None;
         }
+        if self
+            .picker
+            .open
+            .as_ref()
+            .is_some_and(|(open, _)| open != ws)
+        {
+            self.picker.open = None;
+        }
         let name = self.controller.leader_name().map_or_else(
             || "More".to_owned(),
             |leader| format!("More · {leader} {MORE_KEY}"),
@@ -3518,7 +3763,7 @@ impl Shell {
                     card.map_or(&[], |card| &card.claims),
                     card.and_then(|card| card.face.context),
                 )
-                .element(&self.theme)
+                .element(&self.theme, self.picker_button(ws, cx))
         } else {
             div().flex_1().child(ws.to_owned()).into_any_element()
         };
@@ -3529,12 +3774,19 @@ impl Shell {
             .gap(px(f32::from(space::S8)))
             .child(heading)
             .child(
-                div().flex().flex_col().items_end().child(button).children(
-                    self.more
-                        .open
-                        .as_ref()
-                        .map(|(_, menu)| menu.hanging(&self.theme)),
-                ),
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .items_end()
+                    .child(button)
+                    .children(
+                        self.more
+                            .open
+                            .as_ref()
+                            .map(|(_, menu)| menu.hanging(&self.theme)),
+                    )
+                    .children(self.picker_panel(ws, cx)),
             );
 
         PaneFrame::new(&self.theme, header, content).into_any_element()
@@ -3957,6 +4209,14 @@ impl Shell {
             self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
             return;
         }
+        if self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && self.thread_shown()
+            && key.name == "enter"
+            && !keystroke.modifiers.modified()
+        {
+            self.switch_thread(true, window, cx);
+            return;
+        }
         if let Some(workspace) = self.full_diff().map(str::to_owned) {
             self.full_diff_key(&workspace, &key, window, cx);
             cx.notify();
@@ -4108,6 +4368,7 @@ impl Shell {
         } else {
             Dialog::Closed
         };
+        self.drop_hidden_picker();
         if self.reported && !self.list_has_keyboard(window) {
             self.controller.stop_peeking();
         }
@@ -4661,6 +4922,12 @@ struct MoreMenu {
     stale: bool,
 }
 
+#[derive(Default)]
+struct PickerMenu {
+    open: Option<(String, FocusHandle)>,
+    was_open: bool,
+}
+
 fn open_editor(menu: TopMenu) -> Result<(), String> {
     let mut argv = menu.editor.ok_or("no editor set")?.argv;
     argv.push(menu.dir.clone());
@@ -5183,6 +5450,57 @@ mod tests {
         let _removed = std::fs::remove_dir_all(&dir);
         let asked_obd = (Some(Tab::Orchestrator), true);
         assert_eq!(seen, [asked_obd, (None, false), asked_obd, (None, false)]);
+    }
+
+    #[gpui::test]
+    fn the_orchestrator_screen_draws_the_thread_and_enter_returns_to_the_terminal(
+        cx: &mut TestAppContext,
+    ) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        shell.update(cx, |shell, cx| {
+            shell.chat.enabled = true;
+            let said = r#"{"events":[{"type":"user","text":"hi"}]}"#;
+            shell.thread_read(Ok(said.to_owned()));
+            cx.notify();
+        });
+        let mut after = |keys: &str| {
+            cx.simulate_keystrokes(keys);
+            cx.run_until_parked();
+            cx.debug_bounds("orchestrator-thread").is_some()
+        };
+        let opened = [after("f1"), after("enter")];
+        shell.update(cx, |shell, cx| {
+            shell.thread = OrchestratorThread::default();
+            let grown = r#"{"events":[{"type":"tool-start","id":"t1","name":"Bash"}]}"#;
+            shell.thread_read(Ok(grown.to_owned()));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let arrived = cx.debug_bounds("orchestrator-thread").is_some();
+
+        assert_eq!((opened, arrived), ([true, false], false));
     }
 
     #[gpui::test]

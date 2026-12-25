@@ -7,6 +7,7 @@ use ob_proto::gui::{PrRow, Prs, Worklist};
 use ob_worklist::{SortState, age_since};
 
 use crate::call::{ActionCall, silence_toggle_call};
+use crate::epics::{self, EpicHead};
 use crate::fetch::Fetch;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
@@ -63,6 +64,10 @@ pub struct WorklistPane {
     now_ms: i64,
     wants_refresh: bool,
     open: Option<Goto>,
+    by_epic: bool,
+    folded: BTreeSet<String>,
+    reopen: Option<(String, usize)>,
+    needs_you: BTreeSet<String>,
 }
 
 impl Default for WorklistPane {
@@ -79,6 +84,10 @@ impl Default for WorklistPane {
             now_ms: 0,
             wants_refresh: false,
             open: None,
+            by_epic: false,
+            folded: BTreeSet::new(),
+            reopen: None,
+            needs_you: BTreeSet::new(),
         }
     }
 }
@@ -148,10 +157,115 @@ impl WorklistPane {
         self.reselect(kept.as_deref());
     }
 
-    fn shown<'model>(&self, list: &'model Worklist) -> Vec<Row<'model>> {
+    fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<EpicHead>) {
         let rows = ticket_rows(list, &self.query, &self.chips);
+        let rows = work_table::sorted(list, &rows, self.sort);
+        if !self.by_epic {
+            return (rows, Vec::new());
+        }
 
-        work_table::sorted(list, &rows, self.sort)
+        epics::grouped(list, rows, &self.folded, &self.needs_you)
+    }
+
+    fn shown<'model>(&self, list: &'model Worklist) -> Vec<Row<'model>> {
+        self.arranged(list).0
+    }
+
+    pub fn set_needs_you(&mut self, needs_you: BTreeSet<String>) {
+        self.needs_you = needs_you;
+    }
+
+    #[must_use]
+    pub const fn by_epic(&self) -> bool {
+        self.by_epic
+    }
+
+    pub fn set_by_epic(&mut self, by_epic: bool) {
+        let kept = self.selected_key();
+        self.by_epic = by_epic;
+        self.reselect(kept.as_deref());
+    }
+
+    pub fn fold(&mut self, epic: &str) {
+        let kept = self.selected_key();
+        if !self.folded.remove(epic) {
+            self.folded.insert(epic.to_owned());
+        }
+        self.reselect(kept.as_deref());
+    }
+
+    fn epic_keys(&mut self, name: &str) -> bool {
+        match name {
+            "e" => self.set_by_epic(!self.by_epic),
+            "z" if self.by_epic => self.fold_selected(),
+            "Z" if self.by_epic => self.fold_all(),
+            "z" | "Z" => {}
+            _other => return false,
+        }
+
+        true
+    }
+
+    fn fold_selected(&mut self) {
+        if let Some((epic, at)) = self.reopen.take()
+            && at == self.cursor
+            && self.folded.contains(&epic)
+        {
+            self.folded.remove(&epic);
+            self.select_epic(&epic);
+            return;
+        }
+        let epic = self.slot.model().and_then(|list| {
+            let shown = self.shown(list);
+            let row = shown.get(self.cursor)?;
+
+            Some(epics::epic_key(row.work).to_owned())
+        });
+        if let Some(epic) = epic {
+            self.fold(&epic);
+            self.select_epic(&epic);
+            self.reopen = Some((epic, self.cursor));
+        }
+    }
+
+    fn select_epic(&mut self, epic: &str) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        let (rows, heads) = self.arranged(list);
+        let start = heads
+            .iter()
+            .find(|head| head.key == epic)
+            .map_or(self.cursor, |head| head.before);
+        self.cursor = start.min(rows.len().saturating_sub(1));
+    }
+
+    fn fold_all(&mut self) {
+        let kept = self.selected_key();
+        if self.folded.is_empty() {
+            self.folded = self.slot.model().map_or_default(|list| {
+                list.rows
+                    .iter()
+                    .map(|work| epics::epic_key(work).to_owned())
+                    .collect()
+            });
+        } else {
+            self.folded.clear();
+        }
+        self.reselect(kept.as_deref());
+    }
+
+    #[must_use]
+    pub fn scroll_row(&self) -> usize {
+        let heads = self.slot.model().map_or(0, |list| {
+            self.arranged(list)
+                .1
+                .iter()
+                .filter(|head| head.before <= self.cursor)
+                .count()
+        });
+
+        self.cursor.saturating_add(heads)
     }
 
     fn open_selected(&mut self) {
@@ -246,8 +360,9 @@ impl WorklistPane {
             ));
         }
         table.heads = work_table::heads(list, self.sort);
-        table.rows = self
-            .shown(list)
+        let (shown, groups) = self.arranged(list);
+        table.groups = groups;
+        table.rows = shown
             .iter()
             .enumerate()
             .map(|(index, row)| WorkLine {
@@ -258,7 +373,7 @@ impl WorklistPane {
                 badges: work_table::badges(row),
             })
             .collect();
-        if table.rows.is_empty() {
+        if table.rows.is_empty() && table.groups.is_empty() {
             let empty = if list.rows.is_empty() {
                 "No tickets."
             } else {
@@ -279,7 +394,12 @@ impl WorklistPane {
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         let table = self.table();
-        let rows = table.rows.into_iter().map(|row| joined(row.line));
+        let mut rows: Vec<_> = table.rows.into_iter().map(|row| joined(row.line)).collect();
+        for head in table.groups.iter().rev() {
+            let fold = if head.open { "▾" } else { "▸" };
+            let text = format!("{fold} {}  {}", head.title, head.summary);
+            rows.insert(head.before, ViewLine::plain(text, Token::InkBright));
+        }
 
         table
             .above
@@ -298,15 +418,13 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
     fn key(&mut self, key: &Key) -> KeyOutcome {
         let name = key_name(key);
         if let Some(by) = delta(&name) {
-            let len = self
-                .slot
-                .model()
-                .map_or(0, |list| ticket_rows(list, &self.query, &self.chips).len());
+            let len = self.slot.model().map_or(0, |list| self.shown(list).len());
             self.cursor = step(self.cursor, by, len);
         } else if let Some(chip) = Chip::ALL.into_iter().find(|chip| chip.key() == name) {
             self.toggle(chip);
         } else if name == "/" {
             self.wants_filter = true;
+        } else if self.epic_keys(&name) {
         } else if name == "x" {
             self.call = self.silence_call();
         } else if name == "r" {
@@ -612,6 +730,88 @@ mod tests {
             .enumerate()
             .filter_map(|(index, line)| line.selected.then_some(index))
             .collect()
+    }
+
+    fn by_epic_model() -> String {
+        let row = |id: &str, epic: Option<&str>, progress: bool| {
+            let mut row = serde_json::json!({
+                "repo": "app", "id": id, "title": id, "url": format!("u{id}"), "status": "todo",
+                "labels": [], "blockedBy": [], "updatedAt": "",
+            });
+            if let Some(epic) = epic {
+                row["epic"] = epic.into();
+                row["epicTitle"] = format!("{epic} title").into();
+            }
+            if progress {
+                row["epicProgress"] = serde_json::json!({"done": 2, "total": 3});
+            }
+            row
+        };
+
+        serde_json::json!({
+            "at": 0,
+            "notes": [],
+            "rows": [
+                row("1", None, false),
+                row("2", Some("a"), true),
+                row("3", Some("b"), false),
+                row("4", Some("a"), true),
+            ],
+        })
+        .to_string()
+    }
+
+    fn grouped_pane() -> WorklistPane {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&by_epic_model()));
+        pane.set_needs_you(BTreeSet::from(["u4".to_owned()]));
+        press(&mut pane, &["e", "k", "k", "k"]);
+
+        pane
+    }
+
+    #[rstest]
+    #[case::open(&[], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▾ b title  0 need you", "3", "▾ No epic  0 need you", "1"])]
+    #[case::fold_selected(&["j", "j", "z"], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▸ b title  0 need you", "▾ No epic  0 need you", "1"])]
+    #[case::fold_twice_reopens(&["j", "j", "z", "z"], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▾ b title  0 need you", "3", "▾ No epic  0 need you", "1"])]
+    #[case::fold_all(&["Z"], &["▸ a title  2 of 3 done, 1 needs you", "▸ b title  0 need you", "▸ No epic  0 need you"])]
+    #[case::unfold_all(&["Z", "Z"], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▾ b title  0 need you", "3", "▾ No epic  0 need you", "1"])]
+    fn by_epic_heads_each_group_and_folds_it(#[case] keys: &[&str], #[case] expected: &[&str]) {
+        let mut pane = grouped_pane();
+        press(&mut pane, keys);
+
+        let shown: Vec<_> = texts(&pane.lines())
+            .into_iter()
+            .map(|line| {
+                if line.starts_with(['▾', '▸']) {
+                    line
+                } else {
+                    line.split_whitespace()
+                        .nth(2)
+                        .unwrap_or_default()
+                        .to_owned()
+                }
+            })
+            .collect();
+
+        assert_eq!(shown, expected);
+    }
+
+    #[test]
+    fn switching_to_epics_keeps_the_selected_ticket() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&by_epic_model()));
+        press(&mut pane, &["e"]);
+
+        assert_eq!(pane.cursor(), 3);
+    }
+
+    #[test]
+    fn scrolling_counts_the_headings_above_the_cursor() {
+        let mut pane = grouped_pane();
+        press(&mut pane, &["j", "j"]);
+
+        assert_eq!((pane.cursor(), pane.scroll_row()), (2, 4));
     }
 
     #[test]

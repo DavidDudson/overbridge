@@ -55,6 +55,9 @@ const WORK: &[Row] = &[
     row(&["r"], "Read the boards again"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open in browser"),
+    row(&["e"], "Group by epic"),
+    row(&["z"], "Fold or reopen the epic"),
+    row(&["Z"], "Fold or unfold all epics"),
     row(&["/"], "Filter"),
     row(&["1"], "High and up"),
     row(&["2"], "Can start"),
@@ -93,9 +96,10 @@ const RUNNING: &[Row] = &[
     CLOSE,
 ];
 const PROPOSALS: &[Row] = &[
-    DOWN,
-    UP,
-    row(&["enter"], "Review the proposal"),
+    row(&["["], "Previous proposal"),
+    row(&["]"], "Next proposal"),
+    row(&["j", "down"], "Scroll the diff down"),
+    row(&["k", "up"], "Scroll the diff up"),
     row(&["a"], "Approve"),
     row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),

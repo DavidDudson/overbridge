@@ -80,9 +80,14 @@ fn is_decorator_record(name: &str) -> bool {
 fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" => root_keys(name),
-        "agent" => agent_workspace(name).map_or_else(Vec::new, |ws| {
-            vec![format!("agent:{ws}"), "sidebar".to_owned()]
-        }),
+        "agent" => name.strip_suffix(".relaunch.json").map_or_else(
+            || {
+                agent_workspace(name).map_or_else(Vec::new, |ws| {
+                    vec![format!("agent:{ws}"), "sidebar".to_owned()]
+                })
+            },
+            |ws| vec![format!("agent:{ws}")],
+        ),
         "decorators" if is_decorator_record(name) => vec!["sidebar".to_owned()],
         "decorators" if name.ends_with("@tickets.json") || name.ends_with(".refresh.json") => {
             vec!["worklist".to_owned()]
@@ -103,6 +108,27 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
             .map_or_else(Vec::new, |ws| vec![format!("turns:{ws}")]),
         _ => Vec::new(),
     }
+}
+
+fn keys_in(meta: &Path, dir: &str, name: &str) -> Vec<String> {
+    let mut keys = keys_for_change(dir, name);
+    if dir.is_empty() && name == "state.json" {
+        keys.extend(agent_views(meta));
+    }
+
+    keys
+}
+
+fn agent_views(meta: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(meta.join("agent")) else {
+        return Vec::new();
+    };
+
+    entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter_map(|name| agent_workspace(&name).map(|ws| format!("agent:{ws}")))
+        .collect()
 }
 
 /// Keys waiting to publish: each once, `BATCH` after the first of a burst.
@@ -193,7 +219,7 @@ mod scan {
     use std::path::Path;
     use std::time::SystemTime;
 
-    use super::{WATCHED_DIRS, keys_for_change};
+    use super::{WATCHED_DIRS, keys_in};
 
     /// What the scan keeps of a file: a write moves its modified time or its size.
     type Stamp = (Option<SystemTime>, u64);
@@ -231,9 +257,9 @@ mod scan {
     }
 
     /// The view keys of the files that moved between `seen` and `now`.
-    fn keys_of_moved(seen: &Files, now: &Files) -> Vec<String> {
+    fn keys_of_moved(meta: &Path, seen: &Files, now: &Files) -> Vec<String> {
         moved(seen, now)
-            .flat_map(|(dir, name)| keys_for_change(dir, name))
+            .flat_map(|(dir, name)| keys_in(meta, dir, name))
             .collect()
     }
 
@@ -254,7 +280,7 @@ mod scan {
             }
 
             let mut keys = if self.primed {
-                keys_of_moved(&self.seen, &now)
+                keys_of_moved(meta, &self.seen, &now)
             } else {
                 Vec::new()
             };
@@ -304,7 +330,7 @@ mod linux {
     use rustix::fs::inotify::{CreateFlags, Reader, WatchFlags, add_watch, init};
     use rustix::time::Timespec;
 
-    use super::{KeyBatch, STOP_CHECK, WATCHED_DIRS, keys_for_change};
+    use super::{KeyBatch, STOP_CHECK, WATCHED_DIRS, keys_in};
 
     /// Every kind of change to a folder's entries.
     const CHANGES: WatchFlags = WatchFlags::CREATE
@@ -351,6 +377,7 @@ mod linux {
 
     /// Hold the keys of every change waiting to be read.
     fn drain(
+        meta: &Path,
         fd: &OwnedFd,
         buf: &mut [MaybeUninit<u8>],
         dirs: &HashMap<i32, &'static str>,
@@ -362,7 +389,7 @@ mod linux {
             let name = event.file_name().and_then(|name| name.to_str().ok());
 
             if let (Some(dir), Some(name)) = (dirs.get(&event.wd()), name) {
-                batch.add(keys_for_change(dir, name), Instant::now());
+                batch.add(keys_in(meta, dir, name), Instant::now());
             }
         }
     }
@@ -380,7 +407,7 @@ mod linux {
                 .map_or(STOP_CHECK, |left| left.min(STOP_CHECK));
 
             if ready(&fd, wait) {
-                drain(&fd, &mut buf, &dirs, &mut batch);
+                drain(meta, &fd, &mut buf, &dirs, &mut batch);
             }
             for key in batch.take_due(Instant::now()) {
                 publish(&key);
@@ -407,6 +434,7 @@ mod tests {
     #[case("agent", "ws1.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.launcher.json", &[])]
+    #[case("agent", "ws1.relaunch.json", &["agent:ws1"])]
     #[case("agent", "-bad.json", &[])]
     #[case("inbox", "ws1.json", &["sidebar"])]
     #[case("inbox", "ws1.json.tmp", &[])]
@@ -467,8 +495,21 @@ mod tests {
         std::fs::write(dir.path().join("state.json"), "{}").expect("write");
         assert_eq!(
             scanner.scan(dir.path()),
-            ["agent:ws1", "apps", "prs:reviews", "review", "sidebar"],
+            [
+                "agent:ws0",
+                "agent:ws1",
+                "apps",
+                "prs:reviews",
+                "review",
+                "sidebar"
+            ],
             "a file that went, and the state file that came"
+        );
+        std::fs::write(dir.path().join("state.json"), "{\"n\":1}").expect("write");
+        assert_eq!(
+            scanner.scan(dir.path()),
+            ["agent:ws0", "apps", "prs:reviews", "review", "sidebar"],
+            "a settings change reaches each agent view"
         );
         std::fs::write(agent.join("ws1.launcher.json"), "{}").expect("write");
         assert_eq!(

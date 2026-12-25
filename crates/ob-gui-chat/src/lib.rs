@@ -2,6 +2,7 @@
 
 mod cards;
 mod cards_pane;
+mod claude;
 mod composer;
 mod config;
 mod event;
@@ -14,6 +15,7 @@ mod transcript;
 
 pub use cards::{Card, Edit, State, ToolCall, card, card_lines};
 pub use cards_pane::{CardsPane, HunkTarget};
+pub use claude::claude_events;
 pub use composer::{Composer, ComposerView, Intent};
 pub use config::ChatSection;
 pub use event::ChatEvent;
