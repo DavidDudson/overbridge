@@ -61,7 +61,7 @@ impl Chunk {
 }
 
 /// New-file range of `@@ -a,b +c,d @@`; a missing count is one line.
-fn new_range(header: &str) -> (u64, u64) {
+pub(crate) fn new_range(header: &str) -> (u64, u64) {
     let range = header
         .split_whitespace()
         .find_map(|word| word.strip_prefix('+'))

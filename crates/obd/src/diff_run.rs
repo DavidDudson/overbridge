@@ -12,6 +12,8 @@ use ob_action::{DiffHost, DiffView, Failure, Git as _, HeldMark, Scope, SystemGi
 use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
 use ob_findings::held::{Read, Severity, read_held};
+use ob_proto::gui::Risk;
+use serde::Deserialize as _;
 use serde_json::{Value, json};
 
 use crate::diff_notes::notes_of;
@@ -60,9 +62,11 @@ impl DiffHandle {
     #[must_use]
     pub fn new(root: PathBuf) -> Self {
         let held_root = root.clone();
+        let risk_root = root.clone();
         let host = DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)
             .with_context(context_of(root.clone()))
-            .with_held(move |ws| held_marks(&held_root, ws));
+            .with_held(move |ws| held_marks(&held_root, ws))
+            .with_risks(move |ws| risk_marks(&risk_root, ws));
         Self {
             host: Arc::new(host),
             root,
@@ -133,6 +137,49 @@ fn context_of(root: PathBuf) -> impl Fn(&Path) -> u32 + Send + Sync + 'static {
         let settings = settings_for(&env_of(&root), layers.as_ref(), dir, repo);
         settings.context.max(settings.relaxed)
     }
+}
+
+fn risk_marks(root: &Path, ws: &str) -> Vec<Risk> {
+    let Ok(text) = std::fs::read_to_string(crate::files::meta_dir(root).join("state.json")) else {
+        return Vec::new();
+    };
+    let Ok(state) = serde_json::from_str::<Value>(&text) else {
+        return Vec::new();
+    };
+    let Some(mark) = state
+        .get("workspaces")
+        .and_then(|all| all.get(ws))
+        .and_then(|record| record.get("localReview"))
+    else {
+        return Vec::new();
+    };
+    let Some(risks) = mark
+        .get("risks")
+        .and_then(|list| Vec::<Risk>::deserialize(list).ok())
+    else {
+        return Vec::new();
+    };
+    let git = SystemGit::new(GIT_LIMIT);
+    let moved = |repo: &str| {
+        let Some(marked) = mark
+            .get("heads")
+            .and_then(|heads| heads.get(repo))
+            .and_then(Value::as_str)
+        else {
+            return false;
+        };
+        git.run(&root.join(ws).join(repo), &["rev-parse", "HEAD"], "")
+            .is_ok_and(|head| head.trim() != marked)
+    };
+    let mut heads = std::collections::HashMap::new();
+    risks
+        .into_iter()
+        .filter(|risk| {
+            !*heads
+                .entry(risk.repo.clone())
+                .or_insert_with(|| moved(&risk.repo))
+        })
+        .collect()
 }
 
 /// The findings held for `ws`, on the repo folder their PR is from.
@@ -284,6 +331,61 @@ mod tests {
                 keep: true,
                 stale: true,
                 summary: "s".to_owned(),
+            }]
+        );
+    }
+
+    #[test]
+    fn risk_marks_drop_those_of_a_repo_that_moved_past_the_marked_commit() {
+        let root = tempfile::tempdir().expect("tempdir");
+        for name in ["kept", "moved"] {
+            let repo = root.path().join("w").join(name);
+            std::fs::create_dir_all(&repo).expect("repo dir");
+            let git = |args: &[&str]| SystemGit::new(GIT_LIMIT).run(&repo, args, "").expect("git");
+            git(&["init", "-q"]);
+            git(&[
+                "-c",
+                "user.email=t@example.com",
+                "-c",
+                "user.name=t",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "first",
+            ]);
+        }
+        let head = SystemGit::new(GIT_LIMIT)
+            .run(
+                &root.path().join("w").join("kept"),
+                &["rev-parse", "HEAD"],
+                "",
+            )
+            .expect("head");
+        let meta = root.path().join(".overbridge");
+        std::fs::create_dir_all(&meta).expect("meta dir");
+        std::fs::write(
+            meta.join("state.json"),
+            json!({ "workspaces": { "w": { "localReview": {
+                "heads": { "kept": head.trim(), "moved": "0000" },
+                "risks": [
+                    { "repo": "kept", "file": "a.rs", "lines": [1, 4], "why": "locks" },
+                    { "repo": "moved", "file": "b.rs", "why": "gone" },
+                ],
+            } } } })
+            .to_string(),
+        )
+        .expect("state file");
+
+        assert_eq!(
+            risk_marks(root.path(), "w"),
+            [Risk {
+                repo: "kept".to_owned(),
+                file: "a.rs".to_owned(),
+                lines: Some((1, 4)),
+                why: "locks".to_owned(),
             }]
         );
     }

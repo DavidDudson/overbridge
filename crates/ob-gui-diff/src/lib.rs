@@ -10,11 +10,12 @@ mod marks;
 mod patch;
 mod review;
 mod review_pane;
+mod risks;
 mod state;
 
 pub use comments::{Comment, Comments, Side, locate};
 pub use findings::Findings;
-pub use focus::{FileFocus, reasons};
+pub use focus::{FileFocus, reasons, safe_to_skip};
 pub use list::{ListRow, RepoSection, list_rows, repo_of};
 pub use marks::{Mark, gutter, minimap};
 pub use ob_action::{HeldMark, Tier};
@@ -24,4 +25,5 @@ pub use review::{
     chunks_of, notes_in, risk_of,
 };
 pub use review_pane::{BodyLine, ChunkView, Effect, LineKind, ListLine, ReviewPane, ReviewView};
+pub use risks::Risks;
 pub use state::{DiffState, Move};
