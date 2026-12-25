@@ -39,6 +39,7 @@ const REQUEST_KINDS: &str = include_str!("../../../proto/fixtures/gui/gui-reques
 const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
 const REVIEW: &str = include_str!("../../../proto/fixtures/gui/gui-review.full.json");
 const MENU: &str = include_str!("../../../proto/fixtures/gui/gui-menu.full.json");
+const BINDINGS: &str = include_str!("../../../proto/fixtures/gui/gui-bindings.full.json");
 const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.json");
 const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
 const APPS: &str = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
@@ -349,6 +350,7 @@ fn serve(views: &Views) -> Table {
     put("/view/sidebar".to_owned(), &views.sidebar);
     put("/view/apps".to_owned(), &views.apps);
     put("/view/worklist".to_owned(), &views.worklist);
+    put("/view/bindings".to_owned(), &load(BINDINGS));
     put("/view/prs/prs".to_owned(), &views.prs);
     let mut reviews = views.prs.clone();
     set(&mut reviews, "kind", json!("reviews"));
@@ -408,6 +410,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/sidebar",
         "/view/apps",
         "/view/worklist",
+        "/view/bindings",
         "/view/prs/prs",
         "/view/prs/reviews",
         "/view/stats",
@@ -519,6 +522,7 @@ mod tests {
                 "/view/agent/ws1",
                 "/view/agent/ws2",
                 "/view/apps",
+                "/view/bindings",
                 "/view/diff/ws1",
                 "/view/diff/ws2",
                 "/view/local/ws1",
@@ -597,8 +601,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 20]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 20]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 21]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 21]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

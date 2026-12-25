@@ -24,6 +24,10 @@ impl Procs for Reaping {
         self.0.alive(pid)
     }
 
+    fn cwd(&self, pid: u32) -> Option<std::path::PathBuf> {
+        self.0.cwd(pid)
+    }
+
     fn group_alive(&self, pgid: u32) -> bool {
         self.0.group_alive(pgid)
     }

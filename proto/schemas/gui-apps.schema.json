@@ -40,6 +40,16 @@
         "label": {
           "type": "string"
         },
+        "leftOver": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LeftOver"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "log": {
           "type": "string"
         },
@@ -85,6 +95,14 @@
         "log"
       ],
       "type": "object"
+    },
+    "LeftOver": {
+      "examples": [
+        "gone",
+        "finished",
+        "unknown"
+      ],
+      "type": "string"
     },
     "RunStatus": {
       "examples": [

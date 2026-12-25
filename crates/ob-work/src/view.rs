@@ -8,7 +8,7 @@ use ob_cli::git::Cli;
 use ob_proto::gui::WorkRow;
 use ob_view::read::{Probe, Settings, pid_alive, view_with};
 
-use crate::{Exit, Io, Server, held_worklist, worklist_facts};
+use crate::{Exit, Io, Server, held_lists, held_worklist, worklist_facts};
 
 const USAGE: &str = "usage: overbridge view sidebar|requests|worklist|prs [reviews]|agent <workspace>|top <workspace>|turns <workspace>";
 
@@ -31,6 +31,8 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
 
     let mut settings = Settings::of(&config);
     settings.worklist = held_worklist(server).map(std::sync::Arc::new);
+
+    settings.lists = held_lists(server);
 
     let facts = |rows: &[WorkRow]| worklist_facts(env, &Cli, rows);
 

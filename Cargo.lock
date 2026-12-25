@@ -1697,6 +1697,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fallible-iterator"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2acce4a10f12dc2fb14a218589d4f1f62ef011b2d0cc4b3cb1bba8e94da14649"
+
+[[package]]
+name = "fallible-streaming-iterator"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
+
+[[package]]
 name = "faster-hex"
 version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4350,6 +4362,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "libsqlite3-sys"
+version = "0.41.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7afda52a0fe64b054cb7027592478e1121f85e3a81cb767e9920eeb4578572aa"
+dependencies = [
+ "cc",
+ "pkg-config",
+ "vcpkg",
+]
+
+[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4985,6 +5008,7 @@ dependencies = [
  "ob-mods",
  "ob-mux",
  "ob-perf-cmd",
+ "ob-prlist",
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
@@ -5022,6 +5046,20 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "ob-analytics"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-fs",
+ "ob-proto",
+ "pretty_assertions",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -5064,6 +5102,22 @@ dependencies = [
  "ob-termtext",
  "pretty_assertions",
  "serde_json",
+]
+
+[[package]]
+name = "ob-bindings-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-bindings",
+ "ob-config",
+ "ob-fs",
+ "ob-inbox",
+ "ob-proc",
+ "ob-proto",
+ "pretty_assertions",
+ "serde_json",
+ "sha1",
+ "tempfile",
 ]
 
 [[package]]
@@ -5902,6 +5956,7 @@ dependencies = [
  "ob-inbox",
  "ob-mux",
  "ob-pane",
+ "ob-prlist",
  "ob-proc",
  "ob-proto",
  "ob-prs-cmd",
@@ -6291,6 +6346,7 @@ dependencies = [
  "ob-gh",
  "ob-history",
  "ob-perf",
+ "ob-prlist",
  "ob-proto",
  "ob-request",
  "ob-shellview",
@@ -6350,6 +6406,7 @@ dependencies = [
  "ob-inbox",
  "ob-localreview",
  "ob-mux",
+ "ob-prlist",
  "ob-proc",
  "ob-proto",
  "ob-shellview",
@@ -6409,12 +6466,12 @@ name = "ob-worklist-run"
 version = "0.1.0-dev"
 dependencies = [
  "ob-bindings",
+ "ob-bindings-run",
  "ob-cli",
- "ob-config",
  "ob-fs",
  "ob-inbox",
  "ob-pane",
- "ob-proc",
+ "ob-prlist",
  "ob-proto",
  "ob-spawn",
  "ob-work",
@@ -6461,7 +6518,10 @@ dependencies = [
  "jiff 1.1.1",
  "num-traits",
  "ob-action",
+ "ob-analytics",
  "ob-apps",
+ "ob-bindings",
+ "ob-bindings-run",
  "ob-cache",
  "ob-checkq",
  "ob-cli",
@@ -6471,6 +6531,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-guard",
  "ob-gui-chat",
  "ob-gui-views",
  "ob-history",
@@ -8081,6 +8142,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rusqlite"
+version = "0.44.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "18c59678a9392184cbb205d0b162dd5a96950101ed44679c7afbe676dd6e2cb9"
+dependencies = [
+ "bitflags 2.13.2",
+ "fallible-iterator",
+ "fallible-streaming-iterator",
+ "libsqlite3-sys",
+ "smallvec",
+]
+
+[[package]]
 name = "rust-i18n"
 version = "4.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9620,6 +9694,12 @@ name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
+
+[[package]]
+name = "vcpkg"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "version_check"

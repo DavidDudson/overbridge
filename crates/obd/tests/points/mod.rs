@@ -14,6 +14,7 @@ use ob_gh::{
 };
 use obd::files::meta_dir;
 use obd::prlist_run::LiveDeps;
+use obd::prlist_store::PrListStore;
 use regex::Regex;
 use serde_json::{Value, json};
 
@@ -535,13 +536,16 @@ pub(crate) async fn replay() -> Result<Outcome, Failure> {
         let now = Arc::clone(&now);
         Arc::new(move || now.load(Ordering::SeqCst))
     };
+    let lists = PrListStore::default();
+    lists.open(root.path());
     let deps = LiveDeps::new(
         world.clone(),
         Arc::new(RateGate::new(Arc::clone(&clock))),
         clock,
         root.path().to_path_buf(),
         None,
-    );
+    )
+    .with_lists(lists);
     let service = PrListService::new(deps);
     let (start, duration, tick) = (
         num(at(&script, "/startMs"))?,

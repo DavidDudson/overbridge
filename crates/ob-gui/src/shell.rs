@@ -35,8 +35,9 @@ use ob_gui_views::{
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
-use crate::actions::{Actions, DOWN};
+use crate::actions::{self, Actions, DOWN};
 use crate::agent_heading::AgentHeading;
+use crate::agent_list;
 use crate::agent_picker;
 use crate::agent_picker_view::{self, PickerPress};
 use crate::app_log;
@@ -66,7 +67,9 @@ use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
 use crate::key_groups::Place;
 use crate::launch;
-use crate::layout::{Layout, diff_files, drawer_budget, drawer_height, layout, top_beside_drawer};
+use crate::layout::{
+    Layout, agents_width, diff_files, drawer_budget, drawer_height, layout, top_beside_drawer,
+};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
@@ -1330,7 +1333,15 @@ impl Shell {
                 self.press_app(&row, cx);
             }
             running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
+            running::Intent::AskStop => self.running.model.ask(),
+            running::Intent::Cancel => self.running.model.cancel(),
+            running::Intent::Confirm => {
+                for row in self.running.model.confirmed() {
+                    self.press_app(&row, cx);
+                }
+            }
         }
+        cx.notify();
     }
 
     fn tab_read(
@@ -1425,7 +1436,8 @@ impl Shell {
     /// True when a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
-        let popup = self.controller.prompt().is_some();
+        let popup = self.controller.prompt().is_some()
+            || (self.overlay == Overlay::Tab(Tab::Work) && self.tabs.prompting());
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.review.noting(), Field::Note),
@@ -1796,24 +1808,34 @@ impl Shell {
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
+        let bound = call.action == "binding-run";
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    actions.lock().map_or_else(
+                    let pending = actions.lock().map_or_else(
                         |_| Err("actions are unavailable".to_owned()),
-                        |mut actions| actions.post(&call),
-                    )
+                        |mut actions| actions.prepare(&call),
+                    );
+                    pending.and_then(actions::Pending::run)
                 })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(tab, result);
+                shell.tab_answered(tab, bound, result);
                 cx.notify();
             })
             .unwrap_or_default();
         })
         .detach();
     }
+    fn tab_answered(&mut self, tab: Tab, bound: bool, result: Result<String, String>) {
+        if bound {
+            self.tabs.work().ran(result);
+        } else {
+            self.tabs.posted(tab, result.map(drop));
+        }
+    }
+
     fn refresh_worklist(&self, cx: &Context<'_, Self>) {
         let daemon = self.daemon.clone().filter(|_| !self.link.down());
         cx.spawn(async move |this, cx| {
@@ -1842,6 +1864,24 @@ impl Shell {
             rows.iter().rposition(|row| row.selected).unwrap_or(first)
         };
         self.reviews_scroll.scroll_to_item(line);
+    }
+
+    fn binding_prompt_key(
+        &mut self,
+        tab: Tab,
+        keystroke: &gpui::Keystroke,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        if tab != Tab::Work || !self.tabs.prompting() {
+            return false;
+        }
+        self.tabs
+            .work()
+            .prompt_key(&key_of(keystroke), keystroke.key_char.as_deref());
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        true
     }
 
     fn running_key(
@@ -1880,6 +1920,9 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = &key_of(keystroke);
+        if self.binding_prompt_key(tab, keystroke, cx) {
+            return true;
+        }
         let window_before = self.tabs.perf_shown().window();
         let outcome = if tab == Tab::Running {
             self.running_key(key, window, cx)
@@ -2656,7 +2699,18 @@ impl Shell {
             content
         };
 
-        orchestrator::screen(&self.theme, content, keyboard)
+        let shell = cx.entity().downgrade();
+        let open: agent_list::Open = Rc::new(move |ws, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.go_to(ws, window, cx))
+                .unwrap_or_default();
+        });
+        let rows = agent_list::rows(self.controller.workspaces().cards());
+        let agents = agent_list::list(&self.theme, rows, &open);
+        let beside = f32::from(window.viewport_size().width) - f32::from(size::RAIL);
+        let width = agents_width(beside);
+
+        orchestrator::screen(&self.theme, content, agents, width, keyboard)
     }
 
     fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
@@ -5492,6 +5546,47 @@ mod tests {
         let _removed = std::fs::remove_dir_all(&dir);
         let asked_obd = (Some(Tab::Orchestrator), true);
         assert_eq!(seen, [asked_obd, (None, false), asked_obd, (None, false)]);
+    }
+
+    #[gpui::test]
+    fn choosing_an_agent_row_on_the_orchestrator_screen_opens_its_workspace(
+        cx: &mut TestAppContext,
+    ) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.simulate_keystrokes("f1");
+        cx.run_until_parked();
+
+        let row = cx.debug_bounds("agent-row-0").expect("a row");
+        cx.simulate_click(row.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let seen = shell.read_with(cx, |shell, _| {
+            let focused = shell.controller.workspaces().focused().map(str::to_owned);
+            (shell.open_tab(), focused)
+        });
+        assert_eq!(seen, (None, Some("work".to_owned())));
     }
 
     #[gpui::test]

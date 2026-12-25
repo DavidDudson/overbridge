@@ -7,6 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ob_bindings::{BindingTarget, KeyBinding, Outcome};
 use ob_cli::Env;
 use ob_cli::git::Cli;
+use ob_prlist::Lists;
 use ob_proto::gui::WorkRow;
 use ob_worklist::{Class, ClassKey, FrozenRow, Ranked, class_key, frozen_rows};
 use ob_worklist_cmd::{
@@ -33,10 +34,13 @@ pub struct Machine {
     refresh: Option<(Child, Instant)>,
     classes: HashMap<ClassKey, Class>,
     fetch: Fetch,
+    lists: ListsFetch,
     held: Option<serde_json::Value>,
 }
 
 pub type Fetch = fn() -> Option<serde_json::Value>;
+
+pub type ListsFetch = fn() -> Lists;
 
 impl std::fmt::Debug for Machine {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -48,7 +52,7 @@ impl std::fmt::Debug for Machine {
 
 impl Machine {
     #[must_use]
-    pub fn new(env: Env, own: Vec<String>, fetch: Fetch) -> Self {
+    pub fn new(env: Env, own: Vec<String>, fetch: Fetch, lists: ListsFetch) -> Self {
         Self {
             env,
             own,
@@ -56,6 +60,7 @@ impl Machine {
             refresh: None,
             classes: HashMap::new(),
             fetch,
+            lists,
             held: None,
         }
     }
@@ -309,15 +314,21 @@ impl Actions for Machine {
 
         let held = (self.fetch)();
 
-        match ob_work::toggle_url(&self.env.meta(), held.as_ref(), url, at) {
+        match ob_work::toggle_url(&self.env.meta(), &(self.lists)(), held.as_ref(), url, at) {
             Ok(state) => format!("{state} {key}"),
             Err(error) => format!("error: could not save the silence for {key}: {error}"),
         }
     }
 }
 
-pub fn run(env: Env, own: Vec<String>, fetch: Fetch, err: &mut dyn std::io::Write) -> i32 {
-    let mut pane = Worklist::new(Machine::new(env, own, fetch));
+pub fn run(
+    env: Env,
+    own: Vec<String>,
+    fetch: Fetch,
+    lists: ListsFetch,
+    err: &mut dyn std::io::Write,
+) -> i32 {
+    let mut pane = Worklist::new(Machine::new(env, own, fetch, lists));
 
     if ob_pane::run(&mut pane, TICK_MS).is_err() {
         // a closed stderr cannot be reported anywhere
@@ -355,7 +366,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             name: None,
         };
-        let mut machine = Machine::new(env, Vec::new(), || None);
+        let mut machine = Machine::new(env, Vec::new(), || None, ob_prlist::Lists::default);
         machine.held = Some(serde_json::json!({"at": 5, "notes": [], "rows": []}));
 
         let cache = machine.read();

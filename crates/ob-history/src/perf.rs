@@ -9,6 +9,7 @@ use crate::deps::Deps;
 use crate::error::HistoryError;
 use crate::num::num;
 use crate::record::{Linked, Record, WsRecords};
+use crate::store::{Files, Logs};
 use crate::time::parse_iso;
 use crate::{pressure, prs, reclaims, repos, reviews, series, stages, store, summary};
 
@@ -252,8 +253,11 @@ fn window(
 }
 
 /// Every workspace's records, each file read on a thread of its own pool.
-pub(crate) fn read_all(dir: &Path) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
-    let names = store::workspaces(dir);
+pub(crate) fn read_all(
+    logs: &dyn Logs,
+    dir: &str,
+) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
+    let names = logs.workspaces(dir);
     let width = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let chunk = names.len().div_ceil(width).max(1);
     std::thread::scope(|scope| {
@@ -261,7 +265,7 @@ pub(crate) fn read_all(dir: &Path) -> Result<Vec<(String, Vec<Record>)>, History
         for part in names.chunks(chunk) {
             handles.push(scope.spawn(move || {
                 part.iter()
-                    .map(|ws| (ws.clone(), store::read_records(dir, ws, 0.0)))
+                    .map(|ws| (ws.clone(), store::records_in(logs, dir, ws)))
                     .collect::<Vec<_>>()
             }));
         }
@@ -278,10 +282,15 @@ pub(crate) fn read_all(dir: &Path) -> Result<Vec<(String, Vec<Record>)>, History
 /// # Errors
 /// A reader or window thread panicked.
 pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Result<Value, HistoryError> {
-    let dir = meta.join("history");
-    let all = read_all(&dir)?;
-    let errors = store::read_records(&meta.join("engine-errors"), ENGINE_KEY, 0.0);
-    let series = series::read(&meta.join("usage-history"));
+    compute_from(&Files(meta), deps, now)
+}
+
+/// # Errors
+/// A reader or window thread panicked.
+pub fn compute_from(logs: &dyn Logs, deps: &Deps, now: f64) -> Result<Value, HistoryError> {
+    let all = read_all(logs, "history")?;
+    let errors = store::records_in(logs, "engine-errors", ENGINE_KEY);
+    let series = series::read_from(logs, "usage-history");
 
     let views: Vec<Value> = std::thread::scope(|scope| {
         let (all_ref, errors_ref, series_ref) = (&all, &errors, &series);

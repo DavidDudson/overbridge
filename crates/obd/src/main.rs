@@ -259,8 +259,9 @@ async fn restore_sessions(
 /// The action host, which also serves human decisions when its token file can be made.
 fn action_host(root: &std::path::Path, base: Vec<String>) -> obd::action_run::ActionHandle {
     let meta = obd::files::meta_dir(root);
-    let runner = obd::action_run::command_runner(base);
+    let runner = obd::action_run::command_runner(base.clone());
     let runner = obd::action_run::with_ship_requests(meta.clone(), runner);
+    let runner = obd::action_run::with_binding_runs(root.to_path_buf(), base, runner);
     let host = obd::action_run::ActionHandle::new(runner)
         .with_ledger_file(meta.join(ob_action::LEDGER_FILE));
     let path = meta.join(ob_action::HUMAN_TOKEN_FILE);
@@ -273,7 +274,8 @@ fn action_host(root: &std::path::Path, base: Vec<String>) -> obd::action_run::Ac
 
 /// Answer `GET /view/diff/<ws>` and tell the frontends when a workspace's diff moves behind their back.
 fn install_diffs(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
-    let handle = obd::diff_run::DiffHandle::new(cfg.root.clone());
+    let handle =
+        obd::diff_run::DiffHandle::new(cfg.root.clone()).with_lists(core.prlists().clone());
     core.set_diffs(handle.clone());
     let events = std::sync::Arc::clone(core);
     tokio::spawn(obd::diff_run::watch(handle, move |key: &str| {
