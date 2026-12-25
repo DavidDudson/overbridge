@@ -1,0 +1,299 @@
+use ob_shellview::redact_message;
+use serde::Serialize;
+use serde_json::Value;
+
+const HITS_MAX: usize = 50;
+
+const SUMMARY_CATEGORIES: [&str; 4] = ["ci-failure", "conflict", "next-stack", "review-feedback"];
+
+#[derive(Debug, Clone)]
+pub struct EventIn {
+    pub ws: String,
+    pub id: String,
+    pub category: String,
+    pub summary: String,
+    pub unread: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct RequestIn {
+    pub ws: String,
+    pub id: String,
+    pub status: &'static str,
+    pub program: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Input {
+    pub state: Value,
+    pub events: Vec<EventIn>,
+    pub requests: Vec<RequestIn>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Hit {
+    pub kind: &'static str,
+    pub ws: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Found {
+    pub query: String,
+    pub total: usize,
+    pub hits: Vec<Hit>,
+}
+
+#[must_use]
+pub fn listed(state: &Value) -> Vec<(&str, &Value)> {
+    state
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, row)| {
+            ["admin", "iceboxed", "review"]
+                .iter()
+                .all(|mark| row.get(*mark).is_none_or(Value::is_null))
+        })
+        .map(|(ws, row)| (ws.as_str(), row))
+        .collect()
+}
+
+fn claim_text(repo: &str, claim: &Value) -> String {
+    let mut text = repo.to_owned();
+
+    if let Some(branch) = claim.get("branch").and_then(Value::as_str) {
+        text = format!("{text} {branch}");
+    }
+    if let Some(pr) = claim.get("pr").and_then(Value::as_u64) {
+        text = format!("{text} #{pr}");
+    }
+
+    text
+}
+
+fn task_hit(ws: &str, task: &Value) -> Option<Hit> {
+    let id = task.get("id").and_then(Value::as_u64)?;
+    let title = task.get("title").and_then(Value::as_str)?;
+    let resolution = task.get("resolution");
+    let word = |key: &str| resolution?.get(key)?.as_str();
+    let mut text = format!(
+        "[{}] {}",
+        word("result").unwrap_or("open"),
+        redact_message(title)
+    );
+
+    if let Some(note) = word("note") {
+        text = format!("{text}: {}", redact_message(note));
+    }
+
+    Some(Hit {
+        kind: "task",
+        ws: ws.to_owned(),
+        id: Some(id.to_string()),
+        text,
+    })
+}
+
+fn event_hit(event: &EventIn) -> Hit {
+    let mut text = event.category.clone();
+
+    if SUMMARY_CATEGORIES.contains(&event.category.as_str()) {
+        text = format!("{text} {}", redact_message(&event.summary));
+    }
+    if event.unread {
+        text.push_str(" (unread)");
+    }
+
+    Hit {
+        kind: "event",
+        ws: event.ws.clone(),
+        id: Some(event.id.clone()),
+        text,
+    }
+}
+
+fn all_hits(input: &Input) -> Vec<Hit> {
+    let workspaces = listed(&input.state);
+    let known = |ws: &str| workspaces.iter().any(|(name, _)| *name == ws);
+    let mut hits = Vec::new();
+
+    for (ws, row) in &workspaces {
+        hits.push(Hit {
+            kind: "workspace",
+            ws: (*ws).to_owned(),
+            id: None,
+            text: (*ws).to_owned(),
+        });
+
+        let claims = row.get("repos").and_then(Value::as_object);
+        hits.extend(claims.into_iter().flatten().map(|(repo, claim)| Hit {
+            kind: "claim",
+            ws: (*ws).to_owned(),
+            id: None,
+            text: claim_text(repo, claim),
+        }));
+
+        let tasks = row.get("tasks").and_then(Value::as_array);
+        hits.extend(
+            tasks
+                .into_iter()
+                .flatten()
+                .filter_map(|task| task_hit(ws, task)),
+        );
+    }
+
+    hits.extend(
+        input
+            .events
+            .iter()
+            .filter(|event| known(&event.ws))
+            .map(event_hit),
+    );
+    hits.extend(
+        input
+            .requests
+            .iter()
+            .filter(|request| known(&request.ws))
+            .map(|request| Hit {
+                kind: "request",
+                ws: request.ws.clone(),
+                id: Some(request.id.clone()),
+                text: format!("{} {}", request.status, redact_message(&request.program)),
+            }),
+    );
+
+    hits
+}
+
+#[must_use]
+pub fn find(input: &Input, query: &str) -> Found {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let mut hits: Vec<Hit> = all_hits(input)
+        .into_iter()
+        .filter(|hit| {
+            let held = format!(
+                "{} {} {} {}",
+                hit.kind,
+                hit.ws,
+                hit.id.as_deref().unwrap_or_default(),
+                hit.text
+            )
+            .to_lowercase();
+
+            words.iter().all(|word| held.contains(word))
+        })
+        .collect();
+    let total = hits.len();
+    hits.truncate(HITS_MAX);
+
+    Found {
+        query: query.to_owned(),
+        total,
+        hits,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::json;
+
+    use super::{EventIn, Input, RequestIn, find};
+
+    fn event(ws: &str, category: &str, summary: &str) -> EventIn {
+        EventIn {
+            ws: ws.to_owned(),
+            id: format!("{category}-1"),
+            category: category.to_owned(),
+            summary: summary.to_owned(),
+            unread: true,
+        }
+    }
+
+    fn input() -> Input {
+        Input {
+            state: json!({"workspaces": {
+                "alpha": {
+                    "repos": {"app": {"branch": "feat/7-login", "pr": 12}},
+                    "tasks": [{"id": 3, "title": "fix redirect", "resolution":
+                        {"result": "blocked", "note": "token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"}}],
+                },
+                "frozen": {"iceboxed": {"since": "x"}, "repos": {"app": {"branch": "feat/8-login"}}},
+            }}),
+            events: vec![
+                event("alpha", "ci-failure", "lint failed"),
+                event("alpha", "message", "typed words"),
+                event("alpha", "check-result", "curl secret-host"),
+                event("frozen", "ci-failure", "lint failed"),
+            ],
+            requests: vec![RequestIn {
+                ws: "alpha".to_owned(),
+                id: "r1".to_owned(),
+                status: "pending",
+                program: "docker".to_owned(),
+            }],
+        }
+    }
+
+    #[rstest]
+    #[case::claim_by_branch("LOGIN", &["claim alpha app feat/7-login #12"])]
+    #[case::task_by_title_and_state("redirect blocked", &["task alpha [blocked] fix redirect"])]
+    #[case::request_by_program("docker", &["request alpha pending docker"])]
+    #[case::watch_summary("lint", &["event alpha ci-failure lint failed (unread)"])]
+    #[case::typed_text_is_not_searched("typed words", &[])]
+    #[case::command_text_is_not_searched("secret-host", &[])]
+    #[case::task_secret_is_not_searched("ghp_abc", &[])]
+    #[case::iceboxed_is_left_out("feat/8", &[])]
+    fn finds(#[case] query: &str, #[case] expected: &[&str]) {
+        let found: Vec<String> = find(&input(), query)
+            .hits
+            .iter()
+            .map(|hit| {
+                let text = hit.text.split(':').next().unwrap_or_default();
+                format!("{} {} {text}", hit.kind, hit.ws)
+            })
+            .collect();
+
+        assert_eq!(found, expected);
+    }
+
+    #[rstest]
+    fn reads_the_files_behind_an_encoded_query() {
+        let meta = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            meta.path().join("state.json"),
+            json!({"workspaces": {"alpha": {"repos": {"app": {"branch": "feat/7-login"}}}}})
+                .to_string(),
+        )
+        .expect("state");
+        let probe = crate::read::Probe {
+            now_ms: 1,
+            alive: &|_| false,
+        };
+
+        let found = crate::read::view(meta.path(), "find/feat%2F7%20app", probe).expect("view");
+
+        assert_eq!(
+            found,
+            json!({"query": "feat/7 app", "total": 1, "hits":
+                [{"kind": "claim", "ws": "alpha", "text": "app feat/7-login"}]})
+        );
+    }
+
+    #[rstest]
+    fn caps_the_hits_and_keeps_the_total() {
+        let many = Input {
+            events: (0..60).map(|_| event("alpha", "info", "x")).collect(),
+            ..input()
+        };
+
+        let found = find(&many, "info");
+
+        assert_eq!((found.total, found.hits.len()), (60, 50));
+    }
+}

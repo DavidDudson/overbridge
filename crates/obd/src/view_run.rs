@@ -26,8 +26,9 @@ use crate::view_extra;
 
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-const BUILT: [&str; 17] = [
+const BUILT: [&str; 18] = [
     "apps",
+    "find",
     "sidebar",
     "agent",
     "turns",

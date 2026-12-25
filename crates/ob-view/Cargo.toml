@@ -17,15 +17,18 @@ ob-gh = { path = "../ob-gh" }
 ob-history = { path = "../ob-history" }
 ob-proto = { path = "../ob-proto" }
 ob-request = { path = "../ob-request" }
+ob-shellview = { path = "../ob-shellview" }
 ob-state = { path = "../ob-state" }
 ob-task = { path = "../ob-task" }
 ob-turn = { path = "../ob-turn" }
 ob-worklist = { path = "../ob-worklist" }
+percent-encoding.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 rstest.workspace = true
 ob-perf = { path = "../ob-perf" }
 ob-testkit = { path = "../ob-testkit" }
