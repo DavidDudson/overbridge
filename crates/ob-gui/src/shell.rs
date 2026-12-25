@@ -3265,4 +3265,66 @@ mod tests {
             assert_eq!(is_typing(overlay, open), expect, "{open:?}");
         }
     }
+
+    #[gpui::test]
+    fn a_workspace_tab_loads_its_column_and_a_new_agent_view_reloads_it(cx: &mut TestAppContext) {
+        const DIFF: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}]}"#;
+        let dir =
+            std::path::PathBuf::from("/tmp").join(format!("obg-column-{}", std::process::id()));
+        let (daemon, _) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        controller
+            .apply_sidebar(include_str!(
+                "../../../proto/fixtures/gui/gui-sidebar.full.json"
+            ))
+            .expect("reads the fixture");
+        let ws = controller.workspaces().cards()[0].ws.clone();
+        controller.open_workspace(&ws);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme: theme.clone(),
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let reborrowed = &*window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        let files = |shell: &mut Shell| shell.diffs.get(&ws).map(|pane| pane.state().files().len());
+
+        shell.update(cx, |shell, cx| {
+            shell.diffs = Diffs::new(dir.clone(), theme.clone(), Some(daemon));
+            shell.diff_column.read = None;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let loaded = shell.update(cx, |shell, _| files(shell));
+
+        shell.update(cx, |shell, cx| {
+            if let Some(pane) = shell.diffs.get(&ws) {
+                pane.set_files(Vec::new(), Vec::new());
+            }
+            let changed = Event::Read(ViewKey::Agent(ws.clone()), Ok("busy".to_owned()));
+            shell.on_event(changed, cx);
+        });
+        cx.run_until_parked();
+        let reloaded = shell.update(cx, |shell, _| files(shell));
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!((loaded, reloaded), (Some(1), Some(1)));
+    }
 }
