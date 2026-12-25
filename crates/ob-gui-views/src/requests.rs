@@ -116,7 +116,7 @@ fn command_text(row: &RequestRow) -> String {
     )
 }
 
-const fn waits(row: &RequestRow) -> bool {
+pub(crate) const fn waits(row: &RequestRow) -> bool {
     matches!(row.status, RequestStatus::Pending | RequestStatus::Manual)
 }
 
