@@ -330,9 +330,25 @@ pub(crate) fn list(
 
 #[cfg(test)]
 mod tests {
+    use ob_gui_api::Token;
     use ob_proto::gui::Restore;
 
-    use super::{ListState, Shown, shown};
+    use super::{ListState, Shown, head_ink, shown};
+
+    #[test]
+    fn a_block_name_takes_its_blocks_colour_and_a_decorator_group_none() {
+        let cases = [
+            ("needs you", Token::StatusAttention),
+            ("active", Token::StatusRunning),
+            ("quiet", Token::InkMuted),
+            ("frozen", Token::InkMuted),
+            ("web", Token::InkBright),
+        ];
+
+        for (block, ink) in cases {
+            assert_eq!(head_ink(block), ink, "{block}");
+        }
+    }
 
     #[test]
     fn loading_an_error_and_an_empty_list_are_told_apart() {
