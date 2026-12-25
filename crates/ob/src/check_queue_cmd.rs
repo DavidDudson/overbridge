@@ -123,6 +123,30 @@ mod tests {
     }
 
     #[test]
+    fn a_kill_removes_only_the_named_check_and_refuses_a_gone_one() {
+        const NO_SUCH_PID: i64 = 2_000_000_000;
+        let dir = root();
+        let meta = dir.path().join(".overbridge");
+        let queue = meta.join("check-queue");
+        let doomed = format!("000000000030000-{NO_SUCH_PID}.json");
+        let ticket = format!(r#"{{"pid":{NO_SUCH_PID},"queuedAtMs":30000,"rank":0}}"#);
+        std::fs::write(queue.join(&doomed), ticket).expect("ticket");
+
+        let killed = act(&meta, &["kill", &doomed], all, 40_000);
+        let again = act(&meta, &["kill", &doomed], all, 40_000);
+
+        let left = [FIRST, SECOND, doomed.as_str()].map(|name| queue.join(name).exists());
+        assert_eq!(
+            (killed, again, left),
+            (
+                Ok(()),
+                Err("that check has already left the queue".to_owned()),
+                [true, true, false]
+            )
+        );
+    }
+
+    #[test]
     fn an_agent_is_refused_and_nothing_changes() {
         let dir = root();
 
