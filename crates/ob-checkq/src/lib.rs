@@ -2,6 +2,7 @@
 //! files. Covers ticket order, `decide`, the stall watchdog, the estimates and the time limit. The
 //! ticket folder and `check-estimates.json` formats are the ones `ob check` reads and writes.
 
+pub mod cgroup;
 pub mod command;
 pub mod config;
 pub mod estimate;

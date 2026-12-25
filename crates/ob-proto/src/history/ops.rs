@@ -118,6 +118,10 @@ pub struct CheckRecord {
     pub limit_s: Option<Number>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nx: Option<NxStats>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak_bytes: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_ms: Option<Number>,
     #[serde(flatten)]
     pub extra: Extra,
 }
