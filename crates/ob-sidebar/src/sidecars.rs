@@ -1,5 +1,4 @@
-//! The small files a card reads beside its workspace: the priority report, the pressure state and the proposal batch
-//! (`readPriorityReportCached`, `readAsleepCached` and `pendingProposals`).
+//! The small files a card reads beside its workspace: the priority report, the pressure state and the proposal batch.
 
 use std::collections::BTreeSet;
 

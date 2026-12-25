@@ -1,7 +1,5 @@
-//! `overbridge checkout [repo] <branch|#pr|url> [--ws name]`: claim a branch or PR for the workspace and switch its worktree
-//! to it (`checkout`, `resolveTarget` and `claimTarget` of `src/commands.ts`).
-//!
-//! A repo the workspace does not hold yet is added first. This command has no flags for a base or a re-bind record.
+//! `overbridge checkout [repo] <branch|#pr|url> [--ws name]`: claim a branch or PR and switch the worktree to it,
+//! first adding a repo the workspace lacks. No base or re-bind flags.
 
 use std::path::Path;
 use std::time::Duration;
@@ -24,7 +22,7 @@ use crate::state::{read_workspace, require_ws, with_state, workspace};
 
 const USAGE: &str = "usage: overbridge checkout <repo> <branch|#pr>";
 
-/// How long a git call may run: `RUN_TIMEOUT_MS` of `src/util.ts`.
+/// How long a git call may run.
 const GIT_LIMIT: Duration = Duration::from_mins(15);
 
 /// What a reference resolves to.
@@ -37,7 +35,7 @@ struct Target {
     remote: Option<Stack>,
 }
 
-/// A `GitFailure` as the words TypeScript's `must` printed.
+/// A `GitFailure` as a command failure.
 fn git_said(fault: &ob_git::GitFailure) -> Failure {
     Failure::say(fault.to_string())
 }
@@ -92,7 +90,7 @@ fn resolve_target(
         log(
             ctx,
             &format!(
-                "PR #{} is part of stack #{number}; install gh-stack to pull every layer",
+                "PR #{} is part of stack #{number}. Install gh-stack to pull every layer",
                 info.number
             ),
         );
@@ -113,7 +111,7 @@ pub(crate) fn holder_note(ctx: &Ctx<'_>, state: &Value, owner: &str) -> String {
         .is_some_and(|record| is_removing(record, ctx.now_ms));
 
     if removing {
-        format!(" ({owner} is being removed: run the same command again once it is gone)")
+        format!(" ({owner} is being removed. Rerun once it is gone)")
     } else {
         String::new()
     }

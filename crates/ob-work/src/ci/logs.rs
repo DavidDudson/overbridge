@@ -1,4 +1,4 @@
-//! `ci logs` (`ciLogs` in `src/ci-logs-run.ts`): the failing step output of each failed check of a PR, or of one run.
+//! `ci logs`: the failing step output of each failed check of a PR, or of one run.
 
 use std::collections::HashSet;
 use std::fmt::Write as _;
@@ -160,7 +160,7 @@ pub(super) fn logs_with(
     if seen.len() > MAX_JOBS {
         writeln!(
             out,
-            "({} more failed checks not shown; pass --run <id> for one)",
+            "({} more failed checks not shown. Pass --run <id> for one)",
             seen.len().saturating_sub(MAX_JOBS)
         )
         .unwrap_or_default();

@@ -5,15 +5,15 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value, json};
 
-/// `CheckExit.GaveUp`: a check that never got its turn.
+/// Exit code of a check that never got its turn.
 pub const GAVE_UP: i64 = 75;
-/// `CheckExit.TimedOut`.
+/// Exit code of a run past its time limit.
 pub const TIMED_OUT: i64 = 124;
-/// `CheckExit.Stalled`.
+/// Exit code of a stalled run.
 pub const STALLED: i64 = 137;
 /// How long a wake entry may go unseen in the queue before it counts as lost.
 pub const LOST_AFTER_MS: i64 = 120_000;
-/// The `withLock` numbers of `src/progress-facts.ts`.
+/// The wait for the wake file's lock.
 const LOCK_WAIT: Duration = Duration::from_millis(2_000);
 const LOCK_STALE: Duration = Duration::from_millis(10_000);
 const LOCK_POLL: Duration = Duration::from_millis(10);
@@ -52,7 +52,6 @@ impl Outcome {
         }
     }
 
-    /// `wakeOutcomeOf`.
     #[must_use]
     pub const fn of_exit(exit: i64) -> Self {
         match exit {
@@ -103,15 +102,14 @@ pub struct Pending {
     pub batches: Vec<Batch>,
 }
 
-/// `wakeMessage`.
 #[must_use]
 pub fn queued_message(command: &str) -> String {
     format!(
-        "overbridge check: queued behind other checks, so it keeps its place and runs detached once its turn comes. Its result is delivered to this session when it ends, together with any other check queued now. End your turn now: do not rerun it, sleep, or read its output while it waits: {command}"
+        "overbridge check: queued behind other checks. It keeps its place and runs detached on its turn. Its result is delivered to this session when it ends, with any other check queued now. End your turn now. While it waits, do not rerun it, sleep or read its output: {command}"
     )
 }
 
-/// `addWake`: the check joins batch `id` unless the batch already awaits it.
+/// The check joins batch `id` unless the batch already awaits it.
 #[must_use]
 pub fn add(file: &Pending, id: &str, check: &Check, now_ms: i64) -> Pending {
     let fresh = Entry {
@@ -145,7 +143,7 @@ pub fn add(file: &Pending, id: &str, check: &Check, now_ms: i64) -> Pending {
     next
 }
 
-/// `awaitsResult`: an entry takes a result while it has none, and a real one replaces `lost`.
+/// An entry takes a result while it has none, and a real one replaces `lost`.
 #[must_use]
 pub fn awaits_result(entry: &Entry) -> bool {
     entry
@@ -154,7 +152,6 @@ pub fn awaits_result(entry: &Entry) -> bool {
         .is_none_or(|result| result.outcome == Outcome::Lost)
 }
 
-/// `settleWake`.
 #[must_use]
 pub fn settle(file: &Pending, check: &Check, result: &Settled) -> Pending {
     let mut next = file.clone();
@@ -213,7 +210,7 @@ impl Pending {
         json!({ "batches": batches })
     }
 
-    /// `parseWake`: what does not parse is dropped, .
+    /// Entries that do not parse are dropped.
     #[must_use]
     pub fn from_value(raw: &Value) -> Self {
         let batches = raw
@@ -283,7 +280,7 @@ fn file_of(meta: &Path, ws: &str) -> PathBuf {
     dir_of(meta).join(format!("{ws}.json"))
 }
 
-/// `wakeWorkspaces`: the workspaces that have a wake file.
+/// The workspaces that have a wake file.
 #[must_use]
 pub fn workspaces(meta: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir_of(meta)) else {
@@ -305,7 +302,6 @@ pub fn workspaces(meta: &Path) -> Vec<String> {
     names
 }
 
-/// `readWake`.
 #[must_use]
 pub fn read(meta: &Path, ws: &str) -> Pending {
     std::fs::read(file_of(meta, ws))
@@ -332,7 +328,7 @@ fn try_lock(dir: &Path) -> bool {
     false
 }
 
-/// `withLock`: false, without running `run`, when the lock cannot be taken in time.
+/// False, without running `run`, when the lock cannot be taken in time.
 fn with_lock(dir: &Path, run: impl FnOnce()) -> bool {
     if let Some(parent) = dir.parent() {
         drop(std::fs::create_dir_all(parent));
@@ -354,7 +350,7 @@ fn with_lock(dir: &Path, run: impl FnOnce()) -> bool {
     true
 }
 
-/// `updateWake`: false when the lock is held past the wait.
+/// False when the lock is held past the wait.
 pub fn update(meta: &Path, ws: &str, change: impl FnOnce(&Pending) -> Pending) -> bool {
     let lock = dir_of(meta).join(format!("{ws}.lock"));
 
@@ -374,7 +370,7 @@ pub fn update(meta: &Path, ws: &str, change: impl FnOnce(&Pending) -> Pending) -
     })
 }
 
-/// `registerWake`: false when the check could not be recorded.
+/// False when the check could not be recorded.
 #[must_use]
 pub fn register(meta: &Path, ws: &str, batch: &str, check: &Check, now_ms: i64) -> bool {
     update(meta, ws, |file| add(file, batch, check, now_ms))
@@ -393,7 +389,7 @@ pub fn awaits(meta: &Path, ws: &str, check: &Check) -> bool {
         .any(|entry| awaits_result(entry) && entry.check == *check)
 }
 
-/// `recordWakeResult`'s file half: the result of `check` settles its entries. False when none awaited it.
+/// Settles the entries that await `check` with its result. False when none did.
 #[must_use]
 pub fn record_result(meta: &Path, ws: &str, check: &Check, result: &Settled) -> bool {
     if !awaits(meta, ws, check) {

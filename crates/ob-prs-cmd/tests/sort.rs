@@ -1,5 +1,3 @@
-//! The reviews sort against what `sortPrRows` ordered for 40 generated lists in each mode.
-
 use ob_prs_cmd::{PrRow, SortMode, natural_cmp, sort_pr_rows};
 use pretty_assertions::assert_eq;
 use serde_json::Value;

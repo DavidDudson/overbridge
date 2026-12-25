@@ -1,12 +1,12 @@
-//! Path handling as `src/paths.ts` does it for the guard: lexical `resolve`, symlink-resolving `real_path`, `isInside`.
+//! The guard's path handling: lexical `resolve`, symlink-resolving `real_path`, `isInside`.
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
-/// What [`real_path`] returns for a path it cannot resolve: inside no folder, so no containment check passes it.
+/// Inside no folder, so no containment check passes an unresolvable path.
 pub(crate) const UNRESOLVABLE: &str = "/dev/null/unresolvable";
 
-/// `p` made absolute against `base` and normalised without touching the disk, as `path.resolve` does.
+/// Does not touch the disk.
 #[must_use]
 pub fn resolve(base: &Path, path: &Path) -> PathBuf {
     let joined = base.join(path);
@@ -32,7 +32,7 @@ pub fn resolve(base: &Path, path: &Path) -> PathBuf {
     out
 }
 
-/// `path.join`: the parts glued with one separator and normalised, a leading slash on a later part not replacing the start.
+/// A leading slash on a later part does not replace the start.
 #[must_use]
 pub fn join(base: &Path, parts: &[&str]) -> PathBuf {
     let mut out = base.to_path_buf();
@@ -44,10 +44,7 @@ pub fn join(base: &Path, parts: &[&str]) -> PathBuf {
     resolve(Path::new("/"), &out)
 }
 
-/// `p` with every symlink resolved, for a path that may not exist yet.
-///
-/// The deepest existing ancestor is resolved and the
-/// missing tail put back. A dangling symlink on the way is `UNRESOLVABLE`, since where a write through it lands is unknown.
+/// The path need not exist. A dangling symlink on the way is `UNRESOLVABLE`: where a write through it lands is unknown.
 #[must_use]
 pub fn real_path(path: &Path) -> PathBuf {
     let mut tail: Vec<OsString> = Vec::new();
@@ -71,7 +68,7 @@ pub fn real_path(path: &Path) -> PathBuf {
     }
 }
 
-/// Whether `child` is `parent` or under it. Like the TypeScript check, a first step that merely starts with `..` counts as outside.
+/// A first step that merely starts with `..` counts as outside.
 #[must_use]
 pub fn is_inside(child: &Path, parent: &Path) -> bool {
     let (child, parent) = (
@@ -91,14 +88,13 @@ pub fn is_inside(child: &Path, parent: &Path) -> bool {
         .is_none_or(|first| !first.as_os_str().to_string_lossy().starts_with(".."))
 }
 
-/// `p` as the guard reads it: `~` and `~/` mean `home`, a relative path means `dir`, symlinks resolved.
+/// `~` and `~/` mean `home`, a relative path means `dir`; symlinks resolved.
 #[must_use]
 pub fn expand_in(home: &Path, dir: &Path, path: &str) -> PathBuf {
     real_path(&named_in(home, dir, path))
 }
 
-/// `p` as the caller wrote it, `~` expanded and made absolute, symlinks left alone. What a block message shows, so it reads the
-/// same on every platform (macOS resolves `/tmp` to `/private/tmp`).
+/// Symlinks are left alone, so block messages read the same on every platform (macOS resolves `/tmp` to `/private/tmp`).
 #[must_use]
 pub fn named_in(home: &Path, dir: &Path, part: &str) -> PathBuf {
     let path = match part.strip_prefix('~') {

@@ -1,5 +1,3 @@
-//! The generated briefs against the text the TypeScript wrote.
-
 use std::path::Path;
 
 use ob_ws::{
@@ -54,7 +52,7 @@ fn the_ask_only_brief_and_the_queue_line_change_with_the_config() {
     };
     let plain = brief(false, false);
 
-    assert!(plain.contains("- When you need the user, such as for a choice, a plan to approve, whether a PR can ship, or how to continue, ask\n  with the "));
+    assert!(plain.contains("- When you need the user, such as for a choice, a plan to approve, a decision to ship a PR, or how to continue, ask\n  with the "));
     assert!(!plain.contains("exits 75 and delivers"));
     assert!(plain.contains("If it cannot start in time, it gives up with exit 75.\n"));
     assert!(!plain.contains('«'));
@@ -95,7 +93,7 @@ fn the_orchestrator_prompt_names_the_root_and_ends_with_the_file_links() {
     assert!(got.starts_with(
         "You are the overbridge orchestrator, running in the overbridge root (/r).\n"
     ));
-    assert!(got.ends_with("no parsing); the guard checks each call the script makes, and `$` is for what has no tool.\nLINKS\n"));
+    assert!(got.ends_with("no parsing). The guard checks each call the script makes, and `$` is for what has no tool.\nLINKS\n"));
     assert!(!got.contains('«'));
     assert!(got.contains("ends with none open"));
     assert!(
@@ -117,6 +115,6 @@ fn file_links_follow_the_ide() {
     assert_eq!(Ide::from_env(Some(" zed ")), Some(zed));
     assert_eq!(
         file_link_section(Some(&none)),
-        "\n## File references\n\nWrite every file reference in your replies, plans and summaries as a markdown link the user can click, never as\nbare text. Give a line whenever the point is a spot in the file: label it `<file>:<line>`, or `<file>:<start>-<end>`\nfor a range. A bare `<file>` label is only for the file as a whole (its links then use line 1). In a link target,\nwrite a space as `%20` and parentheses as `%28` and `%29`, so the link does not break. Like this:\n\n[AGENTS.md:268](https://github.com/<owner>/<repo>/blob/<sha>/AGENTS.md#L268)\n\n- Link: `https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line}`.\n- `{path}` is the absolute path, never a relative one; `{relpath}` is the path from the repo root; `{line}` is the line number.\n  For a range, `{line}` is its first line, and the GitHub link ends `#L<start>-L<end>`.\n- `{owner}` and `{repo}` come from `git remote get-url origin`; `{sha}` is `git rev-parse HEAD` in that repo, so the link\n  stays on the commit you read. It resolves on GitHub only once that commit is pushed. For a file outside a\n  GitHub repo, use its absolute path as the label and leave the GitHub link out.\n"
+        "\n## File references\n\nWrite every file reference in your replies, plans and summaries as a markdown link the user can click, never as\nbare text. Give a line whenever the point is a spot in the file: label it `<file>:<line>`, or `<file>:<start>-<end>`\nfor a range. A bare `<file>` label is only for the file as a whole (its links then use line 1). In a link target,\nwrite a space as `%20` and parentheses as `%28` and `%29`, so the link does not break. Like this:\n\n[AGENTS.md:268](https://github.com/<owner>/<repo>/blob/<sha>/AGENTS.md#L268)\n\n- Link: `https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line}`.\n- `{path}` is the absolute path, never a relative one. `{relpath}` is the path from the repo root. `{line}` is the line number.\n  For a range, `{line}` is its first line, and the GitHub link ends `#L<start>-L<end>`.\n- `{owner}` and `{repo}` come from `git remote get-url origin`. `{sha}` is `git rev-parse HEAD` in that repo, so the link\n  stays on the commit you read. It resolves on GitHub only once that commit is pushed. For a file outside a\n  GitHub repo, use its absolute path as the label and leave the GitHub link out.\n"
     );
 }

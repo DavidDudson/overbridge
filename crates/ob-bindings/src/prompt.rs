@@ -2,19 +2,15 @@
 
 use ob_pane::Input;
 
-/// What the user has typed, and which binding and row asked for it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Prompt {
     pub text: String,
-    /// The key whose binding asked for the text.
     pub binding: String,
-    /// The question it asked.
     pub label: String,
-    /// The row it was asked on, so a list that moves while the user types never sends the text to another row.
+    /// A list that moves while the user types never sends the text to another row.
     pub row: String,
 }
 
-/// What an input chunk did to the open prompt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PromptStep {
     Edit(Prompt),
@@ -51,10 +47,7 @@ fn is_enter(input: &Input) -> bool {
     matches!(input, Input::Key(key) if key == "enter")
 }
 
-/// The rest of one input chunk applied to the open prompt.
-///
-/// A paste arrives as one chunk whose newlines are Enter, so an Enter with more keys after it joins the lines with a space;
-/// only an Enter that ends the chunk submits.
+/// A paste is one chunk whose newlines are Enter: only an Enter that ends the chunk submits, others join lines with a space.
 #[must_use]
 pub fn prompt_chunk(prompt: &Prompt, inputs: &[Input]) -> PromptStep {
     let mut current = prompt.clone();
@@ -85,7 +78,6 @@ pub fn prompt_chunk(prompt: &Prompt, inputs: &[Input]) -> PromptStep {
     PromptStep::Edit(current)
 }
 
-/// The prompt as one footer line: its question, the typed text and a cursor.
 #[must_use]
 pub fn prompt_line(label: &str, prompt: &Prompt) -> String {
     format!("{label}{}█", prompt.text)

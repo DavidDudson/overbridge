@@ -1,8 +1,9 @@
-//! `overbridge stack verify [--fix] [--below a,b]`: the check `gh stack init/link/add/push/submit` needs first.
+//! `overbridge stack verify [--fix] [--below a,b]`: the check `gh stack init/link/add/push/submit` needs
+//! first.
 //!
-//! Each lower branch of a stack is lined up with origin (a stale local copy would be force-pushed over the real one, and
-//! GitHub closes its PR), then the push is checked to drop nothing from origin. Every failure (usage, a fetch error, a
-//! catalog this cannot read, a directory outside a repo) is worded here and exits 1.
+//! Each lower branch is lined up with origin (a stale local copy would be force-pushed over the real one, and
+//! GitHub closes its PR), then the push is checked to drop nothing from origin. Every failure (usage, a fetch
+//! error, a catalog this cannot read, a directory outside a repo) is worded here and exits 1.
 
 use std::path::Path;
 
@@ -143,7 +144,7 @@ fn judge(git: &dyn Git, branch: &str, fix: bool) -> Layer {
             // the count tells a rewrite that kept every patch (drops 0) from one that lost work
             layer.drops = drop_count(git, branch).unwrap_or(0);
             layer.stop = Some(format!(
-                "{branch} and origin/{branch} have diverged ({} origin commits have no equal patch locally): ask which side is right",
+                "{branch} and origin/{branch} have diverged ({} origin commits have no equal patch locally). Ask which side is right",
                 layer.drops
             ));
         }
@@ -155,7 +156,7 @@ fn judge(git: &dyn Git, branch: &str, fix: bool) -> Layer {
                 "behind origin"
             };
 
-            layer.stop = Some(format!("{} is {what}: run with --fix", layer.branch));
+            layer.stop = Some(format!("{} is {what}. Run with --fix", layer.branch));
         }
         Action::NotPushed | Action::Keep => {}
     }
@@ -210,8 +211,8 @@ fn check_drops(git: &dyn Git, layer: &mut Layer) {
     }
 }
 
-/// Verify `below` (every branch under the head, bottom first). With `fix`, create and fast-forward moves are applied.
-/// A stop leaves the layers above it unjudged: they stack on a branch that is not right yet.
+/// Verify `below` (bottom first); `fix` applies create and fast-forward moves. A stop leaves the layers above
+/// unjudged, since they stack on a wrong branch.
 fn verify(git: &dyn Git, below: &[String], fix: bool) -> Vec<Layer> {
     let mut layers = Vec::new();
 
@@ -234,9 +235,9 @@ fn verify(git: &dyn Git, below: &[String], fix: bool) -> Vec<Layer> {
     layers
 }
 
-/// Fetch every lower branch into its tracking ref (an explicit refspec: `remote.origin.fetch` may not cover it); a branch
-/// origin does not have is simply not pushed. The first real failure, worded for the user, or none when every fetch
-/// worked or only found no such branch.
+/// Fetch every lower branch into its tracking ref by explicit refspec (`remote.origin.fetch` may not cover it).
+///
+/// Returns the first failure worded for the user, not counting a branch origin lacks (simply not pushed).
 fn fetch_lower(git: &dyn Git, below: &[String]) -> Option<String> {
     below.iter().find_map(|branch| {
         let spec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
@@ -510,7 +511,7 @@ mod tests {
             dry.first().map(word_and_stop),
             Some((
                 "fast-forward",
-                Some("lower is behind origin: run with --fix")
+                Some("lower is behind origin. Run with --fix")
             ))
         );
         assert!(judged(&ws, true).iter().all(|line| line.stop.is_none()));
@@ -524,7 +525,7 @@ mod tests {
 
         assert_eq!(
             dry.first().and_then(|line| line.stop.as_deref()),
-            Some("lower is behind origin: run with --fix")
+            Some("lower is behind origin. Run with --fix")
         );
         assert_eq!(
             fixed
@@ -556,7 +557,7 @@ mod tests {
             judged(&ws, false)
                 .first()
                 .and_then(|line| line.stop.clone()),
-            Some("lower is missing locally: run with --fix".to_owned())
+            Some("lower is missing locally. Run with --fix".to_owned())
         );
         assert_eq!(
             judged(&ws, true)
@@ -579,7 +580,7 @@ mod tests {
         assert_eq!(
             layer.stop.as_deref(),
             Some(
-                "lower and origin/lower have diverged (1 origin commits have no equal patch locally): ask which side is right"
+                "lower and origin/lower have diverged (1 origin commits have no equal patch locally). Ask which side is right"
             )
         );
     }

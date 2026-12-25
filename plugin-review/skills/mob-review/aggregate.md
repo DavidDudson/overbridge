@@ -1,6 +1,6 @@
 ## Step 4: Aggregate
 
-Every persona, `code-review` and (when the plan has it) `coderabbit-cli` wrote `<SCRATCH>/<name>.json`. Merge them in one command:
+Every persona, `code-review` and (when the plan has it) `coderabbit-cli` wrote `<SCRATCH>/<name>.json`. Merge them:
 
 ```sh
 overbridge review aggregate <SCRATCH> --own      # or --theirs, from the plan's `own`
@@ -17,15 +17,15 @@ It prints `{findings, table, notes, unparsed, dropped, copilotBodies, tally, sum
 - kept nits out of `summary.top`: `summary.nits` holds one line per reviewer (count and ids), and `summary.apply` lists what Step 6 may apply (every change-requested finding, and a nit only on the same spot as one);
 - inferred, when the previous panel on this branch has findings with no recorded outcome, `fixed` for those whose lines changed since and `skipped` for the rest.
 
-What it cannot judge stays here, applied to `findings` in this order:
+Apply what it cannot judge to `findings`, in this order:
 
-- **A reviewer that did not run.** A `coverage` row for `coderabbit-cli` (or any reviewer) marked `skipped`, `timed out` or `failed` is not a clean review: carry its reason into the Step 5 report and do not count it as coverage.
-- **Out-of-lane duplicates.** Lanes don't overlap by design, so a duplicate means a persona strayed: drop the out-of-lane one. A `code-review` finding that names the same problem as a persona's elsewhere in the file, or one squarely in `persona-structure`'s lane (when that persona ran) or listed as an explicit exception in an in-lane persona's SKILL.md, goes the same way.
+- **A reviewer that did not run.** A `coderabbit-cli` (or any reviewer) `coverage` row marked `skipped`, `timed out` or `failed` is not a clean review: put its reason in the Step 5 report and don't count it as coverage.
+- **Out-of-lane duplicates.** Lanes don't overlap by design, so a duplicate means a persona strayed: drop the out-of-lane one. Also drop a `code-review` finding that names the same problem as a persona's elsewhere in the file, is squarely in `persona-structure`'s lane (when that persona ran), or is listed as an explicit exception in an in-lane persona's SKILL.md.
 - **Pairs that can land on the same line.** `persona-production-protector` (irreversible change) vs `persona-database` drop/rename sequencing: keep database's mechanics finding and fold the rollback verdict into its `detail`. `persona-tests` versus a behaviour persona (`persona-failure-paths`, `persona-ui-input`) on the same code: keep both, side by side.
 
 **Read `aggregate-cases.md` when** `copilotBodies` is above 0 (Copilot review bodies carry no line, so the command could not match them), or PRs are stacked above this branch (`gh pr list --base <branch> --state open`; the stack check runs after triage).
 
-**Triage for merge, not polish.** The panel protects production and gets the change merged; it doesn't polish. Apply these with the plan's `own`:
+**Triage for merge, not polish.** The panel protects production and gets the change merged. Apply these with the plan's `own`:
 
 - **Performance (any code).** Keep a finding only when the cost is major: it grows with data size or session length until a user can see it (a freeze, a leak, a full-list scan per row, a request per row), or it adds a heavy dependency to a first load. Drop minor and speculative ones ("could memoise", "allocates a new array"). Premature optimisation is not a finding.
 - **Someone else's code.** A nit stays only when it describes behaviour a user or production would notice (the command already dropped the style personas' nits; drop the rest that are style, `readonly`, simplifications or missing tests). Downgrade a `change-requested` to `nit` when no concrete production failure sits behind it (a standards deviation, a test-structure complaint, a missing test case), then apply the nit rule.

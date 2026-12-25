@@ -1,5 +1,5 @@
-//! Warm-read latency of the store, printed for the PR's before/after table. Run:
-//! `cargo test -p ob-gh --release --test perf -- --ignored --nocapture`. Ignored by default: it reads the wall clock.
+//! Warm-read store latency, printed for the PR's before/after table; ignored by default as it reads the wall clock:
+//! `cargo test -p ob-gh --release --test perf -- --ignored --nocapture`.
 
 use std::time::Instant;
 

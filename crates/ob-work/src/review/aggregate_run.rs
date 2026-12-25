@@ -1,8 +1,9 @@
-//! `overbridge review aggregate <dir> [--own | --theirs]`: merge the persona outputs in `dir`, save `aggregate.json`, and record the panel in the
-//! workspace's history, findings store and progress facts (`reviewAggregate` in `src/review-run.ts`).
+//! `overbridge review aggregate <dir> [--own | --theirs]`: merges the persona outputs in `dir`, saves `aggregate.json` and records the panel in the
+//! workspace's history, findings store and progress facts.
 //!
-//! Anything but a plain run is `overbridge: <message>` and exit 1, decided before a byte is written where it can be: another flag, a plan or output that
-//! cannot be read, a config that does not load, or a store that cannot be written. A panel that follows an earlier one on the branch also settles that panel's undecided change requests.
+//! Anything but a plain run is `overbridge: <message>` and exit 1, decided before writing where possible: another flag, an unreadable plan or
+//! output, a config that does not load or an unwritable store. A follow-up panel on the branch also settles the earlier one's undecided change
+//! requests.
 
 use std::path::Path;
 use std::time::UNIX_EPOCH;
@@ -142,7 +143,7 @@ struct Panel<'a> {
     plan: Option<&'a Plan>,
 }
 
-/// The records of a run in workspace `ws`. None: leave the whole command to TypeScript.
+/// The records of a run in workspace `ws`. None when the config does not load or a record holds U+FFFD.
 fn prepare<'a>(env: &Env, ws: &'a str, panel: &Panel<'_>, now: u64) -> Option<Recording<'a>> {
     let top = crate::git::run(&env.cwd, &["rev-parse", "--show-toplevel"]).unwrap_or_default();
     let recorded = if top.is_empty() {
@@ -196,7 +197,7 @@ fn prepare<'a>(env: &Env, ws: &'a str, panel: &Panel<'_>, now: u64) -> Option<Re
         return None;
     }
 
-    // A cut through a surrogate pair gives U+FFFD here and a lone surrogate in TypeScript.
+    // U+FFFD can mark a cut through a surrogate pair: refuse to store it
     if record.to_string().contains('\u{FFFD}')
         || stored
             .iter()
@@ -238,14 +239,14 @@ impl Recording<'_> {
         if !append_history(&meta, self.ws, &self.record) {
             drop(writeln!(
                 io.err,
-                "overbridge review: could not record the panel in {}'s history; review stats will not count it",
+                "overbridge review: could not record the panel in {}'s history. Review stats will not count it",
                 self.ws
             ));
         }
         if !append_findings(&meta, self.ws, self.stored) {
             drop(writeln!(
                 io.err,
-                "overbridge review: could not record the findings; findings stats will not count this panel"
+                "overbridge review: could not record the findings. Findings stats will not count this panel"
             ));
         }
     }

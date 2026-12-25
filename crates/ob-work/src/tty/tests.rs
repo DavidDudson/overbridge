@@ -1,4 +1,4 @@
-//! Parity of the terminal helpers with the TypeScript ones: `tests/golden/tty/cases.json` was recorded from `decodeViewerInput` and `clipAnsi`.
+//! The terminal helpers against `tests/golden/tty/cases.json`: input decoding and ANSI clipping.
 
 use serde_json::Value;
 

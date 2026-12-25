@@ -1,8 +1,6 @@
-//! What the automated reviewers and the checks say about a PR: the twin of `reviewerStatuses` in `src/reviewers.ts` and of
-//! `failingChecks` and `pendingChecks` in `src/nudge.ts` and `src/ci-gate.ts`.
+//! What the automated reviewers and the checks say about a PR.
 //!
-//! JavaScript compares strings by UTF-16 unit and folds case by ASCII alone for these patterns, so both are reproduced
-//! here rather than approximated with byte order and Unicode folding.
+//! Strings compare by UTF-16 unit and fold case by ASCII alone for these patterns, as JavaScript does, rather than by byte order and Unicode folding.
 
 use std::cmp::Ordering;
 
@@ -19,9 +17,9 @@ use crate::worklist_board::js_trim;
 /// Why a PR list could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Bad {
-    /// TypeScript throws this message: the refresh keeps its rows and records it.
+    /// The refresh keeps its rows and records this message.
     Error(String),
-    /// TypeScript must judge this reply or file.
+    /// A reply or file this cannot judge.
     Unsupported,
 }
 
@@ -70,7 +68,7 @@ pub struct Request {
     pub name: Option<String>,
 }
 
-/// What `reviewerStatuses` reads of a PR.
+/// What [`reviewer_statuses`] reads of a PR.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct View {
     pub requests: Vec<Request>,
@@ -83,7 +81,7 @@ pub struct View {
     pub rabbit_threads: u64,
 }
 
-/// An unresolved-thread author, as `countUnresolved` and `isBotAuthor` read it.
+/// An unresolved-thread author.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Thread {
     pub resolved: bool,
@@ -102,19 +100,19 @@ pub struct Threads {
 
 const RATE_LIMITED: &str = "rate limited by coderabbit.ai";
 
-/// `pattern.test(text)` for a plain-word, case-insensitive pattern: JavaScript folds ASCII only without the `u` flag.
+/// A plain-word, case-insensitive match, folding ASCII only.
 #[must_use]
 pub fn has(text: &str, word: &str) -> bool {
     text.to_ascii_lowercase().contains(word)
 }
 
-/// `a < b` by UTF-16 unit, as JavaScript compares strings.
+/// `a < b` by UTF-16 unit.
 #[must_use]
 pub fn cmp16(arg: &str, byte: &str) -> Ordering {
     arg.encode_utf16().cmp(byte.encode_utf16())
 }
 
-/// `toSorted()` on strings, without duplicates when `unique`.
+/// Sorted strings, without duplicates when `unique`.
 #[must_use]
 pub fn sorted16(mut names: Vec<String>, unique: bool) -> Vec<String> {
     names.sort_by(|arg, byte| cmp16(arg, byte));
@@ -126,7 +124,6 @@ pub fn sorted16(mut names: Vec<String>, unique: bool) -> Vec<String> {
     names
 }
 
-/// `isBotAuthor`.
 fn is_bot(login: &str, kind: Option<&str>) -> bool {
     let lower = login.to_ascii_lowercase();
 
@@ -139,7 +136,7 @@ fn is_bot(login: &str, kind: Option<&str>) -> bool {
             || lower == "github-actions")
 }
 
-/// `countUnresolved`, `countHumanUnresolved` and `countBotUnresolved` over one PR's threads.
+/// Counts one PR's unresolved threads.
 #[must_use]
 pub fn count_threads(threads: &[Thread]) -> Threads {
     let mut out = Threads::default();
@@ -185,7 +182,6 @@ pub fn ci_of_checks(state: Option<&str>, checks: &[Check]) -> &'static str {
     ci_ignoring_rabbit(state, &facts)
 }
 
-/// `isRunning`.
 fn running(ch: &Check) -> bool {
     ch.status.as_deref().map_or_else(
         || matches!(ch.state.as_deref(), Some("PENDING" | "EXPECTED")),
@@ -193,7 +189,7 @@ fn running(ch: &Check) -> bool {
     )
 }
 
-/// `pendingChecks`: the sorted, distinct names of the checks still running.
+/// The sorted, distinct names of the checks still running.
 #[must_use]
 pub fn pending_checks(checks: &[Check]) -> Vec<String> {
     let names = checks
@@ -211,7 +207,7 @@ pub fn pending_checks(checks: &[Check]) -> Vec<String> {
     sorted16(names, true)
 }
 
-/// `failingChecks`: the sorted, distinct names of the failed checks, at most `MAX_FAILING`.
+/// The sorted, distinct names of the failed checks, at most `MAX_FAILING`.
 #[must_use]
 pub fn failing_checks(checks: &[Check]) -> Vec<String> {
     let names = checks
@@ -273,7 +269,7 @@ fn login_of(arg: &Author) -> &str {
     arg.login.as_deref().unwrap_or("")
 }
 
-/// `copilot`: its review, else its pending request, else nothing.
+/// Copilot's review, else its pending request, else nothing.
 fn copilot(view: &View, pr: &str) -> Status {
     if let Some(row) = view
         .reviews
@@ -303,7 +299,7 @@ fn copilot(view: &View, pr: &str) -> Status {
     Status::new("Copilot", if asked { "reviewing" } else { "none" }, pr)
 }
 
-/// `shortDuration`: `56 minutes` to `56m`, `1 hour 2 minutes` to `1h 2m`.
+/// `56 minutes` to `56m`, `1 hour 2 minutes` to `1h 2m`.
 fn short_duration(text: &str) -> Result<String, Bad> {
     let mut out = text.to_owned();
 
@@ -349,7 +345,7 @@ fn short_duration(text: &str) -> Result<String, Bad> {
     Ok(js_trim(&next).to_owned())
 }
 
-/// `codeRabbit`: what [`classify`] reads of its rate-limit comment, review and check, shown in the row's strings.
+/// What [`classify`] reads of `CodeRabbit`'s rate-limit comment, review and check, shown in the row's strings.
 fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
     let is_rabbit = |arg: &Author| has(login_of(arg), "coderabbit");
     let mut comments: Vec<&Comment> = view
@@ -447,7 +443,7 @@ fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
     Ok(status)
 }
 
-/// `reviewerStatuses`: `Copilot`'s and `CodeRabbit`'s statuses for the PR at `pr`, `CodeRabbit` left out when the repo never uses it.
+/// `Copilot`'s and `CodeRabbit`'s statuses for the PR at `pr`, `CodeRabbit` left out when the repo never uses it.
 ///
 /// # Errors
 ///

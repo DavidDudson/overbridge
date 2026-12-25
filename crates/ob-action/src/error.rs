@@ -1,11 +1,10 @@
 //! Why an action did not go through.
 
-/// A refusal or failure of one action, in words a frontend can show.
+/// In words a frontend can show.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure(String);
 
 impl Failure {
-    /// A failure that says `message`.
     #[must_use]
     pub fn new(message: impl Into<String>) -> Self {
         Self(message.into())

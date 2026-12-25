@@ -1,5 +1,5 @@
-//! `admin start` over a real bare clone, fixture root and tmux server: the admin workspace, its mark and background tab, then what it refuses
-//! before changing anything.
+//! `admin start` over a real bare clone, fixture root and tmux: the workspace, its mark, background tab and
+//! pre-change refusals.
 
 mod common;
 mod exe;
@@ -10,8 +10,8 @@ use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 use tmux::{Server, args};
 
-const USAGE: &str = "overbridge: usage: overbridge admin start [name] [-r repo]... (the workspace is named admin-<name>; run it yourself, outside any agent)";
-const REFUSED: &str = "overbridge: overbridge admin: an admin workspace is started by the user, from a terminal outside Claude";
+const USAGE: &str = "overbridge: usage: overbridge admin start [name] [-r repo]... (the workspace is named admin-<name>. Run it yourself, outside any agent)";
+const REFUSED: &str = "overbridge: overbridge admin: only the user starts an admin workspace. Run this from a terminal outside Claude.";
 
 /// A program for the panes to run in place of overbridge, so none exits and takes its tab with it.
 fn fake_self(world: &World) -> Res<String> {
@@ -195,7 +195,7 @@ fn an_agent_and_bad_usage_start_nothing() -> Res<()> {
             None,
             vec![],
             vec!["start", "x", "-r", "nope"],
-            "overbridge: unknown repo 'nope'; register it with `overbridge repo add nope <url>`",
+            "overbridge: unknown repo 'nope'. Register it with `overbridge repo add nope <url>`",
         ),
     ] {
         let ran = admin(&world, &server, bound, &words, &extra)?;

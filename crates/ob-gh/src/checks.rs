@@ -1,4 +1,4 @@
-//! A PR's checks as rows, and how a failed one is classed (ports of `src/pr-checks.ts` and `src/ci-checks.ts`).
+//! A PR's checks as rows, and how a failed one is classed.
 
 use std::sync::LazyLock;
 

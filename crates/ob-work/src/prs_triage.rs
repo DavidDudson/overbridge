@@ -1,9 +1,8 @@
-//! `overbridge prs triage [--json] [--cached]`: one decision for every open PR on the @prs list, recorded in `pr-triage.json`
-//! (`src/pr-triage-run.ts` and `src/pr-triage.ts`).
+//! `overbridge prs triage [--json] [--cached]`: one decision per open PR on the @prs list, recorded in
+//! `pr-triage.json`.
 //!
-//! Unless `--cached`, the list is refreshed first: through the server when one answers, else in this process. A list that
-//! cannot be refreshed leaves the cached rows in use and the reason in the record. A row with no `repo` or `number` is left
-//! out (TypeScript stopped on it).
+//! Unless `--cached`, refreshes first (server if it answers, else in process); on failure the cached rows are
+//! used and the reason recorded. Rows with no `repo` or `number` are left out.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -354,7 +353,7 @@ fn duplicate_lines(dupes: &[Value]) -> Vec<String> {
             };
 
             format!(
-                "duplicate  {ws}  holds {slug}#{prs}, which {of} holds too ({activity}{iceboxed}): remove it with overbridge rm {ws}",
+                "duplicate  {ws}  holds {slug}#{prs}, which {of} holds too ({activity}{iceboxed}). Remove it with overbridge rm {ws}",
                 ws = text(dupe, "ws"),
                 slug = text(dupe, "slug"),
                 prs = prs.join(", #"),
@@ -531,7 +530,7 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
 
         drop(writeln!(
             io.err,
-            "prs triage: {why}; the decisions come from the list read at {listed}"
+            "prs triage: {why}. The decisions come from the list read at {listed}"
         ));
     }
 

@@ -10,7 +10,7 @@ use crate::{Exit, Io, scan};
 const USAGE: &str = "Usage: overbridge reap [--dry-run]";
 
 /// What the TS command threw for a process list it could not read, as its CLI printed it.
-const NO_PROCS: &str = "overbridge: overbridge reap: could not list processes (ps failed or timed out); nothing was stopped";
+const NO_PROCS: &str = "overbridge: overbridge reap: could not list processes (ps failed or timed out). Nothing was stopped";
 
 const fn plural(count: usize) -> &'static str {
     if count == 1 { "" } else { "es" }

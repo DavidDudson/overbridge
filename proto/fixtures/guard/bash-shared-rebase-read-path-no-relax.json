@@ -20,6 +20,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "`git rebase` and `git pull --rebase` are not allowed in a shared checkout (a bare clone, an @explore checkout or another workspace's folder): every worktree shares its locks, so a rebase there collides with fetches and other workspaces' git (index.lock, packed-refs.lock). Fetch, then `git merge --ff-only origin/<branch>`, or do the rebase inside a workspace worktree"
+    "reason": "`git rebase` and `git pull --rebase` are not allowed in a shared checkout (a bare clone, an @explore checkout or another workspace's folder). Its worktrees share locks (index.lock, packed-refs.lock), so a rebase there collides with fetches and other workspaces' git. Fetch, then `git merge --ff-only origin/<branch>`, or rebase inside a workspace worktree"
   }
 }

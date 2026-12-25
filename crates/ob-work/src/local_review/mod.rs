@@ -1,6 +1,8 @@
-//! `overbridge local-review-pane`: the @local-review tab. It lists the workspaces whose agent marked their work ready, and reviews one
-//! chunk by chunk. `list` and `step` are pure and replay `tests/golden/local-review.json`, `pane` is the controller over a `Host`,
-//! `session` the loop over a terminal.
+//! `overbridge local-review-pane`: the @local-review tab, listing workspaces marked ready and reviewing them
+//! chunk by chunk.
+//!
+//! `list` and `step` are pure and replay `tests/golden/local-review.json`; `pane` is the controller over a
+//! `Host`, `session` the terminal loop.
 mod list;
 mod pane;
 mod session;
@@ -17,7 +19,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use ob_cli::Env;
-use ob_gui_diff::chunks_of;
+use ob_fs::SystemPace;
+use ob_gui_diff::{SHIP_PROMPT, chunks_of};
 use ob_proto::gui::ReviewRow;
 use ob_stacks::{stack_branches, worktree_path};
 use serde_json::Value;
@@ -222,6 +225,19 @@ impl Host for Real<'_> {
                 iceboxed: true,
                 ..
             } => child(&["thaw", ws, "--prompt", text]),
+            Job::Deliver {
+                ws,
+                text,
+                iceboxed: false,
+                ..
+            } if text == SHIP_PROMPT => {
+                // signed here, not through `send`: that command is open to agents
+                if ob_inbox::push_typed(&self.env.meta(), ws, text, &SystemPace) {
+                    String::new()
+                } else {
+                    format!("could not write {ws}'s inbox")
+                }
+            }
             Job::Deliver {
                 ws,
                 text,

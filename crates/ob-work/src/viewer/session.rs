@@ -1,5 +1,4 @@
-//! One running viewer: the state, the handlers and the frame. The terminal is behind `Term`, so a test feeds keys and
-//! reads frames.
+//! One running viewer: state, handlers, frame. The terminal is behind `Term`, so tests feed keys and read frames.
 
 use std::fmt::Write as _;
 use std::time::Duration;
@@ -308,7 +307,7 @@ impl<'a, T: Term> Session<'a, T> {
         if store(&self.deps.meta(), self.deps.ws, Event::Close, LOCK_WAIT).is_ok() {
             self.leave_panel();
         } else {
-            "could not close the panel; try again".clone_into(&mut self.note);
+            "could not close the panel. Try again".clone_into(&mut self.note);
         }
     }
 

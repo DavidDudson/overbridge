@@ -1,7 +1,7 @@
-//! `overbridge review mark`: record that the worktree's tree, as it is now, has been reviewed and its fixes applied (`reviewMark` in
-//! `src/review-run.ts`). Writes `<meta>/review/<ws>.json` and the workspace's `markedAt` progress fact.
+//! `overbridge review mark`: record the worktree's current tree as reviewed with fixes applied, writing
+//! `<meta>/review/<ws>.json` and the `markedAt` progress fact.
 //!
-//! An argument, no repository, git failing or a store that cannot be written is `overbridge: <message>` and exit 1.
+//! An argument, no repo, git failure or unwritable store is `overbridge: <message>`, exit 1.
 
 use std::path::{Path, PathBuf};
 
@@ -20,7 +20,7 @@ pub(super) struct Repo<'run> {
     pub(super) snapshot: &'run dyn Fn(&Path) -> Option<String>,
 }
 
-/// The real git, time-limited, and the snapshot seeded from HEAD as TypeScript does.
+/// The real git, time-limited, and the snapshot seeded from HEAD.
 pub(super) fn process() -> Repo<'static> {
     Repo {
         git: &|dir, args| crate::git::run(dir, args),
@@ -90,7 +90,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, repo: &Repo<'_>) ->
     let (Some(shown), Some(marked)) = (dir.to_str(), marked_tree(&dir, repo)) else {
         return fail(
             io,
-            "could not snapshot the working tree (git failed or timed out); rerun review mark",
+            "could not snapshot the working tree (git failed or timed out). Rerun review mark",
         );
     };
     let ws = env.name.as_deref().filter(|name| !name.is_empty());

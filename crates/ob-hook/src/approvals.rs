@@ -1,5 +1,6 @@
-//! The after-the-call nudge for `agent.approvals`: an `Edit`, `Write` or `MultiEdit` that makes a change the user has to approve gets
-//! advice, never a block. The scaffold's marker lists the kinds. Each file is nudged once per turn (`<meta>/agent/<ws>.approvals.seen.json`, cleared by the next prompt).
+//! Advice, never a block, after an `Edit`, `Write` or `MultiEdit` that the user has to approve
+//! (`agent.approvals`). The scaffold's marker lists the kinds. Each file is nudged once per turn
+//! (`<meta>/agent/<ws>.approvals.seen.json`, cleared by the next prompt).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,7 +31,7 @@ fn read_seen(meta: &Path, ws: &str) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-/// The advice for one finished edit call, or `None`: nothing needs approval, not an edit, nothing to say, or the file already nudged this turn.
+/// `None` when nothing needs approval, the call is no edit, or the file was already nudged this turn.
 pub(crate) fn approvals_advice(
     root: &Path,
     meta: &Path,
@@ -73,7 +74,7 @@ fn advise(needed: Approvals, path: &str, diff: &str) -> Option<String> {
     let count = added.comments.len();
 
     Some(format!(
-        "Approvals: this edit to {path} has {count} added comment line{} (from line {}), and comments need the user's approval. Remove the comments unless the code they describe is deleted; the end-of-work step offers the ones worth keeping. Licence headers and generated files are exempt.",
+        "Approvals: this edit to {path} has {count} added comment line{} (from line {}), and comments need the user's approval. Remove them unless the code they describe is deleted. The end-of-work step offers the ones worth keeping. Licence headers and generated files are exempt.",
         if count == 1 { "" } else { "s" },
         first.line
     ))

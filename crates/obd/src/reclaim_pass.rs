@@ -370,7 +370,7 @@ pub fn pressure_pass(
     };
     if !keep.paused.is_empty() && plan.assessment.calm && plan.state.clear == item.clear_samples {
         fx.log(&format!(
-            "{} paused workspaces stay paused: obd does not thaw them, run overbridge thaw",
+            "{} paused workspaces stay paused: obd does not thaw them. Run overbridge thaw",
             keep.paused.len()
         ));
     }
@@ -501,7 +501,7 @@ fn apply(action: &pressure::Action, keep: PressureState, text: &Step<'_>) -> Pre
         pressure::Action::Unpause { paused, .. } | pressure::Action::Remove { paused } => {
             // the planner is never handed paused workspaces, so this is a safeguard
             fx.log(&format!(
-                "{} is paused: obd does not thaw workspaces, run overbridge thaw {}",
+                "{} is paused: obd does not thaw workspaces. Run overbridge thaw {}",
                 paused.ws, paused.ws
             ));
             keep

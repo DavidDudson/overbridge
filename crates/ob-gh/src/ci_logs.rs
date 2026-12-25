@@ -1,8 +1,7 @@
-//! The failing step output of a CI run, trimmed: the trimmer, the render, the
-//! cache of finished logs under `<meta>/ci-logs` and the `gh run view` reads. `pr context` reads a failing check's log through it.
+//! A CI run's failing step output: trimmer, render, `<meta>/ci-logs` cache of finished logs and `gh run view` reads, used by `pr context`.
 //!
-//! A job id is unique per attempt, so a failed job's log never changes and is cached by job id. A run id is reused by a rerun, so a
-//! run's log is keyed by run id and attempt, and only once the run is complete.
+//! A job id is unique per attempt, so a failed job's log never changes and is cached by job id. A rerun reuses the run id, so a run's log is keyed by
+//! run id and attempt, only once the run is complete.
 
 use std::collections::HashMap;
 use std::fs;
@@ -180,8 +179,7 @@ fn tidy(lines: &[String], keep: usize) -> (Vec<String>, usize) {
     (out.split_off(from), total)
 }
 
-/// Parse `gh run view --log-failed` output (job TAB step TAB line) into one section per failing step, in order. A line with no
-/// tabs joins the section before it.
+/// Parse `gh run view --log-failed` (job TAB step TAB line) into a section per failing step, in order; a tabless line joins the one before.
 pub(crate) fn parse_failed_log(raw: &str, keep: usize) -> Vec<Section> {
     let mut order: Vec<(String, String, Vec<String>)> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
@@ -513,8 +511,8 @@ fn pause_error(pause: &dyn Fn() -> Option<String>) -> Result<(), LogError> {
     })
 }
 
-/// [`fetch_detail`] behind a rate pause: `paused` says why GitHub may not be called (the server's gate), or none. A cached job log is
-/// served while paused, a run is not (its attempt number comes from GitHub).
+/// [`fetch_detail`] unless `pause` (the server's gate) says why GitHub may not be called. A paused gate still serves a cached job log,
+/// not a run's (its attempt number comes from GitHub).
 ///
 /// # Errors
 /// The pause, or why the log could not be read.
@@ -527,7 +525,7 @@ pub fn fetch_gated(
     fetch_through(store, slug, target, pause, &|args| gh_run(None, args))
 }
 
-/// [`fetch_gated`] over an injected `gh`: `gh` runs one command line and says what it printed.
+/// [`fetch_gated`] over an injected `gh`, which runs one command line and says what it printed.
 ///
 /// # Errors
 /// The pause, or why the log could not be read.

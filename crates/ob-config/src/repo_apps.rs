@@ -1,5 +1,3 @@
-//! The `apps` list of a config layer: each entry's id, start command, ports and readiness check.
-
 use crate::js::{Obj, def, fmt_num, put, whole};
 use crate::problems::Problems;
 use crate::repo_buttons::check_app_id;
@@ -122,7 +120,7 @@ fn validate_app(entry: &Obj, path: &str, pred: &mut Problems) -> Option<Value> {
     Some(Value::Object(app))
 }
 
-/// Ports must be a duplicate-free list of valid ports; anything else is reported and dropped.
+/// Bad entries are reported and dropped.
 fn parse_ports(pred: &mut Problems, entry: &Obj, path: &str) -> Vec<Value> {
     let Some(val) = entry.get("ports") else {
         return Vec::new();
@@ -155,7 +153,7 @@ fn parse_ports(pred: &mut Problems, entry: &Obj, path: &str) -> Vec<Value> {
     Vec::new()
 }
 
-/// The `open` flag, false when unset or not a boolean.
+/// False when unset or not a boolean.
 fn parse_open(pred: &mut Problems, entry: &Obj, path: &str) -> bool {
     let Some(val) = entry.get("open") else {
         return false;

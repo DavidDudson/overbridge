@@ -1,10 +1,11 @@
-//! The post-edit diagnostics rule: after an Edit, Write or `MultiEdit` of a Rust or
-//! TypeScript file, ask the language-server host for that file's errors and add them as context, labelled as the server's view.
+//! After an Edit, Write or `MultiEdit` of a Rust or TypeScript file, adds the language server's errors for it as context, labelled as the server's view.
 //!
-//! It never blocks and stays silent when nothing is known: the nudge is off, the host marker (`<meta>/lsp/<ws>.json`) does not
-//! list the language as ready, the host does not answer within [`BOUND_MS`], or the file has no errors. The host is a port
-//! ([`Host`]); the hook's is [`DaemonHost`], the obd route `POST /lsp/diagnostics`, and it only runs for a workspace that opted in. rust-analyzer reports errors on code that compiles, so the text says so and `overbridge check` stays the gate;
-//! the next check judges every shown set (`lsp_rules::check_finished`) and the verdicts feed the false-positive count.
+//! Never blocks. Silent when the nudge is off, the host marker (`<meta>/lsp/<ws>.json`) does not
+//! list the language as ready, the host does not answer within [`BOUND_MS`], or the file has no
+//! errors. The host is a port ([`Host`]); the hook's is [`DaemonHost`], the obd route `POST
+//! /lsp/diagnostics`, only for a workspace that opted in. rust-analyzer reports errors on code that
+//! compiles, so the text says so and `overbridge check` stays the gate; the next check judges every
+//! shown set (`lsp_rules::check_finished`) and the verdicts feed the false-positive count.
 
 use std::path::Path;
 
@@ -75,7 +76,7 @@ fn fresh_of(text: &str) -> Option<Fresh> {
 
     let age_ms = answer.get("ageMs")?.as_u64()?;
 
-    // an older list is what the server published before this edit (it did not answer in time), so it says nothing about it
+    // an older list predates this edit (no answer in time), so it says nothing about it
     (age_ms <= BOUND_MS).then_some(Fresh { errors, age_ms })
 }
 
@@ -102,7 +103,7 @@ pub(crate) fn is_code_edit(input: &Value) -> bool {
 fn context(path: &str, fresh: &Fresh) -> String {
     let total = fresh.errors.len();
     let mut lines = vec![format!(
-        "The language server's view, {} ms after your edit: {total} error{} in `{path}`. It can report errors on code that compiles, so treat this as a hint and let `overbridge check` decide.",
+        "The language server's view, {} ms after your edit: {total} error{} in `{path}`. It can report errors on code that compiles. Treat this as a hint and let `overbridge check` decide.",
         fresh.age_ms,
         if total == 1 { "" } else { "s" },
     )];

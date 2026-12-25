@@ -1,15 +1,13 @@
-//! The keys `top press` queues for a panel: `<meta>/top-press/<tab>` holds one `<ms> <key>` line per press, and the panel of that tab
-//! takes them.
+//! `<meta>/top-press/<tab>` holds one `<ms> <key>` line per press, queued by `top press`.
 
 use std::path::Path;
 
-/// A press older than this is dropped, so one made while no panel ran never fires later.
+/// An older press is dropped, so one made while no panel ran never fires later.
 pub(crate) const PRESS_MAX_AGE_MS: u64 = 3_000;
 
-/// The keys a press may carry: a button key of the panel, plus its `r` and `o`.
+// the panel's button keys, plus `r` and `o`
 const PRESS_KEYS: &str = "123456789ipuwcetDCbymro";
 
-/// The keys in `text` that are fresh at `now_ms`.
 #[must_use]
 pub(crate) fn parse_presses(text: &str, now_ms: u64) -> Vec<String> {
     text.lines()
@@ -25,7 +23,7 @@ pub(crate) fn parse_presses(text: &str, now_ms: u64) -> Vec<String> {
         .collect()
 }
 
-/// Take the fresh presses queued for `tab` under `meta`, emptying the queue. A rename claims the file, so two readers never both act on a line.
+/// A rename claims the file, so two readers never both act on a line.
 #[must_use]
 pub(crate) fn drain_presses(meta: &Path, tab: &str, now_ms: u64) -> Vec<String> {
     if tab.is_empty() || tab == "." || tab == ".." || tab.contains('/') {
@@ -39,7 +37,7 @@ pub(crate) fn drain_presses(meta: &Path, tab: &str, now_ms: u64) -> Vec<String> 
     }
     let text = std::fs::read_to_string(&taken).unwrap_or_default();
 
-    // a file that cannot be removed is claimed by our pid and read again by nobody
+    // a file that cannot be removed is claimed by our pid and never read again
     drop(std::fs::remove_file(&taken));
 
     parse_presses(&text, now_ms)

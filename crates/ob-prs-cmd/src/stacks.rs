@@ -1,6 +1,4 @@
-//! Stacked PRs in a PR list (`src/pr-stacks.ts`): a PR whose base branch is another listed PR's head branch sits on top of
-//! it. Each stack shows as one summary row, its bottom PR folded over every layer's state; expanded, it shows each layer
-//! as itself, bottom first.
+//! A PR based on another listed PR's head sits on it; a folded stack is one summary row, expanded shows layers bottom first.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -8,7 +6,6 @@ use crate::row::{PrRow, StackMark};
 
 const CI_ORDER: [&str; 4] = ["failure", "pending", "success", "none"];
 
-/// One layer of a stack: its row, how deep it sits and whether it closes its siblings.
 struct Layer {
     row: PrRow,
     depth: usize,
@@ -20,7 +17,6 @@ struct Stack {
     layers: Vec<Layer>,
 }
 
-/// The listed PRs a head branch names, by repo, for finding what a PR sits on.
 struct Heads<'rows> {
     by_head: HashMap<(&'rows str, &'rows str), Vec<&'rows PrRow>>,
 }
@@ -44,7 +40,7 @@ impl<'rows> Heads<'rows> {
         Self { by_head }
     }
 
-    /// The one listed PR whose head is this PR's base; none when no PR or two share that head.
+    /// None when no PR or two PRs share that head.
     fn parent_of(&self, row: &PrRow) -> Option<&'rows PrRow> {
         let base = row.base.as_deref()?;
 
@@ -97,8 +93,7 @@ fn walk(
     layers
 }
 
-/// Every stack of two or more PRs in `rows`, linked within each repo by base branch to head branch. A fork's PR never
-/// holds one up, and neither does a head branch two listed PRs share.
+/// Stacks of two or more, per repo. A fork's PR or a head shared by two PRs holds nothing up.
 fn stacks_in(rows: &[PrRow]) -> Vec<Stack> {
     let unmerged: Vec<&PrRow> = rows
         .iter()
@@ -137,8 +132,8 @@ fn total(layers: &[PrRow], field: fn(&PrRow) -> Option<u64>) -> u64 {
     layers.iter().filter_map(field).sum()
 }
 
-/// The bottom PR with every layer's trouble folded in: the worst CI, a conflict or a change request in any layer, the
-/// threads and failed checks of all of them, and the newest update. None for no layers.
+/// The bottom PR with every layer folded in: the worst CI, any conflict or change request, all threads and failed
+/// checks, the newest update. None for no layers.
 #[must_use]
 pub fn summary_of(layers: &[PrRow]) -> Option<PrRow> {
     let (bottom, rest) = layers.split_first()?;
@@ -242,8 +237,7 @@ fn drawn(stack: &Stack, expanded: &BTreeSet<String>) -> Vec<PrRow> {
     }]
 }
 
-/// The rows to draw: each stack folded into its summary row, or, when its key is in `expanded`, its layers as themselves.
-/// A stack takes the place of its first PR in `rows`; every other row keeps its place.
+/// A stack takes the place of its first PR in `rows`; keys in `expanded` show layers.
 #[must_use]
 pub fn fold_stacks(rows: &[PrRow], expanded: &BTreeSet<String>) -> Vec<PrRow> {
     let stacks = stacks_in(rows);
@@ -281,12 +275,11 @@ pub fn fold_stacks(rows: &[PrRow], expanded: &BTreeSet<String>) -> Vec<PrRow> {
     out
 }
 
-/// A layer above a stack's bottom PR, which follows its bottom PR wherever that goes.
+/// A layer follows its bottom PR wherever it goes.
 fn is_layer(row: &PrRow) -> bool {
     row.stack.as_ref().is_some_and(|mark| mark.depth > 0)
 }
 
-/// The PR a key acts on: the bottom PR's own row for a folded summary, else the row itself.
 #[must_use]
 pub fn own_row(row: &PrRow) -> &PrRow {
     row.stack
@@ -296,7 +289,7 @@ pub fn own_row(row: &PrRow) -> &PrRow {
         .unwrap_or(row)
 }
 
-/// Every PR a drawn row stands for, as its own row: all of a folded stack's layers, else the row's own.
+/// All layers of a folded stack, else the row itself.
 #[must_use]
 pub fn own_rows(row: &PrRow) -> Vec<&PrRow> {
     row.stack
@@ -305,7 +298,7 @@ pub fn own_rows(row: &PrRow) -> Vec<&PrRow> {
         .map_or_else(|| vec![own_row(row)], |layers| layers.iter().collect())
 }
 
-/// `leads`, ordered by a view, with each expanded stack's layers after its bottom PR, in stack order.
+/// Inserts each expanded stack's layers after its bottom PR in `leads`.
 #[must_use]
 pub fn with_layers(leads: &[PrRow], all: &[PrRow]) -> Vec<PrRow> {
     let mut layers: HashMap<&str, Vec<&PrRow>> = HashMap::new();
@@ -332,26 +325,23 @@ pub fn with_layers(leads: &[PrRow], all: &[PrRow]) -> Vec<PrRow> {
     out
 }
 
-/// The rows a view orders: every row but the layers above a bottom PR, which [`with_layers`] puts back.
 #[must_use]
 pub fn without_layers(rows: &[PrRow]) -> Vec<PrRow> {
     rows.iter().filter(|row| !is_layer(row)).cloned().collect()
 }
 
-/// PRs a drawn row stands for: a folded stack counts all its layers.
 fn pr_count(row: &PrRow) -> usize {
     row.stack
         .as_ref()
         .map_or(1, |mark| if mark.expanded { 1 } else { mark.size })
 }
 
-/// PRs in `rows`, a folded stack counting all its layers.
 #[must_use]
 pub fn prs_in(rows: &[PrRow]) -> usize {
     rows.iter().map(pr_count).sum()
 }
 
-/// The title's lead: `▸ 3 ` on a folded stack, `▾ 3 ` on an expanded bottom PR, the tree glyph on a layer above it.
+/// `▸ 3 ` folded, `▾ 3 ` expanded bottom, tree glyph on a layer.
 #[must_use]
 pub fn stack_prefix(row: &PrRow) -> String {
     let Some(mark) = &row.stack else {
@@ -369,13 +359,11 @@ pub fn stack_prefix(row: &PrRow) -> String {
     )
 }
 
-/// The stack key to expand or fold for the drawn row, if it is in a stack.
 #[must_use]
 pub fn stack_key_of(row: Option<&PrRow>) -> Option<&str> {
     row?.stack.as_ref().map(|mark| mark.key.as_str())
 }
 
-/// `expanded` with `key` flipped.
 #[must_use]
 pub fn toggle_stack(expanded: &BTreeSet<String>, key: &str) -> BTreeSet<String> {
     let mut next = expanded.clone();

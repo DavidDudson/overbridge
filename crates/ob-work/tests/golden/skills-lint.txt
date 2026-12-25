@@ -13,6 +13,6 @@ plugin/skills/persona-a/SKILL.md:23: persona-b does not exist
 plugin/skills/s/SKILL.md:3: Step 9 is not defined in this skill (no "## Step 9" or "## 9." heading)
 plugin/skills/s/SKILL.md:4: link target other.md does not exist
 plugin/skills/s/SKILL.md:5: `gone.md` is not a skill file
-plugin/skills/s/SKILL.md:7: `ci wait` does not exist: end the flow at the push and leave CI to the watch
-plugin/skills/s/SKILL.md:9: `ci wait` does not exist: end the flow at the push and leave CI to the watch
+plugin/skills/s/SKILL.md:7: `ci wait` does not exist. End the flow at the push and leave CI to the watch
+plugin/skills/s/SKILL.md:9: `ci wait` does not exist. End the flow at the push and leave CI to the watch
 skills lint: 17 problems

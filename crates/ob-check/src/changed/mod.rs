@@ -1,7 +1,10 @@
-//! `overbridge check <repo> --changed`: work out what the branch changed, run the repo's lint, typecheck and test targets for it,
-//! run every one to the end even after a failure, and print one summary.
+//! `overbridge check <repo> --changed`: work out what the branch changed, run the repo's lint,
+//! typecheck and test targets for it, run every one to the end even after a failure, and print one summary.
 //!
-//! A repo with Nx gets one check per changed project and target (or, with `check-changed.split: false`, one `nx run-many`); any other repo runs each configured command as its own check, and in a Cargo repo `typecheck`, `test` and any target in `check-changed.cargo` are scoped to the packages the changes reach. The port of `src/check-changed.ts`; the goldens in `tests/changed/cases.json` were recorded from it.
+//! A repo with Nx gets one check per changed project and target (or, with
+//! `check-changed.split: false`, one `nx run-many`); any other repo runs each configured command as
+//! its own check. In a Cargo repo `typecheck`, `test` and any target in `check-changed.cargo` are
+//! scoped to the packages the changes reach. The goldens in `tests/changed/cases.json` are frozen.
 
 mod ansi;
 pub(crate) mod cargo;
@@ -65,20 +68,17 @@ pub(crate) struct StepResult {
     pub(crate) queued: bool,
 }
 
-/// Why a step runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StepKind {
     List,
     Target,
 }
 
-/// What a run executes and prints.
 pub(crate) trait Deps {
     /// Run one command as its own check, its output captured.
     ///
     /// # Errors
     fn step(&self, cmd: &[String], kind: StepKind) -> StepResult;
-    /// One line for stderr.
     fn log(&self, line: &str);
 }
 
@@ -223,7 +223,6 @@ const fn outcome_of(result: &StepResult) -> Outcome {
     }
 }
 
-/// A step's row.
 fn timed_row(project: &str, target: &str, outcome: Outcome, result: &StepResult) -> Row {
     let mut row = Row::new(project, target, outcome);
 
@@ -262,7 +261,7 @@ fn nx_split(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
         say(
             deps,
             &format!(
-                "no project changed since {} has {}; nothing to run",
+                "no project changed since {} has {}. Nothing to run",
                 plan.base,
                 plan.targets.join(", ")
             ),
@@ -305,7 +304,6 @@ fn nx_split(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     })
 }
 
-/// One `nx run-many` over every changed project.
 fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     let cmd: Vec<String> = [
         "nx".to_owned(),
@@ -339,7 +337,7 @@ fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     if projects.is_empty() {
         say(
             deps,
-            &format!("no project changed since {}; nothing to run", plan.base),
+            &format!("no project changed since {}. Nothing to run", plan.base),
         );
 
         return exit_only(0);
@@ -467,7 +465,7 @@ fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String
                 Some(command) => planned.push((target.clone(), command.clone())),
                 None => say(
                     deps,
-                    &format!("{} has no `commands.{target}`; skipped", plan.repo),
+                    &format!("{} has no `commands.{target}`. Skipped it", plan.repo),
                 ),
             }
             continue;
@@ -479,7 +477,7 @@ fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String
             skipped_unchanged = true;
             say(
                 deps,
-                &format!("nothing changed since {}; `{target}` skipped", plan.base),
+                &format!("nothing changed since {}. Skipped `{target}`", plan.base),
             );
         }
     }
@@ -524,7 +522,7 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
         say(
             deps,
             &format!(
-                "{} has none of {} under `commands` in overbridge.yml; nothing ran",
+                "{} has none of {} under `commands` in overbridge.yml. Nothing ran",
                 plan.repo,
                 plan.targets.join(", ")
             ),

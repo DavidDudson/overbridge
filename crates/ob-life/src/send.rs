@@ -24,8 +24,7 @@ pub(crate) fn tell(
     Err(Failure::say(format!("could not write {workspace}'s inbox")))
 }
 
-/// `overbridge send`.
-/// `send` has no TypeScript twin to fall back to, so a state file this port cannot read is reported instead.
+/// `overbridge send`. A state file it cannot read is reported as a message.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     deliver(ctx, words).map_err(|failure| match failure {
         Failure::Fallback => Failure::say(
@@ -54,7 +53,7 @@ fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     if record.contains_key("iceboxed") {
         return Err(Failure::say(format!(
-            "{name} is iceboxed, so no agent is running; thaw it first with `overbridge thaw {name}`"
+            "{name} is iceboxed, so no agent is running. Thaw it first with `overbridge thaw {name}`"
         )));
     }
     tell(ctx, name, Notice::Message, message)?;

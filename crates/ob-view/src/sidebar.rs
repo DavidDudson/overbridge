@@ -1,5 +1,3 @@
-//! `sidebarModel` and `agentModel` of `src/gui-model.ts`.
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -17,7 +15,6 @@ use serde_json::Value;
 
 use crate::Ordered;
 
-/// What the sidebar reads of a repo's claim.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ClaimIn {
     #[serde(default)]
@@ -37,15 +34,13 @@ pub struct CheckIn {
     pub failing: Option<Vec<String>>,
 }
 
-/// What the sidebar reads of an iceboxed workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct IceboxIn {
-    /// Present when the workspace waits on something.
+    /// Set when waiting on something.
     #[serde(default)]
     pub blocked: Option<Value>,
 }
 
-/// What the sidebar reads of a workspace.
 #[derive(Debug, Clone, Deserialize)]
 pub struct WorkspaceIn {
     #[serde(default)]
@@ -56,7 +51,6 @@ pub struct WorkspaceIn {
     pub tasks: Value,
 }
 
-/// What the state card reads of a watched PR.
 #[derive(Debug, Clone, Deserialize)]
 pub struct WatchIn {
     #[serde(default)]
@@ -65,7 +59,6 @@ pub struct WatchIn {
     pub paused: Option<String>,
 }
 
-/// What the state card reads of a nudge record.
 #[derive(Debug, Clone, Deserialize)]
 pub struct NudgeIn {
     #[serde(default)]
@@ -74,19 +67,17 @@ pub struct NudgeIn {
     pub prs: Vec<String>,
 }
 
-/// What the sidebar reads of `state.json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct StateIn {
     pub workspaces: Ordered<WorkspaceIn>,
-    /// Watched PRs by `owner/name#number`.
+    /// By `owner/name#number`.
     #[serde(default)]
     pub watching: BTreeMap<String, WatchIn>,
     #[serde(default)]
     pub nudges: BTreeMap<String, NudgeIn>,
 }
 
-/// What the GUI keeps of an agent file (`agentFile` in `src/gui-model.ts`). Read without
-/// `agent::File`'s catch-all for unknown fields: serde buffers a whole object to fill one, and this is read per workspace.
+/// No catch-all for unknown fields: serde buffers the whole object to fill one, and this is read per workspace.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentIn {
@@ -105,7 +96,6 @@ pub struct AgentIn {
     pub action_since: Option<u64>,
 }
 
-/// What the sidebar reads of a workspace's top cache.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TopIn {
@@ -134,7 +124,6 @@ pub struct LinkItemIn {
     pub id: String,
 }
 
-/// What a decorator said of one workspace.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct DecorRowIn {
     #[serde(default)]
@@ -143,14 +132,13 @@ pub struct DecorRowIn {
     pub group: Option<String>,
 }
 
-/// What the sidebar reads of a decorator's record.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct DecorRecordIn {
     #[serde(default, deserialize_with = "readable_rows")]
     pub rows: BTreeMap<String, DecorRowIn>,
 }
 
-/// The rows that read; a bad one is dropped rather than losing the record.
+/// Bad rows are dropped, not the record.
 fn readable_rows<'de, D: Deserializer<'de>>(
     from: D,
 ) -> Result<BTreeMap<String, DecorRowIn>, D::Error> {
@@ -160,8 +148,6 @@ fn readable_rows<'de, D: Deserializer<'de>>(
         .collect())
 }
 
-/// The inputs of `GET /view/sidebar`: the state and, per workspace, its agent file, last turn receipt, top cache and
-/// context reading.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub state: StateIn,
@@ -169,7 +155,7 @@ pub struct Input {
     pub agents: BTreeMap<String, AgentIn>,
     #[serde(default)]
     pub turns: BTreeMap<String, TurnSummary>,
-    /// Each workspace's state card, built by the caller from the files (see `facts`).
+    /// Built by the caller from the files (see `facts`).
     #[serde(default)]
     pub cards: BTreeMap<String, StateCard>,
     #[serde(default)]
@@ -183,10 +169,10 @@ pub struct Input {
     /// The last few tool calls, newest first, by workspace.
     #[serde(default)]
     pub tools: BTreeMap<String, Vec<RecentTool>>,
-    /// The readings still fresh, by workspace.
+    /// Only fresh readings.
     #[serde(default)]
     pub contexts: BTreeMap<String, Gauge>,
-    /// `limits.json` as parsed, stale or not.
+    /// Stale or not.
     #[serde(default)]
     pub limits: Option<Value>,
     /// Epoch ms the limits are judged at.
@@ -194,15 +180,14 @@ pub struct Input {
     pub now: u64,
     #[serde(default)]
     pub version: Option<String>,
-    /// The decorators of the workspaces list, in config order.
+    /// In config order.
     #[serde(default)]
     pub decorators: Vec<SidebarDecorator>,
-    /// Each decorator's last record, by id.
+    /// By id.
     #[serde(default)]
     pub records: BTreeMap<String, DecorRecordIn>,
 }
 
-/// The inputs of `GET /view/agent/<ws>`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct AgentInput {
     pub ws: String,
@@ -214,12 +199,12 @@ pub struct AgentInput {
     pub state: Option<StateCard>,
     #[serde(default)]
     pub browser: Option<BrowserCard>,
-    /// Filled by the daemon, which reads the config this crate does not.
+    /// Filled by the daemon; this crate reads no config.
     #[serde(default)]
     pub settings: Option<AgentSettings>,
 }
 
-/// The agent file as the GUI sees it; none reads as `empty`.
+/// None reads as `empty`.
 fn agent_file(agent: Option<&AgentIn>) -> agent::File {
     let (state, rest) = agent.map_or((AgentState::Empty, None), |arg| {
         (arg.state.clone(), Some(arg))
@@ -239,7 +224,7 @@ fn agent_file(agent: Option<&AgentIn>) -> agent::File {
     }
 }
 
-/// The group key and wait start of a workspace, from its card and agent file (`ob_state::rank_of`).
+/// Group key and wait start, ranked by `ob_state::rank_of`.
 fn grouping(
     card: Option<&StateCard>,
     agent: &agent::File,
@@ -251,7 +236,7 @@ fn grouping(
             .map(|item| (item.kind.as_str(), item.since))
             .collect()
     });
-    // A server with no card for the workspace: read the agent file alone.
+    // No card from the server: read the agent file alone.
     let headline = match (card, &agent.state) {
         (Some(card), _) => card.headline.key.as_str(),
         (None, AgentState::Busy) => busy_headline(agent.action.as_deref()),
@@ -275,8 +260,8 @@ fn grouping(
     )
 }
 
-/// The title and item id a top cache names; the workspace name is no title.
-fn named(ws: &str, head: &Headline) -> (Option<String>, Option<String>) {
+/// The workspace name is no title.
+pub(crate) fn named(ws: &str, head: &Headline) -> (Option<String>, Option<String>) {
     let label = sidebar_label(ws, head);
 
     ((label != ws).then_some(label), card_id(head))
@@ -292,14 +277,15 @@ fn item_url(top: &TopIn, item: &str) -> Option<String> {
         .and_then(|link| link.url.clone())
 }
 
-fn priority(top: &TopIn) -> Option<Priority> {
+/// The check-queue class a top cache names; none unless it has both the name and the glyph.
+pub(crate) fn priority(name: Option<&str>, icon: Option<&str>) -> Option<Priority> {
     Some(Priority {
-        name: top.priority.clone()?,
-        icon: top.priority_icon.clone()?,
+        name: name?.to_owned(),
+        icon: icon?.to_owned(),
     })
 }
 
-/// The windows of `raw` that hold at `now`; none when neither does.
+/// None when neither window holds at `now`.
 fn usage(raw: Option<&Value>, now: u64) -> Option<UsageLimits> {
     let now = Duration::from_millis(now).as_secs_f64() * 1000.0;
     let current = Limits::from_value(raw?)?.current(now);
@@ -353,7 +339,7 @@ fn decor_of(input: &Input, ws: &str) -> Option<RowDecor> {
     (decor != RowDecor::default()).then_some(decor)
 }
 
-/// One card per workspace, in the order `state.json` lists them.
+/// In `state.json` order.
 #[must_use]
 pub fn sidebar(input: &Input) -> Sidebar {
     Sidebar {
@@ -379,7 +365,9 @@ pub fn sidebar(input: &Input) -> Sidebar {
                         .zip(item.as_deref())
                         .and_then(|(top, item)| item_url(top, item)),
                     item,
-                    priority: top.and_then(priority),
+                    priority: top.and_then(|top| {
+                        priority(top.priority.as_deref(), top.priority_icon.as_deref())
+                    }),
                     context: input.contexts.get(ws).map(|read| ContextUse {
                         pct: read.pct,
                         compacted: read.compacted,
@@ -410,7 +398,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
     }
 }
 
-/// A workspace's agent file and last turn; a workspace with no agent file reads as `empty`.
+/// No agent file reads as `empty`.
 #[must_use]
 pub fn agent(input: AgentInput) -> Agent {
     Agent {

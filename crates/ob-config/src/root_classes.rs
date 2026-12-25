@@ -1,4 +1,4 @@
-//! `priority-classes`: the root's list of check priority classes, highest first.
+//! `priority-classes`: check priority classes, highest first.
 
 use crate::js::{Obj, def, fmt_num, num_json, stringify, whole};
 use crate::problems::Problems;
@@ -35,7 +35,7 @@ pub(crate) fn parse_classes(pred: &mut Problems, raw: &Obj) -> Option<Vec<Value>
     Some(classes.into_iter().map(Value::Object).collect())
 }
 
-/// One priority class at `at`; `None` when it has no name or icon.
+/// `None` when the class has no name or icon.
 fn parse_class_entry(pred: &mut Problems, entry: &Obj, at: &str) -> Option<Obj> {
     pred.unknown_keys(
         entry,
@@ -76,7 +76,6 @@ fn parse_class_entry(pred: &mut Problems, entry: &Obj, at: &str) -> Option<Obj> 
     Some(cls)
 }
 
-/// The `nice` value when it is a whole number in range; otherwise a problem is recorded.
 fn parse_class_nice(pred: &mut Problems, entry: &Obj, at: &str) -> Option<f64> {
     let nice = entry.get("nice");
     let nice_ok = nice

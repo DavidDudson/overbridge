@@ -1,7 +1,7 @@
-//! `overbridge layout`: the tmux script a fresh session is built from (`layout` in `src/commands.ts`, `src/layout.ts`).
+//! `overbridge layout`: the tmux script for a fresh session.
 //!
-//! The tabs are data (`TabSpec`): the orchestration tabs, then one per workspace that is not iceboxed. The script and the
-//! server config are rendered by `ob_mux::script`. A tab resumes its agent when a transcript of it exists.
+//! Tabs are data (`TabSpec`): the orchestration tabs, then each non-iceboxed workspace. `ob_mux::script`
+//! renders the script and server config. A tab resumes its agent when a transcript exists.
 
 use ob_ws::LaunchRole;
 use std::path::Path;
@@ -135,7 +135,7 @@ fn workspace_tab(ctx: &Ctx<'_>, name: &str, width: u32, opts: &Options) -> TabSp
     }
 }
 
-/// The tab the keepers reopen for orchestration tab `tab` (`orchestrationTabSpec`): focused, never resumed.
+/// The tab the keepers reopen for orchestration tab `tab`: focused, never resumed.
 pub(crate) fn orchestration_spec(
     ctx: &Ctx<'_>,
     tab: &str,
@@ -202,13 +202,12 @@ fn has_transcript(ctx: &Ctx<'_>, dir: &str) -> bool {
     ob_launch::has_transcript(ctx.var, dir)
 }
 
-/// The folder a workspace's agent starts in: the first repo's worktree, the workspace folder for none, or when only
-/// the workspace folder holds transcripts.
+/// A workspace agent's start folder: the first repo's worktree, or the workspace folder with no repo or when only it holds transcripts.
 pub(crate) fn agent_dir(ctx: &Ctx<'_>, name: &str, repos: &[String]) -> String {
     ob_launch::agent_dir(ctx.env, ctx.var, name, repos)
 }
 
-/// Whether `ws`'s agent has a conversation to `--continue` (`canResume` in `src/layout.ts`).
+/// Whether `ws`'s agent has a conversation to `--continue`.
 pub(crate) fn can_resume(ctx: &Ctx<'_>, ws: &str, repos: &[String]) -> bool {
     ob_launch::can_resume(ctx.env, ctx.var, ws, repos)
 }
@@ -234,7 +233,7 @@ pub(crate) fn tab_spec(
     Ok(workspace_tab(ctx, name, width, &opts))
 }
 
-/// `[sidebar] width`: an integer from 12 to 200, a float with a whole value counting as one (`Number.isInteger`); a `sidebar` that is not a table sets nothing.
+/// `[sidebar] width`: an integer from 12 to 200, a float with a whole value counting as one; a `sidebar` that is not a table sets nothing.
 fn sidebar_width(table: &toml::Table) -> Result<u32, Failure> {
     let bad = || Failure::say("repos.toml: sidebar.width must be an integer from 12 to 200");
     let Some(toml::Value::Table(section)) = table.get("sidebar") else {
@@ -296,7 +295,7 @@ pub(crate) fn repos_table(ctx: &Ctx<'_>) -> Result<toml::Table, Failure> {
     }
 }
 
-/// The repos a record claims as `Object.keys(record.repos ?? {})` lists them: a string or an array has one key per element.
+/// The repos a record claims, by key: a string or an array has one key per element.
 fn claimed_repos(record: &Record) -> Vec<String> {
     match record.get("repos") {
         Some(Value::Object(repos)) => js_key_order(repos).into_iter().cloned().collect(),
@@ -322,7 +321,7 @@ pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Tabbed, Failure> {
 
     if names.is_empty() {
         return Err(Failure::say(
-            "no workspaces yet; create one with `overbridge new`",
+            "no workspaces yet. Create one with `overbridge new`",
         ));
     }
     names.sort_by(|left, right| ob_cli::natural::compare(left, right));
@@ -382,7 +381,7 @@ pub(crate) fn plan(ctx: &mut Ctx<'_>, tabs: &Tabbed) -> Result<Planned, Failure>
     if bad_leader(&table) {
         drop(writeln!(
             ctx.err,
-            "overbridge: {BAD_LEADER}; using the default leader"
+            "overbridge: {BAD_LEADER}. Using the default leader"
         ));
     }
 

@@ -1,5 +1,3 @@
-//! `cargo xtask version-check` and `version-set` against a small tree on disk, and against this repository.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -179,7 +177,7 @@ fn set_refuses_a_malformed_version(#[case] version: &str) -> Result<(), std::io:
     Ok(())
 }
 
-/// A script stands in for a built binary: it prints `output` and lives under `dir`, whose name is the store path's.
+/// The script stands in for a built binary; the name of `dir` stands for the store path's.
 #[rstest]
 #[case::right("ob-2.0.0", "overbridge 2.0.0", 0, "version: ok (2.0.0)\n")]
 #[case::wrong(

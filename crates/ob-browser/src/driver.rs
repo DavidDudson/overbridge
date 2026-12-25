@@ -1,40 +1,31 @@
 //! Runs the effects of [`Host`] against an injected process and surface.
 //!
-//! The state machine decides; the [`Driver`] does: a Launch starts the process, a Terminate ends it, a Reveal or
-//! Conceal asks the surface (the compositor adapter) to show or hide the window. A launch that fails resets the
-//! machine, and a tick notices a process that died without being asked.
+//! A launch that fails resets the machine, and a tick notices a process that died unasked.
 
 use thiserror::Error;
 
 use crate::config::BrowserConfig;
 use crate::host::{Effect, Event, Host, Phase};
 
-/// A browser process could not be started.
 #[derive(Debug, Error, PartialEq, Eq)]
 #[error("browser did not start: {0}")]
 pub struct ProcessError(pub String);
 
-/// The browser process: started, asked about and ended.
 pub trait Process {
-    /// Starts the browser; its pid.
-    ///
     /// # Errors
     ///
     /// The program could not be spawned.
     fn launch(&mut self) -> Result<u32, ProcessError>;
-    /// The process is still running.
     fn alive(&mut self, pid: u32) -> bool;
-    /// Ends the whole process tree, politely first, and returns once it is gone or the grace has run out.
+    /// Ends the whole process tree, politely first; returns once it is gone or the grace has run out.
     fn terminate(&mut self, pid: u32);
 }
 
-/// Where the browser window is shown: over the diff slot or out of the way.
 pub trait Surface {
     fn reveal(&mut self);
     fn conceal(&mut self);
 }
 
-/// One workspace's browser.
 #[derive(Debug)]
 pub struct Driver<P, S> {
     host: Host,
@@ -64,8 +55,6 @@ impl<P: Process, S: Surface> Driver<P, S> {
         self.pid
     }
 
-    /// Applies `event` and runs the effect it asks for.
-    ///
     /// # Errors
     ///
     /// The browser could not be started; the machine is back to Closed.
@@ -97,7 +86,7 @@ impl<P: Process, S: Surface> Driver<P, S> {
         Ok(())
     }
 
-    /// Time passed: a process that died unasked is a crash, anything else is a plain tick. Neither launches, so neither can fail.
+    /// A process that died unasked is a crash. Neither event launches, so neither can fail.
     pub fn tick(&mut self, now_ms: u64) {
         let gone = self.pid.is_some_and(|pid| !self.process.alive(pid));
 

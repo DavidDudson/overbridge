@@ -1,4 +1,4 @@
-//! `findings dispose`: what became of findings, checked as `dispositionFrom` and `dispose` did.
+//! `findings dispose`: what became of findings.
 
 use serde_json::{Map, Value};
 
@@ -8,7 +8,6 @@ use crate::reasons;
 use crate::record::Disposition;
 use crate::store::Store;
 
-/// What a disposition looks like, for the message that names a wrong one.
 pub(crate) const EXAMPLE: &str = r#"{"id":"a1b2c3d4","outcome":"not-actioned","reason":"incorrect-claim","note":"the caller already validates the input"}"#;
 
 const SHAPE: &str = r#"expected an object like {"id":"a1b2c3d4","outcome":"not-actioned","reason":"incorrect-claim","note":"the call site already validates"}"#;
@@ -27,7 +26,7 @@ fn text<'obj>(object: &'obj Map<String, Value>, key: &str) -> Option<&'obj str> 
     object.get(key).and_then(Value::as_str)
 }
 
-/// `JSON.stringify(value ?? "")`: a missing or null value prints as an empty string.
+/// `JSON.stringify(value ?? "")`.
 fn shown_or_empty(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => "\"\"".to_owned(),
@@ -66,7 +65,7 @@ fn basics(
         ))
     } else if length > NOTE_MAX {
         Some(format!(
-            "{id}: note is {length} characters; keep it to one line of at most {NOTE_MAX}"
+            "{id}: note is {length} characters. Keep it to one line of at most {NOTE_MAX}"
         ))
     } else {
         None
@@ -87,7 +86,7 @@ fn reason_fault(
 
         return given.map(|value| {
             format!(
-                "{id}: an actioned finding takes no reason, got {}; use fix as-suggested|different if you want to say how",
+                "{id}: an actioned finding takes no reason, got {}. To say how, use fix as-suggested|different",
                 js::stringify(Some(value))
             )
         });
@@ -95,12 +94,12 @@ fn reason_fault(
 
     match reason {
         None => Some(format!(
-            "{id}: a not-actioned finding needs a reason; reason must be one of: {} (overbridge findings taxonomy explains each), got {}",
+            "{id}: a not-actioned finding needs a reason. It must be one of: {} (overbridge findings taxonomy explains each), got {}",
             reasons::REASON_IDS.join(", "),
             shown_or_empty(object.get("reason"))
         )),
         Some("ignored") if js::utf16_len(note) < IGNORED_NOTE_MIN => Some(format!(
-            "{id}: ignored is the last resort; the note must say (at least {IGNORED_NOTE_MIN} characters) why no more specific reason fits, or pick one that does"
+            "{id}: ignored is the last resort. In the note (at least {IGNORED_NOTE_MIN} characters), say why no more specific reason fits, or pick one that does."
         )),
         Some(_) => None,
     }
@@ -141,7 +140,6 @@ fn apply_extras(
     None
 }
 
-/// A disposition from loose input, or why it is not one.
 fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Failure> {
     let Some(object) = raw.as_object() else {
         return Err(Failure(format!(
@@ -189,7 +187,7 @@ fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Fail
     Ok(disposition)
 }
 
-/// Records the dispositions of every item, or none when any is wrong. The reply is the line the command printed.
+/// All items or none.
 pub(crate) fn dispose(
     items: &[Value],
     ws: &str,
@@ -204,7 +202,7 @@ pub(crate) fn dispose(
         match disposition_from(raw, ws, now) {
             Err(Failure(error)) => problems.push(error),
             Ok(found) if !known.contains(&found.id) => problems.push(format!(
-                "{}: no such finding in {ws}; ids come from review aggregate's summary or findings ingest (findings ls lists them)",
+                "{}: no such finding in {ws}. Ids come from review aggregate's summary or findings ingest (findings ls lists them)",
                 found.id
             )),
             Ok(found) => done.push(found),

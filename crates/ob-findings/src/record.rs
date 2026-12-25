@@ -1,8 +1,7 @@
-//! The three kinds of line in a findings file, with the key order `JSON.stringify` gave them in the TypeScript command.
+//! The three kinds of line in a findings file; the key order is part of the format.
 
 use serde::Serialize;
 
-/// One finding as stored: where it is and the reviewer's whole text.
 #[derive(Debug, Serialize)]
 pub(crate) struct Finding {
     pub(crate) kind: &'static str,
@@ -27,7 +26,7 @@ pub(crate) struct Finding {
     pub(crate) dedupe_key: Option<String>,
 }
 
-/// What became of a finding; it names it by id or by thread id.
+/// Names the finding by id or thread id.
 #[derive(Debug, Serialize)]
 pub(crate) struct Disposition {
     pub(crate) kind: &'static str,

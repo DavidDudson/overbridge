@@ -1,6 +1,3 @@
-//! The review pane's terminal loop (`reviewPane` in `src/change-proposal-run.ts`): raw mode, the alternate screen, input and a repaint
-//! when the agent revises a proposal.
-
 use std::io::{self, Write as _};
 
 use ob_propose::{Status, parse_patch, read_batch};
@@ -15,10 +12,9 @@ use crate::input::{Input, decode};
 use crate::text::{ENTER_SCREEN, LEAVE_SCREEN, frame};
 use crate::ui::{Action, Room, UiState, body_height, body_of, current_of, screen, settle, step};
 
-/// How often the pane looks at the batch for a revision the agent sent.
+/// How often the pane looks for a revision the agent sent.
 const POLL_MS: i64 = 400;
 
-/// What the pane needs from the process.
 pub struct Pane<'pane> {
     pub meta: &'pane std::path::Path,
     pub ws: &'pane str,
@@ -34,7 +30,6 @@ impl std::fmt::Debug for Pane<'_> {
     }
 }
 
-/// The terminal in raw mode; it goes back to how it was when this drops.
 struct Raw {
     original: Termios,
     raw: Termios,
@@ -126,7 +121,6 @@ enum Flow {
     Close,
 }
 
-/// A chunk of input, key by key; the frame is repainted after each.
 fn handle_bytes(
     pane: &Pane<'_>,
     open: &Editor<'_>,
@@ -145,10 +139,8 @@ fn handle_bytes(
     Flow::Stay
 }
 
-/// Opens the editor at a file and line and waits; the error message, or none.
 type Editor<'editor> = dyn Fn(&std::path::Path, u64) -> Option<String> + 'editor;
 
-/// One input: a key that closes the pane, scrolls it, or decides the proposal on screen.
 fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input) -> Flow {
     let batch = read_batch(pane.meta, pane.ws);
     let Some(proposal) = current_of(state, &batch) else {
@@ -178,11 +170,11 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
         Action::Quit => return Flow::Close,
         Action::None => {}
         Action::Approve | Action::Deny | Action::Edit | Action::Change(_) => {
-            // every decision is the daemon's; with no daemon the proposal stays pending and the pane says why
+            // every decision is the daemon's; with no daemon the proposal stays pending
             let decided = (pane.remote)(proposal.id, proposal.rev, &next.action);
 
-            // the editor needs this terminal, so it is the only part of an edit the pane does; the daemon applied the diff
-            // an answer that never came may still have applied it, so the batch decides when the daemon did not say
+            // the daemon applied the diff; the pane only opens the editor, as it owns this terminal
+            // an unanswered request may still have applied, so the batch decides
             let applied = decided.is_ok()
                 || read_batch(pane.meta, pane.ws)
                     .proposals
@@ -198,7 +190,7 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
                 ));
             }
             let after = read_batch(pane.meta, pane.ws);
-            // a lost answer may still have decided it, so only a proposal left as it was is reported
+            // a lost answer may still have decided it, so only an unchanged proposal is reported
             let unchanged = after.proposals.iter().any(|item| {
                 item.id == proposal.id && item.rev == proposal.rev && item.status == Status::Pending
             });
@@ -214,7 +206,7 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
     Flow::Stay
 }
 
-/// Runs the review pane until the user closes it. Returns at once when there is no terminal.
+/// Returns at once when there is no terminal.
 pub fn review_pane(pane: &Pane<'_>) {
     let Ok(raw) = Raw::enter() else { return };
 
@@ -302,10 +294,8 @@ mod tests {
         }));
     }
 
-    /// What one key did: what the pane asked the daemon, where the editor opened, and the proposal after.
     type Outcome = (Vec<String>, Vec<(PathBuf, u64)>, Status);
 
-    /// Presses `key` with a daemon that answers `daemon_up`.
     fn press(key: &str, daemon_up: bool) -> Outcome {
         let dir = tempfile::tempdir().expect("tempdir");
         let asked = RefCell::new(Vec::new());

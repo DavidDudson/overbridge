@@ -1,6 +1,7 @@
-//! `overbridge pr receipts <repo> <manifest.json>`: check the evidence a pull request owes, then publish it as the
-//! `receipts` pull request artifact (`gh pr-artifact`) and repeat the screenshots, recordings and benchmarks in the PR
-//! body. `--check` only reports the gaps. Publishes only to a PR this workspace claims, and only when the repo sets
+//! `overbridge pr receipts <repo> <manifest.json>`: check the evidence a PR owes, publish it as the `receipts` PR
+//! artifact (`gh pr-artifact`) and repeat the screenshots, recordings and benchmarks in the PR body.
+//!
+//! `--check` only reports the gaps. Publishes only to a PR this workspace claims, only when the repo sets
 //! `pr-artifacts: true`.
 
 mod evidence;
@@ -292,7 +293,7 @@ fn upload(
             return Refusal(why);
         }
         Refusal(format!(
-            "{why}; an artifact may still have been saved on {}#{}, check the PR",
+            "{why}; an artifact may still have been saved on {}#{}. Check the PR",
             at.slug, at.pr
         ))
     });
@@ -372,7 +373,7 @@ fn deliver(
 ) -> Result<String, Refusal> {
     if !enabled(env, ws, words.repo, &at.slug)? {
         return Err(Refusal(format!(
-            "{} does not set `pr-artifacts: true`: attach the receipts by hand",
+            "{} does not set `pr-artifacts: true`. Attach the receipts by hand",
             words.repo
         )));
     }

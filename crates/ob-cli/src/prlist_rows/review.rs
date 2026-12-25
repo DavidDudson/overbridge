@@ -1,4 +1,4 @@
-//! The review search's rows: the twin of `src/review-batch.ts`.
+//! The review search's rows.
 
 use serde_json::{Value, json};
 
@@ -7,7 +7,7 @@ use super::{
     count_threads, cut_short, exact, object, owned, pending_checks, reviewer_statuses, shape, text,
 };
 
-/// A string member of a review-search node: absent and null are the same to TypeScript, any other type is left to it.
+/// A string member of a review-search node: absent or null is fine, any other type is an error.
 fn review_strings(obj: &Obj, keys: &[&str]) -> Result<(), Bad> {
     for key_k in keys {
         if obj
@@ -51,7 +51,7 @@ fn raw_object(val: &Value) -> Result<&Obj, Bad> {
     val.as_object().ok_or_else(shape)
 }
 
-/// `requestedOf`: whether `me` is named directly, and the teams that are.
+/// Whether `me` is named directly, and the teams that are.
 fn requested_of(node: &Obj, me: &str) -> Result<(bool, Vec<String>), Bad> {
     let mut direct = false;
     let mut teams = Vec::new();
@@ -107,7 +107,7 @@ fn raw_checks(rollup: &Obj) -> Result<Vec<Check>, Bad> {
                 ],
             )?;
 
-            // a null status is defined to TypeScript, which then reads it as a finished check run
+            // a null status is allowed, and the node then reads as a finished check run
             if name_n.get("status").is_some_and(|val| !val.is_string()) {
                 return Err(Bad::Unsupported);
             }
@@ -220,7 +220,7 @@ fn raw_threads(node: &Obj) -> Result<Vec<Thread>, Bad> {
     Ok(threads)
 }
 
-/// `reviewsOf`: each reviewer's latest review as a row keeps it: who, what they said, when, and the commit they reviewed.
+/// Each reviewer's latest review as a row keeps it: who, what they said, when, and the commit they reviewed.
 fn reviews_of(node: &Obj) -> Result<Vec<Value>, Bad> {
     let mut out = Vec::new();
 
@@ -269,7 +269,7 @@ fn insert_thread_counts(row: &mut Obj, threads: &[Thread]) {
     }
 }
 
-/// `rowFromNode`: one review-search node as a row.
+/// One review-search node as a row.
 fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     review_strings(
         node,
@@ -377,11 +377,11 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     Ok(Value::Object(row))
 }
 
-/// `rowsFromReviews`: rows from one review search's reply.
+/// Rows from one review search's reply.
 ///
 /// # Errors
 ///
-/// Returns [`Bad::Unsupported`] when the reply is not JSON or a node is not shaped as TypeScript expects, and [`Bad::Error`] when a row cannot be built.
+/// Returns [`Bad::Unsupported`] when the reply is not JSON or a node has an unexpected shape, and [`Bad::Error`] when a row cannot be built.
 pub fn rows_from_reviews(out: &str, me: &str) -> Result<Vec<Value>, Bad> {
     let Ok(body) = serde_json::from_str::<Value>(out) else {
         return Err(Bad::Unsupported);

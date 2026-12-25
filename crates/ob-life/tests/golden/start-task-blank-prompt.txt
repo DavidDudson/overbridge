@@ -1,5 +1,5 @@
 exit 1
-overbridge: a task needs --prompt: say what the workspace's Claude should do
+overbridge: a task needs --prompt. Say what the workspace's Claude should do
 --- state
 {
   "version": 1,

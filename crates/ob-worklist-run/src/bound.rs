@@ -1,6 +1,3 @@
-//! The bindings of the Tickets pane on this machine: the root config's `bindings` block, the `run` child and the `send` put in
-//! a workspace's inbox.
-
 use std::fs::File;
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
@@ -14,7 +11,6 @@ use ob_bindings::{
 };
 use ob_cli::Env;
 use ob_fs::SystemPace;
-use ob_fs::inbox::Notice;
 use ob_proc::tree::{is_orchestration_tab, runs_agent};
 
 use crate::Machine;
@@ -22,10 +18,9 @@ use ob_proto::gui::WorkRow;
 use ob_proto::state::State;
 use ob_worklist::row_repos;
 
-/// The most stderr a run keeps: the footer shows one line.
+/// The footer shows one line.
 const STDERR_MAX: u64 = 64 * 1024;
 
-/// The bindings as last read, and the config file's time then.
 #[derive(Debug)]
 struct Loaded {
     stamp: Option<SystemTime>,
@@ -33,7 +28,6 @@ struct Loaded {
     fault: Option<String>,
 }
 
-/// A `run` child going.
 #[derive(Debug)]
 struct Running {
     child: Child,
@@ -42,7 +36,6 @@ struct Running {
     stderr: PathBuf,
 }
 
-/// What the pane's bindings have read and started.
 #[derive(Debug, Default)]
 pub(crate) struct Runs {
     loaded: Option<Loaded>,
@@ -264,7 +257,6 @@ fn claims(env: &Env) -> Vec<ClaimedBranch> {
         .collect()
 }
 
-/// A `send` binding: the text put in the target workspace's inbox.
 fn send(
     host: &Machine,
     binding: &KeyBinding,
@@ -281,7 +273,7 @@ fn send(
     let Some(to) = send_target_of(binding, target) else {
         return failed(
             label,
-            "no workspace holds this row; set `to` on the binding",
+            "no workspace holds this row. Set `to` on the binding",
         );
     };
 
@@ -299,12 +291,12 @@ fn send(
         if workspace.iceboxed.is_some() {
             return failed(
                 label,
-                &format!("{to} is iceboxed, so no agent is running; thaw it first"),
+                &format!("{to} is iceboxed, so no agent is running. Thaw it first"),
             );
         }
     }
 
-    if ob_inbox::push(&host.env.meta(), &to, Notice::Message, &typed, &SystemPace) {
+    if ob_inbox::push_typed(&host.env.meta(), &to, &typed, &SystemPace) {
         Outcome {
             ok: true,
             message: format!("{label}: sent to {to}"),

@@ -1,5 +1,5 @@
-//! What `overbridge gh` asks the server (`POST /gh/read`) and what comes back, plus the
-//! `/gh/read` and `/gh/invalidate` handlers. Both are pure over the store: the HTTP layer only carries bodies and queries.
+//! What `overbridge gh` asks the server (`POST /gh/read`) and gets back, and the `/gh/read` and
+//! `/gh/invalidate` handlers, pure over the store: the HTTP layer only carries bodies and queries.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -81,7 +81,7 @@ pub enum GhRequest {
 }
 
 impl GhRequest {
-    /// The `POST /gh/read` body: what `parse_request` and the TypeScript server read.
+    /// The `POST /gh/read` body: what `parse_request` reads.
     #[must_use]
     pub fn to_body(&self) -> String {
         let need = |num: Need| match num {
@@ -138,7 +138,7 @@ pub fn parse_reply(body: &str) -> Result<GhReply, String> {
         .map_err(|entry| format!("the server's reply is not a gh reply: {entry}"))
 }
 
-/// Run one request against a store of this process alone: the answer when no server serves one.
+/// Run one request against a store of this process alone, when no server serves one.
 ///
 /// # Errors
 /// GitHub cannot be reached (no token, no network), or the request's problem.
@@ -311,7 +311,7 @@ pub fn parse_request(body: &str) -> Result<GhRequest, String> {
     }
 }
 
-/// Run one request against a store, the server's shared one or a throwaway one in the CLI, so both answer the same.
+/// Run one request against the server's shared store or the CLI's throwaway one, so both answer the same.
 ///
 /// # Errors
 /// The request's problem, or a failed list read with nothing held to serve instead.

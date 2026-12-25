@@ -1,7 +1,7 @@
-//! `overbridge relaunch <name>` and the restart `overbridge model` asks for (`relaunch` and `switchModel` in `src/relaunch.ts`).
+//! `overbridge relaunch <name>` and `overbridge model`'s restart.
 //!
-//! Writes a handoff, stores the new launch settings and restarts the agent on `/read-handoff`: by asking its supervisor (a request
-//! file and `SIGUSR2`), else by reopening the tab.
+//! Write a handoff, store the launch settings and restart on `/read-handoff`, by asking the supervisor (a
+//! request file and `SIGUSR2`), else by reopening the tab.
 
 use crate::add::scaffold;
 use ob_fs::inbox::{claim_waiter, stranded, waiter_path};
@@ -85,7 +85,7 @@ pub(crate) fn agent_running(ctx: &Ctx<'_>, ws: &str) -> bool {
     live_launcher(ctx, ws).is_some() || has_agent_pane(ctx, ws)
 }
 
-/// Refuse a relaunch that must not happen, before anything is written. Returns the caller runs in `ws`'s own tab and its supervisor.
+/// Refuse a forbidden relaunch before any write. Returns whether the caller runs in `ws`'s own tab, and its supervisor.
 fn assert_relaunchable(
     ctx: &Ctx<'_>,
     ws: &str,
@@ -95,7 +95,7 @@ fn assert_relaunchable(
 ) -> Result<(bool, Option<Launcher>), Failure> {
     if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
         return Err(Failure::say(format!(
-            "{ws} is an orchestration tab; it restarts its own Claude when Claude exits"
+            "{ws} is an orchestration tab. It restarts its own Claude when Claude exits"
         )));
     }
     if is_removing(record, ctx.now_ms) {
@@ -103,14 +103,14 @@ fn assert_relaunchable(
     }
     if !opts.when_idle && record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
         return Err(Failure::say(format!(
-            "{ws} is iceboxed; `overbridge thaw {ws}` starts its agent"
+            "{ws} is iceboxed. `overbridge thaw {ws}` starts its agent"
         )));
     }
     let agent = agent_of(record)?;
 
     if agent != "claude" && uses_claude_only(&opts.launch) {
         return Err(Failure::say(format!(
-            "{ws} runs {agent}; --no-code-mode and --chrome are Claude Code settings"
+            "{ws} runs {agent}. --no-code-mode and --chrome are Claude Code settings"
         )));
     }
 
@@ -129,7 +129,7 @@ fn assert_relaunchable(
 
     if !agent_may && (caller.agent || !caller.interactive) {
         return Err(Failure::say(
-            "--env and agent arguments are for the user: run overbridge relaunch yourself, in a terminal; an agent can set only --no-code-mode, --chrome and the model (overbridge model)",
+            "--env and agent arguments are for the user. Run overbridge relaunch yourself, in a terminal. An agent can set only --no-code-mode, --chrome and the model (overbridge model)",
         ));
     }
     let in_own_tab = caller.ws.as_deref() == Some(ws);
@@ -137,7 +137,7 @@ fn assert_relaunchable(
 
     if !opts.when_idle && in_own_tab && launcher.is_none() {
         return Err(Failure::say(format!(
-            "{ws}'s agent has no supervisor (an older overbridge started it), so a relaunch would close the tab it runs in; run `overbridge relaunch {ws}` from another tab"
+            "{ws}'s agent has no supervisor (an older overbridge started it), so a relaunch would close the tab it runs in. Run `overbridge relaunch {ws}` from another tab"
         )));
     }
     let meta = ctx.env.meta();
@@ -148,7 +148,7 @@ fn assert_relaunchable(
 
         if cannot_wait && !turn_over(&meta, ws, now, &|pid| pid_alive(pid.into())) {
             return Err(Failure::say(format!(
-                "{ws}'s agent is in a turn and its supervisor cannot wait for it; run this again when the turn ends"
+                "{ws}'s agent is in a turn and its supervisor cannot wait for it. Rerun when the turn ends"
             )));
         }
 
@@ -159,7 +159,7 @@ fn assert_relaunchable(
 
     if !(may_stop || at_rest(state.as_deref())) {
         return Err(Failure::say(format!(
-            "{ws}'s agent is {}; wait for it to finish, or pass --force to stop it now",
+            "{ws}'s agent is {}. Wait for it to finish, or pass --force to stop it now",
             state.unwrap_or_default()
         )));
     }
@@ -206,7 +206,7 @@ fn signal_supervisor(
             log(
                 ctx,
                 &format!(
-                    "{ws}'s supervisor (pid {}) did not take the relaunch: {said}; reopening the tab",
+                    "{ws}'s supervisor (pid {}) did not take the relaunch: {said}. Reopening the tab",
                     launcher.pid
                 ),
             );
@@ -217,7 +217,7 @@ fn signal_supervisor(
 }
 
 /// What the restart sends the resumed session.
-const REWAKE_PROMPT: &str = "overbridge restarted this session so inbox notices can wake it; act on any notices above, else carry on";
+const REWAKE_PROMPT: &str = "overbridge restarted this session so inbox notices can wake it. Act on any notices above, else continue";
 
 /// What stands between a stranded session and its restart.
 struct Seen {
@@ -349,9 +349,8 @@ pub(crate) fn relaunch(
     let (in_own_tab, launcher) = assert_relaunchable(ctx, ws, record, opts, &caller)?;
     let repos = repo_names(record)?;
     let rows = rows(ctx, ws, record, &repos);
-    let default_next = format!(
-        "`overbridge relaunch {ws}` restarted the agent; carry on with the task in progress"
-    );
+    let default_next =
+        format!("`overbridge relaunch {ws}` restarted the agent. Continue the task in progress");
     let handoff = write_handoff(
         &ctx.env.root,
         &Handoff {
@@ -389,7 +388,7 @@ pub(crate) fn relaunch(
 
     if in_own_tab {
         return Err(Failure::say(format!(
-            "{ws}'s supervisor is gone, and reopening the tab would close the one this runs in; run `overbridge relaunch {ws}` from another tab"
+            "{ws}'s supervisor is gone, and reopening the tab would close the one this runs in. Run `overbridge relaunch {ws}` from another tab"
         )));
     }
 
@@ -451,8 +450,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         &["prompt", "env"],
         &["no-code-mode", "chrome", "fresh", "force", "keep-launch"],
     )?;
-    // everything after the `--` terminator goes to the agent and is a positional too; a `--` given as an option's value was refused
-    // as ambiguous by the parse, so the first one left is the terminator
+    // everything after `--` goes to the agent, positionals too; the parse refused `--` as an option's value, so the first left is the terminator
     let agent_args: Vec<&str> = words
         .iter()
         .position(|word| *word == "--")
@@ -496,7 +494,10 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         },
     )?;
 
-    drop(writeln!(ctx.out, "relaunching {ws}; handoff at {handoff}"));
+    drop(writeln!(
+        ctx.out,
+        "relaunching {ws}. The handoff is at {handoff}"
+    ));
 
     Ok(())
 }

@@ -8,7 +8,6 @@ use predicates::prelude::*;
 
 type Res = Result<(), Box<dyn Error>>;
 
-/// `ob` over a root holding a root config.
 fn ob(root: &std::path::Path) -> Result<Command, Box<dyn Error>> {
     let mut cmd = Command::cargo_bin("ob")?;
     cmd.env("OVERBRIDGE_ROOT", root)

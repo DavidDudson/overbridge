@@ -8,10 +8,9 @@ use rstest::rstest;
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
-/// How long the pane may take to draw its first frame.
 const DRAW_LIMIT: Duration = Duration::from_secs(20);
 
-/// A private tmux server that is killed when this drops.
+/// Killed on drop.
 struct Server {
     socket: String,
 }
@@ -26,7 +25,7 @@ impl Server {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
-    /// The pane's text once `wanted` is on it, or the last screen seen when the limit passes.
+    /// On a timeout, returns false and the last screen seen.
     fn screen_with(&self, wanted: &str) -> Res<(bool, String)> {
         let started = Instant::now();
 
@@ -109,7 +108,6 @@ fn git(dir: &Path, words: &[&str]) -> Res<()> {
     Err(String::from_utf8_lossy(&out.stderr).into_owned().into())
 }
 
-/// A workspace `doomed-ws` with a worktree of `app` on its own branch.
 fn workspace_with_a_worktree(root: &Path) -> Res<()> {
     let seed = root.join("seed");
     let meta = root.join(".overbridge");

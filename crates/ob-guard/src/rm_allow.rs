@@ -1,8 +1,7 @@
 //! The orchestrator's safe-removal shortcut.
 //!
-//! `overbridge rm <workspace>` (the Bash command or the `rm` tool, never forced)
-//! is allowed outright on a workspace whose agent marked it ready for cleanup with nothing uncommitted or unpushed, so Claude's permission prompt
-//! never stands in front of it.
+//! `overbridge rm <workspace>` (Bash command or `rm` tool, never forced) skips Claude's permission prompt for a workspace whose agent
+//! marked it ready for cleanup with nothing uncommitted or unpushed.
 
 use std::path::Path;
 use std::process::Command;
@@ -14,7 +13,6 @@ use serde_json::{Map, Value};
 use crate::orchestrator::split_command;
 use crate::ship_ask::mark_live;
 
-/// The `rm` tool's name.
 pub const RM_TOOL: &str = "mcp__overbridge__rm";
 
 static NAME: LazyLock<Regex> =
@@ -24,7 +22,7 @@ fn is_name(text: &str) -> bool {
     NAME.find(text).is_some()
 }
 
-/// The workspace named by exactly `overbridge rm <name>` (or `ws rm <name>`): one simple command, no flags, no variable prefix.
+/// Only exactly `overbridge rm <name>` (or `ws rm <name>`): one simple command, no flags, no variable prefix.
 #[must_use]
 pub fn target_of_command(command: &str) -> Option<String> {
     let segments = split_command(command).ok()?;
@@ -42,7 +40,7 @@ pub fn target_of_command(command: &str) -> Option<String> {
     }
 }
 
-/// The workspace named by a call of the `rm` tool without `force`.
+/// A call with `force` names none.
 #[must_use]
 pub fn target_of_tool(tool: &str, input: Option<&Map<String, Value>>) -> Option<String> {
     let input = input.filter(|_| tool == RM_TOOL)?;
@@ -61,7 +59,6 @@ fn present(workspace: &Map<String, Value>, key: &str) -> bool {
         .is_some_and(|value| !value.is_null() && *value != Value::Bool(false))
 }
 
-/// Stdout of `git -C wt <args>`, trimmed; `None` when git fails.
 fn git(wt: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
@@ -75,7 +72,7 @@ fn git(wt: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
-/// Repos of the workspace holding uncommitted changes or unpushed commits (`unsavedRepos`); any git error counts as unpushed.
+/// Any git error counts as unpushed.
 fn unsaved(root: &Path, ws: &str, repos: &Map<String, Value>) -> Vec<String> {
     repos
         .keys()
@@ -91,7 +88,7 @@ fn unsaved(root: &Path, ws: &str, repos: &Map<String, Value>) -> Vec<String> {
         .collect()
 }
 
-/// Open proposals (`pending` or `changed`) in the workspace's batch (`openProposals`); a file that is not a batch holds none.
+/// `pending` or `changed`; a file that is not a batch holds none.
 fn open_proposals(meta: &Path, ws: &str) -> usize {
     let Ok(text) = std::fs::read_to_string(meta.join("propose").join(format!("{ws}.json"))) else {
         return 0;
@@ -130,33 +127,26 @@ fn open_proposals(meta: &Path, ws: &str) -> usize {
         .count()
 }
 
-/// Why removing a workspace still needs the prompt.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
-    /// The state names no such workspace.
     #[error("no workspace named {0}")]
     Unknown(String),
-    /// An admin workspace.
     #[error("an admin workspace is removed by the user")]
     Admin,
-    /// A review environment.
     #[error("a review environment is removed by the user")]
     Review,
-    /// A removal is under way.
     #[error("it is already being removed")]
     Removing,
     /// No live cleanup mark.
     #[error("it is not marked ready for cleanup, or a commit, push or PR since cleared the mark")]
     NotMarked,
-    /// Uncommitted or unpushed work in these repos.
     #[error("it has unsaved work in {0}")]
     Unsaved(String),
-    /// Proposals the user has not answered.
     #[error("{} proposal{} still wait on the user", .0, if *.0 == 1 { "" } else { "s" })]
     Proposals(usize),
 }
 
-/// Whether the workspace's cleanup mark is live: every repo it names is still at the recorded commit with no PR.
+/// A mark is live while every repo it names is still at the recorded commit with no PR.
 #[must_use]
 pub fn marked(root: &Path, ws: &str, workspace: &Map<String, Value>) -> bool {
     let heads = workspace
@@ -170,7 +160,7 @@ pub fn marked(root: &Path, ws: &str, workspace: &Map<String, Value>) -> bool {
         .is_some_and(|(heads, repos)| mark_live(heads, repos, root, ws))
 }
 
-/// `rmVerdict` over facts read from `<meta>/state.json` and git: `Ok` when removing `ws` is safe enough to skip the prompt, else why not.
+/// Judged from `<meta>/state.json` and git.
 ///
 /// # Errors
 ///
@@ -220,7 +210,7 @@ pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), Refusal> {
     }
 }
 
-/// `allowOutput`: what Claude's `PreToolUse` hook reads to skip the permission prompt for this call.
+/// Read by Claude's `PreToolUse` hook to skip the permission prompt.
 #[must_use]
 pub fn allow_output(ws: &str, context: Option<&str>) -> String {
     let mut out = Map::new();
@@ -293,7 +283,7 @@ mod tests {
         assert!(ok, "git {args:?}");
     }
 
-    /// A root holding workspace `ws1` with one pushed clone `app`; the state names `extra` on top of a mark at its HEAD.
+    /// Workspace `ws1` with one pushed clone `app`; the state adds `extra` to a mark at its HEAD.
     fn world(
         extra: &Value,
     ) -> (

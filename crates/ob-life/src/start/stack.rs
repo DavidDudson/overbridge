@@ -1,8 +1,9 @@
-//! `overbridge start <repo> --stack <id1> <id2>... [--name slug]` (`startStack` and `undoStack` of `src/start.ts`): ids in dependency
-//! order, bottom first. One workspace (named `--name`, else the bottom item's workspace name plus `-stack`) holds `repo` with a `gh stack`
-//! of one layer per item, each on its item's branch. The claim sits on the bottom branch and HEAD stays there; `claim_owner` sees the
-//! other layers through gh-stack's catalog, so no other workspace can take any of them. The tab's agent runs `/loop-item` for the bottom
-//! item and is told the layers above it are queued.
+//! `overbridge start <repo> --stack <id1> <id2>... [--name slug]`: ids in dependency order, bottom first.
+//!
+//! One workspace (`--name`, else the bottom item's name plus `-stack`) holds `repo` with a `gh stack` of one
+//! layer per item, each on its item's branch. The claim sits on the bottom branch and HEAD stays there;
+//! `claim_owner` sees the other layers through gh-stack's catalog, so no other workspace can take them. The
+//! agent runs `/loop-item` for the bottom item and is told the layers above are queued.
 
 use std::path::Path;
 
@@ -62,7 +63,7 @@ fn brief(repo: &str, items: &[(&str, &str)]) -> String {
         .join("; ");
 
     format!(
-        "This workspace holds a gh stack of {} layers, bottom first: {layers}. You start on layer 1; move up with 'gh stack up' and run 'overbridge pr {repo}' after each move.",
+        "This workspace holds a gh stack of {} layers, bottom first: {layers}. You start on layer 1. Move up with 'gh stack up' and run 'overbridge pr {repo}' after each move.",
         items.len()
     )
 }
@@ -83,8 +84,8 @@ fn undo_stack(ctx: &Ctx<'_>, tree: &Path, bare: &Path, made: &[String]) {
     }
 }
 
-/// Build the stack in `ws`'s worktree of `repo`, whose bottom branch is claimed: `gh stack init` adopts the bottom branch and makes the
-/// rest, then HEAD goes back to the bottom, which it leaves for the top. A failure undoes what was built.
+/// Builds the stack on the claimed bottom branch: `gh stack init` adopts it and makes the rest, leaving HEAD on the top, then HEAD returns to the
+/// bottom. A failure undoes what was built.
 pub(super) fn build(
     ctx: &Ctx<'_>,
     (ws, repo): (&str, &str),
@@ -214,8 +215,8 @@ fn join(
     Ok(())
 }
 
-/// A layer whose plain branch name is left over locally gets a new, stamped one, or is refused under `branch.unique: never`: a
-/// stack starts new branches only.
+/// A layer whose plain branch name is left over locally gets a stamped one, or is refused under `branch.unique: never`: a stack starts new
+/// branches only.
 fn unused_branches(
     names: &ItemNames<'_>,
     probe: &Probe<'_>,
@@ -233,7 +234,7 @@ fn unused_branches(
 
             if mode == Unique::Never {
                 return Err(Failure::say(format!(
-                    "branch {branch} already exists; branch.unique is never, so a stack cannot use it"
+                    "branch {branch} already exists. branch.unique is never, so a stack cannot use it"
                 )));
             }
             let title = names.title(id).map_err(named)?.unwrap_or_default();
@@ -244,7 +245,7 @@ fn unused_branches(
 
             if probe.exists(&stamped) {
                 return Err(Failure::say(format!(
-                    "branch {stamped} already exists; try again in a minute"
+                    "branch {stamped} already exists. Try again in a minute"
                 )));
             }
 
@@ -268,7 +269,7 @@ fn refuse_taken(
         .find(|branch| probe.has_ref(&format!("refs/remotes/origin/{branch}")))
     {
         return Err(said(format!(
-            "{remote} already exists on origin; pull an existing stack with `overbridge checkout {repo} '#<pr>'`"
+            "{remote} already exists on origin. Pull an existing stack with `overbridge checkout {repo} '#<pr>'`"
         )));
     }
     let stacks = local_stacks(&ctx.env.root, repo).map_err(|fault| said(fault.to_string()))?;
@@ -476,7 +477,7 @@ mod tests {
     fn the_brief_numbers_the_layers_from_the_bottom() {
         assert_eq!(
             brief("app", &[("5", "5-a"), ("6", "6-b")]),
-            "This workspace holds a gh stack of 2 layers, bottom first: 1. 5 (5-a); 2. 6 (6-b). You start on layer 1; move up with 'gh stack up' and run 'overbridge pr app' after each move."
+            "This workspace holds a gh stack of 2 layers, bottom first: 1. 5 (5-a); 2. 6 (6-b). You start on layer 1. Move up with 'gh stack up' and run 'overbridge pr app' after each move."
         );
     }
 }

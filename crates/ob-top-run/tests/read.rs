@@ -1,5 +1,3 @@
-//! The machine reads against real files: state, the top cache, a repo config, an app record and the PR view file.
-
 #![cfg(test)]
 use std::fs;
 use std::path::Path;

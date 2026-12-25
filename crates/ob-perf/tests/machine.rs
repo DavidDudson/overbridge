@@ -1,5 +1,3 @@
-//! The machine view against what `src/perf-usage.ts` drew for the same samples (`tests/golden/machine.json`, recorded from the TypeScript).
-
 use ob_perf::{MachineFrame, MachineView, render_machine};
 use pretty_assertions::assert_eq;
 use serde::Deserialize;

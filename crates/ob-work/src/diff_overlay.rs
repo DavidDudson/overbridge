@@ -1,4 +1,4 @@
-//! The diff viewer as an overlay on the workspace's tab, as `showDiffViewer` and `openDiffOverlay` of `src/panes.ts` open it.
+//! The diff viewer as an overlay on the workspace's tab.
 
 use std::path::{Path, PathBuf};
 
@@ -9,7 +9,7 @@ use ob_mux::tmux::{Direction, NewPane};
 use ob_mux::{Mux as _, MuxPane, exec, tmux};
 use serde_json::Value;
 
-/// Opens the viewer over a tab; the error is what TypeScript says after `overbridge: `.
+/// Opens the viewer over a tab; the error is the message after `overbridge: `.
 pub(crate) trait Overlay {
     /// Open the viewer unless one follows `diff-focus` already (an open one, or the turn scope).
     fn show(&self, env: &Env, ws: &str) -> Result<(), Failure>;

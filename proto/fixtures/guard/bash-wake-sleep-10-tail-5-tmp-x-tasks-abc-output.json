@@ -16,6 +16,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "do not wait on a check: `overbridge check` waits briefly for its turn, then keeps its place in the queue and delivers its result to this session when it ends. Run it in the foreground (no run_in_background), and when it says it is queued, end your turn instead of sleeping, polling or reading its output"
+    "reason": "do not wait on a check. `overbridge check` waits briefly for its turn, then keeps its place in the queue and delivers its result to this session when it ends. Run it in the foreground (no run_in_background). If it says it is queued, end your turn. Do not sleep, poll or read its output"
   }
 }

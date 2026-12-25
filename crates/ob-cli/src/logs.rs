@@ -1,8 +1,7 @@
-//! `overbridge logs ls|tail|path [component]`: read-only views of `<meta>/logs`, as `src/logs-cmd.ts` printed them.
+//! `overbridge logs ls|tail|path [component]`: read-only views of `<meta>/logs`.
 //!
-//! Nothing falls back: a usage error is `Err(USAGE)` (TypeScript threw it as an uncaught `Error`, so its text was a stack
-//! trace), a file that is not UTF-8 is read lossily, and files of one write time and component names are ordered by
-//! `locale::compare`, the ASCII reading of `localeCompare`.
+//! A usage error is `Err(USAGE)`, a file that is not UTF-8 is read lossily, and files of one write
+//! time and component names are ordered by `locale::compare`, the ASCII reading of `localeCompare`.
 
 use std::cmp::Ordering;
 use std::fs;
@@ -200,7 +199,6 @@ fn parse<'a>(rest: &[&'a str]) -> Result<Opts<'a>, Failure> {
     }
 
     Ok(Opts {
-        // a count past usize keeps every line, as `slice(-n)` does
         // a count past usize keeps every line, as `slice(-n)` does; so does one that floors to zero, since `slice(-0)` is `slice(0)`
         lines: if lines.floor() == 0.0 {
             usize::MAX
@@ -212,7 +210,7 @@ fn parse<'a>(rest: &[&'a str]) -> Result<Opts<'a>, Failure> {
     })
 }
 
-/// The component of `<component>.<session>.<seq>.log` (`componentOfFile`).
+/// The component of `<component>.<session>.<seq>.log`.
 fn component_of(name: &str) -> Option<&str> {
     let rest = name.strip_suffix(".log")?;
     let (rest, seq) = rest.rsplit_once('.')?;
@@ -233,7 +231,7 @@ fn signed_ms(time: SystemTime) -> f64 {
     }
 }
 
-/// The log files; a folder that cannot be read, or an entry that cannot be `stat`ed, makes the list empty as in TypeScript.
+/// The log files; a folder that cannot be read, or an entry that cannot be `stat`ed, makes the list empty.
 fn list(dir: &Path) -> Vec<LogFile> {
     try_list(dir).unwrap_or_default()
 }

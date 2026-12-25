@@ -8,7 +8,6 @@ use crate::runner::CommandRunner;
 use crate::sway::Swaymsg;
 use crate::xdotool::Xdotool;
 
-/// One of the adapters, over the real runner.
 #[derive(Debug)]
 pub enum Adapter {
     Hyprland(Hyprland<CommandRunner>),
@@ -18,8 +17,6 @@ pub enum Adapter {
 }
 
 impl Adapter {
-    /// The adapter for `session`.
-    ///
     /// # Errors
     /// [`Missing`] when no adapter places windows in that session.
     pub const fn for_session(session: Session, runner: CommandRunner) -> Result<Self, Missing> {

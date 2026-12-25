@@ -1,44 +1,37 @@
-//! The meta folder every process shares (`metaDir()` in `src/paths.ts`).
-
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::error::FsError;
 
-/// `<root>/.overbridge`: state, lock, agent files and the history all live under it.
+/// `<root>/.overbridge`: state, lock, agent files and history live under it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MetaDir(PathBuf);
 
 impl MetaDir {
-    /// The meta folder of `root`.
-    ///
     /// # Errors
-    ///
-    /// None today; it keeps the `Result` its callers already handle.
+    /// Never fails; the `Result` is what callers handle.
     pub fn open(root: &Path) -> Result<Self, FsError> {
         Ok(Self(root.join(".overbridge")))
     }
 
-    /// `state.json`.
     #[must_use]
     pub fn state_file(&self) -> PathBuf {
         self.0.join("state.json")
     }
 
-    /// `state.lock`, the lock `state_file` is updated under.
     #[must_use]
     pub fn state_lock(&self) -> PathBuf {
         self.0.join("state.lock")
     }
 
-    /// `agent/`: one `<ws>.json` per workspace.
+    /// One `<ws>.json` per workspace.
     #[must_use]
     pub fn agent_dir(&self) -> PathBuf {
         self.0.join("agent")
     }
 
-    /// `history/`: one jsonl per workspace.
+    /// One jsonl per workspace.
     #[must_use]
     pub fn history_dir(&self) -> PathBuf {
         self.0.join("history")
@@ -51,8 +44,7 @@ impl AsRef<Path> for MetaDir {
     }
 }
 
-/// The workspaces root: `OVERBRIDGE_ROOT` (as the caller read it) or `<home>/workspaces`, with symlinks resolved
-/// once it exists, as `root()` does.
+/// `OVERBRIDGE_ROOT` or `<home>/workspaces`, with symlinks resolved once it exists.
 pub fn resolve_root(env_root: Option<&OsStr>, home: &Path) -> PathBuf {
     let dir = env_root.map_or_else(|| home.join("workspaces"), PathBuf::from);
     let absolute = std::path::absolute(&dir).unwrap_or(dir);

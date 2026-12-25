@@ -9,7 +9,7 @@ use super::{
     show_terminal, toggle_terminal,
 };
 
-/// A multiplexer that holds panes and records what was closed and opened; it is the process boundary of these tests.
+/// The process boundary of these tests: records what was closed and opened.
 struct Fake {
     panes: Vec<MuxPane>,
     own: Option<String>,
@@ -79,7 +79,7 @@ impl Mux for Fake {
     }
 }
 
-/// What a new pane asked for: title, anchor, folder, command and size.
+/// Title, anchor, folder, command and size.
 type Opened = (String, String, String, Vec<String>, Option<String>);
 
 fn pane(id: &str, title: &str) -> MuxPane {

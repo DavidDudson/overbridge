@@ -3,7 +3,7 @@
 use crate::compositor::{Compositor, CompositorError, Runner, has_area, not_keyword, plain};
 use crate::geometry::Rect;
 
-/// What names a window: sway's `app_id` for a Wayland window, `class` for i3 and for a window under `XWayland`.
+/// Sway's `app_id` for a Wayland window; `class` for i3 and a window under `XWayland`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Criterion {
     AppId,
@@ -13,7 +13,6 @@ enum Criterion {
 const SWAY_KEYS: &[Criterion] = &[Criterion::AppId, Criterion::Class];
 const I3_KEYS: &[Criterion] = &[Criterion::Class];
 
-/// sway or i3, through its `*-msg` program.
 #[derive(Debug)]
 pub struct Swaymsg<R> {
     runner: R,
@@ -22,7 +21,7 @@ pub struct Swaymsg<R> {
 }
 
 impl<R: Runner> Swaymsg<R> {
-    /// sway: `swaymsg`, windows matched by `app_id`, then by `class` for a browser running under `XWayland`.
+    /// By `app_id`, then by `class` for a browser under `XWayland`.
     #[must_use]
     pub const fn sway(runner: R) -> Self {
         Self {
@@ -32,7 +31,6 @@ impl<R: Runner> Swaymsg<R> {
         }
     }
 
-    /// i3: `i3-msg`, windows matched by `class`.
     #[must_use]
     pub const fn i3(runner: R) -> Self {
         Self {
@@ -42,7 +40,7 @@ impl<R: Runner> Swaymsg<R> {
         }
     }
 
-    /// `[app_id="name"]`: the name is a regular expression in quotes, so a dot is escaped.
+    /// The name is a regular expression in quotes, so a dot is escaped.
     fn criteria(class: &str, criterion: Criterion) -> Result<String, CompositorError> {
         if !plain(class) {
             return Err(CompositorError(format!("not a window class: {class}")));
@@ -55,7 +53,7 @@ impl<R: Runner> Swaymsg<R> {
         Ok(format!("[{key}=\"^{}$\"]", class.replace('.', "\\.")))
     }
 
-    /// Runs `line` with each criterion in turn and stops at the first the compositor accepts; no match is a refusal.
+    /// The first criterion the compositor accepts wins; no match is a refusal.
     fn command(&mut self, class: &str, line: &str) -> Result<(), CompositorError> {
         let mut last = CompositorError(format!("not a window class: {class}"));
 
@@ -74,7 +72,7 @@ impl<R: Runner> Swaymsg<R> {
         Err(last)
     }
 
-    /// A workspace name in quotes, so "2: code" works; a quote, backslash, `;`, `,` or control character could end the command.
+    /// Quoted so "2: code" works; a quote, backslash, `;`, `,` or control character could end the command.
     fn workspace(name: &str) -> Result<String, CompositorError> {
         let bad = |part: char| part.is_control() || matches!(part, '"' | '\\' | ';' | ',');
 

@@ -1,8 +1,6 @@
-//! Git behind a trait: reads run in-process through gix where that beats the `git` CLI by at least 2x,
-//! everything else (and every write) runs the CLI under a hard time limit.
+//! Reads run through gix where it beats the `git` CLI by at least 2x; everything else, and every write, runs the CLI under a hard time limit.
 //!
-//! Semantics mirror `src/git.ts`: a missing worktree gets a neutral answer, and an operation that guards
-//! against losing work (`has_unpushed`, `has_stash`, `contained_in_pr_head`) fails safe when git cannot tell.
+//! A missing worktree gets a neutral answer, and the guards against losing work (`has_unpushed`, `has_stash`, `contained_in_pr_head`) fail safe when git cannot tell.
 
 mod bare;
 mod cli;
@@ -25,41 +23,38 @@ pub use switch::{fetch, fetch_pull_head, is_branch_name, switch_to};
 
 use std::path::Path;
 
-/// The most paths [`GitRead::changed_files`] lists by default.
+/// Default `max` for [`GitRead::changed_files`].
 pub const CHANGED_MAX: usize = 50;
 
-/// Reads of one worktree. Every method takes the worktree path, so one value serves every workspace.
+/// Every method takes the worktree path, so one value serves every workspace.
 pub trait GitRead {
-    /// Checked-out branch; `None` when detached, missing or git fails.
+    /// `None` when detached, missing or git fails.
     fn current_branch(&self, wt: &Path) -> Option<String>;
     /// Branch name, `detached@<short sha>`, or `(missing)` when the worktree is gone.
     fn head(&self, wt: &Path) -> String;
-    /// Full commit id HEAD points at.
     fn head_sha(&self, wt: &Path) -> Option<String>;
-    /// When HEAD was committed, in ms.
+    /// In ms.
     fn head_time_ms(&self, wt: &Path) -> Option<i64>;
-    /// Any change `git status --porcelain` lists, untracked files included.
+    /// Untracked files included.
     fn is_dirty(&self, wt: &Path) -> bool;
     /// `git status --porcelain` lines (`XY path`) cut to `max`. A failed git reads as no changes.
     fn changed_files(&self, wt: &Path, max: usize) -> Vec<String>;
-    /// True when HEAD is `pr_head` or an ancestor of it. Fetches `pr_head` from origin when the object is missing. Any git error is false.
+    /// HEAD is `pr_head` or an ancestor of it. Fetches `pr_head` from origin when missing. Any git error is false.
     fn contained_in_pr_head(&self, wt: &Path, pr_head: &str) -> bool;
-    /// True when a stash was made on one of `branches` or the current branch. A git error counts as a stash.
+    /// A stash made on one of `branches` or the current branch. A git error counts as a stash.
     fn has_stash(&self, wt: &Path, branches: &[Option<&str>]) -> bool;
-    /// True when HEAD holds commits no remote branch has. A git error counts as unpushed; a missing worktree does not.
+    /// Commits no remote branch has. A git error counts as unpushed; a missing worktree does not.
     fn has_unpushed(&self, wt: &Path) -> bool;
-    /// How many commits HEAD holds that `reference` lacks; `None` when git cannot tell.
+    /// `None` when git cannot tell.
     fn commits_past(&self, wt: &Path, reference: &str) -> Option<u32>;
-    /// Best common ancestor of two revisions.
     fn merge_base(&self, wt: &Path, left: &str, right: &str) -> Option<String>;
-    /// Totals of `git diff --numstat -M base [target]`; `None` when git cannot tell.
+    /// `git diff --numstat -M base [target]`; `None` when git cannot tell.
     fn numstat(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<Numstat>;
-    /// Unified diff text of `git diff -M base [target]`, no colour, no external differ, no text conversion;
-    /// the input of `ob-diff`. `None` when git cannot tell.
+    /// `git diff -M base [target]` for `ob-diff`: no colour, external differ or text conversion. `None` when git cannot tell.
     fn unified(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<String>;
 }
 
-/// Totals from `git diff --numstat`: one row per file, `-` counts (binary files) add nothing.
+/// One row per file; `-` counts (binary files) add nothing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Numstat {
     pub files: usize,
@@ -67,7 +62,7 @@ pub struct Numstat {
     pub deleted: usize,
 }
 
-/// Reads `git diff --numstat` output. A line that is not `<n|-><TAB><n|-><TAB>...` is skipped.
+/// A line that is not `<n|-><TAB><n|-><TAB>...` is skipped.
 #[must_use]
 pub fn parse_numstat(text: &str) -> Numstat {
     let mut total = Numstat::default();
@@ -97,18 +92,17 @@ pub fn parse_numstat(text: &str) -> Numstat {
     total
 }
 
-/// Writes. They always run the `git` CLI.
+/// Always run the `git` CLI.
 pub trait GitWrite {
-    /// Fetch every remote of the bare repo or worktree.
+    /// Every remote.
     fn fetch(&self, wt: &Path) -> bool;
-    /// Switch to `branch`: local if it exists, else track origin, else create from `base`.
+    /// The local branch if it exists, else track origin, else create from `base`.
     fn switch_to(&self, wt: &Path, branch: &str, base: &str) -> bool;
-    /// Add a worktree of `repo` at `path` (detached HEAD at `commit_ish`).
+    /// Detached HEAD at `commit_ish`.
     fn add_worktree(&self, repo: &Path, path: &Path, commit_ish: &str) -> bool;
-    /// Remove the worktree at `path`.
     fn remove_worktree(&self, repo: &Path, path: &Path, force: bool) -> bool;
-    /// Commit staged changes with `message`.
+    /// Staged changes only.
     fn commit(&self, wt: &Path, message: &str) -> bool;
-    /// Push `branch` to origin.
+    /// To origin.
     fn push(&self, wt: &Path, branch: &str) -> bool;
 }

@@ -1,4 +1,4 @@
-//! The store against what the TypeScript store wrote (deleted; the goldens keep its bytes): the files in `tests/golden` are its output, byte for byte.
+//! The store against the files in `tests/golden`, byte for byte.
 
 use std::fs;
 use std::path::PathBuf;
@@ -255,7 +255,7 @@ fn a_prompt_is_never_refused_but_a_command_is_capped() -> Outcome {
 
     assert_eq!(
         reason,
-        "this workspace already has 1 pending requests: wait for the user to decide them"
+        "this workspace already has 1 pending requests. Wait for the user to decide them."
     );
 
     Ok(())

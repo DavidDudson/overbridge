@@ -1,6 +1,3 @@
-//! The machine side of the panel's reads: the top cache, state, each repo's config, its apps' records and probes, the
-//! usage sample and whether the workspace can be wiped.
-
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -18,10 +15,9 @@ use crate::snapshot::{
 };
 use crate::usage::{fresh, parse_usage, usage_title};
 
-/// Whether `ws` can be wiped now; the front supplies it, since the check lives above this crate.
+/// Whether a workspace can be wiped now. Supplied by the front: the check lives above this crate.
 pub type Cleanable<'cleanable> = &'cleanable dyn Fn(&str) -> bool;
 
-/// This machine's files, children and probes behind the panel's [`Reads`].
 pub struct System<'sys> {
     env: &'sys Env,
     root: RefCell<RootCache<'static>>,
@@ -46,7 +42,7 @@ fn json_file(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-/// The top cache of `ws`: the empty one when the file is missing, unreadable or not what the panes accept.
+/// The top cache of `ws`: empty when the file is missing, unreadable or not what the panes accept.
 #[must_use]
 pub fn read_cache(meta: &Path, ws: &str) -> Cache {
     let Some(raw) = json_file(&meta.join("top").join(format!("{ws}.json"))) else {
@@ -78,7 +74,7 @@ pub fn read_cache(meta: &Path, ws: &str) -> Cache {
     }
 }
 
-/// What a workspace's panel covers: its folder and each claimed repo's checkout and claim, in state order.
+/// The workspace folder and each claimed repo's checkout and claim, in state order.
 #[must_use]
 pub fn workspace_scope(env: &Env, ws: &str) -> Scope {
     let state = json_file(&env.meta().join("state.json"));
@@ -160,7 +156,6 @@ fn app_read(
 }
 
 impl<'sys> System<'sys> {
-    /// The reads of `env`'s root; `cleanable` answers whether a workspace can be wiped.
     #[must_use]
     pub fn new(env: &'sys Env, cleanable: Cleanable<'sys>) -> Self {
         Self {
@@ -170,7 +165,6 @@ impl<'sys> System<'sys> {
         }
     }
 
-    /// The time limits of the root config now.
     pub(crate) fn limits(&self) -> Limits {
         self.root.borrow_mut().limits()
     }
@@ -186,7 +180,6 @@ impl<'sys> System<'sys> {
         Some(usage_title(fresh(sample, now_ms()).as_ref(), ws))
     }
 
-    /// Everything the panel draws for `ws` over `scope`, read now.
     #[must_use]
     pub fn snapshot(&self, ws: &str, scope: &Scope) -> Snapshot {
         let env_var = |key: &str| std::env::var(key).ok();
@@ -202,7 +195,6 @@ impl<'sys> System<'sys> {
         snapshot(ws, scope, &read_cache(&self.env.meta(), ws), self, &extras)
     }
 
-    /// The cache of `ws`, as the snapshot reads it.
     #[must_use]
     pub fn cache(&self, ws: &str) -> Cache {
         read_cache(&self.env.meta(), ws)

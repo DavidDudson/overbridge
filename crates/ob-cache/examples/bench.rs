@@ -1,4 +1,4 @@
-//! Cost of one `get` on a warm key (a hit) and on a key that always refetches (a miss with an instant fetch).
+//! Cost of a warm `get` hit and of a miss with an instant fetch.
 //! Run: `cargo run --release -p ob-cache --example bench`.
 
 use std::io::Write as _;
@@ -10,7 +10,7 @@ use ob_cache::{Cache, GetOptions, Options};
 
 const RUNS: u32 = 200_000;
 
-/// Runs a future that never really waits: every fetch here is ready at once.
+/// Every fetch here is ready at once.
 fn block_on<F: Future>(future: F) -> Option<F::Output> {
     let mut cx = Context::from_waker(Waker::noop());
     let mut future = pin!(future);

@@ -1,5 +1,4 @@
-//! Parity: `tests/golden/requests-pane.json` holds what `requests-view.ts` drew and decided for each case (records, keys, size), recorded from the
-//! TypeScript pane before it was removed.
+//! `tests/golden/requests-pane.json` holds what the pane draws and decides for each case.
 
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -170,7 +169,7 @@ fn the_daemons_answer_is_worded_for_the_decision() {
             Verdict::Once,
             true,
             false,
-            "running in the daemon: the output goes to the agent",
+            "running in the daemon. The output goes to the agent",
         ),
         (
             Verdict::Workspace,
@@ -189,7 +188,7 @@ fn the_daemons_answer_is_worded_for_the_decision() {
             Verdict::Deny,
             true,
             true,
-            "declined: the agent is told to carry on with other work",
+            "declined. The agent is told to continue with other work",
         ),
     ];
 

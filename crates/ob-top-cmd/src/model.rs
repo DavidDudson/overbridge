@@ -1,11 +1,8 @@
-//! What the panel shows: the snapshot of one workspace as the host reads it.
-
 use std::collections::BTreeMap;
 
 use ob_termtext::strip_control;
 use serde::Deserialize;
 
-/// Which edge of the panel a button sits against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Side {
@@ -14,7 +11,6 @@ pub enum Side {
     Right,
 }
 
-/// A PR link's state, which colours and marks its button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
@@ -28,7 +24,6 @@ pub enum Status {
     Unknown,
 }
 
-/// Where a reviewer bot stands on a PR.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ReviewerState {
@@ -43,7 +38,6 @@ pub enum ReviewerState {
     Nothing,
 }
 
-/// An app's process state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AppStatus {
@@ -53,7 +47,6 @@ pub enum AppStatus {
     Exited,
 }
 
-/// The editors the config can name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ide {
@@ -62,7 +55,6 @@ pub enum Ide {
     Webstorm,
 }
 
-/// A reviewer's mark on a PR row.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Reviewer {
     pub name: String,
@@ -71,7 +63,7 @@ pub struct Reviewer {
     pub url: Option<String>,
 }
 
-/// A stacked PR's place in its stack, 1-based from the bottom.
+/// 1-based from the bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct Layer {
     #[serde(rename = "n")]
@@ -79,7 +71,6 @@ pub struct Layer {
     pub of: u64,
 }
 
-/// What a PR row and its actions need.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Pr {
     pub repo: String,
@@ -95,7 +86,6 @@ pub struct Pr {
     pub reviewers: Vec<Reviewer>,
 }
 
-/// The part of a PR a button acts on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrTarget {
     pub repo: String,
@@ -106,7 +96,6 @@ pub struct PrTarget {
 }
 
 impl Pr {
-    /// The facts a Ready or Merge press acts on.
     #[must_use]
     pub fn target(&self) -> PrTarget {
         PrTarget {
@@ -119,7 +108,6 @@ impl Pr {
     }
 }
 
-/// One level of the claimed work item's hierarchy.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Item {
     pub id: String,
@@ -127,7 +115,6 @@ pub struct Item {
     pub status: String,
 }
 
-/// A link of the panel: a work item level, a PR, or a plain URL.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Link {
     pub label: String,
@@ -137,7 +124,7 @@ pub struct Link {
     pub item: Option<Item>,
 }
 
-/// An app of a claimed repo, with the URL the host worked out for it.
+/// The host works out the URL.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct App {
     pub repo: String,
@@ -149,7 +136,6 @@ pub struct App {
     pub url: Option<String>,
 }
 
-/// A button the repo's config adds.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Custom {
     pub repo: String,
@@ -163,7 +149,6 @@ pub struct Custom {
     pub color: Option<String>,
 }
 
-/// Everything the panel draws.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Snapshot {
     pub ws: String,
@@ -202,8 +187,8 @@ fn scrub_some(text: &mut Option<String>) {
 }
 
 impl Snapshot {
-    /// The snapshot with the control characters of every text a PR author, reviewer, config or log wrote removed, so none
-    /// can move the cursor or restyle the terminal.
+    /// Strips control characters from every text a PR author, reviewer, config or log wrote, so none can move the cursor or restyle
+    /// the terminal.
     #[must_use]
     pub fn sanitized(mut self) -> Self {
         for link in &mut self.links {

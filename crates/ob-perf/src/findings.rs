@@ -1,5 +1,3 @@
-//! The findings view: per review source, reviewer or category, what was found, acted on and noise, and how the sources overlap (`src/perf-findings.ts`).
-
 use ob_table::{Cell, Column, Kind, SortState, mark_cell, sort_rows, sort_title};
 use ob_termtext::{Color, box_bottom, box_row, box_top, dim, fit};
 use serde::Deserialize;
@@ -11,7 +9,6 @@ const NAME: usize = 30;
 
 const LEGEND: &str = "j/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window";
 
-/// What a row is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FindingsMode {
     Source,
@@ -29,7 +26,6 @@ impl FindingsMode {
     }
 }
 
-/// One source, reviewer or category with its counts.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct FindingRow {
     pub key: String,
@@ -38,7 +34,7 @@ pub struct FindingRow {
     #[serde(rename = "notActioned")]
     pub not_actioned: i64,
     pub pending: i64,
-    /// Reason and count, in the order the store lists them.
+    /// Reason and count, in store order.
     #[serde(rename = "byReason")]
     pub by_reason: Vec<(String, i64)>,
     pub overlapping: i64,
@@ -50,14 +46,13 @@ pub struct FindingRow {
     pub unique_actioned: i64,
 }
 
-/// `cells[a][b]`: findings of source `a` that source `b` also raised (the diagonal is `a`'s findings).
+/// `cells[a][b]`: findings of source `a` that `b` also raised; the diagonal is `a`'s findings.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct FindingsMatrix {
     pub sources: Vec<String>,
     pub cells: Vec<Vec<i64>>,
 }
 
-/// The totals the footer and overlap rows read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FindingsTotals<'a> {
     pub total: i64,
@@ -65,7 +60,7 @@ pub struct FindingsTotals<'a> {
     pub matrix: &'a FindingsMatrix,
 }
 
-/// Share as a whole percent, or `None` with nothing to divide.
+/// Whole percent; `None` with nothing to divide.
 fn percent(part: i64, whole: i64) -> Option<i64> {
     (whole > 0).then(|| {
         part.saturating_mul(200)
@@ -111,7 +106,6 @@ fn rate(value: Option<i64>) -> Option<Cell> {
     value.map(Cell::Number)
 }
 
-/// The findings view's columns: what the header cells are and how each sorts.
 pub const FINDING_COLUMNS: [Column<FindingRow>; 8] = [
     Column {
         id: "key",
@@ -171,16 +165,14 @@ pub const FINDING_COLUMNS: [Column<FindingRow>; 8] = [
     },
 ];
 
-/// The columns `s` steps through, in order.
 pub const FINDING_PRESETS: [&str; 5] = ["noise", "found", "overlap", "actioned", "ignored"];
 
-/// The sort the view starts in: noisiest first.
 pub const FINDING_DEFAULT: SortState = SortState {
     column: "noise",
     desc: true,
 };
 
-/// The rows ordered by `sort` (the default when there is none); equal rows keep the order they come in.
+/// Equal rows keep input order.
 #[must_use]
 pub fn list_findings(rows: &[FindingRow], sort: Option<SortState>) -> Vec<FindingRow> {
     sort_rows(rows, &FINDING_COLUMNS, sort.or(Some(FINDING_DEFAULT)))
@@ -281,7 +273,6 @@ fn selected_line(row: Option<&FindingRow>) -> String {
     })
 }
 
-/// The findings view as screen rows: the selected row's reasons, then the overlap of the sources.
 #[must_use]
 pub fn render_findings(
     totals: &FindingsTotals<'_>,

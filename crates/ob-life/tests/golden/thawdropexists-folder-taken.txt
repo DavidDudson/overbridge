@@ -1,5 +1,5 @@
 exit 1
-overbridge: cannot thaw w3: @ROOT@/w3/app already exists; move it away first
+overbridge: cannot thaw w3: @ROOT@/w3/app already exists. Move it away first
 --- state
 {
   "version": 1,

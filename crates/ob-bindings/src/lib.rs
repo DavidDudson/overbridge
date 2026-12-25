@@ -1,6 +1,6 @@
-//! Key bindings of the list panes (Tickets and Pull Requests): what a pane does with a key it does not bind itself.
+//! Key bindings of the Tickets and Pull Requests panes, for keys the pane does not bind itself.
 //!
-//! Pure. A pane loads the root config's `bindings` block, runs a binding itself and draws what a step says.
+//! Pure: a pane loads the root config's `bindings` block and runs the binding itself.
 
 mod controller;
 mod logic;

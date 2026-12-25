@@ -129,7 +129,7 @@ fn a_read_outside_is_blocked_with_the_reason_and_counted_as_a_denial() {
     input["tool_input"] = json!({ "file_path": foreign });
 
     ws.call(&["--record"], &input, &[]).code(2).stderr(format!(
-        "overbridge guard: {} is outside workspace ws1; only {} is accessible\n",
+        "overbridge guard: {} is outside workspace ws1. Only {} is accessible\n",
         foreign.display(),
         ws.root.join("ws1").display()
     ));

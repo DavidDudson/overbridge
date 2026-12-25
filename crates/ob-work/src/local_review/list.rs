@@ -1,5 +1,7 @@
-//! The list of workspaces awaiting review: which they are and how the list is drawn. A workspace is listed when its mark names heads and
-//! every named repo is still at that commit with no PR, or when it is iceboxed for local review. The pane reads `state.json` itself.
+//! The awaiting-review list and its drawing.
+//!
+//! A workspace is listed when its mark names heads and every named repo is still at that commit with no PR, or
+//! it is iceboxed for local review. The pane reads `state.json` itself.
 
 use std::cmp::Ordering;
 use std::path::Path;
@@ -16,7 +18,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 const EMPTY: &str =
-    "nothing awaits local review; a workspace lands here once its agent marks the work ready";
+    "nothing awaits local review. A workspace lands here once its agent marks the work ready";
 const LEGEND: &str = "j/k move   g/G ends   ⏎ review chunk by chunk   z thaw   d drop from this list   r refresh   q quit";
 /// A removal with no pid counts as running this long.
 const REMOVING_GRACE_MS: u64 = 30_000;

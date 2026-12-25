@@ -1,9 +1,6 @@
-//! The links of a claimed workspace: `readLinks` of `src/stats-links.ts` with no `gh` lookups, as `overbridge history --by prs` reads them.
+//! The links of a claimed workspace, as `overbridge history --by prs` reads them.
 //!
-//! The claims in `state.json`, the top panel's cache (`<meta>/top/<ws>.json`), the workspace's previous snapshot, the git remote of each claimed
-//! worktree and the recorded first-green times are merged as the TypeScript does. Anything it would read differently (a PR
-//! entry of the wrong type, say, where TypeScript throws and the caller falls back to the snapshot) is `None`, so the
-//! TypeScript command answers.
+//! Merges the claims in `state.json`, the top panel's cache (`<meta>/top/<ws>.json`), the previous snapshot, each claimed worktree's git remote and the recorded first-green times.
 
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;
@@ -16,7 +13,6 @@ use ob_history::time::parse_iso;
 
 use crate::Gh;
 
-/// One repo's claim in `state.json`.
 #[derive(Deserialize)]
 pub(crate) struct RepoClaim {
     pub(crate) branch: Option<Value>,
@@ -25,25 +21,23 @@ pub(crate) struct RepoClaim {
     pub(crate) rebound_from: Option<Value>,
 }
 
-/// The parts of a workspace's state the links read.
 pub(crate) struct Claimed<'a> {
     pub(crate) repos: Vec<(&'a str, &'a RepoClaim)>,
     pub(crate) created: Option<&'a str>,
     pub(crate) agent: Option<&'a str>,
 }
 
-/// Where the links come from. `slug` reads `owner/name` of the `origin` remote of a worktree.
+/// `slug` reads `owner/name` of a worktree's `origin` remote.
 pub(crate) struct Sources<'a> {
     pub(crate) meta: &'a Path,
     pub(crate) root: &'a Path,
     pub(crate) slug: &'a dyn Fn(&Path) -> Option<String>,
-    /// Runs `gh` with these arguments for the PR lookups; none leaves the PRs as the snapshot and the top cache know them.
+    /// None leaves the PRs as the snapshot and the top cache know them.
     pub(crate) gh: Option<Gh<'a>>,
 }
 
 type Obj = Map<String, Value>;
 
-/// `safe` of `stats-links.ts`: the file name of a workspace's snapshot.
 fn safe(ws: &str) -> String {
     ws.chars()
         .map(|ch| {
@@ -56,7 +50,6 @@ fn safe(ws: &str) -> String {
         .collect()
 }
 
-/// `readSnapshot`: the saved links of `ws`, when the file is a snapshot.
 #[must_use]
 pub(crate) fn snapshot(meta: &Path, ws: &str) -> Option<Value> {
     let text =
@@ -69,7 +62,6 @@ pub(crate) fn snapshot(meta: &Path, ws: &str) -> Option<Value> {
     shaped.then_some(raw)
 }
 
-/// `topCacheFault` is none: every field the panes read has its type.
 fn cache_ok(raw: &Value) -> bool {
     let Some(obj) = raw.as_object() else {
         return false;
@@ -92,7 +84,7 @@ fn cache_ok(raw: &Value) -> bool {
         && obj.get("at").is_some_and(Value::is_number)
 }
 
-/// `readTopCache`: a missing, unreadable or misshapen file is the empty cache.
+/// A missing, unreadable or misshapen file is the empty cache.
 fn top_cache(meta: &Path, ws: &str) -> Obj {
     std::fs::read_to_string(meta.join("top").join(format!("{ws}.json")))
         .ok()
@@ -113,7 +105,7 @@ fn top_cache(meta: &Path, ws: &str) -> Obj {
         })
 }
 
-/// `readGreens`: first-green times by `owner/name#number`.
+/// Keyed by `owner/name#number`.
 fn greens(meta: &Path) -> Obj {
     std::fs::read_to_string(meta.join("pr-green.json"))
         .ok()
@@ -132,7 +124,6 @@ fn greens(meta: &Path) -> Obj {
         })
 }
 
-/// `STATUS_STATE`.
 fn status_state(status: &str) -> Option<&'static str> {
     Some(match status {
         "merged" => "merged",
@@ -144,7 +135,7 @@ fn status_state(status: &str) -> Option<&'static str> {
     })
 }
 
-/// `cachePrs`: the PRs of `repo` the top panel knows; an entry with no PR number is left out.
+/// Entries with no PR number are left out.
 fn cache_prs(cache: &Obj, repo: &str) -> Vec<Obj> {
     cache
         .get("links")
@@ -159,7 +150,7 @@ fn cache_prs(cache: &Obj, repo: &str) -> Vec<Obj> {
         .collect()
 }
 
-/// The panel state a cache entry's `status` names; `unknown` for anything else.
+/// `unknown` for anything else.
 fn link_state(link: &Value) -> &'static str {
     link.get("status")
         .and_then(Value::as_str)
@@ -167,7 +158,6 @@ fn link_state(link: &Value) -> &'static str {
         .unwrap_or("unknown")
 }
 
-/// One cache entry's PR as the link keeps it.
 fn cache_pr(link: &Value, pr: &Value) -> Option<Obj> {
     let state = link_state(link);
     let mut pair = Obj::new();
@@ -211,13 +201,11 @@ fn cache_pr(link: &Value, pr: &Value) -> Option<Obj> {
     Some(pair)
 }
 
-/// The key of a map keyed by PR number.
 fn number(pr: &Obj) -> Option<f64> {
     pr.get("number").and_then(Value::as_f64)
 }
 
-/// `prs.set(n, mergePr(prs.get(n), now))`: a later sighting wins, keeping what an earlier one knew. A PR with no number
-/// is left out.
+/// A later sighting wins, keeping what an earlier one knew. A PR with no number is left out.
 fn merge_pr(prs: &mut Vec<Obj>, now: Obj) {
     let Some(num) = number(&now) else {
         return;
@@ -229,7 +217,7 @@ fn merge_pr(prs: &mut Vec<Obj>, now: Obj) {
     }
 }
 
-/// `byNumber`: one entry per number, lowest first.
+/// Lowest number first.
 fn by_number(mut prs: Vec<Obj>) -> Vec<Obj> {
     prs.sort_by(|arg, right| {
         number(arg)
@@ -239,12 +227,11 @@ fn by_number(mut prs: Vec<Obj>) -> Vec<Obj> {
     prs
 }
 
-/// `keyOf`: `<slug>#<number>` as JavaScript prints the number.
+/// The number as JavaScript prints it.
 fn key_of(slug: &str, number: f64) -> String {
     format!("{slug}#{}", js_str(number))
 }
 
-/// `providerOf`.
 fn provider_of(id: &str) -> &'static str {
     let digits = |text: &str| !text.is_empty() && text.bytes().all(|right| right.is_ascii_digit());
     let jira = id.split_once('-').is_some_and(|(key, number)| {
@@ -276,7 +263,6 @@ fn provider_of(id: &str) -> &'static str {
     }
 }
 
-/// An entry of a map keyed by name, replaced when present and appended when not.
 fn put<Item>(entries: &mut Vec<(String, Item)>, name: &str, value: Item) {
     match entries.iter_mut().find(|(number, _)| number == name) {
         Some((_, slot)) => *slot = value,
@@ -284,7 +270,7 @@ fn put<Item>(entries: &mut Vec<(String, Item)>, name: &str, value: Item) {
     }
 }
 
-/// The objects in the array field `key` of `v`; what is not an object is left out.
+/// Non-objects are left out.
 fn objects(value: Option<&Value>, key: &str) -> Vec<Obj> {
     value
         .and_then(|value| value.get(key))
@@ -295,7 +281,7 @@ fn objects(value: Option<&Value>, key: &str) -> Vec<Obj> {
         .collect()
 }
 
-/// One claimed repo's link: the claim over what the snapshot and the top cache know of its PRs.
+/// The claim overrides what the snapshot and the top cache know of its PRs.
 fn claim_link(
     repo: &str,
     claim: &RepoClaim,
@@ -329,7 +315,7 @@ fn claim_link(
     link
 }
 
-/// The claim's own PR, merged once the cache says every claimed branch merged.
+/// Merged once the cache says every claimed branch merged.
 fn merge_claimed_pr(
     prs: &mut Vec<Obj>,
     repo: &str,
@@ -359,7 +345,6 @@ fn merge_claimed_pr(
     }
 }
 
-/// The slug, branch, claimed PR and rebound-from of a link, for the ones that have them.
 fn insert_claim_fields(
     link: &mut Obj,
     claim: &RepoClaim,
@@ -397,7 +382,7 @@ fn text_of(obj: &Obj, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// `earliest`: the first of the times that parse as dates, as the text it came in.
+/// Only times that parse as dates count.
 fn earliest<'a>(times: impl IntoIterator<Item = Option<&'a str>>) -> Option<String> {
     let mut best: Option<(f64, &str)> = None;
 
@@ -411,7 +396,7 @@ fn earliest<'a>(times: impl IntoIterator<Item = Option<&'a str>>) -> Option<Stri
     best.map(|(_, text)| text.to_owned())
 }
 
-/// `latest`: the last of the times that parse as dates.
+/// Only times that parse as dates count.
 fn latest<'a>(times: impl IntoIterator<Item = Option<&'a str>>) -> Option<String> {
     let mut best: Option<(f64, &str)> = None;
 
@@ -425,7 +410,7 @@ fn latest<'a>(times: impl IntoIterator<Item = Option<&'a str>>) -> Option<String
     best.map(|(_, text)| text.to_owned())
 }
 
-/// The objects in the array field `key` of `raw`; what is not an object is left out.
+/// Non-objects are left out.
 fn list<'a>(raw: &'a Obj, key: &str) -> Vec<&'a Obj> {
     raw.get(key)
         .and_then(Value::as_array)
@@ -439,7 +424,7 @@ fn str_of<'a>(obj: &'a Obj, key: &str) -> Option<&'a str> {
     obj.get(key).and_then(Value::as_str)
 }
 
-/// `rollupGreenAt`: when the newest check finished, if every check on the head commit passed.
+/// None unless every check on the head commit passed.
 fn rollup_green_at(checks: &[&Obj]) -> Option<String> {
     if checks.is_empty() {
         return None;
@@ -462,8 +447,7 @@ fn rollup_green_at(checks: &[&Obj]) -> Option<String> {
     latest(checks.iter().map(|ch| str_of(ch, "completedAt")))
 }
 
-/// `lifecycleOf`: the lifecycle facts of a `gh pr view` reply, in the order the TypeScript sets them. `events` are the ready-for-review
-/// times, none when they could not be read.
+/// Keys are in a fixed order. `events` are the ready-for-review times, none when they could not be read.
 fn lifecycle_of(raw: &Obj, events: Option<&[String]>) -> Vec<(&'static str, Value)> {
     let created = text_of(raw, "createdAt");
     let own = raw
@@ -538,7 +522,6 @@ fn lifecycle_of(raw: &Obj, events: Option<&[String]>) -> Vec<(&'static str, Valu
     out
 }
 
-/// `prState`.
 fn pr_state(state: Option<&str>, draft: bool) -> &'static str {
     match state {
         Some("MERGED") => "merged",
@@ -549,7 +532,7 @@ fn pr_state(state: Option<&str>, draft: bool) -> &'static str {
     }
 }
 
-/// `enrich`: a PR's url, state, merge time and lifecycle from `gh pr view`. A failed lookup leaves it as it was.
+/// A failed lookup leaves the PR as it was.
 fn enrich(mut pr: Obj, slug: &str, gh: Gh<'_>, noted: &Obj, now: f64) -> Obj {
     let Some(name) = number(&pr) else {
         return pr;
@@ -619,7 +602,7 @@ fn enrich(mut pr: Obj, slug: &str, gh: Gh<'_>, noted: &Obj, now: f64) -> Obj {
     pr
 }
 
-/// `withNoted` (or `enrich`, for a PR whose lifecycle is not known yet) over a repo's PRs, then `byNumber`.
+/// Looks a PR up with `gh` only where needed; ordered by number.
 fn with_greens(mut repo: Obj, noted: &Obj, gh: Option<Gh<'_>>, now: f64) -> Value {
     let slug = repo.get("slug").and_then(Value::as_str).map(str::to_owned);
     let mut prs = Vec::new();
@@ -660,7 +643,7 @@ fn with_greens(mut repo: Obj, noted: &Obj, gh: Option<Gh<'_>>, now: f64) -> Valu
     Value::Object(repo)
 }
 
-/// The work items of the snapshot, then those the top cache's item links name.
+/// The snapshot's items, then those the top cache's item links name.
 fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
     let mut items = objects(old, "items");
 
@@ -681,7 +664,7 @@ fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
         next.insert("id".to_owned(), Value::from(id));
         next.insert("provider".to_owned(), Value::from(provider_of(id)));
 
-        // an item link with no url takes the old url away, as the object spread in TypeScript does
+        // an item link with no url takes the old url away
         if let Some(url) = link.get("url") {
             next.insert("url".to_owned(), url.clone());
         }
@@ -709,7 +692,7 @@ fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
     items
 }
 
-/// The links of `ws` now, merged over its previous snapshot.
+/// Merged over the previous snapshot.
 #[must_use]
 pub(crate) fn read_links(ws: &str, state: &Claimed<'_>, src: &Sources<'_>, now: f64) -> Value {
     let cache = top_cache(src.meta, ws);
@@ -768,7 +751,7 @@ pub(crate) fn read_links(ws: &str, state: &Claimed<'_>, src: &Sources<'_>, now: 
     Value::Object(links)
 }
 
-/// `writeSnapshot`: keep `links` for `ws`, by rename, so a reader never sees half a file.
+/// By rename, so a reader never sees half a file.
 pub(crate) fn write_snapshot(meta: &Path, ws: &str, links: &Value) -> std::io::Result<()> {
     let dir = meta.join("links");
 
@@ -781,7 +764,7 @@ pub(crate) fn write_snapshot(meta: &Path, ws: &str, links: &Value) -> std::io::R
     ob_fs::write_atomic_mode(&file, text.as_bytes(), 0o600).map_err(Into::into)
 }
 
-/// `ownerRepo`: `owner/name` of a GitHub remote URL (ssh or https).
+/// ssh or https GitHub URLs.
 #[must_use]
 pub(crate) fn owner_repo(url: &str) -> Option<String> {
     let mut from = 0;

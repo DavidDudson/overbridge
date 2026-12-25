@@ -528,7 +528,7 @@ fn flag_stuck<Param: WatchPort>(
         let flagged = ctx.now_iso.clone();
         flag_nudge(port, &unit.key, &flagged, prs);
         port.log(&format!(
-            "{}: still needs the same after {} nudges; flagged in @prs, not nudged again",
+            "{}: still needs the same after {} nudges. Flagged in @prs, not nudged again",
             unit.key,
             rec.map_or(0, |reply| reply.count)
         ));

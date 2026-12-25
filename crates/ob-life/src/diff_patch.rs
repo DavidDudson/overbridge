@@ -1,5 +1,7 @@
-//! `overbridge diff patch <workspace> <repo> <stage|unstage|revert> --patch <text>`: one hunk of a workspace repo's diff, applied
-//! with `git apply`. The daemon runs it for the `diff-patch` action, so a frontend never runs git itself.
+//! `overbridge diff patch <workspace> <repo> <stage|unstage|revert> --patch <text>`: one hunk of a workspace
+//! repo's diff, applied with `git apply`.
+//!
+//! The daemon runs it for `diff-patch`, so a frontend never runs git.
 
 use std::time::Duration;
 

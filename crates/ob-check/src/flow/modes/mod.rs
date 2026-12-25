@@ -37,7 +37,7 @@ const GIT_TIMEOUT_MS: u64 = 30_000;
 enum BaseError {
     #[error("repos.toml: {0}")]
     Registry(String),
-    #[error("unknown repo '{repo}'; register it with `overbridge repo add {repo} <url>`")]
+    #[error("unknown repo '{repo}'. Register it with `overbridge repo add {repo} <url>`")]
     Unknown { repo: String },
     #[error("repos.toml: repos.{repo} has no url")]
     NoUrl { repo: String },
@@ -45,7 +45,7 @@ enum BaseError {
     Git(#[from] GitFailure),
 }
 
-/// `getRepo` and `git.defaultBranch`: the registered repo's default branch, else the bare clone's HEAD.
+/// The registered repo's default branch, else the bare clone's HEAD.
 fn default_branch(env: &Env, repo: &str) -> Result<String, BaseError> {
     let text = std::fs::read_to_string(env.root.join("repos.toml")).unwrap_or_default();
     let table: toml::Table = text
@@ -116,7 +116,6 @@ fn gate_mode(config: &Value) -> GateMode {
     }
 }
 
-/// `checkAssertionsCmd`.
 fn assertions(env: &Env, args: &ModeRun, log: &mut dyn FnMut(&str)) -> Exit {
     let target = args::locate(env, &args.at).and_then(|located| args::load(env, &located));
     let target = match target {
@@ -191,7 +190,6 @@ impl Steps for Plain<'_> {
     }
 }
 
-/// `checkGraphBuild`.
 fn graph(
     env: &Env,
     args: &ModeRun,
@@ -208,7 +206,7 @@ fn graph(
     let Some(ws) = ws else {
         return refused(
             log,
-            "not inside a workspace; cd into one or pass --ws <name>",
+            "not inside a workspace. Either cd into one or pass --ws <name>",
         );
     };
     let dir = env.root.join(".overbridge").join("tmp").join(&ws);
@@ -289,7 +287,7 @@ fn changed_since(dir: &Path, base: &str) -> Option<Vec<String>> {
     )
 }
 
-/// `checkChangedCmd`: the assertion gate first, then every changed project's checks and one summary.
+/// The assertion gate first, then every changed project's checks and one summary.
 fn changed(
     env: &Env,
     args: &ModeRun,
@@ -372,7 +370,6 @@ fn changed(
     }
 }
 
-/// Run a mode of `check`: its exit code.
 pub(super) fn run(
     env: &Env,
     args: &ModeRun,

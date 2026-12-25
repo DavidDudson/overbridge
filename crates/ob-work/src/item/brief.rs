@@ -1,6 +1,7 @@
 //! `overbridge item brief <id>`: one read of an item, its PRs, claim and branch.
 //!
-//! Pure over [`Facts`], what the process reads (GitHub through the server or a store of its own, local branches, claims). A failed step ends with `{ok:false, step, error, done, next}` and exit 1.
+//! Pure over [`Facts`] (GitHub via the server or an own store, local branches, claims). A failed step ends
+//! with `{ok:false, step, error, done, next}` and exit 1.
 
 use ob_gh::{GhItem, GhReply, GhRequest, ItemKind, Need, search_text};
 use serde_json::{Value, json};
@@ -360,7 +361,7 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
 
     if ctx.inputs.unique == Unique::Never && known.exists && !known.claimed {
         return Err(Refusal(format!(
-            "branch {base} already exists and no workspace holds it; branch.unique is never"
+            "branch {base} already exists and no workspace holds it. branch.unique is never"
         )));
     }
 
@@ -378,7 +379,7 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
             .any(|branch| strip_origin(branch) == stamped)
         {
             return Err(Refusal(format!(
-                "branch {stamped} already exists; try again in a minute"
+                "branch {stamped} already exists. Try again in a minute"
             )));
         }
 

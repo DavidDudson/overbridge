@@ -239,13 +239,13 @@ pub fn add_waits(left: &WaitsMs, second: &WaitsMs) -> WaitsMs {
     sum
 }
 
-/// Every ms in `waits`.
 #[must_use]
 pub fn total_wait_ms(waits: &WaitsMs) -> i64 {
     waits.values().sum()
 }
 
-/// What held a ticket back at one poll: the gate, with queue order behind a heavy ticket the full heavy slot holds told apart as head-of-line. None for `Gate::Start`.
+/// What held a ticket back at one poll: the gate, with queue order behind a heavy ticket the full
+/// heavy slot holds told apart as head-of-line. None for `Gate::Start`.
 #[must_use]
 pub fn wait_cause_of(gate: Gate, ahead: &[&Ticket], slot_full: bool) -> Option<WaitCause> {
     match gate {
@@ -291,7 +291,7 @@ pub struct WaitConfig<'a> {
     /// `wait-seconds`, for the messages.
     pub wait_seconds: u64,
     pub deadline_ms: i64,
-    /// `redactCommand`, so the estimates are keyed by the redacted command.
+    /// Redacts commands, so the estimates are keyed by the redacted command.
     pub redact: fn(&str) -> String,
 }
 
@@ -308,7 +308,7 @@ impl fmt::Debug for Env<'_> {
     }
 }
 
-/// A number as `Number.prototype.toFixed` prints it: a tie rounds up.
+/// Fixed-point formatting; a tie rounds up.
 fn js_fixed(item: f64, digits: usize) -> String {
     let scale = 10_f64.powi(i32::try_from(digits).unwrap_or(0));
     let scaled = item * scale;
@@ -324,7 +324,7 @@ fn label(task: &Ticket) -> String {
     format!("{}/{}: {}", task.ws, task.repo, task.command)
 }
 
-/// `; estimated start in ~2m, run ~3m10s` from past runs of the exact same commands, so the agent knows how long it waits.
+/// `. Estimate: start in ~2m, run ~3m10s` from past runs of the exact same commands, so the agent knows how long it waits.
 fn eta_line(me: &Ticket, live: &[Ticket], cfg: &WaitConfig<'_>, now_ms: i64) -> String {
     let store = read_estimates(cfg.dir.parent().unwrap_or(cfg.dir));
     let running_count = live.iter().filter(|task| task.is_running()).count();
@@ -351,10 +351,10 @@ fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'
     let limit = cores * cfg.settings.max_load_percent / 100.0;
     let running: Vec<&Ticket> = live.iter().filter(|task| task.is_running()).collect();
     let running_now = if running.is_empty() {
-        "nothing running yet".to_owned()
+        "Nothing running yet".to_owned()
     } else {
         let labels: Vec<String> = running.iter().map(|task| label(task)).collect();
-        format!("running: {}", labels.join("; "))
+        format!("Running: {}", labels.join("; "))
     };
     let unsettled = unsettled_load(&running, now, cfg.settings.load_settle_ms);
     let over_load = format!(
@@ -383,7 +383,8 @@ fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'
     }
 }
 
-/// Wait until `me` may start (see `decide`). `on_wait` gets the split so far after each poll, with the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
+/// Wait until `me` may start (see `decide`). `on_wait` gets the split so far after each poll, with
+/// the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
 pub fn wait_for_start(
     me: &Ticket,
     cfg: &WaitConfig<'_>,
@@ -445,11 +446,11 @@ pub fn wait_for_start(
             let wait_seconds = cfg.wait_seconds;
             log(&if machine_gate {
                 format!(
-                    "overbridge check: {over_machine} for {wait_seconds}s (wait-seconds); giving up"
+                    "overbridge check: {over_machine} for {wait_seconds}s (wait-seconds). Giving up"
                 )
             } else {
                 format!(
-                    "overbridge check: the queue was still busy after {wait_seconds}s (wait-seconds); {running_now}"
+                    "overbridge check: the queue was still busy after {wait_seconds}s (wait-seconds). {running_now}"
                 )
             });
 
@@ -473,10 +474,10 @@ pub fn wait_for_start(
             };
             let eta = eta_line(me, &live, cfg, now);
             log(&if machine_gate {
-                format!("overbridge check: {over_machine}, waiting; {running_now}{eta}")
+                format!("overbridge check: {over_machine}, waiting. {running_now}{eta}")
             } else {
                 format!(
-                    "overbridge check: waiting behind {} in the queue{cap}; {running_now}{eta}",
+                    "overbridge check: waiting behind {} in the queue{cap}. {running_now}{eta}",
                     ahead.len()
                 )
             });
@@ -489,7 +490,7 @@ pub fn wait_for_start(
     }
 }
 
-/// Write `ticket` to `file` through a `.tmp` file and a rename, so a reader never sees half of it. The bytes are what `JSON.stringify` plus a newline wrote.
+/// Write `ticket` to `file` through a `.tmp` file and a rename, so a reader never sees half of it. The bytes are compact JSON plus a newline.
 ///
 /// # Errors
 ///
@@ -727,7 +728,7 @@ mod tests {
                     waits_ms: waits(&[(WaitCause::Queue, 2_000)])
                 },
                 vec![
-                    "overbridge check: waiting behind 1 in the queue; nothing running yet"
+                    "overbridge check: waiting behind 1 in the queue. Nothing running yet"
                         .to_owned()
                 ],
                 2_000
@@ -755,8 +756,8 @@ mod tests {
                     waits_ms: waits(&[(WaitCause::Parallel, 3_000)])
                 },
                 vec![
-                    "overbridge check: waiting behind 1 in the queue (max-parallel 1); running: other/app: build".to_owned(),
-                    "overbridge check: the queue was still busy after 3s (wait-seconds); running: other/app: build".to_owned(),
+                    "overbridge check: waiting behind 1 in the queue (max-parallel 1). Running: other/app: build".to_owned(),
+                    "overbridge check: the queue was still busy after 3s (wait-seconds). Running: other/app: build".to_owned(),
                 ],
                 3_000
             )
@@ -780,8 +781,8 @@ mod tests {
             (
                 false,
                 vec![
-                    "overbridge check: load 9.00 is over 6.4 (80% of 8 cores), waiting; running: other/app: build".to_owned(),
-                    "overbridge check: load 8.98 is over 6.4 (80% of 8 cores) for 1s (wait-seconds); giving up".to_owned(),
+                    "overbridge check: load 9.00 is over 6.4 (80% of 8 cores), waiting. Running: other/app: build".to_owned(),
+                    "overbridge check: load 8.98 is over 6.4 (80% of 8 cores) for 1s (wait-seconds). Giving up".to_owned(),
                 ]
             )
         );
@@ -807,7 +808,7 @@ mod tests {
         assert_eq!(
             result.logs.first().map(String::as_str),
             Some(
-                "overbridge check: waiting behind 1 in the queue (max-parallel 1); running: other/app: build; estimated start in ~10s, run ~10s"
+                "overbridge check: waiting behind 1 in the queue (max-parallel 1). Running: other/app: build. Estimate: start in ~10s, run ~10s"
             )
         );
     }
@@ -837,7 +838,7 @@ mod tests {
             (result.outcome.started, result.logs, query.dir.join(file_name(&dead)).exists()),
             (
                 true,
-                vec!["overbridge check: the holder from ghost died; killing what it left running: sleep 30".to_owned()],
+                vec!["overbridge check: the holder from ghost died. Killing what it left running: sleep 30".to_owned()],
                 false
             )
         );

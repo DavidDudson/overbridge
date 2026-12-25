@@ -1,5 +1,3 @@
-//! The `ob-mcp` binary over real pipes with a fake CLI: replies, the session marker, and the child's environment.
-
 use std::error::Error;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -10,7 +8,6 @@ use pretty_assertions::assert_eq;
 
 type Res = Result<(), Box<dyn Error>>;
 
-/// A script that prints its arguments joined by spaces and the workspace it runs for.
 fn fake_cli(dir: &Path) -> Result<PathBuf, Box<dyn Error>> {
     let path = dir.join("fake-overbridge");
     std::fs::write(&path, "#!/bin/sh\necho \"$* in $OVERBRIDGE_NAME\"\n")?;

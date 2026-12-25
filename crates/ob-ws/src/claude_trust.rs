@@ -1,5 +1,5 @@
-//! Claude's trust of a workspace folder (`src/claude-trust.ts`): `hasTrustDialogAccepted` in the folder's entry of `projects` in
-//! `.claude.json`, so a session started there skips the trust prompt.
+//! Sets `hasTrustDialogAccepted` in the folder's entry of `projects` in `.claude.json`, so a session started there
+//! skips the trust prompt.
 
 use std::fs;
 use std::io;
@@ -11,13 +11,12 @@ use crate::agent_settings::pretty;
 
 const TRUST_KEY: &str = "hasTrustDialogAccepted";
 
-/// A change to Claude's trusted folders that could not be made.
 #[derive(Debug, thiserror::Error)]
 pub enum ClaudeTrustError {
-    /// The folder is not strictly below the root, and overbridge only trusts folders it creates.
     #[error(
-        "refusing to change Claude trust for {path}: it is not a workspace folder under {root}"
+        "refusing to change Claude trust for {path}. It is not a workspace folder under {root}"
     )]
+    /// Not strictly below the root: overbridge only trusts folders it creates.
     NotOwned { path: String, root: String },
     #[error("{file}: {source}")]
     Io {
@@ -27,7 +26,7 @@ pub enum ClaudeTrustError {
     },
 }
 
-/// Write `file` through a sibling and a rename, so a Claude starting at the same moment never reads half of it.
+/// Sibling and rename, so a Claude starting at once never reads half a file.
 fn write_atomic(file: &Path, text: &str) -> io::Result<()> {
     let mut tmp = file.as_os_str().to_owned();
     tmp.push(format!(".{}.tmp", std::process::id()));
@@ -37,8 +36,8 @@ fn write_atomic(file: &Path, text: &str) -> io::Result<()> {
     fs::rename(&tmp, file)
 }
 
-/// `path` with every symlink resolved, for a path that may not exist yet: the deepest existing ancestor is resolved and the missing tail
-/// re-appended. None for a dangling symlink on the way, since where a write through it lands is unknown.
+/// `path` with symlinks resolved, though it may not exist yet: the deepest existing ancestor is resolved and the
+/// missing tail re-appended. None for a dangling symlink, where a write would land unknown.
 fn real_path(path: &Path) -> Option<PathBuf> {
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     let mut cur = path.to_path_buf();
@@ -83,7 +82,7 @@ fn update_projects(
         Ok(text) => {
             let Ok(Json::Object(map)) = serde_json::from_str::<Json>(&text) else {
                 warn(&format!(
-                    "warning: {} is not a JSON object; left it alone, so Claude may ask to trust this workspace",
+                    "warning: {} is not a JSON object. overbridge left it alone, so Claude may ask to trust this workspace",
                     config_file.display()
                 ));
 
@@ -106,10 +105,10 @@ fn update_projects(
     write_atomic(config_file, &pretty(&Json::Object(out))).map_err(io_fault)
 }
 
-/// Mark workspace folder `dir` as trusted in Claude, so a session started there skips the trust prompt.
+/// Marks workspace folder `dir` trusted.
 ///
 /// # Errors
-/// [`ClaudeTrustError`] when `dir` is not below `root` or the config cannot be written.
+/// `dir` is not below `root` or the config cannot be written.
 pub fn claude_trust(
     config_file: &Path,
     root: &Path,
@@ -131,10 +130,10 @@ pub fn claude_trust(
     })
 }
 
-/// Drop the trust overbridge recorded for workspace folder `dir`, and the folder's entry once nothing else is in it.
+/// Drops the trust overbridge recorded for `dir`, and the folder's entry once empty.
 ///
 /// # Errors
-/// [`ClaudeTrustError`] when `dir` is not below `root` or the config cannot be written.
+/// `dir` is not below `root` or the config cannot be written.
 pub fn claude_untrust(
     config_file: &Path,
     root: &Path,
@@ -290,7 +289,7 @@ mod tests {
         assert_eq!(
             *warned.borrow(),
             [format!(
-                "warning: {} is not a JSON object; left it alone, so Claude may ask to trust this workspace",
+                "warning: {} is not a JSON object. overbridge left it alone, so Claude may ask to trust this workspace",
                 fixture.config.display()
             )]
         );

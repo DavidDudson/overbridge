@@ -1,5 +1,6 @@
-//! The in-process entry (`ob`, the MCP server) reads prices, working hours and claims from the set's `config.yml` and
-//! `state.json` instead of a deps file, and must print the bytes the TypeScript CLI printed (the `ob-history` goldens).
+//! The in-process entry (`ob`, the MCP server) must print the bytes of the `ob-history` goldens.
+//!
+//! It reads prices, working hours and claims from the set's `config.yml` and `state.json` instead of a deps file.
 
 use std::fs;
 use std::path::PathBuf;

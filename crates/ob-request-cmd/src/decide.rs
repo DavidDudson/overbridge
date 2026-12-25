@@ -1,5 +1,4 @@
-//! `overbridge request deny <id>` and `approve <id> [--workspace]`: the user reads the whole request, confirms at a terminal, and the request is
-//! marked denied, or run exactly as shown (`decideCommand` in `src/request-cmd.ts`).
+//! A request runs exactly as shown, after the user reads it all and confirms at a terminal.
 
 use serde_json::json;
 
@@ -10,7 +9,6 @@ use crate::run::{self, Decision};
 use crate::store::{Record, Status, StoreError, audit, find_by_prefix, read_request, transition};
 use crate::view::{describe_request, short_id};
 
-/// Why a request could not be denied.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum DenyError {
     #[error("no such request (or it changed since it was shown)")]
@@ -21,7 +19,6 @@ pub(crate) enum DenyError {
     Store(#[from] StoreError),
 }
 
-/// The request now denied, or why it can no longer be.
 fn deny_record(found: &Record, facts: &Facts<'_>, now: i64) -> Result<Record, DenyError> {
     let current = read_request(facts.meta, &found.id)
         .filter(|record| record.digest == found.digest)
@@ -41,8 +38,7 @@ fn deny_record(found: &Record, facts: &Facts<'_>, now: i64) -> Result<Record, De
     next.ok_or_else(|| DenyError::Settled(current.status_at(now).name()))
 }
 
-/// The request the user named and confirmed, with whether they asked for a standing grant; or the reply that ends the command. The flags are
-/// those `show` takes: only `--workspace` is accepted. `ending` is the question's last line, given whether the grant was asked for.
+/// Only `--workspace` is accepted; `ending` is the question's last line, given whether a grant was asked for.
 fn confirmed(
     args: &[String],
     facts: &Facts<'_>,
@@ -62,7 +58,7 @@ fn confirmed(
     let Some(confirm) = facts.confirm else {
         return Err(reply(
             1,
-            &["overbridge request: approving and denying need a terminal: run it in a terminal"],
+            &["overbridge request: run this in a terminal to approve or deny"],
         ));
     };
     let workspace = !flags.is_empty();
@@ -78,7 +74,7 @@ fn confirmed(
     Ok((found, workspace))
 }
 
-/// `approve`: run the request as shown, once, or again for the workspace while no outside text is in play.
+/// Runs the request as shown once; `--workspace` also lets the workspace run it again while no outside text is in play.
 pub(crate) fn approve(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
     let ending = |workspace: bool| {
         if workspace {
@@ -107,8 +103,11 @@ fn approved(id: &str, scope: Decision, digest: &str, facts: &Facts<'_>) -> Reply
     }
 }
 
-/// `approve-shown <id> <digest> [--workspace]`: the daemon's half of an approval a person confirmed in a frontend. The digest binds it to what they
-/// read, so a request that changed since runs nothing. Refused under an agent like `approve`; the confirmation is the frontend's.
+/// `approve-shown <id> <digest> [--workspace]`: the daemon's half of an approval confirmed in a frontend.
+///
+/// The digest means a request changed since runs nothing.
+///
+/// Refused under an agent like `approve`.
 pub(crate) fn approve_shown(args: &[String], facts: &Facts<'_>) -> Reply {
     match args {
         [id, digest] => approved(id, Decision::Once, digest, facts),
@@ -131,7 +130,6 @@ pub(crate) fn deny_shown_command(args: &[String], facts: &Facts<'_>, now: i64) -
     }
 }
 
-/// The request is denied and the denial recorded.
 fn settle_denied(found: &Record, facts: &Facts<'_>, now: i64) -> Result<(), DenyError> {
     let next = deny_record(found, facts, now)?;
 
@@ -152,8 +150,7 @@ fn settle_denied(found: &Record, facts: &Facts<'_>, now: i64) -> Result<(), Deny
     Ok(())
 }
 
-/// Deny the request the user was shown: `digest` is what they read, and a request that changed since is not denied. The pane's own
-/// confirmation stands in for the question `deny` asks.
+/// A request changed since `digest` was read is not denied; the pane's confirmation replaces `deny`'s question.
 pub(crate) fn deny_shown(
     id: &str,
     digest: &str,
@@ -167,7 +164,6 @@ pub(crate) fn deny_shown(
     settle_denied(&current, facts, now)
 }
 
-/// `deny`, after the usual user checks.
 pub(crate) fn deny(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
     let (found, _) = match confirmed(args, facts, now, &|_| "Deny this request? [y/N] ") {
         Ok(chosen) => chosen,

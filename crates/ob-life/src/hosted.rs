@@ -1,10 +1,8 @@
 //! The client of obd's agent session host (`/session/*`, `crates/obd/src/session_route.rs`).
 //!
-//! The pane runs a thin client of the host: it asks obd to start the workspace's supervised agent, attaches to its output
-//! and shows it until the session ends for good. The agent keeps running when this client goes. The calls go through
-//! [`SessionApi`] and the terminal through [`Terminal`], so the logic is tested with fakes; [`crate::hosted_net::SocketApi`] is the
-//! real transport. Reading the keyboard and the signals that go with it (`forward_input`, `resize`, `terminate`) is the caller's.
-//! Tests replay `tests/golden/session-host.json`, recorded from the TypeScript `src/session-host.ts` before it was deleted.
+//! The pane asks obd to start the workspace's supervised agent and shows its output until the session ends; the agent outlives this client.
+//! Calls go through [`SessionApi`] and the terminal through [`Terminal`] for fakes; [`crate::hosted_net::SocketApi`] is the real transport. The
+//! caller reads the keyboard and its signals (`forward_input`, `resize`, `terminate`). Tests replay `tests/golden/session-host.json`.
 
 use std::io::Read;
 use std::path::Path;
@@ -250,7 +248,7 @@ fn claim(
         }
         if !told {
             told = true;
-            term.write(b"overbridge: this agent still runs; waiting for the server (overbridge server start)\r\n");
+            term.write(b"overbridge: this agent still runs. Waiting for the server (overbridge server start)\r\n");
         }
         // building the launch writes workspace files, so ask again only once something answers
         loop {
@@ -321,11 +319,10 @@ fn attach_loop(api: &dyn SessionApi, ws: &str, term: &mut dyn Terminal, wait: &d
     }
 }
 
-/// Run the workspace's agent in obd's session host and show it in `term` until it ends for good.
+/// Runs the workspace's agent in obd's session host and shows it in `term` until it ends for good.
 ///
-/// Returns the agent's exit code, or `None` when obd does not host sessions (none runs, an older build, the server off):
-/// the caller then supervises it itself. An agent already running in a holder is never started again: the call revives the
-/// host and waits for it. `wait` pauses [`POLL`] between two looks.
+/// Returns its exit code, or `None` when obd does not host sessions (not running, older build, server off): the caller then supervises it.
+/// An agent already in a holder is never started again: the call revives the host and waits for it. `wait` pauses [`POLL`] between looks.
 ///
 /// # Errors
 ///
@@ -369,7 +366,7 @@ pub fn resize(api: &dyn SessionApi, ws: &str, size: TermSize) -> bool {
 
 /// Tell session `id` its terminal changed size.
 pub(crate) fn resize_session(api: &dyn SessionApi, id: &str, size: TermSize) -> bool {
-    // Rows first, as the TypeScript host sent it: a json! object would sort the keys.
+    // Rows first.
     let body = format!(r#"{{"rows":{},"cols":{}}}"#, size.rows, size.cols);
 
     api.call(
@@ -405,8 +402,7 @@ pub fn session_running(api: &dyn SessionApi, id: &str) -> Option<bool> {
     }
 }
 
-/// Run `body` (a spawn body) as session `id` in the host and show it in `term` until it ends: its exit code, or `None` when the host does
-/// not take it. A session already running is attached to, not started again.
+/// Runs spawn body `body` as host session `id` (attaching if already running), shown in `term`: its exit code, or `None` if the host refuses.
 pub(crate) fn host_pane(
     api: &dyn SessionApi,
     id: &str,

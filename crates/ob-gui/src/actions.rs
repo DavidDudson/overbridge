@@ -120,7 +120,9 @@ impl Actions {
         };
         self.sent = self.sent.saturating_add(1);
         // a proposal id can come round again, and the daemon would answer it from the earlier decision
-        let key = if action.needs_human() && action != Action::ProposalDecide {
+        // every ship press is its own request: a shared key would answer later ones from the first
+        let repeats = !matches!(action, Action::ProposalDecide | Action::ShipRequest);
+        let key = if action.needs_human() && repeats {
             decision_key(call)
         } else {
             format!("gui-{}-{}", self.session, self.sent)

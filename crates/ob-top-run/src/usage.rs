@@ -1,12 +1,11 @@
-//! The usage part of a top panel's title: the workspace's CPU, memory, processes and
-//! running subagents, then the server's, from the sample the server writes to `<meta>/usage.json`.
+//! The usage part of a top panel title: workspace CPU, memory, processes and subagents, then the server's, from
+//! `<meta>/usage.json`.
 
 use serde_json::Value;
 
-/// A sample older than this is not shown as current: three of the server's ten-second passes.
+/// Three of the server's ten-second passes.
 pub const MAX_AGE_MS: f64 = 30_000.0;
 
-/// What a group of the sample is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Workspace,
@@ -15,7 +14,7 @@ enum Kind {
     Other,
 }
 
-/// One group of the sample: a workspace, an orchestration tab or the server.
+/// A workspace, orchestration tab or the server.
 #[derive(Debug, Clone, PartialEq)]
 struct Group {
     name: String,
@@ -26,7 +25,6 @@ struct Group {
     subagents: usize,
 }
 
-/// The server's last usage sample.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Usage {
     at: f64,
@@ -84,7 +82,7 @@ fn group_of(raw: &Value) -> Option<Group> {
     })
 }
 
-/// The sample in a parsed `usage.json`; none when its shape is wrong. A group that is not well formed is left out.
+/// None on a wrong shape; a malformed group is left out.
 #[must_use]
 pub fn parse_usage(raw: &Value) -> Option<Usage> {
     let at = raw.get("at")?.as_f64()?;
@@ -98,13 +96,12 @@ pub fn parse_usage(raw: &Value) -> Option<Usage> {
     })
 }
 
-/// The sample when it is recent enough to show at `now_ms`.
 #[must_use]
 pub fn fresh(usage: Option<Usage>, now_ms: f64) -> Option<Usage> {
     usage.filter(|sample| now_ms - sample.at < MAX_AGE_MS)
 }
 
-/// `toFixed(1)`: a value exactly halfway between two tenths rounds up, as JavaScript does.
+// `toFixed(1)`: an exact half rounds up, as JavaScript does
 fn one_decimal(value: f64) -> String {
     let tenths = value * 10.0;
     let tie =
@@ -117,7 +114,7 @@ fn one_decimal(value: f64) -> String {
     }
 }
 
-/// `1.2G`, `340M`, `12K` for a size in kB.
+/// Takes kB.
 fn format_kb(kb: f64) -> String {
     if kb >= 1024.0 * 1024.0 {
         format!("{}G", one_decimal(kb / 1024.0 / 1024.0))
@@ -128,7 +125,6 @@ fn format_kb(kb: f64) -> String {
     }
 }
 
-/// `12%` or `0.4%` for a CPU share.
 fn format_cpu(percent: f64) -> String {
     if percent >= 10.0 {
         format!("{}%", percent.round())
@@ -137,8 +133,7 @@ fn format_cpu(percent: f64) -> String {
     }
 }
 
-/// The usage part of a panel's title for `ws`. With no recent sample the server is not sampling, which means it is down or
-/// unreachable.
+/// No recent sample means the server is down or unreachable.
 #[must_use]
 pub fn usage_title(usage: Option<&Usage>, ws: &str) -> String {
     let Some(sample) = usage else {

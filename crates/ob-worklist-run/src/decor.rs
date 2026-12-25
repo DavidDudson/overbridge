@@ -1,6 +1,3 @@
-//! The decorators of the Tickets list on this machine: the rows a decorator is handed, their key, and the records read back
-//! (`ticketsInput`, `ticketsKey` and `decorError` of `src/decor-lists.ts`).
-
 use std::fmt::Write as _;
 
 use ob_decor::{Record, list_decor, parse_record};
@@ -13,7 +10,7 @@ fn status_of(item: &Ranked) -> Value {
     serde_json::to_value(&item.row.status).unwrap_or(Value::Null)
 }
 
-/// What a decorator reads on stdin: the tickets, each as the list shows it.
+/// What a decorator reads on stdin.
 pub(crate) fn tickets_input(list: &[Ranked]) -> Value {
     let tickets: Vec<Value> = list
         .iter()
@@ -47,7 +44,7 @@ pub(crate) fn tickets_input(list: &[Ranked]) -> Value {
     json!({ "tickets": tickets })
 }
 
-/// A stable key of the tickets a decorator is given, in key order: a new title or status runs it again, a reorder does not.
+/// A new title or status changes it; a reorder does not.
 pub(crate) fn tickets_key(list: &[Ranked]) -> String {
     let mut sorted: Vec<&Ranked> = list.iter().collect();
 
@@ -82,7 +79,7 @@ pub(crate) fn tickets_key(list: &[Ranked]) -> String {
     })
 }
 
-/// The rows and columns the records give, and the first failed decorator's line (`decorator <id>: <error>`).
+/// The error is the first failed decorator's line, `decorator <id>: <error>`.
 pub(crate) fn decorated(records: &[(String, Option<Value>)]) -> Decorated {
     let parsed: Vec<(&str, Option<Record>)> = records
         .iter()

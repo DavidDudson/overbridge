@@ -279,7 +279,7 @@ fn note_refusal(job: &Job<'_>, known: Option<&Event>, cause: &str, logs: &mut Ve
     if gave_up && stored {
         without(tick.meta, ws, ready);
         logs.push(format!(
-            "check wake for {ws}: gave up delivering the results after {attempts} refusals ({cause}); they wait in its inbox"
+            "check wake for {ws}: gave up delivering the results after {attempts} refusals ({cause}). They wait in its inbox"
         ));
     }
 
@@ -350,7 +350,7 @@ fn wake_one(
         let dropped = rules::pending_entries(&wake::read(tick.meta, ws)).len();
 
         report.logs.push(format!(
-            "check wake for {ws}: dropped {dropped} queued checks and their results: it is no longer a workspace"
+            "check wake for {ws}: dropped {dropped} queued checks and their results. It is no longer a workspace"
         ));
         quiet(wake::update(tick.meta, ws, |_| Pending::default()));
 
@@ -400,7 +400,7 @@ fn wake_one(
             acts.icebox(
                 ws,
                 &format!(
-                    "its queued checks are still waiting ({}); overbridge thaws it with their results when they end",
+                    "its queued checks are still waiting ({}). overbridge thaws it with their results when they end",
                     pending_commands(&file)
                 ),
             )?;

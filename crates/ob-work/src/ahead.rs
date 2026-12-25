@@ -1,7 +1,6 @@
-//! `overbridge ahead [--json]`: the workspaces whose branch is ahead of the default branch.
+//! `overbridge ahead [--json]`: workspaces whose branch is ahead of the default branch.
 //!
-//! A worktree whose repo is unregistered, or whose default branch cannot be read, is reported on stderr and skipped, so one bad
-//! workspace never hides the rest.
+//! An unregistered repo or unreadable default branch is reported on stderr and skipped, so one bad workspace never hides the rest.
 
 use std::path::Path;
 
@@ -99,7 +98,7 @@ fn row(
     let base = format!(
         "origin/{}",
         default_branch(env, git, repo).ok_or_else(|| Unreadable(format!(
-            "unknown repo '{repo}'; register it with `overbridge repo add {repo} <url>`"
+            "unknown repo '{repo}'. Register it with `overbridge repo add {repo} <url>`"
         )))?
     );
 
@@ -384,7 +383,7 @@ mod tests {
         assert_eq!(
             skipped,
             [
-                "ahead: skipped w10/nope: unknown repo 'nope'; register it with `overbridge repo add nope <url>`"
+                "ahead: skipped w10/nope: unknown repo 'nope'. Register it with `overbridge repo add nope <url>`"
             ]
         );
     }

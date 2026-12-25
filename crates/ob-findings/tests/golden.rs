@@ -1,4 +1,4 @@
-//! Replays `golden/cases.json` (recorded from the pre-port TypeScript writers) and asserts stdout, exit code and files after match.
+//! Replays `golden/cases.json` and asserts stdout, exit code and files after match.
 
 use std::collections::BTreeMap;
 use std::error::Error;

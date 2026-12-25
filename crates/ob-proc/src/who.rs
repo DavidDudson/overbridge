@@ -1,9 +1,7 @@
-//! Whether an agent runs this process.
-
 use crate::read::ProcFs;
 use crate::tree::{ancestry, by_pid_of};
 
-/// Whether an agent runs this process: `CLAUDECODE` is set, or an ancestor is `claude` or `agy`.
+/// True when `CLAUDECODE` is set or an ancestor is `claude` or `agy`.
 #[must_use]
 pub fn under_agent() -> bool {
     if std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty()) {

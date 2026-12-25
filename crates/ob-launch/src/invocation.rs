@@ -1,5 +1,4 @@
-//! What starts a workspace's agent: its argv, folder and env (`agentInvocation`, `firstLaunch` and `agentSpawnSpec` of `src/commands.ts`).
-//! Its tests replay `tests/golden/agent-invocation.json`, recorded from the TypeScript `agentInvocation` before the TypeScript supervisor was deleted.
+//! What starts a workspace's agent. Its tests replay the frozen recording `tests/golden/agent-invocation.json`.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -26,37 +25,34 @@ use crate::site::{
 };
 use crate::state::{agent_of, read_workspace, repo_names};
 
-/// How long one of the git reads that decide whether the hooks folder is needed may run.
+/// For each git read deciding whether the hooks folder is needed.
 const GIT_READ_LIMIT: Duration = Duration::from_secs(30);
 
-/// A process environment.
 pub type Vars = BTreeMap<String, String>;
 
-/// What to run for a workspace's agent: the command, the folder to run it in and the env to add to the caller's.
+/// `env` is added to the caller's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentInvocation {
     pub cmd: Vec<String>,
     pub cwd: PathBuf,
     pub env: Vars,
-    /// The names in `env` that the launch settings set, so a restart can drop the ones they no longer do.
+    /// Lets a restart drop launch-set names the settings no longer set.
     pub launch_env: Vec<String>,
 }
 
 impl AgentInvocation {
-    /// `agentSpawnSpec`: what a terminal the GUI hosts runs (`GET /ws/<ws>/spawn/agent`, schema `gui-spawn`).
+    /// `GET /ws/<ws>/spawn/agent`, schema `gui-spawn`.
     #[must_use]
     pub fn spawn_spec(&self) -> Value {
         json!({ "argv": self.cmd, "env": self.env, "cwd": self.cwd })
     }
 }
 
-/// Why an agent cannot be started.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
 pub struct InvocationError(String);
 
 impl InvocationError {
-    /// The failure of a launch, worded for the caller.
     #[must_use]
     pub fn of(failure: Failure) -> Self {
         match failure {
@@ -70,7 +66,7 @@ impl InvocationError {
     }
 }
 
-/// The agent's argv for workspace `ws`: `--name <ws>` names the session after its workspace, so `ListAgents` and `SendMessage` reach it by that name.
+/// `--name <ws>` names the session, so `ListAgents` and `SendMessage` reach it by that name.
 fn workspace_claude_args(ws: &str, settings: &Path, mcp: &str, extra: &[String]) -> Vec<String> {
     let mut argv: Vec<String> = [
         "claude",
@@ -89,7 +85,7 @@ fn workspace_claude_args(ws: &str, settings: &Path, mcp: &str, extra: &[String])
     argv
 }
 
-/// The root config's `agent-roles` entry for `role` as the flags it makes; none when the role sets neither model nor effort.
+/// None when the role sets neither model nor effort.
 pub(crate) fn role_of(root: &Value, role: &str) -> Option<AgentLaunch> {
     let entry = root.pointer(&format!("/agentRoles/{role}"))?;
     let field = |key: &str| entry.get(key).and_then(Value::as_str);
@@ -98,7 +94,7 @@ pub(crate) fn role_of(root: &Value, role: &str) -> Option<AgentLaunch> {
     (!is_empty_launch(&launch)).then_some(launch)
 }
 
-/// The role flags a workspace's Claude starts with: `implementer`, under `check-wake` for an agent started by a finished check.
+/// `implementer`, under `check-wake` for an agent started by a finished check.
 fn workspace_role(root: &Value, role: LaunchRole) -> Option<AgentLaunch> {
     let implementer = role_of(root, "implementer");
     let wake = match role {
@@ -112,7 +108,7 @@ fn workspace_role(root: &Value, role: LaunchRole) -> Option<AgentLaunch> {
     }
 }
 
-/// The root config's `agent-launch` for `agent`, under the workspace's own launch settings (`agentLaunchOf`).
+/// The workspace's own launch settings override the root's `agent-launch`.
 fn launch_of_workspace(
     site: &Site<'_>,
     record: &serde_json::Map<String, Value>,
@@ -135,7 +131,7 @@ fn launch_of_workspace(
     Ok(role.map_or_else(|| own.clone(), |role| layer_role(&role, &own)))
 }
 
-/// What `ws`'s agent starts on and where each setting comes from; none for an agent that takes no model or effort.
+/// None for an agent that takes no model or effort.
 ///
 /// # Errors
 /// An unreadable config, state or workspace.
@@ -157,12 +153,12 @@ pub fn agent_settings(env: &ob_cli::Env, ws: &str) -> Result<Option<AgentSetting
     Ok(Some(resolve_settings(&own, root.as_ref(), role.as_ref())))
 }
 
-/// The `--mcp-config` JSON: the tool server is `ob mcp`, from `OVERBRIDGE_OB` or `PATH`; an agent with none is told so.
+/// The tool server is `ob mcp`, from `OVERBRIDGE_OB` or `PATH`; an agent with none is told so.
 pub fn mcp_json(site: &mut Site<'_>) -> String {
     mcp_json_with(site, false)
 }
 
-/// [`mcp_json`] for a workspace: with the browser panel's `DevTools` server when the root config's `guard.browser-mcp` is on.
+/// Adds the browser panel's `DevTools` server when the root config's `guard.browser-mcp` is on.
 fn workspace_mcp_json(site: &mut Site<'_>) -> String {
     let layers = load_root_layers(&site.env.root.join("config.yml")).ok();
     let browser = layers
@@ -182,14 +178,13 @@ fn mcp_json_with(site: &mut Site<'_>, browser: bool) -> String {
     if bin.is_none() {
         drop(writeln!(
             site.err,
-            "WARNING: no overbridge tool server: ob is not installed (set OVERBRIDGE_OB or put ob on PATH). This agent has no mcp__overbridge__* tools."
+            "WARNING: ob is not installed, so this agent has no mcp__overbridge__* tools. Set OVERBRIDGE_OB or put ob on PATH."
         ));
     }
 
     mcp_config(bin.as_deref(), browser)
 }
 
-/// Record the workspace folder, and the folder the agent starts in when it is another, as trusted.
 fn trust(site: &mut Site<'_>, folder: &Path, start: &Path) -> Result<(), Failure> {
     let root = site.env.root.clone();
     let config = claude_config(site.var);
@@ -209,7 +204,6 @@ fn trust(site: &mut Site<'_>, folder: &Path, start: &Path) -> Result<(), Failure
 
 const fn no_warning(_text: &str) {}
 
-/// The lookups a dev shell makes, over the real shell, disk and `PATH` with the env and cache folder the caller gave.
 struct ShellDeps<'deps> {
     var: &'deps dyn Fn(&str) -> Option<String>,
     base: &'deps Vars,
@@ -258,7 +252,6 @@ impl Deps for ShellDeps<'_> {
     }
 }
 
-/// One `git -C <dir> <args>` with exactly `env`: its trimmed stdout, or none when git fails.
 fn git_in(env: &Vars, dir: &Path, args: &[&str]) -> Option<String> {
     let mut command = Command::new("git");
     command.arg("-C").arg(dir).args(args).env_clear().envs(env);
@@ -269,7 +262,7 @@ fn git_in(env: &Vars, dir: &Path, args: &[&str]) -> Option<String> {
         .map(|found| found.stdout)
 }
 
-/// Each repo's folder and loaded config; a repo whose config fails to load is left out, so its hooks run as written.
+/// A repo whose config fails to load is left out, so its hooks run as written.
 fn loaded_repo_configs(root: &Path, ws: &str, repos: &[String]) -> Vec<(PathBuf, Value)> {
     repos
         .iter()
@@ -287,7 +280,7 @@ fn io_failure(fault: &std::io::Error) -> Failure {
     Failure::say(fault.to_string())
 }
 
-/// The shell the agent starts in, recorded for `add`, which warns when another repo's tools would leak into it.
+/// Recorded for `add`, which warns when another repo's tools would leak into the shell.
 fn record_shell(site: &Site<'_>, ws: &str, inside: Option<&str>) -> Result<(), Failure> {
     let file = site.env.meta().join("agent").join(format!("{ws}.shell"));
 
@@ -304,7 +297,7 @@ fn record_shell(site: &Site<'_>, ws: &str, inside: Option<&str>) -> Result<(), F
     std::fs::write(&file, repo).map_err(|fault| io_failure(&fault))
 }
 
-/// The launch layers' arguments, then the caller's, then an admin workspace's prompt.
+/// Launch layers' arguments, then the caller's, then an admin workspace's prompt.
 fn agent_flags(
     record: &serde_json::Map<String, Value>,
     launch: &AgentLaunch,
@@ -321,8 +314,7 @@ fn agent_flags(
     flags
 }
 
-/// The settings a Claude started in `start` loads with `--settings`: the plugin ones when it starts in the workspace folder, else the
-/// workspace's own copy, because Claude reads `.claude/settings.json` only from its own folder.
+/// Claude reads `.claude/settings.json` only from its own folder, so a start outside the workspace folder loads the workspace's own copy.
 fn settings_file(
     site: &Site<'_>,
     ws: &str,
@@ -343,7 +335,7 @@ fn settings_file(
         .map_err(|fault| Failure::say(fault.to_string()))
 }
 
-/// Builds the invocation for both entry points. It writes the scaffold, trust and dev-shell record files before it assembles the env.
+/// Writes the scaffold, trust and dev-shell record files before assembling the env.
 ///
 /// # Errors
 ///
@@ -360,7 +352,7 @@ pub fn invoke(
     let agent = agent_of(&record)?;
     if agent == "agy" {
         return Err(Failure::say(format!(
-            "{ws} was made for agy, which overbridge no longer runs; remove it with `overbridge rm {ws}`"
+            "{ws} was made for agy, which overbridge no longer runs. Remove it with `overbridge rm {ws}`"
         )));
     }
     let launch = launch_of_workspace(site, &record, &agent, role)?;
@@ -451,7 +443,7 @@ pub fn invoke(
     })
 }
 
-/// The agent's first launch (`firstLaunch`): `--continue` stays only when the agent has a conversation to resume.
+/// `--continue` stays only when there is a conversation to resume.
 ///
 /// # Errors
 /// As [`invoke`].

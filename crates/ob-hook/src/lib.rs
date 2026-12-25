@@ -1,11 +1,9 @@
-//! The agent hook in Rust: what `recordHook` in `src/agent-hook.ts` does for the tool events, byte for byte.
-//!
-//! Handled here: `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `PermissionRequest` and
-//! `SessionStart`. Every other event is handed to the TypeScript hook by `dispatch`. The advice a call earns (the read, `cd`,
-//! REPL-chain and approval nudges, and the hint for a missing file) is returned by `run` as a `Reply`.
+//! The agent hook. `run` records each event `dispatch` routes here and returns the advice the call
+//! earns (read, `cd`, REPL-chain and approval nudges, missing-file hint) as a `Reply`.
 
 pub mod agent_gate;
 mod approvals;
+mod asks;
 mod calls;
 mod classify;
 #[cfg(test)]

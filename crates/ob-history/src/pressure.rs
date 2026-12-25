@@ -1,4 +1,4 @@
-//! Check queue pressure (`src/check-pressure.ts`, the cause arithmetic of `src/wait-cause.ts`).
+//! Check queue pressure.
 
 use serde_json::{Map, Value};
 
@@ -6,7 +6,7 @@ use crate::num::{last_index, num, to_f64, to_i64};
 use crate::ordered::Ordered;
 use crate::record::{Record, WsRecords};
 
-/// `WAIT_CAUSES`, in the order `addWaits` writes them.
+/// Wait causes, in the order they are written.
 const CAUSES: [&str; 8] = [
     "queue",
     "headOfLine",
@@ -29,14 +29,14 @@ pub(crate) struct Span<'a> {
     pub waits: Option<&'a Ordered<f64>>,
 }
 
-/// `totalWaitMs`: every known cause, summed in order.
+/// Every known cause, summed in order.
 fn total_wait(weight: &Ordered<f64>) -> f64 {
     CAUSES
         .iter()
         .fold(0.0, |sum, ch| sum + weight.get(ch).copied().unwrap_or(0.0))
 }
 
-/// `addWaits(acc, w)`: a cause whose sum is not above zero is dropped.
+/// Adds `weight` into `acc`; a cause whose sum is not above zero is dropped.
 fn add_waits(acc: &mut Waits, weight: Option<&Ordered<f64>>) {
     for (slot, cause) in acc.iter_mut().zip(CAUSES) {
         let ms = *slot
@@ -62,7 +62,7 @@ fn overlaps_wait(other: &Span<'_>, run: &Span<'_>) -> bool {
     run.start < other.end && other.start < run.run_start
 }
 
-/// `waitFacts`: queue depth and, with a cap, the cap/gate split of one run that waited.
+/// Queue depth and, with a cap, the cap/gate split of one run that waited.
 pub(crate) fn wait_facts(
     spans: &[Span<'_>],
     me: usize,
@@ -131,7 +131,7 @@ fn hour_of(ms: f64, offset_minutes: f64) -> i64 {
     local.div_euclid(3_600_000).rem_euclid(24)
 }
 
-/// `checkPressure(runSpans of every workspace, { maxParallel, hourOf })`; `hour_offset_minutes` shifts UTC to the local hour.
+/// Pressure over every workspace's run spans; `hour_offset_minutes` shifts UTC to the local hour.
 #[must_use]
 pub(crate) fn compute(
     within: &[WsRecords<'_>],

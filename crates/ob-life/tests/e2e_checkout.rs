@@ -1,5 +1,4 @@
-//! `checkout` over a real bare clone, real worktrees and a scripted `gh` on `PATH`: what git ends up on, what the state claims, and
-//! what a rival workspace or a bad word is refused with.
+//! `checkout` over a real bare clone, worktrees and a scripted `gh` on `PATH`: git's end state, state claims and refusals.
 
 mod common;
 
@@ -149,7 +148,7 @@ fn words_that_name_no_branch_change_nothing() -> Res<()> {
         (
             "w2",
             &["nope", "feat/x"],
-            "unknown repo 'nope'; register it with `overbridge repo add nope <url>`",
+            "unknown repo 'nope'. Register it with `overbridge repo add nope <url>`",
         ),
     ] {
         let refused = checkout(&world, bound, words)?;

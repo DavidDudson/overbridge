@@ -1,5 +1,4 @@
-//! `overbridge new <name> [-r repo]... [--agent claude]`: an empty workspace, its trust, files and worktrees, then its
-//! background tab (`createWorkspace` in `src/commands.ts`).
+//! `overbridge new <name> [-r repo]... [--agent claude]`: an empty workspace, its trust, files and worktrees, then its background tab.
 
 use ob_ws::LaunchRole;
 use std::path::Path;
@@ -20,7 +19,7 @@ const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude] 
 /// The agents a workspace can run.
 pub(crate) const AGENTS: [&str; 1] = ["claude"];
 
-/// Whether `name` is a workspace name: `NAME_RE` of `src/paths.ts`.
+/// Whether `name` is a workspace name.
 pub(crate) fn valid_name(name: &str) -> bool {
     let mut letters = name.chars();
 
@@ -113,8 +112,7 @@ pub(crate) fn create_workspace(
         .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
 
     std::fs::create_dir_all(&root).map_err(|fault| Failure::say(fault.to_string()))?;
-    // the claim: the name is checked, the folder made (exclusively) and the record written in one state change, so of
-    // two creates of one name only the first goes on
+    // claim: check the name, make the folder (exclusively) and write the record in one state change, so only the first of two same-name creates goes on
     with_state(ctx, |ctx, state| {
         let taken = Failure::say(already_exists(name));
 
@@ -124,7 +122,7 @@ pub(crate) fn create_workspace(
         let meta = ctx.env.meta();
         let fail = |fault: std::io::Error| Failure::say(fault.to_string());
 
-        // again under the state lock: another create may have had the name since it was checked
+        // again under the lock: another create may have had the name since it was checked
         if matches!(origin, Origin::Fresh(_)) && names::used_before(&meta, name).map_err(fail)? {
             return Err(Failure::say(already_exists(name)));
         }
@@ -205,7 +203,7 @@ fn finish_claimed(
 pub(crate) fn check_agent(agent: Option<&str>) -> Result<(), Failure> {
     if let Some(kind) = agent.filter(|kind| !AGENTS.contains(kind)) {
         return Err(Failure::say(format!(
-            "--agent: unknown agent {kind:?}; use one of {}",
+            "--agent: unknown agent {kind:?}. Use one of {}",
             AGENTS.join(", ")
         )));
     }

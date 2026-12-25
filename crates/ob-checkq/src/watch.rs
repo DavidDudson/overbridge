@@ -74,7 +74,7 @@ pub fn sample_interval_ms(stall_seconds: u64) -> i64 {
 pub fn timeout_refusal(requested_seconds: Option<u64>, limit_seconds: u64) -> Option<String> {
     requested_seconds.filter(|res| *res > limit_seconds).map(|res| {
         format!(
-            "--timeout-seconds {res} is over the {limit_seconds}s limit (check-queue.timeout-seconds in the root config.yml); it can only lower it. Split the command into smaller checks instead"
+            "--timeout-seconds {res} is over the {limit_seconds}s limit (check-queue.timeout-seconds in the root config.yml). The flag can only lower it. Split the command into smaller checks"
         )
     })
 }
@@ -83,7 +83,7 @@ pub fn timeout_refusal(requested_seconds: Option<u64>, limit_seconds: u64) -> Op
 #[must_use]
 pub fn timed_out_message(limit_seconds: u64) -> String {
     format!(
-        "stopped after {limit_seconds}s (the time limit; exit 124, NOT a pass and NOT a failure of the code: nothing was verified). This task is too big for one check: split it into smaller ones (one spec file, one project, or an affected-only mode such as `--changed origin/<base>`) and run each as its own check. Don't rerun it unchanged. If the command is necessary and slow, the user can give it a longer limit with a check-queue.timeout-rules entry (or heavy-timeout-seconds) in the root config.yml"
+        "stopped after {limit_seconds}s (the time limit, exit 124). This is NOT a pass and NOT a failure of the code. Nothing was verified. The task is too big for one check. Split it (one spec file, one project, or an affected-only mode such as `--changed origin/<base>`) and run each part as its own check. Do not rerun it unchanged. If the command is necessary and slow, the user can raise its limit with a check-queue.timeout-rules entry (or heavy-timeout-seconds) in the root config.yml"
     )
 }
 
@@ -95,8 +95,7 @@ pub struct Verdict {
 
 /// One watchdog tick over a running command at `now_ms`: the reason to stop it, if any.
 ///
-/// Timeout wins over a stall; the
-/// CPU is read (`cpu_ms`) only when a sample is due, and `watch` keeps the last sample between ticks.
+/// Timeout wins over a stall; the CPU is read (`cpu_ms`) only when a sample is due, and `watch` keeps the last sample between ticks.
 pub fn advance(
     watch: &mut Watchdog,
     now_ms: i64,
@@ -127,7 +126,8 @@ pub fn advance(
 
 /// The wait an agent's check may take.
 ///
-/// It is `wait-seconds`, cut so that the wait, the run and the margin fit in one Bash call (600 s). A check that gives up in time exits 75 with its reason; one past the call dies with no answer.
+/// It is `wait-seconds`, cut so that the wait, the run and the margin fit in one Bash call (600 s).
+/// A check that gives up in time exits 75 with its reason; one past the call dies with no answer.
 #[must_use]
 pub fn agent_wait_seconds(wait_seconds: u64, timeout_seconds: u64) -> u64 {
     const BASH_TOOL_TIMEOUT_SECONDS: u64 = 600;
@@ -297,7 +297,7 @@ mod tests {
         assert_eq!(timeout_refusal(None, 300), None);
         assert_eq!(
             timeout_refusal(Some(301), 300),
-            Some("--timeout-seconds 301 is over the 300s limit (check-queue.timeout-seconds in the root config.yml); it can only lower it. Split the command into smaller checks instead".to_owned())
+            Some("--timeout-seconds 301 is over the 300s limit (check-queue.timeout-seconds in the root config.yml). The flag can only lower it. Split the command into smaller checks".to_owned())
         );
     }
 }

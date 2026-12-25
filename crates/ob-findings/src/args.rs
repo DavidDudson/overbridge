@@ -1,4 +1,4 @@
-//! The words of a call, read the way Node's `parseArgs` read them in the TypeScript command (strict, positionals allowed).
+//! The words of a call, read as Node's `parseArgs` reads them (strict, positionals allowed).
 
 use crate::failure::Failure;
 
@@ -6,7 +6,6 @@ const STRINGS: [&str; 7] = ["items", "pr", "key", "days", "ws", "repo", "source"
 
 const SWITCHES: [&str; 4] = ["json", "fresh", "open", "full"];
 
-/// Whether `ingest` asks for a read of the PR that skips the cache.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Read {
     #[default]
@@ -14,7 +13,6 @@ pub(crate) enum Read {
     Fresh,
 }
 
-/// The options these subcommands use and the positional words.
 #[derive(Debug, Default)]
 pub(crate) struct Words {
     pub(crate) items: Option<String>,
@@ -51,7 +49,7 @@ pub(crate) fn parse(words: &[String]) -> Result<Words, Failure> {
     parse_with(words, &STRINGS, &SWITCHES)
 }
 
-/// As [`parse`], taking only the named options: any other is unknown, as `parseArgs` has it when a command lists fewer.
+/// Any other option is unknown.
 pub(crate) fn parse_with(
     words: &[String],
     strings: &[&str],

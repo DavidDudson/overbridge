@@ -1,5 +1,4 @@
-//! Bundles on disk under `<meta>/pr-context` (ports of the file half of `src/pr-context-run.ts`). The files are shared with the
-//! TypeScript server, so the name, layout and mode are the same: what one builds the other serves next.
+//! Bundles on disk under `<meta>/pr-context`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -48,7 +47,7 @@ pub fn list_stored(meta: &Path, slug: &str) -> Vec<u64> {
         .collect()
 }
 
-/// Write `bundle` by rename, so a reader never sees half a file. Only the owner reads it.
+/// Write `bundle` by rename, so a reader never sees half a file; only the owner reads it.
 ///
 /// # Errors
 /// The text of the I/O or encoding failure.

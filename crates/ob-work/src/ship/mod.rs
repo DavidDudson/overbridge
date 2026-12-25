@@ -1,6 +1,6 @@
-//! `overbridge ship prepare` (`src/ship-cmd.ts`, `src/ship-prepare.ts`, `src/ship-run.ts`): ship-pr's state as one JSON document.
+//! `overbridge ship prepare`: ship-pr's state as one JSON document.
 //!
-//! [`prepare`] shapes it over [`Run`](prepare::Run), [`Lookup`](prepare::Lookup) and [`Plain`](prepare::Plain); [`run`] reads the real git, gh, config and state.
+//! [`prepare`] shapes it over [`Run`](prepare::Run), [`Lookup`](prepare::Lookup) and [`Plain`](prepare::Plain); [`run`] does the real reads.
 
 mod prepare;
 mod real;

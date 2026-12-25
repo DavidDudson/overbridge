@@ -26,7 +26,8 @@ mod worklist;
 
 pub use call::{
     ActionCall, Verdict, button_press_call, icebox_call, kill_call, proposal_decide_call,
-    relaunch_call, review_approve_call, send_call, start_call, thaw_call, thaw_prompt_call,
+    relaunch_call, review_approve_call, send_call, ship_request_call, start_call, thaw_call,
+    thaw_prompt_call,
 };
 pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
@@ -43,7 +44,8 @@ pub use slot::{Slot, compat_notice};
 pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
 pub use stats_pane::StatsPane;
 pub use top::{
-    Action, ButtonLine, Line, Request, Subject, Tone, buttons, lines, refresh_request, tone_of,
+    Action, ButtonLine, Line, Request, Subject, Tone, buttons, header, lines, refresh_request,
+    tone_of,
 };
 pub use top_pane::{ButtonView, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};

@@ -22,19 +22,19 @@ struct Cli {
     /// Names the socket and pid file (`<stem>.sock`, `<stem>.pid`).
     #[arg(long, default_value = "obd")]
     stem: String,
-    /// Front the TS server whose files are named `<stem>.sock`, `<stem>.pid`; every route obd does not answer goes there.
+    /// Front the TS server with files `<stem>.sock` and `<stem>.pid`. Send it every route obd does not answer.
     #[arg(long)]
     upstream_stem: Option<String>,
-    /// One argv element of the command that starts the upstream again when it is down; repeat it for each element.
+    /// One argv element of the command that restarts the upstream when it is down. Repeat for each element.
     #[arg(long = "upstream-arg", allow_hyphen_values = true)]
     upstream_start: Vec<String>,
     /// A pass obd runs itself instead of the TS server's `pass-tick` child (repeatable). `reclaim` has no pause rung: it never pauses or thaws a workspace.
     #[arg(long = "own-pass", global = true)]
     own_passes: Vec<String>,
-    /// One argv element of the command that starts `overbridge` (repeatable). Given, obd runs the watch tick itself and the sidebars stop starting one.
+    /// One argv element of the command that starts `overbridge` (repeatable). If given, obd runs the watch tick and the sidebars stop starting one.
     #[arg(long = "watch-arg", allow_hyphen_values = true)]
     watch_arg: Vec<String>,
-    /// One argv element of the command that runs an action's words, `overbridge` for instance (repeatable). Given, obd serves `POST /v1/action`.
+    /// One argv element of the command that runs an action's words, such as `overbridge` (repeatable). If given, obd serves `POST /v1/action`.
     #[arg(long = "action-arg", allow_hyphen_values = true)]
     action_arg: Vec<String>,
     #[command(subcommand)]
@@ -45,7 +45,7 @@ struct Cli {
 enum Cmd {
     /// Serve on the socket until replaced, stopped or idle (the default).
     Serve,
-    /// Hold one agent's terminal, detached from obd, so it outlives a restart of obd. Started by obd itself.
+    /// Hold one agent's terminal apart from obd, so it outlives an obd restart. obd starts this.
     Hold {
         #[arg(long)]
         dir: std::path::PathBuf,
@@ -193,7 +193,11 @@ async fn main() -> anyhow::Result<ExitCode> {
         )
     };
     let apps_watch = obd::apps_watch::start(cfg.root.clone(), daemon.core());
-    let receiver = obd::webhook_run::start_for(&cfg).await;
+    // its own task: retrying a busy port must not delay serving
+    let receiver = {
+        let (cfg, core) = (cfg.clone(), daemon.core());
+        tokio::spawn(async move { obd::webhook_run::start_for(&cfg, core).await })
+    };
     // after the socket is serving: reading the token spawns `gh`, and the route stays with the
     // upstream until this is done
     tokio::spawn(obd::prlist_run::install(cfg.clone(), daemon.core()));
@@ -208,7 +212,9 @@ async fn main() -> anyhow::Result<ExitCode> {
         })
         .await;
 
-    if let Some(receiver) = receiver {
+    if !receiver.is_finished() {
+        receiver.abort();
+    } else if let Ok(Some(receiver)) = receiver.await {
         receiver.stop();
     }
     apps_watch.abort();
@@ -252,7 +258,9 @@ async fn restore_sessions(
 /// The action host, which also serves human decisions when its token file can be made.
 fn action_host(root: &std::path::Path, base: Vec<String>) -> obd::action_run::ActionHandle {
     let meta = obd::files::meta_dir(root);
-    let host = obd::action_run::ActionHandle::new(obd::action_run::command_runner(base))
+    let runner = obd::action_run::command_runner(base);
+    let runner = obd::action_run::with_ship_requests(meta.clone(), runner);
+    let host = obd::action_run::ActionHandle::new(runner)
         .with_ledger_file(meta.join(ob_action::LEDGER_FILE));
     let path = meta.join(ob_action::HUMAN_TOKEN_FILE);
 

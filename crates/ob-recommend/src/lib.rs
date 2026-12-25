@@ -1,6 +1,6 @@
-//! The end-of-work comment step, `comment-recommend table|apply`, as library code for the `comment_recommend_*` tools: it
-//! reads proposed comments from a JSON file, caps them per file, prints the numbered table and inserts the chosen ones. There is
-//! no CLI subcommand; the MCP server calls `run`. Replies are the JSON lines the TypeScript command printed.
+//! `comment-recommend table|apply` for the `comment_recommend_*` tools: reads proposed comments from a JSON file, caps
+//! them per file, prints the numbered table and inserts the chosen ones. No CLI subcommand: the MCP server calls `run`;
+//! replies are JSON lines.
 
 mod failure;
 mod family;
@@ -23,14 +23,10 @@ use crate::proposal::{
 
 const USAGE: &str = "usage: overbridge comment-recommend table <proposals.json>\n       overbridge comment-recommend apply <proposals.json> (--all | --pick 1,3)";
 
-/// What the step prints and how it exits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reply {
-    /// The exit code.
     pub code: i32,
-    /// What it writes to stdout.
     pub stdout: String,
-    /// What it writes to stderr.
     pub stderr: String,
 }
 
@@ -77,7 +73,6 @@ struct Applied {
     files: Vec<String>,
 }
 
-/// Which rows `apply` writes.
 enum Choice {
     All,
     Ids(Vec<i64>),
@@ -88,7 +83,7 @@ fn choice_of(flags: &[String]) -> Result<Choice, Failure> {
     let picked = flags.iter().position(|flag| flag == "--pick");
 
     if all == picked.is_some() {
-        return Err(format!("apply takes --all or --pick, not both or neither\n{USAGE}").into());
+        return Err(format!("apply takes exactly one of --all or --pick\n{USAGE}").into());
     }
 
     let Some(index) = picked else {
@@ -110,7 +105,7 @@ fn choice_of(flags: &[String]) -> Result<Choice, Failure> {
     Ok(Choice::Ids(ids))
 }
 
-/// A row number as JavaScript's `Number` reads it, when that is a whole number: `1`, `1.0` and `1e0` all pick row 1.
+/// As JavaScript's `Number` reads it: `1`, `1.0` and `1e0` all pick row 1.
 fn row_number(part: &str) -> Option<i64> {
     let number: f64 = part.parse().ok()?;
 
@@ -127,7 +122,7 @@ struct Command<'arg> {
     flags: Vec<String>,
 }
 
-/// Splits the words into the verb, the file and the flags, wherever the flags stand (the MCP server puts them first).
+/// Flags may stand anywhere: the MCP server puts them first.
 fn parse(args: &[String]) -> Option<Command<'_>> {
     let mut positionals: Vec<&String> = Vec::new();
     let mut flags: Vec<String> = Vec::new();
@@ -154,9 +149,7 @@ fn parse(args: &[String]) -> Option<Command<'_>> {
     }
 }
 
-/// Runs `comment-recommend <table|apply> <proposals.json> [--all | --pick 1,3]` in `cwd`.
-///
-/// `comments_gated` is whether code comments need the user's approval here; when they do not, the step refuses (exit 1) and touches nothing.
+/// When `comments_gated` is false (comments need no approval here) it exits 1 and touches nothing.
 #[must_use]
 pub fn run(args: &[String], comments_gated: bool, cwd: &Path) -> Reply {
     let Some(command) = parse(args) else {
@@ -226,7 +219,7 @@ fn apply(cwd: &Path, chosen: &[Row]) -> Result<Reply, Failure> {
         }
     }
 
-    // read and compute every file before writing any, so a bad line leaves the tree untouched
+    // compute every file before writing any, so a bad line leaves the tree untouched
     let mut next: Vec<(PathBuf, String)> = Vec::new();
 
     for file in &files {

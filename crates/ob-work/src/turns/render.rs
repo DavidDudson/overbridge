@@ -1,4 +1,4 @@
-//! The lines that draw the turns panel and the "Turn categories" panel (`renderTurns`, `renderCategories` in `src/turns.ts`).
+//! The lines that draw the turns panel and the "Turn categories" panel.
 
 use crate::tty::style::{bold, cell, dim, inverse, text_width};
 use crate::viewer::term::fit;
@@ -255,7 +255,7 @@ pub fn categories(entries: &[TurnEntry], width: usize, height: usize) -> Vec<Str
     }
 
     out.push(dim(&fit(
-        "t back to turns · tokens are context plus output; running turns have none yet",
+        "t back to turns · tokens are context plus output. Running turns have none yet",
         width,
     )));
     out.truncate(height);

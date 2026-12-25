@@ -1,10 +1,8 @@
-//! Identifier newtypes, one `id!` block each.
-
 use std::num::ParseIntError;
 
 use crate::{IdError, rules};
 
-/// How a raw representation is read from text. String ids take it as is; numbers parse it.
+/// String ids take the text as is; numbers parse it.
 pub(crate) trait FromText: Sized {
     fn from_text(kind: &'static str, text: &str) -> Result<Self, IdError>;
 }
@@ -22,8 +20,8 @@ impl FromText for u64 {
     }
 }
 
-/// Declares an id over `$raw`: private field, `TryFrom<$raw>` through `$rule`, `FromStr`, `Display`
-/// and `From<Self> for $raw`. There is no constructor and no `Deref`.
+/// Private field, `TryFrom<$raw>` through `$rule`, `FromStr`, `Display` and `From<Self> for $raw`; no constructor, no
+/// `Deref`.
 macro_rules! id {
     ($(#[$meta:meta])* $vis:vis $name:ident($raw:ty), $kind:literal, $rule:path) => {
         $(#[$meta])*
@@ -51,7 +49,6 @@ macro_rules! id {
     };
 }
 
-/// Borrow a string id as `&str`.
 macro_rules! as_str {
     ($($name:ident),+) => {$(
         impl AsRef<str> for $name {
@@ -61,15 +58,13 @@ macro_rules! as_str {
 }
 
 id! {
-    /// An overbridge workspace name, such as `rust-strict-lint`.
+    /// Such as `rust-strict-lint`.
     pub WorkspaceName(String), "workspace name", rules::name
 }
 id! {
-    /// A registered repo name.
     pub RepoName(String), "repo name", rules::name
 }
 id! {
-    /// A git branch name.
     pub BranchName(String), "branch name", rules::branch
 }
 id! {
@@ -77,11 +72,9 @@ id! {
     pub SessionId(String), "session id", rules::session
 }
 id! {
-    /// A pull request number.
     pub PrNumber(u64), "PR number", rules::number
 }
 id! {
-    /// An issue number.
     pub IssueNumber(u64), "issue number", rules::number
 }
 
@@ -97,7 +90,7 @@ mod tests {
     use super::*;
 
     id! {
-        /// Declared here to test the expansion on a fresh type.
+        /// Tests the expansion on a fresh type.
         pub(crate) Tag(String), "tag", rules::session
     }
 

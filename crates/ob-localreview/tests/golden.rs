@@ -1,5 +1,4 @@
-//! Every case in `golden/cases.json` was recorded from the removed TypeScript command: it ran over a fixture workspace with real git
-//! worktrees, and the case holds the arguments, the workspace record before, what it printed, how it exited and the record after.
+//! Replays `golden/cases.json` over fixture workspaces with real git worktrees.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -52,7 +51,7 @@ fn git(dir: &Path, words: &[&str]) -> Res<String> {
     Ok(String::from_utf8(out.stdout)?.trim().to_owned())
 }
 
-/// The commits of each worktree the case holds: `(key, old, head)`.
+/// `(key, old, head)` for each worktree.
 fn lay_out(root: &Path, case: &Case) -> Res<Vec<(String, String, String)>> {
     let repos = case
         .record

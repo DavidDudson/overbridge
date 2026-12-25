@@ -44,8 +44,7 @@ pub(crate) fn world(variant: &str) -> Res<World> {
     Ok(World { _dir: dir, root })
 }
 
-/// Run `words` as workspace `bound` (none: unbound) from the root, typing into `mux`.
-/// `extra` are environment variables set over the fixed ones.
+/// Run `words` as workspace `bound` (none: unbound) from the root, typing into `mux`; `extra` env vars override.
 pub(crate) fn drive(
     world: &World,
     bound: Option<&str>,

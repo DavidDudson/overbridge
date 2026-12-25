@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use ob_git::{RepoSpec, default_branch};
 
-/// How long the probe of a bare repo's HEAD may take.
+/// For probing a bare repo's HEAD.
 const PROBE_LIMIT: Duration = Duration::from_secs(10);
 
 fn repos_table(root: &Path) -> toml::Table {
@@ -15,7 +15,6 @@ fn repos_table(root: &Path) -> toml::Table {
         .unwrap_or_default()
 }
 
-/// The registered repos, by name.
 pub(crate) fn repo_names(root: &Path) -> Vec<String> {
     let mut names: Vec<String> = repos_table(root)
         .get("repos")
@@ -27,7 +26,6 @@ pub(crate) fn repo_names(root: &Path) -> Vec<String> {
     names
 }
 
-/// The branch a checkout of `repo` follows, for the line shown while it is made.
 pub(crate) fn branch_of(root: &Path, repo: &str) -> String {
     let table = repos_table(root);
     let entry = table
@@ -50,8 +48,8 @@ pub(crate) fn branch_of(root: &Path, repo: &str) -> String {
     default_branch(root, &spec, PROBE_LIMIT).unwrap_or_else(|_| "its default branch".to_owned())
 }
 
-/// Where a pane starts in `repos`: on the repo whose panel is open, else the first. The pick itself lives in the pane (and in tmux's open
-/// panel), never in a file, so a second explore pane or frontend choosing another repo moves nothing here.
+/// The pick lives in the pane (and in tmux's open panel), never in a file, so another explore pane or frontend moves
+/// nothing here.
 pub(crate) fn initial_selection(repos: &[String], open: Option<&str>) -> usize {
     open.and_then(|wanted| repos.iter().position(|repo| repo == wanted))
         .unwrap_or_default()

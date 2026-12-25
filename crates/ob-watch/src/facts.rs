@@ -11,8 +11,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 /// Most failing checks a message or row names.
 pub const MAX_FAILING: usize = 10;
 
-/// A bot login and the ISO time of its newest review or comment, in the order the list holds them: when two share a time,
-/// the first one listed wins, as in TypeScript.
+/// A bot login and the ISO time of its newest review or comment, in list order: when two share a time, the first listed
+/// wins.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Activity(Vec<(String, String)>);
 

@@ -1,5 +1,7 @@
-//! `String.prototype.localeCompare` for the plain ASCII names a panel sorts by (persona slugs and file paths), as the CLDR root collation orders them.
-//! Letters compare without case first, then a lower-case letter sorts before its upper-case twin. A string with a character outside printable ASCII has no answer here.
+//! `String.prototype.localeCompare` (CLDR root collation) for plain ASCII persona slugs and file paths: letters
+//! compare caseless first, then lower before upper.
+//!
+//! A non-printable-ASCII string has no answer.
 
 use std::cmp::Ordering;
 

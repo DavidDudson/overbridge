@@ -1,9 +1,6 @@
-//! Colour and weight sequences (`COLORS`, `colorize`, `inverse`, `dim`, `bold` of `src/term.ts`).
-
 const ESC: char = '\u{1b}';
 const RESET: &str = "\u{1b}[0m";
 
-/// The colours the panes draw in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Color {
     Red,
@@ -16,7 +13,6 @@ pub enum Color {
 }
 
 impl Color {
-    /// The colour named `name` (`isColor`).
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
@@ -31,7 +27,6 @@ impl Color {
         }
     }
 
-    /// The SGR parameters of the colour.
     #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
@@ -46,25 +41,21 @@ impl Color {
     }
 }
 
-/// `text` in `color`, then a reset.
 #[must_use]
 pub fn colorize(text: &str, color: Color) -> String {
     format!("{ESC}[{}m{text}{RESET}", color.code())
 }
 
-/// `text` reversed.
 #[must_use]
 pub fn inverse(text: &str) -> String {
     format!("{ESC}[7m{text}{RESET}")
 }
 
-/// `text` dimmed.
 #[must_use]
 pub fn dim(text: &str) -> String {
     format!("{ESC}[2m{text}{RESET}")
 }
 
-/// `text` in bold.
 #[must_use]
 pub fn bold(text: &str) -> String {
     format!("{ESC}[1m{text}{RESET}")

@@ -1,4 +1,4 @@
-//! A workspace's top cache file, checked (`topCacheFault` and `readTopCacheChecked` of `src/top.ts`).
+//! A workspace's top cache file, checked.
 
 use serde_json::Value;
 
@@ -28,7 +28,6 @@ pub(crate) const fn describe(value: Option<&Value>) -> &'static str {
     }
 }
 
-/// The type a field must have.
 #[derive(Clone, Copy)]
 enum Kind {
     Text,
@@ -65,8 +64,8 @@ const OPTIONAL: [(&str, Kind); 13] = [
     ("buttonRuns", Kind::Map),
 ];
 
-/// Why a parsed cache file is not a top cache, or none when every field a pane reads has the right type: the optional fields
-/// when present, and `links` and `at` always.
+/// Why a parsed cache file is not a top cache, or none when every field a pane reads has the right
+/// type: the optional fields when present, and `links` and `at` always.
 #[must_use]
 pub fn top_cache_fault(raw: &Value) -> Option<String> {
     let Some(map) = raw.as_object() else {
@@ -85,8 +84,7 @@ pub fn top_cache_fault(raw: &Value) -> Option<String> {
         .or_else(|| wrong("at", map.get("at").is_some_and(Value::is_number)))
 }
 
-/// The cache file, checked: a missing file is the empty cache; an unreadable or misshapen one is the empty cache plus why, for that
-/// workspace's card.
+/// The cache file, checked: a missing file is the empty cache; an unreadable or misshapen one is the empty cache plus why, for that workspace's card.
 #[must_use]
 pub fn read_top_cache(file: &FileText) -> (TopCache, Option<String>) {
     let empty = |fault: Option<String>| (TopCache::default(), fault);

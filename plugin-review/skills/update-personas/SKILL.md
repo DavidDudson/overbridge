@@ -6,16 +6,16 @@ disable-model-invocation: true
 
 # update-personas: keep the review panel accurate
 
-Personas rot in two ways: **version rot** (a persona recommends an API that is now legacy, or flags one that is now the default) and **structural drift** (a broken output contract, a lane that overlaps another, a guard that no longer matches the panel table).
+Personas suffer **version rot** (recommending a now-legacy API, or flagging a now-default one) and **structural drift** (broken output contract, overlapping lanes, a guard that no longer matches the panel table).
 
 ## Where to edit
 
 - **Repo-local personas** live under `review.local-dir` (`overbridge config get review.local-dir`, default `.overbridge/personas`). Edit them in the current repo.
-- **Built-in personas** live in the overbridge repo under `plugin-review/skills/persona-*/`, and the panel that spawns them is `plugin-review/skills/mob-review/` (its table of personas and guards is `panel.md`). **Never edit the installed plugin copy**: it is overwritten on update. Work in a checkout of the overbridge repo (`overbridge checkout overbridge <branch>`; ask the user for the repo name if it isn't registered). Before editing, `git fetch origin main` and start a fresh branch from `origin/main`; stop and ask if the checkout has uncommitted work. Below, `$SKILL_DIR/..` means `plugin-review/skills/` in that checkout.
+- **Built-in personas** live in the overbridge repo under `plugin-review/skills/persona-*/`, and the panel that spawns them is `plugin-review/skills/mob-review/` (its table of personas and guards is `panel.md`). **Never edit the installed plugin copy**: updates overwrite it. Work in a checkout of the overbridge repo (`overbridge checkout overbridge <branch>`; ask the user for the repo name if it isn't registered). Before editing, `git fetch origin main` and start a fresh branch from `origin/main`; stop and ask if the checkout has uncommitted work. Below, `$SKILL_DIR/..` means `plugin-review/skills/` in that checkout.
 
 ## Modes
 
-Read the argument:
+Argument:
 
 - *(none)* or `all`: run **Part A** (version rot) over every persona that pins versions, then **Part B** (structural lint) over every persona.
 - `versions`: Part A only.
@@ -38,13 +38,13 @@ Only personas that **pin versions** are in scope. Find them:
 rg -n -i '\b(v|version )?[0-9]+\.[0-9]+(\.[0-9]+)?\b' <persona-dir>/SKILL.md <persona-dir>/references 2>/dev/null
 ```
 
-A persona pins a version when a rule or reference header says "as of X 3.4", "stable since Y 5", "installed: Z 2.1", or recommends an API by the release that introduced it. A bare mention in an example doesn't count. No persona pins versions → say so and skip Part A.
+A persona pins a version when a rule or reference header says "as of X 3.4", "stable since Y 5", "installed: Z 2.1", or recommends an API by the release that introduced it, not when an example merely mentions one. If none does, say so and skip Part A.
 
-The premise of a version-pinned rule is "you're on a modern version, use the modern API". That premise needs both numbers: what's **installed** and what's **current**.
+A version-pinned rule assumes a modern version, so it needs both numbers: **installed** and **current**.
 
 ### A1. Read the installed versions
 
-Read them from the repo being reviewed, preferring resolved versions over ranges:
+Read the repo being reviewed, preferring resolved versions over ranges:
 
 ```sh
 rg -N '"(<pkg>)":' package.json */package.json        # JS/TS
@@ -53,11 +53,11 @@ rg -N '<pkg>' build.gradle* libs.versions.toml pom.xml  # JVM
 cat .nvmrc .tool-versions rust-toolchain.toml 2>/dev/null
 ```
 
-Use the lockfile when a range is ambiguous. Note any package whose workspaces disagree: tell the user, since that mismatch is a problem on its own.
+Use the lockfile when a range is ambiguous. Tell the user of any package whose workspaces disagree; that mismatch is itself a problem.
 
 ### A2. Read the current upstream versions
 
-Use the ecosystem's registry, not memory (`npm view <pkg> version`, `pip index versions <pkg>`, `cargo search <crate>`, Maven Central). For what *changed* between installed and latest, read the release notes or changelog (`npm view <pkg> repository.url` finds them), or the `context7` MCP if installed. The personas exist precisely because memory goes stale.
+Use the ecosystem's registry, never memory (`npm view <pkg> version`, `pip index versions <pkg>`, `cargo search <crate>`, Maven Central). For what *changed* from installed to latest, read the release notes or changelog (`npm view <pkg> repository.url` finds them), or the `context7` MCP if installed.
 
 ### A3. Reconcile each pinned persona or reference
 
@@ -72,7 +72,7 @@ Use the ecosystem's registry, not memory (`npm view <pkg> version`, `pip index v
 
 ### A4. Sync `SKILL.md` to its references
 
-If the persona keeps detail in `references/*.md`, its `SKILL.md` is the index and the references are the detail. They must not disagree: update any versions listed inline, check every bullet under "What you review" still has a backing section, and that severities match.
+If the persona keeps detail in `references/*.md`, its `SKILL.md` is their index and must not disagree with them: update any versions listed inline, check every bullet under "What you review" still has a backing section, and that severities match.
 
 ### A5. Report
 
@@ -92,4 +92,4 @@ Run `overbridge skills lint plugin plugin-review` (and the local persona folder,
 
 ## Finish
 
-Print one table (persona | changed? | what changed) and list anything you deliberately left for the user to decide (removals, version majors not yet installed, shadowed built-ins). Don't commit or open a PR unasked: leave the changes on the branch and offer to open a PR with `ship-pr`.
+Print one table (persona | changed? | what changed) and list anything you deliberately left for the user to decide (removals, version majors not yet installed, shadowed built-ins). Don't commit or open a PR unasked: leave changes on the branch and offer a PR with `ship-pr`.

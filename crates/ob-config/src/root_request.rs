@@ -1,11 +1,11 @@
-//! The `request.allow` list of the root config: argv lists that may run with no click.
+//! `request.allow`: argv lists that may run with no click.
 
 use ob_request_policy::{Verdict, program_verdict};
 use serde_json::Value;
 
 use crate::problems::Problems;
 
-/// One `request.allow` entry: a list of strings that could ever be requested, kept as written.
+/// A list of strings that could ever be requested, kept as written.
 pub(crate) fn allow_entry(pred: &mut Problems, idx: usize, entry: &Value) -> Option<Value> {
     let place = format!("request.allow[{idx}]");
     let argv: Option<Vec<String>> = entry.as_array().and_then(|items| {

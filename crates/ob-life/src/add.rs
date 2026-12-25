@@ -1,4 +1,4 @@
-//! `overbridge add <repo>... [--ws name]`: add a worktree of each repo to a workspace (`addRepo` in `src/commands.ts`).
+//! `overbridge add <repo>... [--ws name]`: add a worktree of each repo to a workspace.
 
 use std::cell::RefCell;
 use std::io::Write;
@@ -17,7 +17,7 @@ use crate::state::{read_workspace, require_ws, with_state, workspace};
 
 const USAGE: &str = "usage: overbridge add <repo>... [--ws name]";
 
-/// How long a git write may run: `RUN_TIMEOUT_MS` of `src/util.ts`, which `addWorktree` runs under.
+/// How long a git write may run.
 pub(crate) const GIT_LIMIT: Duration = Duration::from_mins(15);
 
 /// Every registered repo, in the order `repos.toml` lists them.
@@ -65,7 +65,7 @@ pub(crate) fn lookup_repo(root: &Path, name: &str) -> Result<RepoSpec, Failure> 
         .find(|spec| spec.name == name)
         .ok_or_else(|| {
             Failure::say(format!(
-                "unknown repo '{name}'; register it with `overbridge repo add {name} <url>`"
+                "unknown repo '{name}'. Register it with `overbridge repo add {name} <url>`"
             ))
         })
 }
@@ -79,7 +79,7 @@ fn shell_leak(ctx: &Ctx<'_>, ws: &str, added: &str) -> Option<String> {
 
     (!inside.is_empty() && inside != added).then(|| {
         format!(
-            "warning: the agent in {ws} runs inside {inside}'s dev shell, so that env leaks into work on {added}. Use `overbridge shell {added} -- <cmd>` for {added}'s own tools."
+            "warning: the agent in {ws} runs inside {inside}'s dev shell. That env leaks into work on {added}. Use `overbridge shell {added} -- <cmd>` for {added}'s own tools."
         )
     })
 }

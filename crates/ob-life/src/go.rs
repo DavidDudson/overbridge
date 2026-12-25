@@ -1,6 +1,6 @@
-//! `go <n>|<name>|next|prev`: switch to a tab and focus its Claude pane (the twin of `src/go.ts`).
+//! `go <n>|<name>|next|prev`: switches to a tab and focuses its Claude pane.
 //!
-//! Numbers follow the sidebar's digits, so the order is the sidebar's (`order.rs`); the session is reached by name from outside tmux.
+//! Numbers and order follow the sidebar's (`order.rs`); outside tmux the session is reached by name.
 
 use serde_json::Value;
 
@@ -88,13 +88,13 @@ fn tabless_hint(ctx: &Ctx<'_>, arg: &str) -> String {
     if is_removing(record, ctx.now_ms) {
         format!(": {arg} is being removed")
     } else if record.contains_key("iceboxed") {
-        format!(": {arg} is iceboxed; `overbridge thaw {arg}` reopens it")
+        format!(": {arg} is iceboxed. `overbridge thaw {arg}` reopens it")
     } else {
-        format!(": {arg} has no tab; `overbridge tab {arg}` opens it")
+        format!(": {arg} has no tab. `overbridge tab {arg}` opens it")
     }
 }
 
-/// `overbridge go`. TypeScript has no `go` to fall back to, so what this port cannot read is a message.
+/// `overbridge go`. What it cannot read is reported as a message.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     go(ctx, words).map_err(|failure| match failure {
         Failure::Fallback => Failure::say(

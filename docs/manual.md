@@ -184,21 +184,22 @@ for a listed PR newer than the last one seen drops the server's bulk and PR-cont
 An unreadable feed, a failed call or a rate-limit pause runs the old probe, and `r` in @prs always reads in full. The feed misses
 some CI changes, so the periodic probe and 10 minute full read stay. `watch.conditional-poll: false` turns it off.
 
-**Webhooks.** With `watch.webhooks.enabled` the server also listens on `127.0.0.1:<port>/webhook` (loopback only; never
+**Webhooks.** Unless `watch.webhooks.enabled` is false, the server also listens on `127.0.0.1:<port>/webhook` (loopback only; never
 binding another address). Each delivery needs a valid `X-Hub-Signature-256` (HMAC-SHA256 of the raw body under the secret) before
 anything is parsed; its `X-GitHub-Delivery` id is kept for an hour (1,000 ids, in `<meta>/webhook-deliveries.json`) so replays and
 retries do nothing twice. GitHub signs no timestamp, so the id ring is the replay defence; a body over `max-body-kb` gets 413 and
 `ping` gets 200. The secret comes from the variable named by `secret-env` or the output of `secret-command` (no shell, 10 s limit,
-kept five minutes), never from the config; with neither the receiver answers 503. A `pull_request`, `pull_request_review`,
+kept five minutes), never from the config. With neither set, the server writes a random one to `<root>/.overbridge/webhook-secret`
+(0600) and uses that; a `secret-command` that fails gets 503. A `pull_request`, `pull_request_review`,
 `pull_request_review_comment`, `issue_comment` (on a PR), `check_suite`, `check_run` or `push` delivery for a repo with a listed PR (or
 an owner in `github-orgs`) drops the server's `overbridge gh` and `pr context` entries for the PRs it names (the repo's when it
 names none), marks the cached @prs list old, appends a hint for the next refresh to read in full, and asks for a watch tick within two
 seconds (bursts share one, at least 15 s apart). That tick uses `triggersFor` as usual, so a draft hold and `skip-main-red`
 still apply; a webhook never wakes a workspace by itself. Webhooks add speed, not coverage: events are lost while the machine is
 off or the tunnel is down, so the periodic probe, notification feed and 10 minute full read stay.
-For delivery, pick one:
-- Development: `gh webhook forward --repo=OWNER/REPO --events=pull_request,pull_request_review,pull_request_review_comment,issue_comment,check_suite,check_run,push --url=http://127.0.0.1:47821/webhook` (needs the `gh-webhook` extension; its secret is passed with `--secret`, so export the same value in `OVERBRIDGE_WEBHOOK_SECRET`).
-- Always on: a tunnel to the loopback port (cloudflared, or smee.io with its client pointed at `http://127.0.0.1:47821/webhook`), with a repository or organisation webhook of content type `application/json` and the same secret. smee.io relays the raw body and headers, so the signature still verifies; anyone who learns the channel URL can send a delivery, but only a valid signature lets it through.
+GitHub cannot reach a loopback port, so nothing arrives until you set up delivery. Pick one:
+- Tunnel: cloudflared, or smee.io with its client pointed at `http://127.0.0.1:47821/webhook`. Then add a repository or organisation webhook with the tunnel's URL, content type `application/json`, the secret from `<root>/.overbridge/webhook-secret` and the events above. smee.io relays the raw body and headers, so the signature still verifies; anyone who learns the channel URL can send a delivery, but only a valid signature lets it through.
+- Development: `gh webhook forward --repo=OWNER/REPO --events=pull_request,pull_request_review,pull_request_review_comment,issue_comment,check_suite,check_run,push --url=http://127.0.0.1:47821/webhook --secret="$(cat <root>/.overbridge/webhook-secret)"` (needs the `gh-webhook` extension).
 - A relay you run: any forwarder that keeps the body and the `X-Hub-Signature-256`, `X-GitHub-Delivery` and `X-GitHub-Event` headers works.
 
 Main-wide breaks: when a PR has failing checks, one GraphQL call per repo (not per PR) reads the failing checks of the default
@@ -422,7 +423,7 @@ Run `overbridge help` for every command.
 - Dependencies: `update-library`, `audit-vulns`.
 - `audit-arch`: audit a crate or the project for architectural issues; file the worst as tech-debt items.
 - `read-handoff`: continue from a handoff file after `/clear`.
-- `audit-history`: reads recorded findings and history in three modes (review noise, where time and context went, which repo tools to speed up), replacing `audit-reviews`, `optimize-usage` and `perf-recommend`.
+- `audit-history`: reads recorded findings and history in four modes (review noise, where time and context went, which repo tools to speed up, which questions to the user were unneeded), replacing `audit-reviews`, `optimize-usage` and `perf-recommend`.
 - `whip --revisit` (replaces `revisit`; orchestration tab): ask the Claude of each workspace with a branch ahead of main whether the commits are still relevant; continue if so.
 - `whip` (orchestration tab): find every workspace with outstanding work, such as a draft PR, a conflict with main, review feedback, a red build, uncommitted or unpushed work or an item not yet shipped, message its Claude a plain "continue" naming what is left. Skips done workspaces, ends with a sent/skipped table and takes `--dry-run`.
 - `cleanup` (orchestration tab): report finished, orphaned and never-started workspaces from `overbridge cleanup`; remove safe ones once you confirm. Takes `--dry-run`.
@@ -830,7 +831,7 @@ defaults:
 5. **Quick checks.** A check whose own passing runs took under `skip-queue-seconds` (median of its last runs,
    default 10) starts at once, past the queue and the CPU and load gates. It needs at least 3 passing runs of the exact
    command: a failed run is not timed, and a command never borrows the time of others in its group.
-6. **Heavy checks.** A compile or whole-suite command (`ng`, `ngc`, `nx run`/`run-many`/`affected`, `tsc`, bundlers, test runners, a `build` or `test` script) is marked heavy in its ticket; `nx graph`/`show` and `--version` are light. At most `check-queue.heavy-max-parallel` (default 1) heavy checks run at once across every workspace. A heavy check runs with `heavy-threads` workers (default 1) and `NODE_OPTIONS=--max-old-space-size=<heavy-memory-mb>` (default 4096) unless the caller already sets a heap size.
+6. **Heavy checks.** A compile or whole-suite command (`ng`, `ngc`, `nx run`/`run-many`/`affected`, `tsc`, bundlers, test runners, a `cargo` command that compiles or tests, a `just` recipe, a `build` or `test` script) is marked heavy in its ticket; `nx graph`/`show`, `--version`, `cargo fmt`/`metadata`/`tree`/`update` and the like, `just --list` and formatting recipes (name holds `fmt` or `format`) are light. At most `check-queue.heavy-max-parallel` (default 1) heavy checks run at once across every workspace. A heavy check runs with `heavy-threads` workers (default 1) and `NODE_OPTIONS=--max-old-space-size=<heavy-memory-mb>` (default 4096) unless the caller already sets a heap size. With `heavy-max-parallel` above 1, a check also gets `CARGO_BUILD_JOBS`, `NEXTEST_TEST_THREADS` and `RUST_TEST_THREADS` set to the cores divided by it, unless the caller already sets them or the thread cap that applies to the check is 0. At 1 or 0 they are left to cargo and the repo's own config.
    **Lanes.** Heavy and light checks queue in two lanes of the one queue. A light check (lint, a one-file test, `nx graph`) does not wait behind a heavy check waiting for a full heavy slot, so it cannot hold the head of the queue. `max-parallel` also counts per lane: a heavy check counts every run going, a light one only light runs. A light check passes a heavy one only while the heavy slot is full: once the slot is free the heavy check holds its place and starts next. `overbridge history --by queue` shows the `headOfLine` share of the wait shrinking.
    **Builds one project at a time.** `overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]` reads the project graph (`nx graph --file`, one check), then runs `nx run <project>:<target>` for each project as its own check, dependencies first, stopping at the first failure. `-p` names the projects (their dependencies come first unless `--only`). `--affected` builds the projects `nx show projects --affected --base <ref> --with-target <target>` lists. A call with a configuration or another nx option (`web:build:production`, `--parallel`) is not rewritten as `--graph-build`: the guard suggests a plain check with the original arguments. Every step is queued, so other workspaces' checks run in between; steps already passed on this tree are skipped.
    **Assertion gate.** `overbridge check [repo] --assertions [--base ref]` (also run first by `--changed`) reads the diff since the branch left `--base` (default `origin/<default branch>`).
@@ -1003,7 +1004,7 @@ out; move it up if it must run.
 | `check-queue.skip-queue-seconds` | `10` | a check whose last passing runs (at least 3) took under this long starts at once, skipping the queue and the CPU and load gates; `0` queues every check |
 | `check-queue.bin-dirs` | `[node_modules/.bin]` | repo-relative folders searched for a bare program in a check, nearest the current directory first, before the dev shell's PATH; `[]` turns the lookup off |
 | `check-queue.threads` | `2` | workers each check may use: `NX_PARALLEL`, `GOMAXPROCS` (esbuild), `NG_BUILD_MAX_WORKERS`, `VITEST_MAX_WORKERS`, `UV_THREADPOOL_SIZE`; also turns the nx daemon off and points `NX_CACHE_DIRECTORY` (unless already set) at one cache per repo shared by every workspace except review environments; `0` turns all of it off; root `config.yml` only |
-| `check-queue.heavy-max-parallel` | `1` | at most this many *heavy* checks (nx, ng, ngc, tsc, bundlers, test runners, `build`/`test` scripts: `is_heavy` in `crates/ob-check/src/flow_heavy.rs`) at once, beside `max-parallel`; `0` leaves only `max-parallel`. A heavy check that has not started never holds a light one, and a heavy check never takes the quick-check shortcut; root `config.yml` only |
+| `check-queue.heavy-max-parallel` | `1` | at most this many *heavy* checks (nx, ng, ngc, tsc, bundlers, test runners, `cargo` builds and tests, `just` recipes, `build`/`test` scripts: `is_heavy` in `crates/ob-check/src/flow_heavy.rs`) at once, beside `max-parallel`; `0` leaves only `max-parallel`. A heavy check that has not started never holds a light one, and a heavy check never takes the quick-check shortcut; root `config.yml` only |
 | `check-queue.heavy-threads` | `1` | workers a heavy check may use in place of `threads` (`NX_PARALLEL`, `NG_BUILD_MAX_WORKERS`, `GOMAXPROCS`, ...); `0` uses `threads`; root `config.yml` only |
 | `check-queue.heavy-memory-mb` | `4096` | `--max-old-space-size` for a heavy check (added to `NODE_OPTIONS` unless one is already set); `0` sets none; root `config.yml` only |
 | `reclaim` | on | root `config.yml` only: a mapping `enabled` (`false` turns it off), `cpu-percent` (`80`, of all cores), `memory-percent` (`80`), `samples` (`3` passes, 20 s apart) and `grace-seconds` (`5`) and `machine` (the machine-wide loop: `enabled`, `dry-run`, `cpu-limit` `90`, `memory-percent` `92`, `memory-critical` `97`, `swap-rate` `500`, `psi-memory` `25`, `psi-cpu` `0`, `samples` `3`, `clear-samples` `4`, `cooldown-seconds` `60`, `sleep-max-seconds` `600`, `min-share` `3`, `protect`; `machine: false` turns it off). See the Reclaim paragraph under Server |
@@ -1094,8 +1095,8 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   landed-refresh: true         # refresh a workspace's PR chip as soon as its PR is seen merged/closed (list read, webhook, gh write), not at the 60 s poll
   conditional-poll: true       # ask GitHub's notification feed (a 304 is free) before the @prs probe; skip the probe while it is quiet
   reconcile-minutes: 5         # a quiet feed stands in for the probe at most this long before one real probe runs
-  webhooks:                    # opt-in receiver, 127.0.0.1 only (see Webhooks under Watching)
-    enabled: false
+  webhooks:                    # receiver on 127.0.0.1 only (see Webhooks under Watching)
+    enabled: true
     port: 47821                # deliveries go to http://127.0.0.1:47821/webhook
     secret-env: OVERBRIDGE_WEBHOOK_SECRET   # NAME of the variable holding the secret, never the secret
     # secret-command: [op, read, "op://vault/overbridge-webhook/secret"]   # or a command that prints it
@@ -1652,7 +1653,7 @@ then cut to the newest half). Two things write it:
 
 Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`. On a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` folds the history into time totals. Flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls|context`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`.
+`overbridge history` folds the history into time totals. Flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|asks|cache|blocked|hooks|jobs|calls|context`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`.
 
 Turn time splits into model, tool time, time **blocked on the user**, **idle** time, and the checks by group.
 
@@ -1708,6 +1709,8 @@ The machine view shows the limits under the machine's rows, and the usage view's
 - The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `ob stats export` writes a `denial` line per case (see [docs/stats-export.md](stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
 
 Claude's Bash calls keep their command label (the program and, for task runners and tools with subcommands, the task such as `bun test`; every other word is dropped) and Skill calls their skill name, so history can say which commands were slow and which skills ran. `--by commands` lists every Bash and check command (kind, runs, total, mean, worst, failures) and `--by total` adds every workspace together.
+
+`overbridge history --by asks` lists every `AskUserQuestion` call: workspace, skill, questions, options, answer, wait and outcome (`answered`, `declined`, `refused` by the guard, or `open`). The hook records them in `<meta>/asks/<workspace>.jsonl` (mode 0600, secrets blanked, newest kept under a size cap). With `OVERBRIDGE_NO_HUMAN_TEXT` set only counts and times are kept. The `audit-history` skill (asks mode) judges which asks were unneeded and proposes a fix for each pattern.
 
 The **Stats** orchestration tab (`overbridge perf`, `p` or `overbridge go perf`; its id is `@perf`) has these views, switched with `v`:
 
@@ -2137,7 +2140,7 @@ theme = "daylight"        # optional: darcula (default), daylight, contrast, or 
 leader = "ctrl-space"     # the window takes the same leader chord as tmux: then a top panel button key presses that button of the open tab; "off" binds none
 ```
 
-In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The list width and the top pane height are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`.
+In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272 and drops the turns column: Alt-N shows the turns where the top pane is. The window does not go under 800x500.
 
 Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer. Set these in the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
 
@@ -2285,11 +2288,11 @@ Every workspace tab opens with the diff beside the agent (`overbridge diff pane`
 - Esc or `q`, the same button again, `overbridge diff panel close`, or 30 seconds with no key closes it. The view it covered comes back as it was (the panel never writes the diff view or diff-focus files), and edits the agent made meanwhile do not move the screen until it closes.
 - The panel's state is `<meta>/diff-panel/<ws>.json`.
 
-**`overbridge diff`** prints once, with no pager, and is focused by default: the changes since the default branch without their noise, as a mini diff with a `⋯ imports +zod −lodash` marker where a block was hidden, a summary of everything hidden and how many of the files still need a read (`12 of 47 files`). `--full` renders everything inline with [difftastic](https://difftastic.wilfred.me.uk) (`difft`; else `delta` from your git config, else plain git), and `--side-by-side` the same side by side.
+**`overbridge diff`** prints once, with no pager, and is focused by default: the changes since the default branch without their noise, as a mini diff with a `⋯ imports +zod −lodash` marker where a block was hidden, a summary of everything hidden and how many of the files still need a read (`12 of 47 files`). `--full` shows every change inline, nothing hidden, and `--side-by-side` the same side by side.
 
 `--turn` shows only what the agent's last turn changed. The hook records the tree of each repo when a prompt is submitted (`<meta>/turn/<ws>.json`, built in a throwaway index, so the repo's own index is untouched), and the diff is that tree against the tree now, so edits made before the prompt stay out and a file changed and changed back shows nothing. In the tab's diff column `t` flips turn and branch, `v` focused and full, and `c` relaxed context.
 
-Every diff starts with a header: the view, the files changed and `+added −deleted` counts, coloured. Focused diffs are aggressive about context: `diff.context` (default 1) unchanged lines either side of a change, and `diff.relaxed-context` (default 3) once relaxed (`c`, or `--relaxed`). Both are set in the root `config.yml`. The full mode asks `difft` for the same number of context lines (`DFT_CONTEXT`), and where comments need [approval](#approvals) leaves comment-only changes out (`DFT_IGNORE_COMMENTS`) unless a comment proposal is waiting for review.
+Every diff starts with a header: the view, the files changed and `+added −deleted` counts, coloured. Focused diffs are aggressive about context: `diff.context` (default 1) unchanged lines either side of a change, and `diff.relaxed-context` (default 3) once relaxed (`c`, or `--relaxed`). Both are set in the root `config.yml`. The full mode shows the same number of context lines, and where comments need [approval](#approvals) reduces each edit to comments alone to a `⋯ comments +1 −1` marker unless a comment proposal is waiting for review.
 
 An edited line, in the focused diff viewer and the propose review, shows its changed words bold and the words around them dim, so two lines that differ by one word read as one edit. Lines that share little are still shown whole.
 
@@ -2523,7 +2526,7 @@ writer, not a dependency for drawing.
   removes only the files that are still its own.
 - **Reclaim.** Every 20 seconds the server runs `overbridge reclaim apply`, which samples the usage of each workspace (not an orchestration tab, the session or the server).
 
-  A workspace whose processes alone hold more than `reclaim.cpu-percent` of the machine's CPU (all cores = 100) or `reclaim.memory-percent` of its memory for `reclaim.samples` passes in a row (default 3, a minute) has the topmost build or test process of each tree (`HEAVY_PROGRAMS` in `crates/obd/src/reclaim.rs`: nx, ng, ngc, tsc, bundlers, test runners) sent TERM, then KILL after `reclaim.grace-seconds`. The agent, `overbridge`, the multiplexer, the server and shells are never touched, and a workspace with no heavy tree running keeps its streak but loses nothing.
+  A workspace whose processes alone hold more than `reclaim.cpu-percent` of the machine's CPU (all cores = 100) or `reclaim.memory-percent` of its memory for `reclaim.samples` passes in a row (default 3, a minute) has the topmost build or test process of each tree (`HEAVY_PROGRAMS` in `crates/obd/src/reclaim.rs`: cargo, nx, ng, ngc, tsc, bundlers, test runners; a `just` recipe is not one by itself, the build tools under it are) sent TERM, then KILL after `reclaim.grace-seconds`. The agent, `overbridge`, the multiplexer, the server and shells are never touched, and a workspace with no heavy tree running keeps its streak but loses nothing.
 
   The workspace's agent is then told, through its inbox, not to rerun it locally: use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`.
 

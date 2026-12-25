@@ -1,4 +1,4 @@
-//! The agent a started workspace runs, and the check that its tab could load the overbridge skills .
+//! The agent a started workspace runs, and the check that its tab could load the overbridge skills.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,7 +16,7 @@ use crate::new::non_empty;
 use crate::opening::log;
 use crate::state::{agent_of, read_state_value};
 
-/// How long `claude plugin marketplace list` may run: `RUN_TIMEOUT_MS` of `src/util.ts`.
+/// How long `claude plugin marketplace list` may run.
 const PROBE_LIMIT: Duration = Duration::from_mins(15);
 
 /// The work item a new workspace is for, which `agent-rules` match against.
@@ -86,8 +86,10 @@ fn rules_of(layers: &Value) -> Vec<Rule> {
         .collect()
 }
 
-/// The agent workspace `name` runs, and whether the workspace already exists (so it keeps that agent): its own, else `explicit`, else the
-/// first matching `agent-rules` entry, else the root default. `item` is read only when a rule could apply.
+/// `name`'s agent and whether the workspace exists (it keeps its agent): its own, else `explicit`, else the
+/// first matching `agent-rules`, else the root default.
+///
+/// `item` is read only when a rule could apply.
 fn choose_agent(
     ctx: &mut Ctx<'_>,
     name: &str,
@@ -135,7 +137,7 @@ fn ruled_agent(
         log(
             ctx,
             &format!(
-                "agent-rules: cannot read {} from {}; {name} runs the default agent, {default}",
+                "agent-rules: cannot read {} from {}. {name} runs the default agent, {default}",
                 found.id,
                 found.names.tracker()
             ),
@@ -161,7 +163,7 @@ fn ruled_agent(
     Ok(agent)
 }
 
-/// `agentFor`: the agent workspace `name` runs.
+/// The agent workspace `name` runs.
 pub(crate) fn agent_for(
     ctx: &mut Ctx<'_>,
     name: &str,
@@ -214,8 +216,8 @@ fn known_marketplaces(ctx: &Ctx<'_>) -> Vec<KnownMarketplace> {
         })
 }
 
-/// The warnings about bundled mods that would load but cannot: none when the root config turns them off, and none for a mod the user
-/// overrides.
+/// Warnings for bundled mods that would load but cannot; none if the root config disables them or the user
+/// overrides one.
 fn bundled_warnings(ctx: &Ctx<'_>, package: &Path) -> Vec<String> {
     let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml")).ok();
     let json = layers.as_ref().map(ob_config::RootLayers::to_json);
@@ -246,7 +248,7 @@ fn bundled_warnings(ctx: &Ctx<'_>, package: &Path) -> Vec<String> {
     ob_ws::bundled_mod_problems(&package.join("mods"), &overridden)
 }
 
-/// Problems that leave the new tab's agent without the overbridge skills (`pluginCheckFor`).
+/// Problems that leave the new tab's agent without the overbridge skills.
 fn plugin_check(ctx: &Ctx<'_>) -> PluginProblems {
     let Some(package) = package_dir(ctx.var) else {
         return PluginProblems {
@@ -277,7 +279,7 @@ pub(crate) fn require_plugins(ctx: &mut Ctx<'_>, agent: &str) -> Result<(), Fail
 
     if !errors.is_empty() {
         return Err(Failure::say(format!(
-            "the new tab's {agent} would not have the overbridge skills, so a command such as /loop-item would be unknown:\n{}",
+            "the new tab's {agent} would lack the overbridge skills, so commands such as /loop-item would be unknown:\n{}",
             errors.join("\n")
         )));
     }

@@ -1,6 +1,5 @@
-//! Starting a removal without making the user wait (`beginRemoval` and `leaveTab` of `src/remove.ts`): refuse at once when git holds
-//! unsaved work, mark the workspace removing, start the detached worker (`rm <ws> --background-finish`), then move the user to another
-//! tab and close the removed one.
+//! Removal without making the user wait: refuse on unsaved work, mark removing, start the detached worker
+//! (`rm <ws> --background-finish`), then move the user to another tab and close the removed one.
 
 use std::fs::File;
 use std::os::unix::process::CommandExt as _;
@@ -31,8 +30,7 @@ const DEFAULT_CAUSE: &str = "cleanup";
 pub enum Landing {
     /// Always: right for Cleanup, pressed from the workspace's own tab.
     Always,
-    /// Only when the removed workspace's tab has focus: right for a removal the user did not start, which must not pull them off the
-    /// tab they are on.
+    /// Only when the removed tab has focus: a removal the user did not start must not move them off their tab.
     IfFocused,
     /// Never: the caller moves the user itself (a frontend asking the daemon, which has no tab to leave).
     Stay,
@@ -44,7 +42,7 @@ pub struct Begin<'begin> {
     /// The tab the user came from, when known; the landing tab when it is still listed.
     pub previous: Option<&'begin str>,
     pub landing: Landing,
-    /// What the cleanup log credits: `cleanup` (the default when none), `merged`, `session-ended`, `kill`, `watching` or `paused`.
+    /// Cleanup log credit: `cleanup` (default), `merged`, `session-ended`, `kill`, `watching` or `paused`.
     /// `kill` skips every unsaved-work check and discards that work.
     pub cause: Option<&'begin str>,
 }
@@ -78,10 +76,10 @@ impl std::fmt::Debug for BeginIo<'_> {
     }
 }
 
-/// A spawner of the removal worker.
+/// A spawner of the removal worker: `own rm <ws> --background-finish` from the workspaces root, in its own
+/// process group so it outlives the caller, stdout and stderr in `<meta>/remove/<ws>.log`.
 ///
-/// It runs `own rm <ws> --background-finish` from the workspaces root, detached (its own process group) so it outlives the caller, with
-/// stdout and stderr in `<meta>/remove/<ws>.log`. `own` is the command that runs this CLI (the program, then its leading arguments).
+/// `own` is this CLI's program and leading arguments.
 pub fn worker_spawner(
     env: &Env,
     own: Vec<String>,
@@ -178,7 +176,7 @@ fn claim(env: &Env, ws: &str, cause: &str, io: &BeginIo<'_>) -> Result<bool, Rem
 
         Ok(true)
     })
-    .map_err(|_unreadable| failed("state.json cannot be read or written; nothing was changed"))
+    .map_err(|_unreadable| failed("state.json cannot be read or written. Nothing was changed"))
 }
 
 /// Set `ws`'s removal mark to carry the worker's `pid`, or take the mark off when there is no worker (`pid` is none).
@@ -210,15 +208,14 @@ fn record_worker(env: &Env, ws: &str, pid: Option<u32>) -> Result<(), RemoveErro
     .map_err(|_unreadable| failed("state.json cannot be read or written"))
 }
 
-/// Remove `ws` without making the user wait.
+/// Remove `ws` without making the user wait: refuse on unsaved work (`kill` does not look), else mark it
+/// removing (sidebars hide it), start the worker, switch to the landing tab and close `ws`'s tab.
 ///
-/// It refuses at once when git holds unsaved work (a `kill` does not look), otherwise marks the workspace removing (every sidebar hides
-/// it), starts the worker that does the slow part, switches to the landing tab and closes `ws`'s tab. The worker's outcome goes in the
-/// cleanup log; its own output is in `<meta>/remove/<ws>.log`.
+/// The outcome goes in the cleanup log, the worker's output in `<meta>/remove/<ws>.log`.
 ///
 /// # Errors
-/// [`RemoveError::Failed`] with the refusal TypeScript words (an orchestration tab, a removal already under way, unsaved work, an unknown
-/// workspace), or when the worker could not be started (the workspace is then not marked removing).
+/// [`RemoveError::Failed`] with the worded refusal (orchestration tab, removal under way, unsaved work, unknown
+/// workspace), or when the worker cannot start (`ws` is then not marked removing).
 pub fn begin_removal(
     env: &Env,
     ws: &str,
@@ -252,7 +249,7 @@ pub fn begin_removal(
 
         if !no_unsaved_work(&site, &Git::default()) {
             return Err(failed(format!(
-                "{ws} has uncommitted changes or unpushed commits; not removing"
+                "{ws} has uncommitted changes or unpushed commits. Not removing"
             )));
         }
     }

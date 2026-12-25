@@ -1,7 +1,10 @@
-//! `overbridge pr checks [<repo>] [--pr <n>] [--ws <name>]`: a PR's checks as `gh pr checks --json name,state,bucket,link`
-//! prints them, read from the server's shared PR batch so ten agents polling cost one batched read per repo per TTL.
+//! `overbridge pr checks [<repo>] [--pr <n>] [--ws <name>]`.
 //!
-//! A PR this worktree does not hold, a missing server and a PR the batch cut short are read with `gh pr checks` itself.
+//! A PR's checks as `gh pr checks --json name,state,bucket,link` prints them, from the server's shared PR
+//! batch, so polling agents cost one batched read per repo per TTL.
+//!
+//! A PR this worktree does not hold, a missing server and a PR the batch cut short are read with `gh pr
+//! checks`.
 
 use std::io::Write;
 use std::path::Path;
@@ -83,8 +86,8 @@ impl Printed {
     }
 }
 
-/// The rows of a PR's view, the newest run per check, and the notes on why they may be out of date. While GitHub's head
-/// for the PR is not `local_head`, a pending row says so, so a poll that waits for no pending rows keeps waiting.
+/// A PR view's rows (newest run per check) and staleness notes. While GitHub's PR head is not `local_head`, a
+/// pending row says so, so a poll for no pending rows keeps waiting.
 pub(crate) fn report(view: &Value, local_head: &str) -> (Vec<CheckRow>, Vec<String>) {
     let contexts: Vec<Context> = view
         .get("statusCheckRollup")
@@ -99,7 +102,7 @@ pub(crate) fn report(view: &Value, local_head: &str) -> (Vec<CheckRow>, Vec<Stri
         && remote != local_head
     {
         let name = format!(
-            "GitHub's head {} is not local HEAD {}: push it, or wait for the next read",
+            "GitHub's head {} is not local HEAD {}. Push it, or wait for the next read",
             short(remote),
             short(local_head)
         );
@@ -307,7 +310,7 @@ mod tests {
         }
     }
 
-    /// What TypeScript's `prChecks` printed for the case, as the recorder wrote it.
+    /// The golden output of the case.
     fn rendered(printed: &Printed) -> String {
         let gh = if printed.use_gh { "7" } else { "" };
         let code = if printed.use_gh { 8 } else { printed.code };

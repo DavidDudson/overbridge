@@ -1,7 +1,7 @@
 exit 0
 
 --- out
-iceboxed w3; handoff at @ROOT@/w3/.overbridge/handoffs/<stamp>-icebox.md
+iceboxed w3. The handoff is at @ROOT@/w3/.overbridge/handoffs/<stamp>-icebox.md
 --- state
 {
   "version": 1,
@@ -56,7 +56,7 @@ w3/.overbridge/handoffs/<stamp>-icebox.md
 --- file w3/.overbridge/handoffs/<stamp>-icebox.md
 # Handoff: w3 paused
 
-Next: `overbridge thaw w3` was run; check each PR and branch, then carry on
+Next: `overbridge thaw w3` was run. Check each PR and branch, then continue
 Reason: icebox
 Workspace: w3
 

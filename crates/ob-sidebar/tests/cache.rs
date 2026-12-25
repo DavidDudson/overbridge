@@ -1,4 +1,4 @@
-//! The card label, item id and cache age against the TypeScript (`tests/golden/cache.json`).
+//! The card label, item id and cache age, against `tests/golden/cache.json`.
 
 #[cfg(test)]
 mod cases {

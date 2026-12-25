@@ -1,4 +1,4 @@
-//! The gauge, receipt and tooling readers against the TypeScript (`tests/golden/meters.json`).
+//! The gauge, receipt and tooling readers, against `tests/golden/meters.json`.
 
 #[cfg(test)]
 mod cases {

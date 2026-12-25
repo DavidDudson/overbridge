@@ -2,7 +2,7 @@ exit 0
 w9/app → 5-fix-the-thing
 deleted task/spike
 w9/app now on 5
-w9 already has its agent; prompt not sent
+w9 already has its agent. Prompt not sent
 --- out
 w9
 --- state

@@ -1,7 +1,7 @@
-//! `overbridge layout pane <ws> <claude|terminal|diff>`: the claude, terminal and diff buttons of a tab.
+//! `overbridge layout pane <ws> <claude|terminal|diff>`: a tab's claude, terminal and diff buttons.
 //!
-//! Claude is focused. Terminal and diff open on demand to the right of Claude and a second press closes them; the diff button
-//! opens the viewer overlay instead of a column. `plan` decides from the listed panes, `run` carries it out.
+//! Claude is focused. Terminal and diff open on demand right of Claude and a second press closes them; diff
+//! opens the viewer overlay, not a column. `plan` decides from the listed panes, `run` carries it out.
 
 use ob_mux::tmux::{Direction, MuxPane, NewPane};
 use ob_ws::{find_pane, pane_title, repo_config};

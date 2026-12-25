@@ -1,6 +1,8 @@
-//! `overbridge explore`: the @explore tab, a detached checkout of each repo's default branch to run its apps and open in the editor without
-//! claiming anything. This crate draws the repo list (`ob explore`) and opens the panel and terminal panes beside it; `explore sync` is
-//! `ob-work`, `explore shell` is `ob-check`'s shell, and `explore panel` is the top panel.
+//! `overbridge explore`: the @explore tab, a detached checkout of each repo's default branch to run its apps and open
+//! in the editor without claiming anything.
+//!
+//! This crate draws the repo list (`ob explore`) and opens the panel and terminal panes; `explore sync` is `ob-work`,
+//! `explore shell` is `ob-check`'s shell, and `explore panel` is the top panel.
 
 mod apps;
 mod list;
@@ -13,13 +15,12 @@ use ob_mux::Mux;
 
 pub use panes::{EXPLORE_TAB, Host as Panes, explore_dir, show_terminal, toggle_terminal};
 
-/// The commands this crate answers: the bare list. A word after it is another command's, which `run` leaves to them.
+/// Only the bare list; `run` leaves a following word to other commands.
 pub const ROUTES: &[&[&str]] = &[&["explore"]];
 
-/// What the list needs of the process around it.
 pub struct Io<'a> {
     pub mux: &'a dyn Mux,
-    /// The command that runs `overbridge`, for the panes and syncs it starts.
+    /// Runs `overbridge`, for the panes and syncs it starts.
     pub self_command: &'a [String],
     pub err: &'a mut dyn std::io::Write,
 }
@@ -30,7 +31,7 @@ impl std::fmt::Debug for Io<'_> {
     }
 }
 
-/// Run `overbridge explore` with no word after it: the exit code, or none for another `explore` command.
+/// `None` for another `explore` command.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let [only] = args else {
         return None;

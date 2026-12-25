@@ -1,7 +1,7 @@
 //! How long a check usually runs, and when each queued check should start and finish.
 //!
-//! Run times live in `<meta>/check-estimates.json`: the last `history.kept-runs` run times per repo and exact command. The
-//! command in a key is the *redacted* command; callers pass it already
+//! Run times live in `<meta>/check-estimates.json`: the last `history.kept-runs` run times per repo
+//! and exact command. The command in a key is the *redacted* command; callers pass it already
 //! redacted, so this crate never sees a secret and the redaction stays in one place.
 
 use std::collections::BTreeMap;
@@ -12,7 +12,7 @@ use crate::ticket::{Ticket, file_name};
 /// Recent run times (ms, oldest first) per key from [`store_key`].
 pub type Store = BTreeMap<String, Vec<u64>>;
 
-/// `redactCommand` keeps at most this many characters; a command that reaches it cannot be told from another.
+/// The most characters a redacted command keeps; a command that reaches it cannot be told from another.
 pub const REDACTED_MAX_CHARS: usize = 500;
 
 /// A run's usual length: the median of `runs` past runs.
@@ -65,8 +65,8 @@ pub fn with_run(
     store
 }
 
-/// The usual run time of exactly this command in `repo`; none before its first run, and for a command too long for its
-/// key to tell it from another that starts the same way.
+/// The usual run time of exactly this command in `repo`; none before its first run, and for a
+/// command too long for its key to tell it from another that starts the same way.
 #[must_use]
 pub fn recorded_for(store: &Store, repo: &str, redacted_command: &str) -> Option<Estimate> {
     if redacted_command.chars().count() >= REDACTED_MAX_CHARS {
@@ -81,8 +81,8 @@ pub fn recorded_for(store: &Store, repo: &str, redacted_command: &str) -> Option
     })
 }
 
-/// The store in `dir`; empty when it is missing or unreadable, since estimates are only a hint. Keys with a value that
-/// is not a list of whole non-negative numbers are dropped.
+/// The store in `dir`; empty when it is missing or unreadable, since estimates are only a hint.
+/// Keys with a value that is not a list of whole non-negative numbers are dropped.
 #[must_use]
 pub fn read_estimates(dir: &Path) -> Store {
     let parsed = std::fs::read_to_string(estimates_file(dir))
@@ -157,9 +157,8 @@ fn sort_lanes(mut lanes: Vec<Lane>) -> Vec<Lane> {
 
 /// The ETA of every live ticket (keyed by [`file_name`]) from a queue in queue order.
 ///
-/// Runs share `slots` lanes: a
-/// waiting check starts when the first lane frees up. A check with no `run_ms` has no `done_ms`, and while it holds
-/// a lane no later check gets a `start_ms`, since that lane could free at any time. `redact` is `redactCommand`.
+/// Runs share `slots` lanes: a waiting check starts when the first lane frees up. A check with no
+/// `run_ms` has no `done_ms`, and while it holds a lane no later check gets a `start_ms`, since that lane could free at any time. `redact` redacts commands.
 pub fn queue_etas(
     live: &[Ticket],
     store: &Store,
@@ -247,7 +246,7 @@ pub fn last_done_ms(done_ms_list: &[Option<u64>]) -> Option<u64> {
         .map(|all| all.into_iter().fold(0, u64::max))
 }
 
-/// `; estimated start in ~2m, run ~3m10s`, with each part only when it is known, or empty when neither is.
+/// `. Estimate: start in ~2m, run ~3m10s`, with each part only when it is known, or empty when neither is.
 #[must_use]
 pub fn eta_summary(eta: Option<&Eta>) -> String {
     let parts: Vec<String> = eta
@@ -255,7 +254,7 @@ pub fn eta_summary(eta: Option<&Eta>) -> String {
         .flat_map(|err| {
             [
                 err.start_ms
-                    .map(|ms| format!("estimated start in ~{}", format_duration(ms))),
+                    .map(|ms| format!("start in ~{}", format_duration(ms))),
                 err.run_ms.map(|ms| format!("run ~{}", format_duration(ms))),
             ]
         })
@@ -265,7 +264,7 @@ pub fn eta_summary(eta: Option<&Eta>) -> String {
     if parts.is_empty() {
         String::new()
     } else {
-        format!("; {}", parts.join(", "))
+        format!(". Estimate: {}", parts.join(", "))
     }
 }
 
@@ -489,14 +488,14 @@ mod tests {
         };
         assert_eq!(
             eta_summary(Some(&both)),
-            "; estimated start in ~2m00s, run ~3m10s"
+            ". Estimate: start in ~2m00s, run ~3m10s"
         );
         assert_eq!(
             eta_summary(Some(&Eta {
                 run_ms: Some(5_000),
                 ..Eta::default()
             })),
-            "; run ~5s"
+            ". Estimate: run ~5s"
         );
         assert_eq!(eta_summary(Some(&Eta::default())), "");
         assert_eq!(eta_summary(None), "");

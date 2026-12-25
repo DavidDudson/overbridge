@@ -1,4 +1,4 @@
-//! Why a workspace record in the state file cannot be trusted (`workspaceFault` of `src/state.ts`).
+//! Why a workspace record in the state file cannot be trusted.
 
 use serde_json::{Map, Value};
 
@@ -7,7 +7,7 @@ use crate::topcache::describe;
 /// The launch env names overbridge sets itself.
 const RESERVED_ENV_PREFIX: &str = "OVERBRIDGE_";
 
-/// The agents a record can name; `agy` passes so that a workspace made for it still lists and can be removed.
+/// `agy` passes so that a workspace made for it still lists and can be removed.
 const AGENT_KINDS: [&str; 2] = ["claude", "agy"];
 
 /// The reasons a merged workspace is kept.
@@ -17,7 +17,7 @@ fn describe_in(map: &Map<String, Value>, key: &str) -> &'static str {
     describe(map.get(key))
 }
 
-/// Whether `text` is an ISO-8601 date or date-time, as overbridge writes them: `2026-12-20`, `2026-12-20T01:02:03.456Z`.
+/// An ISO-8601 date or date-time: `2026-12-20`, `2026-12-20T01:02:03.456Z`.
 fn is_date(value: Option<&Value>) -> bool {
     let Some(text) = value.and_then(Value::as_str) else {
         return false;
@@ -221,7 +221,7 @@ fn launch_fault(launch: &Value) -> Option<&'static str> {
     (!args_ok).then_some("args must be a list of strings")
 }
 
-/// Why one workspace record in state cannot be trusted (a hand edit, a half-written file), or none when its shape is right.
+/// Why a workspace record cannot be trusted (hand edit, half-written file); none when its shape is right.
 #[must_use]
 pub fn workspace_fault(record: Option<&Value>) -> Option<String> {
     let Some(map) = record.and_then(Value::as_object) else {

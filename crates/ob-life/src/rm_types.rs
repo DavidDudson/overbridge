@@ -8,7 +8,7 @@ use thiserror::Error;
 
 use crate::failure::Failure;
 
-/// Why a workspace was not removed. The text is TypeScript's wording: print it as `overbridge: <message>`.
+/// Why a workspace was not removed. Print the text as `overbridge: <message>`.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum RemoveError {
     /// The removal was refused, or stopped, or ended partly; the message says what is and is not gone.
@@ -31,8 +31,8 @@ pub(crate) enum Guard<'guard> {
     Check,
     /// `--force`: discard it, and remove past a failed hook.
     Force,
-    /// It was pushed to a backup branch. Hooks still stop the removal, and the call runs once nothing of the workspace does,
-    /// just before the worktrees go.
+    /// Pushed to a backup branch. Hooks still stop removal; the call runs once the workspace is stopped, just
+    /// before the worktrees go.
     Backed(&'guard dyn Fn() -> Result<(), RemoveError>),
 }
 
@@ -58,7 +58,7 @@ pub(crate) fn from_failure(failure: Failure) -> RemoveError {
     match failure {
         Failure::Message(text) => RemoveError::Failed(text),
         Failure::Fallback => {
-            failed("state.json or repos.toml cannot be read or written; nothing was changed")
+            failed("state.json or repos.toml cannot be read or written. Nothing was changed")
         }
         Failure::Reported => failed("the removal reported its own failure"),
     }
@@ -67,7 +67,7 @@ pub(crate) fn from_failure(failure: Failure) -> RemoveError {
 /// Why an orchestration tab is never removed.
 pub(crate) fn orchestration_refusal(ws: &str) -> String {
     format!(
-        "{ws} is an orchestration tab, which always stays open; it can't be removed or cleaned up"
+        "{ws} is an orchestration tab, which always stays open. It can't be removed or cleaned up"
     )
 }
 

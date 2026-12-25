@@ -12,10 +12,10 @@ use crate::cleanup_mark::set_mark;
 use crate::failure::Failure;
 use crate::state::{repo_names, require_ws, with_state, workspace};
 
-/// How long `git switch` may run before it is killed; TypeScript's default for `run`.
+/// How long `git switch` may run before it is killed.
 const SWITCH_LIMIT: Duration = Duration::from_secs(30);
 
-/// Detach HEAD in place: the files stay, the branch is free for another worktree. A failure is ignored, as TypeScript does.
+/// Detach HEAD in place: the files stay, the branch is free for another worktree. A failure is ignored.
 fn detach(worktree: &Path) {
     let child = Command::new("git")
         .arg("-C")

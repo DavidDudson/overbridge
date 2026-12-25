@@ -1,5 +1,5 @@
-//! `overbridge propose add|add-comments|update|status|clear`: how an agent submits rules, docs, markdown and comment changes for the
-//! user to approve (`src/change-proposal-cmd.ts`). JSON out; exit 1 on a refusal.
+//! `overbridge propose`: how an agent submits rules, docs, markdown and comment changes for the user to approve. JSON
+//! out; exit 1 on a refusal.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -15,7 +15,6 @@ use crate::model::{Batch, NewProposal, Status, add, result_of, revise};
 use crate::review::{Clock, review};
 use crate::store::{UpdateError, lock_decisions, read_batch, update_batch};
 
-/// The words `ob` runs in Rust.
 pub const ROUTES: &[&[&str]] = &[
     &["propose", "add"],
     &["propose", "add-comments"],
@@ -29,7 +28,6 @@ pub const ROUTES: &[&[&str]] = &[
 
 const USAGE: &str = "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied] [--dir <folder>]\n       overbridge propose add-comments <proposals.json>\n       overbridge propose update <id> (--diff <unified diff> | --patch <file>) [--why <reason>]\n       overbridge propose status | review [--timeout-seconds n] | open | clear\n       overbridge propose withdraw <id>";
 
-/// What the command prints and how it ends.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Reply {
     pub code: i32,
@@ -48,7 +46,6 @@ impl Reply {
         }
     }
 
-    /// An `OverbridgeError` the TypeScript CLI prints after `overbridge: `.
     fn thrown(message: &str) -> Self {
         Self {
             code: 1,
@@ -71,12 +68,11 @@ impl std::fmt::Debug for Env<'_> {
     }
 }
 
-/// What the command needs from outside, so a test needs no git or real folders.
 pub struct Env<'env> {
     pub meta: &'env Path,
     pub ws: &'env str,
     pub cwd: &'env Path,
-    /// The workspace's folder, when there is one. Inside it only rules, docs, markdown and comments are proposals.
+    /// Inside it only rules, docs, markdown and comments are proposals.
     pub ws_dir: Option<&'env Path>,
     pub repo_root: &'env dyn Fn(&Path) -> Option<PathBuf>,
     pub apply: &'env dyn Fn(&Path, &str, ApplyMode) -> Option<String>,
@@ -84,7 +80,7 @@ pub struct Env<'env> {
     pub clock: &'env Clock<'env>,
 }
 
-/// `path.resolve(base, target)`: lexical, no symlinks.
+/// Lexical: no symlinks.
 fn resolve(base: &Path, target: &str) -> PathBuf {
     let joined = if Path::new(target).is_absolute() {
         PathBuf::from(target)
@@ -112,7 +108,6 @@ fn inside(dir: &Path, parent: &Path) -> bool {
     dir == parent || dir.starts_with(parent)
 }
 
-/// Why a diff or an argument list is not usable, worded for the user.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
 struct Refusal(String);
@@ -129,7 +124,7 @@ struct Checked {
     kind: Kind,
 }
 
-/// The repo, file and kind of a diff, or why it is not a proposal. `applied` says the diff is already in the tree.
+/// `applied` says the diff is already in the tree.
 fn check(
     env: &Env<'_>,
     diff: &str,
@@ -162,7 +157,7 @@ fn check(
         && Approvals::read_marker(env.meta, env.ws).is_some_and(|set| !set.needs(name))
     {
         return Err(Refusal::new(format!(
-            "{file}: {name} changes need no approval in this workspace (agent.approvals), so this is not a proposal: make the edit directly."
+            "{file}: {name} changes need no approval in this workspace (agent.approvals). Make the edit directly."
         )));
     }
 
@@ -180,14 +175,13 @@ fn check(
         };
 
         return Err(Refusal::new(format!(
-            "{file}: {what} ({problem}). Read the file again and send a diff against what it holds now."
+            "{file}: {what} ({problem}). Read the file again and diff against its current content."
         )));
     }
 
     Ok(Checked { dir, file, kind })
 }
 
-/// What `parseArgs` read: the flags by name and the positional words.
 #[derive(Default)]
 struct Parsed {
     values: Vec<(String, String)>,
@@ -208,10 +202,10 @@ impl Parsed {
     }
 }
 
-/// The flags whose value may start with dashes: a unified diff begins `---`.
+/// Their value may start with dashes: a unified diff begins `---`.
 const VALUE_FLAGS: [&str; 3] = ["--why", "--patch", "--diff"];
 
-/// `parseArgs` in strict mode over `strings` (flags that take a value) and `booleans`.
+/// `strings` are flags that take a value.
 fn parse(
     args: &[String],
     strings: &[&str],
@@ -265,7 +259,7 @@ fn diff_of(env: &Env<'_>, parsed: &Parsed) -> Result<String, Reply> {
 
     if diff.is_some() == patch.is_some() {
         return Err(Reply::thrown(&format!(
-            "give the change as --diff or --patch, not both or neither\n{USAGE}"
+            "give exactly one of --diff or --patch\n{USAGE}"
         )));
     }
 
@@ -301,7 +295,7 @@ fn add_one(env: &Env<'_>, args: &[String]) -> Reply {
 
     if why.is_empty() {
         return Reply::thrown(&format!(
-            "--why is required: the user is shown it beside the diff\n{USAGE}"
+            "--why is required. The user sees it beside the diff.\n{USAGE}"
         ));
     }
 
@@ -481,11 +475,11 @@ fn status(env: &Env<'_>) -> Reply {
     )
 }
 
-/// Empties the batch but keeps its next id: an id used twice would get the first decision's answer back.
+/// Empties the batch but keeps its next id: a reused id would get the first decision's answer back.
 fn clear(env: &Env<'_>) -> Reply {
     let cleared = update_batch::<String>(env.meta, env.ws, |mut batch| {
         if !batch.is_done() {
-            return Err("proposals are still open: review them first".to_owned());
+            return Err("proposals are still open. Review them first".to_owned());
         }
 
         batch.proposals.clear();
@@ -501,7 +495,8 @@ fn clear(env: &Env<'_>) -> Reply {
     }
 }
 
-/// Removes one open proposal and leaves every file alone, so it refuses a change that is already applied: only the user decides that.
+/// Removes one open proposal and leaves every file alone, so it refuses a change that is already applied: only the user
+/// decides that.
 fn withdraw(env: &Env<'_>, args: &[String]) -> Reply {
     let id = match args {
         [word] => word.parse::<u64>().ok(),
@@ -525,7 +520,7 @@ fn withdraw(env: &Env<'_>, args: &[String]) -> Reply {
 
         if proposal.applied {
             return Err(format!(
-                "proposal {id} is already applied: only the user can decide it"
+                "proposal {id} is already applied. Only the user can decide it"
             ));
         }
 
@@ -570,7 +565,7 @@ fn review_command(env: &Env<'_>, args: &[String]) -> Reply {
     }
 }
 
-/// Run `overbridge propose <argv>`; none for a word this crate does not serve yet.
+/// None for a word this crate does not serve.
 #[must_use]
 pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
     let (word, rest) = argv.split_first()?;

@@ -1,4 +1,4 @@
-//! The real machine: what `ob_apps::System` does with processes, ports and sockets. The rules over a fake machine are tested in `ob-work`.
+//! What `ob_apps::System` does with processes, ports and sockets; `ob-work` tests the rules over a fake machine.
 
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -13,10 +13,10 @@ use ob_apps::{
 };
 use pretty_assertions::assert_eq;
 
-/// Tests that bind a port take this, so no other test binds the number one has just freed.
+/// Held by tests that bind a port, so no other test binds a number just freed.
 static PORTS: Mutex<()> = Mutex::new(());
 
-/// `System`, except that every wait reaps the finished children first: a child of the test stays a zombie, which keeps its group alive, until someone waits for it.
+/// Reaps finished children before every wait: a zombie child keeps its group alive.
 struct Reaping(System);
 
 impl Procs for Reaping {
@@ -68,12 +68,11 @@ impl Pace for Reaping {
     }
 }
 
-/// Collect every child of this process that has finished, so none stays a zombie.
 fn reap() {
     while let Ok(Some(_)) = rustix::process::wait(rustix::process::WaitOptions::NOHANG) {}
 }
 
-/// Wait, up to five seconds of the host's own sleeps, for `done`.
+/// Gives up after five seconds of the host's sleeps.
 fn until(host: &Reaping, done: impl Fn() -> bool) -> bool {
     for _ in 0..100 {
         if done() {

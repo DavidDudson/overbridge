@@ -1,4 +1,4 @@
-//! `--by calls`: the tool calls of the history files, newest first (`src/recent-calls.ts`, the `calls` branch of `src/history-cli.ts`).
+//! `--by calls`: the tool calls of the history files, newest first.
 
 use std::collections::HashMap;
 
@@ -36,7 +36,7 @@ pub(crate) struct Call {
 }
 
 impl Call {
-    /// The call as `JSON.stringify` prints it: keys in the order the TypeScript object got them.
+    /// The call as JSON; key order is fixed.
     #[must_use]
     pub(crate) fn to_json(&self) -> Value {
         let mut meta = Map::new();
@@ -137,7 +137,7 @@ fn opened(ws: &str, name: &str, id: &str, turn: u32, row: &Claude) -> Call {
     }
 }
 
-/// A repeated id replaces the call it opened in place, as a Map.set does.
+/// A repeated id replaces the call it opened, in place.
 fn open_call(open: &mut Vec<Call>, call: Call) {
     if let Some(slot) = open.iter_mut().find(|ch| ch.id == call.id) {
         *slot = call;
@@ -230,7 +230,7 @@ pub(crate) fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
         .collect()
 }
 
-/// `retriedOf`: the calls whose next call of the same turn started after they ended and was of the same kind.
+/// The calls whose next call of the same turn started after they ended and was of the same kind.
 fn retried_ids(calls: &[Call]) -> std::collections::HashSet<(&str, &str)> {
     let mut groups: HashMap<(&str, u32), Vec<&Call>> = HashMap::new();
     for ch in calls {

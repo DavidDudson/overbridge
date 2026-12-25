@@ -1,7 +1,6 @@
 //! `overbridge worklist show`: the ranked work list a Claude reads, from the cache `worklist.json`.
 //!
-//! The twin of `rank` in `src/pm/worklist.ts`. Anything TypeScript derives more
-//! from than this reads is left to it: a registered repo whose committed config this cannot judge.
+//! A registered repo whose committed config cannot be judged is not served.
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -83,7 +82,7 @@ fn optional<Item>(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Unreadable;
 
-/// `isWorkRow`: a row with every field present of its type, else None.
+/// A row with every field present of its type, else None.
 fn row_of(value: &Value) -> Option<Row> {
     let opts = value.as_object()?;
     let text = |key_k: &str| opts.get(key_k)?.as_str().map(str::to_owned);
@@ -153,15 +152,13 @@ fn only_javascript_reads(text: &str) -> bool {
     surrogate || exponent
 }
 
-/// The cache: its valid rows and its notes; empty for a missing or unusable file. None when a row is not one this
-/// reads the same way as TypeScript.
+/// The cache: its valid rows and its notes; empty for a missing or unusable file. None when a row cannot be read as JavaScript would read it.
 pub(crate) fn read_cache(path: &Path) -> Option<(Vec<Row>, Vec<String>)> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Some((Vec::new(), Vec::new()));
     };
     let Ok(Value::Object(opts)) = serde_json::from_str::<Value>(&text) else {
-        // JSON.parse reads a lone surrogate escape and an out-of-range number (Infinity) that serde_json refuses; the
-        // file is then a cache TypeScript ranks and this cannot hold
+        // JavaScript reads a lone surrogate escape and an out-of-range number (Infinity) that serde_json refuses, so such a file is not one this can hold
         return if only_javascript_reads(&text) {
             None
         } else {
@@ -231,7 +228,7 @@ fn class_info(config: &Value, name: &str) -> Class {
     }
 }
 
-/// Whether a rule pattern matches; None when the pattern does not compile here (TypeScript judges it).
+/// Whether a rule pattern matches; None when the pattern does not compile here.
 pub(crate) fn matches(pattern: Option<&str>, values: &[&str]) -> Option<bool> {
     let Some(pred) = pattern else {
         return Some(true);
@@ -276,8 +273,7 @@ fn queue_class(config: &Value, row: &Row) -> Option<Class> {
     Some(class_info(config, &fallback))
 }
 
-/// Each repo's resolved config, for the repos the rows can start in. A repo whose config does not load is absent, as
-/// in TypeScript; None when a config is one TypeScript must judge.
+/// Each repo's resolved config, for the repos the rows can start in. A repo whose config does not load is absent; None when a config cannot be judged.
 fn load_queues(
     env: &Env,
     git: &dyn Git,
@@ -335,7 +331,7 @@ fn load_queues(
     Some(out)
 }
 
-/// TypeScript must judge this config.
+/// A config that cannot be judged.
 struct Deferred;
 
 /// A repo's bare clone, the branch whose committed config is read and the repo's name.
@@ -345,7 +341,7 @@ struct Head<'a> {
     name: &'a str,
 }
 
-/// `committedConfig`: Ok(None) is a config that does not load (no class).
+/// Ok(None) is a config that does not load (no class).
 fn committed(
     git: &dyn Git,
     head: &Head<'_>,
@@ -524,7 +520,7 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
         .collect()
 }
 
-/// Why `show` printed nothing: the cache file is not one this port reads.
+/// Why `show` printed nothing: the cache file is not one that is read here.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Unserved(std::path::PathBuf);
 
@@ -532,24 +528,21 @@ impl std::fmt::Display for Unserved {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             out,
-            "worklist: {} is not a cache this command reads; delete it and run `overbridge worklist refresh`",
+            "worklist: this command cannot read the cache {}. Delete it. Then run `overbridge worklist refresh`",
             self.0.display()
         )
     }
 }
 
-/// The note `show` ends with when a repo's check-queue rules cannot be read: the list is ranked without classes, as the
-/// TypeScript `loadClassOf` did.
+/// The note `show` ends with when a repo's check-queue rules cannot be read: the list is ranked without classes.
 const QUEUES_NOTE: &str =
-    "note: check-queue rules or repos.toml could not be read; rows are ranked without classes";
+    "note: could not read check-queue rules or repos.toml. Rows are ranked without classes";
 
-/// `overbridge worklist show`: the text TypeScript printed. It reads no flag, as in TypeScript, so the caller drops
-/// whatever follows `show`.
+/// `overbridge worklist show`. It reads no flag, so the caller drops whatever follows `show`.
 ///
 /// # Errors
 ///
-/// [`Unserved`] when the cache is not one this port reads. Unreadable queue rules are not an error: the list is ranked
-/// without classes and says so.
+/// [`Unserved`] when the cache is not one that is read here. Unreadable queue rules are not an error: the list is ranked without classes and says so.
 pub(crate) fn show(env: &Env, git: &dyn Git) -> Result<String, Unserved> {
     let path = env.meta().join("worklist.json");
     let (rows, notes) = read_cache(&path).ok_or_else(|| Unserved(path.clone()))?;
@@ -578,8 +571,8 @@ pub(crate) fn show(env: &Env, git: &dyn Git) -> Result<String, Unserved> {
     Ok(text)
 }
 
-/// The priority class of each row, in the order of `rows`, from its repos' committed check-queue rules. All none when the rules
-/// cannot be read here, so a list ranks without classes as the pane always did.
+/// The priority class of each row, in the order of `rows`, from its repos' committed check-queue
+/// rules. All none when the rules cannot be read here, so a list ranks without classes.
 #[must_use]
 pub fn classes(env: &Env, git: &dyn Git, rows: &[Row]) -> Vec<Option<Class>> {
     let none = || vec![None; rows.len()];

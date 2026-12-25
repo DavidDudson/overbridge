@@ -1,6 +1,7 @@
-//! `item view|from-branch|branch|assigned` against the TypeScript CLI's output: `tests/golden/item/<case>.{out,err,code}` are what
-//! `overbridge item ...` printed in a fresh repo with the case's config, answering `gh` and `jira` from `fake.json` (frozen;
-//! edit them by hand). The repo's path is `<DIR>` in the files.
+//! `item view|from-branch|branch|assigned` against `tests/golden/item/<case>.{out,err,code}`.
+//!
+//! The goldens are `overbridge item ...` output in a fresh repo with the case's config, `gh` and `jira`
+//! answered from `fake.json` (frozen; edit by hand). The repo's path is `<DIR>` in the files.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

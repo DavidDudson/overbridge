@@ -1,6 +1,7 @@
-//! What the targeted diff panel shows, read from the recorded edit or the turn ring. An edit shows only its own
-//! hunk (from the hook's record); a turn shows its start tree against its end tree (the worktree while it still runs), whatever later
-//! turns did. The files come back as the viewer's own `LoadedFile`s, so the panel draws with the same rows as the diff.
+//! The targeted diff panel's data, from the recorded edit or the turn ring.
+//!
+//! An edit shows only its own hunk (the hook's record); a turn shows its start tree against its end tree (the
+//! worktree while running), ignoring later turns. Files are the viewer's `LoadedFile`s, so rows match the diff.
 
 use std::path::Path;
 
@@ -33,8 +34,7 @@ fn lost(title: String, why: &str) -> PanelDoc {
     }
 }
 
-/// One recorded turn as diff targets: each repo's start tree against its end tree (the worktree while the turn has no end yet).
-/// A repo whose tree cannot be read comes back as a failure, so it never reads as no changes.
+/// Each repo's start tree against its end tree (worktree while unfinished). An unreadable tree is a failure, never "no changes".
 fn turn_targets(deps: &Deps<'_>, turn: &ring::Turn) -> (Vec<Side>, Vec<String>) {
     let find = |trees: &[(String, String)], repo: &str| {
         trees

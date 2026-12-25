@@ -1,5 +1,5 @@
 exit 1
 --- out
-{"rerun":false,"reason":"'lint' already had 2 reruns on this commit: treat the failure as real"}
+{"rerun":false,"reason":"'lint' already had 2 reruns on this commit. Treat the failure as real"}
 --- counts
 {"o/r#7@|lint":2}

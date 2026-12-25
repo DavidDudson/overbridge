@@ -1,6 +1,6 @@
 //! The guard's `native-tools` rule: an `overbridge` call in Bash that has a native tool is refused or advised.
 //!
-//! The verdict names the tool call that replaces it, from the table in `proto/native-tools.json` (edited by hand).
+//! The replacement comes from the table in `proto/native-tools.json` (edited by hand).
 
 use std::sync::LazyLock;
 
@@ -10,7 +10,6 @@ use crate::tools::NativeMode;
 
 const TABLE: &str = include_str!("../../../proto/native-tools.json");
 
-/// Who may call a tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Scope {
     Any,
@@ -18,7 +17,6 @@ enum Scope {
     Orchestrator,
 }
 
-/// Who is asking: a workspace's agent or the orchestrator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Who {
     Workspace,
@@ -110,7 +108,7 @@ fn spec_of(val: &Value) -> Option<Spec> {
     })
 }
 
-/// The table; empty when the embedded file does not parse (a test fails then, and no call is advised).
+/// Empty when the embedded file does not parse (a test fails then), so no call is advised.
 static NATIVE: LazyLock<Table> = LazyLock::new(|| {
     let Ok(val) = serde_json::from_str::<Value>(TABLE) else {
         return Table::default();
@@ -132,7 +130,7 @@ static NATIVE: LazyLock<Table> = LazyLock::new(|| {
     }
 });
 
-/// The spec for the CLI words (after `overbridge`), the longest prefix first, the earlier row on a tie.
+/// Longest prefix first, the earlier row on a tie.
 fn spec_for(words: &[String]) -> Option<&'static Spec> {
     let mut best: Option<&'static Spec> = None;
 
@@ -151,14 +149,13 @@ fn spec_for(words: &[String]) -> Option<&'static Spec> {
     best
 }
 
-/// The flag `name` names; `-a` is `--all`.
+/// `-a` is `--all`.
 fn flag_named<'s>(state: &'s Spec, name: &str) -> Option<&'s Flag> {
     let find = |num: &str| state.flags.iter().find(|file| file.name == num);
 
     find(name).or_else(|| if name == "a" { find("all") } else { None })
 }
 
-/// Why a CLI call's words do not become tool arguments.
 #[derive(Debug, thiserror::Error)]
 enum ArgError {
     #[error("missing {0}")]
@@ -171,7 +168,6 @@ enum ArgError {
     NeedsValue(String),
 }
 
-/// The positionals of `state` bound to `words`, or why they do not fit.
 fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>, ArgError> {
     let mut args = Map::new();
     let required = state
@@ -239,7 +235,7 @@ fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>
     Ok(args)
 }
 
-/// Why `rest` could not become tool arguments, or the arguments, in the order `toArgs` builds them: positionals, then flags as typed.
+/// Positionals first, then flags as typed.
 fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, ArgError> {
     let mut flagged = Map::new();
     let mut words: Vec<String> = Vec::new();
@@ -304,7 +300,6 @@ fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, ArgError
     Ok(args)
 }
 
-/// A tool call as Claude shows it: `mcp__overbridge__status {"all":true}`.
 fn call_text(tool: &str, args: &Map<String, Value>) -> String {
     format!(
         "mcp__overbridge__{tool} {}",
@@ -312,7 +307,7 @@ fn call_text(tool: &str, args: &Map<String, Value>) -> String {
     )
 }
 
-/// The `native-tools` block and who is asking. `loaded`: this session's tool server runs, so a ban cannot strand the agent.
+/// `loaded`: this session's tool server runs, so a ban cannot strand the agent.
 #[derive(Debug, Clone, Copy)]
 pub struct Policy<'a> {
     pub mode: NativeMode,
@@ -322,16 +317,13 @@ pub struct Policy<'a> {
     pub loaded: bool,
 }
 
-/// What to do about a command's `overbridge` calls.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Verdict {
-    /// Refuse the call, with this.
     pub block: Option<String>,
-    /// Let it run and tell the agent this.
     pub advice: Option<String>,
 }
 
-/// The tool calls that replace each recognised `overbridge` invocation (the words after the program), apart from the allowed ones.
+/// Allowed invocations are left out.
 fn replacements(invocations: &[Vec<String>], policy: &Policy<'_>) -> Vec<String> {
     let mut out = Vec::new();
 
@@ -371,7 +363,7 @@ fn replacements(invocations: &[Vec<String>], policy: &Policy<'_>) -> Vec<String>
     out
 }
 
-/// Whether the orchestrator may call the tool `name` (without its `mcp__overbridge__` prefix): the table's `any` and `orchestrator` rows.
+/// `name` has no `mcp__overbridge__` prefix; the table's `any` and `orchestrator` rows pass.
 #[must_use]
 pub fn orchestrator_may(name: &str) -> bool {
     NATIVE
@@ -380,7 +372,6 @@ pub fn orchestrator_may(name: &str) -> bool {
         .any(|state| state.tool == name && matches!(state.scope, Scope::Any | Scope::Orchestrator))
 }
 
-/// `nativeVerdict`: what to do about the `overbridge` invocations of a command under `policy`.
 #[must_use]
 pub fn verdict(invocations: &[Vec<String>], policy: &Policy<'_>) -> Verdict {
     if policy.mode == NativeMode::Off {
@@ -394,21 +385,21 @@ pub fn verdict(invocations: &[Vec<String>], policy: &Policy<'_>) -> Verdict {
     }
 
     let how = format!(
-        "call the native tool, not the CLI through Bash: {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq.",
+        "call the native tool, not the CLI through Bash: {}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq.",
         calls.join("; ")
     );
 
     match (policy.mode, policy.loaded) {
         (NativeMode::Ban, true) => Verdict {
             block: Some(format!(
-                "{how} (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+                "{how} (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
             )),
             advice: None,
         },
         (NativeMode::Ban, false) => Verdict {
             block: None,
             advice: Some(format!(
-                "{how} This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+                "{how} This session started before the tools existed, so it did not load them. Relaunch it with overbridge relaunch to get them."
             )),
         },
         _ => Verdict {
@@ -460,7 +451,7 @@ mod tests {
         assert_eq!(
             got.advice,
             Some(format!(
-                "call the native tool, not the CLI through Bash: {call}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+                "call the native tool, not the CLI through Bash: {call}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq."
             ))
         );
         assert_eq!(got.block, None);
@@ -469,13 +460,13 @@ mod tests {
     #[test]
     fn a_ban_with_the_server_loaded_blocks_and_one_without_only_advises() {
         let calls = [words("status")];
-        let how = "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq.";
+        let how = "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON). There is nothing to quote or pipe to jq.";
 
         assert_eq!(
             verdict(&calls, &policy(NativeMode::Ban, true, &[])),
             Verdict {
                 block: Some(format!(
-                    "{how} (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+                    "{how} (overbridge check and overbridge shell stay Bash. The user can keep a form in Bash with native-tools.allow in config.yml)"
                 )),
                 advice: None,
             }
@@ -485,7 +476,7 @@ mod tests {
             Verdict {
                 block: None,
                 advice: Some(format!(
-                    "{how} This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+                    "{how} This session started before the tools existed, so it did not load them. Relaunch it with overbridge relaunch to get them."
                 )),
             }
         );

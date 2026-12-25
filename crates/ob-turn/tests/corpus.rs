@@ -1,5 +1,4 @@
-//! Replays `proto/fixtures/turn/corpus.json`, frozen from the TypeScript code and edited by hand since: every case must
-//! produce the same value.
+//! Replays `proto/fixtures/turn/corpus.json`: every case must produce the same value. Edit the corpus by hand.
 
 use std::fs;
 use std::path::Path;

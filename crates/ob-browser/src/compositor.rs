@@ -1,18 +1,14 @@
-//! Putting the browser window over the diff slot and taking it away again, through the compositor.
+//! Puts the browser window over the diff slot and hides it, through the compositor.
 //!
-//! [`Compositor`] is the port; [`Hyprland`] is the first adapter (sway, i3 and X11 are beside it). It builds one `hyprctl --batch` line and hands it to a
-//! [`Runner`], so the commands are tested without a compositor. Windows are found by their class (see
-//! `launch::window_class`), never by title.
+//! Windows are found by their class (see `launch::window_class`), never by title.
 
 use crate::driver::Surface;
 use crate::geometry::Rect;
 
-/// A compositor refused or could not be asked.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct CompositorError(pub String);
 
-/// What a compositor does for the browser.
 pub trait Compositor {
     /// Float the window of `class` over `rect` on `workspace`, on top of its neighbours.
     ///
@@ -27,14 +23,13 @@ pub trait Compositor {
     fn hide(&mut self, class: &str) -> Result<(), CompositorError>;
 }
 
-/// Runs a compositor's control program.
 pub trait Runner {
     /// # Errors
     /// The program is missing, fails or runs past its limit.
     fn run(&mut self, program: &str, args: &[String]) -> Result<(), CompositorError>;
 }
 
-/// The workspace that holds a hidden browser window; nothing shows it.
+/// Nothing shows this workspace.
 const HIDDEN_WORKSPACE: &str = "special:overbridge-browser";
 
 pub(crate) fn plain(name: &str) -> bool {
@@ -44,7 +39,7 @@ pub(crate) fn plain(name: &str) -> bool {
             .all(|part| part.is_ascii_alphanumeric() || matches!(part, '-' | '_' | '.'))
 }
 
-/// Workspace names a compositor reads as a direction or a toggle, not as a name.
+/// A compositor reads these as a direction or a toggle, not as a workspace name.
 const WORKSPACE_KEYWORDS: &[&str] = &[
     "next",
     "prev",
@@ -55,7 +50,6 @@ const WORKSPACE_KEYWORDS: &[&str] = &[
     "number",
 ];
 
-/// What `show` checks before it runs anything: a plain workspace name and a rectangle with some area.
 pub(crate) fn placeable(workspace: &str, rect: Rect) -> Result<(), CompositorError> {
     if !plain(workspace) || !not_keyword(workspace) {
         return Err(CompositorError(format!("not a workspace: {workspace}")));
@@ -64,7 +58,7 @@ pub(crate) fn placeable(workspace: &str, rect: Rect) -> Result<(), CompositorErr
     has_area(rect)
 }
 
-/// A slot a window can be put in: compositors refuse or ignore a zero size.
+/// Compositors refuse or ignore a zero size.
 pub(crate) fn has_area(rect: Rect) -> Result<(), CompositorError> {
     if rect.width == 0 || rect.height == 0 {
         return Err(CompositorError("the slot has no area".to_owned()));
@@ -73,12 +67,11 @@ pub(crate) fn has_area(rect: Rect) -> Result<(), CompositorError> {
     Ok(())
 }
 
-/// Whether `name` is not a compositor keyword.
 pub(crate) fn not_keyword(name: &str) -> bool {
     !WORKSPACE_KEYWORDS.contains(&name)
 }
 
-/// The `hyprctl` window selector of a class: a regular expression, so a dot is escaped.
+/// A regular expression, so a dot is escaped.
 fn selector(class: &str) -> Result<String, CompositorError> {
     if plain(class) {
         Ok(format!("class:^({})$", class.replace('.', "\\.")))
@@ -87,14 +80,14 @@ fn selector(class: &str) -> Result<String, CompositorError> {
     }
 }
 
-/// How a Hyprland takes dispatches: Lua expressions from 0.55 on, the older text commands before.
+/// Hyprland takes Lua dispatches from 0.55 on, the older text commands before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Syntax {
     Lua,
     Legacy,
 }
 
-/// One thing done to the browser's window; `window` is its `class:^(..)$` selector.
+/// `window` is a `class:^(..)$` selector.
 enum Step {
     Workspace(String),
     Float,
@@ -136,11 +129,9 @@ impl Step {
     }
 }
 
-/// Hyprland, driven with `hyprctl --batch`.
+/// Hyprland 0.55 and later refuse the older text form, so a batch is tried as Lua, then as text, and the one that worked is kept.
 ///
-/// Hyprland 0.55 and later read each dispatch as a Lua expression and refuse the older text form, so a batch is tried as
-/// Lua first and as text when that fails; the one that worked is kept for the next call. Hyprland answers `ok` for a
-/// window that does not exist, so a refusal means the syntax, not a missing window.
+/// Hyprland answers `ok` for a window that does not exist, so a refusal means the syntax.
 #[derive(Debug)]
 pub struct Hyprland<R> {
     runner: R,
@@ -225,8 +216,6 @@ impl<R: Runner> Compositor for Hyprland<R> {
     }
 }
 
-/// The browser's [`Surface`] on a compositor: reveal floats the window over the slot, conceal hides it.
-///
 /// A failed call is kept for [`failure`](Self::failure) and the next call tries again.
 #[derive(Debug)]
 pub struct CompositorSurface<C> {
@@ -249,12 +238,11 @@ impl<C: Compositor> CompositorSurface<C> {
         }
     }
 
-    /// Where the slot is now; it takes effect at the next reveal.
+    /// Takes effect at the next reveal.
     pub const fn place(&mut self, rect: Rect) {
         self.rect = rect;
     }
 
-    /// The error of the last reveal or conceal, if it failed.
     #[must_use]
     pub const fn failure(&self) -> Option<&CompositorError> {
         self.failure.as_ref()
@@ -333,7 +321,7 @@ mod tests {
          dispatch movewindowpixel exact 600 50,class:^(overbridge-browser-ws1)$ ; \
          dispatch alterzorder top,class:^(overbridge-browser-ws1)$";
 
-    /// A runner that refuses a batch holding `refuse`, as a Hyprland of the other syntax does.
+    /// Refuses a batch holding `refuse`, as a Hyprland of the other syntax does.
     struct Picky {
         calls: Calls,
         refuse: &'static str,

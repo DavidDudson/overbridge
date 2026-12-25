@@ -16,6 +16,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "this is a review environment: nothing is posted, pushed or changed on GitHub. Hold the feedback with `overbridge review hold`; the user posts it"
+    "reason": "this is a review environment. Do not post, push or change anything on GitHub. Hold the feedback with `overbridge review hold`. The user posts it"
   }
 }

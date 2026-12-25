@@ -2,10 +2,9 @@
 //! Rust or TypeScript symbol, from Bash, the REPL's dollar-template form or the Grep tool) and "whole-file-read" (a whole read of a long Rust or
 //! TypeScript file, from Read or `cat`).
 //!
-//! Advice only, never a block. Off unless `OVERBRIDGE_LSP_NUDGE` is set (the root `lsp` config block replaces that switch once
-//! `ob-config`'s root file has room for it); `OVERBRIDGE_NO_LSP_NUDGE` turns it off again. Pure over the call plus a small store
-//! (`lsp_rules.rs`) of when each rule last fired, so the hook stays at its fast-path cost: no socket, no process. It points at
-//! Claude Code's built-in `LSP` tool; the obd-owned service in the design would change only the sentence the advice says.
+//! Advice only, never a block. Off unless `OVERBRIDGE_LSP_NUDGE` is set; `OVERBRIDGE_NO_LSP_NUDGE`
+//! turns it off again. Pure over the call plus a small store (`lsp_rules.rs`) of when each rule
+//! last fired, to stay on the hook's fast path: no socket, no process. It points at Claude Code's built-in `LSP` tool.
 
 use std::path::Path;
 
@@ -58,7 +57,7 @@ const FILTER_FLAGS: &[&str] = &["-g", "--glob", "-t", "--type"];
 /// The flags that carry the pattern as their value.
 const PATTERN_FLAGS: &[&str] = &["-e", "--regexp"];
 
-/// File types and extensions the language servers in the design cover.
+/// File types and extensions the language servers cover.
 const CODE_KINDS: &[&str] = &["rs", "rust", "ts", "tsx", "mts", "cts", "typescript"];
 
 /// What a search looks for and where.
@@ -395,7 +394,7 @@ fn message(hit: &Hit) -> String {
 
     if hit.rule == WHOLE_FILE_READ {
         return format!(
-            "Advice only: `{}` is a long {name} file and was read whole. Outline first: the `LSP` tool with operation `documentSymbol` on it lists its types and functions with line ranges, then Read just the part you need with offset and limit. A whole read is right for a file you will rewrite.",
+            "Advice only: `{}` is a long {name} file and was read whole. Outline it first with the `LSP` tool, operation `documentSymbol`. It lists types and functions with line ranges. Then Read only the part you need with offset and limit. Read it whole if you will rewrite it.",
             hit.key
         );
     }
@@ -403,7 +402,7 @@ fn message(hit: &Hit) -> String {
     let symbol = &hit.key;
 
     format!(
-        "Advice only: `{symbol}` looks like a {name} symbol, and the search ran. For where it is defined, the `LSP` tool answers exactly: operation `workspaceSymbol` with query `{symbol}`, then `goToDefinition` or `findReferences` from the position it returns; `documentSymbol` lists a file's outline before you read it. Keep text search for strings, comments, tests and config, which a language server does not index."
+        "Advice only: `{symbol}` looks like a {name} symbol, and the search ran. To find its definition exactly, use the `LSP` tool. Call `workspaceSymbol` with query `{symbol}`, then `goToDefinition` or `findReferences` from the returned position. `documentSymbol` outlines a file before you read it. A language server does not index strings, comments, tests or config. Use text search for those."
     )
 }
 

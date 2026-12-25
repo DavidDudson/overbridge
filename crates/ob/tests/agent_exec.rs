@@ -50,7 +50,7 @@ fn a_resume_waits_for_a_live_session_that_holds_no_lock() {
 
     assert_eq!(
         line(resumed.stderr.as_mut().expect("stderr")),
-        format!("overbridge: w's agent is already running (pid {pid}); waiting for it to exit\n")
+        format!("overbridge: w's agent is already running (pid {pid}). Waiting for it to exit\n")
     );
     std::fs::remove_file(entry).expect("entry gone");
     assert!(resumed.wait().expect("resume ends").success());
@@ -65,7 +65,7 @@ fn a_second_agent_waits_for_the_first_to_exit() {
     let mut second = agent(root.path(), "echo second");
     assert_eq!(
         line(second.stderr.as_mut().expect("stderr")),
-        "overbridge: w's agent is already running; waiting for it to exit\n"
+        "overbridge: w's agent is already running. Waiting for it to exit\n"
     );
     assert!(second.try_wait().expect("status").is_none());
 

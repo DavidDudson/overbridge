@@ -1,4 +1,4 @@
-//! `ci rerun` (`ciRerunMain` in `src/ci-rerun-run.ts`): rerun a check's failed job once, within the flake budget per check and commit.
+//! `ci rerun`: rerun a check's failed job once, within the flake budget per check and commit.
 
 use std::path::{Path, PathBuf};
 
@@ -131,7 +131,7 @@ pub(super) fn rerun_with(
 
     if spent >= RERUN_BUDGET {
         return no(format!(
-            "'{check}' already had {spent} reruns on this commit: treat the failure as real"
+            "'{check}' already had {spent} reruns on this commit. Treat the failure as real"
         ));
     }
 

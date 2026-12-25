@@ -1,5 +1,3 @@
-//! `logs`: the root's log retention block, with its size and age parsers.
-
 use crate::js::{num_json, number_with_unit, to_js_string};
 use crate::problems::Problems;
 use serde_json::{Value, json};
@@ -13,7 +11,7 @@ pub(crate) fn default_logs() -> Value {
     json!({ "level": "info", "maxSize": 5 * 1_048_576, "maxFiles": 5, "maxTotal": 200 * 1_048_576, "maxAge": 14 * 86_400_000_i64 })
 }
 
-/** `parseBytes`: `5MB`, `512k`, `1g` or a bare byte count. */
+/// `5MB`, `512k`, `1g` or a bare byte count.
 fn parse_bytes(value: &Value) -> Option<f64> {
     let (number, unit) = number_with_unit(&to_js_string(value))?;
     let factor = match unit.as_str() {

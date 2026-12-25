@@ -1,4 +1,4 @@
-//! One issue or PR as the bulk read reports it, and the one-line renderings of it (ports of `src/gh-bulk.ts`).
+//! One issue or PR as the bulk read reports it, and the one-line renderings of it.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};

@@ -1,5 +1,5 @@
-//! What the diff pane shows and how it is kept between renders: the scope (branch or the last turn), the mode
-//! (focused or full), whether the context is relaxed, and the pinned turn. The file is `<meta>/diff-view/<ws>.json`.
+//! The diff pane's view kept between renders: scope (branch or last turn), mode (focused or full), relaxed
+//! context and pinned turn, in `<meta>/diff-view/<ws>.json`.
 
 use std::path::Path;
 

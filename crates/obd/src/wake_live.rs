@@ -49,7 +49,7 @@ pub(crate) fn write_report(root: &Path, ws: &str, batches: &[Batch]) -> Result<S
 
     if kind.file_type().is_symlink() || !kind.is_dir() {
         return Err(format!(
-            "{} is not a plain folder, so the check results are not written there; remove it and the next tick writes them",
+            "{} is not a plain folder, so the check results are not written there. Remove it and the next tick writes them",
             dir.display()
         )
         .into());

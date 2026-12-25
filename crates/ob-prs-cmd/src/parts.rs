@@ -1,5 +1,3 @@
-//! The pieces of the Pull Requests pane that hold no logic of their own: its two lists, the key table and the table names.
-
 use std::cell::Cell;
 
 use crate::checklist::{Held, ReviewEvent};
@@ -29,7 +27,6 @@ pub(crate) const fn other(table: Table) -> Table {
     }
 }
 
-/// One table of the pane: its rows, cursor, scroll, footer and the refresh running for it.
 #[derive(Debug)]
 pub(crate) struct List {
     pub(crate) cache: Cache,
@@ -63,16 +60,16 @@ impl List {
     }
 }
 
-/// What the pane does once the run it started has ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What the pane does once its run has ended.
 pub(crate) enum After {
-    /// The change shows up in the list only after a full read.
+    /// The change shows in the list only after a full read.
     Refresh,
     ReadFacts,
 }
 
-/// What waits for `Pane::work`, which runs after the screen says why it waits.
 #[derive(Debug)]
+/// Waits for `Pane::work`, which runs after the screen says why it waits.
 pub(crate) struct Send {
     pub(crate) ws: String,
     pub(crate) event: ReviewEvent,
@@ -80,7 +77,6 @@ pub(crate) struct Send {
     pub(crate) confirmed: Held,
 }
 
-/// An action of the pane's key table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Act {
     Move(Nav),
@@ -98,7 +94,7 @@ pub(crate) enum Act {
     Sort,
 }
 
-/// The action `key` means in `table`, when the table supports it.
+/// None when `table` does not support the key's action.
 pub(crate) fn act_of(table: Table, key: &str) -> Option<Act> {
     let shared = match key {
         "j" | "down" => Act::Move(Nav::Down),

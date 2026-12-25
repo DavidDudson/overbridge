@@ -1,4 +1,4 @@
-//! `worklistModel` of `src/gui-model.ts`, in the pick-up order of `ob_worklist::rank`.
+//! In `ob_worklist::rank` pick-up order.
 
 use std::collections::{HashMap, HashSet};
 
@@ -6,29 +6,28 @@ use ob_proto::gui::{Ranking, WorkRow, Worklist};
 use ob_worklist::{Class, class_key, frees, key_of, rank};
 use serde::Deserialize;
 
-/// The priority class of one row: its name and place in `priority-classes` (0 first).
+/// `priority-classes` name and place (0 first).
 #[derive(Debug, Clone, Deserialize)]
 pub struct RowClass {
     pub name: String,
     pub rank: usize,
 }
 
-/// What the cache does not hold and the machine that serves it does.
+/// What the serving machine holds and the cache does not.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Facts {
-    /// One entry per cached row, in cache order; a missing one has no class.
+    /// One per cached row, in cache order.
     #[serde(default)]
     pub classes: Vec<Option<RowClass>>,
-    /// The links of the silenced rows.
+    /// By link.
     #[serde(default)]
     pub silenced: HashSet<String>,
 }
 
-/// Reads the [`Facts`] of the cached rows from the machine; only the worklist view calls it.
+/// Only the worklist view calls it.
 pub type FactsOf<'a> = &'a dyn Fn(&[WorkRow]) -> Facts;
 
-/// The inputs of `GET /view/worklist`: `worklist.json` and the facts about its rows. A row's fields beyond the model's
-/// are read past, which is the projection `worklistModel` does by hand.
+/// Extra row fields are ignored.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub cache: Worklist,
@@ -36,7 +35,6 @@ pub struct Input {
     pub facts: Facts,
 }
 
-/// The open rows of the cached list in pick-up order, each with its ranking and what waits on it.
 #[must_use]
 pub fn worklist(input: Input) -> Worklist {
     let Input { cache, facts } = input;

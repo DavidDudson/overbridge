@@ -991,7 +991,7 @@
     "next": {
      "action": "rerun",
      "command": "overbridge ci rerun ob --pr 5 --check 'test (ubuntu)'",
-     "why": "test (ubuntu) failed on infrastructure; 1 rerun(s) left"
+     "why": "test (ubuntu) failed on infrastructure. 1 rerun(s) left"
     }
    }
   },
@@ -1455,7 +1455,7 @@
     "next": {
      "action": "address-review",
      "command": "overbridge pr context ob --pr 5",
-     "why": "1 unresolved human thread(s): fix the code, leave the threads to the reviewer"
+     "why": "1 unresolved human thread(s). Fix the code. Leave the threads to the reviewer."
     }
    }
   },
@@ -1840,7 +1840,7 @@
     "next": {
      "action": "verify",
      "command": "overbridge pr context ob --pr 5",
-     "why": "GitHub could not be read again (stale: boom), so nothing can be called ready: check the rest by hand"
+     "why": "GitHub could not be read again (stale: boom), so nothing can be called ready. Check the rest by hand."
     },
     "note": "stale: boom"
    }
@@ -1927,7 +1927,7 @@
     "next": {
      "action": "verify",
      "command": "overbridge pr context ob --pr 5",
-     "why": "GitHub's reply was cut short (threads, checks), so nothing can be called ready: check the rest by hand"
+     "why": "GitHub's reply was cut short (threads, checks), so nothing can be called ready. Check the rest by hand."
     }
    }
   },
@@ -2007,7 +2007,7 @@
     "next": {
      "action": "wait",
      "command": "",
-     "why": "checks pass and no thread is open; the PR is blocked on an approval or a rule"
+     "why": "checks pass and no thread is open. The PR is blocked on an approval or a rule"
     }
    }
   }

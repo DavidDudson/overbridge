@@ -1,6 +1,5 @@
-//! String helpers that count the way JavaScript's `padEnd`, `padStart` and `slice` do, so a row pads as the TypeScript view pads it.
+//! String helpers that count UTF-16 units, as JavaScript `padEnd`, `padStart` and `slice` do.
 
-/// `ms` as `5m`, `3h` or `2d`: how long ago, for a table (`ago` of `src/history-report.ts`).
 #[must_use]
 pub(crate) fn ago(ms: i64) -> String {
     let minutes = (ms.max(0)) / 60_000;
@@ -22,19 +21,17 @@ fn fill(text: &str, width: usize) -> String {
     " ".repeat(width.saturating_sub(units(text)))
 }
 
-/// `text` padded on the right to `width` UTF-16 units.
 #[must_use]
 pub(crate) fn pad_end(text: &str, width: usize) -> String {
     format!("{text}{}", fill(text, width))
 }
 
-/// `text` padded on the left to `width` UTF-16 units.
 #[must_use]
 pub(crate) fn pad_start(text: &str, width: usize) -> String {
     format!("{}{text}", fill(text, width))
 }
 
-/// The first `count` UTF-16 units of `text`; a letter that would straddle the cut is dropped.
+/// A letter straddling the cut is dropped.
 #[must_use]
 pub(crate) fn head(text: &str, count: usize) -> String {
     let mut used = 0_usize;

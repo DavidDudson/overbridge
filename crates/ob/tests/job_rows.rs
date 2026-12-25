@@ -1,4 +1,4 @@
-//! `ob` serving a refresh client appends the job row TypeScript's `timedPass` would, and `ob history --by jobs` lists it.
+//! `ob` serving a refresh client appends its job row, and `ob history --by jobs` lists it.
 
 use std::error::Error;
 use std::path::Path;
@@ -26,7 +26,7 @@ fn copy(from: &Path, to: &Path) -> Res {
     Ok(())
 }
 
-/// A root holding the fixture `top-root` (workspace `ws`).
+/// Holds the fixture `top-root` (workspace `ws`).
 fn root() -> Result<tempfile::TempDir, Box<dyn Error>> {
     let dir = temp_dir()?;
     let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-cli/tests/golden/top-root");
@@ -93,7 +93,7 @@ fn a_declined_refresh_writes_no_row_here() -> Res {
     let dir = root()?;
     let root = dir.path().canonicalize()?.join("root");
 
-    // no `--ws` and no bound workspace: the Rust refresh declines and nothing else owns `top refresh`
+    // no `--ws` and no bound workspace: the refresh declines and nothing else owns `top refresh`
     ob(&root)?.args(["top", "refresh"]).assert().code(1);
 
     assert!(!root.join(".overbridge/job-history/server.jsonl").exists());

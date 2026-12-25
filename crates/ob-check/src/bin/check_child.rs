@@ -1,5 +1,5 @@
-//! The check flow as a process, as the real binary runs it: the args are the words after `check`.
-//! The signal tests start it and stop it with TERM or INT, so the signals hit a process that runs `flow::run` and nothing else.
+//! The check flow as a process: the args are the words after `check`. The signal tests stop it with
+//! TERM or INT, so signals hit a process that runs `flow::run` and nothing else.
 
 use std::io::Write as _;
 use std::process::ExitCode;

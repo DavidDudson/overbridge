@@ -19,9 +19,8 @@ pub(crate) const SYMBOL_GREP: &str = "symbol-grep";
 pub(crate) const WHOLE_FILE_READ: &str = "whole-file-read";
 pub(crate) const POST_EDIT_DIAGNOSTICS: &str = "post-edit-diagnostics";
 
-/// Whether the workspace opted in to language servers: the marker `overbridge lsp enable` writes and obd keeps in step with the
-/// state. Every LSP rule is silent without it, so no advice points at a tool that would refuse. A name that is not one plain
-/// folder name never matches.
+/// Whether the workspace opted in to language servers: the marker `overbridge lsp enable` writes
+/// and obd keeps in step with the state. Every LSP rule is silent without it. A name that is not one plain folder name never matches.
 pub(crate) fn opted_in(meta: &Path, ws: &str) -> bool {
     !ws.is_empty()
         && !ws.starts_with('.')
@@ -50,8 +49,7 @@ impl Default for Tuning {
     }
 }
 
-/// A call that matched a rule: the rule, what it was about (the symbol or the file; kept to compare the next call, never logged)
-/// and the language it was in.
+/// A matched rule, what it was about (symbol or file; compared with the next call, never logged) and its language.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Hit {
     pub rule: &'static str,

@@ -16,7 +16,7 @@ const ROW_HEAD: [&str; 8] = [
     "top reasons",
 ];
 
-/// Share as a whole percent: `Math.round(100 * count / of)`, none with nothing to divide.
+/// `Math.round(100 * count / of)`, none when `of` is 0.
 const fn percent(count: u64, of: u64) -> Option<u64> {
     count
         .saturating_mul(200)
@@ -74,7 +74,6 @@ fn table(head: &[String], rows: &[Vec<String>]) -> Vec<String> {
         .collect()
 }
 
-/// The three most frequent reasons of a row, most first.
 fn top_reasons(row: &Row) -> String {
     let mut ranked: Vec<&(String, u64)> = row.by_reason.iter().collect();
 
@@ -136,11 +135,10 @@ fn overlap_lines(stats: &Stats) -> Vec<String> {
     out
 }
 
-/// The stats as text: per source, per reviewer, the overlap matrix, and why findings were not acted on.
 pub(crate) fn render_stats(stats: &Stats, days: f64) -> String {
     if stats.total == 0 {
         return format!(
-            "No review findings recorded in the last {} days. Panels record theirs at review aggregate; bots' with overbridge findings ingest.",
+            "No review findings recorded in the last {} days. Panels record theirs at review aggregate. Record bots' findings with overbridge findings ingest.",
             js::number_text(days)
         );
     }
@@ -151,7 +149,7 @@ pub(crate) fn render_stats(stats: &Stats, days: f64) -> String {
     let reviewer_rows: Vec<Vec<String>> = stats.reviewers.iter().map(row_cells).collect();
     let mut out = vec![
         format!(
-            "{total} findings in the last {} days; {cross} ({}) were raised by more than one source.",
+            "{total} findings in the last {} days. {cross} ({}) were raised by more than one source.",
             js::number_text(days),
             shown_percent(percent(cross, total))
         ),
@@ -194,7 +192,6 @@ pub(crate) fn render_stats(stats: &Stats, days: f64) -> String {
     out.join("\n")
 }
 
-/// One finding as a line, or with its decision and whole text under it.
 pub(crate) fn render_finding(found: &Resolved, full: bool) -> String {
     let record = &found.record;
     let decision = found.disposition.as_ref();

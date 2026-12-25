@@ -1,12 +1,10 @@
 //! Config for overbridge: the root `config.yml`, a repo's `overbridge.yml`, and how they layer.
 //!
-//! Values stay JSON (`serde_json::Value`), camelCase with key order kept: the shape `src/config-read.ts` hands to
-//! TypeScript, and `config get` walks it by key. `test/fixtures/config-corpus.json` holds the expected config or error
-//! text of every case; `tests/corpus.rs` replays it.
+//! Values stay JSON (`serde_json::Value`), camelCase with key order kept, and `config get` walks it by key.
+//! `test/fixtures/config-corpus.json` holds the expected config or error text of every case; `tests/corpus.rs` replays it.
 //!
-//! One thing is not judged here: a regular expression the `regex` crate rejects, which a JS engine may accept
-//! (look-around) or reject with its own wording. It returns [`ConfigError::Defer`], and `ob config` refuses the file
-//! ("cannot judge this config").
+//! A regular expression the `regex` crate rejects is not judged: a JS engine may accept it (look-around) or reject
+//! it with its own wording. It returns [`ConfigError::Defer`], and `ob config` refuses the file ("cannot judge this config").
 
 mod approvals;
 mod bindings;
@@ -49,12 +47,10 @@ pub use set::{SetError, parse_config_value, render_value, set_yaml_value};
 
 use std::path::Path;
 
-/// The file name of a repo's own config.
 pub const CONFIG_FILE: &str = "overbridge.yml";
-/// The file name of the root config.
 pub const ROOT_CONFIG_FILE: &str = "config.yml";
 
-/// Parse YAML text; `file` names it in the error. An empty document is `null`.
+/// `file` names the text in errors. An empty document is `null`.
 ///
 /// # Errors
 /// [`ConfigError::Yaml`] when the text is not YAML a config can use.
@@ -65,7 +61,7 @@ pub fn parse_yaml(text: &str, file: &str) -> Result<Json, ConfigError> {
     })
 }
 
-/// Parse YAML text and validate it as one whole repo config, with no root layers.
+/// One whole repo config, with no root layers.
 ///
 /// # Errors
 /// The YAML or validation error, or a [`ConfigError::Defer`].
@@ -73,7 +69,7 @@ pub fn parse_config(text: &str, file: &str) -> Result<Json, ConfigError> {
     validate_config(Some(&parse_yaml(text, file)?), file, Options::default())
 }
 
-/// Read and check the root config at `path`. A missing file has no layers.
+/// A missing file has no layers.
 ///
 /// # Errors
 /// An unreadable file, bad YAML, or an invalid config.
@@ -86,7 +82,7 @@ pub fn load_root_layers(path: &Path) -> Result<RootLayers, ConfigError> {
     root_layers_from(raw.as_ref(), &file)
 }
 
-/// Load a repo config file with the root layers applied. A missing file means the root layers alone.
+/// A missing file means the root layers alone.
 ///
 /// # Errors
 /// An unreadable file, bad YAML, or an invalid config.

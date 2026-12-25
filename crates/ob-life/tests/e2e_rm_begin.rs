@@ -1,5 +1,5 @@
-//! `rm <ws> --begin` through the command line against a real tmux server and real git worktrees: it marks the workspace and starts the
-//! worker, refuses unsaved work unless it is a kill, and leaves every tab where it is for the calling frontend to move.
+//! CLI `rm <ws> --begin` on real tmux and worktrees: marks the workspace, starts the worker, refuses unsaved work unless a kill and leaves
+//! tabs for the calling frontend to move.
 
 mod common;
 mod exe;
@@ -127,7 +127,7 @@ fn a_begin_without_kill_refuses_unsaved_work_and_a_bad_cause_is_a_usage_error() 
         begin(&server, &world, &own, &["rm", "w1", "--begin"])?,
         (
             1,
-            "overbridge: w1 has uncommitted changes or unpushed commits; not removing".to_owned()
+            "overbridge: w1 has uncommitted changes or unpushed commits. Not removing".to_owned()
         )
     );
     assert_eq!(mark(&world)?, Value::Null);

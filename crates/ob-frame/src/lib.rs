@@ -1,20 +1,19 @@
 //! The attach stream of the PTY host: `tag u8 | length u32 big endian | payload`.
 //!
-//! The host writes it with [`encode`]; every client (the tmux pane, the GUI terminal) reads it with [`FrameDecoder`]. [`parse`] is the
-//! one loop that finds whole frames in bytes, and the decoder is built on it.
+//! The host writes it with [`encode`]; every client (tmux pane, GUI terminal) reads it with [`FrameDecoder`].
+//! [`parse`] is the one frame-finding loop; the decoder is built on it.
 
 use thiserror::Error;
 
-/// Tag of a frame that carries terminal output; the first one is the replay.
+/// Terminal output; the first one is the replay.
 pub const TAG_OUTPUT: u8 = 0;
-/// Tag of the frame that ends the stream; its payload is the exit as JSON.
+/// Ends the stream; the payload is the exit as JSON.
 pub const TAG_EXIT: u8 = 1;
 /// Largest payload a decoder accepts unless told otherwise.
 pub const DEFAULT_MAX_PAYLOAD: usize = 16 * 1024 * 1024;
 
 const HEADER_BYTES: usize = 5;
 
-/// One frame as bytes: the tag, the length and the payload.
 #[must_use]
 pub fn encode(tag: u8, payload: &[u8]) -> Vec<u8> {
     let len = u32::try_from(payload.len()).unwrap_or(u32::MAX);
@@ -26,21 +25,20 @@ pub fn encode(tag: u8, payload: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A whole frame found in a buffer, of any tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Raw<'buf> {
     pub tag: u8,
     pub payload: &'buf [u8],
 }
 
-/// The announced payload length of the header at the front of `buf`; none while the header is cut.
+/// None while the header is cut.
 fn announced(buf: &[u8]) -> Option<usize> {
     let [_, first, second, third, fourth] = *buf.split_first_chunk::<HEADER_BYTES>()?.0;
 
     Some(usize::try_from(u32::from_be_bytes([first, second, third, fourth])).unwrap_or(usize::MAX))
 }
 
-/// The whole frames at the front of `buf` and how many bytes they took; a cut frame stays unread.
+/// Returns the bytes taken; a cut frame stays unread.
 #[must_use]
 pub fn parse(buf: &[u8]) -> (Vec<Raw<'_>>, usize) {
     let mut frames = Vec::new();
@@ -62,36 +60,24 @@ pub fn parse(buf: &[u8]) -> (Vec<Raw<'_>>, usize) {
     (frames, buf.len().saturating_sub(rest.len()))
 }
 
-/// One decoded frame of an attach stream.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Frame {
-    /// Bytes the terminal printed.
     Output(Vec<u8>),
-    /// The session ended; the payload is the exit info as JSON.
+    /// The payload is the exit info as JSON.
     Exit(Vec<u8>),
 }
 
-/// A frame the decoder refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum FrameError {
-    /// The header announced more payload than the decoder allows.
     #[error("frame of {length} bytes is over the {max} byte limit")]
-    TooLarge {
-        /// Announced payload length.
-        length: usize,
-        /// The limit in force.
-        max: usize,
-    },
+    TooLarge { length: usize, max: usize },
 }
 
-/// Splits a byte stream into frames, whatever the chunking.
-///
 /// A frame with an unknown tag is skipped, so a newer daemon can add one without breaking an older client.
 #[derive(Debug)]
 pub struct FrameDecoder {
     pending: Vec<u8>,
     max_payload: usize,
-    /// The announced length that ended the stream, once one did.
     refused: Option<usize>,
 }
 
@@ -102,7 +88,6 @@ impl Default for FrameDecoder {
 }
 
 impl FrameDecoder {
-    /// A decoder that refuses payloads over `max_payload` bytes.
     #[must_use]
     pub const fn new(max_payload: usize) -> Self {
         Self {
@@ -112,18 +97,16 @@ impl FrameDecoder {
         }
     }
 
-    /// The bytes of a frame still cut, waiting for the rest.
     #[must_use]
     pub fn pending(&self) -> &[u8] {
         &self.pending
     }
 
-    /// Adds bytes and returns every frame they complete.
+    /// Returns every frame the added bytes complete.
     ///
     /// # Errors
-    /// [`FrameError::TooLarge`] when a header announces more than the limit. The stream cannot be trusted past that
-    /// point: frames that came before the header are returned by that call, and every later call fails the same way, so
-    /// the caller reattaches.
+    /// [`FrameError::TooLarge`] when a header announces more than the limit. The stream cannot be trusted past that point: earlier frames are
+    /// returned by that call, every later call fails the same way, so the caller reattaches.
     pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<Frame>, FrameError> {
         if let Some(length) = self.refused {
             return Err(FrameError::TooLarge {

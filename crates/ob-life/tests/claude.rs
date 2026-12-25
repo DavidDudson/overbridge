@@ -1,6 +1,4 @@
-//! `orchestration_launch` over every case of `golden/claude.json`, which was recorded from the TypeScript `firstSessionArgs` and `orchestrationArgs` before they were deleted;
-//! `firstSessionArgs`, `scaffoldOrchestration` and `orchestrationArgs`: the first session's args, the argv, the settings file the tab's
-//! Claude loads, the Code Mode env and what the launch printed on stderr.
+//! `orchestration_launch` over `golden/claude.json` (never regenerated): first-session args, argv, the tab's settings file, Code Mode env, stderr.
 
 use std::path::Path;
 
@@ -34,7 +32,7 @@ fn words(case: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-/// The environment the recorder launched under.
+/// The environment the cases were recorded under.
 fn launch_vars(root: &Path, package: &Path) -> Vars {
     let at = |name: &str| root.join(name).display().to_string();
 
@@ -54,7 +52,7 @@ fn launch_vars(root: &Path, package: &Path) -> Vars {
     ])
 }
 
-/// What one case gave, in the shape the recorder keeps it, with the root and the package folder replaced.
+/// What one case gave, in the shape of the recording, with the root and the package folder replaced.
 fn launched(case: &Value) -> Res<Value> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().canonicalize()?.join("root");

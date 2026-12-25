@@ -1,6 +1,5 @@
-//! `overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear`: the phase this workspace's agent is in before its PR exists.
-//!
-//! `plan` also forgets the last item's local progress facts.
+//! `overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear`: this workspace's agent phase
+//! before its PR exists. `plan` also forgets the last item's local progress facts.
 
 use std::path::Path;
 
@@ -89,7 +88,7 @@ pub(crate) fn in_state(env: &Env, ws: &str) -> bool {
         .is_some()
 }
 
-/// The record TypeScript writes: key order `phase`, `layer`, `at`, then a newline.
+/// The phase record: key order `phase`, `layer`, `at`, then a newline.
 pub(crate) fn record(phase: &str, layer: Option<(u64, u64)>, at: u64) -> String {
     let mut fields = Map::new();
     fields.insert("phase".to_owned(), json!(phase));
@@ -118,7 +117,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ws) = env.name.as_deref() else {
         return refuse(
             io,
-            "not inside a workspace; cd into one or pass --ws <name>",
+            "not inside a workspace. Either cd into one or pass --ws <name>",
         );
     };
 
@@ -270,7 +269,8 @@ mod tests {
             go(&env, &["implement"], 1),
             (
                 Exit::Code(1),
-                "overbridge: not inside a workspace; cd into one or pass --ws <name>\n".to_owned()
+                "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n"
+                    .to_owned()
             )
         );
     }

@@ -1,19 +1,17 @@
-//! The JavaScript string and number behaviour the TypeScript command relied on: what `trim` and `\s` count as white space, UTF-16
-//! lengths and cuts, and how `JSON.stringify` prints a value.
+//! JavaScript string and number behaviour: white space, UTF-16 lengths and cuts, `JSON.stringify`.
 
 use serde_json::Value;
 
-/// JavaScript's white space: Unicode white space and the byte order mark, but not U+0085.
+/// Unicode white space and the byte order mark, but not U+0085.
 pub(crate) const fn is_space(ch: char) -> bool {
     ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
 }
 
-/// `text.trim()`.
 pub(crate) fn trim(text: &str) -> &str {
     text.trim_matches(is_space)
 }
 
-/// `text.length`: the UTF-16 units.
+/// `text.length`: UTF-16 units.
 pub(crate) fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
@@ -54,7 +52,7 @@ pub(crate) fn one_line(text: &str) -> String {
     out
 }
 
-/// `text.replace(/<!--[\s\S]*?-->/g, with)`: each comment, up to the first `-->` after it, replaced.
+/// `text.replace(/<!--[\s\S]*?-->/g, with)`.
 pub(crate) fn strip_comments(text: &str, with: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
@@ -73,12 +71,12 @@ pub(crate) fn strip_comments(text: &str, with: &str) -> String {
     out
 }
 
-/// Whether a number is an integer (`Number.isInteger`).
+/// `Number.isInteger`.
 pub(crate) const fn is_whole(number: f64) -> bool {
     number.is_finite() && number.fract().abs().to_bits() == 0
 }
 
-/// A number as `String(number)` prints it.
+/// `String(number)`.
 pub(crate) fn number_text(number: f64) -> String {
     if number.abs().to_bits() == 0 {
         "0".to_owned()
@@ -89,7 +87,7 @@ pub(crate) fn number_text(number: f64) -> String {
     }
 }
 
-/// `JSON.stringify(value)`; a missing value (`undefined`) prints as `undefined`.
+/// `JSON.stringify(value)`; `undefined` prints as `undefined`.
 pub(crate) fn stringify(value: Option<&Value>) -> String {
     value.map_or_else(|| "undefined".to_owned(), text_of)
 }

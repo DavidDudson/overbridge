@@ -207,7 +207,7 @@
         "conditional-poll": { "description": "Ask GitHub's notification feed (a conditional GET, free when nothing changed and on the REST budget) before the @prs list's one-point GraphQL probe, and skip the probe while the feed is quiet. A notification for a listed PR makes the next refresh read in full; an unreadable feed or a paused gh falls back to the old probe. Default: true.", "type": "boolean" },
         "reconcile-minutes": { "description": "Minutes a quiet notification feed may stand in for the GraphQL probe before one real probe runs anyway, since a CI status does not always notify. Default: 5.", "type": "integer", "minimum": 1, "maximum": 1440 },
         "webhooks": {
-          "description": "Opt-in GitHub webhook receiver in the server, on 127.0.0.1 only. A verified delivery drops the server's cached reads for the PR, marks the @prs list old and requests an immediate watch tick. The periodic reconcile poll remains, since deliveries are lost while the machine is off. The secret is never written here.",
+          "description": "GitHub webhook receiver in the server, on 127.0.0.1 only; on by default, but GitHub reaches it only through a tunnel or relay you set up. A verified delivery drops the server's cached reads for the PR, marks the @prs list old and requests an immediate watch tick. The periodic reconcile poll remains, since deliveries are lost while the machine is off. The secret is never written here.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -255,7 +255,7 @@
       "type": "boolean"
     },
     "reclaim": {
-      "description": "The server force-stops the build and test processes (nx, ng, ngc, tsc, bundlers, test runners) of a workspace that alone holds more than cpu-percent of the machine's CPU or memory-percent of its memory for samples passes in a row (one pass every 20 seconds), then tells its agent to use CI or ask the user. It never touches the agent, overbridge, the multiplexer, an orchestration tab or the server. false turns it off. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "description": "The server force-stops the build and test processes (cargo, nx, ng, ngc, tsc, bundlers, test runners) of a workspace that alone holds more than cpu-percent of the machine's CPU or memory-percent of its memory for samples passes in a row (one pass every 20 seconds), then tells its agent to use CI or ask the user. It never touches the agent, overbridge, the multiplexer, an orchestration tab or the server. false turns it off. Root-only. Builds without this key reject it: remove it before downgrading.",
       "oneOf": [
         { "type": "boolean", "const": false },
         {

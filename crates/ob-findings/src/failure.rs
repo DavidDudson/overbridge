@@ -1,6 +1,5 @@
 //! The message a refused call prints after `overbridge: `.
 
-/// Why the call stopped: the text its caller prints on stderr.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Failure(pub(crate) String);
 

@@ -19,7 +19,7 @@ paths:
 - Keep `tests/native_golden.rs` replaying every `ob-history` golden through `serve_with`.
 
 - Build the worktree tree object through a throwaway `GIT_INDEX_FILE`; never touch the repo's own index. Put every git call under a 10 s limit and the repos under a 15 s budget.
-- `Seed::Index` copies the worktree index, keeping its mtime so git re-reads files written since, and must fall back to `Seed::Head` when the copy or `add -A` fails, or when the index holds an assume-unchanged, skip-worktree or fsmonitor-valid entry. Both seeds must write the same tree; keep the test that asserts it.
+- `Seed::Index` copies the worktree index, keeping its mtime so git re-reads files written since. It must fall back to `Seed::Head` when the copy or `add -A` fails, or when the index holds an assume-unchanged, skip-worktree or fsmonitor-valid entry. Both seeds must write the same tree; keep the test that asserts it.
 - Keep the ring file, diff cache (same sha1 file names and `focused_diff_args`), usage and context parsers compatible with the files an earlier release wrote.
 - Keep `prompt_title` cutting on UTF-16 units and dropping a surrogate pair the cut would split.
 - Keep `proto/fixtures/turn/corpus.json` the source of truth, edited by hand; `crates/ob-turn/tests/corpus.rs` replays every case. `tests/snapshot.rs` runs against real repositories.
@@ -31,7 +31,7 @@ paths:
 - Keep `docs/stats-export.md` and its sample in step with `DenialRecord` and the export lines.
 - Add a Tickets sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.
 
-- Never store prompt text, Bash text or secrets in history, `perf.json` or the export. Human input wording lives only in `<meta>/human-input/<ws>.jsonl` (0600), redacted and size-capped; `OVERBRIDGE_NO_HUMAN_TEXT` stores none.
+- Never store prompt text, Bash text or secrets in history, `perf.json` or the export. Human input wording lives only in `<meta>/human-input/<ws>.jsonl` and ask wording (questions, options, answers) only in `<meta>/asks/<ws>.jsonl` (both 0600), redacted and size-capped; `OVERBRIDGE_NO_HUMAN_TEXT` stores none.
 - Keep the `tasks` record and the `tasks` rows of `perf.json` to counts. Live rows come from `state.json` through the counter the caller passes to `refresh_perf`; history serves only removed workspaces.
 - Keep usage and machine samples in `usageStore()`, never in workspace history. The hook never imports it.
 - A sample covers at most `GAP_INTERVALS` intervals; never fill a gap.

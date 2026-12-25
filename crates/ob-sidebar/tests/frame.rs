@@ -1,4 +1,4 @@
-//! The frame, help panel, footer and finished rows against what the TypeScript printed (`tests/golden/frame.json`).
+//! The frame, help panel, footer and finished rows, against `tests/golden/frame.json`.
 
 #[cfg(test)]
 mod cases {

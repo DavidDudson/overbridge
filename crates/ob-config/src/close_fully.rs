@@ -1,21 +1,18 @@
-//! `agent.close-fully`: whether a PR must close its item and file its gaps as follow-up tickets, and why.
+//! `agent.close-fully`: whether a PR must close its item and file its gaps as follow-up tickets.
 
 use serde_json::Value;
 
-/// Where the effective value came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloseSource {
     /// `agent.close-fully` set in a repo, owner or root layer.
     Config,
     /// Unset: the role on the repo decided (ADMIN).
     Role,
-    /// Unset and the role is not ADMIN.
     RoleNotOwner,
-    /// Unset and the role could not be read.
     RoleUnknown,
 }
 
-/// The effective rule and the reason to show in `status`, `doctor` and the agent prompt.
+/// The reason is shown in `status`, `doctor` and the agent prompt.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CloseFully {
     pub on: bool,
@@ -23,7 +20,7 @@ pub struct CloseFully {
     pub reason: String,
 }
 
-/// Resolve the rule: an explicit setting wins, else the viewer's permission (`ADMIN` is on; every other role, or none, is off).
+/// An explicit setting wins, else the viewer's permission (`ADMIN` is on; every other role, or none, is off).
 pub fn close_fully(explicit: Option<bool>, permission: Option<&str>) -> CloseFully {
     if let Some(on) = explicit {
         return CloseFully {
@@ -52,7 +49,6 @@ pub fn close_fully(explicit: Option<bool>, permission: Option<&str>) -> CloseFul
     }
 }
 
-/// The explicit setting in a resolved config, if any layer set it.
 pub fn explicit_close_fully(config: &Value) -> Option<bool> {
     config.pointer("/agent/closeFully").and_then(Value::as_bool)
 }

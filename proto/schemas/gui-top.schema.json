@@ -33,6 +33,23 @@
       ],
       "type": "string"
     },
+    "Priority": {
+      "description": "The check-queue class of a workspace's claims.",
+      "properties": {
+        "icon": {
+          "description": "A Nerd Font glyph.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "icon"
+      ],
+      "type": "object"
+    },
     "StateBarCell": {
       "description": "One drawn cell of the progress bar, or the separator between two groups of stages.",
       "properties": {
@@ -220,6 +237,34 @@
       ],
       "type": "object"
     },
+    "TopChecks": {
+      "description": "A PR's checks, `CodeRabbit`'s left out.",
+      "properties": {
+        "failing": {
+          "description": "The names of the failed checks, in the order GitHub lists them.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "passed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pending": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "passed",
+        "pending",
+        "failing"
+      ],
+      "type": "object"
+    },
     "TopItem": {
       "description": "A work item a top-panel link names.",
       "properties": {
@@ -295,6 +340,17 @@
             "boolean",
             "null"
           ]
+        },
+        "checks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TopChecks"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Unset when no check ran, and on a cache written before the summary."
         },
         "checksPending": {
           "type": [
@@ -445,6 +501,13 @@
         "null"
       ]
     },
+    "item": {
+      "description": "The work item's id, as the sidebar card shows it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "links": {
       "items": {
         "$ref": "#/$defs/TopLink"
@@ -455,6 +518,16 @@
       "type": [
         "string",
         "null"
+      ]
+    },
+    "priority": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Priority"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "state": {

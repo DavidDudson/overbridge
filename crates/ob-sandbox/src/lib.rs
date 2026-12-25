@@ -1,5 +1,5 @@
-//! Sandbox policy in observe mode. Nothing here blocks a call: a tool call's accesses (network, localhost, filesystem, external
-//! programs, tools) are judged against the root `sandbox:` rules and each one that would prompt or block is kept as an event.
+//! Sandbox policy in observe mode: nothing blocks a call. Accesses (network, localhost, filesystem, external programs,
+//! tools) are judged against the root `sandbox:` rules; ones that would prompt or block are kept as events.
 
 mod access;
 pub mod config;

@@ -8,10 +8,12 @@ use std::sync::{Arc, Mutex};
 
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Token};
-use ob_gui_diff::{Chunk, Effect, LineKind, Outbound, ReviewPane, ReviewView, chunks_of};
+use ob_gui_diff::{
+    Chunk, Effect, LineKind, Outbound, ReviewPane, ReviewView, SHIP_PROMPT, chunks_of,
+};
 use ob_gui_views::{
     ActionCall, Fetch as _, FetchError, ViewKey, ViewLine, review_approve_call, send_call,
-    thaw_call, thaw_prompt_call,
+    ship_request_call, thaw_call, thaw_prompt_call,
 };
 use ob_proto::gui::{Diff, Review};
 
@@ -88,6 +90,7 @@ fn load_chunks(daemon: Option<&Daemon>, ws: &str) -> Result<Vec<Chunk>, String> 
 /// The action a prompt, wake or mark stands for. A mark is cleared from a terminal: obd has no action for it.
 fn call_of(out: Outbound) -> Result<ActionCall, String> {
     match out {
+        Outbound::Type { ws, text } if text == SHIP_PROMPT => Ok(ship_request_call(&ws)),
         Outbound::Type { ws, text } => Ok(send_call(&ws, &text)),
         Outbound::Thaw { ws, prompt } => Ok(thaw_prompt_call(&ws, &prompt)),
         Outbound::Approve { ws, since } => Ok(review_approve_call(&ws, &since)),
@@ -401,9 +404,9 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![
                 (
-                    Value::from("send"),
-                    json!({"workspace": "ws1", "text": "/ship-pr"}),
-                    Value::Null
+                    Value::from("ship-request"),
+                    json!({"workspace": "ws1"}),
+                    Value::from("s3cret")
                 ),
                 (
                     Value::from("review-approve"),

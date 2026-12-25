@@ -1,5 +1,5 @@
-//! What the running pane does with a chunk of input (`onData` and the key handlers of `SidebarPane` in `src/sidebar.ts`), pure over
-//! a [`PaneHost`] that takes the side effects: going to a tab, spawning a command, the key bindings. The loop draws once per chunk.
+//! What the running pane does with a chunk of input, pure over a [`PaneHost`] that takes the side
+//! effects: going to a tab, spawning a command, the key bindings. The loop draws once per chunk.
 
 use crate::entry::Entry;
 use crate::footer::{BusyVerb, Footer, Prompt};
@@ -434,7 +434,7 @@ impl Pane {
 
         if host.is_orchestration(scene.own) {
             self.footer = error(format!(
-                "{} is an orchestration tab; only a workspace can be frozen",
+                "{} is an orchestration tab. Only a workspace can be frozen",
                 scene.own
             ));
 

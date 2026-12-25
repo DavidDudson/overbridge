@@ -1,4 +1,4 @@
-# overbridge's own config; the repo dogfoods it. Keys: see overbridge.example.yml
+# overbridge's own config. Keys: see overbridge.example.yml
 version: 1
 
 project-management:

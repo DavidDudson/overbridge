@@ -2,8 +2,8 @@
 //!
 //! Folded from the rule events the hook logs (`<meta>/lsp-rules/<ws>.jsonl`: a rule id, an event and a language, never command or
 //! prompt text) and from the `claude` call records for the weekly comparison. The server side (state time, cold start, query
-//! latency, evictions, restarts, rss) has no source until the obd host lands; `servers` stays empty and the promotion fold treats
-//! every server-side input it lacks as unmet, so a rule is never promoted on data that does not exist.
+//! latency, evictions, restarts, rss) has no source; `servers` stays empty and the promotion fold treats every
+//! server-side input it lacks as unmet, so a rule is never promoted on data that does not exist.
 //!
 //! The fold (`fold`) is pure: it reads a rule's counters and the step it runs at and says whether it meets the entry conditions of
 //! the language-server rules or must drop a step. `report` writes its answer to `<meta>/lsp-promotion.json`, which the
@@ -23,7 +23,7 @@ use crate::store;
 /// The rolling window the fold judges a rule over.
 const WINDOW_MS: f64 = 7.0 * 24.0 * 3_600_000.0;
 
-/// A read this long (characters) is a whole-file read for the weekly comparison, as in the baseline of the decision record.
+/// A read this long (characters) is a whole-file read for the weekly comparison.
 const LONG_READ_CHARS: f64 = 12_000.0;
 
 /// The marker the hook reads: the newest fold per rule.
@@ -56,7 +56,7 @@ impl Step {
     }
 }
 
-/// The numbers of the fold's entry and demotion rules, with the defaults of section 4c.
+/// The numbers of the fold's entry and demotion rules.
 #[derive(Debug, Clone, Copy)]
 pub struct Thresholds {
     /// Fires needed in the window before a promotion is judged.

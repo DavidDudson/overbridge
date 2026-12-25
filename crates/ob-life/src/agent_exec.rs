@@ -1,8 +1,7 @@
-//! `overbridge agent-exec <ws> -- <cmd>`: become `cmd`, as the only process running `ws`'s agent.
+//! `overbridge agent-exec <ws> -- <cmd>`: becomes `cmd`, as the only process running `ws`'s agent.
 //!
-//! The lock is a POSIX record lock: it stays with this process across `exec`, is not inherited by the children the agent forks,
-//! and goes when the agent does, whoever started it and whether or not that parent is still there. An agent started without it
-//! (an older build, a `claude` typed by hand) is found in Claude's own registry of live sessions.
+//! The lock is a POSIX record lock: it stays across `exec`, forked children do not inherit it, and it goes when the agent does, parent alive or
+//! not. An agent started without it (older build, hand-typed `claude`) is found in Claude's registry of live sessions.
 
 use std::fs::{File, OpenOptions};
 use std::os::unix::process::CommandExt as _;
@@ -28,8 +27,8 @@ enum Resumes<'args> {
     Session(&'args str),
 }
 
-/// The agent's own words in `words`, and the folder a dev shell moves to before it starts the agent. A shell wrapper has flags of
-/// its own (`sh -c`), so only what follows `claude` says what is resumed.
+/// The agent's words in `words`, and the folder a dev shell moves to first. A shell wrapper has its own flags (`sh -c`), so only what follows
+/// `claude` says what is resumed.
 fn agent_words<'words, 'args>(
     words: &'words [&'args str],
 ) -> (&'words [&'args str], Option<&'args str>) {
@@ -181,7 +180,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
             let who = other.map_or_else(String::new, |pid| format!(" (pid {pid})"));
             drop(writeln!(
                 ctx.err,
-                "overbridge: {ws}'s agent is already running{who}; waiting for it to exit"
+                "overbridge: {ws}'s agent is already running{who}. Waiting for it to exit"
             ));
             said = true;
         }

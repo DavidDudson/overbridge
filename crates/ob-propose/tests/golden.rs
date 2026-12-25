@@ -1,4 +1,4 @@
-//! The model and the classifier against what the TypeScript `src/change-proposal*.ts` produced for the same inputs.
+//! The model and the classifier against golden results.
 
 use ob_propose::{
     Batch, Decision, NewProposal, Status, add, classify, decide, parse_patch, result_of, revise,
@@ -191,6 +191,6 @@ fn refusals_use_typescript_words() {
         revise(&gone, 1, "x", None)
             .expect_err("decided")
             .to_string(),
-        "proposal 1 is denied: only a pending or changed proposal can be revised"
+        "proposal 1 is denied. Only a pending or changed proposal can be revised"
     );
 }

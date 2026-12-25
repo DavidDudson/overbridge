@@ -7,7 +7,7 @@
     "ls"
    ],
    "code": 0,
-   "out": "owner/r#7  w1 (live) feat/x  noticed 2026-01-01T00:00:00.000Z\nowner/r#9  gone (removed) feat/y  noticed 2026-01-02T00:00:00.000Z  last: ci at 2026-01-03T00:00:00.000Z  paused 2026-01-04T00:00:00.000Z\nOwner/R#3  w2 (live) feat/z  noticed 2026-01-02T00:00:00.000Z  last: trigger at 2026-01-03T00:00:00.000Z  FAILING since 2026-01-05T00:00:00.000Z: checkout refused\nSTUCK  w1: the same needs after 3 nudges (since 2026-01-02T00:00:00.000Z); the watch stopped nudging it\nDUPLICATE  w3 repeats w1\nWATCH BLIND  gh is down (as of 2026-01-06T00:00:00.000Z)\nNOT WATCHED  o/q#5: no workspace",
+   "out": "owner/r#7  w1 (live) feat/x  noticed 2026-01-01T00:00:00.000Z\nowner/r#9  gone (removed) feat/y  noticed 2026-01-02T00:00:00.000Z  last: ci at 2026-01-03T00:00:00.000Z  paused 2026-01-04T00:00:00.000Z\nOwner/R#3  w2 (live) feat/z  noticed 2026-01-02T00:00:00.000Z  last: trigger at 2026-01-03T00:00:00.000Z  FAILING since 2026-01-05T00:00:00.000Z: checkout refused\nSTUCK  w1: the same needs after 3 nudges (since 2026-01-02T00:00:00.000Z). The watch stopped nudging it\nDUPLICATE  w3 repeats w1\nWATCH BLIND  gh is down (as of 2026-01-06T00:00:00.000Z)\nNOT WATCHED  o/q#5: no workspace",
    "state": "{\"version\":1,\"workspaces\":{\"w1\":{},\"w2\":{}},\"watching\":{\"owner/r#7\":{\"repo\":\"r\",\"slug\":\"owner/r\",\"branch\":\"feat/x\",\"pr\":7,\"ws\":\"w1\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-01T00:00:00.000Z\"},\"owner/r#9\":{\"repo\":\"r\",\"slug\":\"owner/r\",\"branch\":\"feat/y\",\"pr\":9,\"ws\":\"gone\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-02T00:00:00.000Z\",\"firedAt\":\"2026-01-03T00:00:00.000Z\",\"firedFor\":\"ci\",\"paused\":\"2026-01-04T00:00:00.000Z\"},\"Owner/R#3\":{\"repo\":\"r\",\"slug\":\"Owner/R\",\"branch\":\"feat/z\",\"pr\":3,\"ws\":\"w2\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-02T00:00:00.000Z\",\"firedAt\":\"2026-01-03T00:00:00.000Z\",\"failure\":\"checkout refused\",\"failedAt\":\"2026-01-05T00:00:00.000Z\"}},\"unwatched\":[\"o/x#1\"],\"nudges\":{\"w1\":{\"hash\":\"h\",\"at\":\"2026-01-01T00:00:00.000Z\",\"count\":3,\"flagged\":\"2026-01-02T00:00:00.000Z\"},\"w2\":{\"hash\":\"h\",\"at\":\"2026-01-01T00:00:00.000Z\",\"count\":1}}}"
   },
   {
@@ -37,7 +37,7 @@
     "owner/R#3"
    ],
    "code": 1,
-   "out": "overbridge: owner/R#3 is not watched; `overbridge watch ls` lists the watched PRs",
+   "out": "overbridge: owner/R#3 is not watched. `overbridge watch ls` lists the watched PRs",
    "state": "{\"version\":1,\"workspaces\":{\"w1\":{},\"w2\":{}},\"watching\":{\"owner/r#7\":{\"repo\":\"r\",\"slug\":\"owner/r\",\"branch\":\"feat/x\",\"pr\":7,\"ws\":\"w1\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-01T00:00:00.000Z\"},\"owner/r#9\":{\"repo\":\"r\",\"slug\":\"owner/r\",\"branch\":\"feat/y\",\"pr\":9,\"ws\":\"gone\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-02T00:00:00.000Z\",\"firedAt\":\"2026-01-03T00:00:00.000Z\",\"firedFor\":\"ci\",\"paused\":\"2026-01-04T00:00:00.000Z\"},\"Owner/R#3\":{\"repo\":\"r\",\"slug\":\"Owner/R\",\"branch\":\"feat/z\",\"pr\":3,\"ws\":\"w2\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-02T00:00:00.000Z\",\"firedAt\":\"2026-01-03T00:00:00.000Z\",\"failure\":\"checkout refused\",\"failedAt\":\"2026-01-05T00:00:00.000Z\"}},\"unwatched\":[\"o/x#1\"],\"nudges\":{\"w1\":{\"hash\":\"h\",\"at\":\"2026-01-01T00:00:00.000Z\",\"count\":3,\"flagged\":\"2026-01-02T00:00:00.000Z\"},\"w2\":{\"hash\":\"h\",\"at\":\"2026-01-01T00:00:00.000Z\",\"count\":1}}}"
   },
   {
@@ -87,7 +87,7 @@
     "o/zz#2"
    ],
    "code": 0,
-   "out": "o/zz#2 is not watched: the watch takes a PR once its workspace finishes with it open",
+   "out": "o/zz#2 is not watched. The watch takes a PR once its workspace finishes with it open",
    "state": "{\"version\":1,\"workspaces\":{\"w1\":{},\"w2\":{}},\"watching\":{\"owner/r#7\":{\"repo\":\"r\",\"slug\":\"owner/r\",\"branch\":\"feat/x\",\"pr\":7,\"ws\":\"w1\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-01T00:00:00.000Z\"},\"owner/r#9\":{\"repo\":\"r\",\"slug\":\"owner/r\",\"branch\":\"feat/y\",\"pr\":9,\"ws\":\"gone\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-02T00:00:00.000Z\",\"firedAt\":\"2026-01-03T00:00:00.000Z\",\"firedFor\":\"ci\",\"paused\":\"2026-01-04T00:00:00.000Z\"},\"Owner/R#3\":{\"repo\":\"r\",\"slug\":\"Owner/R\",\"branch\":\"feat/z\",\"pr\":3,\"ws\":\"w2\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-02T00:00:00.000Z\",\"firedAt\":\"2026-01-03T00:00:00.000Z\",\"failure\":\"checkout refused\",\"failedAt\":\"2026-01-05T00:00:00.000Z\"}},\"unwatched\":[\"o/x#1\"],\"nudges\":{\"w1\":{\"hash\":\"h\",\"at\":\"2026-01-01T00:00:00.000Z\",\"count\":3,\"flagged\":\"2026-01-02T00:00:00.000Z\"},\"w2\":{\"hash\":\"h\",\"at\":\"2026-01-01T00:00:00.000Z\",\"count\":1}}}"
   },
   {
@@ -97,7 +97,7 @@
     "junk"
    ],
    "code": 1,
-   "out": "overbridge: not a PR reference: junk; pass owner/repo#number",
+   "out": "overbridge: not a PR reference: junk. Pass owner/repo#number",
    "state": "{\"version\":1,\"workspaces\":{\"w1\":{},\"w2\":{}},\"watching\":{\"owner/r#7\":{\"repo\":\"r\",\"slug\":\"owner/r\",\"branch\":\"feat/x\",\"pr\":7,\"ws\":\"w1\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-01T00:00:00.000Z\"},\"owner/r#9\":{\"repo\":\"r\",\"slug\":\"owner/r\",\"branch\":\"feat/y\",\"pr\":9,\"ws\":\"gone\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-02T00:00:00.000Z\",\"firedAt\":\"2026-01-03T00:00:00.000Z\",\"firedFor\":\"ci\",\"paused\":\"2026-01-04T00:00:00.000Z\"},\"Owner/R#3\":{\"repo\":\"r\",\"slug\":\"Owner/R\",\"branch\":\"feat/z\",\"pr\":3,\"ws\":\"w2\",\"since\":\"2026-01-01T00:00:00.000Z\",\"noticedAt\":\"2026-01-02T00:00:00.000Z\",\"firedAt\":\"2026-01-03T00:00:00.000Z\",\"failure\":\"checkout refused\",\"failedAt\":\"2026-01-05T00:00:00.000Z\"}},\"unwatched\":[\"o/x#1\"],\"nudges\":{\"w1\":{\"hash\":\"h\",\"at\":\"2026-01-01T00:00:00.000Z\",\"count\":3,\"flagged\":\"2026-01-02T00:00:00.000Z\"},\"w2\":{\"hash\":\"h\",\"at\":\"2026-01-01T00:00:00.000Z\",\"count\":1}}}"
   },
   {

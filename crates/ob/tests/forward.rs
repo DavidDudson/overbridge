@@ -8,14 +8,13 @@ use std::path::Path;
 use assert_cmd::Command;
 use predicates::prelude::*;
 
-/// A root under `/tmp`, short enough for the daemon's socket path.
+/// Under `/tmp`: short enough for the daemon's socket path.
 fn short_root() -> Result<tempfile::TempDir, Box<dyn Error>> {
     Ok(tempfile::Builder::new().prefix("ob").tempdir_in("/tmp")?)
 }
 
 type Res = Result<(), Box<dyn Error>>;
 
-/// Read one request off `stream`: the whole text once its body is in.
 fn read_request(stream: &mut impl std::io::Read) -> Result<String, Box<dyn Error>> {
     let mut got = Vec::new();
     let mut buf = [0_u8; 4096];

@@ -144,7 +144,10 @@ fn a_root_only_section_ignores_a_repo_file() {
     assert_eq!(got.value()["locked"]["on"], json!(true));
     assert_eq!(
         registry().problems(&layers),
-        vec!["locked: only the root config.yml sets this section; ignored in repo-file".to_owned()]
+        vec![
+            "locked: only the root config.yml sets this section. It is ignored in repo-file"
+                .to_owned()
+        ]
     );
 }
 

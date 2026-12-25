@@ -1,6 +1,6 @@
-//! The process side of `overbridge claude`: one agent child at a time, its process tree, and the signals the supervisor answers
+//! The process side of `overbridge claude`: one agent child at a time, its process tree, and the supervisor's signals.
 //!
-//! SIGINT is ignored here so Ctrl-C reaches the agent alone (a handler, unlike an ignore, is reset by the child's exec). SIGUSR2 is
+//! SIGINT is ignored so Ctrl-C reaches the agent alone (a handler, unlike an ignore, is reset by the child's exec). SIGUSR2 is
 //! `overbridge relaunch`: the agent's tree gets SIGTERM, then SIGKILL after [`RELAUNCH_KILL`]. SIGTERM and SIGHUP close the pane.
 
 use std::collections::HashSet;
@@ -123,7 +123,7 @@ pub(crate) enum Outcome {
     Closed(i32),
 }
 
-/// The name `signalCode` shows for a signal number.
+/// The `SIG...` name of a signal number.
 pub(crate) fn signal_name(number: i32) -> String {
     const NAMES: [(i32, &str); 14] = [
         (1, "SIGHUP"),
@@ -309,8 +309,8 @@ pub(crate) struct Run<'run> {
     pub(crate) env: &'run Vars,
 }
 
-/// Run the agent once on the terminal this process has. With `recorded` set this is a workspace's supervisor: it writes its launcher
-/// file and a relaunch request stops the agent; without it only a closing pane does.
+/// Runs the agent once on this terminal. With `recorded`, this is a workspace's supervisor: it writes its launcher file and a relaunch request
+/// stops the agent; without it only a closing pane does.
 ///
 /// # Errors
 /// The agent could not be started or waited for.
@@ -396,7 +396,7 @@ impl Supervisor {
         Ok(Self { runtime, signals })
     }
 
-    /// Run the agent once (see [`run_agent`]).
+    /// [`run_agent`] once.
     ///
     /// # Errors
     /// The agent could not be started or waited for.

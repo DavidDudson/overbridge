@@ -1,5 +1,4 @@
-//! Which edits go through `overbridge propose`: rules, docs, markdown and comments (`src/change-proposal-classify.ts`). Pure: it reads one
-//! file's unified diff and its path.
+//! Which edits go through `overbridge propose`: rules, docs, markdown and comments.
 
 use std::sync::LazyLock;
 
@@ -46,7 +45,7 @@ impl Kind {
     }
 }
 
-/// A fixed pattern; one that did not compile would match nothing, and the golden tests fail on it.
+/// A pattern that did not compile would match nothing; the golden tests fail on it.
 struct Pattern(Option<Regex>);
 
 impl Pattern {
@@ -63,7 +62,6 @@ impl Pattern {
     }
 }
 
-/// Why a diff cannot be used as a proposal.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct PatchError(String);
@@ -83,7 +81,7 @@ static HUNK: LazyLock<Pattern> =
 static HUNK_SIDES: LazyLock<Pattern> =
     LazyLock::new(|| Pattern::new(r"^@@ -(\d+(?:,\d+)?) \+(\d+(?:,\d+)?) @@(.*)$"));
 
-/// One line of a hunk. `line` is its number in the new file for a context or added line, in the old file for a removed one.
+/// `line` is the number in the new file for a context or added line, in the old file for a removed one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PatchLine {
     pub sign: String,
@@ -91,14 +89,12 @@ pub struct PatchLine {
     pub line: u64,
 }
 
-/// A diff of exactly one file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ParsedPatch {
     pub file: String,
-    /// Whether the diff creates the file.
     pub created: bool,
     pub lines: Vec<PatchLine>,
-    /// The first changed line in the new file: where an editor lands.
+    /// First changed line in the new file: where an editor lands.
     #[serde(rename = "firstChange")]
     pub first_change: u64,
 }
@@ -223,7 +219,7 @@ fn finish(scan: Scan) -> Result<ParsedPatch, PatchError> {
     };
     let file = file
         .filter(|name| !name.is_empty() && name != "/dev/null")
-        .ok_or_else(|| PatchError::new("the diff names no file: it needs --- and +++ headers"))?;
+        .ok_or_else(|| PatchError::new("the diff names no file. It needs --- and +++ headers"))?;
 
     if file.starts_with('/') || file.split('/').any(|part| part == "..") {
         return Err(PatchError::new(format!(
@@ -245,10 +241,7 @@ fn finish(scan: Scan) -> Result<ParsedPatch, PatchError> {
     })
 }
 
-/// The diff's one file and its lines, or the reason it cannot be used.
-///
 /// # Errors
-///
 /// The diff covers more than one file, names none, changes nothing or holds a line a diff cannot.
 pub fn parse_patch(diff: &str) -> Result<ParsedPatch, PatchError> {
     let trimmed = diff
@@ -280,7 +273,7 @@ pub fn parse_patch(diff: &str) -> Result<ParsedPatch, PatchError> {
     finish(scan)
 }
 
-/// The diff with each change undone: + and - swapped and the hunk headers' sides swapped.
+/// Swaps + and - and the hunk headers' sides.
 fn reversed(diff: &str) -> String {
     diff.split('\n')
         .map(|line| {
@@ -331,7 +324,6 @@ fn only_comments(file: &str, parsed: &ParsedPatch, diff: &str) -> bool {
         && removed.iter().all(|number| removed_at.contains(number))
 }
 
-/// The kind of change `diff` makes to `file`.
 #[must_use]
 pub fn classify(file: &str, diff: &str) -> Kind {
     let code = is_code_path(file);
@@ -354,10 +346,9 @@ pub fn classify(file: &str, diff: &str) -> Kind {
     }
 }
 
-/// Why a code change is not a proposal, for the refusal.
 #[must_use]
 pub fn code_refusal(file: &str) -> String {
     format!(
-        "{file}: this change touches code, so it is not a proposal. Only rules (CLAUDE.md, AGENTS.md, skills), docs, markdown and comment-only changes go through propose: make a code edit directly, and keep any comment in it out of the same diff."
+        "{file}: this change touches code, so it is not a proposal. Propose only rules (CLAUDE.md, AGENTS.md, skills), docs, markdown and comment-only changes. Make code edits directly. Keep their comments out of the same diff."
     )
 }

@@ -1,5 +1,4 @@
-//! `overbridge gui [args]`: opens the native window (`gui-cmd.ts` and `runGui`, both removed with this port). The launch rules
-//! (`[gui] enabled`, `OVERBRIDGE_GUI_BIN`, `ob-gui` on `PATH`) are shared with a bare `up`, which opens the same window.
+//! `overbridge gui [args]`: opens the native window. A bare `up` shares the launch rules (`[gui] enabled`, `OVERBRIDGE_GUI_BIN`, `ob-gui` on `PATH`).
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
@@ -12,8 +11,8 @@ use crate::failure::Failure;
 use crate::layout::repos_table;
 
 pub(crate) const GUI_DISABLED: &str =
-    "the GUI is off: set [gui] enabled = true in repos.toml (tmux stays the default)";
-pub(crate) const GUI_MISSING: &str = "ob-gui is not installed: build it with `nix build .#gui` or `cargo build --release -p ob-gui`, then put it on PATH or set OVERBRIDGE_GUI_BIN";
+    "the GUI is off. Set [gui] enabled = true in repos.toml (tmux stays the default)";
+pub(crate) const GUI_MISSING: &str = "ob-gui is not installed. Build it with `nix build .#gui` or `cargo build --release -p ob-gui`. Then put it on PATH or set OVERBRIDGE_GUI_BIN";
 
 /// Whether the window can run.
 #[derive(Debug, PartialEq, Eq)]
@@ -115,8 +114,8 @@ pub(crate) fn beside_self(own: Option<&str>, name: &str) -> Option<String> {
         .then(|| candidate.to_string_lossy().into_owned())
 }
 
-/// Run the window and wait for it: the top pane reads the server's views through the socket and root it is given, and
-/// `[gui] theme` names its colours. A window stays open as long as the user keeps it, so it has no time limit.
+/// Runs the window, with no time limit since the user keeps it open. The top pane reads the server's views through the given socket and root;
+/// `[gui] theme` names its colours.
 pub(crate) fn open_window(
     ctx: &Ctx<'_>,
     table: &Table,
@@ -151,7 +150,7 @@ pub(crate) fn open_window(
         .map_err(|fault| Failure::say(format!("could not run {program}: {fault}")))
 }
 
-/// `overbridge gui [args]`: the window's exit code. A window that cannot open says why on stderr as TypeScript did, with no prefix.
+/// `overbridge gui [args]`: the window's exit code. A window that cannot open says why on stderr, with no prefix.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
     let table = repos_table(ctx)?;
 

@@ -1,5 +1,5 @@
 exit 1
-overbridge: w1's agent is busy; wait for it to finish, or pass --force to stop it now
+overbridge: w1's agent is busy. Wait for it to finish, or pass --force to stop it now
 --- state
 {
   "version": 1,

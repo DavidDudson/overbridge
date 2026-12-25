@@ -1,8 +1,7 @@
-//! `overbridge rm <name> [--force]`: remove a workspace (`removeWorkspace` of `src/commands.ts`), and `rm <name> --background-finish`, the
-//! worker that finishes a removal begun in the background (`rm_finish.rs`).
+//! `overbridge rm <name> [--force]`: remove a workspace; `rm <name> --background-finish` finishes a backgrounded removal (`rm_finish.rs`).
 //!
-//! `remove_workspace` is the library entry, with no `Ctx`, so `start` can roll a workspace back with it. Nothing is handed back to
-//! TypeScript: a state or cache file of a shape this port does not read fails the removal with a message, before anything changes.
+//! `remove_workspace` is the library entry, with no `Ctx`, so `start` can roll back with it. A state or cache file of an unread shape
+//! fails the removal with a message before anything changes.
 
 use std::collections::HashSet;
 use std::io::Write;
@@ -52,10 +51,10 @@ impl std::fmt::Debug for RemoveIo<'_> {
     }
 }
 
-/// The limits of a removal: the root `config.yml`'s `life.remove` over the defaults.
+/// The root `config.yml`'s `life.remove` over the defaults (used with no file or no `life` key).
 ///
-/// The defaults serve a root with no `config.yml`, or none with a `life` key. A file that cannot be read, or one whose `life` section
-/// does not fit, refuses the removal before it stops anything: running with limits the user did not set would hide the mistake.
+/// An unreadable file or ill-fitting `life` section refuses the removal before it stops anything: limits the
+/// user did not set would hide the mistake.
 pub(crate) fn limits(root: &std::path::Path) -> Result<Remove, RemoveError> {
     let file = root.join("config.yml");
     let text = match std::fs::read_to_string(&file) {
@@ -65,17 +64,17 @@ pub(crate) fn limits(root: &std::path::Path) -> Result<Remove, RemoveError> {
         }
         Err(fault) => {
             return Err(failed(format!(
-                "cannot read {}: {fault}; nothing was removed",
+                "cannot read {}: {fault}. Nothing was removed",
                 file.display()
             )));
         }
     };
     let found = ob_cli::parse_yaml(&text, "config.yml")
-        .map_err(|fault| failed(format!("{fault}; nothing was removed")))?;
+        .map_err(|fault| failed(format!("{fault}. Nothing was removed")))?;
 
     LifeSection::from_config(&found)
         .map(|section| section.remove)
-        .map_err(|fault| failed(format!("{}: {fault}; nothing was removed", file.display())))
+        .map_err(|fault| failed(format!("{}: {fault}. Nothing was removed", file.display())))
 }
 
 pub(crate) fn millis(value: ob_units::Duration) -> Duration {
@@ -210,7 +209,7 @@ fn run_pre_remove(
 
         if !report.ok && !matches!(plan.guard, Guard::Force) {
             return Err(failed(format!(
-                "a pre-remove hook for {}/{} failed; nothing was removed (use --force to remove anyway): {}",
+                "a pre-remove hook for {}/{} failed. Nothing was removed (use --force to remove anyway): {}",
                 plan.ws, claim.repo, report.detail
             )));
         }
@@ -242,12 +241,12 @@ fn remove_worktrees(plan: &Plan<'_>, claims: &[Claim], stopped: &str) -> Result<
 
             return Err(failed(if removed.is_empty() {
                 format!(
-                    "{}: {cause}; no files were removed, but {stopped} were stopped (reopen it with: overbridge tab {})",
+                    "{}: {cause}. No files were removed, but {stopped} were stopped (reopen it with: overbridge tab {})",
                     plan.ws, plan.ws
                 )
             } else {
                 format!(
-                    "{} is partly removed (the {} worktrees are gone, {stopped} stopped); {cause}",
+                    "{} is partly removed (the {} worktrees are gone, {stopped} stopped). Cause: {cause}",
                     plan.ws,
                     removed.join(", ")
                 )
@@ -320,7 +319,7 @@ fn remove_listed(
         },
         &mut *io.err,
     )?;
-    // the worktrees and the folder are gone: whatever goes wrong now is a failure to report, never a run for TypeScript to repeat
+    // the worktrees and the folder are gone: whatever goes wrong now is a failure to report
     update_state(&env.meta(), |state| {
         state
             .get_mut("workspaces")
@@ -333,7 +332,7 @@ fn remove_listed(
     .map_err(|fault| match fault {
         Failure::Message(text) => failed(text),
         Failure::Fallback | Failure::Reported => failed(format!(
-            "{ws} is removed, but state.json could not be updated to drop it; run overbridge cleanup to see what is left"
+            "{ws} is removed, but state.json could not be updated to drop it. Run overbridge cleanup to see what is left"
         )),
     })?;
     drop(writeln!(io.err, "removed {ws}"));
@@ -343,12 +342,12 @@ fn remove_listed(
 
 /// Remove workspace `ws`: a listed one, or an orphan folder state does not list.
 ///
-/// Without `force` it refuses when work would be lost, and a failing `pre-remove` hook stops it. It stops the workspace's tab, agent and
-/// processes first. Where there is no `/proc` to list processes from, it says so and goes on.
+/// Stops its tab, agent and processes first; with no `/proc` to list processes, says so and goes on. Without `force` it refuses when work
+/// would be lost, and a failing `pre-remove` hook stops it.
 ///
 /// # Errors
-/// [`RemoveError::Failed`] with TypeScript's message when the removal was refused or went wrong, partly or not at all, or when
-/// `state.json` is of a shape this port does not read (before anything is changed).
+/// [`RemoveError::Failed`] with a message when the removal was refused or went wrong, partly or not at all, or when
+/// `state.json` is of a shape it does not read (before anything is changed).
 pub fn remove_workspace(
     env: &Env,
     ws: &str,

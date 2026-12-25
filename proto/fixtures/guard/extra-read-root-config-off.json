@@ -19,6 +19,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "/w/config.yml is outside workspace ws1; only /w/ws1 is accessible"
+    "reason": "/w/config.yml is outside workspace ws1. Only /w/ws1 is accessible"
   }
 }

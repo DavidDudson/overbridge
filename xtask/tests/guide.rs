@@ -1,7 +1,5 @@
-//! Compiles the Rust blocks of docs/rust-style.md and runs their tests.
-//!
-//! The first plain `rust` block is the `ob_units` library; the rest are joined into `ob_view`,
-//! which depends on it. A block tagged `rust,ignore` is shown, not compiled.
+//! The first plain `rust` block of docs/rust-style.md is the `ob_units` library; the rest are joined into `ob_view`, which depends
+//! on it. `rust,ignore` blocks are not compiled.
 
 use std::error::Error;
 use std::fs;

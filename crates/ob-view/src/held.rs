@@ -1,4 +1,4 @@
-//! `GET /view/held/<ws>`: what is held for a review workspace, and whether its PR moved since.
+//! What is held for a review workspace, and whether its PR moved since.
 
 use std::time::Duration;
 
@@ -8,21 +8,20 @@ use ob_proto::state::EnvStatus;
 use serde::Deserialize;
 use serde_json::Value;
 
-/// The `review` record of the workspace in `state.json`.
+/// The workspace's `review` record in `state.json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Env {
     pub slug: String,
     pub pr: u64,
-    /// The PR head the environment was last told to review.
+    /// Head last told to review.
     #[serde(default)]
     pub head: Option<String>,
-    /// The PR's base branch when the environment was opened.
+    /// Base when the environment was opened.
     #[serde(default)]
     pub base: Option<String>,
     pub status: EnvStatus,
 }
 
-/// `<meta>/review-held/<ws>.json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct File {
     pub slug: String,
@@ -33,19 +32,17 @@ pub struct File {
     pub findings: Vec<Value>,
 }
 
-/// The PR's row in the reviews list cache.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Listed {
     #[serde(default)]
     pub head: Option<String>,
     #[serde(default)]
     pub base: Option<String>,
-    /// Epoch ms the list was read.
+    /// Epoch ms.
     #[serde(default)]
     pub at: u64,
 }
 
-/// What the view is built from.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub ws: String,
@@ -70,7 +67,7 @@ struct FindingIn {
     keep: bool,
 }
 
-/// A finding that does not read, or is of an unknown tier, is left out, as posting leaves it out.
+/// Unreadable or unknown-tier findings are left out, as posting does.
 fn finding(row: Value) -> Option<HeldFinding> {
     let found: FindingIn = serde_json::from_value(row).ok()?;
 
@@ -95,14 +92,13 @@ fn named(head: Option<&String>) -> Option<&str> {
     head.map(String::as_str).filter(|head| !head.is_empty())
 }
 
-/// Whether the list was read after the findings were held.
 fn read_after(listed: &Listed, held_at: &str) -> bool {
     let read_ms = Duration::from_millis(listed.at).as_secs_f64() * 1000.0;
 
     parse_iso(held_at).is_some_and(|held_ms| read_ms > held_ms)
 }
 
-/// The newest head known and whether it is past the held one. The list wins unless it is older than the hold.
+/// The newest head known and whether it is past the held one. The list wins unless older than the hold.
 fn moved(
     env: &Env,
     held: &HeldFindings,
@@ -125,7 +121,6 @@ fn moved(
     (told.map(str::to_owned), new_commits)
 }
 
-/// The `held` model.
 #[must_use]
 pub fn held(input: Input) -> HeldReview {
     let Input {
@@ -173,7 +168,7 @@ mod tests {
 
     use super::*;
 
-    // 2026-01-04T00:00:00.000Z is 1_767_484_800_000
+    // 2026-01-04T00:00:00.000Z is 1_767_484_800_000.
     const BEFORE: u64 = 1_767_484_799_000;
     const AFTER: u64 = 1_767_484_801_000;
 

@@ -1,25 +1,22 @@
-//! Files that changed behind a server's back, found by comparing two scans of the project.
+//! Files changed behind a server's back (formatter, generator, shell edit), found by comparing two scans of the
+//! project.
 //!
-//! A formatter, a generator or a shell edit causes such a change. Pure: the walk that makes a [`Scan`] lives in obd, which owns the file system. [`Watch`] holds the last scan of
-//! one server's project and says when the next one is due.
+//! Pure: obd owns the file system and does the walk that makes a [`Scan`].
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// What a scan saw of one file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stamp {
-    /// Modification time, nanoseconds since the epoch.
+    /// Since the epoch.
     pub modified_nanos: u64,
-    /// Size in bytes.
     pub bytes: u64,
 }
 
-/// Every watched file of a project and what it looked like.
 pub type Scan = BTreeMap<PathBuf, Stamp>;
 
-/// The files that are new, gone or different in `after`, in path order.
+/// New, gone or different in `after`, in path order.
 #[must_use]
 pub fn changes(before: &Scan, after: &Scan) -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = after
@@ -39,14 +36,13 @@ pub fn changes(before: &Scan, after: &Scan) -> Vec<PathBuf> {
     paths
 }
 
-/// The last scan of one project and when it was taken.
 #[derive(Debug, Clone, Default)]
 pub struct Watch {
     seen: Option<(Duration, Scan)>,
 }
 
 impl Watch {
-    /// Whether a scan is due at `now`: none was taken yet, or `interval` has passed. A zero interval is never due.
+    /// Due when none was taken yet or `interval` has passed; a zero interval is never due.
     #[must_use]
     pub fn due(&self, now: Duration, interval: Duration) -> bool {
         !interval.is_zero()
@@ -56,7 +52,7 @@ impl Watch {
                 .is_none_or(|(at, _)| now.saturating_sub(*at) >= interval)
     }
 
-    /// Take `scan` as the latest and return what changed since the one before. The first scan is the baseline: nothing changed.
+    /// The first scan is the baseline and reports nothing changed.
     pub fn fold(&mut self, now: Duration, scan: Scan) -> Vec<PathBuf> {
         let changed = self
             .seen

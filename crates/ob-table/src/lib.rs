@@ -1,30 +1,27 @@
-//! The sort model of `src/table-sort.ts`: a view declares its columns and keeps a `SortState`; `sort_rows` orders the rows.
+//! The sort model: a view declares its columns and keeps a `SortState`; `sort_rows` orders the rows.
 
 use std::cmp::Ordering;
 
-/// How a column's values compare: numbers numerically, text by locale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Number,
     Text,
 }
 
-/// One value of a column.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cell {
     Number(i64),
-    /// A measure that is not a whole number; compares by `f64::total_cmp`.
     Float(f64),
     Text(String),
 }
 
-/// A sortable column. A row with no value sorts last in either direction.
+/// A row with no value sorts last in either direction.
 #[derive(Debug)]
 pub struct Column<T> {
     pub id: &'static str,
     pub label: &'static str,
     pub kind: Kind,
-    /// The first press sorts ascending although the values are numbers.
+    /// First press sorts ascending although the values are numbers.
     pub starts_asc: bool,
     pub value: fn(&T) -> Option<Cell>,
 }
@@ -37,17 +34,17 @@ impl<T> Clone for Column<T> {
 
 impl<T> Copy for Column<T> {}
 
-/// The sort in force; a view with none shows its default order and no marker.
+/// A view with none shows its default order and no marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SortState {
     pub column: &'static str,
     pub desc: bool,
 }
 
-/// ICU root-collation order of the ASCII punctuation, which sorts before digits and letters.
+/// ICU root-collation order; punctuation sorts before digits and letters.
 const PUNCTUATION: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 
-/// The unaccented letter a Latin-1 accented lowercase letter sorts as; any other character is its own base.
+/// The unaccented letter of a Latin-1 accented lowercase letter; any other character is its own base.
 const fn base(letter: char) -> char {
     match letter {
         'à'..='å' => 'a',
@@ -66,7 +63,7 @@ fn lower(letter: char) -> char {
     letter.to_lowercase().next().unwrap_or(letter)
 }
 
-/// Accent weight: none for a plain letter, else the accented letter itself, so a plain letter sorts first.
+/// A plain letter sorts first.
 fn accent(letter: char) -> u32 {
     let folded = lower(letter);
 
@@ -89,9 +86,8 @@ fn primary(letter: char) -> (u8, u32) {
     }
 }
 
-/// `a.localeCompare(b)`: punctuation, then digits, then letters ignoring case, a lowercase letter before its capital.
-///
-/// Exact for ASCII and the Latin-1 letters (an accent only breaks a tie between equal base letters); other characters fall back to their lowercase code point.
+/// As JS `localeCompare`: punctuation, digits, letters ignoring case, lowercase before capital. Exact for ASCII and
+/// Latin-1 (accents only break ties); others compare by lowercase code point.
 pub fn locale_cmp(first: &str, second: &str) -> Ordering {
     first
         .chars()
@@ -141,8 +137,8 @@ fn order(desc: bool, first: Option<&Cell>, second: Option<&Cell>) -> Ordering {
     }
 }
 
-/// `rows` ordered by `state`. `rows` is already in the view's default order and equal or missing values keep it, in both
-/// directions. No state, or a column the view lacks, returns the default order.
+/// `rows` come in default order, which equal or missing values keep in both directions; no state or unknown column
+/// returns it.
 #[must_use]
 pub fn sort_rows<T: Clone>(rows: &[T], columns: &[Column<T>], state: Option<SortState>) -> Vec<T> {
     let Some((column, desc)) = state.and_then(|sort| {
@@ -168,7 +164,7 @@ const fn start_of<T>(column: &Column<T>) -> SortState {
     }
 }
 
-/// The sort one column to the right (`forward`) or left, wrapping; from no sort, the first or last column.
+/// The sort one column right (`forward`) or left, wrapping; from no sort, the first or last column.
 #[must_use]
 pub fn step_column<T>(
     state: Option<SortState>,
@@ -188,7 +184,7 @@ pub fn step_column<T>(
     columns.get(next).map(start_of)
 }
 
-/// The same column the other way round. From no sort, the first column's natural direction flipped.
+/// The same column the other way round; from no sort, the first column's natural direction flipped.
 #[must_use]
 pub fn flip_direction<T>(state: Option<SortState>, columns: &[Column<T>]) -> Option<SortState> {
     state
@@ -204,7 +200,8 @@ pub fn flip_direction<T>(state: Option<SortState>, columns: &[Column<T>]) -> Opt
         })
 }
 
-/// The next of `presets` (column ids) after the current column, each in its natural direction; the first when the current is not one.
+/// The next of `presets` (column ids) after the current column, in its natural direction; the first when the current is
+/// not one.
 #[must_use]
 pub fn cycle_preset<T>(
     state: Option<SortState>,
@@ -223,9 +220,8 @@ pub fn cycle_preset<T>(
 const ASC_MARK: char = '▲';
 const DESC_MARK: char = '▼';
 
-/// A padded header cell with the sort marker put in its padding, so the columns keep their widths.
-///
-/// The marker goes after a left-aligned label and before a right-aligned one. `last` says the cell is the row's last column.
+/// The marker uses the padding, so widths hold: after a left-aligned label, before a right-aligned one. `last` is the
+/// row's last column.
 #[must_use]
 pub fn mark_cell(
     cell: &str,
@@ -266,7 +262,7 @@ pub fn mark_cell(
     letters.into_iter().collect()
 }
 
-/// `by cpu ▼`, or "" with no sort. For a frame title.
+/// `by cpu ▼`, or "" with no sort.
 #[must_use]
 pub fn sort_title<T>(state: Option<SortState>, columns: &[Column<T>]) -> String {
     state
@@ -285,7 +281,8 @@ pub fn sort_title<T>(state: Option<SortState>, columns: &[Column<T>]) -> String 
         })
 }
 
-/// The index of the row `key` names in `rows`, else `fallback` clamped into the list: the cursor stays on its row across a re-sort.
+/// The index of the row `key` names, else `fallback` clamped into the list: the cursor stays on its row across a
+/// re-sort.
 #[must_use]
 pub fn keep_selected<T>(
     rows: &[T],

@@ -1,7 +1,7 @@
 exit 0
 
 --- out
-iceboxed w2; handoff at @ROOT@/w2/.overbridge/handoffs/<stamp>-icebox.md
+iceboxed w2. The handoff is at @ROOT@/w2/.overbridge/handoffs/<stamp>-icebox.md
 --- state
 {
   "version": 1,
@@ -61,7 +61,7 @@ w2/.overbridge/handoffs/<stamp>-icebox.md
 --- file w2/.overbridge/handoffs/<stamp>-icebox.md
 # Handoff: w2 paused
 
-Next: `overbridge thaw w2` was run and recreated the worktrees; check each PR and branch, then carry on
+Next: `overbridge thaw w2` was run and recreated the worktrees. Check each PR and branch, then continue
 Reason: icebox
 Workspace: w2
 

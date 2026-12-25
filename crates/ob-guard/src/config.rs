@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::tools::{BrowserMcp, NativeMode};
 
-/// One `guard.deny` rule: a JavaScript regular expression over the command text, and why it blocks.
+/// A `guard.deny` rule; the pattern is a JavaScript regex.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Deny {
     pub regex: String,
@@ -16,16 +16,13 @@ pub struct Deny {
     pub reason: String,
 }
 
-/// What the guard reads of the `guard` block.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Config {
     pub read_paths: Vec<String>,
-    /// `None` when the config does not say; only `false` turns the exception off.
+    /// Only `false` turns the exception off.
     pub read_root_config: Option<bool>,
     pub deny: Vec<Deny>,
-    /// Programs a Bash call may run only inside `overbridge check`.
     pub require_check: Vec<String>,
-    /// Package script names that go through `overbridge check` too.
     pub require_check_scripts: Vec<String>,
     /// `check-wake.enabled`.
     pub check_wake: bool,
@@ -53,13 +50,10 @@ pub fn load(config: &Path) -> Result<Config, LoadError> {
     decode_layers(layers.to_json()).ok_or(LoadError::NoGuardBlock)
 }
 
-/// Why the guard config could not be loaded.
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
-    /// The root config is unreadable or invalid.
     #[error(transparent)]
     Config(#[from] ob_config::ConfigError),
-    /// The root config parsed but holds no guard block the guard can read.
     #[error("the root config has no readable guard block")]
     NoGuardBlock,
 }
@@ -76,12 +70,11 @@ fn flag(layers: &Value, block: &str, key: &str) -> Option<bool> {
     layers.get(block)?.as_object()?.get(key)?.as_bool()
 }
 
-/// A list the config may leave out (an empty list turns the rule off); present and not a list of strings is `None`.
+/// Missing or empty turns the rule off; present and not a list of strings is `None`.
 fn optional_strings(guard: &serde_json::Map<String, Value>, key: &str) -> Option<Vec<String>> {
     guard.get(key).map_or_else(|| Some(Vec::new()), strings)
 }
 
-/// The native-tools mode; an unknown mode is `None`.
 fn native_mode(layers: &Value) -> Option<NativeMode> {
     match layers.get("nativeTools")?.get("mode")?.as_str()? {
         "off" => Some(NativeMode::Off),
@@ -91,10 +84,9 @@ fn native_mode(layers: &Value) -> Option<NativeMode> {
     }
 }
 
-/// A flag value that is not a bool.
 struct NotBool;
 
-/// The optional `readRootConfig` flag: absent or null is `Ok(None)`, a non-bool is an error.
+/// Absent or null is `Ok(None)`.
 fn optional_flag(
     guard: &serde_json::Map<String, Value>,
     key: &str,
@@ -105,7 +97,6 @@ fn optional_flag(
     }
 }
 
-/// The window of the `gh` bulk nudge, in milliseconds.
 fn gh_window_ms(layers: &Value) -> Option<u64> {
     Some(
         layers
@@ -116,12 +107,11 @@ fn gh_window_ms(layers: &Value) -> Option<u64> {
     )
 }
 
-/// The native tools the config allows.
 fn native_allow(layers: &Value) -> Option<Vec<String>> {
     optional_strings(layers.get("nativeTools")?.as_object()?, "allow")
 }
 
-/// The deny rules; any entry of the wrong shape makes the whole list `None`.
+/// One entry of the wrong shape makes the whole list `None`.
 fn deny_rules(guard: &serde_json::Map<String, Value>) -> Option<Vec<Deny>> {
     guard
         .get("deny")?
@@ -139,7 +129,7 @@ fn deny_rules(guard: &serde_json::Map<String, Value>) -> Option<Vec<Deny>> {
         .collect()
 }
 
-/// The layers the guard reads, field by field; anything of the wrong shape is `None`.
+/// Anything of the wrong shape is `None`.
 fn decode_layers(layers: &Value) -> Option<Config> {
     let guard = layers.get("guard")?.as_object()?;
     let native = native_mode(layers)?;

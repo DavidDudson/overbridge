@@ -1,19 +1,16 @@
-//! `Git`: per-operation choice between gix and the CLI. A gix answer of "cannot tell" falls through to the CLI,
-//! so a repo layout gix does not read costs time, never correctness.
+//! A gix "cannot tell" falls through to the CLI, so a layout gix does not read costs time, never correctness.
 
 use std::path::Path;
 
 use crate::{CliGit, GitRead, GitWrite, GixGit, Numstat};
 
-/// Which implementation answers an operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Backend {
     Gix,
     Cli,
 }
 
-/// The backend per read. Defaults: gix only where it
-/// is at most half the CLI time and agrees with it.
+/// Gix only where it is at most half the CLI time and agrees with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Backends {
     pub current_branch: Backend,
@@ -49,10 +46,9 @@ impl Backends {
         }
     }
 
-    /// gix where the benchmark shows it at most half the CLI time on every repo measured. `is_dirty` and
-    /// `changed_files` have no gix path (gix status reads differ from `status --porcelain` on untracked
-    /// files), and the two revision walks (`has_unpushed`, `commits_past`) are slower than the CLI on a
-    /// repo with many refs or a long history, so all four stay on the CLI.
+    /// gix where the benchmark has it at most half the CLI time on every repo measured.
+    ///
+    /// `is_dirty` and `changed_files` have no gix path (gix status differs from `status --porcelain` on untracked files), and `has_unpushed` and `commits_past` are slower than the CLI on many refs or a long history, so all four stay on the CLI.
     pub const BENCHMARKED: Self = Self {
         current_branch: Backend::Gix,
         head: Backend::Gix,
@@ -74,7 +70,7 @@ impl Default for Backends {
     }
 }
 
-/// Reads per `Backends`, writes always on the CLI.
+/// Writes always use the CLI.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Git {
     backends: Backends,
@@ -215,8 +211,7 @@ impl GitRead for Git {
         self.cli.merge_base(wt, left, right)
     }
 
-    /// CLI only: `git diff -M` rename detection and unified output are what `ob-diff` parses, and the in-process
-    /// tree diff offers neither, so there is no gix path to measure.
+    /// CLI only: `ob-diff` parses `git diff -M` rename detection and unified output, which the in-process tree diff does not offer.
     fn numstat(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<Numstat> {
         self.cli.numstat(wt, base, target)
     }

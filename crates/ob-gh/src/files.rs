@@ -1,4 +1,4 @@
-//! Files shared with the TypeScript server: written whole by rename, so a reader never sees half a file.
+//! Cache files, written whole by rename so a reader never sees half a file.
 
 use std::fs;
 use std::io;

@@ -1,14 +1,13 @@
-//! The diff viewer: the tab's diff column (`diff pane`) and the diff overlay (`diff viewer`).
-//! The pure modules are tested against output recorded from the TypeScript; `session` is the loop over a `Term`, `tty` the real one.
+//! The diff viewer: the tab's diff column (`diff pane`) and overlay (`diff viewer`).
 //!
-//! The command is total: a config that does not load gives the default settings, and a pinned turn that is not a whole number is
-//! read as no pin.
+//! Pure modules are tested against goldens; `session` loops over a `Term`, real in `tty`. An unloadable config
+//! gives defaults; a non-integer pinned turn is no pin.
 
 mod data;
 mod input;
 mod marks;
 mod panel_data;
-mod rows;
+pub(crate) mod rows;
 mod select;
 mod session;
 mod step;
@@ -169,22 +168,12 @@ mod tests {
             None
         }
 
-        fn raw(
-            &self,
-            _dir: &Path,
-            _args: &[String],
-            _env: &[(&str, &str)],
-            _limit: Duration,
-        ) -> Option<String> {
+        fn raw(&self, _dir: &Path, _args: &[String], _limit: Duration) -> Option<String> {
             None
         }
 
         fn tree(&self, _dir: &Path) -> Option<String> {
             None
-        }
-
-        fn difft(&self) -> bool {
-            false
         }
     }
 

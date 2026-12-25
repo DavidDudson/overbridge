@@ -1,5 +1,5 @@
-//! What a `UserPromptSubmit` leaves besides the turn snapshot: the watch-turn marker (`src/watch-turn.ts`), the goal a prompt states
-//! (the status goal), the cleared approval-nudge memory and the prompt text kept for the Stats tab (`src/human-input.ts`).
+//! What a `UserPromptSubmit` leaves besides the turn snapshot: the watch-turn marker, the status
+//! goal, the cleared approval-nudge memory and the prompt text kept for the Stats tab.
 
 use std::fs;
 use std::io::Write as _;
@@ -141,7 +141,6 @@ pub(crate) fn record_human_input(meta: &Path, ws: &str, typed: &Typed<'_>) -> st
         return Ok(());
     };
     let dir = meta.join("human-input");
-    let file = dir.join(format!("{}.jsonl", file_stem(ws)));
     let text = cut(
         &redact_output(&cut(prompt, MAX_TEXT_CHARS + 200)),
         MAX_TEXT_CHARS,
@@ -157,7 +156,14 @@ pub(crate) fn record_human_input(meta: &Path, ws: &str, typed: &Typed<'_>) -> st
         row.insert("session".into(), cut(session, 80).into());
     }
 
-    private_dir(&dir)?;
+    append_private(&dir, ws, &Value::Object(row))
+}
+
+/// Append `row` to `<dir>/<ws>.jsonl` (0600, folder 0700), cut to its newest lines once it passes the size cap.
+pub(crate) fn append_private(dir: &Path, ws: &str, row: &Value) -> std::io::Result<()> {
+    let file = dir.join(format!("{}.jsonl", file_stem(ws)));
+
+    private_dir(dir)?;
 
     let mut out = fs::OpenOptions::new()
         .create(true)
@@ -165,7 +171,7 @@ pub(crate) fn record_human_input(meta: &Path, ws: &str, typed: &Typed<'_>) -> st
         .mode(0o600)
         .open(&file)?;
 
-    writeln!(out, "{}", Value::Object(row))?;
+    writeln!(out, "{row}")?;
 
     if fs::metadata(&file)?.len() > MAX_BYTES {
         let kept = newest_lines(&fs::read_to_string(&file)?, KEEP_BYTES);

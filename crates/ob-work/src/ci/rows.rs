@@ -1,4 +1,4 @@
-//! A PR's checks as `ci` reads them (`readCheckRows` in `src/ci-rerun-run.ts`): the server's shared read when it can answer, else `gh pr checks`.
+//! A PR's checks as `ci` reads them: the server's shared read when it can answer, else `gh pr checks`.
 
 use ob_gh::CheckRow;
 use serde_json::{Value, json};

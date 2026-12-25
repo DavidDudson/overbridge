@@ -1,5 +1,6 @@
-//! `ob claude` against fake `claude` scripts on a real workspace root (a git repo, the state file and the agent record the hooks keep):
-//! the supervisor's loop, relaunch, closing the pane, and the orchestrator's tab.
+//! `ob claude` against fake `claude` scripts on a real workspace root (a git repo, the state file and the agent record the hooks keep).
+//!
+//! Covers the supervisor's loop, relaunch, closing the pane, and the orchestrator's tab.
 
 use std::error::Error;
 use std::io::{BufRead as _, BufReader};
@@ -10,7 +11,7 @@ use std::time::{Duration, Instant};
 
 type Res<Out = ()> = Result<Out, Box<dyn Error>>;
 
-/// A workspace root with workspace `w1` (repo `app`, a git repo) and a `claude` on the PATH that runs `body` with `$n` its run number.
+/// Workspace `w1` (repo `app`, a git repo) and a `claude` on the PATH that runs `body` with `$n` its run number.
 struct World {
     _dir: tempfile::TempDir,
     root: PathBuf,
@@ -93,7 +94,7 @@ impl World {
         all
     }
 
-    /// `ob claude <words>` in the background, with this world's environment alone.
+    /// In the background, with this world's environment alone.
     fn ob(&self, extra: &[(&'static str, &str)], words: &[&str]) -> Res<Child> {
         self.start("w1", extra, words)
     }
@@ -124,7 +125,6 @@ impl World {
         self.root.join(".overbridge/agent/w1.launcher.json")
     }
 
-    /// The pid the supervisor recorded for itself, once it has started its agent.
     fn supervisor(&self) -> Res<u32> {
         let text = wait_for(|| std::fs::read_to_string(self.launcher()).ok())?;
         let launcher: serde_json::Value = serde_json::from_str(&text)?;
@@ -148,7 +148,7 @@ fn package() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Poll until `look` has something: the processes under test are real, so there is no event to wait on but their files.
+/// The processes under test are real, so their files are all there is to wait on.
 fn wait_for<Found>(look: impl Fn() -> Option<Found>) -> Res<Found> {
     let now = Instant::now();
     let end = now.checked_add(Duration::from_secs(30)).unwrap_or(now);
@@ -188,7 +188,7 @@ fn finish(child: Child) -> Res<(i32, String)> {
     Ok((status.code().unwrap_or(-1), String::from_utf8(stderr)?))
 }
 
-/// The agent record the hooks keep when the user closes a session: the supervisor lets the agent go.
+/// What the hooks record when the user closes a session; the supervisor then lets the agent go.
 const CLOSED: &str = "printf '{\"state\":\"end\",\"reason\":\"prompt_input_exit\"}' > $OVERBRIDGE_ROOT/.overbridge/agent/w1.json";
 
 #[test]
@@ -246,7 +246,7 @@ fn the_supervisor_starts_the_agent_again_until_the_user_closes_the_session() -> 
     assert_eq!(code, 4, "{said}");
     assert_eq!(world.runs().len(), 2, "{said}");
     assert!(
-        said.contains("the agent exited (0); starting it again"),
+        said.contains("the agent exited (0). Starting it again"),
         "{said}"
     );
     assert!(
@@ -327,7 +327,7 @@ fn the_orchestrator_triages_once_then_starts_fresh_sessions_until_it_is_closed()
             .is_some_and(|args| !args.trim_end().ends_with("Then stop."))
     );
     assert!(
-        said.contains("@root: claude exited; starting a fresh session"),
+        said.contains("@root: claude exited. Starting a fresh session"),
         "{said}"
     );
 

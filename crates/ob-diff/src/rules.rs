@@ -1,13 +1,14 @@
-//! Pure rules behind the focused diff's cross-block noise kinds (renames, threaded edits, modifiers, mirrors, docs).
-//! They read the changed tokens (text plus grammar class), so no line pattern guesses what a word
-//! is. Each rule answers one question and never guesses: `None` or `false` means "show it".
+//! Pure rules for the cross-block noise kinds (renames, threaded edits, modifiers, mirrors, docs).
+//!
+//! They read changed tokens (text and grammar class), not line patterns, and never guess: `None` or `false` means "show
+//! it".
 
 use crate::js::trim;
 use crate::lexer::is_word_char;
 use crate::patterns::Patterns;
 use crate::types::{AnalyzedFile, Token, TokenKind};
 
-/// A name: word characters only, not starting with a digit.
+/// Word characters only, not starting with a digit.
 pub fn is_ident(state: &str) -> bool {
     !state.is_empty()
         && !state.starts_with(|ch: char| ch.is_ascii_digit())
@@ -28,7 +29,7 @@ const RESERVED: [&str; 10] = [
     "False",
 ];
 
-/// The identifier pairs (old → new) by which a block's tokens differ, in order; `None` unless that is all that differs.
+/// (old, new) pairs in order; `None` unless renamed identifiers are all that differs.
 #[must_use]
 pub fn rename_pairs(removed: &[Token], added: &[Token]) -> Option<Vec<(String, String)>> {
     if removed.is_empty() || removed.len() != added.len() {
@@ -61,7 +62,6 @@ pub fn rename_pairs(removed: &[Token], added: &[Token]) -> Option<Vec<(String, S
 /// Keywords that change only what the type checker or the module graph sees.
 const MODIFIERS: [&str; 4] = ["export", "readonly", "declare", "override"];
 
-/// True when the block only adds or only removes modifier keywords.
 #[must_use]
 pub fn modifiers_only(removed: &[Token], added: &[Token]) -> bool {
     let run = if removed.is_empty() { added } else { removed };
@@ -73,8 +73,8 @@ pub fn modifiers_only(removed: &[Token], added: &[Token]) -> bool {
         })
 }
 
-/// A pure insertion or deletion within lines that otherwise stay (a new argument at a call site): `+, target`.
-/// The run must name or hold something, since a lone comma or bracket says nothing.
+/// A pure insertion or deletion within otherwise kept lines (a new call argument, `+, target`); the run must name or
+/// hold something, since a lone comma or bracket says nothing.
 #[must_use]
 pub fn threaded_key(removed: &[Token], added: &[Token], paired: bool) -> Option<String> {
     if !paired || removed.is_empty() == added.is_empty() {
@@ -145,7 +145,7 @@ fn reads_as_number(pred: &Patterns, text: &str) -> bool {
     ticket.is_empty() || pred.js_number.is_match(ticket)
 }
 
-/// The setting names a schema or example block touches: its words, less generic schema words and prose. `None` when none is left.
+/// Words of the block less generic schema words and prose; `None` when none is left.
 pub(crate) fn mirror_keys_in(pred: &Patterns, tokens: &[Token]) -> Option<Vec<String>> {
     let mut keys = Vec::new();
 
@@ -183,7 +183,7 @@ fn ext_of(path: &str) -> String {
         .to_lowercase()
 }
 
-/// A schema or example file: it restates settings the code defines.
+/// A schema or example file restates settings the code defines.
 #[must_use]
 pub fn is_mirror_file(path: &str) -> bool {
     let base = base_of(path).to_lowercase();
@@ -225,7 +225,7 @@ const RULE_EXT: &str = "mdc";
 /// Said under the hidden list of a diff that changes an instruction file.
 pub const INSTRUCTIONS_NOTE: &str = "agent instructions are never hidden";
 
-/// A file that tells an agent what to do: it changes behaviour, so no noise rule may hide it.
+/// An instruction file changes agent behaviour, so no noise rule may hide it.
 #[must_use]
 pub fn is_instruction_file(path: &str) -> bool {
     let base = base_of(path).to_lowercase();
@@ -251,17 +251,16 @@ pub fn is_instruction_file(path: &str) -> bool {
         .any(|data| INSTRUCTION_DIRS.contains(&data.to_lowercase().as_str()))
 }
 
-/// The change touches an instruction file. Renaming one away changes what the agent reads too.
+/// Renaming an instruction file away changes what the agent reads too.
 pub(crate) fn changes_instructions(file: &AnalyzedFile) -> bool {
     touches_instructions(&file.path, &file.old_path)
 }
 
-/// Either side of a change is an instruction file.
 pub(crate) fn touches_instructions(path: &str, old_path: &str) -> bool {
     is_instruction_file(path) || is_instruction_file(old_path)
 }
 
-/// Prose for people. Instruction files are not documentation.
+/// Instruction files are not documentation.
 #[must_use]
 pub fn is_docs_file(path: &str) -> bool {
     DOCS_EXT.contains(&ext_of(path).as_str()) && !is_instruction_file(path)
