@@ -52,6 +52,10 @@ fn everything(file: &str) -> Reach {
 #[case::leaf(&["crates/top/tests/golden/a.json", "crates/lone/Cargo.toml"], names(&["lone", "top"]))]
 #[case::root_package(&["src/main.rs"], names(&["root"]))]
 #[case::nothing(&[], Reach::Nothing)]
+#[case::every_package(
+    &["crates/base/src/lib.rs", "crates/lone/src/lib.rs", "src/main.rs"],
+    Reach::All("every package is reached".to_owned())
+)]
 #[case::lockfile(&["crates/lone/src/lib.rs", "Cargo.lock"], everything("Cargo.lock"))]
 #[case::proto(&["proto/tools.json"], everything("proto/tools.json"))]
 #[case::schema(&["config.schema.json"], everything("config.schema.json"))]
