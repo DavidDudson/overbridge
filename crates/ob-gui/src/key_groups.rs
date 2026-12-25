@@ -275,7 +275,7 @@ fn window(leader: Option<&str>) -> Group {
         rows.extend(
             [
                 ("leader:apps", "1-9", "Start or stop an app"),
-                ("leader:links", "p u c", "Open a pull request or link"),
+                ("leader:links", "i p u w c", "Open a pull request or link"),
                 ("leader:diff", DIFF_KEY, "Show or hide the diff"),
                 ("leader:shell", SHELL_KEY, "Show or hide the shell"),
                 ("leader:back", BACK_KEY, "Back, which the window has not"),

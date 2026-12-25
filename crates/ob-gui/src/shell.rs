@@ -2699,7 +2699,7 @@ impl Shell {
             Outcome::Header(action) => self.header_action(action, cx),
             Outcome::Diff => self.leader_diff(window, cx),
             Outcome::Shell => self.leader_shell(window, cx),
-            Outcome::TopKey { ws, key } => self.top_key(ws, key, cx),
+            Outcome::TopKey { ws, key } => self.top_key(ws, key, window, cx),
         }
     }
 
@@ -2713,6 +2713,10 @@ impl Shell {
             .workspaces()
             .focused()
             .is_some_and(|workspace| self.over.back.contains_key(workspace));
+        if self.full_diff().is_some() {
+            self.close_full_diff(window, cx);
+            return;
+        }
         if self.agent_pane_hidden() || editing {
             self.notice = Some(format!("leader {DIFF_KEY}: no agent pane is showing"));
             return;
@@ -2725,31 +2729,53 @@ impl Shell {
             self.notice = Some(format!("leader {SHELL_KEY}: no agent pane is showing"));
             return;
         }
+        self.over.full = None;
         self.toggle_shell();
         self.focus_tab(window, cx);
     }
 
-    fn top_key(&mut self, ws: String, key: String, cx: &Context<'_, Self>) {
+    fn top_key(
+        &mut self,
+        ws: String,
+        key: String,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let Some(daemon) = self.daemon.clone().filter(|daemon| !daemon.is_down()) else {
-            self.notice = Some(format!("leader {key}: {DOWN}"));
+            let pressed = top_keys::resolve(Err(DOWN.to_owned()), &key);
+            self.top_key_read(&ws, pressed, window, cx);
             return;
         };
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
+            let asked = ws.clone();
             let pressed = cx
                 .background_executor()
                 .spawn(async move {
-                    let menu = more_menu::read(&daemon.within(MENU_READ), &ws);
+                    let menu = more_menu::read(&daemon.within(MENU_READ), &asked);
                     top_keys::resolve(menu, &key)
                 })
                 .await;
-            this.update(cx, |shell, cx| shell.top_key_read(pressed, cx))
-                .unwrap_or_default();
+            this.update_in(cx, |shell, window, cx| {
+                shell.top_key_read(&ws, pressed, window, cx);
+            })
+            .unwrap_or_default();
         })
         .detach();
     }
 
-    fn top_key_read(&mut self, pressed: Pressed, cx: &mut Context<'_, Self>) {
+    fn top_key_read(
+        &mut self,
+        ws: &str,
+        pressed: Pressed,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         match pressed {
+            Pressed::Window(outcome) => {
+                if self.controller.workspaces().focused() == Some(ws) {
+                    self.carry_out(outcome, window, cx);
+                }
+            }
             Pressed::Open(url) => cx.open_url(&url),
             Pressed::App { call, told } => {
                 self.notice = Some(told);

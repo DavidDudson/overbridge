@@ -112,6 +112,7 @@ pub(crate) const DIFF_KEY: &str = "D";
 pub(crate) const SHELL_KEY: &str = "t";
 pub(crate) const BACK_KEY: &str = "b";
 pub(crate) const CLEAN_UP_KEY: &str = "C";
+pub(crate) const SHARED_LINK_KEYS: [&str; 2] = ["i", "w"];
 /// A moved cursor shows the hover card of its card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Peek {
@@ -271,6 +272,9 @@ impl Controller {
         let Some(ws) = self.workspaces.focused().map(str::to_owned) else {
             return Outcome::Notice(format!("leader {name}: no workspace is open"));
         };
+        if SHARED_LINK_KEYS.contains(&name.as_str()) {
+            return Outcome::TopKey { ws, key: name };
+        }
         if let Some(action) = HeaderAction::of_leader_key(&name) {
             return Outcome::Header(action);
         }
@@ -829,6 +833,8 @@ mod tests {
             ),
             ("1", Modifiers::NONE, top_key("b", "1")),
             ("p", Modifiers::NONE, top_key("b", "p")),
+            ("i", Modifiers::NONE, top_key("b", "i")),
+            ("w", Modifiers::NONE, top_key("b", "w")),
             (
                 "enter",
                 Modifiers::NONE,
