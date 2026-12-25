@@ -1012,6 +1012,30 @@
             }
           },
           {
+            "name": "plan_page",
+            "description": "Check a plan manifest is ready to approve (designs, example contracts, benchmark baselines, a short essence), then render it beside the manifest as plan.html for the artifact tool to publish.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "manifest": {
+                  "type": "string",
+                  "description": "Path to the plan JSON manifest [string, e.g. \"plan.json\"]"
+                },
+                "check": {
+                  "type": "boolean",
+                  "description": "Only report the gaps; writes nothing [boolean, e.g. true]"
+                }
+              },
+              "required": [
+                "manifest"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "item_view",
             "description": "{id,title,url} of a work item.",
             "inputSchema": {

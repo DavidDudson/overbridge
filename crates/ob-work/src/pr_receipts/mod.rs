@@ -4,9 +4,9 @@
 //! `--check` only reports the gaps. Publishes only to a PR this workspace claims, only when the repo sets
 //! `pr-artifacts: true`.
 
-mod evidence;
-mod html;
-mod manifest;
+pub(crate) mod evidence;
+pub(crate) mod html;
+pub(crate) mod manifest;
 mod render;
 #[cfg(test)]
 mod tests;
