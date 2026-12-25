@@ -1,4 +1,4 @@
-//! `overbridge prs refresh` and `reviews refresh`: read the PR lists.
+//! `overbridge prs refresh` and `reviews refresh`: read the PR lists into `<meta>/prlist-prs.json` and `prlist-reviews.json`.
 //!
 //! The cache and the log line are byte for byte what JavaScript would print. These stop the refresh
 //! before the cache is written: a reply of an unexpected shape, a number JavaScript prints
