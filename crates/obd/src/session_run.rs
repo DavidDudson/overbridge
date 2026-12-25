@@ -417,7 +417,9 @@ async fn respawn(
     let id = &body.id;
     loop {
         tokio::time::sleep(restart.delay).await;
-        if !handle.supervised.lock().is_ok_and(|text| text.contains(id)) {
+        if !handle.supervised.lock().is_ok_and(|text| text.contains(id))
+            || being_removed(&sup.meta, &sup.ws)
+        {
             // the workspace was removed while the agent waited to start again
             return None;
         }
@@ -1153,6 +1155,35 @@ mod tests {
             .unwrap();
 
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "run\n");
+    }
+
+    #[tokio::test]
+    async fn a_removal_that_starts_during_the_restart_delay_keeps_the_agent_down() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        std::fs::create_dir_all(&meta).unwrap();
+        let handle = SessionHandle::native();
+        let text = spawn_body("w", "true", dir.path(), None);
+        drop(answer(&handle, &Call::Spawn, text.as_bytes()));
+        while handle.host.get("w").is_ok_and(|session| session.running()) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        handle.supervised.lock().unwrap().insert("w".to_owned());
+        let removing = json!({ "since": "2026-12-01T00:00:00Z", "pid": std::process::id() });
+        let state = json!({ "version": 1, "workspaces": {
+            "w": { "created": "now", "repos": {}, "removing": removing }
+        } });
+        std::fs::write(meta.join("state.json"), state.to_string()).unwrap();
+        let body: SpawnBody =
+            serde_json::from_str(&spawn_body("w", "true", dir.path(), Some(&meta))).unwrap();
+        let sup = body.supervise.clone().unwrap();
+        let restart = Restart {
+            extra: Vec::new(),
+            streak: 0,
+            delay: Duration::ZERO,
+        };
+
+        assert!(respawn(&handle, &body, &sup, restart).await.is_none());
     }
 
     #[tokio::test]

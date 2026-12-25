@@ -529,10 +529,7 @@ fn blockers_of(facts: &WorkspaceFacts) -> Vec<Blocker> {
         });
     }
 
-    let merged = matches!(
-        finished_reason(facts),
-        Some(Reason::Merged | Reason::MergedByItem)
-    );
+    let merged = matches!(finished_reason(facts), Some(Reason::Merged));
 
     if facts.open_proposals > 0 && !merged {
         found.push(Blocker {
@@ -876,6 +873,21 @@ mod tests {
         };
 
         assert!(explain(&classify(&input)).contains(want));
+    }
+
+    #[test]
+    fn open_proposals_hold_work_merged_from_another_branch() {
+        let mut claimed = repo(StackState::Alone, Some(PrState::Closed));
+        claimed.item_prs = repo(StackState::Alone, Some(PrState::Merged))
+            .pr
+            .into_iter()
+            .collect();
+        let input = WorkspaceFacts {
+            open_proposals: 2,
+            ..facts(vec![claimed], true)
+        };
+
+        assert!(explain(&classify(&input)).contains("proposals: 2 waiting for review"));
     }
 
     #[rstest]

@@ -741,7 +741,6 @@ fn read_rows(
     Ok(left)
 }
 
-/// A stack is finished only when every other layer has a PR and it merged.
 fn count_peers(
     gathered: &mut Gathered,
     layers: &[(String, Option<u64>)],

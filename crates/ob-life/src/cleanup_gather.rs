@@ -74,7 +74,6 @@ pub(crate) struct Target {
 /// A value plus what went wrong getting it.
 type Read<Found> = (Found, Vec<String>);
 
-/// Percent-encode as `encodeURIComponent` does.
 fn parse(text: &str) -> Option<Value> {
     serde_json::from_str(text).ok()
 }
@@ -392,7 +391,7 @@ fn branch_landed(branch: &str, wt: &Path, deps: &dyn Deps) -> Read<bool> {
     (local.ok && landed(&pulls, tip, contains), Vec::new())
 }
 
-/// Whether every other layer of the stack has a merged PR. A layer with no PR, an open one or one that cannot be read is not merged.
+/// Whether every other layer of the stack has a merged PR.
 fn stack_merged(
     layers: &[(String, Option<u64>)],
     own: (Option<&str>, Option<u64>),
