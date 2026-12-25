@@ -129,7 +129,17 @@ mod tests {
     #[case::stripe("sk_live_hunter2hunter2hunter2")]
     #[case::npm("npm_hunter2hunter2hunter2")]
     #[case::google("AIzahunter2hunter2hunter2")]
+    #[case::escaped_key(r#"curl -d "{\"password\":\"hunter2\"}""#)]
+    #[case::escaped_inner_quote(r#"-d "{\"token\":\"ab\\\"hunter2\"}""#)]
+    #[case::escaped_twice(r#"-d "{\\\"token\\\":\\\"hunter2\\\"}""#)]
+    #[case::array(r#"sent {"tokens": ["hunter2"]}"#)]
+    #[case::array_second(r#"sent {"tokens": ["a", "hunter2"]}"#)]
+    #[case::escaped_array(r#"-d "{\"tokens\":[\"a\",\"hunter2\"]}""#)]
     fn leaks_nothing(#[case] text: &str) {
-        assert!(!redact_output(text).contains("hunter2"), "{}", redact_output(text));
+        assert!(
+            !redact_output(text).contains("hunter2"),
+            "{}",
+            redact_output(text)
+        );
     }
 }

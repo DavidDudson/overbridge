@@ -17,8 +17,21 @@ macro_rules! key_shapes {
     };
 }
 
+macro_rules! json_string {
+    () => {
+        r#""(?:[^"\\]|\\.)*"|'[^']*'|\\"(?:\\\\(?:\\"|\\\\|[^\\\r\n])|\\[^"\\\r\n]|[^\\"\r\n])*\\"|\\+["'][^\r\n]*"#
+    };
+}
+
 pub const KEY_SHAPES: &str = key_shapes!();
-pub const JSON_SECRET: &str = r#"(["'][\w.-]*(?:token|secret|passw|api[_-]?key|private[_-]?key|credential)[\w.-]*["']\s*:\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s,}'"]+)"#;
+pub const JSON_SECRET: &str = concat!(
+    r#"(["'][\w.-]*(?:token|secret|passw|api[_-]?key|private[_-]?key|credential)[\w.-]*\\*["']\s*:\s*)"#,
+    r"(?:\[(?:",
+    json_string!(),
+    r#"|[^\s,\[\]{}'"\\]|[\s,])*\]?|"#,
+    json_string!(),
+    r#"|[^\s,}'"]+)"#
+);
 pub const USER_PASS: &str = r#"((?:^|\s)(?:-u|--user)(?:\s+|=)?)(?:"[^"\s]*:[^"]*"|'[^'\s]*:[^']*'|[^\s'"]*:(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s'"])*)"#;
 pub const SECRET_ARG: &str = r#"(--[\w-]*(?:token|secret|passw|api[_-]?key)[\w-]*(?:\s+|=))(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s'"-][^\s'"]*)"#;
 
