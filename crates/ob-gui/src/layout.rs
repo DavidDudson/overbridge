@@ -18,6 +18,10 @@ pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
 }
 
+pub(crate) fn agents_width(width: f32) -> f32 {
+    f32::from(size::AGENT_LIST).min(width * 0.4)
+}
+
 pub(crate) fn drawer_budget(height: f32, top: f32, header: u16) -> f32 {
     (room_below(height, header) - top).clamp(0.0, top)
 }
@@ -105,6 +109,14 @@ mod tests {
                 expected,
                 "{width}x{height}"
             );
+        }
+    }
+
+    #[test]
+    fn the_agent_list_takes_a_share_of_what_the_sidebar_leaves_up_to_its_width() {
+        let cases = [(500.0, 200.0), (1400.0, 560.0), (2000.0, 560.0)];
+        for (width, expected) in cases {
+            assert_eq!((width, agents_width(width)), (width, expected));
         }
     }
 
