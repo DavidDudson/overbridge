@@ -1,7 +1,7 @@
 //! The reviews list: one GraphQL search per owner, a row per result. Who a request names (me or my team) tells direct from team;
 //! rows carry Copilot, `CodeRabbit`, CI and merge state.
 
-use ob_prlist::{attach_linked, candidates_query, details_query, insert_refs, targets};
+use ob_prlist::{Lookup, insert_refs};
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
@@ -353,26 +353,29 @@ pub async fn read_reviews<Gql: GraphQl>(
 }
 
 async fn add_linked<Gql: GraphQl>(gql: &Gql, rows: &mut [Value], forced: bool) {
-    let Some(query) = candidates_query(rows) else {
-        return;
-    };
+    let mut lookup = Lookup::new(rows);
     let none = Value::Object(Map::new());
-    let reply = gql.query(&query, &none, forced).await.unwrap_or_default();
-    let wanted = targets(rows, &reply);
-    let Some(query) = details_query(&wanted) else {
-        return;
-    };
-    let reply = gql.query(&query, &none, forced).await.unwrap_or_default();
-    attach_linked(rows, &wanted, &reply, &ci_of_node);
+    while let Some(query) = lookup.query() {
+        let reply = gql.query(&query, &none, forced).await.unwrap_or_default();
+        lookup.read(&reply);
+    }
+    lookup.attach(rows, &checks_of_node);
 }
 
-fn ci_of_node(node: &Value) -> String {
+fn checks_of_node(node: &Value) -> (String, Vec<String>) {
     let rollup = node.pointer("/commits/nodes/0/commit/statusCheckRollup");
     let checks: Vec<Check> = nodes_of(rollup.and_then(|node| node.get("contexts")))
         .into_iter()
         .map(Check::of)
         .collect();
-    ci_of_checks(rollup.and_then(|node| str_of(node, "state")), &checks).to_owned()
+    let state = rollup.and_then(|node| str_of(node, "state"));
+    let ci = ci_of_checks(state, &checks).to_owned();
+    let pending = if ci == "pending" && state == Some("PENDING") {
+        pending_checks(&checks)
+    } else {
+        Vec::new()
+    };
+    (ci, pending)
 }
 
 #[cfg(test)]

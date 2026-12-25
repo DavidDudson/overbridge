@@ -226,8 +226,13 @@ fn change_line(entry: &PrChange, current: &str) -> ViewLine {
         Token::Ink,
     )];
     let ci = entry.ci.as_deref();
-    let none = (ci == Some("none")).then(|| Span::new("no CI", Token::InkMuted));
-    if let Some(mut ci) = ci_span(ci).or(none) {
+    let other = match ci {
+        Some("none") => Some("no CI"),
+        Some(done @ ("merged" | "closed")) => Some(done),
+        _ => None,
+    };
+    let other = other.map(|text| Span::new(text, Token::InkMuted));
+    if let Some(mut ci) = ci_span(ci).or(other) {
         ci.text.insert_str(0, "  ");
         spans.push(ci);
     }

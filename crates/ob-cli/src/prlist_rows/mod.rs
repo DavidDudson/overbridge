@@ -178,12 +178,19 @@ pub fn linked_command(query: &str) -> Vec<String> {
 }
 
 #[must_use]
-pub fn linked_ci(node: &Value) -> String {
+pub fn linked_checks(node: &Value) -> (String, Vec<String>) {
     let Some(node) = node.as_object() else {
-        return ci_of_checks(None, &[]).to_owned();
+        return (ci_of_checks(None, &[]).to_owned(), Vec::new());
     };
     let checks: Vec<Check> = nodes(contexts(node)).into_iter().map(check_of).collect();
-    ci_of_checks(rollup_state(node).as_deref(), &checks).to_owned()
+    let state = rollup_state(node);
+    let ci = ci_of_checks(state.as_deref(), &checks).to_owned();
+    let pending = if ci == "pending" && state.as_deref() == Some("PENDING") {
+        pending_checks(&checks)
+    } else {
+        Vec::new()
+    };
+    (ci, pending)
 }
 
 /// The page size for a full read, from the probe's count.
