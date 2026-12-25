@@ -1,0 +1,206 @@
+use ob_gui_api::Token;
+use ob_proto::gui::perf::{Perf, PerfLimit, PerfUsage};
+
+use crate::table::{Cell, Column, Kind, Row, Value};
+
+const fn number(title: &'static str) -> Column {
+    Column {
+        title,
+        kind: Kind::Number,
+    }
+}
+
+pub(crate) const COLUMNS: [Column; 9] = [
+    Column {
+        title: "Workspace",
+        kind: Kind::Text,
+    },
+    number("Mem now"),
+    number("Mem avg"),
+    number("Mem p95"),
+    number("Mem max"),
+    number("CPU now"),
+    number("CPU avg"),
+    number("CPU p95"),
+    number("CPU max"),
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LimitRow {
+    pub label: &'static str,
+    pub used_pct: Option<u64>,
+    pub text: String,
+}
+
+pub(crate) fn rows(perf: &Perf) -> Vec<Row> {
+    perf.usage.iter().map(row).collect()
+}
+
+pub(crate) fn limits(perf: &Perf) -> Vec<LimitRow> {
+    let Some(limits) = perf
+        .limits
+        .filter(|limits| limits.five_hour.is_some() || limits.weekly.is_some())
+    else {
+        return Vec::new();
+    };
+
+    vec![
+        limit("5-hour limit", limits.five_hour),
+        limit("Weekly limit", limits.weekly),
+    ]
+}
+
+fn limit(label: &'static str, found: Option<PerfLimit>) -> LimitRow {
+    let Some(found) = found else {
+        return LimitRow {
+            label,
+            used_pct: None,
+            text: "no samples".to_owned(),
+        };
+    };
+    let burn = found
+        .burn_per_hour
+        .map_or_else(String::new, |burn| format!(" · {:.1}%/h", burn.get()));
+
+    LimitRow {
+        label,
+        used_pct: Some(rounded(found.last_pct.get())),
+        text: format!(
+            "{:.0}% used · peak {:.0}%{burn}",
+            found.last_pct.get().round(),
+            found.pct.max.get().round()
+        ),
+    }
+}
+
+fn row(found: &PerfUsage) -> Row {
+    let ws: String = found.ws.chars().filter(|ch| !ch.is_control()).collect();
+    let name = Cell {
+        value: Some(Value::Text(ws.clone())),
+        text: ws.clone(),
+        token: Token::Ink,
+    };
+    let (mem, cpu) = (found.mem_kb, found.cpu);
+    let memory =
+        [found.last_mem_kb, mem.avg, mem.p95, mem.max].map(|kb| figure(kb.get(), size(kb.get())));
+    let processor = [found.last_cpu, cpu.avg, cpu.p95, cpu.max]
+        .map(|share| figure(share.get(), percent(share.get())));
+
+    Row {
+        id: ws,
+        cells: std::iter::once(name)
+            .chain(memory)
+            .chain(processor)
+            .collect(),
+    }
+}
+
+fn figure(sorted_by: f64, text: String) -> Cell {
+    Cell {
+        value: Some(Value::Number(rounded(sorted_by * 10.0))),
+        text,
+        token: Token::InkMuted,
+    }
+}
+
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a float cast saturates, and every figure here is a small non-negative amount"
+)]
+const fn rounded(value: f64) -> u64 {
+    value.round() as u64
+}
+
+fn size(kb: f64) -> String {
+    if kb >= 1_048_576.0 {
+        format!("{:.1}G", kb / 1_048_576.0)
+    } else if kb >= 1024.0 {
+        format!("{:.0}M", (kb / 1024.0).round())
+    } else {
+        format!("{:.0}K", kb.round())
+    }
+}
+
+fn percent(share: f64) -> String {
+    if share >= 10.0 {
+        format!("{:.0}%", share.round())
+    } else {
+        format!("{share:.1}%")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
+
+    fn perf() -> Perf {
+        serde_json::from_str(PERF).unwrap()
+    }
+
+    #[test]
+    fn a_workspace_row_reads_memory_then_cpu() {
+        let first: Vec<String> = rows(&perf())[0]
+            .cells
+            .iter()
+            .map(|cell| cell.text.clone())
+            .collect();
+
+        assert_eq!(
+            first,
+            [
+                "heavy", "900K", "10K", "20K", "30K", "1.5%", "1.0%", "2.0%", "3.0%"
+            ]
+        );
+    }
+
+    #[test]
+    fn each_limit_reads_used_peak_and_burn_and_says_when_it_has_no_samples() {
+        let shown: Vec<(&str, Option<u64>, String)> = limits(&perf())
+            .into_iter()
+            .map(|row| (row.label, row.used_pct, row.text))
+            .collect();
+
+        assert_eq!(
+            shown,
+            [
+                (
+                    "5-hour limit",
+                    Some(48),
+                    "48% used · peak 100% · 16.0%/h".to_owned()
+                ),
+                ("Weekly limit", None, "no samples".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn no_limit_samples_at_all_shows_no_limits() {
+        let mut perf = perf();
+        perf.limits = None;
+
+        assert_eq!(limits(&perf), []);
+    }
+
+    #[rstest]
+    #[case(512.0, "512K")]
+    #[case(1024.0, "1M")]
+    #[case(1_572_864.0, "1.5G")]
+    fn memory_takes_the_unit_that_fits(#[case] kb: f64, #[case] text: &str) {
+        assert_eq!(size(kb), text);
+    }
+
+    #[rstest]
+    #[case(9.96, "10.0%")]
+    #[case(10.5, "11%")]
+    #[case(250.0, "250%")]
+    fn cpu_drops_its_decimal_from_ten_percent(#[case] share: f64, #[case] text: &str) {
+        assert_eq!(percent(share), text);
+    }
+}
