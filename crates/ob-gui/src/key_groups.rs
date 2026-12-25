@@ -21,6 +21,7 @@ pub(crate) enum Place {
     Work,
     Reviews,
     Requests,
+    Running,
     Perf,
     Top,
     Turns,
@@ -80,6 +81,14 @@ const REQUESTS: &[Row] = &[
     row(&["N"], "Deny with a note"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Cancel"),
+    CLOSE,
+];
+const RUNNING: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["enter"], "Open its address"),
+    row(&["s"], "Start or stop"),
+    row(&["g"], "Go to the workspace"),
     CLOSE,
 ];
 const PROPOSALS: &[Row] = &[
@@ -201,10 +210,11 @@ const COMPOSER: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 11] = [
+const PANES: [(Place, &str, &[Row]); 12] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Requests, "Requests", REQUESTS),
+    (Place::Running, "Running", RUNNING),
     (Place::Perf, "Perf", PERF),
     (Place::Top, "Top pane", TOP),
     (Place::Turns, "Turns drawer", TURNS),
@@ -397,6 +407,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::running::Running;
 
     /// Printable and named keys, plain and with Ctrl; letters and Tab also with Shift.
     fn presses() -> Vec<Key> {
@@ -464,6 +475,12 @@ mod tests {
                 taken(true, consumes(|| Box::new(RequestsPane::new(false)))),
             ),
             (
+                Place::Running,
+                taken(true, |key| {
+                    Running::default().key(key).0 == KeyOutcome::Consumed
+                }),
+            ),
+            (
                 Place::Perf,
                 taken(true, consumes(|| Box::new(StatsPane::default()))),
             ),
@@ -514,9 +531,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 14);
+        assert_eq!(from_window.len(), 15);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 14);
+        assert_eq!(from_diff.len(), 15);
     }
 
     #[test]

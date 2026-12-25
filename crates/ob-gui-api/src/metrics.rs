@@ -166,6 +166,15 @@ values! {
     NOTICE_MS = 8000,
 }
 
+pub mod running {
+    pub const APP_MIN: f32 = 120.0;
+    pub const SAID_MAX: f32 = 120.0;
+    pub const PORT: f32 = 64.0;
+    pub const OWNER: f32 = 220.0;
+    pub const STATUS: f32 = 170.0;
+    pub const ACTIONS: f32 = 240.0;
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;

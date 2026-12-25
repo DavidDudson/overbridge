@@ -87,6 +87,8 @@ use crate::removal;
 use crate::removal_view;
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
+use crate::running;
+use crate::running_view::{self, RunningScreen};
 use crate::screens::{self, SCREENS, Screen};
 use crate::server_link::ServerLink;
 use crate::server_log;
@@ -295,6 +297,7 @@ pub(crate) struct Shell {
     link: ServerLink,
     heard: Rc<Cell<Option<Instant>>>,
     running_apps: Option<u32>,
+    running: RunningScreen,
     list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
@@ -401,6 +404,7 @@ impl Shell {
             link: first_link(launch.settings.sock.as_deref()),
             heard: Rc::default(),
             running_apps: None,
+            running: RunningScreen::default(),
             list,
             started: launch.started,
             stub: launch.stub,
@@ -1168,6 +1172,7 @@ impl Shell {
             return;
         }
         self.overlay = target;
+        self.running.model.opened();
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
             self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
@@ -1233,6 +1238,10 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) -> bool {
         let counted = *key == ViewKey::Apps && self.count_running(body);
+        let listed = *key == ViewKey::Apps && self.running.model.apply(body);
+        if listed {
+            self.running.follow();
+        }
         let changed = self.apps.apply(key, body);
         let focused = self.controller.workspaces().focused();
         let headed = *key == ViewKey::Procs
@@ -1249,7 +1258,45 @@ impl Shell {
             self.read_view(ViewKey::Procs, cx);
         }
 
-        changed || counted || headed
+        changed || counted || headed || listed
+    }
+
+    fn running_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let on_intent: running_view::OnIntent = Rc::new(move |intent, window, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    shell.run_running(intent, window, cx);
+                    cx.notify();
+                })
+                .unwrap_or_default();
+        });
+        let down = self.daemon.as_ref().is_none_or(Daemon::is_down);
+
+        running_view::screen(
+            &self.running.model,
+            down,
+            &self.theme,
+            &self.running.scroll,
+            &on_intent,
+        )
+        .into_any_element()
+    }
+
+    fn run_running(
+        &mut self,
+        intent: running::Intent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match intent {
+            running::Intent::Open(url) => cx.open_url(&url),
+            running::Intent::Toggle(row) => {
+                self.running.model.pressed(&row);
+                self.press_app(&row, cx);
+            }
+            running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
+        }
     }
 
     fn tab_read(
@@ -1373,6 +1420,7 @@ impl Shell {
             Overlay::Tab(Tab::Work) => Place::Work,
             Overlay::Tab(Tab::Prs) => Place::Reviews,
             Overlay::Tab(Tab::Perf) => Place::Perf,
+            Overlay::Tab(Tab::Running) => Place::Running,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
@@ -1761,6 +1809,33 @@ impl Shell {
         self.reviews_scroll.scroll_to_item(line);
     }
 
+    fn running_key(
+        &mut self,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> KeyOutcome {
+        let (outcome, intent) = self.running.model.key(key);
+        self.running.follow();
+        if let Some(intent) = intent {
+            self.run_running(intent, window, cx);
+        }
+        outcome
+    }
+
+    fn requests_key(
+        &mut self,
+        key: &Key,
+        typed: Option<&str>,
+        cx: &Context<'_, Self>,
+    ) -> KeyOutcome {
+        let (outcome, job) = self.requests.key(key, typed);
+        if let Some(job) = job {
+            Self::run_job(job, cx);
+        }
+        outcome
+    }
+
     /// True when the pane used it.
     fn tab_key(
         &mut self,
@@ -1770,12 +1845,10 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = &key_of(keystroke);
-        let outcome = if tab == Tab::Requests {
-            let (outcome, job) = self.requests.key(key, keystroke.key_char.as_deref());
-            if let Some(job) = job {
-                Self::run_job(job, cx);
-            }
-            outcome
+        let outcome = if tab == Tab::Running {
+            self.running_key(key, window, cx)
+        } else if tab == Tab::Requests {
+            self.requests_key(key, keystroke.key_char.as_deref(), cx)
         } else {
             let outcome = self.tabs.key(tab, key);
             if let Some((from, call)) = self.tabs.take_call() {
@@ -2344,6 +2417,7 @@ impl Shell {
         }
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
+            Overlay::Tab(Tab::Running) => return Some(self.running_area(cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
                 return None;
@@ -3197,7 +3271,7 @@ impl Shell {
             Pressed::Open(url) => cx.open_url(&url),
             Pressed::App { call, told } => {
                 self.notice = Some(told);
-                self.send_app(call, cx);
+                self.send_app(call, None, cx);
             }
             Pressed::Nothing(why) => self.notice = Some(why),
         }
@@ -3518,10 +3592,10 @@ impl Shell {
     }
 
     fn press_app(&self, row: &apps_menu::Row, cx: &Context<'_, Self>) {
-        self.send_app(row.call(), cx);
+        self.send_app(row.call(), Some(row.clone()), cx);
     }
 
-    fn send_app(&self, call: ActionCall, cx: &Context<'_, Self>) {
+    fn send_app(&self, call: ActionCall, row: Option<apps_menu::Row>, cx: &Context<'_, Self>) {
         let mut actions = Actions::new(self.root.clone(), self.daemon.clone());
         cx.spawn(async move |this, cx| {
             let done = cx
@@ -3532,15 +3606,23 @@ impl Shell {
                         .and_then(|pending| pending.within(APP_LIMIT).send())
                 })
                 .await;
-            this.update(cx, |shell, cx| shell.app_pressed(done, cx))
+            this.update(cx, |shell, cx| shell.app_pressed(row.as_ref(), done, cx))
                 .unwrap_or_default();
         })
         .detach();
     }
 
-    fn app_pressed(&mut self, done: Result<(), String>, cx: &mut Context<'_, Self>) {
+    fn app_pressed(
+        &mut self,
+        row: Option<&apps_menu::Row>,
+        done: Result<(), String>,
+        cx: &mut Context<'_, Self>,
+    ) {
         if let Err(refusal) = done {
-            self.notice = Some(refusal);
+            match row.filter(|_| self.open_tab() == Some(Tab::Running)) {
+                Some(row) => self.running.model.failed(row, &refusal),
+                None => self.notice = Some(refusal),
+            }
         }
         self.read_view(ViewKey::Apps, cx);
         cx.notify();
