@@ -1,13 +1,17 @@
 //! The reads behind `GET /view/apps`: every claimed repo and Explore checkout, its declared apps and their records.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 
-use ob_apps::{Found, Status, System};
+use ob_apps::{Found, Procs as _, Status, System};
 use ob_config::{RootLayers, load_config_file, load_root_layers};
-use ob_proto::gui::RunStatus;
+use ob_proc::tree::is_gone;
+use ob_proto::gui::{LeftOver, RunStatus};
 use ob_view::apps::{AppIn, CheckoutIn, Input};
 use serde_json::{Value, json};
+
+use crate::reap_run::holds_workspace;
 
 /// The workspace key of the Explore checkouts, a folder of the root.
 pub(crate) const EXPLORE: &str = "@explore";
@@ -79,7 +83,38 @@ const fn status_word(status: Status) -> RunStatus {
     }
 }
 
-fn app_of(root: &Path, ws: &str, repo: &str, raw: &Value) -> Result<AppIn, String> {
+const FINISHED_MARKS: [&str; 3] = ["cleanup", "removalBlocked", "markedForRemoval"];
+
+fn set_aside(record: &Value) -> bool {
+    ["admin", "iceboxed", "review"]
+        .iter()
+        .any(|mark| record.get(mark).is_some_and(|set| !set.is_null()))
+}
+
+fn left_over(root: &Path, ws: &str, record: Option<&Value>, status: Status) -> Option<LeftOver> {
+    if !matches!(status, Status::Starting | Status::Running) {
+        return None;
+    }
+    let Some(record) = record else {
+        let holds = |name: &str| holds_workspace(&root.join(name));
+
+        return is_gone(ws, &HashSet::new(), &holds).then_some(LeftOver::Gone);
+    };
+    let finished = !set_aside(record)
+        && FINISHED_MARKS
+            .iter()
+            .any(|mark| record.get(mark).is_some_and(|set| !set.is_null()));
+
+    finished.then_some(LeftOver::Finished)
+}
+
+fn app_of(
+    root: &Path,
+    ws: &str,
+    repo: &str,
+    record: Option<&Value>,
+    raw: &Value,
+) -> Result<AppIn, String> {
     let spec = ob_apps::spec_of(raw)
         .ok_or_else(|| "apps: not in the shape the schema allows".to_owned())?;
     let checkout = root.join(ws).join(repo);
@@ -99,6 +134,7 @@ fn app_of(root: &Path, ws: &str, repo: &str, raw: &Value) -> Result<AppIn, Strin
 
     Ok(AppIn {
         label,
+        left_over: record.and_then(|record| left_over(root, ws, Some(record), status)),
         status: status_word(status),
         available,
         port,
@@ -121,15 +157,16 @@ fn checkout(
     layers: &Result<RootLayers, String>,
     ws: &str,
     repo: &str,
-    set_aside: bool,
+    record: Option<&Value>,
 ) -> Option<CheckoutIn> {
+    let set_aside = record.is_some_and(set_aside);
     let read = config_of(root, layers, ws, repo).and_then(|config| {
         config
             .get("apps")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .map(|raw| app_of(root, ws, repo, raw))
+            .map(|raw| app_of(root, ws, repo, record, raw))
             .collect::<Result<Vec<_>, _>>()
     });
     let (apps, error) = match read {
@@ -146,6 +183,59 @@ fn checkout(
         apps,
         error,
     })
+}
+
+fn gone_app(root: &Path, ws: &str, repo: &str, id: String) -> Option<AppIn> {
+    let record = ob_apps::read_record(root, ws, repo, &id)?;
+    let status = if System.alive(record.pid) {
+        Status::Running
+    } else {
+        Status::Exited
+    };
+    let left_over = left_over(root, ws, None, status)?;
+
+    Some(AppIn {
+        label: id.clone(),
+        status: status_word(status),
+        available: true,
+        port: record.port,
+        url: ob_apps::url_of(None, record.port),
+        dir: root.join(ws).to_string_lossy().into_owned(),
+        log: ob_apps::log_path(root, ws, repo, &id)
+            .to_string_lossy()
+            .into_owned(),
+        left_over: Some(left_over),
+        id,
+    })
+}
+
+fn gone_checkouts(root: &Path, known: &HashSet<String>) -> Vec<CheckoutIn> {
+    let mut checkouts = Vec::new();
+
+    for ws in folders(root) {
+        if known.contains(&ws) || ws.starts_with('@') {
+            continue;
+        }
+        for repo in folders(&root.join(&ws).join(".overbridge").join("apps")) {
+            let apps: Vec<AppIn> = recorded_ids(root, &ws, &repo)
+                .into_iter()
+                .filter_map(|id| gone_app(root, &ws, &repo, id))
+                .collect();
+
+            if !apps.is_empty() {
+                checkouts.push(CheckoutIn {
+                    workspace: ws.clone(),
+                    repo,
+                    set_aside: false,
+                    recorded: true,
+                    apps,
+                    error: None,
+                });
+            }
+        }
+    }
+
+    checkouts
 }
 
 /// The workspaces of `state.json`, in the order it lists them; none without the file.
@@ -172,24 +262,24 @@ pub(crate) fn workspaces(meta: &Path) -> Result<Vec<(String, Value)>, String> {
 pub(crate) fn input(meta: &Path, root: &Path) -> Result<Input, String> {
     let layers = root_layers(root);
     let mut checkouts = Vec::new();
+    let listed = workspaces(meta)?;
+    let known: HashSet<String> = listed.iter().map(|(ws, _)| ws.clone()).collect();
 
-    for (ws, record) in workspaces(meta)? {
+    for (ws, record) in listed {
         // an orchestration tab is not a workspace; the Explore checkouts are read below
         if ws.starts_with('@') {
             continue;
         }
-        let set_aside = ["admin", "iceboxed", "review"]
-            .iter()
-            .any(|mark| record.get(mark).is_some_and(|set| !set.is_null()));
         let repos = record.get("repos").and_then(Value::as_object);
 
         for repo in repos.into_iter().flat_map(serde_json::Map::keys) {
-            checkouts.extend(checkout(root, &layers, &ws, repo, set_aside));
+            checkouts.extend(checkout(root, &layers, &ws, repo, Some(&record)));
         }
     }
     for repo in folders(&root.join(EXPLORE)) {
-        checkouts.extend(checkout(root, &layers, EXPLORE, &repo, false));
+        checkouts.extend(checkout(root, &layers, EXPLORE, &repo, None));
     }
+    checkouts.extend(gone_checkouts(root, &known));
 
     Ok(Input { checkouts })
 }

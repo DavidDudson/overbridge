@@ -311,14 +311,21 @@ pub struct Orphans {
     pub pids: Vec<u32>,
 }
 
+#[must_use]
+pub fn is_gone<S: std::hash::BuildHasher>(
+    ws: &str,
+    known: &HashSet<String, S>,
+    holds_workspace: &dyn Fn(&str) -> bool,
+) -> bool {
+    !ws.starts_with('@') && !known.contains(ws) && !holds_workspace(ws)
+}
+
 /// Gone means no state entry and no folder; grouped in `localeCompare` order. Orchestration tabs never count.
 #[must_use]
 pub fn orphan_procs(input: &OrphanInput<'_>) -> Vec<Orphans> {
     let owners = workspace_owners(input.procs);
     let by_pid = by_pid_of(input.procs);
-    let gone = |ws: &str| {
-        !ws.starts_with('@') && !input.known.contains(ws) && !(input.holds_workspace)(ws)
-    };
+    let gone = |ws: &str| is_gone(ws, input.known, input.holds_workspace);
     let mut by_ws: BTreeMap<String, Vec<u32>> = BTreeMap::new();
     for proc in input.procs {
         if !under_root(&by_pid, proc, input.root) || input.keep.contains(&proc.pid) {

@@ -1301,7 +1301,15 @@ impl Shell {
                 self.press_app(&row, cx);
             }
             running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
+            running::Intent::AskStop => self.running.model.ask(),
+            running::Intent::Cancel => self.running.model.cancel(),
+            running::Intent::Confirm => {
+                for row in self.running.model.confirmed() {
+                    self.press_app(&row, cx);
+                }
+            }
         }
+        cx.notify();
     }
 
     fn tab_read(
