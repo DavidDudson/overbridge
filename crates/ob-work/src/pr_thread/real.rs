@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::Host;
 use super::facts::Held;
 use crate::Server;
-use crate::gh::{claims, owner_repo};
+use crate::gh::claims;
 use crate::pr_context::{Answer, answer_for};
 use crate::pr_target::Refusal;
 use ob_gh::{GhOut, gh_run, gh_run_within};
@@ -48,7 +48,7 @@ pub(crate) fn repo_by_slug(env: &Env, slug: &str) -> Option<String> {
 pub(crate) fn registered_slug(env: &Env, name: &str) -> Option<String> {
     let repos = repos_table(env)?;
 
-    owner_repo(repos.get(name)?.as_table()?.get("url")?.as_str()?)
+    ob_ids::github_slug(repos.get(name)?.as_table()?.get("url")?.as_str()?)
 }
 
 /// Whether a registered repo is named `name`, so `pr <name>` is not the built-in subcommand.

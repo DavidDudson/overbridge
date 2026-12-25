@@ -1,6 +1,7 @@
 //! The running turns pane: what it shows, the cursor and keys. All outside reads and changes go through
 //! [`Host`], so tests use a scripted terminal and a fake host.
 
+use ob_termtext::strip_ansi;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::time::Duration;
@@ -13,7 +14,7 @@ use super::model::{
     DiffTarget, Record, RingTurn, Row, Sel, TurnEntry, TurnFile, TurnsKey, TurnsState, entries_of,
     key_of_row, rows_of, selected_index, step_turns, target_of, top_for,
 };
-use super::render::{HEADER_ROWS, PaneSize, View, categories, strip_sgr, turns, wanted_rows};
+use super::render::{HEADER_ROWS, PaneSize, View, categories, turns, wanted_rows};
 
 /// How often the pane looks at the ring and the history for a change.
 const POLL_MS: u64 = 1_000;
@@ -98,7 +99,7 @@ pub fn frame(rows: &[String], height: usize, width: usize) -> String {
 
     for line in 0..height {
         let row = rows.get(line).map_or("", String::as_str);
-        let short = width.saturating_sub(text_width(&strip_sgr(row)));
+        let short = width.saturating_sub(text_width(&strip_ansi(row)));
         let reset = if row.contains('\u{1b}') && short > 0 {
             "\u{1b}[0m"
         } else {
