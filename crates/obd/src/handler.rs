@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 use crate::action_run::ActionHandle;
+use crate::analytics_run::{AnalyticsHandle, ROUTE as ANALYTICS};
 use crate::batch_run::{BatchHandle, ROUTE as PR_CHECKS};
 use crate::ci_run::{CiHandle, ROUTE as CI_LOGS};
 use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
@@ -77,6 +78,7 @@ pub struct Core {
     sweep: OnceLock<SweepHandle>,
     /// Tabs, agent panes and the session-end reaper.
     keep: OnceLock<KeepHandle>,
+    analytics: OnceLock<AnalyticsHandle>,
     wake: OnceLock<WakeHandle>,
     sessions: OnceLock<SessionHandle>,
     /// Set when `lsp.enabled`.
@@ -131,6 +133,7 @@ impl Core {
             view: OnceLock::new(),
             sweep: OnceLock::new(),
             keep: OnceLock::new(),
+            analytics: OnceLock::new(),
             wake: OnceLock::new(),
             sessions: OnceLock::new(),
             lsp: OnceLock::new(),
@@ -218,6 +221,15 @@ impl Core {
     }
 
     /// Run the keepers in obd; the first handle set stays.
+    pub(crate) fn set_analytics(&self, handle: AnalyticsHandle) {
+        let _first = self.analytics.set(handle).is_ok();
+    }
+
+    #[must_use]
+    pub(crate) fn analytics(&self) -> Option<&AnalyticsHandle> {
+        self.analytics.get()
+    }
+
     pub(crate) fn set_keep(&self, handle: KeepHandle) {
         let _first = self.keep.set(handle).is_ok();
     }
@@ -482,6 +494,7 @@ pub enum Route {
     Press,
     /// `GET /sweep`, whether obd runs the sweep.
     Sweep,
+    Analytics,
     /// `POST /watch/expire`, which needs the PR list refresh.
     WatchExpire,
     /// `POST /watch/wake`.
@@ -572,6 +585,7 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         }
         (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
         (&Method::GET, SWEEP) if core.sweep().is_some() => Some(Route::Sweep),
+        (&Method::GET, ANALYTICS) if core.analytics().is_some() => Some(Route::Analytics),
         _ => pane_route(core, method, path),
     }
 }

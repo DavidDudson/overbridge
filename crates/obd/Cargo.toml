@@ -50,6 +50,7 @@ ob-prlist = { path = "../ob-prlist" }
 ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }
 ob-task = { path = "../ob-task" }
+ob-analytics = { path = "../ob-analytics" }
 ob-job = { path = "../ob-job" }
 ob-launch = { path = "../ob-launch" }
 ob-lsp = { path = "../ob-lsp" }
