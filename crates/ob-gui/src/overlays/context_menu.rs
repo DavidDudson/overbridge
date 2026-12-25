@@ -4,9 +4,10 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, DismissEvent, Div, ElementId, Entity, FocusHandle, Focusable as _,
-    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Point,
-    RenderOnce, SharedString, Styled as _, Subscription, Window, anchored, deferred, div, px,
+    Anchor, AnyElement, App, Context, DismissEvent, Div, ElementId, Entity, FocusHandle,
+    Focusable as _, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels,
+    Point, RenderOnce, SharedString, Styled as _, Subscription, Window, anchored, deferred, div,
+    px,
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use ob_gui_api::metrics::{radius, size, space, text};
@@ -199,6 +200,43 @@ fn close(state: &Entity<Option<Open>>, cx: &mut App) {
         *open = None;
         cx.notify();
     });
+}
+
+pub(crate) struct Dropped {
+    menu: Entity<PopupMenu>,
+    _dismissed: Subscription,
+}
+
+impl Dropped {
+    pub(crate) fn open<T: 'static>(
+        entries: &[Entry],
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<'_, T>,
+        closed: impl Fn(&mut T, &mut Context<'_, T>) + 'static,
+    ) -> Self {
+        let back = window.focused(cx);
+        let menu = build(entries, theme, back, window, cx);
+        menu.focus_handle(cx).focus(window, cx);
+        let dismissed = cx.subscribe(&menu, move |owner, _, _: &DismissEvent, cx| {
+            closed(owner, cx);
+        });
+
+        Self {
+            menu,
+            _dismissed: dismissed,
+        }
+    }
+
+    pub(crate) fn hanging(&self, theme: &Theme) -> impl IntoElement + use<> {
+        let menu = framed(self.menu.clone(), theme);
+        deferred(
+            anchored()
+                .anchor(Anchor::TopRight)
+                .snap_to_window()
+                .child(menu),
+        )
+    }
 }
 
 /// `target`, which opens the menu under the pointer on a right click.

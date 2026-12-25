@@ -11,6 +11,16 @@ pub(crate) struct Choice {
     pub(crate) reason: Option<&'static str>,
 }
 
+const RESTART: &str = "Restart the agent";
+
+pub(crate) fn more(card: &Card) -> [Choice; 1] {
+    [Choice {
+        label: RESTART,
+        action: Action::Restart,
+        reason: card.iceboxed.then_some("frozen"),
+    }]
+}
+
 /// The repo and number of the pull request a card opens: its first claim that has one.
 pub(crate) fn pull_request(card: &Card) -> Option<(&str, u64)> {
     card.claims
@@ -36,7 +46,7 @@ pub(crate) fn choices(card: &Card, listed: bool) -> [Choice; 6] {
     [
         of("Open in editor", Action::Edit, None),
         of("Open pull request", Action::Open, no_address),
-        of("Restart agent", Action::Restart, frozen),
+        of(RESTART, Action::Restart, frozen),
         of("Freeze", Action::Freeze, frozen),
         of("Thaw", Action::Freeze, thawed),
         of("Remove workspace…", Action::Delete, None),
@@ -45,10 +55,10 @@ pub(crate) fn choices(card: &Card, listed: bool) -> [Choice; 6] {
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Activity, Card, Claim, Face};
+    use ob_gui_api::{Action, Activity, Card, Claim, Face};
     use pretty_assertions::assert_eq;
 
-    use super::choices;
+    use super::{choices, more};
 
     fn card(pr: Option<u64>, iceboxed: bool) -> Card {
         Card {
@@ -70,6 +80,16 @@ mod tests {
             tasks: None,
             since: None,
             background: false,
+        }
+    }
+
+    #[test]
+    fn the_more_menu_restarts_any_workspace_but_a_frozen_one() {
+        for (iceboxed, reason) in [(false, None), (true, Some("frozen"))] {
+            let entries = more(&card(None, iceboxed))
+                .map(|choice| (choice.label, choice.action, choice.reason));
+
+            assert_eq!(entries, [("Restart the agent", Action::Restart, reason)]);
         }
     }
 

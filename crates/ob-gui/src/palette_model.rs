@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use gpui::{Keystroke, Modifiers};
 use ob_gui_api::{Command, Target};
 
-use crate::controller::{OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND};
+use crate::controller::{MORE_COMMAND, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND};
 use crate::key_groups::{self, Binding, Place};
 use crate::overlays::command_palette::{Entry, Group};
 use crate::screens::{SCREENS, key_label};
@@ -119,8 +119,8 @@ impl Builder {
         let id = format!("key:{}", row.key);
         let choice = if row.key == "?" {
             Choice::Command(Target::Button(SHORTCUTS.to_owned()))
-        } else if row.key == TOGGLE_SIDEBAR_COMMAND {
-            Choice::Command(Target::Button(TOGGLE_SIDEBAR_COMMAND.to_owned()))
+        } else if row.key == TOGGLE_SIDEBAR_COMMAND || row.key == MORE_COMMAND {
+            Choice::Command(Target::Button(row.key.clone()))
         } else {
             Choice::Key(row.key.clone())
         };
