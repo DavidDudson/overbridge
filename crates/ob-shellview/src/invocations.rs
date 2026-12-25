@@ -140,6 +140,7 @@ fn joined(first: &[String], then: &[String]) -> Vec<String> {
 fn segments_of(cmd: &str) -> Vec<Vec<String>> {
     let mut script = ast::parse(cmd);
 
+    // The guard must over-detect, so both readings of a continued line are kept.
     if cmd.contains("\\\n") {
         let joined = ast::parse(&cmd.replace("\\\n", ""));
 
