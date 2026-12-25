@@ -44,6 +44,12 @@ pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
 }
 
+const AGENTS: f32 = 560.0;
+
+pub(crate) fn agents_width(width: f32) -> f32 {
+    AGENTS.min(width * 0.35)
+}
+
 /// The configured list width and top pane height are upper limits.
 pub(crate) fn layout(
     width: f32,
