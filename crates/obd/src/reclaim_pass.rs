@@ -4,7 +4,7 @@
 //! machine-pressure ladder (renice, stop, kill), run over injected ports. Dry run only logs.
 //!
 //! There is no pause rung: `pausable` and `idle` are unset, so the ladder never pauses a workspace.
-//! A paused one is neither thawed nor removed here: its entry stays in `pressure.json` and a line
+//! A paused one is neither thawed nor removed here: its entry stays in `reclaim.json` and a line
 //! in the pressure log says `overbridge thaw` is needed.
 
 use std::path::Path;

@@ -14,6 +14,8 @@ mod watch;
 
 pub type Stored<'run> = &'run dyn Fn() -> Option<ob_proc::usage::Snapshot>;
 
+pub type Machine<'run> = &'run dyn Fn() -> Option<serde_json::Value>;
+
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
     &["priority"],
@@ -26,15 +28,21 @@ pub const ROUTES: &[&[&str]] = &[
 ];
 
 /// Run `args` (the words from the command name on).
-pub fn run(env: &Env, args: &[String], io: &mut Io<'_>, stored: Stored<'_>) -> Exit {
+pub fn run(
+    env: &Env,
+    args: &[String],
+    io: &mut Io<'_>,
+    stored: Stored<'_>,
+    machine: Machine<'_>,
+) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match words.as_slice() {
-        ["priority", rest @ ..] => priority::run(env, rest, io),
-        ["reclaim", rest @ ..] => reclaim::run(env, rest, io, stored),
+        ["priority", rest @ ..] => priority::run(env, rest, io, machine),
+        ["reclaim", rest @ ..] => reclaim::run(env, rest, io, stored, machine),
         ["reap", rest @ ..] => reap::run(env, rest, io),
         ["usage", rest @ ..] => usage::run(env, rest, io, stored),
-        ["watch", rest @ ..] => watch::run(env, rest, io),
+        ["watch", rest @ ..] => watch::run(env, rest, io, machine),
         _ => Exit::Fallback,
     }
 }

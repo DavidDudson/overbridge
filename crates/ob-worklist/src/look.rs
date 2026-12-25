@@ -32,11 +32,11 @@ const fn health(item: &Ranked) -> Glyph {
             icon: "\u{f0996}",
             color: Color::Yellow,
         },
-        WorkStatus::Todo | WorkStatus::Unrecognized(_) if item.ready => Glyph {
+        WorkStatus::Todo | WorkStatus::Unknown if item.ready => Glyph {
             icon: "\u{f05e0}",
             color: Color::Green,
         },
-        WorkStatus::Todo | WorkStatus::Unrecognized(_) => Glyph {
+        WorkStatus::Todo | WorkStatus::Unknown => Glyph {
             icon: "\u{f0766}",
             color: Color::Grey,
         },

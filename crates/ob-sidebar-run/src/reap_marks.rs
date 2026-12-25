@@ -1,21 +1,18 @@
 //! What obd's reaper left for the sidebars; a pane only reads it.
 
-use std::path::Path;
-
 use ob_sidebar::Reaped;
 use serde_json::Value;
 
 /// Older marks are hidden: the keep tick that writes them has stopped.
 const MAX_AGE_MS: f64 = 60_000.0;
 
-/// From `<meta>/reap.json`; none when missing, unreadable or older than a minute.
 #[must_use]
-pub fn read_reap_marks(meta: &Path, now_ms: f64) -> Reaped {
-    marks(meta, now_ms).unwrap_or_default()
+pub fn read_reap_marks(view: Option<&Value>, now_ms: f64) -> Reaped {
+    view.and_then(|view| marks(view.get("reap")?, now_ms))
+        .unwrap_or_default()
 }
 
-fn marks(meta: &Path, now_ms: f64) -> Option<Reaped> {
-    let raw: Value = serde_json::from_slice(&std::fs::read(meta.join("reap.json")).ok()?).ok()?;
+fn marks(raw: &Value, now_ms: f64) -> Option<Reaped> {
     let wrote = raw.get("at")?.as_f64()?;
 
     if now_ms - wrote > MAX_AGE_MS {

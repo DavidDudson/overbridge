@@ -112,7 +112,8 @@
         "session",
         "server",
         "stray",
-        "gone"
+        "gone",
+        "unknown"
       ],
       "type": "string"
     }

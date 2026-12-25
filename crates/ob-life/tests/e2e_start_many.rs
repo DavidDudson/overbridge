@@ -5,7 +5,12 @@ mod common;
 mod exe;
 mod tmux;
 
-use common::{Ran, Res, World, drive, world};
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::os::unix::net::UnixListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use common::{Opts, Ran, Res, World, drive, drive_with, world};
+use ob_life::SocketApi;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 use tmux::{Server, args};
@@ -47,7 +52,48 @@ esac
     Ok(path.to_string_lossy().into_owned())
 }
 
+const CALM: &str = r#"{"pressure":{"level":0}}"#;
+
+fn obd_saying(view: &'static str) -> Res<SocketApi> {
+    static SERIAL: AtomicUsize = AtomicUsize::new(0);
+    let sock = std::path::PathBuf::from(format!(
+        "/tmp/ob-many-{}-{}.sock",
+        std::process::id(),
+        SERIAL.fetch_add(1, Ordering::Relaxed)
+    ));
+    drop(std::fs::remove_file(&sock));
+    let listener = UnixListener::bind(&sock)?;
+
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+
+            while reader.read_line(&mut line).is_ok_and(|read| read > 0)
+                && !line.ends_with("\r\n\r\n")
+            {}
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{view}",
+                view.len()
+            );
+            drop(reader.get_mut().write_all(reply.as_bytes()));
+        }
+    });
+
+    Ok(SocketApi::new(sock, Vec::new()))
+}
+
 fn many(world: &World, server: &Server, config: Option<&str>, words: &[&str]) -> Res<Ran> {
+    many_under(world, server, Some(&obd_saying(CALM)?), config, words)
+}
+
+fn many_under(
+    world: &World,
+    server: &Server,
+    obd: Option<&SocketApi>,
+    config: Option<&str>,
+    words: &[&str],
+) -> Res<Ran> {
     let root = world.root.to_string_lossy().into_owned();
     let own = fake_self(world)?;
     let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
@@ -61,16 +107,28 @@ fn many(world: &World, server: &Server, config: Option<&str>, words: &[&str]) ->
         std::fs::write(world.root.join("config.yml"), text)?;
     }
 
-    drive(
+    let extra = [
+        ("HOME", home.as_str()),
+        ("OVERBRIDGE_SELF", own.as_str()),
+        ("PATH", path.as_str()),
+    ];
+    let words = args(&all);
+    let mux = server.client("ob");
+
+    let Some(obd) = obd else {
+        return drive(world, None, &words, &mux, &extra);
+    };
+
+    drive_with(
         world,
         None,
-        &args(&all),
-        &server.client("ob"),
-        &[
-            ("HOME", home.as_str()),
-            ("OVERBRIDGE_SELF", own.as_str()),
-            ("PATH", path.as_str()),
-        ],
+        &words,
+        &mux,
+        Opts {
+            extra: &extra,
+            obd: Some(obd),
+            ..Opts::default()
+        },
     )
 }
 
@@ -114,6 +172,19 @@ fn jobs_runs_that_many_children_at_once() -> Res<()> {
 }
 
 #[test]
+fn without_a_server_the_children_run_one_at_a_time() -> Res<()> {
+    let server = Server::start("many-unknown");
+    let world = world("start")?;
+
+    let ran = many_under(&world, &server, None, None, &["5", "6", "--jobs", "2"])?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(peak(&world)?, 1);
+
+    Ok(())
+}
+
+#[test]
 fn the_configured_max_jobs_caps_the_default() -> Res<()> {
     let server = Server::start("many-config");
     let world = world("start")?;
@@ -136,11 +207,14 @@ fn a_stopped_machine_starts_no_child_and_skips_every_item() -> Res<()> {
     let server = Server::start("many-pressure");
     let world = world("start")?;
 
-    std::fs::write(
-        world.root.join(".overbridge/pressure.json"),
-        r#"{"level":2,"hot":3,"asleep":[]}"#,
+    let obd = obd_saying(r#"{"pressure":{"level":2,"hot":3,"asleep":[]}}"#)?;
+    let ran = many_under(
+        &world,
+        &server,
+        Some(&obd),
+        None,
+        &["5", "6", "--wait-seconds", "0"],
     )?;
-    let ran = many(&world, &server, None, &["5", "6", "--wait-seconds", "0"])?;
 
     assert_eq!(ran.code, 1);
     assert_eq!(

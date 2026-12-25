@@ -87,7 +87,8 @@
         "denied",
         "expired",
         "refused",
-        "manual"
+        "manual",
+        "unknown"
       ],
       "type": "string"
     }

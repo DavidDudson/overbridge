@@ -1,6 +1,7 @@
 //! One scheduling pass: read what became of each item, plan with `ob_armada`, then start, thaw, link and
 //! retarget. Each step is recorded as soon as it is done, so a pass cut short repeats nothing.
 
+use ob_ids::github_slug;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
@@ -28,7 +29,6 @@ use crate::layout::own_command;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
 use crate::state::{read_state_value, with_state, workspace};
-use crate::watch_blockers::owner_repo;
 
 /// A pass killed while it held the lock is taken over after this.
 const LOCK_STALE: Duration = Duration::from_mins(10);
@@ -111,7 +111,7 @@ fn gh_ran(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<ob_spawn::Captured
 fn slug_of(ctx: &Ctx<'_>, repo: &str) -> Result<String, Failure> {
     let spec = get_repo(ctx, repo)?;
 
-    owner_repo(&spec.url).ok_or_else(|| Failure::say(format!("{repo} is not a GitHub repo")))
+    github_slug(&spec.url).ok_or_else(|| Failure::say(format!("{repo} is not a GitHub repo")))
 }
 
 /// What GitHub says of the items of `repo` that are not landed.
@@ -202,7 +202,7 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<Vec<(String, Fact)>, Failure
 fn room(ctx: &Ctx<'_>) -> Result<usize, Failure> {
     let max = usize::try_from(section(ctx)?.max_parallel).unwrap_or(usize::MAX);
 
-    Ok(cap_for(max, &read_pressure(&ctx.env.meta())))
+    Ok(cap_for(max, &read_pressure(ctx.obd)))
 }
 
 /// Tell `ws` something once; a next-stack message also thaws a blocked workspace.

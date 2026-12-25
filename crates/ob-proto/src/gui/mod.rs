@@ -8,12 +8,47 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::agent::{self, TurnSummary};
-use crate::state::{EnvStatus, TaskKind};
+use crate::agent::TurnSummary;
 
+mod figure;
 pub mod perf;
 
-open_enum! {
+pub use figure::Figure;
+
+wire_enum! {
+    AgentState from crate::agent::AgentState {
+        Empty => "empty",
+        Idle => "idle",
+        Busy => "busy",
+        Done => "done",
+        Bg => "bg",
+        Waiting => "waiting",
+        End => "end",
+    }
+}
+
+wire_enum! {
+    EnvStatus from crate::state::EnvStatus {
+        Queued => "queued",
+        Preparing => "preparing",
+        Ready => "ready",
+        Approved => "approved",
+        Posted => "posted",
+    }
+}
+
+wire_enum! {
+    TaskKind from crate::state::TaskKind {
+        Impl => "impl",
+        Commit => "commit",
+        Ack => "ack",
+        Ci => "ci",
+        Conflict => "conflict",
+        Ac => "ac",
+    }
+}
+
+wire_enum! {
     /// A PR's classified state.
     PrStatus {
         Merged => "merged",
@@ -23,11 +58,10 @@ open_enum! {
         Pending => "pending",
         Blocked => "blocked",
         Closed => "closed",
-        Unknown => "unknown",
     }
 }
 
-open_enum! {
+wire_enum! {
     /// Where a work item stands.
     WorkStatus {
         Todo => "todo",
@@ -37,7 +71,7 @@ open_enum! {
     }
 }
 
-open_enum! {
+wire_enum! {
     /// A work item's place in the initiative, epic, task, subtask hierarchy.
     WorkLevel {
         Initiative => "initiative",
@@ -47,7 +81,7 @@ open_enum! {
     }
 }
 
-open_enum! {
+wire_enum! {
     /// What a work row was joined with.
     WorkLinkKind {
         Issue => "issue",
@@ -72,7 +106,7 @@ pub struct WorkGuess {
     pub quote: String,
 }
 
-open_enum! {
+wire_enum! {
     /// A request's state, as the requests inbox sees it.
     RequestStatus {
         Pending => "pending",
@@ -86,7 +120,7 @@ open_enum! {
     }
 }
 
-open_enum! {
+wire_enum! {
     /// How much a held review finding matters; the panel's three tiers.
     FindingSeverity {
         ChangeRequested => "change-requested",
@@ -138,7 +172,7 @@ pub struct Changed {
     pub seq: Option<u64>,
 }
 
-open_enum! {
+wire_enum! {
     /// Why a file or a change block of a diff is not worth reading (`ob_diff::Noise`).
     HideReason {
         Format => "format",
@@ -232,7 +266,7 @@ pub struct DiffCounts {
 }
 
 /// What one reason hid.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HiddenCount {
     pub reason: HideReason,
     /// Files hidden whole.
@@ -378,13 +412,70 @@ pub struct RecentTool {
     pub label: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RowAgent {
+    pub state: AgentState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_since: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bg: Option<Vec<u64>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RowTurn {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edits: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub errors: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compacted_at: Option<u64>,
+}
+
+impl From<TurnSummary> for RowTurn {
+    fn from(stored: TurnSummary) -> Self {
+        let TurnSummary {
+            started_at,
+            ended_at,
+            edits,
+            errors,
+            compacted_at,
+            extra: _unserved,
+        } = stored;
+        Self {
+            started_at,
+            ended_at,
+            edits,
+            errors,
+            compacted_at,
+        }
+    }
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
     pub ws: String,
-    pub agent: agent::File,
+    pub agent: RowAgent,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turn: Option<TurnSummary>,
+    pub turn: Option<RowTurn>,
     pub repos: Vec<RepoClaim>,
     pub iceboxed: bool,
     pub blocked: bool,
@@ -438,7 +529,7 @@ pub struct SidebarRow {
 #[serde(rename_all = "camelCase")]
 pub struct RowDecor {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub sort: BTreeMap<String, serde_json::Number>,
+    pub sort: BTreeMap<String, Figure>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group: BTreeMap<String, String>,
 }
@@ -473,7 +564,7 @@ pub struct UsageLimits {
     pub weekly: Option<LimitWindow>,
 }
 
-open_enum! {
+wire_enum! {
     MainCiState {
         Passing => "passing",
         Failing => "failing",
@@ -521,7 +612,7 @@ pub struct Restore {
     pub pending: Vec<String>,
 }
 
-open_enum! {
+wire_enum! {
     /// Where a launch setting comes from, strongest first.
     SettingSource {
         Workspace => "workspace",
@@ -553,9 +644,9 @@ pub struct AgentSettings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Agent {
     pub ws: String,
-    pub agent: agent::File,
+    pub agent: RowAgent,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turn: Option<TurnSummary>,
+    pub turn: Option<RowTurn>,
     /// The workspace's state machine card; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<StateCard>,
@@ -753,7 +844,7 @@ pub struct WorkRow {
     pub ranking: Option<Ranking>,
 }
 
-open_enum! {
+wire_enum! {
     /// Where a work item's pull request stands.
     WorkPrState {
         Open => "open",
@@ -762,7 +853,7 @@ open_enum! {
     }
 }
 
-open_enum! {
+wire_enum! {
     /// The CI of a pull request's head, `CodeRabbit` left out.
     WorkChecks {
         Success => "success",
@@ -771,7 +862,7 @@ open_enum! {
     }
 }
 
-open_enum! {
+wire_enum! {
     /// Where one reviewer stands.
     ReviewerState {
         Requested => "requested",
@@ -1005,7 +1096,7 @@ pub struct Stats {
     pub findings: FindingsStats,
 }
 
-open_enum! {
+wire_enum! {
     /// Where a declared app is.
     RunStatus {
         Stopped => "stopped",
@@ -1062,7 +1153,7 @@ pub struct TurnFile {
     pub deleted: u64,
 }
 
-open_enum!(
+wire_enum!(
     /// What a turn was doing, named as the turns pane draws it.
     TurnCategory {
         Planning => "planning",
@@ -1095,7 +1186,7 @@ pub struct TurnChecks {
 }
 
 /// One category's share of the served turns. `tokens` is context plus output of the turns with a usage record.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CategoryTotal {
     pub category: TurnCategory,
     pub turns: u64,

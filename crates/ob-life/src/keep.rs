@@ -5,7 +5,6 @@
 //! it runs with no sidebar open and never twice with two.
 
 use ob_ws::LaunchRole;
-use std::path::Path;
 
 use ob_cli::Env;
 use ob_fs::SystemPace;
@@ -138,18 +137,8 @@ impl ReapPort for World<'_> {
     }
 }
 
-/// What the last keep tick found, for the sidebars to show: the reaper runs in obd's child, a pane only reads this.
 fn reap_marks(result: &ReapResult, now_ms: u64) -> Value {
     json!({ "at": now_ms, "unsaved": result.unsaved, "faults": result.faults })
-}
-
-fn publish(meta: &Path, result: &ReapResult, now_ms: u64) -> Result<(), Failure> {
-    std::fs::create_dir_all(meta)
-        .map_err(|fault| Failure::say(format!("{}: {fault}", meta.display())))?;
-    let path = meta.join("reap.json");
-
-    ob_fs::write_atomic(&path, reap_marks(result, now_ms).to_string().as_bytes())
-        .map_err(|fault| Failure::say(format!("{}: {fault}", path.display())))
 }
 
 fn said(fault: &Failure) -> String {
@@ -157,7 +146,7 @@ fn said(fault: &Failure) -> String {
 }
 
 /// `overbridge keep tick`: one turn of the keepers over the real state, multiplexer and git.
-pub(crate) fn run(ctx: &Ctx<'_>, mux: &dyn Session, args: &[&str]) -> Result<i32, Failure> {
+pub(crate) fn run(ctx: &mut Ctx<'_>, mux: &dyn Session, args: &[&str]) -> Result<i32, Failure> {
     if args != ["tick"] {
         return Err(Failure::say(USAGE));
     }
@@ -215,7 +204,8 @@ pub(crate) fn run(ctx: &Ctx<'_>, mux: &dyn Session, args: &[&str]) -> Result<i32
     let found = candidates(workspaces, &|ws| cache_fault(&meta, ws));
     let reaped = Reaper::new().reap(&found, ctx.now_ms, &world);
 
-    publish(&meta, &reaped, ctx.now_ms)?;
+    writeln!(ctx.out, "{}", reap_marks(&reaped, ctx.now_ms))
+        .map_err(|fault| Failure::say(format!("keep tick: {fault}")))?;
 
     if failures.is_empty() {
         Ok(0)

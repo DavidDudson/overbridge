@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use sha1::{Digest as _, Sha1};
 
 fn status_of(item: &Ranked) -> Value {
-    serde_json::to_value(&item.row.status).unwrap_or(Value::Null)
+    serde_json::to_value(item.row.status).unwrap_or(Value::Null)
 }
 
 /// What a decorator reads on stdin.
