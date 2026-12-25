@@ -22,6 +22,8 @@ const RUNNING_MAX_MS: u64 = 3_600_000;
 
 /// A start this gate allowed counts until its `SubagentStart` writes the marker.
 const RESERVE_MS: u64 = 15_000;
+const UNGATED: &str = ".ungated-";
+const DEFAULT_AGENT_TYPE: &str = "general-purpose";
 const LOCK_STALE_MS: u64 = 10_000;
 const POLL_MS: u64 = 2_000;
 
@@ -250,13 +252,66 @@ pub fn running_agents(meta: &Path, now: u64) -> u32 {
 /// Remove the reservations older than `RESERVE_MS`: their subagent has written its own marker, or never started.
 fn prune_reservations(meta: &Path, now: u64) {
     for entry in fs::read_dir(gate_dir(meta)).into_iter().flatten().flatten() {
-        let old = !entry.file_name().to_string_lossy().starts_with('.')
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let old = (!name.starts_with('.') || name.starts_with(UNGATED))
             && age_ms(&entry.path(), now).is_some_and(|age| age >= RESERVE_MS);
 
         if old {
             drop(fs::remove_file(entry.path()));
         }
     }
+}
+
+fn owner(ws: &str, agent_type: &str) -> String {
+    format!("{ws}\n{agent_type}")
+}
+
+fn called_type(raw: &str) -> String {
+    serde_json::from_str::<Value>(raw)
+        .ok()
+        .and_then(|value| {
+            value
+                .pointer("/tool_input/subagent_type")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .filter(|kind| !kind.is_empty())
+        .unwrap_or_else(|| DEFAULT_AGENT_TYPE.to_owned())
+}
+
+// a subagent's child skips the gate: this stops its start releasing a gated start's reservation
+fn note_ungated(meta: &Path, owner: &str, pid: u32, now: u64) -> io::Result<()> {
+    fs::create_dir_all(gate_dir(meta))?;
+    fs::write(gate_dir(meta).join(format!("{UNGATED}{pid}-{now}")), owner)
+}
+
+pub fn release_start(meta: &Path, ws: &str, agent_type: &str) {
+    let owner = owner(ws, agent_type);
+    let mut matching: Vec<_> = fs::read_dir(gate_dir(meta))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| fs::read_to_string(entry.path()).is_ok_and(|text| text == owner))
+        .map(|entry| {
+            let gated = !entry.file_name().to_string_lossy().starts_with(UNGATED);
+            let modified = entry.metadata().and_then(|data| data.modified()).ok();
+
+            (gated, modified, entry.path())
+        })
+        .filter(|(_, modified, _)| {
+            modified.is_some_and(|at| {
+                at.elapsed()
+                    .is_ok_and(|age| age.as_millis() < u128::from(RESERVE_MS))
+            })
+        })
+        .collect();
+
+    matching.sort();
+
+    let _released = matching
+        .iter()
+        .any(|(_, _, path)| fs::remove_file(path).is_ok());
 }
 
 /// Holds the gate's lock; dropping it releases it.
@@ -311,6 +366,7 @@ fn decide(
     meta: &Path,
     ports: &Ports<'_>,
     settings: Settings,
+    owner: &str,
     reading: Reading,
 ) -> io::Result<Step> {
     let Reading {
@@ -322,11 +378,11 @@ fn decide(
 
     prune_reservations(meta, now);
 
-    // a reservation counts until it expires, even once its marker is written: starts are never
-    // matched to markers, and counting one twice only delays the next start
+    // reservations before markers: a start released between the reads counts twice, never zero
+    let reserved = reserved_count(meta, (ports.now)());
     let input = Input {
         running: running_agents(meta, (ports.now)()),
-        reserved: reserved_count(meta, (ports.now)()),
+        reserved,
         cpu_percent,
         cores: ports.cores,
         settings,
@@ -342,7 +398,7 @@ fn decide(
     if verdict == Verdict::Start {
         fs::write(
             gate_dir(meta).join(format!("{}-{}", ports.pid, (ports.now)())),
-            "",
+            owner,
         )?;
 
         return Ok(Step::Start);
@@ -363,6 +419,7 @@ pub fn wait_for_gate(
     meta: &Path,
     settings: Settings,
     ports: &Ports<'_>,
+    owner: &str,
 ) -> io::Result<Option<String>> {
     let start = (ports.now)();
 
@@ -389,6 +446,7 @@ pub fn wait_for_gate(
                 meta,
                 ports,
                 settings,
+                owner,
                 Reading {
                     sampled,
                     cpu_percent,
@@ -444,8 +502,11 @@ pub fn run_hook(
 ) -> Outcome {
     timer.payload(Some("PreToolUse"), Some("Agent"));
 
+    let owner = owner(env.ws().unwrap_or(""), &called_type(stdin));
     let (outcome, how) = if from_subagent(stdin) {
         // a subagent's own Agent call is ungated but still timed
+        drop(note_ungated(&env.meta(), &owner, ports.pid, (ports.now)()));
+
         (
             Outcome {
                 code: 0,
@@ -455,7 +516,7 @@ pub fn run_hook(
             "ok",
         )
     } else {
-        gate_call(env, args, ports, timer)
+        gate_call(env, args, &owner, ports, timer)
     };
 
     // the guard marked the call as open, and a refused one gets no event to end it
@@ -481,6 +542,7 @@ pub fn run_hook(
 fn gate_call(
     env: &Env,
     args: &[String],
+    owner: &str,
     ports: &Ports<'_>,
     timer: &mut Timer,
 ) -> (Outcome, &'static str) {
@@ -517,7 +579,9 @@ fn gate_call(
         sleep: &sleep,
         ..*ports
     };
-    let gated = timer.run("gate", || wait_for_gate(&env.meta(), settings, &counted));
+    let gated = timer.run("gate", || {
+        wait_for_gate(&env.meta(), settings, &counted, owner)
+    });
 
     timer.carve("gate", "wait", slept.get());
 
@@ -751,7 +815,7 @@ mod tests {
             cores: 10,
             pid: 42,
         };
-        let out = wait_for_gate(meta, settings, &ports).unwrap();
+        let out = wait_for_gate(meta, settings, &ports, "ws1\ngeneral-purpose").unwrap();
 
         (out, clock.slept.get())
     }
@@ -874,6 +938,51 @@ mod tests {
 
         assert_eq!(outcome.code, 2);
         assert!(!marker.exists(), "the refused call is unmarked");
+    }
+
+    const EXPLORE: &str = "ws1\nExplore";
+
+    #[rstest::rstest]
+    #[case::its_own(&[("1-1", EXPLORE, 2_000)], "Explore", &[])]
+    #[case::oldest_first(&[("1-1", EXPLORE, 2_000), ("1-2", EXPLORE, 1_000)], "Explore", &["1-2"])]
+    #[case::expired_is_passed_over(&[("1-1", EXPLORE, 20_000), ("1-2", EXPLORE, 1_000)], "Explore", &["1-1"])]
+    #[case::other_type(&[("1-1", EXPLORE, 1_000)], "Plan", &["1-1"])]
+    #[case::other_workspace(&[("1-1", "ws2\nExplore", 1_000)], "Explore", &["1-1"])]
+    #[case::nested_start(&[("1-1", EXPLORE, 2_000), (".ungated-1-2", EXPLORE, 1_000)], "Explore", &["1-1"])]
+    fn a_start_releases_only_what_it_left(
+        #[case] files: &[(&str, &str, u64)],
+        #[case] agent_type: &str,
+        #[case] left: &[&str],
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+
+        fs::create_dir_all(gate_dir(meta.path())).unwrap();
+
+        for &(name, text, age) in files {
+            let path = gate_dir(meta.path()).join(name);
+
+            fs::write(&path, text).unwrap();
+            File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(
+                    SystemTime::now()
+                        .checked_sub(Duration::from_millis(age))
+                        .unwrap(),
+                )
+                .unwrap();
+        }
+
+        release_start(meta.path(), "ws1", agent_type);
+
+        let mut names: Vec<_> = fs::read_dir(gate_dir(meta.path()))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+
+        names.sort();
+        assert_eq!(names, left);
     }
 
     #[test]
