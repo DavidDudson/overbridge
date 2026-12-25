@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
 
-use crate::AnalyticsError;
+use crate::{AnalyticsError, schema};
 
 const DAY: Duration = Duration::from_hours(24);
 const RAW_KEPT: Duration = Duration::from_hours(720);
@@ -28,10 +28,16 @@ fn back_up(db: &Connection, to: &Path) -> Result<(), AnalyticsError> {
         Err(err) if err.kind() != ErrorKind::NotFound => return Err(err.into()),
         _ => {}
     }
-    db.execute("VACUUM INTO ?1", [scratch.to_string_lossy()])?;
-    let copy = fs::read(&scratch)?;
-    ob_fs::write_atomic_mode(to, &copy, 0o600).map_err(std::io::Error::other)?;
+    schema::create_private(&scratch)?;
+    let taken = copy_out(db, &scratch, to);
     fs::remove_file(&scratch)?;
+    taken
+}
+
+fn copy_out(db: &Connection, scratch: &Path, to: &Path) -> Result<(), AnalyticsError> {
+    db.execute("VACUUM INTO ?1", [scratch.to_string_lossy()])?;
+    let copy = fs::read(scratch)?;
+    ob_fs::write_atomic_mode(to, &copy, 0o600).map_err(std::io::Error::other)?;
     Ok(())
 }
 
