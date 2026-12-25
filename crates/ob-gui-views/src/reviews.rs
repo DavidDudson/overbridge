@@ -237,7 +237,7 @@ fn change_line(entry: &PrChange, current: &str) -> ViewLine {
 
     ViewLine {
         spans,
-        selected: false,
+        selected: true,
     }
 }
 
@@ -250,7 +250,10 @@ pub(crate) fn change_lines(pr: &PrRow) -> Vec<ViewLine> {
     } else {
         "    merge order"
     };
-    let mut lines = vec![ViewLine::plain(heading, Token::InkMuted)];
+    let mut lines = vec![ViewLine {
+        selected: true,
+        ..ViewLine::plain(heading, Token::InkMuted)
+    }];
     lines.extend(pr.change.iter().map(|entry| change_line(entry, &pr.url)));
     lines
 }

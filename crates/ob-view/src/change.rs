@@ -18,16 +18,24 @@ fn root(parents: &[usize], mut at: usize) -> usize {
     at
 }
 
+fn join(parents: &mut [usize], at: usize, other: usize) {
+    let (mine, theirs) = (root(parents, at), root(parents, other));
+    if let Some(slot) = parents.get_mut(mine) {
+        *slot = theirs;
+    }
+}
+
 fn groups(rows: &[Row]) -> Vec<usize> {
     let mut parents: Vec<usize> = (0..rows.len()).collect();
     let mut seen: HashMap<&str, usize> = HashMap::new();
+    let places: HashMap<String, usize> = rows.iter().map(key).zip(0..).collect();
     for (at, row) in rows.iter().enumerate() {
         for item in &row.items {
             let other = *seen.entry(item).or_insert(at);
-            let (mine, theirs) = (root(&parents, at), root(&parents, other));
-            if let Some(slot) = parents.get_mut(mine) {
-                *slot = theirs;
-            }
+            join(&mut parents, at, other);
+        }
+        for &other in row.after.iter().filter_map(|first| places.get(first)) {
+            join(&mut parents, at, other);
         }
     }
     (0..rows.len()).map(|at| root(&parents, at)).collect()
@@ -61,7 +69,7 @@ fn unlisted(name: &str) -> Option<PrChange> {
     Some(PrChange {
         repo: repo.to_owned(),
         number: number.parse().ok()?,
-        url: format!("https://github.com/{repo}/pull/{number}"),
+        url: format!("https://github.com/{repo}/issues/{number}"),
         order: None,
         ci: None,
         listed: false,
@@ -202,6 +210,14 @@ mod tests {
     #[case::one_without_a_link(
         &[("o/web", "E-1", "o/api#1"), ("o/api", "E-1", ""), ("o/doc", "E-1", "")],
         &[("o/api", Some(1), true), ("o/web", Some(2), true), ("o/doc", None, true)]
+    )]
+    #[case::a_chain_without_an_item(
+        &[("o/web", "", "o/api#1"), ("o/api", "", "o/db#1"), ("o/db", "", "")],
+        &[("o/db", Some(1), true), ("o/api", Some(2), true), ("o/web", Some(3), true)]
+    )]
+    #[case::depended_on(
+        &[("o/api", "", ""), ("o/web", "", "o/api#1")],
+        &[("o/api", Some(1), true), ("o/web", Some(2), true)]
     )]
     #[case::different_items(&[("o/web", "E-1", ""), ("o/api", "E-2", "")], &[])]
     #[case::a_blocking_item(&[("o/web", "E-1", "E-1")], &[])]

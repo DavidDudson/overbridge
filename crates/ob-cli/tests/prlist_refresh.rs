@@ -9,7 +9,8 @@ use std::time::Duration;
 use ob_cli::Env;
 use ob_cli::prlist_refresh::{Done, Gh, Kind, run_with};
 use ob_cli::prlist_rows::{
-    detail_command, probe_command, review_command, review_search, search_command, search_query,
+    detail_command, probe_command, review_command, review_search, rows_from_reviews,
+    search_command, search_query,
 };
 use ob_cli::refresh::Exit;
 use pretty_assertions::assert_eq;
@@ -470,4 +471,20 @@ fn ci_gates_pass_a_row_whose_pending_checks_are_all_gates() {
     assert_eq!(exit, Exit::Code(0));
     assert_eq!(cache["rows"][0]["ci"], json!("success"));
     assert_eq!(cache["rows"][0]["gated"], json!(true));
+}
+
+#[test]
+fn a_cli_review_row_carries_the_items_and_dependencies_its_body_names() -> Fallible {
+    let reply = json!({ "data": { "search": { "nodes": [{
+        "number": 2, "title": "t", "url": "u", "updatedAt": "2026-01-01T00:00:00Z", "isDraft": false,
+        "repository": { "nameWithOwner": "acme/web" },
+        "body": "Closes #1\nDepends on acme/api#7"
+    }] } } });
+
+    let rows = rows_from_reviews(&reply.to_string(), "me").map_err(|err| format!("{err:?}"))?;
+    let row = rows.first().ok_or("a row")?;
+
+    assert_eq!(row["items"], json!(["acme/web#1"]));
+    assert_eq!(row["after"], json!(["acme/api#7"]));
+    Ok(())
 }

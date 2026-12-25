@@ -65,7 +65,8 @@ const REVIEW_FIELDS: &str = "
       ... on CheckRun { name status conclusion detailsUrl }
       ... on StatusContext { context state targetUrl }
     } }
-  } } } }";
+  } } } }
+  body closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } }";
 
 fn gh_graphql(args: Vec<String>) -> Vec<String> {
     ["gh", "api", "graphql"]
