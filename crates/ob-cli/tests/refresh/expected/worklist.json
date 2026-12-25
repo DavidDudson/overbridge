@@ -193,5 +193,8 @@
     "broken: broken:overbridge.yml:",
     "lost: cannot tell the GitHub repo from https://example.com/lost",
     "flaky: github: reading acme/flaky failed: HTTP 502: Bad Gateway"
+  ],
+  "viewers": [
+    "tester"
   ]
 }
