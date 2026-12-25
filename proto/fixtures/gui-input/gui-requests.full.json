@@ -34,7 +34,7 @@
           "- \"web\""
         ],
         "why": "\"needs root\"",
-        "reaches": "not stated",
+        "reaches": "agent, unverified: \"this machine only\"",
         "undo": "not stated",
         "waiting": "nothing runs here. The agent may work on"
       }

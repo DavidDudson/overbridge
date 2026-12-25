@@ -16,7 +16,8 @@ use ob_units::{Millis, ShortAge};
 
 const DENY_NOTE_MAX_CHARS: usize = 1000;
 const DENY_NOTE_ROW_CHARS: usize = 60;
-const FACT_LABEL: usize = 17;
+const FACT_LABEL: usize = 11;
+const EFFECT_LABEL: usize = 18;
 
 fn note_rows(text: &str) -> Vec<ViewLine> {
     let typed: Vec<char> = text.chars().chain(['█']).collect();
@@ -112,11 +113,12 @@ fn status_text(row: &RequestRow, now_ms: u64) -> String {
 }
 
 fn fact(label: &str, text: String, token: Token) -> ViewLine {
+    padded(format!("{label:<FACT_LABEL$}"), text, token)
+}
+
+fn padded(label: String, text: String, token: Token) -> ViewLine {
     ViewLine {
-        spans: vec![
-            Span::new(format!("{label:<FACT_LABEL$}"), Token::InkMuted),
-            Span::new(text, token),
-        ],
+        spans: vec![Span::new(label, Token::InkMuted), Span::new(text, token)],
         selected: false,
     }
 }
@@ -136,7 +138,6 @@ fn card(row: &RequestRow, shown: &RequestShown, now_ms: u64) -> Vec<ViewLine> {
         ));
         out.push(ViewLine::plain(why.clone(), Token::Ink));
     }
-    out.push(fact("folder", shown.cwd.clone(), Token::Ink));
     let effects = [
         ("reaches", &shown.reaches),
         ("can be undone", &shown.undo),
@@ -144,8 +145,9 @@ fn card(row: &RequestRow, shown: &RequestShown, now_ms: u64) -> Vec<ViewLine> {
     ];
     out.extend(effects.into_iter().filter_map(|(label, text)| {
         text.as_ref()
-            .map(|text| fact(label, text.clone(), Token::Ink))
+            .map(|text| padded(format!("{label:<EFFECT_LABEL$}"), text.clone(), Token::Ink))
     }));
+    out.push(fact("folder", shown.cwd.clone(), Token::Ink));
     out.push(fact("workspace", shown.ws.clone(), Token::Ink));
     let origin = if row.tainted {
         Token::StatusAttention
@@ -764,14 +766,14 @@ mod tests {
                 "[1] x",
                 "reason (written by the agent, not verified):",
                 "clean",
-                "folder           /work",
-                "reaches          agent, unverified: \"staging\"",
-                "can be undone    not stated",
-                "while you decide nothing runs until you decide",
-                "workspace        ws1",
-                "origin           clean turn",
-                "status           pending, expires in 1s, timeout 60s",
-                "request          abcd",
+                "reaches           agent, unverified: \"staging\"",
+                "can be undone     not stated",
+                "while you decide  nothing runs until you decide",
+                "folder     /work",
+                "workspace  ws1",
+                "origin     clean turn",
+                "status     pending, expires in 1s, timeout 60s",
+                "request    abcd",
                 "Run exactly as shown? y confirms, esc cancels",
                 "Next in line",
                 "ws1ls",
