@@ -162,6 +162,10 @@ pub(super) fn reach(metadata: &str, changed: &[String]) -> Reach {
     }
     with_dependents(&all, &mut reached);
 
+    if reached.len() == all.len() {
+        return Reach::All("every package is reached".to_owned());
+    }
+
     Reach::Packages(reached)
 }
 

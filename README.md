@@ -44,7 +44,7 @@ Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](http
 
 ## Contributing
 
-`just check` runs what CI runs; `just docs` builds the docs site. See the [contributing guide](https://daviddudson.github.io/overbridge/docs/project/contributing/).
+`just check` runs the local gates; CI adds the GUI, docs-site and Nix jobs. `just docs` builds the docs site. See the [contributing guide](https://daviddudson.github.io/overbridge/docs/project/contributing/).
 
 ## Licence
 
