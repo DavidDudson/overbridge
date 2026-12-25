@@ -18,6 +18,7 @@ ob-history = { path = "../ob-history" }
 ob-proto = { path = "../ob-proto" }
 ob-request = { path = "../ob-request" }
 ob-shellview = { path = "../ob-shellview" }
+ob-stacks = { path = "../ob-stacks" }
 ob-state = { path = "../ob-state" }
 ob-task = { path = "../ob-task" }
 ob-turn = { path = "../ob-turn" }

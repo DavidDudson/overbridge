@@ -6287,6 +6287,7 @@ dependencies = [
  "ob-proto",
  "ob-request",
  "ob-shellview",
+ "ob-stacks",
  "ob-state",
  "ob-task",
  "ob-testkit",

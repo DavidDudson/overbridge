@@ -1,6 +1,6 @@
 //! The files behind `GET /view/<path>`, read into the inputs of the builders; the clock and pid probe are injected.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
@@ -554,10 +554,23 @@ fn find_view(meta: &Path, query: &str, now_ms: u64) -> Result<Value, ViewError> 
             id: record.id,
         })
         .collect();
+    let stacks = find::listed(&state)
+        .iter()
+        .filter_map(|(_, row)| row.get("repos").and_then(Value::as_object))
+        .flat_map(|repos| repos.keys())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter_map(|repo| {
+            let stacks = ob_stacks::display_stacks(meta.parent()?, repo).ok()?;
+
+            Some((repo.clone(), stacks))
+        })
+        .collect();
     let input = find::Input {
         state,
         events,
         requests,
+        stacks,
     };
 
     model(&find::find(&input, &query))

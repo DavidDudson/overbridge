@@ -40,7 +40,12 @@ fn local(env: &Env, path: &str) -> Result<String, String> {
 }
 
 fn answer(args: &[std::ffi::OsString]) -> Result<String, String> {
-    let words: Vec<&str> = args.iter().skip(1).filter_map(|arg| arg.to_str()).collect();
+    let words: Vec<&str> = args
+        .iter()
+        .skip(1)
+        .filter_map(|arg| arg.to_str())
+        .filter(|word| *word != "--json")
+        .collect();
     let query = words.join(" ");
 
     if query.trim().is_empty() {

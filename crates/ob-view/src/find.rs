@@ -1,4 +1,7 @@
+use std::collections::BTreeMap;
+
 use ob_shellview::redact_message;
+use ob_stacks::Stack;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -28,6 +31,7 @@ pub struct Input {
     pub state: Value,
     pub events: Vec<EventIn>,
     pub requests: Vec<RequestIn>,
+    pub stacks: BTreeMap<String, Vec<Stack>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -62,17 +66,29 @@ pub fn listed(state: &Value) -> Vec<(&str, &Value)> {
         .collect()
 }
 
-fn claim_text(repo: &str, claim: &Value) -> String {
-    let mut text = repo.to_owned();
+fn claim_text(repo: &str, claim: &Value, stacks: &[Stack]) -> String {
+    let branch = claim.get("branch").and_then(Value::as_str);
+    let pr = claim.get("pr").and_then(Value::as_u64);
+    let cover = ob_stacks::cover(stacks, &[branch], &[pr]);
+    let mut words = vec![repo.to_owned()];
 
-    if let Some(branch) = claim.get("branch").and_then(Value::as_str) {
-        text = format!("{text} {branch}");
-    }
-    if let Some(pr) = claim.get("pr").and_then(Value::as_u64) {
-        text = format!("{text} #{pr}");
-    }
+    words.extend(branch.map(str::to_owned));
+    words.extend(pr.map(|pr| format!("#{pr}")));
+    words.extend(
+        cover
+            .branches
+            .into_iter()
+            .filter(|layer| Some(layer.as_str()) != branch),
+    );
+    words.extend(
+        cover
+            .prs
+            .into_iter()
+            .filter(|layer| Some(*layer) != pr)
+            .map(|layer| format!("#{layer}")),
+    );
 
-    text
+    words.join(" ")
 }
 
 fn task_hit(ws: &str, task: &Value) -> Option<Hit> {
@@ -80,11 +96,14 @@ fn task_hit(ws: &str, task: &Value) -> Option<Hit> {
     let title = task.get("title").and_then(Value::as_str)?;
     let resolution = task.get("resolution");
     let word = |key: &str| resolution?.get(key)?.as_str();
-    let mut text = format!(
-        "[{}] {}",
-        word("result").unwrap_or("open"),
+    let from_inbox = task.get("kind").and_then(Value::as_str) == Some("ack")
+        && task.get("source").is_some_and(|source| !source.is_null());
+    let title = if from_inbox {
+        "ack".to_owned()
+    } else {
         redact_message(title)
-    );
+    };
+    let mut text = format!("[{}] {title}", word("result").unwrap_or("open"));
 
     if let Some(note) = word("note") {
         text = format!("{text}: {}", redact_message(note));
@@ -134,7 +153,11 @@ fn all_hits(input: &Input) -> Vec<Hit> {
             kind: "claim",
             ws: (*ws).to_owned(),
             id: None,
-            text: claim_text(repo, claim),
+            text: claim_text(
+                repo,
+                claim,
+                input.stacks.get(repo).map_or(&[][..], Vec::as_slice),
+            ),
         }));
 
         let tasks = row.get("tasks").and_then(Value::as_array);
@@ -199,6 +222,7 @@ pub fn find(input: &Input, query: &str) -> Found {
 
 #[cfg(test)]
 mod tests {
+    use ob_stacks::{Layer, Stack};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::json;
@@ -221,7 +245,8 @@ mod tests {
                 "alpha": {
                     "repos": {"app": {"branch": "feat/7-login", "pr": 12}},
                     "tasks": [{"id": 3, "title": "fix redirect", "resolution":
-                        {"result": "blocked", "note": "token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"}}],
+                        {"result": "blocked", "note": "token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"}},
+                        {"id": 4, "title": "answer: the staging password", "kind": "ack", "source": "m-1"}],
                 },
                 "frozen": {"iceboxed": {"since": "x"}, "repos": {"app": {"branch": "feat/8-login"}}},
             }}),
@@ -237,11 +262,27 @@ mod tests {
                 status: "pending",
                 program: "docker".to_owned(),
             }],
+            stacks: [(
+                "app".to_owned(),
+                vec![Stack {
+                    number: None,
+                    trunk: "main".to_owned(),
+                    layers: [("feat/6-base", 11), ("feat/7-login", 12)]
+                        .map(|(branch, pr)| Layer {
+                            branch: branch.to_owned(),
+                            pr: Some(pr),
+                        })
+                        .to_vec(),
+                }],
+            )]
+            .into(),
         }
     }
 
     #[rstest]
-    #[case::claim_by_branch("LOGIN", &["claim alpha app feat/7-login #12"])]
+    #[case::claim_by_branch("LOGIN", &["claim alpha app feat/7-login #12 feat/6-base #11"])]
+    #[case::claim_by_lower_layer("#11", &["claim alpha app feat/7-login #12 feat/6-base #11"])]
+    #[case::message_task_title_is_not_searched("staging", &[])]
     #[case::task_by_title_and_state("redirect blocked", &["task alpha [blocked] fix redirect"])]
     #[case::request_by_program("docker", &["request alpha pending docker"])]
     #[case::watch_summary("lint", &["event alpha ci-failure lint failed (unread)"])]
