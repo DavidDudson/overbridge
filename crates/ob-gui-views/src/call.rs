@@ -17,7 +17,6 @@ const RM_BACKUP: &str = "rm-backup";
 const START: &str = "start";
 
 const SILENCE_TOGGLE: &str = "silence-toggle";
-const BUTTON_PRESS: &str = "button-press";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionCall {
@@ -107,10 +106,14 @@ pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdic
 
 /// `key` is the leader chord's second key.
 #[must_use]
-pub fn button_press_call(workspace: &str, key: &str) -> ActionCall {
+pub fn app_call(workspace: &str, repo: &str, id: &str, start: bool) -> ActionCall {
     ActionCall::new(
-        BUTTON_PRESS,
-        [("workspace", workspace.into()), ("key", key.into())],
+        if start { "app-start" } else { "app-stop" },
+        [
+            ("workspace", workspace.into()),
+            ("repo", repo.into()),
+            ("id", id.into()),
+        ],
     )
 }
 
@@ -208,7 +211,7 @@ mod tests {
             icebox_call("w1"),
             thaw_call("w1"),
             kill_call("w1"),
-            button_press_call("w1", "r"),
+            app_call("w1", "api", "web", false),
             start_call("app", "ENG-1"),
         ];
 
@@ -221,7 +224,10 @@ mod tests {
                     "rm",
                     json!({"workspace": "w1", "begin": true, "cause": "kill"})
                 ),
-                ("button-press", json!({"workspace": "w1", "key": "r"})),
+                (
+                    "app-stop",
+                    json!({"workspace": "w1", "repo": "api", "id": "web"})
+                ),
                 ("start", json!({"repo": "app", "id": "ENG-1"})),
             ]
         );
@@ -338,7 +344,7 @@ mod tests {
             icebox_call("w1"),
             thaw_call("w1"),
             kill_call("w1"),
-            button_press_call("w1", "r"),
+            app_call("w1", "api", "web", true),
             start_call("app", "ENG-1"),
         ];
 
@@ -403,7 +409,7 @@ mod tests {
                     false
                 ),
                 (
-                    ["top", "press", "r", "--ws", "w1"]
+                    ["app", "web", "start", "--ws", "w1", "--repo", "api"]
                         .map(str::to_owned)
                         .to_vec(),
                     false

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-pub use ob_ids::watched_keys;
+pub use ob_ids::WatchKeys;
 pub use ob_prlist::{
     NotifAnswer, NotifState, NotifVerdict, is_quiet, judge_notifs, notif_request, read_notif_state,
     write_notif_state,

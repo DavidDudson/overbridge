@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
-use ob_ids::github_slug;
+use ob_ids::GithubRepo;
 use ob_mux::Mux;
 use ob_top_cmd::{Actions, App, Done, Due, Failure, Job, Refresher, Rows, Snapshot, Source};
 
@@ -170,7 +170,13 @@ fn slug_of_dir(dir: &str, limit: Duration) -> Option<String> {
     let got = ob_spawn::capture(&mut command, limit).ok()?;
 
     got.success
-        .then(|| github_slug(got.stdout.trim()))
+        .then(|| {
+            got.stdout
+                .trim()
+                .parse::<GithubRepo>()
+                .ok()
+                .map(|repo| repo.to_string())
+        })
         .flatten()
 }
 

@@ -9,9 +9,9 @@ use std::time::Duration;
 use crate::common::locked;
 use ob_gh::{
     FullRead, NotifAnswer, NotifState, NotifVerdict, PrListCache, PrListDeps, PrListKind,
-    PrListService, Probe, ReplyError, RestReply, Served, handle_refresh_prlist, is_github_item,
-    judge_notifs, keep_rows, mentions_user, parse_mention_reply, parse_probe, read_notif_state,
-    read_prlist, refresh_prlist, review_search_string, watched_keys, write_notif_state,
+    PrListService, Probe, ReplyError, RestReply, Served, WatchKeys, handle_refresh_prlist,
+    is_github_item, judge_notifs, keep_rows, mentions_user, parse_mention_reply, parse_probe,
+    read_notif_state, read_prlist, refresh_prlist, review_search_string, write_notif_state,
     write_prlist,
 };
 use pretty_assertions::assert_eq;
@@ -125,7 +125,7 @@ fn notification_replies_are_judged_as_the_typescript_code_does() {
 #[test]
 fn watched_pr_urls_read_as_the_typescript_ones_do() {
     let fixture_set = fixtures();
-    let urls: Vec<&str> = fixture_set["watched"]["urls"]
+    let watched: WatchKeys = fixture_set["watched"]["urls"]
         .as_array()
         .unwrap()
         .iter()
@@ -138,7 +138,9 @@ fn watched_pr_urls_read_as_the_typescript_ones_do() {
         .map(|key| key.as_str().unwrap().to_owned())
         .collect();
     want.sort();
-    assert_eq!(watched_keys(urls).into_iter().collect::<Vec<_>>(), want);
+    let keys = BTreeSet::from(watched);
+
+    assert_eq!(keys.into_iter().collect::<Vec<_>>(), want);
 }
 
 #[test]
