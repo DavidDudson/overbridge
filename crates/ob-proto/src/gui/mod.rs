@@ -839,6 +839,8 @@ pub struct WorkRow {
     /// The unfinished items waiting on this one; only served, and absent when none are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frees: Option<Frees>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decor: Option<WorkDecor>,
     /// Where the row sits in the served list; absent from the cache file and from a server that predates it.
     #[serde(flatten)]
     pub ranking: Option<Ranking>,
@@ -913,6 +915,33 @@ pub struct WorkComment {
     pub body: String,
 }
 
+wire_enum! {
+    BadgeColor {
+        Red => "red",
+        Green => "green",
+        Yellow => "yellow",
+        Blue => "blue",
+        Purple => "purple",
+        Cyan => "cyan",
+        Grey => "grey",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkBadge {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<BadgeColor>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkDecor {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub badges: Vec<WorkBadge>,
+}
+
 /// How much work waits on an item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Frees {
@@ -942,6 +971,8 @@ pub struct Ranking {
 pub struct Worklist {
     pub at: u64,
     pub rows: Vec<WorkRow>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<String>,
     /// One line per repo or project that could not be read.
     pub notes: Vec<String>,
 }
