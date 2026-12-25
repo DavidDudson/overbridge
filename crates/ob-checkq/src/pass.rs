@@ -350,7 +350,7 @@ pub fn check_kind(command: &str) -> &'static str {
         "lint"
     } else if has(r"\b(?:test|tests|vitest|jest|pytest|spec)\b") {
         "test"
-    } else if has(r"\b(?:build|compile|bundle)\b") {
+    } else if has(r"\b(?:build|compile|bundle)\b") && !ob_shellview::searches(command) {
         "build"
     } else {
         "other"

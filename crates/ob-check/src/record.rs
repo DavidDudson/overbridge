@@ -90,7 +90,7 @@ pub fn classify_command(command: &str) -> CommandClass {
         "lint" => CommandClass::Lint,
         "format" => CommandClass::Format,
         "test" => CommandClass::Test,
-        "build" => CommandClass::Build,
+        "build" if !ob_shellview::searches(command) => CommandClass::Build,
         _ => CommandClass::Other,
     }
 }
