@@ -67,6 +67,48 @@ pub(crate) fn grid(
         }))
 }
 
+pub(crate) fn wrapped(
+    rows: &[ViewLine],
+    theme: &Theme,
+    scroll: &ScrollHandle,
+) -> impl IntoElement + use<> {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+
+    div()
+        .id("wrapped-lines")
+        .size_full()
+        .flex()
+        .flex_col()
+        .p(px(f32::from(size::DRAWER_PAD)))
+        .overflow_y_scroll()
+        .track_scroll(scroll)
+        .children(rows.iter().map(|row| {
+            let background = if row.selected {
+                Token::Selected
+            } else {
+                Token::Deck
+            };
+            let last = row.spans.len().saturating_sub(1);
+
+            div()
+                .flex()
+                .flex_none()
+                .gap(px(GAP))
+                .bg(paint(background))
+                .children(row.spans.iter().enumerate().map(|(index, span)| {
+                    let run = div()
+                        .text_color(paint(span.token))
+                        .child(span.text.trim_end().to_owned());
+                    if index == last {
+                        run.flex_1().min_w_0()
+                    } else {
+                        run.flex_none()
+                    }
+                }))
+                .min_h(px(f32::from(size::ICON)))
+        }))
+}
+
 /// For a parent that scrolls them with what is above.
 pub(crate) fn listed(rows: &[ViewLine], theme: &Theme) -> Div {
     column(rows, theme).h_auto().flex_none()

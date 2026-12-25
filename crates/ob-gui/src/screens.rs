@@ -10,7 +10,6 @@ pub(crate) enum Screen {
     Fleet,
     Reviews,
     Work,
-    Requests,
     Perf,
 }
 
@@ -24,7 +23,7 @@ pub(crate) struct Row {
     pub(crate) tab: Option<Tab>,
 }
 
-pub(crate) const SCREENS: [Row; 6] = [
+pub(crate) const SCREENS: [Row; 5] = [
     Row {
         screen: Screen::Orchestrator,
         label: "Orchestrator",
@@ -48,12 +47,6 @@ pub(crate) const SCREENS: [Row; 6] = [
         label: "Work",
         key: "f4",
         tab: Some(Tab::Work),
-    },
-    Row {
-        screen: Screen::Requests,
-        label: "Requests",
-        key: "alt-r",
-        tab: Some(Tab::Requests),
     },
     Row {
         screen: Screen::Perf,
@@ -91,6 +84,7 @@ pub(crate) fn active(open: Option<Tab>) -> usize {
     SCREENS
         .iter()
         .position(|row| row.tab == open)
+        .or_else(|| SCREENS.iter().position(|row| row.screen == Screen::Fleet))
         .unwrap_or_default()
 }
 
@@ -114,7 +108,6 @@ mod tests {
                 ("Fleet", "F2".to_owned()),
                 ("Reviews", "F3".to_owned()),
                 ("Work", "F4".to_owned()),
-                ("Requests", "Alt-R".to_owned()),
                 ("Perf", "F9".to_owned()),
             ]
         );
@@ -149,8 +142,8 @@ mod tests {
             (None, 1),
             (Some(Tab::Prs), 2),
             (Some(Tab::Work), 3),
-            (Some(Tab::Requests), 4),
-            (Some(Tab::Perf), 5),
+            (Some(Tab::Requests), 1),
+            (Some(Tab::Perf), 4),
         ];
 
         for (open, expect) in cases {
