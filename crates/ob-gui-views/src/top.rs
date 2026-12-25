@@ -398,6 +398,33 @@ mod tests {
     }
 
     #[test]
+    fn the_header_carries_the_state_card() {
+        let mut top: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-top.draft.json"
+        ))
+        .expect("fixture parses");
+        top["state"] = serde_json::json!({
+            "headline": {"key": "pending.question", "class": "pending", "glyph": "q",
+                "color": "yellow", "text": "Waiting on you"},
+            "chips": [{"key": "rest.draft", "class": "rest", "glyph": "d",
+                "color": "muted", "text": "draft"}],
+            "pending": [{"kind": "open-question", "count": 2, "since": 1}],
+        });
+
+        let card = header(&serde_json::from_value(top).expect("top parses")).card;
+
+        assert_eq!(
+            card,
+            Some(HeaderCard {
+                headline: "Waiting on you".to_owned(),
+                chips: vec!["draft".to_owned()],
+                progress: None,
+                pending: vec!["open question ×2".to_owned()],
+            })
+        );
+    }
+
+    #[test]
     fn the_header_names_the_item_and_its_priority_and_keeps_reviewers() {
         let text = include_str!("../../../proto/fixtures/gui/gui-top.draft.json");
         let got = header(&serde_json::from_str(text).expect("fixture parses"));
