@@ -44,10 +44,8 @@ pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
 }
 
-const AGENTS: f32 = 560.0;
-
 pub(crate) fn agents_width(width: f32) -> f32 {
-    AGENTS.min(width * 0.35)
+    f32::from(size::AGENT_LIST).min(width * 0.4)
 }
 
 /// The configured list width and top pane height are upper limits.
@@ -122,6 +120,14 @@ mod tests {
                 expected,
                 "{width}x{height}"
             );
+        }
+    }
+
+    #[test]
+    fn the_agent_list_takes_a_share_of_what_the_sidebar_leaves_up_to_its_width() {
+        let cases = [(500.0, 200.0), (1400.0, 560.0), (2000.0, 560.0)];
+        for (width, expected) in cases {
+            assert_eq!((width, agents_width(width)), (width, expected));
         }
     }
 

@@ -2261,7 +2261,15 @@ impl Shell {
         });
         let rows = agent_list::rows(self.controller.workspaces().cards());
         let agents = agent_list::list(&self.theme, rows, &open);
-        let width = agents_width(f32::from(window.viewport_size().width));
+        let viewport = window.viewport_size();
+        let sizes = layout(
+            f32::from(viewport.width),
+            f32::from(viewport.height),
+            self.section.list_width,
+            self.section.top_height,
+            self.controller.collapsed(),
+        );
+        let width = agents_width(f32::from(viewport.width) - sizes.sidebar);
 
         orchestrator::screen(&self.theme, content, agents, width, keyboard)
     }
