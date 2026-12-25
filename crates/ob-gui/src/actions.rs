@@ -319,8 +319,9 @@ mod tests {
         std::fs::write(dir.join(META).join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
         let call = ActionCall {
             action: "pr-merge",
-            args: [("ref".to_owned(), Value::from("acme/app#7"))]
+            args: [("ref", "acme/app#7"), ("head", "abc123")]
                 .into_iter()
+                .map(|(key, value)| (key.to_owned(), Value::from(value)))
                 .collect(),
         };
 
