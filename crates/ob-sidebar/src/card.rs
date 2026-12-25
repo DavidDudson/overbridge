@@ -4,7 +4,7 @@ use ob_proto::agent::AgentState;
 use ob_termtext::{Color, bold, colorize, dim, fit, inverse, strip_control, text_width};
 use serde::Deserialize;
 
-use crate::entry::{Badge, Entry, Section, Stack};
+use crate::entry::{Badge, BarCell, Entry, Section, Stack};
 use ob_state::Group;
 
 use crate::lane::{Lane, lane_of};
@@ -443,6 +443,21 @@ fn compact_row(entry: &Entry, index: i64, selected: bool, inner: usize) -> Strin
 struct Segment {
     text: String,
     color: Color,
+    cells: Option<Vec<BarCell>>,
+}
+
+impl Segment {
+    fn painted(&self) -> String {
+        self.cells.as_ref().map_or_else(
+            || colorize(&self.text, self.color),
+            |cells| {
+                let mut line = StatusLine::colored(&self.text, self.color);
+                line.bar = Some(cells.clone());
+
+                paint_status(&self.text, &line)
+            },
+        )
+    }
 }
 
 fn short_fault(fault: &str) -> String {
@@ -482,6 +497,7 @@ fn inline_segments(entry: &Entry, now: f64) -> Vec<Segment> {
         return vec![Segment {
             text: short_fault(fault),
             color: Color::Red,
+            cells: None,
         }];
     }
 
@@ -495,6 +511,7 @@ fn inline_segments(entry: &Entry, now: f64) -> Vec<Segment> {
             segments.push(Segment {
                 text: plain,
                 color: status.color,
+                cells: None,
             });
         }
     }
@@ -508,6 +525,7 @@ fn inline_segments(entry: &Entry, now: f64) -> Vec<Segment> {
                 badge.at.is_some(),
             ),
             color: badge.color(),
+            cells: badge.cells(),
         });
     }
 
@@ -515,6 +533,7 @@ fn inline_segments(entry: &Entry, now: f64) -> Vec<Segment> {
         segments.push(Segment {
             text,
             color: Color::Cyan,
+            cells: None,
         });
     }
 
@@ -526,6 +545,7 @@ fn inline_segments(entry: &Entry, now: f64) -> Vec<Segment> {
         segments.push(Segment {
             text: receipt_text(receipt),
             color: Color::Grey,
+            cells: None,
         });
     }
 
@@ -557,6 +577,7 @@ fn fit_segments(segments: Vec<Segment>, room: usize) -> Vec<Segment> {
             kept.push(Segment {
                 text: trim_end(&fit(&segment.text, room)),
                 color: segment.color,
+                cells: segment.cells,
             });
             break;
         }
@@ -599,7 +620,7 @@ fn one_line(entry: &Entry, selected: bool, inner: usize, now: f64) -> String {
 
     let detail = kept
         .iter()
-        .map(|segment| colorize(&segment.text, segment.color))
+        .map(Segment::painted)
         .collect::<Vec<_>>()
         .join(SEGMENT_GAP);
 
@@ -783,7 +804,7 @@ pub fn entry_lines(
     let status = entry.badge.as_ref().map_or_else(
         || status_for(entry, now),
         |badge| {
-            Some(StatusLine::colored(
+            let mut line = StatusLine::colored(
                 &badge_text(
                     badge,
                     inner.saturating_sub(text_width(&indent)).max(1),
@@ -791,7 +812,10 @@ pub fn entry_lines(
                     badge.at.is_some(),
                 ),
                 badge.color(),
-            ))
+            );
+            line.bar = badge.cells();
+
+            Some(line)
         },
     );
     let edge = edge_for(entry);

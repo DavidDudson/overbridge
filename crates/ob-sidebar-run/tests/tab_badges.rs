@@ -134,6 +134,28 @@ mod cases {
     }
 
     #[test]
+    fn a_heavy_check_is_purple_on_the_queue_tab() {
+        let queue = serde_json::from_value(json!({
+            "running": [{"ws": "a", "heavy": true}, {"ws": "b"}],
+            "waiting": [{"ws": "c", "heavy": true}],
+        }))
+        .unwrap_or_default();
+        let badge = badges(Vec::new(), "").read("@perf", Some(&queue));
+
+        assert_eq!(
+            badge.map(|found| (
+                found.each_color,
+                found
+                    .icons
+                    .into_iter()
+                    .map(|icon| icon.color)
+                    .collect::<Vec<_>>()
+            )),
+            Some((true, strings(&["yellow", "purple", "purple"])))
+        );
+    }
+
+    #[test]
     fn the_check_queue_shows_running_then_waiting_checks() {
         let tabs = badges(Vec::new(), "");
         assert_eq!(

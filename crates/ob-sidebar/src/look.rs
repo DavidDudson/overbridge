@@ -5,6 +5,7 @@ use ob_state::Group;
 use ob_termtext::{Color, text_width};
 use serde::Deserialize;
 
+use crate::entry::BarCell;
 use crate::num::whole;
 
 /// What a PR needs, worst first.
@@ -65,9 +66,25 @@ pub struct TabBadge {
     /// The clock the sidebar animates this badge at.
     #[serde(default)]
     pub at: Option<f64>,
+    /// Set when the icons keep their own colours instead of the line's.
+    #[serde(default)]
+    pub each_color: bool,
 }
 
 impl TabBadge {
+    /// A cell per icon, for a line that paints each icon in its own colour.
+    pub(crate) fn cells(&self) -> Option<Vec<BarCell>> {
+        self.each_color.then(|| {
+            self.icons
+                .iter()
+                .map(|icon| BarCell {
+                    glyph: icon.icon.clone(),
+                    color: icon.color.clone(),
+                })
+                .collect()
+        })
+    }
+
     /// The colour of the whole status line: the worst icon's, grey when nothing is listed.
     #[must_use]
     pub fn color(&self) -> Color {
@@ -100,6 +117,7 @@ pub(crate) fn badge_of_statuses<'a>(statuses: impl Iterator<Item = &'a str>) -> 
         icons,
         summary: None,
         at: None,
+        each_color: false,
     }
 }
 

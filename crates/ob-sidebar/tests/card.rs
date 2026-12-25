@@ -121,6 +121,24 @@ mod cases {
     }
 
     #[test]
+    fn a_tab_badge_that_colours_each_icon_paints_them_apart() {
+        let view = view_of(&serde_json::json!({ "now": 0 }));
+        let mut entry = headed("a", "wait.check");
+        entry.badge = serde_json::from_value(serde_json::json!({
+            "count": 2, "each_color": true,
+            "icons": [
+                { "icon": "r", "color": "yellow", "rank": 0 },
+                { "icon": "r", "color": "purple", "rank": 0 }
+            ]
+        }))
+        .ok();
+
+        let lines = entry_lines(&entry, 1, false, 40, &view).join("\n");
+
+        assert!(lines.contains("r\x1b[0m\x1b[35mr\x1b[0m"), "{lines:?}");
+    }
+
+    #[test]
     fn a_heavy_check_icon_is_purple() {
         let view = view_of(&serde_json::json!({ "now": 0 }));
         let mut entry = headed("a", "wait.check");
