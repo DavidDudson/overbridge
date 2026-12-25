@@ -73,7 +73,7 @@ impl AgentHeading {
                 1 => Some("1 subagent".to_owned()),
                 many => Some(format!("{many} subagents")),
             },
-            usage: usage(group),
+            usage: Some(usage(group)),
         })
     }
 }
@@ -88,9 +88,9 @@ fn branch(claims: &[Claim]) -> Option<String> {
     })
 }
 
-fn usage(group: &PerfProcGroup) -> Option<String> {
-    let cpu = group.cpu_pct.as_f64()?;
-    let kb = group.rss_kb.as_f64()?;
+fn usage(group: &PerfProcGroup) -> String {
+    let cpu = group.cpu_pct.get();
+    let kb = group.rss_kb.get();
     let cpu = if cpu >= 10.0 {
         format!("{cpu:.0}%")
     } else {
@@ -104,10 +104,7 @@ fn usage(group: &PerfProcGroup) -> Option<String> {
         format!("{kb:.0}K")
     };
 
-    Some(format!(
-        "cpu {cpu} \u{b7} {memory} \u{b7} {} procs",
-        group.procs
-    ))
+    format!("cpu {cpu} \u{b7} {memory} \u{b7} {} procs", group.procs)
 }
 
 fn percent(context: ContextUse) -> String {
