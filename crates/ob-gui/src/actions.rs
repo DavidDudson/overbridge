@@ -312,6 +312,29 @@ mod tests {
     }
 
     #[test]
+    fn each_merge_press_has_its_own_key_and_carries_the_token() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-act-merge-{}", std::process::id()));
+        let (daemon, posted) = fake_obd(&dir, OK);
+        std::fs::create_dir_all(dir.join(META)).expect("meta");
+        std::fs::write(dir.join(META).join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
+        let call = ActionCall {
+            action: "pr-merge",
+            args: [("ref".to_owned(), Value::from("acme/app#7"))]
+                .into_iter()
+                .collect(),
+        };
+
+        let mut gui = window(&dir, &daemon);
+        let results = [gui.post(&call), gui.post(&call)];
+
+        let sent = posted.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(results, [Ok(()), Ok(())]);
+        assert_ne!(sent[0]["idempotencyKey"], sent[1]["idempotencyKey"]);
+        assert!(sent.iter().all(|body| body["humanToken"] == "s3cret"));
+    }
+
+    #[test]
     fn each_proposal_decision_has_its_own_key_and_carries_the_token() {
         let dir = PathBuf::from("/tmp").join(format!("obg-act-human-{}", std::process::id()));
         let (daemon, posted) = fake_obd(&dir, OK);
