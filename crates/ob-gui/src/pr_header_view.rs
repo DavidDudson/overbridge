@@ -172,7 +172,7 @@ pub(crate) fn header(
             .text_color(paint(theme, Some(Token::InkMuted)))
             .child(line)
     });
-    let popover = open.then(|| {
+    let popover = (open && pr_header::lead(header).is_some()).then(|| {
         deferred(
             div()
                 .absolute()
