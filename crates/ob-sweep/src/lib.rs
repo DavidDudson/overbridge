@@ -6,12 +6,14 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 mod block;
+mod cancel;
 mod common;
 mod reaper;
 mod review;
 mod sweep;
 
 pub use block::{BlockerDecision, BlockerFacts, BlockerVerdict, blocker_verdict, merged_prompt};
+pub use cancel::superseded_runs;
 pub use common::{PortError, REMOVING_GRACE_MS, is_older, is_orchestration_tab, is_removing};
 pub use reaper::{GIT_RECHECK_MS, ReapCandidate, ReapPort, ReapResult, Reaper};
 pub use review::{

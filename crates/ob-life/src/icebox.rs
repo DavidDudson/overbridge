@@ -172,7 +172,7 @@ pub(crate) fn rows(ctx: &Ctx<'_>, ws: &str, record: &Record, repos: &[String]) -
         .collect()
 }
 
-fn kill_grace_ms(ctx: &Ctx<'_>) -> u64 {
+pub(crate) fn kill_grace_ms(ctx: &Ctx<'_>) -> u64 {
     (ctx.var)(KILL_GRACE_ENV)
         .filter(|raw| !raw.starts_with('0'))
         .and_then(|raw| raw.parse().ok())

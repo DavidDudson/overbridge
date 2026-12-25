@@ -20,6 +20,7 @@ paths:
 - Remove through `beginRemoval`, which asks obd (`rm --begin`, the `rm` action) and only moves the tab itself. Record the `CleanupCause` in `removing` and the outcome in `State.cleanups`.
 - Drop `TopCache.merged` and `prsOpen` once a claim moved, so no sweep acts on the PR a workspace was re-bound away from.
 - Treat a failed fact read as keep.
+- Cancel a merged workspace's checks and its merged PR's unfinished CI runs once per merged head (`merge_cancel.rs`), busy agent or not. Skip a workspace on a gh-stack or with an unreadable catalog. Leave runs created at or after the merge.
 - Persist each removal `top sweep` decides as `markedForRemoval` (`cause`, `heads`, `at`) with `record_marks`, in one state write before `beginRemoval`, which consumes it. Drop the mark when the sweep no longer lists the workspace (HEAD moved, work appeared, claim re-bound, iceboxed). A failed fact read or unreadable HEAD clears nothing. `cleanup` only reads it (`reason: marked`) and never writes it.
 - Run `top sweep` in `crates/ob-life/src/top_sweep.rs` and keep it a thin world over the `ob-sweep` rules. It refreshes stale caches through obd first and never reads GitHub itself. It thaws a blocked workspace only on a recorded merged removal and surfaces a vanished blocker once (`iceboxed.blocked.gone`).
 - Never touch an orchestration tab, admin or parked workspace in the reaper.
