@@ -16,6 +16,7 @@ use ob_proc::tree::{is_orchestration_tab, runs_agent};
 use ob_proto::state::State;
 use sha1::{Digest as _, Sha1};
 
+// The footer shows one line.
 const STDERR_MAX: u64 = 64 * 1024;
 const POLL: Duration = Duration::from_millis(50);
 const ENV_NAMES: [&str; 7] = [
