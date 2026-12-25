@@ -35,6 +35,9 @@ mod options;
 mod overlays;
 mod palette_model;
 mod pane_frame;
+mod pr_header;
+mod pr_header_view;
+mod pr_merge;
 mod proposals_host;
 mod rail;
 mod removal;
@@ -62,6 +65,7 @@ mod top_host;
 mod top_state;
 mod top_view;
 mod turns_host;
+mod work_bar;
 mod workbench;
 mod worker;
 mod workspace_card;
@@ -134,6 +138,7 @@ fn report_palette_open(controller: &Controller) {
         setup: palette_model::Setup::default(),
         commands,
         buttons,
+        header: &[],
     });
     let elapsed = started.elapsed().as_secs_f64() * 1000.0;
     writeln!(std::io::stderr(), "palette_open_ms={elapsed:.3}").unwrap_or_default();
@@ -253,7 +258,7 @@ fn main() {
                     ..TitleBar::window_options()
                 },
                 move |window, cx| {
-                    let reborrowed = &*window;
+                    let reborrowed = &mut *window;
                     let shell = cx.new(move |cx| {
                         let launch = Launch {
                             started,

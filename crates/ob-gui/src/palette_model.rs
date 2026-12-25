@@ -10,13 +10,14 @@ use crate::actions::DOWN;
 use crate::controller::{MORE_COMMAND, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND};
 use crate::key_groups::{self, Binding, Place};
 use crate::overlays::command_palette::{Entry, Group};
+use crate::pr_header::HeaderAction;
 use crate::screens::{SCREENS, key_label};
 use crate::shell::SHORTCUTS;
 use crate::status_bar::Server;
 use crate::tabs;
 
 const NUMBERED: &str = "alt-1";
-const NO_WORKSPACE: &str = "no workspace is open";
+pub(crate) const NO_WORKSPACE: &str = "no workspace is open";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Choice {
@@ -26,6 +27,13 @@ pub(crate) enum Choice {
     List(String),
     Command(Target),
     Workspace(String),
+    Header(HeaderAction),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct HeaderEntry {
+    pub(crate) action: HeaderAction,
+    pub(crate) reason: Option<&'static str>,
 }
 
 /// Startup state that a chord needs.
@@ -63,6 +71,7 @@ pub(crate) struct State<'a> {
     /// Window commands, then the focused workspace's top buttons.
     pub(crate) commands: &'a [Command],
     pub(crate) buttons: &'a [Command],
+    pub(crate) header: &'a [HeaderEntry],
 }
 
 #[derive(Debug)]
@@ -202,6 +211,19 @@ impl Builder {
         }
     }
 
+    fn header(&mut self, header: &[HeaderEntry], leader: Option<&str>) {
+        for entry_of in header {
+            let action = entry_of.action;
+            let key = leader
+                .zip(action.leader_key())
+                .map(|(leader, key)| format!("{} {key}", key_label(leader)));
+            let reason = entry_of.reason.map(str::to_owned);
+            let id = format!("key:{}", action.id());
+            self.actions.push(entry(&id, action.title(), key, reason));
+            self.choices.insert(id, Choice::Header(action));
+        }
+    }
+
     fn commands(&mut self, commands: &[Command], reason: Option<&str>) {
         for command in commands {
             let Target::Button(button) = &command.target else {
@@ -221,6 +243,9 @@ pub(crate) fn model(state: &State<'_>) -> Model {
     let mut builder = Builder::default();
     for group in key_groups::groups(state.here, state.leader) {
         for row in &group.rows {
+            if row.header {
+                continue;
+            }
             if matches!(group.place, Place::Window | Place::Chords) {
                 builder.window_row(row, state);
             } else if group.place == Place::List {
@@ -234,6 +259,7 @@ pub(crate) fn model(state: &State<'_>) -> Model {
     if state.leader.is_none() {
         builder.sidebar_without_chord();
     }
+    builder.header(state.header, state.leader);
     builder.commands(state.commands, None);
     let refused = if state.server == Server::Disconnected {
         Some(DOWN)
@@ -311,6 +337,24 @@ mod tests {
     use crate::shell::key_of;
 
     const LEADER: &str = "ctrl-space";
+    const HEADER: [HeaderEntry; 4] = [
+        HeaderEntry {
+            action: HeaderAction::Merge,
+            reason: None,
+        },
+        HeaderEntry {
+            action: HeaderAction::Details,
+            reason: None,
+        },
+        HeaderEntry {
+            action: HeaderAction::CopyLink,
+            reason: None,
+        },
+        HeaderEntry {
+            action: HeaderAction::Open,
+            reason: None,
+        },
+    ];
 
     fn state<'a>(here: Place, workspaces: &'a [(&'a str, bool)]) -> State<'a> {
         State {
@@ -327,6 +371,7 @@ mod tests {
             setup: Setup::default(),
             commands: &[],
             buttons: &[],
+            header: &HEADER,
         }
     }
 
@@ -479,9 +524,11 @@ mod tests {
             .filter_map(|choice| match choice {
                 // chords with a modifier are matched on the keystroke, not on the keymap's name
                 Choice::Key(key) if !key.contains('-') => Some(key),
-                Choice::Key(_) | Choice::List(_) | Choice::Command(_) | Choice::Workspace(_) => {
-                    None
-                }
+                Choice::Key(_)
+                | Choice::List(_)
+                | Choice::Command(_)
+                | Choice::Workspace(_)
+                | Choice::Header(_) => None,
             })
             .filter(|key| {
                 keystroke(key).map(|stroke| key_name(&key_of(&stroke))) != Some((*key).clone())

@@ -31,6 +31,7 @@ paths:
 - Put new GUI-only dependencies in the `[gui]` budget, not the core cap (core: 270 crates, 15 proc-macros). `ob-terminal` and `ob-gui-api` take no GPUI dependency.
 - Size the shell's columns in `layout.rs` from the window's size, never a fixed width in an element builder. What a narrow window drops stays reachable by key.
 - Mount a data pane in the shell as a host module (`TopHost`, `RequestsHost`, `TurnsHost`) that takes a read and a key and returns lines or an intent. Alt-T and Alt-N hand the keyboard to the top and turns panes. Alt-R and Alt-M (and the palette entries `Tab: @<name>`) show an orchestration tab (`tabs.rs`) over the pane; add each tab to `Tab::ALL`.
+- Add a PR header action as a `HeaderAction` in `pr_header.rs` and list it in `ALL`, which the palette, the leader chord and the shortcuts sheet read.
 - Give a new pane key a row in `key_groups.rs`, which the shortcuts sheet reads. A new pane is a `Place` and a case in its key test.
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
 - Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`. When a row cannot be ranked, order by block alone and keep the server's order inside one.
@@ -79,7 +80,7 @@ paths:
 - Add a tunable to `GuiViewsSection` or the `gui-chat` section (root `config.yml` only), the schema, the example file and the README.
 - `gui-chat.enabled` stays off by default.
 - Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).
-- `ob-gui-views` depends on `ob-proto`, `ob-gui-api`, `ob-section`, `ob-units` and the workspace `serde`, `serde_json`, `schemars`, `thiserror` only.
+- `ob-gui-views` depends on `ob-proto`, `ob-gui-api`, `ob-section`, `ob-units`, `ob-worklist` (the filter terms and priority the TUI uses) and the workspace `serde`, `serde_json`, `schemars`, `thiserror` only.
 
 - Keep `ob-view` builders pure functions over slim serde input types. Put file and process reads in `read.rs` and `caches.rs` with the clock and pid probe injected.
 - Add a model or field in `ob_proto::gui` and the fixtures first, then `ob-view`. Each output `proto/fixtures/gui/<schema>.<case>.json` needs an input `proto/fixtures/gui-input/<schema>.<case>.json`. `crates/ob-view/tests/golden.rs` fails on a stale pair.

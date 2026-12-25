@@ -12,16 +12,19 @@ use gpui::{
     Stateful, Subscription, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{
-    InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
+    Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
+    Styled as _,
 };
 use gpui_component::WindowExt as _;
+use gpui_component::input::{InputEvent, InputState};
 use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{
-    Activity, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme, Token, key_name,
+    Activity, Header, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme, Token,
+    key_name,
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
@@ -62,8 +65,11 @@ use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
-use crate::palette_model::{self, Choice};
+use crate::palette_model::{self, Choice, HeaderEntry};
 use crate::pane_frame::PaneFrame;
+use crate::pr_header::{self, HeaderAction};
+use crate::pr_header_view::{self, MergeButton, OnPress, Press};
+use crate::pr_merge::{self, Merges, Target as MergeTarget};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::rail;
 use crate::removal;
@@ -83,6 +89,7 @@ use crate::top_host::TopHost;
 use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
+use crate::work_bar::work_bar;
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
@@ -101,6 +108,13 @@ const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
 const SETTLE: Duration = Duration::from_secs(3);
 /// Wait after the idle hold before a bench run prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
+
+const MERGE_TIMEOUT: Duration = Duration::from_secs(610);
+
+fn merge_actions(root: &Path, sock: Option<&Path>) -> Actions {
+    let daemon = sock.map(|sock| Daemon::new(sock.to_owned(), MERGE_TIMEOUT));
+    Actions::new(root.to_owned(), daemon)
+}
 
 fn hidden_label(files: usize, lines: u64) -> String {
     let file = if files == 1 { "file" } else { "files" };
@@ -222,6 +236,7 @@ pub(crate) struct Shell {
     section: GuiViewsSection,
     actions: Actions,
     removals: Removals,
+    merges: Merges,
     /// A prompt for the next key, or why an action failed.
     notice: Option<String>,
     notices: Entity<NoticeStack>,
@@ -256,6 +271,7 @@ pub(crate) struct Shell {
     root: std::path::PathBuf,
     daemon: Option<Daemon>,
     tabs: Tabs,
+    work_filter: Entity<InputState>,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_open: HashSet<String>,
@@ -277,7 +293,7 @@ impl Shell {
         launch: Launch,
         controller: Controller,
         focus: FocusHandle,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
@@ -294,13 +310,7 @@ impl Shell {
                     .then(|| Daemon::new(sock.clone(), std_duration(section.config_timeout))),
             );
         }
-        let daemon = launch.settings.sock.clone().map(|sock| {
-            Daemon::new(
-                sock,
-                std_duration(GuiViewsSection::default().request_timeout),
-            )
-        });
-        let (root_for_actions, actions_daemon) = (root.clone(), daemon.clone());
+        let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
@@ -321,6 +331,7 @@ impl Shell {
         Self {
             notices,
             _chosen: chosen,
+            work_filter: Self::work_filter_field(window, cx),
             palette: None,
             recents: Vec::new(),
             list_state: launch.settings.sock.as_ref().map_or_else(
@@ -350,6 +361,7 @@ impl Shell {
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
+            actions: Actions::new(root.clone(), daemon.clone()),
             root,
             daemon,
             tabs: Tabs::default(),
@@ -367,7 +379,7 @@ impl Shell {
             controller,
             settings: launch.settings,
             section,
-            actions: Actions::new(root_for_actions, actions_daemon),
+            merges: Merges::default(),
             removals: Removals::default(),
             notice: None,
             focus,
@@ -760,14 +772,13 @@ impl Shell {
 
     /// The tab's terminal takes it only when no overlay, diff or side pane has it.
     fn focus_pane(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        window.focus(&self.focus, cx);
         if self.overlay == Overlay::None
             && self.diff_workspace().is_none()
             && !self.top_focused
             && !self.turns_focused()
         {
             self.focus_tab(window, cx);
-        } else {
-            window.focus(&self.focus, cx);
         }
     }
 
@@ -792,6 +803,8 @@ impl Shell {
             scroll: ScrollHandle::new(),
             turns_scroll: ScrollHandle::new(),
             shown: None,
+            details_open: false,
+            over_details: false,
             link,
             _listen: listen,
         });
@@ -1320,6 +1333,10 @@ impl Shell {
             }
             outcome
         };
+        if tab == Tab::Work && self.tabs.work().take_filter_focus() {
+            let field = self.work_filter.focus_handle(cx);
+            window.focus(&field, cx);
+        }
         if outcome == KeyOutcome::Ignored && key.name == "q" {
             self.toggle_tab(tab, window, cx);
             return true;
@@ -1599,6 +1616,7 @@ impl Shell {
             },
             commands,
             buttons,
+            header: &self.header_entries(),
         });
         let palette = cx.new(|cx| {
             CommandPalette::new(model.groups, self.recents.clone(), &self.theme, window, cx)
@@ -1651,6 +1669,7 @@ impl Shell {
                 let outcome = self.controller.choose(target);
                 self.carry_out(outcome, window, cx);
             }
+            Choice::Header(action) => self.header_action(action, cx),
             // Numbered by the list as it is now, which may differ from what the entry showed.
             Choice::Workspace(ws) => match self.number_of(&ws) {
                 Some(number) => self.replay(&format!("alt-{number}"), window, cx),
@@ -1798,7 +1817,7 @@ impl Shell {
     }
 
     /// Drawn whether or not a workspace is focused.
-    fn overlay_area(&mut self) -> Option<AnyElement> {
+    fn overlay_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
             Overlay::Proposals => self.proposals.lines(),
@@ -1806,7 +1825,33 @@ impl Shell {
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer => return None,
         };
-        Some(lines_view::lines(&rows, &self.theme).into_any_element())
+        let lines = lines_view::lines(&rows, &self.theme);
+        if self.overlay != Overlay::Tab(Tab::Work) {
+            return Some(lines.into_any_element());
+        }
+        let shell = cx.entity().downgrade();
+        let bar = work_bar(
+            self.tabs.work().chips(),
+            &self.work_filter,
+            &self.theme,
+            move |chip, _, cx| {
+                shell
+                    .update(cx, |shell, cx| {
+                        shell.tabs.work().toggle(chip);
+                        cx.notify();
+                    })
+                    .unwrap_or_default();
+            },
+        );
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(bar)
+                .child(div().flex_1().min_h_0().overflow_hidden().child(lines))
+                .into_any_element(),
+        )
     }
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -2088,7 +2133,7 @@ impl Shell {
     }
 
     fn pane_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        if let Some(rows) = self.overlay_area() {
+        if let Some(rows) = self.overlay_area(cx) {
             return Some(rows);
         }
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
@@ -2341,6 +2386,7 @@ impl Shell {
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
             Outcome::More => self.open_more(window, cx),
+            Outcome::Header(action) => self.header_action(action, cx),
         }
     }
 
@@ -2431,6 +2477,147 @@ impl Shell {
 
         PaneFrame::new(&self.theme, header, content).into_any_element()
     }
+
+    fn header(&self) -> Header {
+        self.top
+            .as_ref()
+            .map_or_else(Header::default, |top| top.host.header())
+    }
+
+    fn header_entries(&self) -> Vec<HeaderEntry> {
+        let header = self.header();
+        let focused = self.controller.workspaces().focused().is_some();
+
+        HeaderAction::ALL
+            .into_iter()
+            .map(|action| HeaderEntry {
+                action,
+                reason: if focused {
+                    action.blocked(&header, self.merge_refusal())
+                } else {
+                    Some(palette_model::NO_WORKSPACE)
+                },
+            })
+            .collect()
+    }
+
+    fn header_action(&mut self, action: HeaderAction, cx: &Context<'_, Self>) {
+        let header = self.header();
+        if let Some(reason) = action.blocked(&header, self.merge_refusal()) {
+            self.notice = Some(reason.to_owned());
+            return;
+        }
+        let url = pr_header::lead(&header).map(|pr| pr.url.clone());
+        if matches!(action, HeaderAction::Details | HeaderAction::Merge) {
+            self.over.full = None;
+        }
+        match action {
+            HeaderAction::Details => {
+                if let Some(top) = self.top.as_mut() {
+                    top.details_open = !top.details_open;
+                }
+            }
+            HeaderAction::CopyLink => {
+                if let Some(url) = url {
+                    cx.write_to_clipboard(ClipboardItem::new_string(url));
+                }
+            }
+            HeaderAction::Open => {
+                if let Some(url) = url {
+                    cx.open_url(&url);
+                }
+            }
+            HeaderAction::Merge => self.merge_press(&header, cx),
+        }
+    }
+
+    fn merge_refusal(&self) -> Option<&'static str> {
+        pr_merge::refusal(self.link.state(), under_agent())
+    }
+
+    fn merge_press(&mut self, header: &Header, cx: &Context<'_, Self>) {
+        let Ok(target) = pr_merge::target(header) else {
+            return;
+        };
+        let Some(target) = self.merges.press(target, Instant::now()) else {
+            return;
+        };
+        let (mut actions, call) = (
+            merge_actions(&self.root, self.settings.sock.as_deref()),
+            target.call(),
+        );
+        cx.spawn(async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { actions.post(&call) })
+                .await;
+            this.update(cx, |shell, cx| shell.merge_done(&target, done, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn merge_done(
+        &mut self,
+        target: &MergeTarget,
+        done: Result<(), String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.merges.finished(target, done.is_ok());
+        if let Err(refusal) = done {
+            self.notice = Some(refusal);
+        }
+        cx.notify();
+    }
+
+    fn header_press(&mut self, press: Press, cx: &mut Context<'_, Self>) {
+        match press {
+            Press::Toggle => self.header_action(HeaderAction::Details, cx),
+            Press::Merge => self.header_action(HeaderAction::Merge, cx),
+            Press::Close => {
+                if let Some(top) = self.top.as_mut().filter(|top| !top.over_details) {
+                    top.details_open = false;
+                }
+            }
+            Press::OverDetails(over) => {
+                if let Some(top) = self.top.as_mut() {
+                    top.over_details = over;
+                }
+                return;
+            }
+            Press::Open(url) => cx.open_url(&url),
+            Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
+        }
+        cx.notify();
+    }
+
+    fn header_bar(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let workspace = self.controller.workspaces().focused()?;
+        let top = self.top.as_ref().filter(|top| top.host.ws() == workspace)?;
+        let shell = cx.weak_entity();
+        let on_press: OnPress = Rc::new(move |press, _, cx| {
+            shell
+                .update(cx, |shell, cx| shell.header_press(press, cx))
+                .unwrap_or_default();
+        });
+
+        let header = top.host.header();
+        let hint = self
+            .controller
+            .leader_name()
+            .map_or_default(|leader| format!("{leader} m"));
+        let merge = self
+            .merges
+            .button(&header, Instant::now(), self.merge_refusal())
+            .map(|button| MergeButton {
+                label: button.label,
+                hint: &hint,
+                disabled: button.disabled,
+            });
+
+        pr_header_view::header(&header, top.details_open, merge, &self.theme, &on_press)
+    }
+
     /// Taken before any pane so a focused terminal never sees them; true when the key was part of the chord.
     fn on_leader(
         &mut self,
@@ -2451,7 +2638,50 @@ impl Shell {
         true
     }
 
+    fn work_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Filter tickets"));
+        cx.subscribe_in(
+            &field,
+            window,
+            |shell, field, event, window, cx| match event {
+                InputEvent::Change => {
+                    let text = field.read(cx).value();
+                    shell.tabs.work().set_filter(&text);
+                    cx.notify();
+                }
+                InputEvent::PressEnter { .. } => window.focus(&shell.focus, cx),
+                InputEvent::Focus | InputEvent::Blur => {}
+            },
+        )
+        .detach();
+
+        field
+    }
+
+    fn leave_work_filter(
+        &mut self,
+        keystroke: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let typing = self.overlay == Overlay::Tab(Tab::Work)
+            && self.work_filter.focus_handle(cx).is_focused(window);
+        if !typing || keystroke.key != "escape" {
+            return false;
+        }
+        self.work_filter
+            .update(cx, |field, cx| field.set_value("", window, cx));
+        self.tabs.work().set_filter("");
+        window.focus(&self.focus, cx);
+        cx.notify();
+
+        true
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.leave_work_filter(&event.keystroke, window, cx) {
+            return;
+        }
         if !self.focus.is_focused(window) {
             return;
         }
@@ -2631,7 +2861,9 @@ impl Shell {
             self.title = title;
         }
         let above = if self.top.is_some() && self.full_diff().is_none() {
-            self.section.top_height
+            self.section
+                .top_height
+                .saturating_add(pr_header::height(&self.header()))
         } else {
             0
         };
@@ -2900,6 +3132,7 @@ impl Shell {
 
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
         let pane = self.pane_area(cx);
+        let header = self.header_bar(cx);
         let viewport = window.viewport_size();
         let sizes = layout(
             f32::from(viewport.width),
@@ -2941,6 +3174,7 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .children(top.map(|element| top_row(&self.theme, sizes, element, turns, focus)))
+                    .children(header)
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
     }
@@ -3204,6 +3438,15 @@ impl Render for Shell {
     }
 }
 
+fn request_daemon(settings: &Settings) -> Option<Daemon> {
+    settings.sock.clone().map(|sock| {
+        Daemon::new(
+            sock,
+            std_duration(GuiViewsSection::default().request_timeout),
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::TestAppContext;
@@ -3232,9 +3475,7 @@ mod tests {
                 theme_changes: None,
             };
             let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
-            let reborrowed = &*window;
-            let shell =
-                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
         });
@@ -3318,9 +3559,7 @@ mod tests {
             let mut controller =
                 Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
             controller.open_workspace("work");
-            let reborrowed = &*window;
-            let shell =
-                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
         });
@@ -3366,6 +3605,74 @@ mod tests {
                 (true, false, uncommitted),
                 (false, false, uncommitted),
             ]
+        );
+    }
+
+    #[gpui::test]
+    fn the_ticket_filter_takes_typing_until_escape_or_enter(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.toggle_tab(Tab::Work, window, cx));
+        });
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("/");
+        cx.run_until_parked();
+        cx.simulate_input("label:ui");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        let entered = shell.update(cx, |shell, _| shell.tabs.work().filter().to_owned());
+        cx.simulate_input("x");
+        cx.run_until_parked();
+        let after_enter = shell.update(cx, |shell, _| shell.tabs.work().filter().to_owned());
+
+        cx.simulate_keystrokes("/");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let escaped = shell.update(cx, |shell, cx| {
+            (
+                shell.tabs.work().filter().to_owned(),
+                shell.work_filter.read(cx).value().to_string(),
+            )
+        });
+
+        cx.simulate_keystrokes("/");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("f2");
+        cx.run_until_parked();
+        assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
+
+        assert_eq!(
+            (entered, after_enter, escaped),
+            (
+                "label:ui".to_owned(),
+                "label:ui".to_owned(),
+                (String::new(), String::new())
+            )
         );
     }
 

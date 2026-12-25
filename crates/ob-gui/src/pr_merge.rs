@@ -1,0 +1,294 @@
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use ob_gui_api::{Header, PrState};
+use ob_gui_views::ActionCall;
+use serde_json::Value;
+
+use crate::pr_header::lead;
+use crate::status_bar::Server;
+
+pub(crate) const ARM: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Target {
+    pub(crate) reference: String,
+    pub(crate) head: String,
+}
+
+impl Target {
+    pub(crate) fn call(&self) -> ActionCall {
+        ActionCall {
+            action: "pr-merge",
+            args: [("ref", &self.reference), ("head", &self.head)]
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), Value::from(value.clone())))
+                .collect(),
+        }
+    }
+}
+
+fn reference(url: &str) -> Option<String> {
+    let (_, path) = url.split_once("://")?;
+    let mut parts = path.split('/').skip(1);
+    let (owner, repo) = (parts.next()?, parts.next()?);
+    let number = (parts.next()? == "pull").then(|| parts.next()).flatten()?;
+
+    Some(format!("{owner}/{repo}#{number}"))
+}
+
+pub(crate) fn target(header: &Header) -> Result<Target, &'static str> {
+    let pr = lead(header).ok_or("no pull request")?;
+    if pr.state != PrState::Mergeable {
+        return Err("not mergeable");
+    }
+    if pr.draft {
+        return Err("still a draft");
+    }
+    if !pr.claimed {
+        return Err("not claimed by this workspace");
+    }
+    if pr.stack.len() > 1 {
+        return Err("stacked: merge it with gh stack");
+    }
+
+    reference(&pr.url)
+        .zip(pr.head.clone())
+        .map(|(reference, head)| Target { reference, head })
+        .ok_or("the server named no head commit")
+}
+
+pub(crate) const fn refusal(server: Server, under_agent: bool) -> Option<&'static str> {
+    match server {
+        _ if under_agent => Some("only a person can merge"),
+        Server::Disconnected => Some("server disconnected"),
+        Server::Connecting | Server::Connected => None,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Button {
+    pub(crate) label: &'static str,
+    pub(crate) disabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stage {
+    Armed(String, Instant),
+    Sent,
+    Merged,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Merges(HashMap<String, Stage>);
+
+impl Merges {
+    pub(crate) fn press(&mut self, target: Target, now: Instant) -> Option<Target> {
+        let confirmed = match self.0.get(&target.reference) {
+            Some(Stage::Sent | Stage::Merged) => return None,
+            Some(Stage::Armed(head, at)) => *head == target.head && now.duration_since(*at) <= ARM,
+            None => false,
+        };
+        let stage = if confirmed {
+            Stage::Sent
+        } else {
+            Stage::Armed(target.head.clone(), now)
+        };
+        self.0.insert(target.reference.clone(), stage);
+
+        confirmed.then_some(target)
+    }
+
+    pub(crate) fn finished(&mut self, target: &Target, merged: bool) {
+        if merged {
+            self.0.insert(target.reference.clone(), Stage::Merged);
+        } else {
+            self.0.remove(&target.reference);
+        }
+    }
+
+    pub(crate) fn button(
+        &self,
+        header: &Header,
+        now: Instant,
+        refusal: Option<&str>,
+    ) -> Option<Button> {
+        let reference = lead(header).and_then(|pr| reference(&pr.url))?;
+        let shown = target(header).ok();
+        let busy = |label| {
+            Some(Button {
+                label,
+                disabled: true,
+            })
+        };
+        let label = match self.0.get(&reference) {
+            Some(Stage::Merged) => return busy("Merged"),
+            Some(Stage::Sent) => return busy("Merging…"),
+            Some(Stage::Armed(head, at))
+                if shown.as_ref().is_some_and(|shown| shown.head == *head)
+                    && now.duration_since(*at) <= ARM =>
+            {
+                "Press again to merge"
+            }
+            Some(Stage::Armed(..)) | None => "Merge",
+        };
+
+        shown.map(|_| Button {
+            label,
+            disabled: refusal.is_some(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_gui_api::{HeaderPr, HeaderRepo};
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    const URL: &str = "https://github.com/acme/app/pull/7";
+
+    fn pr() -> HeaderPr {
+        HeaderPr {
+            number: 7,
+            url: URL.to_owned(),
+            state: PrState::Mergeable,
+            claimed: true,
+            head: Some("abc123".to_owned()),
+            ..HeaderPr::default()
+        }
+    }
+
+    fn of(pr: HeaderPr) -> Header {
+        Header {
+            repos: vec![HeaderRepo {
+                prs: vec![pr],
+                ..HeaderRepo::default()
+            }],
+            ..Header::default()
+        }
+    }
+
+    fn wanted() -> Target {
+        Target {
+            reference: "acme/app#7".to_owned(),
+            head: "abc123".to_owned(),
+        }
+    }
+
+    #[test]
+    fn only_what_the_terminal_would_merge_is_offered() {
+        let cases = [
+            (pr(), Ok(wanted())),
+            (
+                HeaderPr {
+                    state: PrState::Failing,
+                    ..pr()
+                },
+                Err("not mergeable"),
+            ),
+            (
+                HeaderPr {
+                    draft: true,
+                    ..pr()
+                },
+                Err("still a draft"),
+            ),
+            (
+                HeaderPr {
+                    claimed: false,
+                    ..pr()
+                },
+                Err("not claimed by this workspace"),
+            ),
+            (
+                HeaderPr {
+                    stack: vec![7, 8],
+                    ..pr()
+                },
+                Err("stacked: merge it with gh stack"),
+            ),
+            (
+                HeaderPr { head: None, ..pr() },
+                Err("the server named no head commit"),
+            ),
+        ];
+        for (pr, expected) in cases {
+            assert_eq!(target(&of(pr)), expected);
+        }
+    }
+
+    #[test]
+    fn a_second_press_on_the_same_head_within_five_seconds_merges() {
+        let start = Instant::now();
+        let moved = Target {
+            head: "def456".to_owned(),
+            ..wanted()
+        };
+        let cases = [
+            (wanted(), 5, Some(wanted())),
+            (wanted(), 6, None),
+            (moved, 1, None),
+        ];
+        for (second, after, sent) in cases {
+            let mut merges = Merges::default();
+
+            assert_eq!(merges.press(wanted(), start), None);
+            assert_eq!(
+                merges.press(second, start + Duration::from_secs(after)),
+                sent
+            );
+        }
+    }
+
+    #[test]
+    fn a_merge_is_sent_once_and_a_refused_one_can_be_tried_again() {
+        let start = Instant::now();
+        let header = of(pr());
+        let other = Target {
+            reference: "acme/lib#3".to_owned(),
+            ..wanted()
+        };
+        let shown = |merges: &Merges| merges.button(&header, start, None);
+        let button = |label, disabled| Some(Button { label, disabled });
+        let mut merges = Merges::default();
+        merges.press(wanted(), start);
+        merges.press(wanted(), start);
+        merges.press(other, start);
+
+        assert_eq!(merges.press(wanted(), start), None);
+        assert_eq!(shown(&merges), button("Merging…", true));
+        merges.finished(&wanted(), false);
+        assert_eq!(shown(&merges), button("Merge", false));
+        merges.press(wanted(), start);
+        merges.press(wanted(), start);
+        merges.finished(&wanted(), true);
+        assert_eq!(shown(&merges), button("Merged", true));
+    }
+
+    #[test]
+    fn a_disconnected_server_or_an_agent_cannot_merge() {
+        let cases = [
+            (Server::Connected, false, None),
+            (Server::Disconnected, false, Some("server disconnected")),
+            (Server::Connected, true, Some("only a person can merge")),
+        ];
+        for (server, under_agent, expected) in cases {
+            assert_eq!(refusal(server, under_agent), expected);
+        }
+    }
+
+    #[test]
+    fn the_call_names_the_shown_head() {
+        let call = wanted().call();
+
+        assert_eq!(
+            (call.action, Value::Object(call.args)),
+            (
+                "pr-merge",
+                serde_json::json!({"ref": "acme/app#7", "head": "abc123"})
+            )
+        );
+    }
+}

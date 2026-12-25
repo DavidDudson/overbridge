@@ -8,6 +8,7 @@ use crate::chords::CHORDS;
 use crate::controller::{
     HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY,
 };
+use crate::pr_header::HeaderAction;
 use crate::screens::{SCREENS, key_label};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +47,10 @@ const WORK: &[Row] = &[
     UP,
     row(&["s"], "Sort"),
     row(&["x"], "Silence or un-silence"),
+    row(&["/"], "Filter"),
+    row(&["1"], "High and up"),
+    row(&["2"], "Can start"),
+    row(&["3"], "Blocked"),
     CLOSE,
 ];
 const REVIEWS: &[Row] = &[DOWN, UP, row(&["tab"], "Yours or asked of you"), CLOSE];
@@ -187,6 +192,7 @@ pub(crate) struct Binding {
     /// As shown.
     pub(crate) keys: String,
     pub(crate) does: String,
+    pub(crate) header: bool,
 }
 
 pub(crate) struct Group {
@@ -200,6 +206,7 @@ fn binding(key: &str, keys: String, does: &str) -> Binding {
         key: key.to_owned(),
         keys,
         does: does.to_owned(),
+        header: false,
     }
 }
 
@@ -256,6 +263,13 @@ fn window(leader: Option<&str>) -> Group {
             format!("{} {MORE_KEY}", key_label(leader)),
             "Open the More menu",
         ));
+        rows.extend(HeaderAction::ALL.into_iter().filter_map(|action| {
+            let key = action.leader_key()?;
+            let keys = format!("{} {key}", key_label(leader));
+            let mut row = binding(action.id(), keys, action.title());
+            row.header = true;
+            Some(row)
+        }));
     }
 
     Group {
