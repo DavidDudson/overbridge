@@ -1172,6 +1172,23 @@ pub struct AppProblem {
     pub reason: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUsage {
+    pub workspace: String,
+    pub repo: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_pct: Option<Figure>,
+    pub memory_kb: u64,
+    pub up_seconds: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AppsUsage {
+    pub rows: Vec<AppUsage>,
+}
+
 /// `GET /view/apps`: the apps of every workspace and Explore checkout.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Apps {

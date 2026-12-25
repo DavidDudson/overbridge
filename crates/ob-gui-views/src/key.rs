@@ -26,6 +26,7 @@ impl PrKind {
 pub enum ViewKey {
     Sidebar,
     Apps,
+    AppsUsage,
     Agent(String),
     Top(String),
     Worklist,
@@ -84,6 +85,7 @@ impl ViewKey {
         match (head, arg) {
             ("sidebar", None) => Some(Self::Sidebar),
             ("apps", None) => Some(Self::Apps),
+            ("apps-usage", None) => Some(Self::AppsUsage),
             ("worklist", None) => Some(Self::Worklist),
             ("requests", None) => Some(Self::Requests),
             ("proposals", None) => Some(Self::Proposals),
@@ -105,6 +107,7 @@ impl ViewKey {
         match self {
             Self::Sidebar => "/view/sidebar".to_owned(),
             Self::Apps => "/view/apps".to_owned(),
+            Self::AppsUsage => "/view/apps-usage".to_owned(),
             Self::Agent(ws) => format!("/view/agent/{ws}"),
             Self::Top(ws) => format!("/view/top/{ws}"),
             Self::Worklist => "/view/worklist".to_owned(),
@@ -131,6 +134,7 @@ mod tests {
     #[rstest]
     #[case::sidebar("sidebar", Some(ViewKey::Sidebar))]
     #[case::apps("apps", Some(ViewKey::Apps))]
+    #[case::apps_usage("apps-usage", Some(ViewKey::AppsUsage))]
     #[case::top("top:w1", Some(ViewKey::Top("w1".to_owned())))]
     #[case::turns("turns:w1", Some(ViewKey::Turns("w1".to_owned())))]
     #[case::agent("agent:w1", Some(ViewKey::Agent("w1".to_owned())))]
@@ -163,6 +167,7 @@ mod tests {
     #[rstest]
     #[case::sidebar(ViewKey::Sidebar, "/view/sidebar")]
     #[case::apps(ViewKey::Apps, "/view/apps")]
+    #[case::apps_usage(ViewKey::AppsUsage, "/view/apps-usage")]
     #[case::top(ViewKey::Top("w1".to_owned()), "/view/top/w1")]
     #[case::prs(ViewKey::Prs(PrKind::Prs), "/view/prs/prs")]
     #[case::stats(ViewKey::Stats, "/view/stats")]

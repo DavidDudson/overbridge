@@ -1,8 +1,11 @@
+use std::collections::HashMap;
+
 use ob_gui_api::{Key, KeyOutcome, Modifiers};
 use ob_gui_views::FetchError;
-use ob_proto::gui::{AppRow, Apps};
+use ob_proto::gui::{AppRow, AppUsage, Apps, AppsUsage};
 
 use crate::apps_menu::{self, Row};
+use crate::fleet;
 use crate::status_bar;
 
 pub(crate) const NO_APPS: &str = "No repo has apps to run.";
@@ -10,8 +13,42 @@ pub(crate) const NO_APPS: &str = "No repo has apps to run.";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Entry {
     pub(crate) app: Row,
+    pub(crate) figures: Option<Figures>,
     pub(crate) owner: String,
     pub(crate) goes_to: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Figures {
+    pub(crate) cpu: String,
+    pub(crate) memory: String,
+    pub(crate) up: String,
+}
+
+fn memory(kb: u64) -> String {
+    const MIB: u64 = 1024;
+    const GIB: u64 = 1024 * MIB;
+    match kb {
+        0..MIB => format!("{kb} KB"),
+        MIB..GIB => format!("{} MB", kb.saturating_add(MIB / 2) / MIB),
+        _ => {
+            let tenths = kb.saturating_mul(10).saturating_add(GIB / 2) / GIB;
+            format!("{}.{} GB", tenths / 10, tenths % 10)
+        }
+    }
+}
+
+fn figures(used: &AppUsage) -> Figures {
+    Figures {
+        cpu: used
+            .cpu_pct
+            .map_or_else(String::new, |cpu| format!("{:.0}%", cpu.get())),
+        memory: memory(used.memory_kb),
+        up: match used.up_seconds {
+            0..60 => "<1m".to_owned(),
+            seconds => fleet::age(seconds),
+        },
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +74,7 @@ fn entry(app: &AppRow, rows: &[AppRow]) -> Entry {
 
     Entry {
         app: row,
+        figures: None,
         owner: printable(&if main {
             format!("{} · {}", app.owner, app.repo)
         } else {
@@ -49,6 +87,7 @@ fn entry(app: &AppRow, rows: &[AppRow]) -> Entry {
 #[derive(Debug, Default)]
 pub(crate) struct Running {
     apps: Option<Apps>,
+    usage: HashMap<(String, String, String), AppUsage>,
     unreadable: bool,
     selected: Option<(String, String, String)>,
     failure: Option<String>,
@@ -70,11 +109,53 @@ impl Running {
         changed
     }
 
+    pub(crate) fn apply_usage(&mut self, body: &Result<String, FetchError>) -> bool {
+        let read = body
+            .as_ref()
+            .ok()
+            .and_then(|text| serde_json::from_str::<AppsUsage>(text).ok());
+        let usage = read.map_or_else(HashMap::new, |read| {
+            read.rows
+                .into_iter()
+                .map(|row| {
+                    let key = (row.workspace.clone(), row.repo.clone(), row.id.clone());
+
+                    (key, row)
+                })
+                .collect()
+        });
+        let changed = usage != self.usage;
+        self.usage = usage;
+
+        changed
+    }
+
+    fn used(&self, app: &Row) -> Option<&AppUsage> {
+        let (workspace, repo, id) = app.key();
+
+        self.usage
+            .get(&(workspace.to_owned(), repo.to_owned(), id.to_owned()))
+            .filter(|_| app.on)
+    }
+
+    pub(crate) fn total_memory(&self) -> Option<String> {
+        let used: Vec<u64> = self
+            .entries()
+            .iter()
+            .filter_map(|entry| Some(self.used(&entry.app)?.memory_kb))
+            .collect();
+
+        (!used.is_empty()).then(|| memory(used.iter().sum()))
+    }
+
     pub(crate) fn entries(&self) -> Vec<Entry> {
         let Some(apps) = &self.apps else {
             return Vec::new();
         };
         let mut entries: Vec<Entry> = apps.rows.iter().map(|app| entry(app, &apps.rows)).collect();
+        for entry in &mut entries {
+            entry.figures = self.used(&entry.app).map(figures);
+        }
         entries.sort_by_key(|entry| !entry.app.on);
 
         entries
@@ -240,6 +321,44 @@ mod tests {
             ]
         );
         assert_eq!(loaded().count(), Some(2));
+    }
+
+    #[test]
+    fn a_running_app_shows_its_figures_and_adds_to_the_total() {
+        const USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
+        let mut running = loaded();
+
+        assert_eq!(running.total_memory(), None);
+        assert!(running.apply_usage(&Ok(USAGE.to_owned())));
+        assert!(!running.apply_usage(&Ok(USAGE.to_owned())));
+
+        let shown: Vec<_> = running
+            .entries()
+            .into_iter()
+            .filter_map(|entry| {
+                let figures = entry.figures?;
+
+                Some((entry.owner, figures.cpu, figures.memory, figures.up))
+            })
+            .collect();
+        let shown: Vec<_> = shown
+            .iter()
+            .map(|(owner, cpu, memory, up)| {
+                (owner.as_str(), cpu.as_str(), memory.as_str(), up.as_str())
+            })
+            .collect();
+
+        assert_eq!(
+            shown,
+            [
+                ("w1", "38%", "150 MB", "10m"),
+                ("w1", "12%", "1.5 GB", "<1m"),
+                ("review-7", "0%", "512 KB", "15m"),
+            ]
+        );
+        assert_eq!(running.total_memory(), Some("1.6 GB".to_owned()));
+        assert!(running.apply_usage(&Err(FetchError::Unavailable("502".to_owned()))));
+        assert_eq!(running.total_memory(), None);
     }
 
     #[test]

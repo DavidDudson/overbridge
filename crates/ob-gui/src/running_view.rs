@@ -23,11 +23,16 @@ fn line() -> Div {
         .py(px(f32::from(space::S6)))
 }
 
-fn cells(app: Div, port: Div, owner: Div, status: Div, actions: Div) -> Div {
+fn cells(named: [Div; 3], figures: [Div; 3], status: Div, actions: Div) -> Div {
+    let [app, port, owner] = named;
+    let [cpu, memory, up] = figures;
     line()
         .child(app.flex_1().min_w(px(running::APP_MIN)).truncate())
         .child(port.w(px(running::PORT)))
         .child(owner.w(px(running::OWNER)).min_w_0().truncate())
+        .child(cpu.w(px(running::CPU)).flex_none())
+        .child(memory.w(px(running::MEMORY)).flex_none())
+        .child(up.w(px(running::UP)).flex_none())
         .child(status.w(px(running::STATUS)).min_w_0().truncate())
         .child(
             actions
@@ -101,14 +106,24 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
     });
     let state = if app.on { Token::Ink } else { Token::InkMuted };
 
+    let figures = entry
+        .figures
+        .clone()
+        .map_or_else(Default::default, |found| {
+            [found.cpu, found.memory, found.up]
+        });
+
     cells(
-        ink(Token::InkBright, app.label.clone(), theme).typeset(text::LABEL_STRONG),
-        ink(
-            Token::InkMuted,
-            app.port.map_or_else(String::new, |port| format!(":{port}")),
-            theme,
-        ),
-        ink(Token::Ink, entry.owner.clone(), theme),
+        [
+            ink(Token::InkBright, app.label.clone(), theme).typeset(text::LABEL_STRONG),
+            ink(
+                Token::InkMuted,
+                app.port.map_or_else(String::new, |port| format!(":{port}")),
+                theme,
+            ),
+            ink(Token::Ink, entry.owner.clone(), theme),
+        ],
+        figures.map(|figure| ink(Token::Ink, figure, theme)),
         ink(state, app.state, theme),
         div().children(open).child(toggle).children(go),
     )
@@ -144,9 +159,17 @@ pub(crate) fn screen(
     on_intent: &OnIntent,
 ) -> impl IntoElement + use<> {
     let cursor = running.cursor();
-    let count = running.count().map(|apps| match apps {
-        1 => "1 app running".to_owned(),
-        many => format!("{many} apps running"),
+    let total = running.total_memory();
+    let count = running.count().map(|apps| {
+        let apps = match apps {
+            1 => "1 app running".to_owned(),
+            many => format!("{many} apps running"),
+        };
+
+        match &total {
+            Some(total) => format!("{apps}, {total}"),
+            None => apps,
+        }
     });
     let head = |label: &str| ink(Token::InkMuted, label, theme);
     let entries = running.entries();
@@ -178,9 +201,8 @@ pub(crate) fn screen(
                 .overflow_y_scroll()
         }))
         .child(cells(
-            head("App"),
-            head("Port"),
-            head("Owner"),
+            [head("App"), head("Port"), head("Owner")],
+            [head("CPU"), head("Memory"), head("Up for")],
             head("Status"),
             div(),
         ))

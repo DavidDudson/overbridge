@@ -6,10 +6,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ob_apps::{Ready, System};
 
+use crate::apps_usage;
 use crate::files::meta_dir;
 use crate::handler::Core;
 use crate::view_apps::{EXPLORE, config_of, recorded_ids, root_layers, workspaces};
@@ -45,7 +46,7 @@ struct Seen {
 }
 
 /// Workspace, repo and app id.
-type Key = (String, String, String);
+pub(crate) type Key = (String, String, String);
 type Apps = BTreeMap<Key, Seen>;
 
 /// Whether the config could say what makes an app ready.
@@ -109,8 +110,7 @@ fn keys_of(root: &Path, ws: &str) -> Vec<Key> {
         .collect()
 }
 
-/// Every recorded app now.
-fn scan(root: &Path, before: &Apps, live: &dyn Live) -> Apps {
+pub(crate) fn recorded(root: &Path) -> Vec<Key> {
     let mut names: Vec<String> = workspaces(&meta_dir(root))
         .unwrap_or_default()
         .into_iter()
@@ -120,9 +120,13 @@ fn scan(root: &Path, before: &Apps, live: &dyn Live) -> Apps {
 
     names.push(EXPLORE.to_owned());
 
-    names
-        .iter()
-        .flat_map(|ws| keys_of(root, ws))
+    names.iter().flat_map(|ws| keys_of(root, ws)).collect()
+}
+
+/// Every recorded app now.
+fn scan(root: &Path, before: &Apps, live: &dyn Live) -> Apps {
+    recorded(root)
+        .into_iter()
         .filter_map(|key| {
             let seen = seen_of(root, &key, before, live)?;
 
@@ -182,6 +186,9 @@ pub fn start(root: PathBuf, core: Arc<Core>) -> tokio::task::JoinHandle<()> {
             watch = back;
             if stale {
                 core.events().publish(KEY);
+            }
+            if listening && core.apps_usage().wanted(Instant::now()) {
+                core.events().publish(apps_usage::KEY);
             }
         }
     })

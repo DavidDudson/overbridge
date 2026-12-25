@@ -861,6 +861,9 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
 async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     let rest = crate::view_run::view_of(path)?;
 
+    if rest == crate::apps_usage::KEY {
+        return crate::apps_usage::reply(core).await;
+    }
     if rest == "machine" {
         return Some(Reply::json(200, &core.machine().view()));
     }

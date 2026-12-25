@@ -3,6 +3,7 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 pub mod apps;
+pub mod apps_usage;
 mod caches;
 mod facts;
 pub mod find;

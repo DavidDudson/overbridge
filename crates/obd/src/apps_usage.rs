@@ -1,0 +1,140 @@
+use std::path::Path;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use ob_proc::{GroupSample, Procs};
+use ob_view::apps_usage::{Input, Previous, RecordIn, SampleIn, apps_usage};
+use serde_json::json;
+
+use crate::apps_watch;
+use crate::handler::{Core, Reply};
+use crate::view_run::now_ms;
+
+pub(crate) const KEY: &str = "apps-usage";
+const LEASE: Duration = Duration::from_secs(6);
+const LIMIT: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Default)]
+struct Held {
+    read: Option<Instant>,
+    previous: Option<Previous>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct UsageLease(Mutex<Held>);
+
+impl UsageLease {
+    fn held(&self) -> std::sync::MutexGuard<'_, Held> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn wanted(&self, now: Instant) -> bool {
+        self.held()
+            .read
+            .is_some_and(|read| now.saturating_duration_since(read) < LEASE)
+    }
+
+    fn read(&self, now: Instant) -> Option<Previous> {
+        let live = self.wanted(now);
+        let mut held = self.held();
+        held.read = Some(now);
+
+        held.previous.clone().filter(|_| live)
+    }
+
+    fn keep(&self, previous: Previous) {
+        self.held().previous = Some(previous);
+    }
+}
+
+fn records(root: &Path) -> Vec<RecordIn> {
+    apps_watch::recorded(root)
+        .into_iter()
+        .filter_map(|(workspace, repo, id)| {
+            let record = ob_apps::read_record(root, &workspace, &repo, &id)?;
+
+            Some(RecordIn {
+                workspace,
+                repo,
+                id,
+                pid: record.pid,
+                started_at_ms: record.started_at_ms,
+            })
+        })
+        .collect()
+}
+
+async fn samples() -> Option<Vec<GroupSample>> {
+    let procs = Procs::system();
+    let sampled = tokio::spawn(async move { procs.group_samples().await });
+
+    tokio::time::timeout(LIMIT, sampled).await.ok()?.ok()?
+}
+
+fn unreadable() -> Reply {
+    Reply::json(502, &json!({ "error": "cannot sample the apps" }))
+}
+
+pub(crate) async fn reply(core: &Core) -> Option<Reply> {
+    let root = core.view()?.root.clone();
+    let previous = core.apps_usage().read(Instant::now());
+    let apps = tokio::task::spawn_blocking(move || records(&root)).await;
+    let (Ok(apps), Some(samples)) = (apps, samples().await) else {
+        return Some(unreadable());
+    };
+    let now_ms = now_ms();
+
+    core.apps_usage().keep(Previous {
+        at_ms: now_ms,
+        cpu_seconds: samples
+            .iter()
+            .map(|sample| (sample.pid, sample.cpu_seconds))
+            .collect(),
+    });
+    let model = apps_usage(Input {
+        now_ms,
+        apps,
+        samples: samples
+            .into_iter()
+            .map(|sample| SampleIn {
+                pid: sample.pid,
+                pgid: sample.pgid,
+                rss_kb: sample.rss_kb,
+                cpu_seconds: sample.cpu_seconds,
+            })
+            .collect(),
+        previous,
+    });
+
+    Some(Reply::json(200, &json!(model)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn apps_are_watched_only_shortly_after_a_read() {
+        let lease = UsageLease::default();
+        let at = Instant::now();
+        let after = |seconds| at + Duration::from_secs(seconds);
+
+        assert!(!lease.wanted(at));
+        assert!(lease.read(at).is_none());
+        lease.keep(Previous {
+            at_ms: 7,
+            cpu_seconds: BTreeMap::new(),
+        });
+
+        assert_eq!(
+            [lease.wanted(after(5)), lease.wanted(after(6))],
+            [true, false]
+        );
+        assert_eq!(lease.read(after(2)).map(|kept| kept.at_ms), Some(7));
+        assert!(lease.read(after(60)).is_none());
+    }
+}

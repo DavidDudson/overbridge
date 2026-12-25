@@ -12,6 +12,6 @@ pub mod usage;
 mod who;
 
 pub use channel::next_major;
-pub use model::{EnvProc, GroupProc, Proc, ProcInfo};
+pub use model::{EnvProc, GroupProc, GroupSample, Proc, ProcInfo};
 pub use read::{ProcCache, ProcFs, Procs};
 pub use who::under_agent;

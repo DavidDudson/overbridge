@@ -171,6 +171,9 @@ pub mod running {
     pub const SAID_MAX: f32 = 120.0;
     pub const PORT: f32 = 64.0;
     pub const OWNER: f32 = 220.0;
+    pub const CPU: f32 = 48.0;
+    pub const MEMORY: f32 = 72.0;
+    pub const UP: f32 = 56.0;
     pub const STATUS: f32 = 170.0;
     pub const ACTIONS: f32 = 240.0;
 }

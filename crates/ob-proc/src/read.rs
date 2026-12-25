@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use crate::model::{EnvProc, GroupProc, PROC_ENV_NAMES, Proc, ProcInfo};
+use crate::model::{EnvProc, GroupProc, GroupSample, PROC_ENV_NAMES, Proc, ProcInfo};
 use crate::parse::{self, ProcFiles, environ_value, stat_fields};
 use crate::ps;
 
@@ -300,6 +300,14 @@ impl ProcFs {
     }
 
     #[must_use]
+    pub fn group_samples(&self) -> Vec<GroupSample> {
+        self.pids()
+            .into_iter()
+            .filter_map(|pid| parse::group_sample_stat(pid, &self.stat(pid)?, self.page_kb))
+            .collect()
+    }
+
+    #[must_use]
     pub fn group_members(&self, pgid: u32) -> Vec<GroupProc> {
         self.pids()
             .into_iter()
@@ -401,6 +409,27 @@ impl<Runner: ps::Runner> Procs<Runner> {
                 .stdout
                 .lines()
                 .filter_map(parse::group_line)
+                .collect(),
+        )
+    }
+
+    /// Non-zombie only; `None` when `ps` fails.
+    pub async fn group_samples(&self) -> Option<Vec<GroupSample>> {
+        if let Some(fs) = &self.proc_fs {
+            return Some(fs.group_samples());
+        }
+        let output = self
+            .ps
+            .run(&["-A", "-o", "pid=,pgid=,stat=,rss=,time="])
+            .await;
+        if output.status != Some(0) || output.stdout.is_empty() {
+            return None;
+        }
+        Some(
+            output
+                .stdout
+                .lines()
+                .filter_map(parse::group_sample_line)
                 .collect(),
         )
     }
