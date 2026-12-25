@@ -305,7 +305,7 @@ impl Terminals {
 
     pub(crate) fn type_into(&self, id: &str, keys: &str) -> bool {
         match self.slots.get(id) {
-            Some(Slot::Live(pane)) if !pane.has_exited() => {
+            Some(Slot::Live(pane)) if !pane.has_exited() && pane.status().is_none() => {
                 pane.type_keys(keys);
                 true
             }

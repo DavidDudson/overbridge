@@ -99,12 +99,12 @@ impl OrchestratorThread {
         if !send(&number.to_string()) {
             return Answering::Failed;
         }
-        self.sent = Some(asked.id);
         if number == last {
-            Answering::Typing
-        } else {
-            Answering::Answered
+            return Answering::Typing;
         }
+        self.sent = Some(asked.id);
+
+        Answering::Answered
     }
 
     pub(crate) fn render(&self, theme: &Theme, shell: &WeakEntity<Shell>) -> AnyElement {
@@ -118,8 +118,8 @@ impl OrchestratorThread {
             .take(settled)
             .skip(first)
             .filter_map(|(index, block)| self.turn(index, block, theme, shell));
-        let question = asked
-            .map(|asked| asked.render(self.sent.as_ref() == Some(&asked.id), theme, shell));
+        let question =
+            asked.map(|asked| asked.render(self.sent.as_ref() == Some(&asked.id), theme, shell));
 
         div()
             .id("orchestrator-thread")
@@ -281,6 +281,7 @@ mod tests {
         let got = [
             choose(&mut thread, 0, true),
             choose(&mut thread, 4, true),
+            choose(&mut thread, 3, true),
             choose(&mut thread, 2, false),
             choose(&mut thread, 2, true),
             choose(&mut thread, 1, true),
@@ -292,11 +293,12 @@ mod tests {
                 [
                     Answering::Ignored,
                     Answering::Ignored,
+                    Answering::Typing,
                     Answering::Failed,
                     Answering::Answered,
                     Answering::Ignored
                 ],
-                "22"
+                "322"
             )
         );
     }

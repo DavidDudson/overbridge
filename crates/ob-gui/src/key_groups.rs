@@ -305,6 +305,11 @@ fn window(leader: Option<&str>) -> Group {
         "Command palette",
     ));
     rows.push(binding("?", "?".to_owned(), "Keyboard shortcuts"));
+    rows.push(binding(
+        "1",
+        "1-9".to_owned(),
+        "Answer the orchestrator's question",
+    ));
     if let Some(leader) = leader {
         rows.push(binding(
             leader,

@@ -1246,6 +1246,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         if self.overlay != Overlay::Tab(Tab::Orchestrator)
+            || self.cover != Cover::None
             || !self.thread_shown()
             || keystroke.modifiers.modified()
         {
@@ -1275,8 +1276,11 @@ impl Shell {
         {
             Answering::Ignored => return false,
             Answering::Failed => self.notice = Some(NO_ORCHESTRATOR.to_owned()),
-            Answering::Answered => {}
-            Answering::Typing => self.switch_thread(true, window, cx),
+            Answering::Answered => self.notice = None,
+            Answering::Typing => {
+                self.notice = None;
+                self.switch_thread(true, window, cx);
+            }
         }
         cx.notify();
 
@@ -5843,6 +5847,7 @@ mod tests {
         let shell = made.expect("a shell");
         cx.simulate_keystrokes("f1");
         shell.update(cx, |shell, cx| {
+            shell.chat.enabled = true;
             let asked = r#"{"events":[{"type":"tool-start","id":"q1","name":"AskUserQuestion","input":"{\"questions\":[{\"question\":\"Go?\",\"options\":[{\"label\":\"Yes\"}]}]}"}]}"#;
             shell.thread = OrchestratorThread::default();
             shell.thread_read(Ok(asked.to_owned()));
@@ -5851,11 +5856,21 @@ mod tests {
         });
         cx.run_until_parked();
         let listed = cx.debug_bounds("orchestrator-choice-2").is_some();
+        shell.update(cx, |shell, _| shell.cover = Cover::Gallery);
+        cx.simulate_keystrokes("1");
+        cx.run_until_parked();
+        let covered = shell.update(cx, |shell, _| {
+            shell.cover = Cover::None;
+            shell.notice.clone()
+        });
         cx.simulate_keystrokes("1");
         cx.run_until_parked();
         let told = shell.read_with(cx, |shell, _| shell.notice.clone());
 
-        assert_eq!((listed, told.as_deref()), (true, Some(NO_ORCHESTRATOR)));
+        assert_eq!(
+            (listed, covered, told.as_deref()),
+            (true, None, Some(NO_ORCHESTRATOR))
+        );
     }
 
     #[gpui::test]
@@ -6238,8 +6253,7 @@ mod tests {
 
     #[gpui::test]
     fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut TestAppContext) {
-        let sock =
-            PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
+        let sock = PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
         let _server =
             ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Errors).expect("binds");
         let theme = Theme::darcula();
