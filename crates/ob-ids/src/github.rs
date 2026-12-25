@@ -183,26 +183,32 @@ impl FromStr for GithubUrl {
     }
 }
 
-#[must_use]
-pub fn github_slug(url: &str) -> Option<String> {
-    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct WatchKeys(BTreeSet<String>);
+
+impl<'a> FromIterator<&'a str> for WatchKeys {
+    fn from_iter<I: IntoIterator<Item = &'a str>>(urls: I) -> Self {
+        Self(
+            urls.into_iter()
+                .filter_map(|unit| {
+                    let url = unit.parse::<GithubUrl>().ok()?;
+                    let GithubTarget::Pull(number) = url.target() else {
+                        return None;
+                    };
+                    Some(format!(
+                        "{}#{number}",
+                        url.repo().to_string().to_lowercase()
+                    ))
+                })
+                .collect(),
+        )
+    }
 }
 
-/// The lower-cased `slug#number` of each PR url.
-#[must_use]
-pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
-    urls.into_iter()
-        .filter_map(|unit| {
-            let url = unit.parse::<GithubUrl>().ok()?;
-            let GithubTarget::Pull(number) = url.target() else {
-                return None;
-            };
-            Some(format!(
-                "{}#{number}",
-                url.repo().to_string().to_lowercase()
-            ))
-        })
-        .collect()
+impl From<WatchKeys> for BTreeSet<String> {
+    fn from(keys: WatchKeys) -> Self {
+        keys.0
+    }
 }
 
 #[cfg(test)]
@@ -228,7 +234,9 @@ mod tests {
         ];
 
         for (url, want) in cases {
-            assert_eq!(github_slug(url).as_deref(), want, "{url}");
+            let slug = url.parse::<GithubRepo>().ok().map(|repo| repo.to_string());
+
+            assert_eq!(slug.as_deref(), want, "{url}");
         }
     }
 

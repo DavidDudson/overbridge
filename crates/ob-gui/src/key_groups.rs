@@ -6,7 +6,8 @@ use ob_gui_api::{WORKSPACE_LIST, action_commands};
 
 use crate::chords::CHORDS;
 use crate::controller::{
-    HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY,
+    BACK_KEY, CLEAN_UP_KEY, DIFF_KEY, HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE,
+    SHELL_KEY, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY,
 };
 use crate::more_menu::More;
 use crate::pr_header::HeaderAction;
@@ -59,7 +60,16 @@ const WORK: &[Row] = &[
     row(&["3"], "Blocked"),
     CLOSE,
 ];
-const REVIEWS: &[Row] = &[DOWN, UP, row(&["tab"], "Yours or asked of you"), CLOSE];
+const REVIEWS: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["s"], "Sort"),
+    row(&["x"], "Silence or un-silence"),
+    row(&["o"], "Open on GitHub"),
+    row(&["enter"], "Open the review workspace"),
+    row(&["tab"], "Yours or asked of you"),
+    CLOSE,
+];
 const PERF: &[Row] = &[row(&["tab"], "Next table"), row(&["s"], "Sort"), CLOSE];
 const REQUESTS: &[Row] = &[
     DOWN,
@@ -285,6 +295,17 @@ fn window(leader: Option<&str>) -> Group {
             format!("{} {MORE_KEY}", key_label(leader)),
             "Open the More menu",
         ));
+        rows.extend(
+            [
+                ("leader:apps", "1-9", "Start or stop an app"),
+                ("leader:links", "i p u w c", "Open a pull request or link"),
+                ("leader:diff", DIFF_KEY, "Show or hide the diff"),
+                ("leader:shell", SHELL_KEY, "Show or hide the shell"),
+                ("leader:back", BACK_KEY, "Back, which the window has not"),
+                ("leader:clean-up", CLEAN_UP_KEY, "Clean up"),
+            ]
+            .map(|(id, key, does)| binding(id, format!("{} {key}", key_label(leader)), does)),
+        );
         rows.extend(More::KEYED.into_iter().filter_map(|more| {
             let key = more.leader_key()?;
             let keys = format!("{} {key}", key_label(leader));

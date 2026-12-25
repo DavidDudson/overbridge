@@ -18,6 +18,75 @@
       ],
       "type": "object"
     },
+    "TopKey": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "open",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "start",
+              "type": "string"
+            },
+            "repo": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "repo",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "stop",
+              "type": "string"
+            },
+            "repo": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "repo",
+            "id"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
     "TopMenuButton": {
       "properties": {
         "key": {
@@ -120,6 +189,12 @@
         "string",
         "null"
       ]
+    },
+    "keys": {
+      "items": {
+        "$ref": "#/$defs/TopKey"
+      },
+      "type": "array"
     },
     "prs": {
       "items": {

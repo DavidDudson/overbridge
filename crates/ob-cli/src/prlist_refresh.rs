@@ -497,7 +497,7 @@ fn watched_keys(urls: &[&str]) -> Result<BTreeSet<String>, Bad> {
         return Err(Bad::Unsupported);
     }
 
-    Ok(ob_ids::watched_keys(urls.iter().copied()))
+    Ok(urls.iter().copied().collect::<ob_ids::WatchKeys>().into())
 }
 
 /// The conditional-read validators and poll times of `<meta>/notif-probe.json`.

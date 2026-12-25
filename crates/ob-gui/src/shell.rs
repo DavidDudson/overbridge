@@ -29,7 +29,7 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, GuiViewsSection, ViewLine, cleanup_call, start_call,
+    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, ViewLine, cleanup_call, start_call,
     std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
@@ -48,7 +48,9 @@ use crate::chords::{
     is_toggle_turns, plain_alt, tab_move, under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
-use crate::controller::{Controller, MORE_KEY, OPEN_PALETTE, Outcome, TOGGLE_SIDEBAR_KEY};
+use crate::controller::{
+    Controller, DIFF_KEY, MORE_KEY, OPEN_PALETTE, Outcome, SHELL_KEY, TOGGLE_SIDEBAR_KEY,
+};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
@@ -87,7 +89,7 @@ use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::running;
 use crate::running_view::{self, RunningScreen};
-use crate::screens::{self, SCREENS};
+use crate::screens::{self, SCREENS, Screen};
 use crate::server_link::ServerLink;
 use crate::server_log;
 use crate::sidebar::view_caption;
@@ -97,6 +99,7 @@ use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::title_bar::TitleBar;
 use crate::top_host::TopHost;
+use crate::top_keys::{self, Pressed};
 use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
@@ -247,6 +250,7 @@ pub(crate) struct Shell {
     cover: Cover,
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
+    reviews_scroll: ScrollHandle,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
     /// Opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
@@ -332,11 +336,8 @@ fn first_list_state(sock: Option<&Path>) -> ListState {
     )
 }
 
-fn chat_section(settings: &Settings) -> ChatSection {
-    settings
-        .sock
-        .as_deref()
-        .map_or_else(ChatSection::default, worker::load_chat)
+fn chat_section(sock: Option<&Path>) -> ChatSection {
+    sock.map_or_else(ChatSection::default, worker::load_chat)
 }
 
 impl Shell {
@@ -366,7 +367,7 @@ impl Shell {
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
-        let chat = chat_section(&launch.settings);
+        let chat = chat_section(launch.settings.sock.as_deref());
         let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
@@ -393,6 +394,7 @@ impl Shell {
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
+            reviews_scroll: ScrollHandle::new(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
             shortcuts_by_key: false,
@@ -1366,7 +1368,15 @@ impl Shell {
     fn title_bar(&self, cx: &Context<'_, Self>) -> TitleBar {
         let items = SCREENS
             .iter()
-            .map(|row| TabItem::new(row.label).hint(screens::key_label(row.key)))
+            .map(|row| {
+                let item = TabItem::new(row.label).hint(screens::key_label(row.key));
+                let waiting = u32::try_from(self.tabs.reviews_waiting()).unwrap_or(u32::MAX);
+                if row.screen == Screen::Reviews && waiting > 0 {
+                    item.badge(waiting)
+                } else {
+                    item
+                }
+            })
             .collect();
         let select = cx.entity().downgrade();
         let help = select.clone();
@@ -1589,7 +1599,7 @@ impl Shell {
         .detach();
     }
 
-    fn post_tab_call(&self, call: ActionCall, cx: &Context<'_, Self>) {
+    fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -1602,7 +1612,7 @@ impl Shell {
                 })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(result);
+                shell.tabs.posted(tab, result);
                 cx.notify();
             })
             .unwrap_or_default();
@@ -1617,13 +1627,53 @@ impl Shell {
                 .spawn(async move { post_refresh(daemon.as_ref()) })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(result);
+                shell.tabs.posted(Tab::Work, result);
                 shell.read_tab(Tab::Work, cx);
                 cx.notify();
             })
             .unwrap_or_default();
         })
         .detach();
+    }
+
+    fn reveal_review(&mut self) {
+        let rows = self.tabs.lines(Tab::Prs);
+        let Some(first) = rows.iter().position(|row| row.selected) else {
+            return;
+        };
+        let line = if first < self.reviews_scroll.top_item() {
+            first
+        } else {
+            rows.iter().rposition(|row| row.selected).unwrap_or(first)
+        };
+        self.reviews_scroll.scroll_to_item(line);
+    }
+
+    fn running_key(
+        &mut self,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> KeyOutcome {
+        let (outcome, intent) = self.running.model.key(key);
+        self.running.follow();
+        if let Some(intent) = intent {
+            self.run_running(intent, window, cx);
+        }
+        outcome
+    }
+
+    fn requests_key(
+        &mut self,
+        key: &Key,
+        typed: Option<&str>,
+        cx: &Context<'_, Self>,
+    ) -> KeyOutcome {
+        let (outcome, job) = self.requests.key(key, typed);
+        if let Some(job) = job {
+            Self::run_job(job, cx);
+        }
+        outcome
     }
 
     /// True when the pane used it.
@@ -1636,22 +1686,19 @@ impl Shell {
     ) -> bool {
         let key = &key_of(keystroke);
         let outcome = if tab == Tab::Running {
-            let (outcome, intent) = self.running.model.key(key);
-            self.running.follow();
-            if let Some(intent) = intent {
-                self.run_running(intent, window, cx);
-            }
-            outcome
+            self.running_key(key, window, cx)
         } else if tab == Tab::Requests {
-            let (outcome, job) = self.requests.key(key, keystroke.key_char.as_deref());
-            if let Some(job) = job {
-                Self::run_job(job, cx);
-            }
-            outcome
+            self.requests_key(key, keystroke.key_char.as_deref(), cx)
         } else {
             let outcome = self.tabs.key(tab, key);
-            if let Some(call) = self.tabs.take_call() {
-                self.post_tab_call(call, cx);
+            if let Some((from, call)) = self.tabs.take_call() {
+                self.post_tab_call(from, call, cx);
+            }
+            if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
+                self.reveal_review();
+            }
+            if let Some(goto) = self.tabs.take_open() {
+                self.follow(goto, window, cx);
             }
             outcome
         };
@@ -1878,6 +1925,16 @@ impl Shell {
                 }
             }
         });
+    }
+
+    fn follow(&mut self, goto: Goto, window: &mut Window, cx: &mut Context<'_, Self>) {
+        match goto {
+            Goto::Url(url) => cx.open_url(&url),
+            Goto::Workspace(ws) if self.controller.open_workspace(&ws) => {
+                self.go_to(&ws, window, cx);
+            }
+            Goto::Workspace(ws) => self.notice = Some(format!("workspace {ws} is not listed")),
+        }
     }
 
     fn go_to(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -2204,6 +2261,10 @@ impl Shell {
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer => return None,
         };
+        if self.overlay == Overlay::Tab(Tab::Prs) {
+            let lines = lines_view::scrolled(&rows, &self.theme, &self.reviews_scroll);
+            return Some(lines.into_any_element());
+        }
         let lines = lines_view::lines(&rows, &self.theme);
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines.into_any_element());
@@ -2896,14 +2957,100 @@ impl Shell {
                 }
             }
             Outcome::Header(action) => self.header_action(action, cx),
+            Outcome::Diff => self.leader_diff(window, cx),
+            Outcome::Shell => self.leader_shell(window, cx),
+            Outcome::TopKey { ws, key } => self.top_key(ws, key, window, cx),
         }
+    }
+
+    fn agent_pane_hidden(&self) -> bool {
+        self.overlay != Overlay::None || self.cover != Cover::None || self.open_tab().is_some()
+    }
+
+    fn leader_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let editing = self
+            .controller
+            .workspaces()
+            .focused()
+            .is_some_and(|workspace| self.over.back.contains_key(workspace));
+        if self.full_diff().is_some() {
+            self.close_full_diff(window, cx);
+            return;
+        }
+        if self.agent_pane_hidden() || editing {
+            self.notice = Some(format!("leader {DIFF_KEY}: no agent pane is showing"));
+            return;
+        }
+        self.toggle_diff(window, cx);
+    }
+
+    fn leader_shell(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.agent_pane_hidden() {
+            self.notice = Some(format!("leader {SHELL_KEY}: no agent pane is showing"));
+            return;
+        }
+        self.over.full = None;
+        self.toggle_shell();
+        self.focus_tab(window, cx);
+    }
+
+    fn top_key(
+        &mut self,
+        ws: String,
+        key: String,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(daemon) = self.daemon.clone().filter(|daemon| !daemon.is_down()) else {
+            let pressed = top_keys::resolve(Err(DOWN.to_owned()), &key);
+            self.top_key_read(&ws, pressed, window, cx);
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let asked = ws.clone();
+            let pressed = cx
+                .background_executor()
+                .spawn(async move {
+                    let menu = more_menu::read(&daemon.within(MENU_READ), &asked);
+                    top_keys::resolve(menu, &key)
+                })
+                .await;
+            this.update_in(cx, |shell, window, cx| {
+                shell.top_key_read(&ws, pressed, window, cx);
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn top_key_read(
+        &mut self,
+        ws: &str,
+        pressed: Pressed,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match pressed {
+            Pressed::Window(outcome) => {
+                if self.controller.workspaces().focused() == Some(ws) {
+                    self.carry_out(outcome, window, cx);
+                }
+            }
+            Pressed::Open(url) => cx.open_url(&url),
+            Pressed::App { call, told } => {
+                self.notice = Some(told);
+                self.send_app(call, None, cx);
+            }
+            Pressed::Nothing(why) => self.notice = Some(why),
+        }
+        cx.notify();
     }
 
     fn open_more(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.more.open.is_some() {
             return;
         }
-        if self.overlay != Overlay::None || self.cover != Cover::None || self.open_tab().is_some() {
+        if self.agent_pane_hidden() {
             self.notice = Some("no agent pane is showing".to_owned());
             return;
         }
@@ -3213,11 +3360,11 @@ impl Shell {
     }
 
     fn press_app(&self, row: &apps_menu::Row, cx: &Context<'_, Self>) {
-        let (mut actions, call) = (
-            Actions::new(self.root.clone(), self.daemon.clone()),
-            row.call(),
-        );
-        let row = row.clone();
+        self.send_app(row.call(), Some(row.clone()), cx);
+    }
+
+    fn send_app(&self, call: ActionCall, row: Option<apps_menu::Row>, cx: &Context<'_, Self>) {
+        let mut actions = Actions::new(self.root.clone(), self.daemon.clone());
         cx.spawn(async move |this, cx| {
             let done = cx
                 .background_executor()
@@ -3227,7 +3374,7 @@ impl Shell {
                         .and_then(|pending| pending.within(APP_LIMIT).send())
                 })
                 .await;
-            this.update(cx, |shell, cx| shell.app_pressed(&row, done, cx))
+            this.update(cx, |shell, cx| shell.app_pressed(row.as_ref(), done, cx))
                 .unwrap_or_default();
         })
         .detach();
@@ -3235,15 +3382,14 @@ impl Shell {
 
     fn app_pressed(
         &mut self,
-        row: &apps_menu::Row,
+        row: Option<&apps_menu::Row>,
         done: Result<(), String>,
         cx: &mut Context<'_, Self>,
     ) {
         if let Err(refusal) = done {
-            if self.open_tab() == Some(Tab::Running) {
-                self.running.model.failed(row, &refusal);
-            } else {
-                self.notice = Some(refusal);
+            match row.filter(|_| self.open_tab() == Some(Tab::Running)) {
+                Some(row) => self.running.model.failed(row, &refusal),
+                None => self.notice = Some(refusal),
             }
         }
         self.read_view(ViewKey::Apps, cx);

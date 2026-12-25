@@ -73,8 +73,8 @@ pub use mention::{
     is_github_item, mention_query, mentions_user, parse_mention_reply, scan_mentions,
 };
 pub use notif::{
-    NotifAnswer, NotifSource, NotifState, NotifVerdict, judge_notifs, probe_notifs,
-    read_notif_state, watched_keys, write_notif_state,
+    NotifAnswer, NotifSource, NotifState, NotifVerdict, WatchKeys, judge_notifs, probe_notifs,
+    read_notif_state, write_notif_state,
 };
 pub use pr_batch::{
     BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,

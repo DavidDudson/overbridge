@@ -293,6 +293,48 @@ pub fn display_stacks(root: &Path, repo: &str) -> Result<Vec<Stack>, StackError>
 }
 
 #[must_use]
+pub fn encode_component(text: &str) -> String {
+    text.bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
+#[must_use]
+pub fn head_pulls(branch: &str) -> String {
+    format!(
+        "repos/{{owner}}/{{repo}}/pulls?head={{owner}}:{}&state=all",
+        encode_component(branch)
+    )
+}
+
+#[must_use]
+pub fn landed(pulls: &Value, tip: &str, contains: impl Fn(&str) -> bool) -> bool {
+    let Some(pulls) = pulls.as_array() else {
+        return false;
+    };
+    let open = pulls
+        .iter()
+        .any(|pull| pull.get("state").and_then(Value::as_str) == Some("open"));
+
+    !open
+        && pulls
+            .iter()
+            .filter(|pull| {
+                pull.get("merged_at")
+                    .and_then(Value::as_str)
+                    .is_some_and(|at| !at.is_empty())
+            })
+            .filter_map(|pull| pull.pointer("/head/sha").and_then(Value::as_str))
+            .any(|head| tip.is_empty() || head == tip || contains(head))
+}
+
+#[must_use]
 pub fn bare_path(root: &Path, repo: &str) -> PathBuf {
     root.join(".bare").join(format!("{repo}.git"))
 }
@@ -451,6 +493,7 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+    use serde_json::json;
 
     fn write(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -486,6 +529,31 @@ mod tests {
         }
 
         root
+    }
+
+    #[rstest]
+    #[case::tip_is_the_head(json!([merged("aaa")]), "aaa", true)]
+    #[case::tip_inside_the_head(json!([merged("bbb")]), "aaa", true)]
+    #[case::branch_deleted(json!([merged("zzz")]), "", true)]
+    #[case::newer_work(json!([merged("zzz")]), "aaa", false)]
+    #[case::reused_with_an_open_pr(json!([merged("aaa"), {"state": "open"}]), "aaa", false)]
+    #[case::closed_unmerged(json!([{"state": "closed", "merged_at": null, "head": {"sha": "aaa"}}]), "aaa", false)]
+    #[case::no_pr(json!([]), "aaa", false)]
+    fn a_layer_landed_only_when_its_work_is_in_a_merged_pr(
+        #[case] pulls: Value,
+        #[case] tip: &str,
+        #[case] want: bool,
+    ) {
+        assert_eq!(landed(&pulls, tip, |head| head == "bbb"), want);
+    }
+
+    fn merged(sha: &str) -> Value {
+        json!({"state": "closed", "merged_at": "2026-12-01T00:00:00Z", "head": {"sha": sha}})
+    }
+
+    #[test]
+    fn a_branch_is_encoded_as_a_uri_component() {
+        assert_eq!(encode_component("feat/x y"), "feat%2Fx%20y");
     }
 
     #[test]

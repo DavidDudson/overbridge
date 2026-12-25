@@ -48,7 +48,11 @@ pub(crate) fn repo_by_slug(env: &Env, slug: &str) -> Option<String> {
 pub(crate) fn registered_slug(env: &Env, name: &str) -> Option<String> {
     let repos = repos_table(env)?;
 
-    ob_ids::github_slug(repos.get(name)?.as_table()?.get("url")?.as_str()?)
+    let url = repos.get(name)?.as_table()?.get("url")?.as_str()?;
+
+    url.parse::<ob_ids::GithubRepo>()
+        .ok()
+        .map(|repo| repo.to_string())
 }
 
 /// Whether a registered repo is named `name`, so `pr <name>` is not the built-in subcommand.

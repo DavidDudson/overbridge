@@ -741,7 +741,6 @@ fn read_rows(
     Ok(left)
 }
 
-/// A stack is finished only when every other layer has a PR and it merged.
 fn count_peers(
     gathered: &mut Gathered,
     layers: &[(String, Option<u64>)],
@@ -755,8 +754,10 @@ fn count_peers(
         })
         .collect();
 
-    if peers.iter().any(|(_, pr)| pr.is_none()) {
-        gathered.stack_unmerged = gathered.stack_unmerged.saturating_add(1);
+    for (branch, _) in peers.iter().filter(|(_, pr)| pr.is_none()) {
+        if !branch_landed(views.reader, views.dir, branch) {
+            gathered.stack_unmerged = gathered.stack_unmerged.saturating_add(1);
+        }
     }
 
     for number in peers.iter().filter_map(|(_, pr)| *pr) {
@@ -884,7 +885,9 @@ pub(crate) fn rest_merged(reader: &Reader<'_>) -> Option<Vec<(String, String)>> 
             })
             .collect();
 
-        if peers.iter().any(|(_, pr)| pr.is_none())
+        if peers
+            .iter()
+            .any(|(branch, pr)| pr.is_none() && !branch_landed(reader, &dir, branch))
             || peers
                 .iter()
                 .filter_map(|(_, pr)| *pr)
@@ -896,6 +899,32 @@ pub(crate) fn rest_merged(reader: &Reader<'_>) -> Option<Vec<(String, String)>> 
     }
 
     Some(heads)
+}
+
+fn branch_landed(reader: &Reader<'_>, dir: &Path, branch: &str) -> bool {
+    let run = |words: &[&str]| {
+        let cmd: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+
+        reader
+            .gh
+            .run_in(&cmd, dir, GH_LIMIT)
+            .filter(|done| done.ok)
+            .map(|done| done.stdout.trim().to_owned())
+    };
+    let pulls = run(&["gh", "api", &ob_stacks::head_pulls(branch)])
+        .and_then(|reply| serde_json::from_str::<Value>(&reply).ok());
+    let tip = run(&[
+        "git",
+        "for-each-ref",
+        "--format=%(objectname)",
+        &format!("refs/heads/{branch}"),
+    ]);
+
+    pulls.zip(tip).is_some_and(|(pulls, tip)| {
+        ob_stacks::landed(&pulls, &tip, |head| {
+            run(&["git", "merge-base", "--is-ancestor", &tip, head]).is_some()
+        })
+    })
 }
 
 /// The merged head in a REST PR reply.
@@ -918,9 +947,70 @@ fn merged_head(reader: &Reader<'_>, dir: &Path, number: u64) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
     use serde_json::json;
 
     use super::*;
+    use crate::prlist_refresh::Done;
+
+    struct Layer {
+        tip: &'static str,
+    }
+
+    impl Gh for Layer {
+        fn run(&self, cmd: &[String], _limit: Duration) -> Option<Done> {
+            let line = cmd.join(" ");
+            let (ok, stdout) = if line.contains("pulls?head=") {
+                (
+                    true,
+                    r#"[{"state":"closed","merged_at":"2026-01-01T00:00:00Z","head":{"sha":"abc"}}]"#,
+                )
+            } else if line.contains("for-each-ref") {
+                (true, self.tip)
+            } else {
+                (false, "")
+            };
+
+            Some(Done {
+                ok,
+                code: Some(i32::from(!ok)),
+                stdout: stdout.to_owned(),
+                stderr: String::new(),
+            })
+        }
+
+        fn var(&self, _key: &str) -> Option<String> {
+            None
+        }
+
+        fn now(&self) -> i64 {
+            0
+        }
+    }
+
+    #[rstest]
+    #[case::the_merged_head("abc", true)]
+    #[case::newer_work("def", false)]
+    fn a_layer_with_no_recorded_pr_is_read_by_its_branch(
+        #[case] tip: &'static str,
+        #[case] want: bool,
+    ) {
+        let reader = Reader {
+            gh: &Layer { tip },
+            root: Path::new("/root"),
+            ws: "w1",
+            claims: &[],
+            old: Previous {
+                links: &[],
+                branches: None,
+            },
+        };
+
+        assert_eq!(
+            branch_landed(&reader, Path::new("/root/w1/app"), "feat/x"),
+            want
+        );
+    }
 
     #[test]
     fn the_check_summary_names_failed_statuses_and_leaves_coderabbit_out() {

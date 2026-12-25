@@ -249,6 +249,7 @@ mod tests {
         let list = Prs {
             kind: "prs".to_owned(),
             at: 0,
+            review_env: None,
             rows: vec![
                 pr(1),
                 PrRow {
@@ -307,6 +308,7 @@ mod tests {
         let list = Prs {
             kind: "prs".to_owned(),
             at: 0,
+            review_env: None,
             rows: vec![
                 on(3, "c", "b"),
                 on(1, "a", "main"),
@@ -333,6 +335,7 @@ mod tests {
         let list = Prs {
             kind: "prs".to_owned(),
             at: 0,
+            review_env: None,
             rows: vec![on(1, "a", "main"), on(2, "a", "main"), on(3, "b", "a")],
         };
 
