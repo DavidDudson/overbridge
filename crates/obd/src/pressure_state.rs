@@ -63,6 +63,15 @@ pub struct PressureState {
     pub reasons: Vec<String>,
 }
 
+impl PressureState {
+    pub fn take_measured(&mut self, held: &Self) {
+        self.at = held.at;
+        self.prev.clone_from(&held.prev);
+        self.last.clone_from(&held.last);
+        self.reasons.clone_from(&held.reasons);
+    }
+}
+
 #[must_use]
 pub fn legacy_pressure_path(meta: &Path) -> PathBuf {
     meta.join("pressure.json")

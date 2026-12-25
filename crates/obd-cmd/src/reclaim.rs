@@ -61,9 +61,10 @@ fn measured(view: &Value) -> Option<PressureState> {
 fn status(env: &Env, json: bool, view: Option<&Value>) -> String {
     let meta = env.meta();
     let state = read_reclaim(&meta);
-    let pressure = view
-        .and_then(measured)
-        .unwrap_or_else(|| read_pressure(&meta));
+    let mut pressure = read_pressure(&meta);
+    if let Some(held) = view.and_then(measured) {
+        pressure.take_measured(&held);
+    }
     if json {
         let mut value = serde_json::to_value(&state).unwrap_or_default();
         if let Some(object) = value.as_object_mut() {

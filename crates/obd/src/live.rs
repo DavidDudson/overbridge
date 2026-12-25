@@ -29,6 +29,10 @@ impl MachineStore {
         self.parts().pressure = Some(state);
     }
 
+    pub(crate) fn forget_pressure(&self) {
+        self.parts().pressure = None;
+    }
+
     pub(crate) fn keep_priority(&self, report: priority::Report) {
         self.parts().priority = Some(report);
     }

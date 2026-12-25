@@ -113,6 +113,7 @@ impl TickDeps for SystemDeps {
                 now: now_ms(),
                 dry_run: false,
             })
+            .inspect_err(|_| self.core.machine().forget_pressure())
             .map(|report| {
                 if let Some(pressure) = report.pressure {
                     self.core.machine().keep_pressure(pressure);

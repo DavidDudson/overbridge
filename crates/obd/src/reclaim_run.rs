@@ -385,10 +385,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
     };
     let mut state = read_pressure(meta);
     if let Some(held) = held {
-        state.at = held.at;
-        state.prev.clone_from(&held.prev);
-        state.last.clone_from(&held.last);
-        state.reasons.clone_from(&held.reasons);
+        state.take_measured(held);
     }
     let outcome = pressure_pass(
         &PressureDeps {
@@ -406,11 +403,12 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         dry_run,
         &store_pressure,
     );
+    let calm = matches!(outcome, PressureOutcome::NoMachine).then(PressureState::default);
     let machine = kept_pressure(outcome, dry_run, &store_pressure);
     Ok(RunReport {
         reclaim,
         machine,
-        pressure: kept.into_inner(),
+        pressure: kept.into_inner().or(calm),
     })
 }
 

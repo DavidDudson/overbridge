@@ -7,6 +7,7 @@ mod tmux;
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::UnixListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{Opts, Ran, Res, World, drive, drive_with, world};
 use ob_life::SocketApi;
@@ -54,10 +55,11 @@ esac
 const CALM: &str = r#"{"pressure":{"level":0}}"#;
 
 fn obd_saying(view: &'static str) -> Res<SocketApi> {
+    static SERIAL: AtomicUsize = AtomicUsize::new(0);
     let sock = std::path::PathBuf::from(format!(
-        "/tmp/ob-many-{}-{:p}.sock",
+        "/tmp/ob-many-{}-{}.sock",
         std::process::id(),
-        view
+        SERIAL.fetch_add(1, Ordering::Relaxed)
     ));
     drop(std::fs::remove_file(&sock));
     let listener = UnixListener::bind(&sock)?;

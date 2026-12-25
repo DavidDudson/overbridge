@@ -29,7 +29,7 @@ pub(crate) fn shared<'a>(
         }
         let seen = fetch().map(Rc::new);
 
-        held.replace(Some((now, seen.clone())));
+        held.replace(Some((now_ms(), seen.clone())));
 
         seen
     })
