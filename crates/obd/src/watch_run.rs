@@ -51,6 +51,8 @@ const MAIN_RED_MS: u64 = 30_000;
 /// How long a removal mark hides the workspace before its worker has written its pid.
 const REMOVING_GRACE_MS: u64 = 30_000;
 
+/// `<meta>/watch-status.json`: what the last tick left unwatched, for `overbridge watch ls`.
+#[must_use]
 pub(crate) fn status_path(meta: &Path) -> PathBuf {
     meta.join("watch-status.json")
 }
