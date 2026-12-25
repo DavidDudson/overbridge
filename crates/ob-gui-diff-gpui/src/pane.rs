@@ -159,12 +159,9 @@ fn bar_text(
     (place, failure)
 }
 
-const fn edit_step(command: Command) -> Option<bool> {
-    match command {
-        Command::OlderEdit => Some(true),
-        Command::NewerEdit => Some(false),
-        _ => None,
-    }
+fn edit_step(command: Command) -> Option<bool> {
+    matches!(command, Command::OlderEdit | Command::NewerEdit)
+        .then_some(command == Command::OlderEdit)
 }
 
 #[derive(Debug)]
