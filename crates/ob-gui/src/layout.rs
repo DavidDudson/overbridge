@@ -17,25 +17,24 @@ pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
 }
 
-const MIN_TERMINAL: f32 = 120.0;
-
-const DRAWER_PAD: f32 = 10.0;
-
 pub(crate) fn drawer_budget(height: f32, top: f32, header: u16) -> f32 {
-    let fixed = f32::from(size::TITLE_BAR) + f32::from(header) + top;
+    let chrome = size::TITLE_BAR + size::STATUS_BAR + size::PANE_HEADER;
+    let fixed = f32::from(chrome) + f32::from(header) + top;
+    let terminal = f32::from(size::MIN_TERMINAL);
 
-    (height - fixed - drawer_height(None, 0.0) - MIN_TERMINAL).clamp(0.0, top)
+    (height - fixed - drawer_height(None, 0.0) - terminal).clamp(0.0, top)
 }
 
 pub(crate) fn drawer_height(rows: Option<usize>, budget: f32) -> f32 {
     let row = f32::from(size::TOOL_ROW);
+    let pad = f32::from(size::DRAWER_PAD);
     let body = rows.map_or(0.0, |count| {
         let count = f32::from(u16::try_from(count).unwrap_or(u16::MAX));
 
-        count.mul_add(row, DRAWER_PAD * 2.0).min(budget)
+        count.mul_add(row, pad * 2.0).min(budget)
     });
 
-    DRAWER_PAD.mul_add(2.0, row) + body + 1.0
+    pad.mul_add(2.0, row) + body + 1.0
 }
 
 /// The configured list width and top pane height are upper limits.
@@ -94,8 +93,9 @@ mod tests {
     #[test]
     fn the_drawer_leaves_the_terminal_room() {
         let cases = [
-            (800.0, 300.0, 271.0),
-            (500.0, 225.0, 46.0),
+            (800.0, 300.0, 214.0),
+            (720.0, 300.0, 134.0),
+            (500.0, 225.0, 0.0),
             (300.0, 135.0, 0.0),
         ];
         for (height, top, want) in cases {

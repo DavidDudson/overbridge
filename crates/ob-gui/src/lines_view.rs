@@ -8,7 +8,6 @@ use ob_gui_views::{Mark, ViewLine};
 use crate::fonts;
 use crate::lucide::Lucide;
 
-const PAD: f32 = 10.0;
 const GAP: f32 = 6.0;
 
 pub(crate) fn lines(rows: &[ViewLine], theme: &Theme) -> impl IntoElement {
@@ -26,7 +25,7 @@ pub(crate) fn grid(
         .w_full()
         .flex()
         .flex_col()
-        .p(px(PAD))
+        .p(px(f32::from(size::DRAWER_PAD)))
         .overflow_hidden()
         .font_family(fonts::MONO)
         .children(rows.iter().enumerate().map(|(index, row)| {
@@ -65,7 +64,7 @@ fn column(rows: &[ViewLine], theme: &Theme) -> Div {
         .size_full()
         .flex()
         .flex_col()
-        .p(px(PAD))
+        .p(px(f32::from(size::DRAWER_PAD)))
         .overflow_hidden()
         .children(rows.iter().map(|row| {
             let background = if row.selected {

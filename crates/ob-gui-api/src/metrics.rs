@@ -89,6 +89,8 @@ values! {
     /// Widest transcript prose and rows.
     READING = 720,
     TOOL_ROW = 24,
+    DRAWER_PAD = 10,
+    MIN_TERMINAL = 120,
     VERB_COLUMN = 48,
     PICKER = 160,
     BUTTON_PAD = 10,

@@ -952,6 +952,7 @@ impl Shell {
             drawer: Drawer::Shut,
             scroll: ScrollHandle::new(),
             turns_scroll: ScrollHandle::new(),
+            turns_shown: None,
             shown: None,
             details_open: false,
             over_details: false,
@@ -1018,7 +1019,7 @@ impl Shell {
             top.drawer = next;
         }
         if shut {
-            self.focus_tab(window, cx);
+            self.focus_pane(window, cx);
         } else {
             window.focus(&self.focus, cx);
         }
@@ -1096,7 +1097,7 @@ impl Shell {
                 if let Some(top) = self.top.as_mut() {
                     top.drawer = Drawer::Shut;
                 }
-                self.focus_tab(window, cx);
+                self.focus_pane(window, cx);
             }
         }
     }
@@ -3869,16 +3870,25 @@ impl Shell {
         if !self.controller.open_workspace(ws) {
             return;
         }
+        if self.over.back.contains_key(ws) {
+            self.notice = Some("close the open editor first".to_owned());
+            return;
+        }
         self.overlay = Overlay::None;
-        if self.placement(ws) == Placement::Full {
+        let full = self.placement(ws) == Placement::Full;
+        if full {
             self.diff_column.close_full(ws);
+        }
+        let started = self.start_editor(ws, (path, None), window, cx);
+        if full && started {
             let back = DiffReturn {
                 pane: true,
                 full: false,
             };
             self.over.back.insert(ws.to_owned(), back);
+        } else if full {
+            self.diff_column.open_full(ws);
         }
-        self.start_editor(ws, (path, None), window, cx);
     }
 
     fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
@@ -4019,12 +4029,10 @@ impl Shell {
             let open = top.drawer != Drawer::Shut;
             let summary = top.turns.summary(open);
             let rows = open.then(|| top.turns.lines());
-            if let Some(index) = rows
-                .as_ref()
-                .and_then(|rows| rows.iter().position(|row| row.selected))
-            {
-                top.turns_scroll.scroll_to_item(index);
-            }
+            top.follow_turn(
+                rows.as_ref()
+                    .and_then(|rows| rows.iter().position(|row| row.selected)),
+            );
             DrawerParts {
                 summary,
                 rows,

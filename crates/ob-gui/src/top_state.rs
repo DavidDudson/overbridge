@@ -37,6 +37,7 @@ pub(crate) struct TopState {
     pub(crate) drawer: Drawer,
     pub(crate) scroll: ScrollHandle,
     pub(crate) turns_scroll: ScrollHandle,
+    pub(crate) turns_shown: Option<usize>,
     pub(crate) shown: Option<usize>,
     pub(crate) details_open: bool,
     pub(crate) over_details: bool,
@@ -46,6 +47,15 @@ pub(crate) struct TopState {
 }
 
 impl TopState {
+    pub(crate) fn follow_turn(&mut self, selected: Option<usize>) {
+        if selected != self.turns_shown {
+            if let Some(index) = selected {
+                self.turns_scroll.scroll_to_item(index);
+            }
+            self.turns_shown = selected;
+        }
+    }
+
     /// The list scrolls to the cursor's row when the cursor moved.
     pub(crate) fn prepare(&mut self) -> (TopView, Option<String>, ScrollHandle) {
         let (view, note) = self.host.view();
