@@ -469,6 +469,7 @@ impl Shell {
             full: self.over.full.take().is_some(),
         };
         if self.start_editor(&workspace, (&path, line), window, cx) {
+            self.overlay = Overlay::None;
             self.over.back.insert(workspace, back);
         } else {
             if back.column {
@@ -705,7 +706,7 @@ impl Shell {
         loaded: Result<Loaded, String>,
         cx: &mut Context<'_, Self>,
     ) {
-        if !self.diff_open.contains(workspace) {
+        if !self.diff_open.contains(workspace) && self.full_diff() != Some(workspace) {
             return;
         }
         let changed = match loaded {
@@ -1519,6 +1520,7 @@ impl Shell {
         }
         // Whatever covers the tab would hide the pane the keyboard goes to.
         self.overlay = Overlay::None;
+        self.over.full = None;
         self.diff_open.remove(ws);
         self.diff_error = None;
         self.focus_top(false);
@@ -1706,6 +1708,7 @@ impl Shell {
             return;
         }
         window.focus(&self.focus, cx);
+        self.leave_full_diff(&event);
         if !(self.on_pane_chord(&event, window, cx) || self.on_tab_chord(&event, window, cx)) {
             self.on_key(&event, window, cx);
         }
@@ -2060,6 +2063,11 @@ impl Shell {
             .filter(|(failed, _)| failed == workspace)
             .map(|(_, message)| message.clone())
             .or_else(|| hint.map(str::to_owned));
+        let hint = self
+            .diff_error
+            .as_ref()
+            .map(|message| format!("{workspace}: {message}"))
+            .or(hint);
         let everything = pane.state().everything();
         let (hidden_files, hidden_lines) = pane.hidden();
         let total = pane.state().files().len();
@@ -3589,7 +3597,24 @@ mod tests {
             after("shift-d"),
         ];
 
+        let followed = shell.update(cx, |shell, cx| {
+            shell.over.full = Some("work".to_owned());
+            shell.follow_loaded("work", Err("gone".to_owned()), cx);
+            shell.diff_error.take()
+        });
+        let left = cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.over.full = Some("work".to_owned());
+                shell.go_to("work", window, cx);
+                let by_notice = shell.full_diff().is_none();
+                shell.over.full = Some("work".to_owned());
+                shell.replay("alt-d", window, cx);
+                (by_notice, shell.full_diff().is_none())
+            })
+        });
+
         let _removed = std::fs::remove_dir_all(&dir);
+        assert_eq!((followed, left), (Some("gone".to_owned()), (true, true)));
         let branch = Some(Scope::Branch);
         let uncommitted = Some(Scope::Uncommitted);
         assert_eq!(
