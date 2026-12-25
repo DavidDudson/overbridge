@@ -1,6 +1,7 @@
 //! Replays `proto/fixtures/hook/*.json` (edited by hand): the files left under `.overbridge` must
 //! match byte for byte, with times and ids masked. Every other event must route to `Route::Exec`.
 
+use rstest::rstest;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
@@ -212,6 +213,44 @@ fn action_after(inputs: &[Value]) -> Result<Option<String>, Box<dyn Error>> {
         .map(str::to_owned))
 }
 
+const ONE_WORKSPACE: &str = r#"{"version":1,"workspaces":{"ws1":{}}}"#;
+
+fn launch(agent_id: &str, status: &str) -> Value {
+    serde_json::json!({
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Agent",
+        "tool_use_id": "t1",
+        "tool_response": {"status": status, "agentId": agent_id, "description": "scan the logs"},
+    })
+}
+
+fn stopped(agent_id: &str) -> Value {
+    serde_json::json!({"hook_event_name": "SubagentStop", "agent_id": agent_id})
+}
+
+#[rstest::rstest]
+#[case::background(vec![launch("a1", "async_launched"), stopped("a1")], 1)]
+#[case::stopped_twice(vec![launch("a1", "async_launched"), stopped("a1"), stopped("a1")], 1)]
+#[case::foreground(vec![launch("a1", "completed"), stopped("a1")], 0)]
+#[case::still_running(vec![launch("a1", "async_launched")], 0)]
+#[case::another_agent_stopped(vec![launch("a1", "async_launched"), stopped("a2")], 0)]
+fn a_finished_background_agent_raises_one_event_and_one_task(
+    #[case] inputs: Vec<Value>,
+    #[case] raised: usize,
+) {
+    let (files, _) = record_all(&inputs, &[("state.json", ONE_WORKSPACE)]).unwrap();
+    let state = &files["state.json"];
+    let inbox = files.get("inbox/ws1.json").map_or("", String::as_str);
+
+    assert_eq!(
+        inbox
+            .matches("background agent finished: scan the logs")
+            .count(),
+        raised
+    );
+    assert_eq!(state.matches("background agent finished").count(), raised);
+}
+
 #[test]
 fn a_check_shows_until_every_outstanding_check_returns() {
     let mut events = vec![
@@ -283,6 +322,64 @@ fn a_subagent_still_on_a_check_keeps_it_after_the_main_turn_ends() {
         action_after(&events).unwrap().as_deref(),
         Some("checking:lint")
     );
+}
+
+#[rstest]
+#[case::auto_mode_denial(serde_json::json!({"hook_event_name": "PermissionDenied", "tool_use_id": "t1"}))]
+#[case::refused_in_a_batch(serde_json::json!({"hook_event_name": "PostToolBatch", "tool_calls": [{"tool_use_id": "t1"}]}))]
+#[case::interrupt(serde_json::json!({"hook_event_name": "Interrupt"}))]
+#[case::resume(serde_json::json!({"hook_event_name": "SessionStart", "source": "resume"}))]
+fn a_call_that_never_returned_is_dropped(#[case] ending: Value) {
+    let check = call("PreToolUse", "", "t1", "overbridge check app -- pnpm lint");
+    let next = call("PostToolUse", "", "t2", "ls");
+
+    assert_eq!(action_after(&[check, ending, next]).unwrap(), None);
+}
+
+#[rstest]
+#[case::interrupt(serde_json::json!({"hook_event_name": "Interrupt"}))]
+#[case::resume(serde_json::json!({"hook_event_name": "SessionStart", "source": "resume"}))]
+#[case::task_stop(serde_json::json!({"hook_event_name": "PostToolUse", "tool_name": "TaskStop", "tool_input": {"task_id": "a1"}}))]
+fn a_killed_subagent_no_longer_counts_as_working(#[case] ending: Value) {
+    let events = [
+        serde_json::json!({"hook_event_name": "SubagentStart", "agent_id": "a1"}),
+        ending,
+        call("PreToolUse", "", "t1", "overbridge check app -- pnpm lint"),
+    ];
+
+    assert_eq!(
+        action_after(&events).unwrap().as_deref(),
+        Some("checking:lint")
+    );
+}
+
+#[test]
+fn a_subagent_that_outlives_an_interrupt_counts_again_on_its_next_call() {
+    let events = [
+        serde_json::json!({"hook_event_name": "SubagentStart", "agent_id": "a1"}),
+        serde_json::json!({"hook_event_name": "Interrupt"}),
+        call("PreToolUse", "a1", "t1", "ls"),
+        call("PostToolUse", "a1", "t1", "ls"),
+        call("PreToolUse", "", "t2", "overbridge check app -- pnpm lint"),
+    ];
+
+    assert_eq!(action_after(&events).unwrap(), None);
+}
+
+#[test]
+fn a_background_subagent_keeps_working_through_an_interrupt() {
+    let events = [
+        serde_json::json!({"hook_event_name": "SubagentStart", "agent_id": "a1"}),
+        serde_json::json!({
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Agent",
+            "tool_response": {"status": "async_launched", "agentId": "a1"},
+        }),
+        serde_json::json!({"hook_event_name": "Interrupt"}),
+        call("PreToolUse", "", "t1", "overbridge check app -- pnpm lint"),
+    ];
+
+    assert_eq!(action_after(&events).unwrap(), None);
 }
 
 #[test]
@@ -361,9 +458,13 @@ fn handled_events_write_what_typescript_wrote() {
     assert_eq!(
         checked,
         [
+            "interrupt",
             "notification-idle",
             "notification-permission",
+            "permission-denied",
             "post-compact",
+            "post-tool-batch",
+            "post-tool-use-agent-background",
             "post-tool-use-ask",
             "post-tool-use-bash-cat",
             "post-tool-use-bash-rg",
@@ -443,8 +544,11 @@ fn fixtures_cover_every_hook_event() {
     recorded.dedup();
 
     let mut want = [
+        "Interrupt",
         "Notification",
+        "PermissionDenied",
         "PostCompact",
+        "PostToolBatch",
         "PostToolUse",
         "PostToolUseFailure",
         "PreCompact",

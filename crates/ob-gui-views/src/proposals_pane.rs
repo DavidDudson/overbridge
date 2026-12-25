@@ -21,17 +21,23 @@ struct Picked {
     verdict: Verdict,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PickedAll {
+    ws: String,
+    picks: Vec<Picked>,
+}
 #[derive(Debug)]
 pub struct ProposalsPane {
     slot: Slot<Proposals>,
     cursor: usize,
     reviewing: bool,
     picked: Option<Picked>,
+    all: Option<PickedAll>,
     /// Change-request note being written, with its proposal.
     noting: Option<(Picked, String)>,
     under_agent: bool,
-    call: Option<ActionCall>,
-    note: Option<&'static str>,
+    calls: Vec<ActionCall>,
+    note: Option<String>,
 }
 
 impl ProposalsPane {
@@ -43,9 +49,10 @@ impl ProposalsPane {
             cursor: 0,
             reviewing: false,
             picked: None,
+            all: None,
             noting: None,
             under_agent,
-            call: None,
+            calls: Vec::new(),
             note: None,
         }
     }
@@ -74,6 +81,13 @@ impl ProposalsPane {
             self.reviewing = false;
         }
         if self
+            .all
+            .as_ref()
+            .is_some_and(|all| self.row().is_none_or(|row| row.ws != all.ws))
+        {
+            self.all = None;
+        }
+        if self
             .picked
             .as_ref()
             .is_some_and(|picked| !self.current(picked))
@@ -91,9 +105,9 @@ impl ProposalsPane {
         changed
     }
 
-    /// The confirmed decision, returned once.
-    pub const fn take_call(&mut self) -> Option<ActionCall> {
-        self.call.take()
+    /// The decision the user confirmed since the last call, once.
+    pub fn take_call(&mut self) -> Vec<ActionCall> {
+        std::mem::take(&mut self.calls)
     }
 
     /// While true, the shell gives typed text to [`Self::insert`].
@@ -143,24 +157,59 @@ impl ProposalsPane {
         let len = self.slot.model().map_or(0, |model| model.rows.len());
         self.cursor = step(self.cursor, delta, len);
         self.picked = None;
+        self.all = None;
     }
 
     fn choose(&mut self, verdict: Verdict) {
         self.note = None;
+        self.all = None;
         self.picked = self.pick(verdict);
+    }
+
+    fn choose_all(&mut self) {
+        self.note = None;
+        self.picked = None;
+        self.all = self.pick_all();
+    }
+
+    fn pick_all(&self) -> Option<PickedAll> {
+        let ws = &self.row().filter(|_| self.reviewing)?.ws;
+        let picks: Vec<Picked> = self
+            .slot
+            .model()?
+            .rows
+            .iter()
+            .filter(|row| &row.ws == ws && row.status == "pending")
+            .map(|row| Picked {
+                ws: row.ws.clone(),
+                id: row.id,
+                rev: row.rev,
+                verdict: Verdict::Approve,
+            })
+            .collect();
+
+        (!picks.is_empty()).then(|| PickedAll {
+            ws: ws.clone(),
+            picks,
+        })
     }
 
     fn start_note(&mut self) {
         self.note = None;
         self.picked = None;
+        self.all = None;
         self.noting = self
             .pick(Verdict::Change(String::new()))
             .map(|picked| (picked, String::new()));
     }
 
     fn confirm(&mut self) {
+        if let Some(all) = self.all.take() {
+            self.send_all(&all);
+            return;
+        }
         let Some(picked) = self.picked.take() else {
-            self.note = Some("pick a proposal and a choice first");
+            self.note = Some("pick a proposal and a choice first".to_owned());
             return;
         };
         self.send(&picked);
@@ -168,18 +217,30 @@ impl ProposalsPane {
 
     fn send(&mut self, picked: &Picked) {
         if self.under_agent {
-            self.note = Some("an agent runs this window: proposals are for the user");
+            self.note = Some(UNDER_AGENT.to_owned());
         } else if !self.current(picked) {
-            self.note = Some("the proposal changed or is gone: read it again");
+            self.note = Some("the proposal changed or is gone: read it again".to_owned());
         } else {
-            self.call = Some(proposal_decide_call(
-                &picked.ws,
-                picked.id,
-                picked.rev,
-                &picked.verdict,
-            ));
+            self.calls.push(call_for(picked));
             self.note = None;
         }
+    }
+
+    fn send_all(&mut self, all: &PickedAll) {
+        if self.under_agent {
+            self.note = Some(UNDER_AGENT.to_owned());
+            return;
+        }
+        let (current, stale): (Vec<&Picked>, Vec<&Picked>) =
+            all.picks.iter().partition(|picked| self.current(picked));
+        self.calls.extend(current.into_iter().map(call_for));
+        self.note = (!stale.is_empty()).then(|| {
+            format!(
+                "skipped {} of {}: changed or gone, read again",
+                numbers(stale.into_iter()),
+                all.ws
+            )
+        });
     }
 
     fn finish_note(&mut self) {
@@ -187,7 +248,7 @@ impl ProposalsPane {
             return;
         };
         if text.trim().is_empty() {
-            self.note = Some("write what to change first");
+            self.note = Some("write what to change first".to_owned());
             self.noting = Some((picked, text));
             return;
         }
@@ -229,8 +290,10 @@ impl ProposalsPane {
             && let Some(row) = self.row()
         {
             out.extend(self.detail(row));
+        } else if let Some(all) = &self.all {
+            out.push(ViewLine::plain(all_prompt(all), Token::InkBright));
         }
-        if let Some(note) = self.note {
+        if let Some(note) = &self.note {
             out.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
         }
 
@@ -256,9 +319,13 @@ impl ProposalsPane {
         }));
         let prompt = if let Some((_picked, text)) = &self.noting {
             format!("change: {text}  (enter sends, esc cancels)")
+        } else if let Some(all) = &self.all {
+            all_prompt(all)
         } else {
             match self.picked.as_ref().map(|picked| &picked.verdict) {
-                None => "a approve  d deny  c ask for a change  esc close".to_owned(),
+                None => {
+                    "a approve  d deny  c ask for a change  Y approve all  esc close".to_owned()
+                }
                 Some(Verdict::Approve) => "approve? y confirms, esc cancels".to_owned(),
                 Some(Verdict::Deny) => "deny? y confirms, esc cancels".to_owned(),
                 Some(Verdict::Change(_note)) => "ask for a change? y confirms".to_owned(),
@@ -268,6 +335,28 @@ impl ProposalsPane {
 
         out
     }
+}
+
+const UNDER_AGENT: &str = "an agent runs this window: proposals are for the user";
+
+fn call_for(picked: &Picked) -> ActionCall {
+    proposal_decide_call(&picked.ws, picked.id, picked.rev, &picked.verdict)
+}
+
+fn all_prompt(all: &PickedAll) -> String {
+    format!(
+        "approve all {} of {} ({})? y confirms, esc cancels",
+        all.picks.len(),
+        all.ws,
+        numbers(all.picks.iter())
+    )
+}
+
+fn numbers<'a>(picks: impl Iterator<Item = &'a Picked>) -> String {
+    picks
+        .map(|picked| format!("#{}", picked.id))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 impl Pane<Vec<ViewLine>> for ProposalsPane {
@@ -291,15 +380,17 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
             "k" | "up" => self.move_cursor(-1),
             "enter" => {
                 self.note = None;
+                self.all = None;
                 self.reviewing = self.row().is_some();
             }
             "a" => self.choose(Verdict::Approve),
+            "Y" => self.choose_all(),
             "d" => self.choose(Verdict::Deny),
             "c" => self.start_note(),
             "y" => self.confirm(),
             "escape" => {
                 self.note = None;
-                if self.picked.take().is_none() {
+                if self.picked.take().is_none() && self.all.take().is_none() {
                     self.reviewing = false;
                 }
             }
@@ -374,14 +465,14 @@ mod tests {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
         press(&mut pane, &["a", "y"]);
-        assert_eq!(pane.take_call(), None);
+        assert_eq!(pane.take_call(), []);
         press(&mut pane, &["enter", "a", "y"]);
 
         assert_eq!(
             pane.take_call(),
-            Some(proposal_decide_call("ws1", 3, 2, &Verdict::Approve))
+            [proposal_decide_call("ws1", 3, 2, &Verdict::Approve)]
         );
-        assert_eq!(pane.take_call(), None);
+        assert_eq!(pane.take_call(), []);
     }
 
     #[test]
@@ -389,12 +480,12 @@ mod tests {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
         press(&mut pane, &["enter", "d", "escape", "y"]);
-        assert_eq!(pane.take_call(), None);
+        assert_eq!(pane.take_call(), []);
         press(&mut pane, &["d", "y"]);
 
         assert_eq!(
             pane.take_call(),
-            Some(proposal_decide_call("ws1", 3, 2, &Verdict::Deny))
+            [proposal_decide_call("ws1", 3, 2, &Verdict::Deny)]
         );
     }
 
@@ -403,18 +494,18 @@ mod tests {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
         press(&mut pane, &["enter", "c", "enter"]);
-        assert_eq!(pane.take_call(), None);
+        assert_eq!(pane.take_call(), []);
         pane.insert("shorter, please");
         press(&mut pane, &["backspace", "enter"]);
 
         assert_eq!(
             pane.take_call(),
-            Some(proposal_decide_call(
+            [proposal_decide_call(
                 "ws1",
                 3,
                 2,
                 &Verdict::Change("shorter, pleas".to_owned())
-            ))
+            )]
         );
         assert_eq!(pane.writing(), false);
     }
@@ -425,7 +516,7 @@ mod tests {
 
         press(&mut pane, &["enter", "a", "y"]);
 
-        assert_eq!(pane.take_call(), None);
+        assert_eq!(pane.take_call(), []);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
             Some("! an agent runs this window: proposals are for the user")
@@ -440,7 +531,7 @@ mod tests {
 
         press(&mut pane, &["y"]);
 
-        assert_eq!(pane.take_call(), None);
+        assert_eq!(pane.take_call(), []);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
             Some("! pick a proposal and a choice first")
@@ -460,7 +551,7 @@ mod tests {
 
         assert_eq!(
             pane.take_call(),
-            Some(proposal_decide_call("ws1", 2, 1, &Verdict::Approve))
+            [proposal_decide_call("ws1", 2, 1, &Verdict::Approve)]
         );
     }
 
@@ -478,8 +569,75 @@ mod tests {
                 "@@ -1 +1,2 @@",
                 " a",
                 "+b",
-                "a approve  d deny  c ask for a change  esc close",
+                "a approve  d deny  c ask for a change  Y approve all  esc close",
             ]
+        );
+    }
+
+    fn approval(ws: &str, id: u64, rev: u64) -> ActionCall {
+        proposal_decide_call(ws, id, rev, &Verdict::Approve)
+    }
+
+    #[test]
+    fn approve_all_takes_the_pending_proposals_of_one_workspace_after_a_confirm() {
+        let mut changed = row("ws1", 3, 1);
+        changed.status = "changed".to_owned();
+        let rows = vec![
+            row("ws1", 1, 1),
+            row("ws1", 2, 4),
+            changed,
+            row("ws2", 1, 1),
+        ];
+        let mut pane = pane_with(rows, false);
+
+        press(&mut pane, &["Y", "y", "enter", "Y", "escape", "y"]);
+        assert_eq!(pane.take_call(), []);
+        press(&mut pane, &["Y"]);
+        assert_eq!(
+            texts(&pane).last().map(String::as_str),
+            Some("approve all 2 of ws1 (#1 #2)? y confirms, esc cancels")
+        );
+        press(&mut pane, &["y"]);
+
+        assert_eq!(
+            pane.take_call(),
+            [approval("ws1", 1, 1), approval("ws1", 2, 4)]
+        );
+    }
+
+    #[test]
+    fn an_approve_all_is_dropped_when_the_cursor_lands_on_another_workspace() {
+        let mut pane = pane_with(vec![row("ws1", 1, 1), row("ws2", 1, 1)], false);
+        press(&mut pane, &["enter", "Y"]);
+        serve(&mut pane, vec![row("ws2", 1, 1)]);
+
+        press(&mut pane, &["enter", "y"]);
+
+        assert_eq!(pane.take_call(), []);
+    }
+
+    #[test]
+    fn approve_all_skips_and_names_what_changed_since_it_was_shown() {
+        let mut pane = pane_with(
+            vec![row("ws1", 1, 1), row("ws1", 2, 1), row("ws1", 3, 1)],
+            false,
+        );
+        press(&mut pane, &["enter", "Y"]);
+        serve(
+            &mut pane,
+            vec![row("ws1", 2, 1), row("ws1", 3, 2), row("ws1", 4, 1)],
+        );
+        assert_eq!(
+            texts(&pane).last().map(String::as_str),
+            Some("approve all 3 of ws1 (#1 #2 #3)? y confirms, esc cancels")
+        );
+
+        press(&mut pane, &["y"]);
+
+        assert_eq!(pane.take_call(), [approval("ws1", 2, 1)]);
+        assert_eq!(
+            texts(&pane).last().map(String::as_str),
+            Some("! skipped #1 #3 of ws1: changed or gone, read again")
         );
     }
 }

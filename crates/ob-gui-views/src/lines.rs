@@ -2,12 +2,17 @@
 
 use ob_gui_api::Token;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    Silenced,
+}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Span {
     /// Without control characters.
     pub text: String,
     /// The shell resolves it against the theme.
     pub token: Token,
+    pub mark: Option<Mark>,
 }
 
 impl Span {
@@ -18,6 +23,16 @@ impl Span {
         Self {
             text: text.chars().filter(|ch| !ch.is_control()).collect(),
             token,
+            mark: None,
+        }
+    }
+
+    #[must_use]
+    pub const fn mark(mark: Mark, token: Token) -> Self {
+        Self {
+            text: String::new(),
+            token,
+            mark: Some(mark),
         }
     }
 }

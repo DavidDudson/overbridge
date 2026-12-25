@@ -5,7 +5,9 @@
 use ob_gui_api::{WORKSPACE_LIST, action_commands};
 
 use crate::chords::CHORDS;
-use crate::controller::{HISTORY_KEYS, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY};
+use crate::controller::{
+    HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY,
+};
 use crate::screens::{SCREENS, key_label};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,7 +41,13 @@ const DOWN: Row = row(&["j", "down"], "Move down");
 const UP: Row = row(&["k", "up"], "Move up");
 const CLOSE: Row = row(&["q"], "Close");
 
-const WORK: &[Row] = &[DOWN, UP, row(&["s"], "Sort"), CLOSE];
+const WORK: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["s"], "Sort"),
+    row(&["x"], "Silence or un-silence"),
+    CLOSE,
+];
 const REVIEWS: &[Row] = &[DOWN, UP, row(&["tab"], "Yours or asked of you"), CLOSE];
 const PERF: &[Row] = &[row(&["tab"], "Next table"), row(&["s"], "Sort"), CLOSE];
 const REQUESTS: &[Row] = &[
@@ -49,6 +57,7 @@ const REQUESTS: &[Row] = &[
     row(&["a"], "Approve once"),
     row(&["w"], "Approve for the workspace"),
     row(&["d"], "Deny"),
+    row(&["N"], "Deny with a note"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Cancel"),
     CLOSE,
@@ -58,6 +67,7 @@ const PROPOSALS: &[Row] = &[
     UP,
     row(&["enter"], "Review the proposal"),
     row(&["a"], "Approve"),
+    row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),
     row(&["c"], "Ask for a change"),
     row(&["y"], "Confirm"),
@@ -102,6 +112,7 @@ const DIFF: &[Row] = &[
     row(&["Z"], "Fold all"),
     row(&["e"], "Expand all"),
     row(&["m"], "Unified or split"),
+    row(&["enter"], "Open or close a hidden file"),
     row(&["a"], "Focused or everything"),
     row(&["c"], "Relaxed context"),
     row(&["v"], "Select lines"),
@@ -238,6 +249,11 @@ fn window(leader: Option<&str>) -> Group {
             TOGGLE_SIDEBAR_COMMAND,
             format!("{} {TOGGLE_SIDEBAR_KEY}", key_label(leader)),
             "Collapse or expand the sidebar",
+        ));
+        rows.push(binding(
+            MORE_COMMAND,
+            format!("{} {MORE_KEY}", key_label(leader)),
+            "Open the More menu",
         ));
     }
 

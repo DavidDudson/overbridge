@@ -1,24 +1,17 @@
 name: release
 
-# Tags the version and publishes the GitHub release with the per-platform binaries. The version comes from the
-# conventional commits since the last v* tag (`cargo xtask release-next`), or from the root Cargo.toml when that is ahead of the tag.
-# The bump job writes it into every place that declares it (`cargo xtask version-set`) in one `chore(release)` commit on main; the
-# release is built and tagged from that commit. Needs a ruleset that lets github-actions push to main.
-# This workflow runs no CI: ci-ok gates pull requests and ci.yml re-runs on main.
-
 on:
   push:
     branches: [main]
     # A docs-only push can't change the version. Other Markdown is code (embedded prompts, skills, the
     # rust-style guide the xtask test compiles), so it still runs.
     paths-ignore: ["README.md", "docs/**", "!docs/rust-style.md", "!docs/manual.md"]
-  # Rerun a release by hand from main after a failed run.
+  schedule:
+    - cron: "23 4 * * *"
   workflow_dispatch:
 
-# One release at a time: a newer push replaces a waiting run (a release covers every commit since the last tag).
-# A run in progress is never cancelled.
 concurrency:
-  group: release
+  group: release-${{ github.event_name == 'schedule' && 'nightly' || 'stable' }}
   cancel-in-progress: false
 
 permissions:
@@ -32,64 +25,36 @@ jobs:
     timeout-minutes: 10
     outputs:
       version: ${{ steps.next.outputs.version }}
+      last: ${{ steps.next.outputs.last }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history: git describe and git log need the commits back to the last v* tag.
           fetch-depth: 0
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - id: next
         shell: bash # -eo pipefail: a failing git log must not read as "nothing to release"
         run: |
-          last=$(git describe --tags --abbrev=0 --match 'v*')
-          current=$(cargo run --locked -q -p xtask -- version-get)
-          version=$(git log --format=%B%x00 "$last"..HEAD | cargo run --locked -q -p xtask -- release-next "$last" "$current")
+          last=$(git tag --list 'v[0-9]*' --sort=-v:refname | sed '/-/d' | sed -n 1p)
+          today=$(date -u +%Y%m%d)
+          mode=any
+          if [ "$GITHUB_EVENT_NAME" = push ]; then mode=auto; fi
+          since=$last
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            newest=$(git tag --list 'v*-nightly.*' --sort=-creatordate | sed -n 1p)
+            since="${newest:-$last}^"
+          fi
+          version=$(git log --format=%B%x00 "$since"..HEAD | cargo run --locked -q -p xtask -- release-next "$mode" "$last" "$today")
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ -n "$version" ]; then
+            version="$version-nightly.$today"
+          fi
           echo "last=$last version=${version:-none}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
-  bump:
-    needs: version
-    if: needs.version.outputs.version != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write # the release commit on main
-    outputs:
-      sha: ${{ steps.commit.outputs.sha }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - id: commit
-        shell: bash
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          cargo run --locked -q -p xtask -- version-set "$VERSION"
-          cargo run --locked -q -p xtask -- version-check
-          # No change when Cargo.toml already names the version (a jump committed by hand, or a rerun).
-          if ! git diff --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -qam "chore(release): v$VERSION"
-            # Merges land on main while this job runs and can reject the push, so rebase the release commit onto
-            # the latest main, redo the bump and retry a bounded number of times.
-            for attempt in 1 2 3 4 5; do
-              git push origin HEAD:main && break
-              if [ "$attempt" = 5 ]; then echo "::error::push to main rejected $attempt times"; exit 1; fi
-              git fetch -q origin main
-              git reset -q --hard origin/main
-              cargo run --locked -q -p xtask -- version-set "$VERSION"
-              cargo run --locked -q -p xtask -- version-check
-              if git diff --quiet; then break; fi
-              git commit -qam "chore(release): v$VERSION"
-            done
-          fi
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "last=$last" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: [version, bump]
+    needs: version
+    if: needs.version.outputs.version != ''
     name: build / ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -108,12 +73,13 @@ jobs:
       VERSION: v${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.bump.outputs.sha }}
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           save-if: false # published binaries never come from a cache this job wrote
+      - name: Set the version
+        shell: bash
+        run: cargo run --locked -q -p xtask -- version-set "${VERSION#v}"
       - name: Build
         shell: bash
         run: |
@@ -146,30 +112,50 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [version, bump, build]
+    needs: [version, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write # the tag and the GitHub release
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: assets
+          path: ${{ runner.temp }}/assets
           merge-multiple: true
       - name: Release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+          LAST: ${{ needs.version.outputs.last }}
+          ASSETS: ${{ runner.temp }}/assets
         run: |
+          tag="v$VERSION"
+          breaking=$(git log -E --format='- %s' --grep='^[a-z]+(\([^)]*\))?!:' --grep='^[*[:space:]-]*BREAKING[ -]CHANGE:' "$LAST"..HEAD)
+          flags=()
+          if [ -n "$breaking" ]; then flags+=(--notes "$(printf '## Breaking changes\n\nGated changes stay off outside nightlies and OVERBRIDGE_NEXT=1.\n\n%s' "$breaking")"); fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then flags+=(--prerelease --latest=false); fi
+          cargo run --locked -q -p xtask -- version-set "$VERSION"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qam "chore(release): $tag"
+          sha=$(git rev-parse HEAD)
+          git push -qf origin "HEAD:refs/heads/release-tmp/$tag"
+          trap 'git push -q origin ":refs/heads/release-tmp/$tag"' EXIT
           # A draft has no tag: it goes public, and the tag appears, only once every asset is attached.
-          tag="v${{ needs.version.outputs.version }}"
-          gh release create "$tag" assets/*.tar.gz assets/*.sha256 \
-            --repo "$GITHUB_REPOSITORY" --target "${{ needs.bump.outputs.sha }}" --generate-notes --draft
+          gh release create "$tag" "$ASSETS"/*.tar.gz "$ASSETS"/*.sha256 --repo "$GITHUB_REPOSITORY" \
+            --target "$sha" --generate-notes --notes-start-tag "$LAST" "${flags[@]}" --draft
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
 
   # GITHUB_TOKEN's release event starts no workflow, but its dispatch does. A separate job, so a failed
   # dispatch does not skip the tap and can be rerun alone.
   site:
     needs: publish
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -184,6 +170,7 @@ jobs:
   # (a fine-grained token with contents:write on the tap repo only) is set, so a release never fails without it.
   tap:
     needs: [version, publish]
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

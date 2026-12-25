@@ -1,3 +1,7 @@
+//! Viewport and cursor over an `ob-diffview` layout.
+
+use std::collections::BTreeSet;
+
 use ob_diff::FileDiff;
 use ob_diffview::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of};
 
@@ -5,7 +9,7 @@ use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comments, Side};
 use crate::copy::rows_text;
 use crate::findings::Findings;
-use crate::focus::{FileFocus, hidden, hides_change, shown};
+use crate::focus::{FileFocus, hidden, hides_change, reasons, shown};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
 
@@ -23,6 +27,7 @@ pub struct DiffState {
     /// In file order; a file without one is drawn whole.
     focus: Vec<Option<FileFocus>>,
     mask: Vec<Shown>,
+    opened: BTreeSet<(String, usize)>,
     everything: bool,
     relaxed: bool,
     layout: Layout,
@@ -45,6 +50,7 @@ impl DiffState {
             folds,
             focus: Vec::new(),
             mask: Vec::new(),
+            opened: BTreeSet::new(),
             everything: false,
             relaxed: false,
             layout,
@@ -62,6 +68,7 @@ impl DiffState {
         let mut next = Self::new(files, self.mode);
         next.everything = self.everything;
         next.relaxed = self.relaxed;
+        next.opened.clone_from(&self.opened);
         next.set_findings(self.findings.clone(), 1);
         next.set_focus(focus, 1);
         next
@@ -103,6 +110,98 @@ impl DiffState {
         }
     }
 
+    #[must_use]
+    pub fn is_open(&self, file: usize) -> bool {
+        self.open_key(file)
+            .is_some_and(|key| self.opened.contains(&key))
+    }
+
+    #[must_use]
+    pub fn hidden_count(&self) -> usize {
+        let rows = self.layout.window(0, self.layout.len());
+        rows.iter()
+            .filter(|row| matches!(row, Row::Hidden { file: Some(_) }))
+            .count()
+    }
+
+    pub fn pick_row(&mut self, row: usize, height: usize) {
+        self.cursor = row.min(self.last_row());
+        self.reveal(height);
+    }
+
+    #[must_use]
+    pub fn on_hidden_file(&self) -> bool {
+        matches!(
+            self.layout.row(self.cursor),
+            Some(Row::Hidden { file: Some(_) })
+        )
+    }
+
+    fn in_hidden_section(&self) -> bool {
+        matches!(self.layout.row(self.cursor), Some(Row::Hidden { .. }))
+    }
+
+    pub fn goto_hidden(&mut self, file: usize, height: usize) -> bool {
+        let row = self
+            .layout
+            .window(0, self.layout.len())
+            .iter()
+            .position(|row| matches!(row, Row::Hidden { file: Some(at) } if *at == file));
+        self.jump(row, height)
+    }
+
+    pub fn toggle_hidden(&mut self, height: usize) -> bool {
+        let Some(&Row::Hidden { file: Some(file) }) = self.layout.row(self.cursor) else {
+            return false;
+        };
+        if self.is_open(file) {
+            self.set_open(file, false, height);
+        } else {
+            self.open_file(file, height);
+        }
+        true
+    }
+
+    pub fn open_file(&mut self, file: usize, height: usize) -> bool {
+        if self.layout.file_row(file).is_none() {
+            self.set_open(file, true, height);
+        }
+        self.goto_file(file, height)
+    }
+
+    fn set_open(&mut self, file: usize, open: bool, height: usize) {
+        let Some(key) = self.open_key(file) else {
+            return;
+        };
+        if open {
+            self.opened.insert(key);
+        } else {
+            self.opened.remove(&key);
+        }
+        self.relayout(height);
+    }
+
+    fn open_key(&self, file: usize) -> Option<(String, usize)> {
+        let path = &self.files.get(file)?.path;
+        let before = self.files.iter().take(file);
+        Some((path.clone(), before.filter(|one| one.path == *path).count()))
+    }
+
+    fn hidden_files(&self, mask: &[Shown]) -> Vec<usize> {
+        let mut hidden: Vec<usize> = mask
+            .iter()
+            .enumerate()
+            .filter(|(_, shown)| **shown == Shown::Hidden)
+            .map(|(file, _)| file)
+            .collect();
+        hidden.sort_by_key(|&file| {
+            let focus = self.focus.get(file).and_then(Option::as_ref);
+            focus
+                .and_then(|focus| reasons(&focus.note).first().map(|reason| reason.as_str()))
+                .unwrap_or_default()
+        });
+        hidden
+    }
     /// Counted whichever view is drawn.
     #[must_use]
     pub fn hidden(&self) -> (usize, u64) {
@@ -215,6 +314,7 @@ impl DiffState {
     pub fn current_file(&self) -> Option<usize> {
         match self.layout.row(self.cursor)? {
             Row::File { file } | Row::Note { file, .. } => Some(*file),
+            Row::Hidden { file } => *file,
             Row::Hunk { id, .. }
             | Row::Context { id, .. }
             | Row::Removed { id, .. }
@@ -227,6 +327,9 @@ impl DiffState {
 
     /// False on the last one.
     pub fn next_file(&mut self, height: usize) -> bool {
+        if self.in_hidden_section() {
+            return false;
+        }
         let from = self.current_file().map_or(0, |file| file.saturating_add(1));
         let next = (from..self.files.len()).find(|&next| self.layout.file_row(next).is_some());
         next.is_some_and(|file| self.goto_file(file, height))
@@ -234,6 +337,12 @@ impl DiffState {
 
     /// Of the current file, or the one before when already on it.
     pub fn prev_file(&mut self, height: usize) -> bool {
+        if self.in_hidden_section() {
+            let last = (0..self.files.len())
+                .rev()
+                .find(|&file| self.layout.file_row(file).is_some());
+            return last.is_some_and(|file| self.goto_file(file, height));
+        }
         let Some(file) = self.current_file() else {
             return false;
         };
@@ -359,7 +468,7 @@ impl DiffState {
     pub fn cursor_target(&self) -> Option<(usize, Option<usize>)> {
         let row = self.layout.row(self.cursor)?;
         match anchor_of(row) {
-            Anchor::Loose(_) => None,
+            Anchor::Loose(_) | Anchor::Hidden(_) => None,
             Anchor::File(file) => Some((file, None)),
             Anchor::Note(file, note) => Some((file, self.findings.get(note).map(|held| held.line))),
             Anchor::Hunk(id) => {
@@ -400,12 +509,23 @@ impl DiffState {
                 *file = Shown::All;
             }
         }
+        let listed = self.hidden_files(&mask);
+        for (file, shown) in mask.iter_mut().enumerate() {
+            if self.is_open(file) {
+                *shown = Shown::All;
+            }
+        }
         self.mask = mask;
-        let applied: &[Shown] = if self.everything { &[] } else { &self.mask };
+        let (applied, listed): (&[Shown], &[usize]) = if self.everything {
+            (&[], &[])
+        } else {
+            (&self.mask, &listed)
+        };
         let extras = Extras {
             shown: applied,
             notes: &notes,
             loose: &loose,
+            hidden: listed,
         };
         self.layout = Layout::build_noted(&self.files, self.mode, &self.folds, extras);
         self.mark = None;

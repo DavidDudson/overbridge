@@ -13,33 +13,52 @@ use crate::top_host::Prefetched;
 
 /// Blocking: run it on a background thread. Posts the decision, if any, before the read.
 pub(crate) struct Job {
-    call: Option<ActionCall>,
+    calls: Vec<ActionCall>,
     actions: Arc<Mutex<Actions>>,
     daemon: Option<Daemon>,
 }
 
 pub(crate) struct Done {
+    decided: bool,
     note: Option<String>,
     body: Result<String, FetchError>,
 }
 
 impl Job {
     pub(crate) fn run(self) -> Done {
-        let note = self.call.and_then(|call| {
-            self.actions.lock().map_or_else(
-                |_| Some("actions are unavailable".to_owned()),
-                |mut actions| actions.post(&call).err(),
-            )
-        });
+        let decided = !self.calls.is_empty();
+        let note = decided.then(|| post(&self.actions, &self.calls)).flatten();
         let body = self.daemon.as_ref().map_or_else(
             || Err(FetchError::Unavailable("no obd socket".to_owned())),
             |daemon| ob_gui_views::Fetch::get(daemon, &ViewKey::Proposals.path()),
         );
 
-        Done { note, body }
+        Done {
+            decided,
+            note,
+            body,
+        }
     }
 }
 
+fn post(actions: &Mutex<Actions>, calls: &[ActionCall]) -> Option<String> {
+    let Ok(mut actions) = actions.lock() else {
+        return Some("actions are unavailable".to_owned());
+    };
+    let many = calls.len() > 1;
+    let refused: Vec<String> = calls
+        .iter()
+        .filter_map(|call| {
+            let why = actions.post(call).err()?;
+            Some(match call.args.get("id") {
+                Some(id) if many => format!("skipped #{id}: {why}"),
+                _ => why,
+            })
+        })
+        .collect();
+
+    (!refused.is_empty()).then(|| refused.join("; "))
+}
 pub(crate) struct ProposalsHost {
     pane: ProposalsPane,
     actions: Arc<Mutex<Actions>>,
@@ -58,17 +77,18 @@ impl ProposalsHost {
         }
     }
 
-    fn job(&self, call: Option<ActionCall>) -> Job {
+    fn job(&self, calls: Vec<ActionCall>) -> Job {
         Job {
-            call,
+            calls,
             actions: Arc::clone(&self.actions),
             daemon: self.daemon.clone(),
         }
     }
 
-    /// For when the pane opens.
-    pub(crate) fn reader(&self) -> Job {
-        self.job(None)
+    /// A read of the proposals with no decision, for when the pane opens.
+    pub(crate) fn reader(&mut self) -> Job {
+        self.note = None;
+        self.job(Vec::new())
     }
 
     /// Returns a job when the key confirmed a decision.
@@ -79,7 +99,8 @@ impl ProposalsHost {
         } else {
             self.pane.key(key)
         };
-        let job = self.pane.take_call().map(|call| self.job(Some(call)));
+        let calls = self.pane.take_call();
+        let job = (!calls.is_empty()).then(|| self.job(calls));
 
         (outcome, job)
     }
@@ -99,7 +120,9 @@ impl ProposalsHost {
     }
 
     pub(crate) fn finish(&mut self, done: Done) {
-        self.note = done.note;
+        if done.decided {
+            self.note = done.note;
+        }
         self.apply(done.body);
     }
 
@@ -113,8 +136,8 @@ impl ProposalsHost {
     }
 }
 
-/// A note takes printable text whole.
-fn is_text(key: &Key, text: Option<&str>) -> bool {
+/// Whether `key` typed printable text, which a note takes whole.
+pub(crate) fn is_text(key: &Key, text: Option<&str>) -> bool {
     let plain = key.name != "enter" && key.name != "escape" && key.name != "backspace";
 
     plain && text.is_some_and(|typed| !typed.is_empty() && typed.chars().all(|ch| !ch.is_control()))
@@ -156,7 +179,8 @@ mod tests {
         std::fs::create_dir_all(dir.join(".overbridge")).expect("meta");
         std::fs::write(dir.join(".overbridge").join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
         let mut host = ProposalsHost::new(dir.to_owned(), Some(daemon), false);
-        host.finish(host.reader().run());
+        let first = host.reader().run();
+        host.finish(first);
 
         (host, posted)
     }
@@ -214,6 +238,44 @@ mod tests {
         assert_eq!(
             sent.first().map(|body| body["args"].clone()),
             Some(json!({"workspace": "ws1", "id": 3, "rev": 2, "verdict": "change", "note": "s!"}))
+        );
+    }
+
+    #[test]
+    fn every_refused_approval_of_a_batch_is_named() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-prop-host-all-{}", std::process::id()));
+        let (mut host, posted) = host_in(
+            &dir,
+            r#"{"id":"act-1","status":"failed","error":"proposal changed"}"#,
+        );
+        host.apply(Ok(PROPOSALS.replace(
+            "]}",
+            r#",{"ws":"ws1","id":4,"rev":1,"file":"a.md","kind":"docs","why":"w","diff":"+a","status":"pending"}]}"#,
+        )));
+
+        let job = press(
+            &mut host,
+            &[("enter", None), ("Y", Some("Y")), ("y", Some("y"))],
+        )
+        .expect("a job");
+        host.finish(job.run());
+
+        host.finish(
+            Job {
+                calls: Vec::new(),
+                actions: Arc::clone(&host.actions),
+                daemon: None,
+            }
+            .run(),
+        );
+
+        let sent = posted.lock().expect("lock").len();
+        let shown = host.lines().last().map(ViewLine::text);
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(sent, 2);
+        assert_eq!(
+            shown.as_deref(),
+            Some("! skipped #3: proposal changed; skipped #4: proposal changed")
         );
     }
 

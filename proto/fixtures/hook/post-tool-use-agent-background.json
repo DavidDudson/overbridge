@@ -1,0 +1,26 @@
+{
+  "name": "post-tool-use-agent-background",
+  "input": {
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Agent",
+    "tool_input": {},
+    "tool_response": {
+      "status": "async_launched",
+      "agentId": "a1",
+      "description": "scan the logs"
+    },
+    "tool_use_id": "t1",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "agent/ws1.bg/a1": "scan the logs",
+      "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>}",
+      "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PostToolUse\",\"tool\":\"Agent\",\"id\":\"t1\",\"out\":29,\"lines\":3}\n",
+      "server.start": "",
+      "top/ws1.refresh": ""
+    }
+  }
+}

@@ -8,6 +8,7 @@ paths:
 ---
 
 - Keep the hard deny list in `crates/ob-request-policy`; `tests/golden.json` replays the recorded verdicts. Entries in `request.allow` must pass `programVerdict` at config parse.
+- Take a denial note only from the person deciding (`request-deny`'s `note`), keep it on the record as one capped line, leave it out of audit and history, and give it to the agent with the denial (request reply and permission prompt).
 - Treat sudo as `manual`: show it, never run it.
 - Keep the `request` config block root-only.
 - Run an approved argv with no shell, a scrubbed env and git hardening via `GIT_CONFIG_*`. Re-judge policy at run time. Bind approval to the digest the user saw.

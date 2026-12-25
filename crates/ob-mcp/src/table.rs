@@ -59,6 +59,10 @@ pub struct Flag {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool mirrors one key of the tool table"
+)]
 pub struct Spec {
     pub tool: String,
     pub cli: Vec<String>,
@@ -75,6 +79,8 @@ pub struct Spec {
     /// Whether a cancelled call, or a client that left, kills the command. Only for one that is safe to stop midway.
     #[serde(default)]
     pub cancellable: bool,
+    #[serde(default, rename = "defersRead")]
+    pub defers_read: bool,
 }
 
 /// A fact about a failed call that the CLI's own message lacks.

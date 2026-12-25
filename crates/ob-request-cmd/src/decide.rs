@@ -1,6 +1,6 @@
 //! A request runs exactly as shown, after the user reads it all and confirms at a terminal.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::history::{self, Event};
 use crate::outcome::outcome_reply;
@@ -8,6 +8,8 @@ use crate::reply::{Facts, Reply, USER_USAGE, reply, reply_owned};
 use crate::run::{self, Decision};
 use crate::store::{Record, Status, StoreError, audit, find_by_prefix, read_request, transition};
 use crate::view::{describe_request, short_id};
+
+const NOTE_MAX_CHARS: usize = 1000;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum DenyError {
@@ -19,14 +21,33 @@ pub(crate) enum DenyError {
     Store(#[from] StoreError),
 }
 
-fn deny_record(found: &Record, facts: &Facts<'_>, now: i64) -> Result<Record, DenyError> {
+fn one_line_note(text: &str) -> Option<String> {
+    let line: String = text
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    let kept: String = line.trim().chars().take(NOTE_MAX_CHARS).collect();
+
+    (!kept.is_empty()).then_some(kept)
+}
+
+fn deny_record(
+    found: &Record,
+    note: Option<&str>,
+    facts: &Facts<'_>,
+    now: i64,
+) -> Result<Record, DenyError> {
     let current = read_request(facts.meta, &found.id)
         .filter(|record| record.digest == found.digest)
         .ok_or(DenyError::Changed)?;
-    let patch = [
+    let mut patch = vec![
         ("status", json!(Status::Denied.name())),
         ("decidedAt", json!(now)),
     ];
+    patch.extend(
+        note.and_then(one_line_note)
+            .map(|note| ("note", Value::String(note))),
+    );
     let next = transition(
         facts.meta,
         &found.id,
@@ -120,18 +141,25 @@ pub(crate) fn approve_shown(args: &[String], facts: &Facts<'_>) -> Reply {
 
 /// `deny-shown <id> <digest>`: `deny` for a person who confirmed in a frontend.
 pub(crate) fn deny_shown_command(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
-    let [id, digest] = args else {
-        return reply(1, &[USER_USAGE]);
+    let (id, digest, note) = match args {
+        [id, digest] => (id, digest, None),
+        [id, digest, flag, note] if flag == "--note" => (id, digest, Some(note.as_str())),
+        _ => return reply(1, &[USER_USAGE]),
     };
 
-    match deny_shown(id, digest, facts, now) {
+    match deny_shown(id, digest, note, facts, now) {
         Ok(()) => reply_owned(0, &[format!("denied {}", short_id(id))]),
         Err(reason) => reply_owned(1, &[format!("overbridge request: {reason}")]),
     }
 }
 
-fn settle_denied(found: &Record, facts: &Facts<'_>, now: i64) -> Result<(), DenyError> {
-    let next = deny_record(found, facts, now)?;
+fn settle_denied(
+    found: &Record,
+    note: Option<&str>,
+    facts: &Facts<'_>,
+    now: i64,
+) -> Result<(), DenyError> {
+    let next = deny_record(found, note, facts, now)?;
 
     audit(facts.meta, "denied", &next, now, &[]);
     history::record(
@@ -154,6 +182,7 @@ fn settle_denied(found: &Record, facts: &Facts<'_>, now: i64) -> Result<(), Deny
 pub(crate) fn deny_shown(
     id: &str,
     digest: &str,
+    note: Option<&str>,
     facts: &Facts<'_>,
     now: i64,
 ) -> Result<(), DenyError> {
@@ -161,7 +190,7 @@ pub(crate) fn deny_shown(
         .filter(|record| record.digest == digest)
         .ok_or(DenyError::Changed)?;
 
-    settle_denied(&current, facts, now)
+    settle_denied(&current, note, facts, now)
 }
 
 pub(crate) fn deny(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
@@ -170,7 +199,7 @@ pub(crate) fn deny(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
         Err(refusal) => return refusal,
     };
 
-    match settle_denied(&found, facts, now) {
+    match settle_denied(&found, None, facts, now) {
         Ok(()) => reply_owned(0, &[format!("denied {}", short_id(&found.id))]),
         Err(reason) => reply_owned(1, &[format!("overbridge request: {reason}")]),
     }

@@ -408,7 +408,7 @@ fn decide(action: &Action, facts: &Facts<'_>, forward: Forward<'_>) -> String {
     }
 
     match action {
-        Action::Deny { id, digest } => match deny_shown(id, digest, facts, (facts.now)()) {
+        Action::Deny { id, digest } => match deny_shown(id, digest, None, facts, (facts.now)()) {
             Ok(()) if permission => "declined. The agent is told to continue with other work".to_owned(),
             Ok(()) => "denied. The agent is told, and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
             Err(reason) if permission => format!("not declined: {reason}"),

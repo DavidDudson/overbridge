@@ -129,6 +129,7 @@ pub(crate) struct Record {
     pub(crate) started_at: Option<i64>,
     pub(crate) decided_at: Option<i64>,
     pub(crate) refusal: Option<String>,
+    pub(crate) note: Option<String>,
     pub(crate) result: Option<Finished>,
 }
 
@@ -269,6 +270,7 @@ fn fields_of(raw: &Map<String, Value>) -> Option<Record> {
         started_at: number_field(raw, "startedAt"),
         decided_at: number_field(raw, "decidedAt"),
         refusal: text_field(raw, "refusal"),
+        note: text_field(raw, "note"),
         result: raw
             .get("result")
             .and_then(Value::as_object)
@@ -642,6 +644,7 @@ fn new_file(id: &str, new: &NewRequest<'_>, limits: &Limits, now: i64) -> Map<St
         started_at: None,
         decided_at: None,
         refusal: None,
+        note: None,
         result: None,
     };
     let mut file = Map::new();

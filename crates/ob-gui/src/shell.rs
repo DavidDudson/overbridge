@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -23,12 +24,14 @@ use ob_gui_api::{
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
-use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, start_call, std_duration};
-use ob_proto::gui::WorkRow;
+use ob_gui_views::{
+    ActionCall, DiffTarget, FetchError, GuiViewsSection, ViewLine, start_call, std_duration,
+};
+use ob_proto::gui::{LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
-use crate::card_menu::pull_request;
+use crate::card_menu::{Choice as MenuChoice, more, pull_request};
 use crate::changes::Change;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_help, is_leave, is_next_waiting, is_open_editor, is_resume,
@@ -37,7 +40,7 @@ use crate::chords::{
     under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
-use crate::controller::{Controller, OPEN_PALETTE, Outcome, TOGGLE_SIDEBAR_KEY};
+use crate::controller::{Controller, MORE_KEY, OPEN_PALETTE, Outcome, TOGGLE_SIDEBAR_KEY};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
@@ -52,12 +55,16 @@ use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::options::Options;
 use crate::overlays::command_palette::{self, CommandPalette};
+use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice};
+use crate::pane_frame::PaneFrame;
 use crate::proposals_host::{self, ProposalsHost};
 use crate::rail;
+use crate::removal;
+use crate::removal_view;
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::screens::{self, SCREENS};
@@ -84,6 +91,8 @@ const SHEET_STEP: f32 = 60.0;
 const NOTICES_RIGHT: f32 = 12.0;
 const NOTICES_BOTTOM: f32 = 68.0;
 const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
+const LOCAL_READ: Duration = Duration::from_secs(60);
+const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
 const SETTLE: Duration = Duration::from_secs(3);
 /// Wait after the idle hold before a bench run prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
@@ -100,6 +109,10 @@ fn load_task(loader: Option<Loader>, cx: &AsyncApp) -> Task<Option<Result<Loaded
         .spawn(async move { loader.map(|loader| loader.load()) })
 }
 
+fn local_task(daemon: Daemon, ws: String, cx: &AsyncApp) -> Task<Result<LocalWork, String>> {
+    cx.background_executor()
+        .spawn(async move { removal::read(&daemon.within(LOCAL_READ), &ws) })
+}
 /// False once the shell is gone.
 fn show_loaded(
     shell: &WeakEntity<Shell>,
@@ -177,6 +190,12 @@ enum Cover {
     Shortcuts,
 }
 
+#[derive(Default)]
+struct Removals {
+    reading: Option<String>,
+    leaving: HashSet<String>,
+}
+
 pub(crate) struct Shell {
     started: Instant,
     options: Options,
@@ -197,6 +216,7 @@ pub(crate) struct Shell {
     /// The `gui-views` section as served at start.
     section: GuiViewsSection,
     actions: Actions,
+    removals: Removals,
     /// A prompt for the next key, or why an action failed.
     notice: Option<String>,
     notices: Entity<NoticeStack>,
@@ -230,8 +250,10 @@ pub(crate) struct Shell {
     root: std::path::PathBuf,
     daemon: Option<Daemon>,
     tabs: Tabs,
+    tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_open: HashSet<String>,
+    more: MoreMenu,
     /// The diff comes back, reloaded, when the editor exits.
     diff_return: HashSet<String>,
     /// The key handler opens it.
@@ -274,6 +296,7 @@ impl Shell {
             )
         });
         let (root_for_actions, actions_daemon) = (root.clone(), daemon.clone());
+        let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
@@ -325,7 +348,9 @@ impl Shell {
             root,
             daemon,
             tabs: Tabs::default(),
+            tab_actions,
             diff_open: HashSet::new(),
+            more: MoreMenu::default(),
             diff_return: HashSet::new(),
             edit_request: None,
             diff_error: None,
@@ -338,6 +363,7 @@ impl Shell {
             settings: launch.settings,
             section,
             actions: Actions::new(root_for_actions, actions_daemon),
+            removals: Removals::default(),
             notice: None,
             focus,
             reported: false,
@@ -873,6 +899,7 @@ impl Shell {
             (popup, Field::Popup),
             (self.review.noting(), Field::Note),
             (self.proposals.writing(), Field::Change),
+            (self.requests.writing(), Field::Denial),
             (filtering, Field::Filter),
         ]
         .into_iter()
@@ -1158,22 +1185,47 @@ impl Shell {
         .detach();
     }
 
+    fn post_tab_call(&self, call: ActionCall, cx: &Context<'_, Self>) {
+        let actions = Arc::clone(&self.tab_actions);
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    actions.lock().map_or_else(
+                        |_| Err("actions are unavailable".to_owned()),
+                        |mut actions| actions.post(&call),
+                    )
+                })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.tabs.posted(result);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
     /// True when the pane used it.
     fn tab_key(
         &mut self,
         tab: Tab,
-        key: &Key,
+        keystroke: &gpui::Keystroke,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        let key = &key_of(keystroke);
         let outcome = if tab == Tab::Requests {
-            let (outcome, job) = self.requests.key(key);
+            let (outcome, job) = self.requests.key(key, keystroke.key_char.as_deref());
             if let Some(job) = job {
                 Self::run_job(job, cx);
             }
             outcome
         } else {
-            self.tabs.key(tab, key)
+            let outcome = self.tabs.key(tab, key);
+            if let Some(call) = self.tabs.take_call() {
+                self.post_tab_call(call, cx);
+            }
+            outcome
         };
         if outcome == KeyOutcome::Ignored && key.name == "q" {
             self.toggle_tab(tab, window, cx);
@@ -1507,6 +1559,7 @@ impl Shell {
         let Some(keystroke) = palette_model::keystroke(key) else {
             return;
         };
+        let from_list = self.list_has_keyboard(window);
         self.cover = Cover::None;
         self.overlay = Overlay::None;
         self.focus_top(false);
@@ -1518,6 +1571,9 @@ impl Shell {
             window,
             cx,
         );
+        if !from_list && self.controller.prompt().is_none() && !self.controller.awaiting_confirm() {
+            self.focus_pane(window, cx);
+        }
     }
 
     fn list_note(&self) -> Option<Div> {
@@ -1854,34 +1910,38 @@ impl Shell {
             let rows = host.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
+        let content = self.tab_content(&workspace, cx);
+
+        Some(self.framed_pane(&workspace, content, cx))
+    }
+
+    fn tab_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
         if let Some(message) = &self.diff_error {
-            return Some(
-                div()
-                    .p(px(PAD))
-                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                    .child(format!("{workspace}: {message}"))
-                    .into_any_element(),
-            );
+            return div()
+                .p(px(PAD))
+                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                .child(format!("{workspace}: {message}"))
+                .into_any_element();
         }
-        if self.diff_open.contains(&workspace)
-            && let Some(area) = self.diff_area(&workspace, cx)
+        if self.diff_open.contains(workspace)
+            && let Some(area) = self.diff_area(workspace, cx)
         {
-            return Some(area);
+            return area;
         }
         let id = self
             .editors
-            .get(&workspace)
+            .get(workspace)
             .and_then(|stack| stack.last())
             .cloned()
-            .unwrap_or_else(|| session_id(&workspace, self.kind_of(&workspace)));
-        Some(match self.terminals.view(&id) {
+            .unwrap_or_else(|| session_id(workspace, self.kind_of(workspace)));
+        match self.terminals.view(&id) {
             Ok(view) => view,
             Err(message) => div()
                 .p(px(PAD))
                 .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
                 .child(format!("{workspace}: {message}"))
                 .into_any_element(),
-        })
+        }
     }
 
     /// True when one matched.
@@ -1966,9 +2026,112 @@ impl Shell {
         }
     }
 
+    fn ask_removal(&mut self, ws: String, window: &Window, cx: &Context<'_, Self>) {
+        let Some(daemon) = self.daemon.clone() else {
+            self.notice = Some(format!("no server to ask what {ws} holds"));
+            return;
+        };
+        if self.removals.leaving.contains(&ws) {
+            self.notice = Some(format!("{ws} is already being removed"));
+            return;
+        }
+        if self.removals.reading.is_some() {
+            return;
+        }
+        self.removals.reading = Some(ws.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let read = local_task(daemon, ws.clone(), cx).await;
+            this.update_in(cx, |shell, window, cx| {
+                shell.removals.reading = None;
+                match read {
+                    Ok(work) => shell.show_removal(&ws, &work, window, cx),
+                    Err(message) => shell.notice = Some(message),
+                }
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn show_removal(
+        &self,
+        ws: &str,
+        work: &LocalWork,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let face = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| card.ws == ws)
+            .map_or_default(|card| card.face.clone());
+        let name = face
+            .item
+            .as_deref()
+            .map_or_else(|| ws.to_owned(), empty_state::item_name);
+        let removal = removal::removal(&name, face.title.as_deref(), work);
+        let answer = |call: ActionCall| {
+            let (shell, ws) = (cx.entity().downgrade(), ws.to_owned());
+            move |_: &mut Window, cx: &mut App| {
+                let _gone = shell.update(cx, |shell, cx| shell.send_removal(&ws, &call, cx));
+            }
+        };
+        let mut dialog = removal_view::dialog(&removal, &self.theme)
+            .on_confirm(answer(removal.confirm.call.clone()));
+        if let Some(lose) = removal.lose {
+            dialog = dialog.other(lose.label, answer(lose.call));
+        }
+        dialog.open(&self.theme, window, cx);
+    }
+
+    fn send_removal(&mut self, ws: &str, call: &ActionCall, cx: &mut Context<'_, Self>) {
+        let pending = match self.actions.prepare(call) {
+            Ok(pending) => pending.within(REMOVAL_LIMIT),
+            Err(message) => {
+                self.notice = Some(message);
+                cx.notify();
+                return;
+            }
+        };
+        if !self.removals.leaving.insert(ws.to_owned()) {
+            return;
+        }
+        let progress = format!("removing {ws}\u{2026}");
+        let ws = ws.to_owned();
+        self.notice = Some(progress.clone());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let sent = cx
+                .background_executor()
+                .spawn(async move { pending.send() })
+                .await;
+            this.update(cx, |shell, cx| shell.removal_sent(&ws, sent, &progress, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn removal_sent(
+        &mut self,
+        ws: &str,
+        sent: Result<(), String>,
+        progress: &str,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.removals.leaving.remove(ws);
+        if let Err(message) = sent {
+            self.notice = Some(message);
+        } else if self.notice.as_deref() == Some(progress) {
+            self.notice = None;
+        }
+        cx.notify();
+    }
     fn carry_out(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
         match outcome {
-            Outcome::Idle | Outcome::Tab(_) => {}
+            Outcome::Idle | Outcome::Opened | Outcome::Tab(_) => {}
             Outcome::Quit => cx.quit(),
             Outcome::Slot(action) => {
                 let shown = match action {
@@ -1980,13 +2143,102 @@ impl Shell {
             }
             Outcome::Press(button) => self.press_button(&button, cx),
             Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
+            Outcome::Remove(ws) => self.ask_removal(ws, window, cx),
             Outcome::Notice(message) => self.notice = Some(message),
             Outcome::Link(url) => cx.open_url(&url),
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
+            Outcome::More => self.open_more(window, cx),
         }
     }
 
+    fn open_more(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.more.open.is_some() {
+            return;
+        }
+        if self.overlay != Overlay::None || self.cover != Cover::None || self.open_tab().is_some() {
+            self.notice = Some("no agent pane is showing".to_owned());
+            return;
+        }
+        let focused = self.controller.workspaces().focused();
+        let Some(card) = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| Some(card.ws.as_str()) == focused)
+        else {
+            return;
+        };
+        let shell = cx.entity().downgrade();
+        let entries: Vec<Entry> = more(card)
+            .into_iter()
+            .map(|choice| more_entry(&card.ws, choice, shell.clone()))
+            .collect();
+        let ws = card.ws.clone();
+        let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
+            shell.more.open = None;
+            cx.notify();
+        });
+        self.more.open = Some((ws, menu));
+    }
+
+    fn click_more(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !std::mem::take(&mut self.more.was_open) {
+            self.open_more(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn restart_from_more(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let outcome = self.controller.restart_of(ws);
+        self.notice = None;
+        self.carry_out(outcome, window, cx);
+        self.focus_pane(window, cx);
+        cx.notify();
+    }
+
+    fn framed_pane(&mut self, ws: &str, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
+        if self.more.open.as_ref().is_some_and(|(open, _)| open != ws) {
+            self.more.open = None;
+        }
+        let name = self.controller.leader_name().map_or_else(
+            || "More".to_owned(),
+            |leader| format!("More · {leader} {MORE_KEY}"),
+        );
+        let shell = cx.entity().downgrade();
+        let button = IconButton::new("more", Lucide::Ellipsis, name, &self.theme).on_click(
+            move |_, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| {
+                    shell.click_more(window, cx);
+                });
+            },
+        );
+        let pressed = cx.weak_entity();
+        let button = div()
+            .capture_any_mouse_down(move |_, _, cx| {
+                let _gone = pressed.update(cx, |shell, _| {
+                    shell.more.was_open = shell.more.open.is_some();
+                });
+            })
+            .child(button);
+        let header = div()
+            .flex()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .child(ws.to_owned())
+            .child(
+                div().flex().flex_col().items_end().child(button).children(
+                    self.more
+                        .open
+                        .as_ref()
+                        .map(|(_, menu)| menu.hanging(&self.theme)),
+                ),
+            );
+
+        PaneFrame::new(&self.theme, header, content).into_any_element()
+    }
     /// Taken before any pane so a focused terminal never sees them; true when the key was part of the chord.
     fn on_leader(
         &mut self,
@@ -2047,7 +2299,7 @@ impl Shell {
             return;
         }
         if let Some(tab) = self.open_tab()
-            && self.tab_key(tab, &key, window, cx)
+            && self.tab_key(tab, keystroke, window, cx)
         {
             cx.notify();
             return;
@@ -2071,7 +2323,7 @@ impl Shell {
         self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
     }
 
-    /// Sends a key to the workspace list; also gives the keyboard to the tab it leaves open.
+    /// Gives `key` to the workspace list, and the keyboard to the tab it opens.
     fn press_list(
         &mut self,
         key: &Key,
@@ -2091,6 +2343,7 @@ impl Shell {
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
         let outcome = self.controller.press(key, text);
+        let opened = outcome == Outcome::Opened;
         if let Outcome::Tab(name) = outcome {
             if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab)) {
                 self.toggle_tab(tab, window, cx);
@@ -2100,7 +2353,7 @@ impl Shell {
         }
         self.follow_cursor();
         self.sync_top(cx);
-        if self.controller.workspaces().focused().is_some()
+        if opened
             && !self.top_focused
             && !self.turns_focused()
             && self.diff_workspace().is_none()
@@ -2173,6 +2426,7 @@ impl Shell {
                 width: u32::from(window.viewport_size().width),
                 height: u32::from(window.viewport_size().height)
                     .saturating_sub(u32::from(size::TITLE_BAR))
+                    .saturating_sub(u32::from(size::PANE_HEADER))
                     .saturating_sub(u32::from(DIFF_HEADER))
                     .saturating_sub(u32::from(above)),
             });
@@ -2510,6 +2764,27 @@ impl Shell {
     }
 }
 
+#[derive(Default)]
+struct MoreMenu {
+    open: Option<(String, Dropped)>,
+    was_open: bool,
+}
+
+fn more_entry(ws: &str, choice: MenuChoice, shell: WeakEntity<Shell>) -> Entry {
+    let ws = ws.to_owned();
+    let item = Item::new(choice.label)
+        .key(choice.action.key())
+        .on_click(move |window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.restart_from_more(&ws, window, cx);
+            });
+        });
+
+    Entry::Item(match choice.reason {
+        Some(reason) => item.disabled(reason),
+        None => item,
+    })
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
     /// The new-workspace prompt.
@@ -2518,6 +2793,7 @@ enum Field {
     Note,
     /// Asked of a proposal.
     Change,
+    Denial,
     /// With the top pane focused.
     Filter,
 }
@@ -2529,6 +2805,7 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
             Field::Popup | Field::Filter => true,
             Field::Note => overlay == Overlay::Review,
             Field::Change => overlay == Overlay::Proposals,
+            Field::Denial => matches!(overlay, Overlay::Requests | Overlay::Tab(Tab::Requests)),
         })
 }
 
@@ -2758,7 +3035,7 @@ mod tests {
 
     #[test]
     fn a_question_mark_is_text_only_while_a_field_has_the_keyboard() {
-        let cases: [(Overlay, &[Field], bool); 9] = [
+        let cases: [(Overlay, &[Field], bool); 10] = [
             (Overlay::None, &[], false),
             (Overlay::None, &[Field::Popup], true),
             (Overlay::None, &[Field::Filter], true),
@@ -2768,6 +3045,7 @@ mod tests {
             (Overlay::Proposals, &[], false),
             (Overlay::Proposals, &[Field::Change], true),
             (Overlay::Requests, &[Field::Note], false),
+            (Overlay::Requests, &[Field::Denial], true),
         ];
 
         for (overlay, open, expect) in cases {

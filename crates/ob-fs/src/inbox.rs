@@ -23,12 +23,13 @@ pub fn path(meta: &Path, ws: &str) -> PathBuf {
 
 /// Priority: lower acts first.
 const CHECK_RESULT: (&str, u8) = ("check-result", 3);
-const CATEGORIES: [(&str, u8, Option<WakeClass>); 7] = [
+const CATEGORIES: [(&str, u8, Option<WakeClass>); 8] = [
     ("conflict", 0, Some(WakeClass::Task)),
     ("ci-failure", 1, Some(WakeClass::Task)),
     ("message", 1, None),
     ("review-feedback", 2, Some(WakeClass::Task)),
     (CHECK_RESULT.0, CHECK_RESULT.1, Some(WakeClass::Check)),
+    ("agent-done", 4, None),
     ("next-stack", 5, Some(WakeClass::Task)),
     ("info", 6, None),
 ];

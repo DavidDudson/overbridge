@@ -15,6 +15,18 @@ mcp__overbridge__task_status [workspace]        overbridge task status
 mcp__overbridge__start [any]                    overbridge start
 mcp__overbridge__send [orchestrator]            overbridge send
 mcp__overbridge__block [any]                    overbridge block
+mcp__overbridge__armada_create [orchestrator]   overbridge armada create
+mcp__overbridge__armada_ls [any]                overbridge armada ls
+mcp__overbridge__armada_status [any]            overbridge armada status
+mcp__overbridge__armada_add [orchestrator]      overbridge armada add
+mcp__overbridge__armada_drop [orchestrator]     overbridge armada drop
+mcp__overbridge__armada_dep [orchestrator]      overbridge armada dep
+mcp__overbridge__armada_retry [orchestrator]    overbridge armada retry
+mcp__overbridge__armada_pause [orchestrator]    overbridge armada pause
+mcp__overbridge__armada_resume [orchestrator]   overbridge armada resume
+mcp__overbridge__armada_rm [orchestrator]       overbridge armada rm
+mcp__overbridge__armada_tick [orchestrator]     overbridge armada tick
+mcp__overbridge__armada_blocked [workspace]     overbridge armada blocked
 mcp__overbridge__tab [orchestrator]             overbridge tab
 mcp__overbridge__rm [orchestrator]              overbridge rm
 mcp__overbridge__cleanup [orchestrator]         overbridge cleanup

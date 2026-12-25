@@ -4,7 +4,7 @@
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    Fetch as _, FetchError, PrKind, PrsPane, StatsPane, ViewKey, ViewLine, WorklistPane,
+    ActionCall, Fetch as _, FetchError, PrKind, PrsPane, StatsPane, ViewKey, ViewLine, WorklistPane,
 };
 
 use crate::daemon::Daemon;
@@ -126,6 +126,13 @@ impl Tabs {
         }
     }
 
+    pub(crate) const fn take_call(&mut self) -> Option<ActionCall> {
+        self.work.take_call()
+    }
+
+    pub(crate) fn posted(&mut self, result: Result<(), String>) {
+        self.work.posted(result);
+    }
     pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {
         match tab {
             Tab::Work => self.work.key(key),

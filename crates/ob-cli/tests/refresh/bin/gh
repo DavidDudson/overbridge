@@ -6,6 +6,10 @@ case "$1 $2" in
   ;;
 "api graphql")
   case "$*" in
+    *"search(type:ISSUE"*)
+      echo '{"data":{}}'
+      exit 0
+      ;;
     *":issue(number:"*"){projectItems"*)
       echo '{"data":{"repository":{}}}'
       exit 0

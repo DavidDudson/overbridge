@@ -18,6 +18,7 @@ use ob_gui_api::{
 use ob_gui_diff::{Findings, HeldMark, Tier};
 use ob_gui_diff_gpui::DiffPane;
 use ob_gui_fixture::{DIFF_PATCH, TERMINAL_OUTPUT};
+use ob_proto::gui::{LocalCommit, LocalFile, LocalWork, RepoLocalWork, SafeWork};
 use ob_terminal::{Screen, ScreenConfig, Snapshot};
 use ob_terminal_gpui::{Palette, PaneKind, TerminalView};
 
@@ -45,6 +46,8 @@ use crate::overlays::notification::{NoticeStack, card};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
+use crate::removal;
+use crate::removal_view;
 use crate::sidebar::{Badge, block_name};
 use crate::state_plate::{PlateState, StatePlate};
 use crate::status_bar::{Limit, MainState, Server, StatusBar, StatusFacts};
@@ -792,9 +795,42 @@ fn dialogs(theme: &Theme) -> Vec<AnyElement> {
     .body(|| div().child("2 commits, 9 files").into_any_element())
     .width(580)
     .on_confirm(|_, _| {});
+    let work = LocalWork {
+        ws: "w1".to_owned(),
+        digest: String::new(),
+        repos: vec![RepoLocalWork {
+            repo: "app".to_owned(),
+            branch: None,
+            commits: vec![LocalCommit {
+                sha: "7c1e9ab".to_owned(),
+                subject: String::new(),
+            }],
+            uncommitted: vec![LocalFile {
+                path: "src/prefs.rs".to_owned(),
+                added: Some(41),
+                removed: Some(12),
+            }],
+            untracked: vec![LocalFile {
+                path: "notes/backfill.md".to_owned(),
+                added: None,
+                removed: None,
+            }],
+            safe: SafeWork {
+                commits: Some(9),
+                pr: Some(214),
+            },
+            blocked: None,
+        }],
+    };
+    let remove = removal_view::dialog(
+        &removal::removal("#4119", Some("Drop the legacy currency table"), &work),
+        theme,
+    )
+    .other("Remove and lose these", |_, _| {});
     [
         ("gallery-dialog-discard", discard),
         ("gallery-dialog-merge", merge),
+        ("gallery-dialog-remove", remove),
     ]
     .map(|(id, dialog)| {
         DialogSample {

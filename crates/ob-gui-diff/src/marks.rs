@@ -27,6 +27,7 @@ pub const fn gutter(row: &Row) -> Mark {
         Row::File { .. }
         | Row::Note { .. }
         | Row::Loose { .. }
+        | Row::Hidden { .. }
         | Row::Hunk { .. }
         | Row::Context { .. }
         | Row::Gap { .. } => Mark::None,

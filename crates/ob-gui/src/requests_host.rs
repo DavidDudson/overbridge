@@ -10,6 +10,7 @@ use ob_gui_views::{ActionCall, FetchError, RequestsPane, ViewKey, ViewLine};
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
+use crate::proposals_host::is_text;
 use crate::top_host::Prefetched;
 
 /// Blocking: run it on a background thread. Posts the decision, if any, before the read.
@@ -68,15 +69,20 @@ impl RequestsHost {
         }
     }
 
-    /// Returns a job when the key confirmed a decision.
-    pub(crate) fn key(&mut self, key: &Key) -> (KeyOutcome, Option<Job>) {
+    /// Gives `key` to the pane; the job to run when the key confirmed a decision.
+    pub(crate) fn key(&mut self, key: &Key, text: Option<&str>) -> (KeyOutcome, Option<Job>) {
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| {
                 u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
             });
         self.pane.set_now(now_ms);
-        let outcome = self.pane.key(key);
+        let outcome = if self.pane.writing() && is_text(key, text) {
+            self.pane.insert(text.unwrap_or_default());
+            KeyOutcome::Consumed
+        } else {
+            self.pane.key(key)
+        };
         let job = self.pane.take_call().map(|call| Job {
             call: Some(call),
             actions: Arc::clone(&self.actions),
@@ -86,6 +92,9 @@ impl RequestsHost {
         (outcome, job)
     }
 
+    pub(crate) const fn writing(&self) -> bool {
+        self.pane.writing()
+    }
     /// Returns whether to redraw.
     pub(crate) fn apply(&mut self, body: Result<String, FetchError>) -> bool {
         let fetch = Prefetched {
@@ -129,11 +138,12 @@ mod tests {
         names
             .iter()
             .filter_map(|name| {
-                host.key(&Key {
+                let key = Key {
                     name: (*name).to_owned(),
                     modifiers: Modifiers::NONE,
-                })
-                .1
+                };
+
+                host.key(&key, None).1
             })
             .last()
     }

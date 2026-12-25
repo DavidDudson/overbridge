@@ -238,9 +238,9 @@ Every iceboxed workspace has a reason (`Iceboxed.reason`): `frozen` (`icebox`), 
 Machine pressure). `status` and the frozen view
 show it; a record from before reasons reads as `frozen`, or `blocked` when it names a blocker.
 
-**Inbox and tasks.** A work-requesting event opens a task, or reopens the done one of the same source (blocked and skipped ones stay): a merge conflict, red CI, review comments, a failed check, a merged or broken blocker, a message or a proposal change. Passed checks and notices open none. `overbridge inbox ls [--unread] [--json]` lists events, most urgent first, without marking them. `overbridge inbox wait [--timeout <seconds>] [--json]` returns the unread events, else the first to arrive, and marks them read; the default limit is 300 seconds and the largest 540.
+**Inbox and tasks.** A work-requesting event opens a task, or reopens the done one of the same source (blocked and skipped ones stay): a merge conflict, red CI, review comments, a failed check, a merged or broken blocker, a message, a proposal change or a finished background agent (launched by the main session). Passed checks and notices open none. `overbridge inbox ls [--unread] [--json]` lists events, most urgent first, without marking them. `overbridge inbox wait [--timeout <seconds>] [--json]` returns the unread events, else the first to arrive, and marks them read; the default limit is 300 seconds and the largest 540.
 
-**Waking.** An unread inbox event revives its workspace: a dead session reopens on its conversation for an event less than a day old, and an iceboxed one is thawed when its reason lets the event through. `info` events never wake. An iceboxed
+**Waking.** An unread inbox event revives its workspace: a dead session reopens on its conversation for an event less than a day old, and an iceboxed one is thawed when its reason lets the event through. `info` and `agent-done` events never reopen or thaw a workspace. An iceboxed
 workspace takes events of any age; `blocked`, `paused` and `local review` take only those that arrived after it was frozen.
 
 | Reason | Check results | Tasks (review, CI, conflict, proposal, blocker) |
@@ -407,6 +407,15 @@ Run `overbridge help` for every command.
     <repo>/                 worktree
 ```
 
+## Armada
+
+An armada runs an epic or a set of tickets: a list of items and what each waits on. overbridge starts a workspace for each unblocked item and the next ones as their blockers allow. The `armada` skill gathers the items, proposes missing dependencies and creates it once you agree.
+
+- `overbridge armada create <name> --file <json> [--mode merge|pr]`, `ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick`. A workspace's agent reports a block with `armada blocked --on <item> --why <text>`: the workspace is frozen and thawed when it can go on.
+- `merge` mode: an item starts once its blockers merge, and every PR targets the default branch.
+- `pr` mode: an item starts once its blocker's PR is up, on top of that branch. `stack.style: gh-stack` also links the PRs with `gh stack link`; `branch` only bases them; `none` follows merge rules. A stack is linear and at most `stack.max-depth` deep.
+- The watch runs it (`watch.enabled`). Root `config.yml` holds `armada.mode` and `armada.max-parallel`.
+
 ## Claude Code plugin
 
 `plugin/` skills:
@@ -414,6 +423,7 @@ Run `overbridge help` for every command.
 - `workspace`
 - `ship-pr`: commit, mob-review panel and fixes before push, PR, stacked PRs, splitting a branch into a stack, green build, Copilot and CodeRabbit feedback. It asks CodeRabbit for a first review at most once (on a draft with none), never after a push (incremental review covers that). Claude Code's `/steward` watches single PRs.
 - `workspace-admin`
+- `armada` (orchestration tab): run an epic or a set of tickets as dependency-ordered workspaces.
 - Dev loop:
   - `loop-item`, the sole work-item entry point: scope gate, plan approval, implement, self-review, then PR and green build. `--no-pr` or `loop.pr: false` stops before the PR.
   - `scope-item`
@@ -628,7 +638,7 @@ Unpack the new archive over the old, `share/overbridge` included, and restart ru
 
 ### Version
 
-The app version is defined only in `[workspace.package] version` in the root `Cargo.toml`. All crates, GUI included, inherit it (`version.workspace = true`); `overbridge --version`, `obd --version`, the Nix package names and the plugin files all follow it. The plugin manifests have no `version`, so Claude versions plugins by git commit. The protocol, action and export schema versions, and the bundled mods' own versions, are independent. `just version-check` (CI job `version`) fails when a crate, `Cargo.lock`, `flake.nix` or a plugin JSON disagrees with the source. Given built binaries (`just version-check result/bin/ob`), it also fails when one reports another version or sits in a store path naming `0.0.0`.
+The app version is defined only in `[workspace.package] version` in the root `Cargo.toml`. All crates, GUI included, inherit it (`version.workspace = true`); `overbridge --version`, `obd --version`, the Nix package names and the plugin files all follow it. The plugin manifests have no `version`, so Claude versions plugins by git commit. The protocol, action and export schema versions, and the bundled mods' own versions, are independent. `just version-check` (a step of the CI job `rust / static`) fails when a crate, `Cargo.lock`, `flake.nix` or a plugin JSON disagrees with the source. Given built binaries (`just version-check result/bin/ob`), it also fails when one reports another version or sits in a store path naming `0.0.0`.
 
 ### Nix
 
@@ -636,9 +646,17 @@ The app version is defined only in `[workspace.package] version` in the root `Ca
 
 ### Releases
 
-Each merge to `main` can release. `cargo xtask release-next` reads the conventional commits since the last `v*` tag: `fix:` and `perf:` release a patch, `feat:` a minor, and a `!` after the type or a `BREAKING CHANGE:` line a major. When `[workspace.package] version` in the root `Cargo.toml` is ahead of the last tag, the next release is that version instead (for manual major jumps). PRs are squash-merged, so it reads PR titles.
+Versions are CalVer, `YYYY.M.PATCH`: PATCH counts up within a month and restarts at 0 in the next. There are three channels:
 
-The release job writes the version into `Cargo.toml` and `Cargo.lock` (and any `version` in the plugin JSON files) in one `chore(release): vX.Y.Z` commit on main, builds from it and tags it, so main needs no manual edits. A release tags the commit and attaches `overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook` and `share/overbridge`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`) with a `.sha256` file each. The `tap` job then commits the formula to `DavidDudson/homebrew-tap` with the `HOMEBREW_TAP_TOKEN` secret (a fine-grained token with contents write on that repo only); without the secret it skips.
+| Channel | Released by | Breaking changes | Published as |
+| --- | --- | --- | --- |
+| main | every merge | off | nothing |
+| nightly | the daily schedule, when `main` has moved | on | a GitHub prerelease, `vYYYY.M.PATCH-nightly.YYYYMMDD` |
+| stable | a merge holding a compatible `fix:` or `perf:`, or a manual run of the release workflow | off | a GitHub release, the Homebrew formula and the docs site |
+
+A breaking change keeps its `!` and ships behind `next_major()`, so only nightly builds and `OVERBRIDGE_NEXT=1` see it. Removing the gate makes it stable.
+
+The release workflow writes the version into `Cargo.toml` and `Cargo.lock` on a commit that only the tag holds, so `main` stays at `0.1.0-dev`. A release attaches `overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook` and `share/overbridge`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`) with a `.sha256` file each. The `tap` job then commits the formula to `DavidDudson/homebrew-tap` with the `HOMEBREW_TAP_TOKEN` secret (a fine-grained token with contents write on that repo only); without the secret it skips.
 
 ## Platforms
 

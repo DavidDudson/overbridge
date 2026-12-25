@@ -198,7 +198,7 @@
   ],
   "now": 9000,
   "lines": [],
-  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
+  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
   "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
   "other": null
  },
@@ -209,7 +209,7 @@
   ],
   "now": 9000,
   "lines": [],
-  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
+  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
   "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
   "other": null
  },
@@ -223,7 +223,7 @@
   ],
   "now": 9000,
   "lines": [],
-  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
+  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
   "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
   "other": null
  },
@@ -235,7 +235,7 @@
   ],
   "now": 9000,
   "lines": [],
-  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
+  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
   "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
   "other": null
  },

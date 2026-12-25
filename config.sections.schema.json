@@ -1333,6 +1333,39 @@
       },
       "x-reload": "restart",
       "x-scope": "root"
+    },
+    "armada": {
+      "additionalProperties": false,
+      "title": "ArmadaSection",
+      "description": "The `armada:` section.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "description": "What unblocks an item when `armada create` names no `--mode`.",
+          "oneOf": [
+            {
+              "description": "Every blocker has merged; every branch comes from the default branch.",
+              "type": "string",
+              "const": "merge"
+            },
+            {
+              "description": "Every blocker has a PR up; an item is based on its unmerged blocker's branch.",
+              "type": "string",
+              "const": "pr"
+            }
+          ],
+          "default": "merge"
+        },
+        "max-parallel": {
+          "description": "The most items of one armada with an agent working at once; an open PR and a blocked item do not count.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 4
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "root"
     }
   }
 }

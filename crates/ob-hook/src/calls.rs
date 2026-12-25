@@ -9,7 +9,7 @@ use ob_fs::{LockPolicy, StateLock, SystemPace};
 use serde_json::{Value, json};
 
 use crate::classify::action_of;
-use crate::session::continuing_end;
+use crate::session::{continuing_end, is_background};
 use crate::tooling::marker_name;
 use crate::util::{plain_dir, str_field};
 
@@ -87,6 +87,10 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value, now: u64
             }
 
             forget(meta, ws, input);
+
+            if let Some(id) = stopped_agent(event, input) {
+                forget_agent(&dir, &marker_name(id));
+            }
         }
         "UserPromptSubmit" => {
             drop(fs::remove_file(dir.join(STOPPED)));
@@ -96,8 +100,11 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value, now: u64
             forget_agent(&dir, MAIN);
             drop(plain_dir(&dir).and_then(|()| fs::write(dir.join(STOPPED), "")));
         }
+        "PermissionDenied" => forget(meta, ws, input),
+        "PostToolBatch" => forget_batch(&dir, input),
+        "Interrupt" => interrupt(meta, ws, &dir),
         "SubagentStop" if agent != MAIN => forget_agent(&dir, &agent),
-        "SessionStart" if !matches!(str_field(input, "source"), Some("resume" | "compact")) => {
+        "SessionStart" if str_field(input, "source") != Some("compact") => {
             drop(fs::remove_dir_all(dir));
         }
         "SessionEnd" if !continuing_end(str_field(input, "reason")) => {
@@ -105,6 +112,39 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value, now: u64
         }
         _ => {}
     }
+}
+
+fn forget_batch(dir: &Path, input: &Value) {
+    for id in batch_ids(input) {
+        drop(fs::remove_file(dir.join(marker_name(id))));
+    }
+}
+
+fn interrupt(meta: &Path, ws: &str, dir: &Path) {
+    for (file, open) in markers(dir) {
+        if !is_background(meta, ws, &open.agent) {
+            drop(fs::remove_file(file));
+        }
+    }
+
+    drop(plain_dir(dir).and_then(|()| fs::write(dir.join(STOPPED), "")));
+}
+
+pub(crate) fn batch_ids(input: &Value) -> impl Iterator<Item = &str> {
+    input
+        .get("tool_calls")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|call| str_field(call, "tool_use_id"))
+}
+
+pub(crate) fn stopped_agent<'a>(event: &str, input: &'a Value) -> Option<&'a str> {
+    if event != "PostToolUse" || str_field(input, "tool_name") != Some("TaskStop") {
+        return None;
+    }
+
+    str_field(input.get("tool_input")?, "task_id").filter(|id| !id.is_empty())
 }
 
 fn mark(dir: &Path, agent: &str, input: &Value, now: u64) -> std::io::Result<()> {

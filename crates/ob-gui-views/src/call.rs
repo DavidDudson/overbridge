@@ -13,8 +13,10 @@ const ICEBOX: &str = "icebox";
 const THAW: &str = "thaw";
 const RELAUNCH: &str = "relaunch";
 const RM: &str = "rm";
+const RM_BACKUP: &str = "rm-backup";
 const START: &str = "start";
 
+const SILENCE_TOGGLE: &str = "silence-toggle";
 const BUTTON_PRESS: &str = "button-press";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +69,10 @@ pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {
     call
 }
 
+#[must_use]
+pub fn silence_toggle_call(url: &str) -> ActionCall {
+    ActionCall::new(SILENCE_TOGGLE, [("url", url.into())])
+}
 /// `since` is when the mark the person reviewed was made.
 #[must_use]
 pub fn review_approve_call(workspace: &str, since: &str) -> ActionCall {
@@ -142,6 +148,18 @@ pub fn kill_call(workspace: &str) -> ActionCall {
     )
 }
 
+#[must_use]
+pub fn rm_call(workspace: &str) -> ActionCall {
+    ActionCall::new(RM, [("workspace", workspace.into())])
+}
+
+#[must_use]
+pub fn rm_backup_call(workspace: &str, digest: &str) -> ActionCall {
+    ActionCall::new(
+        RM_BACKUP,
+        [("workspace", workspace.into()), ("digest", digest.into())],
+    )
+}
 /// `digest` is the request as shown; `workspace` also lets the workspace run what it asks later.
 #[must_use]
 pub(crate) fn request_approve_call(id: &str, digest: &str, workspace: bool) -> ActionCall {
@@ -228,6 +246,25 @@ mod tests {
                     "proposal-decide",
                     json!({"workspace": "ws1", "id": 3, "rev": 2, "verdict": "approve"})
                 ),
+            )
+        );
+    }
+
+    #[test]
+    fn a_silence_toggle_is_an_action_an_agent_may_ask_for() {
+        let call = silence_toggle_call("https://example.test/2");
+        let action = ob_action::Action::parse(call.action).expect("the daemon has the action");
+
+        assert_eq!(
+            (
+                ob_action::argv(action, &call.args).expect("accepted"),
+                action.needs_human()
+            ),
+            (
+                ["silence", "toggle", "https://example.test/2"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                false
             )
         );
     }

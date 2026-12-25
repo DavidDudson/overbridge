@@ -75,8 +75,8 @@ const KEYS: [(Action, &[&str]); 32] = [
     (Action::Item, &["i"]),
 ];
 
-/// In legend order.
-pub const WORKSPACE_LIST: [Action; 19] = [
+/// What the workspace list supports, in legend order.
+pub const WORKSPACE_LIST: [Action; 20] = [
     Action::Down,
     Action::Up,
     Action::Top,
@@ -88,6 +88,7 @@ pub const WORKSPACE_LIST: [Action; 19] = [
     Action::Open,
     Action::Restart,
     Action::Delete,
+    Action::Dismiss,
     Action::Freeze,
     Action::Expand,
     Action::Fold,

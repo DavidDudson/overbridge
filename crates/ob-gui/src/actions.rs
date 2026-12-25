@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use ob_action::{Action, HUMAN_TOKEN_FILE, ROUTE, Request, Response, SCHEMA_VERSION, Status};
 use ob_gui_views::ActionCall;
@@ -73,7 +74,12 @@ fn decision_key(call: &ActionCall) -> String {
         "once"
     };
 
-    format!("{}:{scope}", joined(call, &["id", "digest"]))
+    let key = format!("{}:{scope}", joined(call, &["id", "digest"]));
+
+    match call.args.get("note") {
+        Some(note) => format!("{key}:{}", digest(&word(note))),
+        None => key,
+    }
 }
 
 impl Actions {
@@ -102,6 +108,10 @@ impl Actions {
     /// # Errors
     /// No obd, no token for a decision, a refusal by obd, or a failed action.
     pub(crate) fn post(&mut self, call: &ActionCall) -> Result<(), String> {
+        self.prepare(call)?.send()
+    }
+
+    pub(crate) fn prepare(&mut self, call: &ActionCall) -> Result<Pending, String> {
         let action = Action::parse(call.action).ok_or("obd has no such action")?;
         let human_token = if action.needs_human() {
             Some(
@@ -131,7 +141,25 @@ impl Actions {
             env: BTreeMap::new(),
         };
         let body = serde_json::to_string(&request).map_err(|error| error.to_string())?;
-        let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
+        let daemon = self.daemon.clone().ok_or_else(no_daemon)?;
+
+        Ok(Pending { daemon, body })
+    }
+}
+
+pub(crate) struct Pending {
+    daemon: Daemon,
+    body: String,
+}
+
+impl Pending {
+    pub(crate) fn within(mut self, limit: Duration) -> Self {
+        self.daemon = self.daemon.within(limit);
+        self
+    }
+
+    pub(crate) fn send(self) -> Result<(), String> {
+        let Self { daemon, body } = self;
         let reply = daemon.call_with("POST", ROUTE, &body).map_err(|error| {
             format!("{error} (actions come from obd, started with --action-arg)")
         })?;
@@ -211,7 +239,7 @@ mod tests {
             }
         });
 
-        (Daemon::new(sock, std::time::Duration::from_secs(2)), posted)
+        (Daemon::new(sock, Duration::from_secs(2)), posted)
     }
 
     fn window(dir: &std::path::Path, daemon: &Daemon) -> Actions {
@@ -219,6 +247,26 @@ mod tests {
     }
 
     const OK: &str = "{\"id\":\"act-1\",\"status\":\"ok\"}";
+
+    #[test]
+    fn a_noted_denial_is_not_answered_by_an_earlier_one() {
+        let denial = |note: Option<&str>| {
+            let mut args = serde_json::Map::new();
+            args.insert("id".to_owned(), "ab".into());
+            args.insert("digest".to_owned(), "d1".into());
+            if let Some(note) = note {
+                args.insert("note".to_owned(), note.into());
+            }
+            decision_key(&ActionCall {
+                action: "request-deny",
+                args,
+            })
+        };
+
+        assert_eq!(denial(None), "ab:d1:deny");
+        assert_ne!(denial(Some("use rg")), denial(None));
+        assert_ne!(denial(Some("use rg")), denial(Some("use fd")));
+    }
 
     #[test]
     fn a_plain_call_carries_no_token_and_each_post_has_its_own_key() {

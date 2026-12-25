@@ -8,7 +8,7 @@ use gpui::{
 };
 use ob_action::{Scope, TurnSpan};
 use ob_diff::FileDiff;
-use ob_diffview::{Mode, SpanCache};
+use ob_diffview::{Mode, Row, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
@@ -16,7 +16,7 @@ use ob_gui_diff::{
 };
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
-use crate::rows::{Cell, Flag, RowView, Tone, row_view};
+use crate::rows::{Cell, Flag, RowView, Tone, hidden_view, row_view};
 use crate::syntax::Syntax;
 
 const TAB_COLUMNS: usize = 4;
@@ -128,6 +128,7 @@ fn display(text: &str) -> String {
 pub enum Pick {
     List,
     Row(usize),
+    Hidden(usize),
 }
 
 pub type OnPick = Rc<dyn Fn(Pick, &mut Window, &mut App)>;
@@ -276,6 +277,10 @@ impl DiffPane {
             Pick::List if self.listing.is_some() => self.listing = None,
             Pick::List => self.open_list(),
             Pick::Row(row) => self.jump_to(row),
+            Pick::Hidden(row) => {
+                self.state.pick_row(row, self.rows);
+                self.state.toggle_hidden(self.rows);
+            }
         }
     }
 
@@ -386,15 +391,8 @@ impl DiffPane {
             .then_some("this hunk has hidden lines: press a to see them before reverting")
     }
 
-    /// Shows everything when the focused view hides the file.
     pub fn goto_file(&mut self, file: usize) {
-        if !self.state.goto_file(file, self.rows)
-            && !self.state.everything()
-            && file < self.state.files().len()
-        {
-            self.state.toggle_everything(self.rows);
-            self.state.goto_file(file, self.rows);
-        }
+        self.state.open_file(file, self.rows);
     }
 
     #[must_use]
@@ -452,13 +450,16 @@ impl DiffPane {
             .and_then(|index| self.state.files().get(index))
             .map(|file| file.path.clone());
         let current = self.state.current_file();
+        let listed = self.state.on_hidden_file();
         let kept = path.and_then(|path| {
             let stays = current.filter(|at| files.get(*at).is_some_and(|file| file.path == path));
             stays.or_else(|| files.iter().position(|file| file.path == path))
         });
         self.set_files(files, focus);
         let moved = changed.is_some_and(|index| self.state.goto_file(index, self.rows));
-        if let Some(index) = kept.filter(|_| !moved) {
+        if let Some(index) = kept.filter(|_| !moved)
+            && !(listed && self.state.goto_hidden(index, self.rows))
+        {
             self.state.goto_file(index, self.rows);
         }
         true
@@ -618,6 +619,25 @@ impl DiffPane {
                         "\u{22ef} {lines} hidden line{}",
                         if *lines == 1 { "" } else { "s" }
                     )))
+            }
+            RowView::Hidden { file: None } => wide
+                .pl(px(f32::from(space::S8)))
+                .text_color(self.colour(Token::InkBright))
+                .child(display(&format!("Hidden ({})", self.state.hidden_count()))),
+            RowView::Hidden { file: Some(file) } => {
+                let part =
+                    |token, text: &str| div().text_color(self.colour(token)).child(display(text));
+                wide.whitespace_nowrap()
+                    .gap(px(f32::from(space::S8)))
+                    .pl(px(f32::from(space::S8)))
+                    .child(part(Token::InkMuted, if file.open { "-" } else { "+" }))
+                    .child(part(Token::Ink, &file.path))
+                    .child(part(Token::InkMuted, &file.why))
+                    .child(part(Token::StatusDone, &format!("+{}", file.added)))
+                    .child(part(
+                        Token::StatusFailed,
+                        &format!("\u{2212}{}", file.removed),
+                    ))
             }
             RowView::Line { cell, .. } => wide
                 .child(self.number(cell.number, cell.tone, marked, cell.finding))
@@ -779,7 +799,7 @@ impl DiffPane {
             .children(rows)
     }
 
-    fn diff_body(&mut self) -> Div {
+    fn diff_body(&mut self, on_pick: Option<&OnPick>) -> Div {
         let top = self.state.top();
         let marks = self.state.gutter_marks(self.rows);
         let mode = self.state.mode();
@@ -789,22 +809,32 @@ impl DiffPane {
             .iter()
             .zip(marks)
             .filter_map(|(row, mark)| {
-                Some((
+                let view = if let Row::Hidden { file } = *row {
+                    hidden_view(&self.state, file)
+                } else {
                     row_view(
                         self.state.files(),
                         self.state.findings(),
                         row,
                         mode,
                         (&mut self.cache, &mut self.syntax),
-                    )?,
-                    mark,
-                ))
+                    )
+                };
+                Some((view?, mark))
             })
             .collect();
         let rows: Vec<Div> = views
             .iter()
             .enumerate()
-            .map(|(offset, (view, mark))| self.row(view, *mark, top.saturating_add(offset)))
+            .map(|(offset, (view, mark))| {
+                let index = top.saturating_add(offset);
+                let row = self.row(view, *mark, index);
+                if matches!(view, RowView::Hidden { .. }) {
+                    Self::clickable(row, Pick::Hidden(index), on_pick)
+                } else {
+                    row
+                }
+            })
             .collect();
         let all_hidden = self.state.layout().is_empty() && !self.state.files().is_empty();
         let rows = if all_hidden {
@@ -839,7 +869,7 @@ impl DiffPane {
     fn draw(&mut self, on_pick: Option<&OnPick>) -> AnyElement {
         let body = match self.listing() {
             Some(at) => self.list_body(at, on_pick),
-            None => self.diff_body(),
+            None => self.diff_body(on_pick),
         };
         div()
             .size_full()
@@ -876,6 +906,9 @@ impl Pane<AnyElement> for DiffPane {
         if command == Command::Files {
             self.open_list();
             return KeyOutcome::Consumed;
+        }
+        if command == Command::OpenHidden && !self.state.on_hidden_file() {
+            return KeyOutcome::Ignored;
         }
         self.refused = self.refusal(command);
         if self.refused.is_some() {
@@ -988,6 +1021,106 @@ mod tests {
         let effects = press(&mut pane, "r", ob_gui_api::Modifiers::SHIFT);
 
         assert_eq!((effects, pane.refused().is_some()), (Vec::new(), true));
+    }
+
+    #[test]
+    fn a_hidden_file_is_listed_with_its_reason_and_opens_on_enter_or_a_click() {
+        let files = vec![file("a.rs", "one"), file("Cargo.lock", "two")];
+        let hidden = FileFocus {
+            note: FileNote {
+                path: "Cargo.lock".to_owned(),
+                hidden: true,
+                reason: Some(HideReason::Generated),
+                same_as: None,
+                hunks: Vec::new(),
+            },
+            context: 1,
+            relaxed_context: 3,
+        };
+        let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+        pane.refresh(files, vec![None, Some(hidden)]);
+        let row = pane.state().layout().len().saturating_sub(1);
+        let why = match hidden_view(pane.state(), Some(1)) {
+            Some(RowView::Hidden { file: Some(file) }) => (file.path, file.why),
+            _ => (String::new(), String::new()),
+        };
+
+        pane.pick(Pick::Hidden(row));
+        let clicked = pane.state().is_open(1);
+        key(&mut pane, "g");
+        pane.goto_file(1);
+        let kept = pane.state().is_open(1);
+        key(&mut pane, "G");
+        let end = pane.state().layout().len().saturating_sub(1);
+        pane.pick(Pick::Hidden(end));
+        key(&mut pane, "enter");
+
+        assert_eq!(
+            (why, clicked, kept, pane.state().is_open(1)),
+            (
+                ("Cargo.lock".to_owned(), "generated".to_owned()),
+                true,
+                true,
+                true
+            )
+        );
+    }
+
+    #[test]
+    fn enter_is_left_to_the_shell_off_a_hidden_row_and_a_reload_keeps_the_hidden_row() {
+        let hidden = FileFocus {
+            note: FileNote {
+                path: "b.rs".to_owned(),
+                hidden: true,
+                reason: Some(HideReason::Docs),
+                same_as: None,
+                hunks: Vec::new(),
+            },
+            context: 1,
+            relaxed_context: 3,
+        };
+        let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+        pane.refresh(
+            vec![file("a.rs", "one"), file("b.rs", "two")],
+            vec![None, Some(hidden.clone())],
+        );
+        let off = key(&mut pane, "enter");
+
+        pane.state.pick_row(usize::MAX, 20);
+        pane.refresh(
+            vec![file("a.rs", "changed"), file("b.rs", "two")],
+            vec![None, Some(hidden)],
+        );
+
+        assert_eq!(
+            (off, pane.state().on_hidden_file()),
+            (KeyOutcome::Ignored, true)
+        );
+    }
+
+    #[test]
+    fn going_to_a_hidden_file_opens_it_and_leaves_the_view_focused() {
+        let files = vec![file("a.rs", "one"), file("b.rs", "two")];
+        let hidden = FileFocus {
+            note: FileNote {
+                path: "b.rs".to_owned(),
+                hidden: true,
+                reason: Some(HideReason::Docs),
+                same_as: None,
+                hunks: Vec::new(),
+            },
+            context: 1,
+            relaxed_context: 3,
+        };
+        let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+        pane.refresh(files, vec![None, Some(hidden)]);
+
+        pane.goto_file(1);
+
+        assert_eq!(
+            (pane.state().current_file(), pane.state().everything()),
+            (Some(1), false)
+        );
     }
 
     #[test]
