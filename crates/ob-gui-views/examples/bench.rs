@@ -103,6 +103,7 @@ fn ticket(index: usize) -> WorkRow {
         owner: None,
         pr: None,
         frees: None,
+        decor: None,
         ranking: None,
     }
 }
@@ -124,6 +125,7 @@ fn p50_ms(query: &Query, list: &Worklist) -> f64 {
 fn main() -> Result<(), std::io::Error> {
     let list = Worklist {
         at: 0,
+        columns: Vec::new(),
         rows: (0..TICKETS).map(ticket).collect(),
         notes: Vec::new(),
     };

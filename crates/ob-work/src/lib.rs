@@ -61,6 +61,7 @@ mod stack_policy;
 mod stack_verify;
 mod sync_main;
 mod task;
+mod ticket_decor;
 mod tty;
 pub mod turns;
 mod view;
@@ -76,6 +77,7 @@ pub use item::{ItemFacts, ItemNames, NameFault, branch_stamp};
 pub use prs_triage::{Claim as PrClaim, claims_of as pr_claims};
 pub use silence::{silenced_among, toggle_url};
 pub use skills::run as skills_lint;
+pub use ticket_decor::{decorate_tickets, worklist_decor};
 pub use worklist_facts::worklist_facts;
 
 /// The commands served here, as the leading words `ob` routes on.

@@ -6410,7 +6410,6 @@ dependencies = [
  "ob-bindings",
  "ob-cli",
  "ob-config",
- "ob-decor",
  "ob-fs",
  "ob-inbox",
  "ob-pane",
@@ -6422,7 +6421,6 @@ dependencies = [
  "ob-worklist-cmd",
  "pretty_assertions",
  "serde_json",
- "sha1",
  "tempfile",
 ]
 
