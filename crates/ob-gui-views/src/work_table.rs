@@ -218,7 +218,7 @@ fn people_columns<'model>() -> [TicketColumn<'model>; 4] {
             cell: |row, _| work_people::pr_span(row.work),
         },
         TicketColumn {
-            weight: 14,
+            weight: 22,
             sort: Column {
                 id: "reviewer",
                 label: "Reviewer",
