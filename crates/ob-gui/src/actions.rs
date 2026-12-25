@@ -130,7 +130,7 @@ impl Actions {
         // Every ship press is its own request: a shared key would answer later ones from the first.
         let repeats = !matches!(
             action,
-            Action::ProposalDecide | Action::ShipRequest | Action::PrMerge
+            Action::ProposalDecide | Action::ShipRequest | Action::PrMerge | Action::PrAuto
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)

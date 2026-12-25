@@ -5909,6 +5909,7 @@ dependencies = [
  "ob-work",
  "ob-ws",
  "pretty_assertions",
+ "rstest",
  "rustix",
  "serde_json",
  "sha1",
