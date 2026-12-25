@@ -98,6 +98,10 @@ pub(crate) struct Tabs {
 }
 
 impl Tabs {
+    pub(crate) const fn work(&mut self) -> &mut WorklistPane {
+        &mut self.work
+    }
+
     /// None until the list has been read.
     pub(crate) fn url_of(&self, repo: &str, number: u64) -> Option<&str> {
         self.prs.url_of(repo, number)

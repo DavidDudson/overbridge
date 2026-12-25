@@ -47,6 +47,10 @@ const WORK: &[Row] = &[
     UP,
     row(&["s"], "Sort"),
     row(&["x"], "Silence or un-silence"),
+    row(&["/"], "Filter"),
+    row(&["1"], "High and up"),
+    row(&["2"], "Can start"),
+    row(&["3"], "Blocked"),
     CLOSE,
 ];
 const REVIEWS: &[Row] = &[DOWN, UP, row(&["tab"], "Yours or asked of you"), CLOSE];

@@ -1,5 +1,7 @@
 //! The ticket and PR list panes of the orchestration tabs.
 
+use std::collections::BTreeSet;
+
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{Prs, Worklist};
 
@@ -9,7 +11,10 @@ use crate::key::{PrKind, ViewKey};
 use crate::lines::{Mark, Span, ViewLine, error_line, step};
 use crate::prs::sections;
 use crate::slot::Slot;
-use crate::worklist::{Query, Ready, epic_text, has_epic, row_key, rows, selected_after};
+use crate::worklist::{
+    Chip, ChipState, Query, Ready, chip_states, epic_text, has_epic, row_key, selected_after,
+    ticket_rows,
+};
 
 fn delta(name: &str) -> Option<isize> {
     match name {
@@ -30,7 +35,9 @@ const fn selected_at(mut line: ViewLine, on: bool) -> ViewLine {
 pub struct WorklistPane {
     slot: Slot<Worklist>,
     query: Query,
+    chips: BTreeSet<Chip>,
     cursor: usize,
+    wants_filter: bool,
     call: Option<ActionCall>,
     refused: Option<String>,
 }
@@ -61,7 +68,7 @@ impl WorklistPane {
 
     fn silence_call(&self) -> Option<ActionCall> {
         let list = self.slot.model()?;
-        let row = rows(list, &self.query)
+        let row = ticket_rows(list, &self.query, &self.chips)
             .get(self.cursor)
             .map(|row| row.work)?;
 
@@ -71,15 +78,47 @@ impl WorklistPane {
     fn selected_key(&self) -> Option<String> {
         let list = self.slot.model()?;
 
-        rows(list, &self.query)
+        ticket_rows(list, &self.query, &self.chips)
             .get(self.cursor)
             .map(|row| row_key(row.work).to_owned())
     }
 
     fn reselect(&mut self, key: Option<&str>) {
         if let Some(list) = self.slot.model() {
-            self.cursor = selected_after(&rows(list, &self.query), key, self.cursor);
+            self.cursor = selected_after(
+                &ticket_rows(list, &self.query, &self.chips),
+                key,
+                self.cursor,
+            );
         }
+    }
+
+    pub fn set_filter(&mut self, filter: &str) {
+        let kept = self.selected_key();
+        filter.clone_into(&mut self.query.filter);
+        self.reselect(kept.as_deref());
+    }
+
+    pub fn toggle(&mut self, chip: Chip) {
+        let kept = self.selected_key();
+        if !self.chips.remove(&chip) {
+            self.chips.insert(chip);
+        }
+        self.reselect(kept.as_deref());
+    }
+
+    #[must_use]
+    pub fn chips(&self) -> [ChipState; 3] {
+        chip_states(self.slot.model(), &self.chips)
+    }
+
+    #[must_use]
+    pub fn filter(&self) -> &str {
+        &self.query.filter
+    }
+
+    pub const fn take_filter_focus(&mut self) -> bool {
+        std::mem::replace(&mut self.wants_filter, false)
     }
 
     /// A ticket each, then what could not be read.
@@ -98,7 +137,14 @@ impl WorklistPane {
             }
             return out;
         };
-        for (index, row) in rows(list, &self.query).iter().enumerate() {
+        let shown = ticket_rows(list, &self.query, &self.chips);
+        if shown.is_empty() && !list.rows.is_empty() {
+            out.push(ViewLine::plain(
+                "No tickets match. Clear a filter to see more.",
+                Token::InkMuted,
+            ));
+        }
+        for (index, row) in shown.iter().enumerate() {
             let (mark, token) = match row.ready {
                 Ready::Yes => ("+", Token::StatusDone),
                 Ready::Wip => ("~", Token::StatusRunning),
@@ -147,8 +193,12 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
             let len = self
                 .slot
                 .model()
-                .map_or(0, |list| rows(list, &self.query).len());
+                .map_or(0, |list| ticket_rows(list, &self.query, &self.chips).len());
             self.cursor = step(self.cursor, by, len);
+        } else if let Some(chip) = Chip::ALL.into_iter().find(|chip| chip.key() == name) {
+            self.toggle(chip);
+        } else if name == "/" {
+            self.wants_filter = true;
         } else if name == "s" {
             let kept = self.selected_key();
             let epic = self.slot.model().is_some_and(has_epic);
@@ -348,6 +398,38 @@ mod tests {
     }
 
     #[test]
+    fn a_filter_that_leaves_nothing_says_so_and_clearing_it_brings_the_rows_back() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+        let all = texts(&pane.lines());
+
+        pane.set_filter("nothing-like-this");
+
+        assert_eq!(
+            texts(&pane.lines()).first().map(String::as_str),
+            Some("No tickets match. Clear a filter to see more.")
+        );
+
+        pane.set_filter("");
+
+        assert_eq!(texts(&pane.lines()), all);
+    }
+
+    #[test]
+    fn chip_keys_toggle_and_the_slash_asks_for_the_filter_once() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+
+        press(&mut pane, &["2", "/"]);
+
+        assert_eq!(pane.chips().map(|state| state.on), [false, true, false]);
+        assert_eq!(
+            [pane.take_filter_focus(), pane.take_filter_focus()],
+            [true, false]
+        );
+    }
+
+    #[test]
     fn x_asks_to_toggle_the_ticket_under_the_cursor() {
         let mut pane = WorklistPane::new();
         press(&mut pane, &["x"]);
@@ -361,6 +443,20 @@ mod tests {
             Some(silence_toggle_call("https://example.test/2"))
         );
         assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn x_toggles_the_ticket_the_filter_leaves_under_the_cursor() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+        pane.set_filter("second");
+
+        press(&mut pane, &["x"]);
+
+        assert_eq!(
+            pane.take_call(),
+            Some(silence_toggle_call("https://example.test/2"))
+        );
     }
 
     #[test]

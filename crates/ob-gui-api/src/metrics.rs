@@ -130,6 +130,7 @@ values! {
     HATCH_GAP = 8,
     GAUGE_SEGMENT_WIDTH = 6,
     GAUGE_SEGMENT_HEIGHT = 8,
+    FILTER_FIELD = 280,
 }
 
 values! {
