@@ -252,6 +252,27 @@ struct Port<'a> {
 }
 
 impl Port<'_> {
+    fn graphql(&self, query: &str) -> String {
+        let argv = ["gh", "api", "graphql", "-f", &format!("query={query}")].map(str::to_owned);
+        // gh exits 1 when one repo errors yet still prints the others
+        exec_any(self.rt, &argv, MAIN_RED_MS)
+    }
+
+    fn refresh_main_ci(&self) {
+        let Some(slugs) = self
+            .run
+            .meta
+            .parent()
+            .and_then(|root| repo_slugs(root).ok())
+        else {
+            return;
+        };
+
+        crate::main_ci::refresh(&self.run.meta, epoch_ms(), &self.state(), &slugs, |query| {
+            self.graphql(query)
+        });
+    }
+
     /// Run an effect whose failure only costs this beat that extra: it is logged and the tick goes on.
     fn soft(&self, kind: &str, what: &str) {
         if let Err(err) = self.effect(kind, &json!({}), EXTRA_MS) {
@@ -352,11 +373,7 @@ impl WatchPrs for Port<'_> {
         })
     }
     fn main_red(&self, slugs: &[String]) -> BTreeMap<String, MainBreak> {
-        read_main_red(slugs, |query| {
-            let argv = ["gh", "api", "graphql", "-f", &format!("query={query}")].map(str::to_owned);
-            // gh exits 1 when one repo errors yet still prints the others
-            exec_any(self.rt, &argv, MAIN_RED_MS)
-        })
+        read_main_red(slugs, |query| self.graphql(query))
     }
     fn cache(&self, ws: &str) -> WsCache {
         self.ws(ws).map_or_else(WsCache::default, |writer| WsCache {
@@ -723,6 +740,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     let report = enabled.then(|| {
         let report = watch_tick(&mut port);
         write_status(&run.meta, &port.state(), &report, epoch_ms());
+        port.refresh_main_ci();
         report
     });
     port.soft("blockers", "the PR blocker pass");
