@@ -90,6 +90,7 @@ pub struct Record {
     pub started_at: Option<u64>,
     /// `decidedAt`, set once the user has decided.
     pub decided_at: Option<u64>,
+    pub note: Option<String>,
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
@@ -219,6 +220,7 @@ impl Record {
             digest: text(raw, "digest")?,
             started_at: number(raw, "startedAt"),
             decided_at: number(raw, "decidedAt"),
+            note: text(raw, "note"),
             kind: kind_of(raw).ok()?,
             id,
             argv,

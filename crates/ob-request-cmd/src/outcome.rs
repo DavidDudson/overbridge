@@ -91,12 +91,19 @@ pub(crate) fn outcome_reply(record: &Record, now: i64) -> Reply {
 
     match status {
         Status::Done | Status::Failed => finished_reply(record, status, id),
-        Status::Denied => reply(
-            EXIT_REFUSED,
-            &[&format!(
-                "[request {id}: the user denied it. Do not ask again. Do not look for another way to run it.]"
-            )],
-        ),
+        Status::Denied => {
+            let note = record
+                .note
+                .as_ref()
+                .map_or_else(String::new, |note| format!(" The user's note: {note}"));
+
+            reply(
+                EXIT_REFUSED,
+                &[&format!(
+                    "[request {id}: the user denied it. Do not ask again. Do not look for another way to run it.{note}]"
+                )],
+            )
+        }
         Status::Expired => reply(
             EXIT_EXPIRED,
             &[&format!(

@@ -120,7 +120,7 @@ impl ProposalsHost {
 }
 
 /// Whether `key` typed printable text, which a note takes whole.
-fn is_text(key: &Key, text: Option<&str>) -> bool {
+pub(crate) fn is_text(key: &Key, text: Option<&str>) -> bool {
     let plain = key.name != "enter" && key.name != "escape" && key.name != "backspace";
 
     plain && text.is_some_and(|typed| !typed.is_empty() && typed.chars().all(|ch| !ch.is_control()))

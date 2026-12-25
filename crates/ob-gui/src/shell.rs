@@ -924,6 +924,7 @@ impl Shell {
             (popup, Field::Popup),
             (self.review.noting(), Field::Note),
             (self.proposals.writing(), Field::Change),
+            (self.requests.writing(), Field::Denial),
             (filtering, Field::Filter),
         ]
         .into_iter()
@@ -1224,12 +1225,13 @@ impl Shell {
     fn tab_key(
         &mut self,
         tab: Tab,
-        key: &Key,
+        keystroke: &gpui::Keystroke,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        let key = &key_of(keystroke);
         let outcome = if tab == Tab::Requests {
-            let (outcome, job) = self.requests.key(key);
+            let (outcome, job) = self.requests.key(key, keystroke.key_char.as_deref());
             if let Some(job) = job {
                 Self::run_job(job, cx);
             }
@@ -2124,7 +2126,7 @@ impl Shell {
             return;
         }
         if let Some(tab) = self.open_tab()
-            && self.tab_key(tab, &key, window, cx)
+            && self.tab_key(tab, keystroke, window, cx)
         {
             cx.notify();
             return;
@@ -2604,6 +2606,7 @@ enum Field {
     Note,
     /// A change asked of a proposal.
     Change,
+    Denial,
     /// The top pane's filter, with the pane focused.
     Filter,
 }
@@ -2615,6 +2618,7 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
             Field::Popup | Field::Filter => true,
             Field::Note => overlay == Overlay::Review,
             Field::Change => overlay == Overlay::Proposals,
+            Field::Denial => matches!(overlay, Overlay::Requests | Overlay::Tab(Tab::Requests)),
         })
 }
 
@@ -2848,7 +2852,7 @@ mod tests {
 
     #[test]
     fn a_question_mark_is_text_only_while_a_field_has_the_keyboard() {
-        let cases: [(Overlay, &[Field], bool); 9] = [
+        let cases: [(Overlay, &[Field], bool); 10] = [
             (Overlay::None, &[], false),
             (Overlay::None, &[Field::Popup], true),
             (Overlay::None, &[Field::Filter], true),
@@ -2858,6 +2862,7 @@ mod tests {
             (Overlay::Proposals, &[], false),
             (Overlay::Proposals, &[Field::Change], true),
             (Overlay::Requests, &[Field::Note], false),
+            (Overlay::Requests, &[Field::Denial], true),
         ];
 
         for (overlay, open, expect) in cases {
