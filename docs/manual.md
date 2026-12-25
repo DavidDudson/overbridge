@@ -411,12 +411,12 @@ Run `overbridge help` for every command.
 
 A workspace's PR is merged as soon as a fresh `@prs` read shows it ready, with no agent involved. All of these must hold:
 
-- The repo is owned by the account `gh` is signed in as, and the PR targets its default branch.
+- The repo and the PR are both yours (the account `gh` is signed in as), and the PR targets its default branch.
 - It is not a draft, every check passed and GitHub reports it `CLEAN`.
 - No review thread is open, no changes are requested and no bot review is in progress.
 - No open PR is stacked on it, and its worktree has nothing the PR lacks.
 
-Make the PR a draft to hold it. `watch.automerge: false` or `watch.enabled: false` turns automerge off. Without webhooks, a
+Admin, review and iceboxed workspaces are skipped. Make the PR a draft to hold it. `watch.automerge: false` or `watch.enabled: false` turns automerge off. Without webhooks, a
 finished check is seen only at the next full list read.
 
 ## Armada
