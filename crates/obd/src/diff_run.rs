@@ -146,11 +146,24 @@ fn risk_marks(root: &Path, ws: &str) -> Vec<Risk> {
     let Ok(state) = serde_json::from_str::<Value>(&text) else {
         return Vec::new();
     };
-    let Some(mark) = state
-        .get("workspaces")
-        .and_then(|all| all.get(ws))
-        .and_then(|record| record.get("localReview"))
-    else {
+    let Some(record) = state.get("workspaces").and_then(|all| all.get(ws)) else {
+        return Vec::new();
+    };
+    let git = SystemGit::new(GIT_LIMIT);
+    let run = |repo: &str, args: &[&str]| git.run(&root.join(ws).join(repo), args, "");
+    current_risks(
+        record,
+        &|repo| run(repo, &["rev-parse", "HEAD"]).ok(),
+        &|repo, file| run(repo, &["diff", "--quiet", "HEAD", "--", file]).is_err(),
+    )
+}
+
+fn current_risks(
+    record: &Value,
+    head_of: &dyn Fn(&str) -> Option<String>,
+    edited: &dyn Fn(&str, &str) -> bool,
+) -> Vec<Risk> {
+    let Some(mark) = record.get("localReview") else {
         return Vec::new();
     };
     let Some(risks) = mark
@@ -159,25 +172,24 @@ fn risk_marks(root: &Path, ws: &str) -> Vec<Risk> {
     else {
         return Vec::new();
     };
-    let git = SystemGit::new(GIT_LIMIT);
-    let moved = |repo: &str| {
-        let Some(marked) = mark
+    let stale = |repo: &str| {
+        let shipped = record
+            .get("repos")
+            .and_then(|repos| repos.get(repo))
+            .and_then(|claim| claim.get("pr"))
+            .is_some_and(|pr| !pr.is_null());
+        let marked = mark
             .get("heads")
             .and_then(|heads| heads.get(repo))
-            .and_then(Value::as_str)
-        else {
-            return false;
-        };
-        git.run(&root.join(ws).join(repo), &["rev-parse", "HEAD"], "")
-            .is_ok_and(|head| head.trim() != marked)
+            .and_then(Value::as_str);
+        shipped || marked.is_some_and(|sha| head_of(repo).is_some_and(|head| head.trim() != sha))
     };
-    let mut heads = std::collections::HashMap::new();
     risks
         .into_iter()
-        .filter(|risk| {
-            !*heads
-                .entry(risk.repo.clone())
-                .or_insert_with(|| moved(&risk.repo))
+        .filter(|risk| !stale(&risk.repo))
+        .map(|risk| {
+            let lines = risk.lines.filter(|_| !edited(&risk.repo, &risk.file));
+            Risk { lines, ..risk }
         })
         .collect()
 }
@@ -336,57 +348,33 @@ mod tests {
     }
 
     #[test]
-    fn risk_marks_drop_those_of_a_repo_that_moved_past_the_marked_commit() {
-        let root = tempfile::tempdir().expect("tempdir");
-        for name in ["kept", "moved"] {
-            let repo = root.path().join("w").join(name);
-            std::fs::create_dir_all(&repo).expect("repo dir");
-            let git = |args: &[&str]| SystemGit::new(GIT_LIMIT).run(&repo, args, "").expect("git");
-            git(&["init", "-q"]);
-            git(&[
-                "-c",
-                "user.email=t@example.com",
-                "-c",
-                "user.name=t",
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                "first",
-            ]);
-        }
-        let head = SystemGit::new(GIT_LIMIT)
-            .run(
-                &root.path().join("w").join("kept"),
-                &["rev-parse", "HEAD"],
-                "",
-            )
-            .expect("head");
-        let meta = root.path().join(".overbridge");
-        std::fs::create_dir_all(&meta).expect("meta dir");
-        std::fs::write(
-            meta.join("state.json"),
-            json!({ "workspaces": { "w": { "localReview": {
-                "heads": { "kept": head.trim(), "moved": "0000" },
+    fn risks_leave_with_a_moved_head_or_a_pr_and_lose_their_lines_in_an_edited_file() {
+        let mark = |repo: &str, file: &str| json!({ "repo": repo, "file": file, "lines": [1, 4], "why": "w" });
+        let record = json!({
+            "repos": { "app": {}, "moved": {}, "shipped": { "pr": 7 } },
+            "localReview": {
+                "heads": { "app": "aaa", "moved": "aaa", "shipped": "aaa" },
                 "risks": [
-                    { "repo": "kept", "file": "a.rs", "lines": [1, 4], "why": "locks" },
-                    { "repo": "moved", "file": "b.rs", "why": "gone" },
+                    mark("app", "same.rs"),
+                    mark("app", "edited.rs"),
+                    mark("moved", "a.rs"),
+                    mark("shipped", "a.rs"),
                 ],
-            } } } })
-            .to_string(),
-        )
-        .expect("state file");
+            },
+        });
+
+        let found = current_risks(
+            &record,
+            &|repo| Some(if repo == "moved" { "bbb\n" } else { "aaa\n" }.to_owned()),
+            &|_, file| file == "edited.rs",
+        );
 
         assert_eq!(
-            risk_marks(root.path(), "w"),
-            [Risk {
-                repo: "kept".to_owned(),
-                file: "a.rs".to_owned(),
-                lines: Some((1, 4)),
-                why: "locks".to_owned(),
-            }]
+            found
+                .iter()
+                .map(|risk| (risk.file.as_str(), risk.lines))
+                .collect::<Vec<_>>(),
+            [("same.rs", Some((1, 4))), ("edited.rs", None)]
         );
     }
 

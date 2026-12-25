@@ -9,7 +9,7 @@ use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comments, Side};
 use crate::copy::rows_text;
 use crate::findings::Findings;
-use crate::focus::{FileFocus, hidden, hides_change, reasons, shown};
+use crate::focus::{FileFocus, hidden, hides_change, reasons, safe_to_skip, shown};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
 use crate::risks::Risks;
@@ -137,7 +137,7 @@ impl DiffState {
     pub fn on_hidden_file(&self) -> bool {
         matches!(
             self.layout.row(self.cursor),
-            Some(Row::Hidden { file: Some(_) })
+            Some(Row::Hidden { file: Some(_) } | Row::Why { .. })
         )
     }
 
@@ -216,13 +216,22 @@ impl DiffState {
         key
     }
 
+    fn has_sentence(&self, file: usize) -> bool {
+        let focus = self.focus.get(file).and_then(Option::as_ref);
+        focus.is_some_and(|focus| {
+            reasons(&focus.note)
+                .into_iter()
+                .any(|reason| safe_to_skip(reason).is_some())
+        })
+    }
+
     fn group_heads(&self, listed: &[usize]) -> Vec<usize> {
         let mut last = Vec::new();
         listed
             .iter()
             .filter(|&&file| {
                 let key = self.reason_key(file);
-                let opens = !key.is_empty() && key != last;
+                let opens = self.has_sentence(file) && key != last;
                 last = key;
                 opens
             })

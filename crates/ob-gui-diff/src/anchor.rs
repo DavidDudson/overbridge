@@ -118,11 +118,10 @@ pub(crate) fn find(rows: &[Row], anchor: Anchor) -> Option<usize> {
         .or_else(|| match anchor {
             Anchor::Line(id, _) => position(Anchor::Hunk(id)),
             Anchor::Note(file, _) | Anchor::Risk(file, _) => position(Anchor::File(file)),
-            Anchor::File(_)
-            | Anchor::Loose(_)
-            | Anchor::Hidden(_)
-            | Anchor::Why(_)
-            | Anchor::Hunk(_) => None,
+            Anchor::Why(file) => {
+                position(Anchor::Hidden(Some(file))).or_else(|| position(Anchor::File(file)))
+            }
+            Anchor::File(_) | Anchor::Loose(_) | Anchor::Hidden(_) | Anchor::Hunk(_) => None,
         })
         .or_else(|| match anchor {
             Anchor::Line(id, _) | Anchor::Hunk(id) => position(Anchor::File(id.file)),

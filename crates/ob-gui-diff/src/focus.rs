@@ -386,6 +386,45 @@ mod tests {
     }
 
     #[test]
+    fn a_reason_heading_counts_as_its_file_and_stays_put_when_another_heads_the_group() {
+        let diff = ["a.ts", "b.ts"]
+            .map(|path| {
+                format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-x\n+y\n")
+            })
+            .concat();
+        let hidden = |path, reason| Some(focus(path, true, &[Some(reason)]));
+        let mut state = DiffState::new(parse_diff(&diff).unwrap_or_default(), Mode::Inline);
+        let moved = hidden("b.ts", HideReason::Moved);
+        state.set_focus(vec![None, moved.clone()], 80);
+        state.pick_row(rows(&state).split(' ').count().saturating_sub(2), 80);
+        let on_heading = (state.on_hidden_file(), state.current_file());
+        state.set_focus(vec![hidden("a.ts", HideReason::Moved), moved], 80);
+
+        assert_eq!(
+            (on_heading, rows(&state), state.cursor()),
+            ((true, Some(1)), "X Y0 X0 X1".to_owned(), 3)
+        );
+    }
+
+    #[test]
+    fn a_reason_with_no_sentence_gets_no_heading() {
+        let mut state = state();
+        state.set_focus(
+            vec![
+                None,
+                Some(focus(
+                    "Cargo.lock",
+                    true,
+                    &[Some(HideReason::Unrecognized("new".to_owned()))],
+                )),
+            ],
+            80,
+        );
+
+        assert!(!rows(&state).contains('Y'));
+    }
+
+    #[test]
     fn a_hunk_with_a_hidden_change_says_so_until_everything_is_shown() {
         let mut state = state();
         state.next_hunk(80);
