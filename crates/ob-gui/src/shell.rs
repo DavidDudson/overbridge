@@ -312,7 +312,6 @@ impl Shell {
                 std_duration(GuiViewsSection::default().request_timeout),
             )
         });
-        let (root_for_actions, actions_daemon) = (root.clone(), daemon.clone());
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
@@ -362,6 +361,7 @@ impl Shell {
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
+            actions: Actions::new(root.clone(), daemon.clone()),
             root,
             daemon,
             tabs: Tabs::default(),
@@ -380,7 +380,6 @@ impl Shell {
             settings: launch.settings,
             section,
             merges: Merges::default(),
-            actions: Actions::new(root_for_actions, actions_daemon),
             removals: Removals::default(),
             notice: None,
             focus,
