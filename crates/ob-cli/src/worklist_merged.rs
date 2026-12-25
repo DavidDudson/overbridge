@@ -11,7 +11,7 @@ pub(crate) fn merged_connection(name: &str, after: &str) -> String {
     )
 }
 
-pub(crate) fn prefixed(ctx: &Ctx<'_>, slug: &str, recent: &Value) -> Result<Vec<Value>, String> {
+pub(crate) fn prefixed(ctx: &Ctx<'_>, slug: &str, recent: &Value) -> (Vec<Value>, Option<String>) {
     let key = format!("merged-heads:{slug}");
     let stored: Value = ctx
         .values
@@ -30,6 +30,7 @@ pub(crate) fn prefixed(ctx: &Ctx<'_>, slug: &str, recent: &Value) -> Result<Vec<
 
     keep(&mut kept, recent);
     let mut next = resume.or_else(|| older_cursor(recent, since.as_deref()));
+    let mut failure = None;
 
     for _ in 0..MAX_PAGES {
         let Some(cursor) = next.take() else {
@@ -42,36 +43,53 @@ pub(crate) fn prefixed(ctx: &Ctx<'_>, slug: &str, recent: &Value) -> Result<Vec<
                 next = older_cursor(&page, since.as_deref());
             }
             Err(why) => {
-                let pulls: Vec<Value> = kept.into_values().collect();
-                let part =
-                    json!({ "upTo": since, "newest": newest, "cursor": cursor, "pulls": pulls });
-
-                ctx.values.store(&key, &part.to_string(), (ctx.now)());
-
-                return Err(why);
+                failure = Some(why);
+                next = Some(cursor);
+                break;
             }
         }
     }
     let pulls: Vec<Value> = kept.into_values().collect();
+    let state = next
+        .filter(|_| failure.is_some() || since.is_some())
+        .map_or_else(
+            || json!({ "upTo": newest, "pulls": pulls }),
+            |cursor| json!({ "upTo": since, "newest": newest, "cursor": cursor, "pulls": pulls }),
+        );
 
-    ctx.values.store(
-        &key,
-        &json!({ "upTo": newest, "pulls": pulls }).to_string(),
-        (ctx.now)(),
-    );
+    ctx.values.store(&key, &state.to_string(), (ctx.now)());
 
-    Ok(pulls)
+    (pulls, failure)
 }
 
 fn keep(kept: &mut BTreeMap<u64, Value>, page: &Value) {
     for pr in nodes(page, "/nodes") {
         if let Some(number) = pr.get("number").and_then(Value::as_u64)
             && pr.get("isCrossRepository") != Some(&Value::Bool(true))
-            && text(pr, "/headRefName").is_some_and(|head| head.contains('/'))
+            && let Some(head) = text(pr, "/headRefName").filter(|head| has_prefixed_key(head))
         {
-            kept.insert(number, pr.clone());
+            let slim = json!({ "number": number, "state": "MERGED", "headRefName": head,
+                "updatedAt": pr.get("updatedAt") });
+
+            kept.insert(number, slim);
         }
     }
+}
+
+fn has_prefixed_key(head: &str) -> bool {
+    head.match_indices('-').any(|(at, _)| {
+        let (before, after) = head.split_at(at);
+        let project = before
+            .rsplit(|ch: char| !ch.is_ascii_alphanumeric())
+            .next()
+            .unwrap_or_default();
+
+        project.len() < before.len()
+            && project.starts_with(|ch: char| ch.is_ascii_alphabetic())
+            && after
+                .trim_start_matches('-')
+                .starts_with(|ch: char| ch.is_ascii_digit())
+    })
 }
 
 fn older_cursor(page: &Value, since: Option<&str>) -> Option<String> {
