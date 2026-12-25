@@ -18,11 +18,20 @@ pub(crate) fn diff_files(width: f32) -> f32 {
 }
 
 pub(crate) fn drawer_budget(height: f32, top: f32, header: u16) -> f32 {
+    (room_below(height, header) - top).clamp(0.0, top)
+}
+
+pub(crate) fn top_beside_drawer(height: f32, top: f32, header: u16) -> f32 {
+    let row = drawer_height(Some(1), f32::MAX) - drawer_height(None, 0.0);
+
+    top.min((room_below(height, header) - row).max(0.0))
+}
+
+fn room_below(height: f32, header: u16) -> f32 {
     let chrome = size::TITLE_BAR + size::STATUS_BAR + size::PANE_HEADER;
-    let fixed = f32::from(chrome) + f32::from(header) + top;
     let terminal = f32::from(size::MIN_TERMINAL);
 
-    (height - fixed - drawer_height(None, 0.0) - terminal).clamp(0.0, top)
+    height - f32::from(chrome) - f32::from(header) - drawer_height(None, 0.0) - terminal
 }
 
 pub(crate) fn drawer_height(rows: Option<usize>, budget: f32) -> f32 {
@@ -102,6 +111,17 @@ mod tests {
             let budget = drawer_budget(height, top, 28);
             assert!((budget - want).abs() < f32::EPSILON, "{height}: {budget}");
         }
+    }
+
+    #[test]
+    fn a_short_window_shrinks_the_top_pane_to_fit_one_turn() {
+        let cases = [(500.0, 225.0, 198.0), (800.0, 300.0, 300.0)];
+        for (height, top, want) in cases {
+            let fitted = top_beside_drawer(height, top, 0);
+            assert!((fitted - want).abs() < f32::EPSILON, "{height}: {fitted}");
+        }
+        let body = drawer_budget(500.0, 198.0, 0);
+        assert!((body - 44.0).abs() < f32::EPSILON, "{body}");
     }
 
     #[test]

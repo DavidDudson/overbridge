@@ -62,7 +62,7 @@ use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
 use crate::key_groups::Place;
 use crate::launch;
-use crate::layout::{Layout, diff_files, drawer_budget, drawer_height, layout};
+use crate::layout::{Layout, diff_files, drawer_budget, drawer_height, layout, top_beside_drawer};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
@@ -3705,6 +3705,7 @@ impl Shell {
             self.section.top_height,
             self.controller.collapsed(),
         );
+        let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
         let above = self.above_pane(sizes, f32::from(viewport.height));
         self.diff_column.fit(sizes.diff);
         self.load_column(cx);
@@ -3729,6 +3730,22 @@ impl Shell {
                     .saturating_sub(u32::from(header_height(shown)))
                     .saturating_sub(u32::from(px(above))),
             });
+        }
+    }
+
+    fn fit_drawer(&self, sizes: Layout, height: f32) -> Layout {
+        let shut = self
+            .top
+            .as_ref()
+            .is_none_or(|top| top.drawer == Drawer::Shut);
+        if shut {
+            return sizes;
+        }
+        let header = pr_header::height(&self.header(), self.apps_present());
+
+        Layout {
+            top: top_beside_drawer(height, sizes.top, header),
+            ..sizes
         }
     }
 
@@ -4024,6 +4041,7 @@ impl Shell {
             self.section.top_height,
             self.controller.collapsed(),
         );
+        let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| {
             let open = top.drawer != Drawer::Shut;
