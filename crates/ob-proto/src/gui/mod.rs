@@ -1149,6 +1149,13 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    LeftOver {
+        Gone => "gone",
+        Finished => "finished",
+    }
+}
+
 /// An app a checkout declares, with what its record and probes say now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1169,6 +1176,8 @@ pub struct AppRow {
     pub url: Option<String>,
     pub dir: String,
     pub log: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_over: Option<LeftOver>,
 }
 
 /// A checkout whose apps cannot be read, and why.
@@ -1556,6 +1565,22 @@ pub struct TopKey {
     pub key: String,
     #[serde(flatten)]
     pub action: TopKeyAction,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BindingRow {
+    pub key: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    pub digest: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Bindings {
+    pub bindings: Vec<BindingRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fault: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

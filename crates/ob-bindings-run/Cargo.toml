@@ -1,0 +1,27 @@
+[package]
+name = "ob-bindings-run"
+description = "Runs a root-config key binding on this machine: loads it, starts its command or writes the agent's inbox"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-bindings = { path = "../ob-bindings" }
+ob-config = { path = "../ob-config" }
+ob-fs = { path = "../ob-fs" }
+ob-inbox = { path = "../ob-inbox" }
+ob-proc = { path = "../ob-proc" }
+ob-proto = { path = "../ob-proto" }
+serde_json.workspace = true
+sha1.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

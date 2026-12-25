@@ -3,6 +3,7 @@
 //! A view reads `GET /view/<path>` through [`Fetch`] and re-reads it when an `event: changed` frame names its [`ViewKey`]; [`Slot`]
 //! keeps the last model that read well. The panes implement `ob_gui_api::Pane`. Nothing here names a window system or polls.
 
+mod bound;
 mod call;
 mod config;
 mod epics;

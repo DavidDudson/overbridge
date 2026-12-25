@@ -71,7 +71,11 @@ pub(super) fn cut_history(file: &Path) {
         let lines: Vec<&str> = text.split('\n').filter(|row| !row.is_empty()).collect();
         let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
 
-        drop(std::fs::write(file, format!("{kept}\n")));
+        drop(ob_fs::write_atomic_mode(
+            file,
+            format!("{kept}\n").as_bytes(),
+            0o600,
+        ));
     }
 }
 

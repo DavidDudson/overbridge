@@ -21,6 +21,7 @@ use ob_gh::{
 use serde_json::Value;
 use tokio::task::JoinSet;
 
+use crate::analytics_run::AnalyticsHandle;
 use crate::batch_run::live;
 use crate::ci_run::CiHandle;
 use crate::context_run::{ContextHandle, bare_of};
@@ -399,10 +400,12 @@ pub async fn answer(
 /// read leaves the route with the TS server.
 pub async fn install(cfg: Config, core: Arc<Core>) {
     // needs no upstream and no gh: a missing token or TS server must not leave `POST /refresh/perf` a 404
-    core.set_perf(PerfHandle::new(&cfg.root));
+    let analytics = AnalyticsHandle::new(&cfg.root);
+    core.set_perf(PerfHandle::new(&cfg.root).reading(analytics.clone()));
     // the views read files and run `ob`, so they need neither an upstream nor gh: a GUI reads them with both absent
     core.set_view(ViewHandle::new(&cfg.root));
     // the sweep, the keepers and the wake run children of `ob` and need no gh token: a missing one must not stop them
+    core.set_analytics(analytics);
     core.set_sweep(SweepHandle::live(&cfg.root));
     core.set_keep(KeepHandle::live(&cfg.root, Arc::clone(core.machine())));
     core.set_wake(WakeHandle::new(&cfg.root));
@@ -502,8 +505,9 @@ mod tests {
                 core.sweep().is_some(),
                 core.keep().is_some(),
                 core.wake().is_some(),
+                core.analytics().is_some(),
             ),
-            (true, true, true, true, true)
+            (true, true, true, true, true, true)
         );
     }
 }

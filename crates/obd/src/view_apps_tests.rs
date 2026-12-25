@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use ob_proto::gui::{Apps, RunStatus};
+use ob_proto::gui::{Apps, LeftOver, RunStatus};
 use pretty_assertions::assert_eq;
 
 use super::input;
@@ -78,4 +78,81 @@ fn every_checkout_lists_its_apps_and_a_broken_config_says_why() {
     assert_eq!(apps.problems.len(), 1);
     assert_eq!(apps.problems[0].repo, "broken");
     assert!(apps.problems[0].reason.contains("overbridge.yml"));
+}
+
+#[test]
+fn a_live_app_is_left_over_when_its_owner_is_gone_or_finished() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let root = dir.path();
+    let config =
+        "apps:\n  - { id: site, dir: ., start: serve, ports: [], open: false, when: always }\n";
+    let live = format!(r#"{{"pid":{},"port":4100}}"#, std::process::id());
+
+    put(
+        &root.join(".overbridge/state.json"),
+        r#"{"version":1,"workspaces":{
+            "busy":{"repos":{"web":{}}},
+            "cleanup":{"cleanup":{"heads":{"web":"1111111111111111111111111111111111111111"}},"repos":{"web":{}}},
+            "moved":{"cleanup":{"heads":{"web":"2222222222222222222222222222222222222222"}},"repos":{"web":{}}},
+            "merged":{"removalBlocked":"merged-unsaved","repos":{"web":{}}},
+            "marked":{"markedForRemoval":{},"repos":{"web":{}}},
+            "iced":{"markedForRemoval":{},"iceboxed":{},"repos":{"web":{}}}
+        }}"#,
+    );
+    for ws in [
+        "busy", "cleanup", "moved", "merged", "marked", "iced", "gone", "held",
+    ] {
+        put(&root.join(ws).join("web/overbridge.yml"), config);
+        put(&root.join(ws).join(".overbridge/apps/web/site.json"), &live);
+    }
+    for ws in ["cleanup", "moved"] {
+        put(&root.join(ws).join("web/.git"), "gitdir: gd");
+        put(
+            &root.join(ws).join("web/gd/HEAD"),
+            "1111111111111111111111111111111111111111",
+        );
+    }
+    let mut left = std::process::Command::new("sleep")
+        .arg("30")
+        .current_dir(root.join("gone/web"))
+        .spawn()
+        .expect("sleep");
+    put(
+        &root.join("gone/.overbridge/apps/web/site.json"),
+        &format!(r#"{{"pid":{},"port":4100}}"#, left.id()),
+    );
+    put(&root.join("gone/.overbridge/apps/web/reused.json"), &live);
+    std::fs::remove_dir_all(root.join("gone/web")).expect("gone");
+    put(&root.join("held/web/.git"), "gitdir: elsewhere");
+    put(
+        &root.join("gone/.overbridge/apps/web/dead.json"),
+        r#"{"pid":999999999}"#,
+    );
+    put(&root.join("gone/.overbridge/apps/web/@browser.json"), &live);
+
+    let found: Vec<_> = read(root)
+        .rows
+        .into_iter()
+        .map(|row| (row.workspace, row.id, row.left_over))
+        .collect();
+    let found: Vec<_> = found
+        .iter()
+        .map(|(ws, id, why)| (ws.as_str(), id.as_str(), *why))
+        .collect();
+
+    left.kill().expect("kill");
+    left.wait().expect("wait");
+
+    assert_eq!(
+        found,
+        [
+            ("busy", "site", None),
+            ("cleanup", "site", Some(LeftOver::Finished)),
+            ("moved", "site", None),
+            ("merged", "site", None),
+            ("marked", "site", Some(LeftOver::Finished)),
+            ("iced", "site", None),
+            ("gone", "site", Some(LeftOver::Gone)),
+        ]
+    );
 }

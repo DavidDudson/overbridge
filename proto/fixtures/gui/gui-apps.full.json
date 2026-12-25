@@ -11,7 +11,8 @@
       "port": 3000,
       "url": "http://localhost:3000/",
       "dir": "/ws/w1/web",
-      "log": "/ws/w1/.overbridge/apps/web/site.log"
+      "log": "/ws/w1/.overbridge/apps/web/site.log",
+      "leftOver": "finished"
     },
     {
       "owner": "w1",
@@ -24,7 +25,8 @@
       "port": 3001,
       "url": "http://localhost:3001",
       "dir": "/ws/w1/web",
-      "log": "/ws/w1/.overbridge/apps/web/docs.log"
+      "log": "/ws/w1/.overbridge/apps/web/docs.log",
+      "leftOver": "finished"
     },
     {
       "owner": "w1",
