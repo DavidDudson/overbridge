@@ -190,6 +190,12 @@ impl Server for NoServer {
     }
 }
 
+pub(crate) fn held_worklist(server: &dyn Server) -> Option<serde_json::Value> {
+    let (status, body) = server.get("/view/worklist/rows")?;
+
+    serde_json::from_str(&body).ok().filter(|_| status == 200)
+}
+
 /// Run `args` (the words from the command name on) with no server to ask.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
     run_with(env, args, &NoServer, io)
@@ -286,7 +292,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["prs", "act", rest @ ..] => prs_act(env, rest, io),
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
-        ["view", rest @ ..] => view::run(env, rest, io),
+        ["view", rest @ ..] => view::run(env, server, rest, io),
         ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
         ["lsp", rest @ ..] => lsp::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
