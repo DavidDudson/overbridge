@@ -43,6 +43,8 @@ ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
 getrandom.workspace = true
 ob-git = { path = "../ob-git" }
+ob-gui-chat = { path = "../ob-gui-chat" }
+ob-section = { path = "../ob-section" }
 ob-gh = { path = "../ob-gh" }
 ob-prlist = { path = "../ob-prlist" }
 ob-history = { path = "../ob-history" }

@@ -99,6 +99,9 @@ impl ProposalsHost {
         } else {
             self.pane.key(key)
         };
+        if outcome == KeyOutcome::Consumed {
+            self.note = None;
+        }
         let calls = self.pane.take_call();
         let job = (!calls.is_empty()).then(|| self.job(calls));
 
@@ -126,7 +129,15 @@ impl ProposalsHost {
     }
 
     pub(crate) fn anchor(&self) -> usize {
+        if self.note.is_some() {
+            return self.pane.lines().len();
+        }
+
         self.pane.anchor()
+    }
+
+    pub(crate) const fn seen_top(&mut self, top: usize) {
+        self.pane.seen_top(top);
     }
 
     /// Returns whether to redraw.

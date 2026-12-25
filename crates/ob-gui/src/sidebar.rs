@@ -7,7 +7,7 @@ use ob_gui_api::{
 use ob_proto::gui::{
     MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ob_state::{Block, Group, Rank, natural, order};
 
@@ -17,6 +17,21 @@ pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
         .workspaces
         .iter()
         .map(|row| card(row, prs))
+        .collect()
+}
+
+pub(crate) fn needs_you(sidebar: &Sidebar) -> BTreeSet<String> {
+    sidebar
+        .workspaces
+        .iter()
+        .filter(|row| {
+            row.group
+                .as_deref()
+                .and_then(Group::from_key)
+                .is_some_and(|group| group.block() == Block::NeedsYou)
+        })
+        .flat_map(|row| [row.item_url.clone(), row.item.clone()])
+        .flatten()
         .collect()
 }
 
@@ -556,8 +571,23 @@ mod tests {
 
     use super::{
         Arrangement, Badge, Decorations, ListSort, arranged, badges, block_name, block_of, buttons,
-        cards, fleet, rail, view_caption,
+        cards, fleet, needs_you, rail, view_caption,
     };
+
+    #[test]
+    fn only_the_work_of_a_workspace_that_needs_you_is_listed() -> Result<(), serde_json::Error> {
+        let row = |ws: &str, group: &str, item: &str| {
+            json!({"ws": ws, "agent": {"state": "idle"}, "repos": [], "iceboxed": false,
+                "blocked": false, "group": group, "item": item})
+        };
+        let sidebar: Sidebar = serde_json::from_value(json!({"workspaces": [
+            row("a", "waiting-for-input", "#1"),
+            row("b", "done", "#2"),
+        ]}))?;
+
+        assert_eq!(needs_you(&sidebar).into_iter().collect::<Vec<_>>(), ["#1"]);
+        Ok(())
+    }
 
     #[test]
     fn the_fleet_counts_every_state_in_block_order_whatever_the_heading() {

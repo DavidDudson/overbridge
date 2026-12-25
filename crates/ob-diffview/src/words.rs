@@ -38,6 +38,44 @@ fn grow(spans: &mut Vec<Span>, len: usize, changed: bool) {
 /// Each side's spans cover its whole line in order; equal lines give one unchanged span each.
 #[must_use]
 pub fn word_spans(old: &str, new: &str) -> (Vec<Span>, Vec<Span>) {
+    spans_of(old, new, || TextDiff::from_words(old, new))
+}
+
+#[must_use]
+pub fn token_spans(old: &str, new: &str) -> (Vec<Span>, Vec<Span>) {
+    let (before, after) = (tokens(old), tokens(new));
+    spans_of(old, new, || TextDiff::from_slices(&before, &after))
+}
+
+fn tokens(text: &str) -> Vec<&str> {
+    let kind = |ch: char| {
+        if ch.is_alphanumeric() || ch == '_' {
+            Some(true)
+        } else if ch.is_whitespace() {
+            Some(false)
+        } else {
+            None
+        }
+    };
+    let mut out = Vec::new();
+    let mut start = 0_usize;
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, ch)) = chars.next() {
+        let next = chars.peek().map(|&(_, next)| kind(next));
+        if kind(ch).is_none() || next != Some(kind(ch)) {
+            let end = at.saturating_add(ch.len_utf8());
+            out.extend(text.get(start..end));
+            start = end;
+        }
+    }
+    out
+}
+
+fn spans_of<'a, 'b>(
+    old: &str,
+    new: &str,
+    diff: impl FnOnce() -> TextDiff<'a, 'b, str>,
+) -> (Vec<Span>, Vec<Span>) {
     let (mut left, mut right): (Vec<Span>, Vec<Span>) = (Vec::new(), Vec::new());
     if old == new {
         grow(&mut left, old.len(), false);
@@ -46,7 +84,7 @@ pub fn word_spans(old: &str, new: &str) -> (Vec<Span>, Vec<Span>) {
         grow(&mut left, old.len(), true);
         grow(&mut right, new.len(), true);
     } else {
-        for change in TextDiff::from_words(old, new).iter_all_changes() {
+        for change in diff().iter_all_changes() {
             let len = change.value().len();
             match change.tag() {
                 ChangeTag::Equal => {
@@ -106,6 +144,23 @@ impl SpanCache {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn token_spans_split_punctuation_off_a_word() {
+        let changed = |line: &str, spans: Vec<Span>| -> Vec<String> {
+            spans
+                .iter()
+                .filter(|span| span.changed)
+                .filter_map(|span| line.get(span.start..span.end))
+                .map(str::to_owned)
+                .collect()
+        };
+        let (old, new) = ("é foo(a)", "é foo(b)");
+        let (left, right) = token_spans(old, new);
+
+        assert_eq!(changed(old, left), ["a"]);
+        assert_eq!(changed(new, right), ["b"]);
+    }
+
     use pretty_assertions::assert_eq;
 
     use super::*;
