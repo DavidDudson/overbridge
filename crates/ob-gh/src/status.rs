@@ -567,7 +567,11 @@ fn pending_names(pr_context: &PrContext, is_gate: &dyn Fn(&str) -> bool) -> Vec<
 #[must_use]
 pub fn status_of(pr_context: &PrContext, status_facts: &StatusFacts<'_>) -> PrStatus {
     let conflict = &pr_context.conflict;
-    let is_gate = |name: &str| status_facts.gates.is_some_and(|gate| gate.find(name).is_some());
+    let is_gate = |name: &str| {
+        status_facts
+            .gates
+            .is_some_and(|gate| gate.find(name).is_some())
+    };
     let failed = pr_context
         .rows
         .iter()

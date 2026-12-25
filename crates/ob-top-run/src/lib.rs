@@ -26,4 +26,9 @@ pub use top_run::{ButtonRun, Detached, Starter, run_button};
 pub use usage::{MAX_AGE_MS, Usage, fresh, parse_usage, usage_title};
 
 /// A word after `top` (`refresh`, `press`, `sweep`) is another command's; `run` leaves it to that command.
-pub const ROUTES: &[&[&str]] = &[&["top"], &["top", "run"], &["explore", "panel"]];
+pub const ROUTES: &[&[&str]] = &[
+    &["top"],
+    &["top", "run"],
+    &["top", "menu"],
+    &["explore", "panel"],
+];

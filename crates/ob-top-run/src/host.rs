@@ -219,7 +219,7 @@ fn words_for(
     })
 }
 
-fn on_path(name: &str) -> bool {
+pub(crate) fn on_path(name: &str) -> bool {
     if name.contains('/') {
         return Path::new(name).is_file();
     }

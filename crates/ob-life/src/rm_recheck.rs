@@ -157,14 +157,22 @@ pub(crate) fn cleanable(subject: &Subject<'_>) -> Result<(), Kept> {
 /// Read from this machine's state and git; `false` for a workspace the state does not list or whose claims cannot be read.
 #[must_use]
 pub fn workspace_cleanable(env: &Env, ws: &str, git_limit: Duration) -> bool {
-    let Ok(listed) = listed_workspaces(env) else {
-        return false;
+    cleanup_refusal(env, ws, git_limit).is_none()
+}
+
+#[must_use]
+pub fn cleanup_refusal(env: &Env, ws: &str, git_limit: Duration) -> Option<String> {
+    let unread = |why: String| Some(format!("{ws} cannot be read: {why}"));
+    let listed = match listed_workspaces(env) {
+        Ok(listed) => listed,
+        Err(fault) => return unread(fault.to_string()),
     };
     let Some(record) = listed.get(ws).and_then(Value::as_object) else {
-        return false;
+        return Some(format!("{ws} is not a listed workspace"));
     };
-    let Ok(claims) = claims_of(ws, record) else {
-        return false;
+    let claims = match claims_of(ws, record) {
+        Ok(claims) => claims,
+        Err(fault) => return unread(fault.to_string()),
     };
     let site = Site {
         env,
@@ -178,7 +186,8 @@ pub fn workspace_cleanable(env: &Env, ws: &str, git_limit: Duration) -> bool {
         now_ms: now_ms(),
         git_limit,
     })
-    .is_ok()
+    .err()
+    .map(|kept| format!("{ws} {kept}"))
 }
 
 /// The stage last recorded for the workspace, when it was recorded since `since_ms`.
@@ -241,6 +250,21 @@ mod tests {
         assert_eq!(
             workspace_cleanable(&env, "w2", Duration::from_secs(5)),
             false
+        );
+    }
+
+    #[test]
+    fn a_refusal_says_why() {
+        let (_dir, env) = world(
+            r#"{"version":1,"workspaces":{"w1":{"repos":{"web":{"branch":"feat/9-x"}}}}}"#,
+            r#"{"links":[],"at":1}"#,
+        );
+
+        assert_eq!(
+            cleanup_refusal(&env, "w1", Duration::from_secs(5)).as_deref(),
+            Some(
+                "w1 is not finished (no merged or open PR, no live cleanup mark, and not a task branch without commits)"
+            )
         );
     }
 

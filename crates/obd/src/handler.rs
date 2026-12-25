@@ -21,6 +21,7 @@ use crate::keep_run::KeepHandle;
 use crate::local_run::local_of;
 use crate::lsp_route;
 use crate::lsp_run::LspHandle;
+use crate::menu_run::menu_of;
 use crate::perf_run::{PerfHandle, ROUTE as PERF};
 use crate::perf_view::UsageStore;
 use crate::prlist_run::{PrListHandle, is_route};
@@ -570,7 +571,7 @@ fn watch_hint_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
 
 /// The views that read the worktrees: a diff or the local-only work.
 fn reads_worktrees(path: &str) -> bool {
-    diff_of(path).is_some() || local_of(path).is_some()
+    diff_of(path).is_some() || local_of(path).is_some() || menu_of(path).is_some()
 }
 
 /// Pick the route.

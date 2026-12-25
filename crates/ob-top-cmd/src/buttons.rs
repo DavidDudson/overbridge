@@ -262,32 +262,38 @@ fn link_buttons(snap: &Snapshot) -> Vec<Button> {
 }
 
 /// Named by repo when the workspace holds several.
-fn custom_buttons(snap: &Snapshot) -> Vec<Button> {
+#[must_use]
+pub fn custom_labels(snap: &Snapshot) -> Vec<(&Custom, String)> {
     let mut repos: Vec<&str> = snap.custom.iter().map(|item| item.repo.as_str()).collect();
     repos.sort_unstable();
     repos.dedup();
 
     snap.custom
         .iter()
-        .enumerate()
-        .map(|(at, custom)| custom_button(custom, at, repos.len() > 1))
+        .map(|custom| (custom, custom_label(custom, repos.len() > 1)))
         .collect()
 }
 
-fn custom_button(custom: &Custom, at: usize, named: bool) -> Button {
+fn custom_buttons(snap: &Snapshot) -> Vec<Button> {
+    custom_labels(snap)
+        .into_iter()
+        .enumerate()
+        .map(|(at, (custom, label))| Button {
+            color: custom.color.as_deref().and_then(Color::from_name),
+            ..Button::new(label, Action::Custom(at), custom.side)
+        })
+        .collect()
+}
+
+fn custom_label(custom: &Custom, named: bool) -> String {
     let name = if named {
         format!("{} {}", custom.repo, custom.label)
     } else {
         custom.label.clone()
     };
-    let label = match custom.text.as_deref() {
+    match custom.text.as_deref() {
         Some(text) if !text.is_empty() => format!("{name}: {text}"),
         Some(_) | None => name,
-    };
-
-    Button {
-        color: custom.color.as_deref().and_then(Color::from_name),
-        ..Button::new(label, Action::Custom(at), custom.side)
     }
 }
 

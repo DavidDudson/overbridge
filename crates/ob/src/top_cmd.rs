@@ -70,6 +70,7 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
     let remove = |ws: &str| super::begin_removal(&env, &mux, &own, ws, None);
     let cleanable =
         |ws: &str| ob_life::workspace_cleanable(&env, ws, std::time::Duration::from_secs(5));
+    let kept = |ws: &str| ob_life::cleanup_refusal(&env, ws, std::time::Duration::from_secs(5));
     let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
     let code = ob_top_run::run(
         &env,
@@ -82,6 +83,7 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
             remove: &remove,
             cleanable: &cleanable,
             sample: &usage_sample,
+            kept: &kept,
             terminal: std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
             out: &mut out,
             err: &mut err,
