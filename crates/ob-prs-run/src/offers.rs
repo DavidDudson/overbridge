@@ -1,11 +1,15 @@
 use ob_cli::Env;
 use ob_proto::gui::{TopMenuPr, TopMenuPrAct, TopMenuPrEntry};
-use ob_prs_cmd::{PrAction, PrRow, WatchMark, WatchStep, actions_of, stage_of, watch_key_step};
+use ob_prs_cmd::{
+    PrAction, PrRow, Stage, WatchMark, WatchStep, actions_of, stage_of, watch_key_step,
+};
 
 use crate::{Table, cached_rows, facts};
 
 const UNLISTED: &str = "not in your PR list yet";
 const MERGED: &str = "already merged";
+const READY: &str = "ready: use Merge";
+const UNWATCHED: &str = "not watched yet";
 
 fn entry(act: TopMenuPrAct, label: &str, refused: Option<String>) -> TopMenuPrEntry {
     TopMenuPrEntry {
@@ -15,8 +19,10 @@ fn entry(act: TopMenuPrAct, label: &str, refused: Option<String>) -> TopMenuPrEn
     }
 }
 
-fn entries(row: Option<&PrRow>, mark: Option<WatchMark>) -> Vec<TopMenuPrEntry> {
-    let offered = row.map_or_default(actions_of);
+fn entries(row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: bool) -> Vec<TopMenuPrEntry> {
+    let offered = row
+        .filter(|row| row.merged != Some(true))
+        .map_or_default(actions_of);
     let why_not = |action: PrAction| match row {
         None => Some(UNLISTED.to_owned()),
         Some(_) if offered.contains(&action) => None,
@@ -28,13 +34,14 @@ fn entries(row: Option<&PrRow>, mark: Option<WatchMark>) -> Vec<TopMenuPrEntry> 
         Some(WatchStep::Message(why)) => Some(why),
         None => Some(row.map_or(UNLISTED, |_| MERGED).to_owned()),
     };
+    let ready = row.filter(|row| stage_of(row) == Stage::Ready);
     let auto = if offered.contains(&PrAction::NoAuto) {
         entry(TopMenuPrAct::NoAuto, "Stop auto-merge", None)
     } else {
         entry(
             TopMenuPrAct::Auto,
             "Turn on auto-merge",
-            why_not(PrAction::Auto),
+            ready.map_or_else(|| why_not(PrAction::Auto), |_| Some(READY.to_owned())),
         )
     };
     let watching = match mark {
@@ -55,32 +62,45 @@ fn entries(row: Option<&PrRow>, mark: Option<WatchMark>) -> Vec<TopMenuPrEntry> 
             why_not(PrAction::Rerun),
         ),
         auto,
-        entry(TopMenuPrAct::Watch, watching, watch("w")),
+        entry(
+            TopMenuPrAct::Watch,
+            watching,
+            watch("w").or_else(|| (mark.is_none() && !opted_out).then(|| UNWATCHED.to_owned())),
+        ),
         entry(TopMenuPrAct::Wake, "Wake the workspace", watch("W")),
     ]
 }
 
-fn offer(url: &str, row: Option<&PrRow>, mark: Option<WatchMark>) -> TopMenuPr {
+fn offer(url: &str, row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: bool) -> TopMenuPr {
     TopMenuPr {
         url: url.to_owned(),
         reference: row.map_or_default(|row| format!("{}#{}", row.repo, row.number)),
         head: row
             .and_then(|row| row.head.clone())
             .filter(|head| !head.is_empty()),
-        entries: entries(row, mark),
+        entries: entries(row, mark, opted_out),
     }
 }
 
 #[must_use]
 pub fn menu_prs(env: &Env, urls: &[String]) -> Vec<TopMenuPr> {
     let rows = cached_rows(env, Table::Prs);
-    let marks = facts::read_state(env).map_or_default(|state| facts::watch_of(&state, &rows).marks);
+    let state = facts::read_state(env);
+    let marks = state
+        .as_ref()
+        .map_or_default(|state| facts::watch_of(state, &rows).marks);
+    let unwatched = state.and_then(|state| state.unwatched).unwrap_or_default();
 
     urls.iter()
         .map(|url| {
             let row = rows.iter().find(|row| row.url == *url);
 
-            offer(url, row, marks.get(url).copied())
+            let opted_out = row.is_some_and(|row| {
+                let key = format!("{}#{}", row.repo, row.number);
+                unwatched.iter().any(|kept| kept.eq_ignore_ascii_case(&key))
+            });
+
+            offer(url, row, marks.get(url).copied(), opted_out)
         })
         .collect()
 }
@@ -112,12 +132,13 @@ mod tests {
     #[case::failing(json!({"ci": "failure"}), [(Update, false), (Rerun, true), (Auto, false)])]
     #[case::running(json!({"ci": "pending"}), [(Update, false), (Rerun, false), (Auto, true)])]
     #[case::armed(json!({"ci": "pending", "autoMerge": true}), [(Update, false), (Rerun, false), (NoAuto, true)])]
-    #[case::merged(json!({"merged": true}), [(Update, false), (Rerun, false), (Auto, false)])]
+    #[case::merged(json!({"merged": true, "autoMerge": true}), [(Update, false), (Rerun, false), (Auto, false)])]
+    #[case::ready(json!({"ci": "success", "reviewDecision": "APPROVED", "mergeState": "CLEAN"}), [(Update, false), (Rerun, false), (Auto, false)])]
     fn a_row_is_offered_what_its_stage_allows(
         #[case] fields: serde_json::Value,
         #[case] want: [(ob_proto::gui::TopMenuPrAct, bool); 3],
     ) {
-        let got: Vec<_> = entries(Some(&row(&fields)), None)
+        let got: Vec<_> = entries(Some(&row(&fields)), None, false)
             .into_iter()
             .take(3)
             .map(|entry| (entry.act, entry.refused.is_none()))
@@ -129,7 +150,7 @@ mod tests {
     #[test]
     fn watch_and_wake_follow_the_mark_and_an_unlisted_pr_is_refused_everything() {
         let read = |row: Option<&PrRow>, mark| -> Vec<(String, Option<String>)> {
-            entries(row, mark)
+            entries(row, mark, false)
                 .into_iter()
                 .filter(|entry| matches!(entry.act, Watch | Wake))
                 .map(|entry| (entry.label, entry.refused))
@@ -145,15 +166,19 @@ mod tests {
         assert_eq!(
             read(Some(&open), None),
             [
-                none("Watch the PR"),
+                (
+                    "Watch the PR".to_owned(),
+                    Some("not watched yet".to_owned())
+                ),
                 (
                     "Wake the workspace".to_owned(),
                     Some("acme/app#12 is not watched, so it has no workspace to wake".to_owned())
                 )
             ]
         );
+        assert_eq!(entries(Some(&open), None, true)[3].refused, None);
         assert!(
-            entries(None, None)
+            entries(None, None, false)
                 .iter()
                 .all(|entry| entry.refused.as_deref() == Some("not in your PR list yet"))
         );

@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use ob_gui_api::{Card, Header};
+use ob_gui_api::{Card, Header, HeaderPr};
 use ob_gui_views::ActionCall;
 use ob_gui_views::Fetch;
 use ob_proto::gui::{TopMenu, TopMenuPr, TopMenuPrAct, TopMenuPrEntry};
@@ -183,19 +183,37 @@ fn ready(header: &Header, down: Option<String>) -> Row {
 
 const PERSON_ONLY: &str = "only a person can turn on auto-merge";
 
-fn lead_pr<'a>(header: &Header, menu: &'a TopMenu) -> Option<&'a TopMenuPr> {
+fn lead_pr<'a>(header: &'a Header, menu: &'a TopMenu) -> Option<(&'a HeaderPr, &'a TopMenuPr)> {
     let lead = crate::pr_header::lead(header)?;
+    let offered = menu.prs.iter().find(|pr| pr.url == lead.url)?;
 
-    menu.prs.iter().find(|pr| pr.url == lead.url)
+    Some((lead, offered))
 }
 
-fn pr_row(entry: &TopMenuPrEntry, down: Option<String>, under_agent: bool) -> Row {
+const fn held(pr: &HeaderPr, act: TopMenuPrAct) -> Option<&'static str> {
+    match act {
+        TopMenuPrAct::Update | TopMenuPrAct::Rerun | TopMenuPrAct::Auto if !pr.claimed => {
+            Some("not claimed by this workspace")
+        }
+        TopMenuPrAct::Auto if pr.stack.len() > 1 => Some("stacked: merge it with gh stack"),
+        TopMenuPrAct::Update
+        | TopMenuPrAct::Rerun
+        | TopMenuPrAct::Auto
+        | TopMenuPrAct::NoAuto
+        | TopMenuPrAct::Watch
+        | TopMenuPrAct::Wake => None,
+    }
+}
+
+fn pr_row(pr: &HeaderPr, entry: &TopMenuPrEntry, down: Option<String>, under_agent: bool) -> Row {
     let person = (under_agent && entry.act == TopMenuPrAct::Auto).then(|| PERSON_ONLY.to_owned());
 
     row(
         More::Pr(entry.act),
         entry.label.clone(),
-        down.or(person).or_else(|| entry.refused.clone()),
+        down.or(person)
+            .or_else(|| held(pr, entry.act).map(str::to_owned))
+            .or_else(|| entry.refused.clone()),
     )
 }
 
@@ -204,7 +222,10 @@ pub(crate) fn pr_call(
     menu: &TopMenu,
     act: TopMenuPrAct,
 ) -> Result<ActionCall, String> {
-    let pr = lead_pr(header, menu).ok_or("no pull request")?;
+    let (shown, pr) = lead_pr(header, menu).ok_or("no pull request")?;
+    if let Some(why) = held(shown, act) {
+        return Err(why.to_owned());
+    }
     let entry = pr
         .entries
         .iter()
@@ -221,7 +242,11 @@ pub(crate) fn pr_call(
         TopMenuPrAct::Watch => ("watch-toggle", false),
         TopMenuPrAct::Wake => ("watch-wake", false),
     };
-    let head = pr.head.clone().filter(|_| with_head);
+    let head = shown
+        .head
+        .clone()
+        .or_else(|| pr.head.clone())
+        .filter(|_| with_head);
     let args = std::iter::once(("ref", pr.reference.clone()))
         .chain(head.map(|head| ("head", head)))
         .map(|(key, value)| (key.to_owned(), Value::from(value)))
@@ -277,8 +302,8 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
     rows.extend(
         menu.iter()
             .filter_map(|menu| lead_pr(facts.header, menu))
-            .flat_map(|pr| &pr.entries)
-            .map(|entry| pr_row(entry, down.clone(), facts.under_agent)),
+            .flat_map(|(shown, pr)| pr.entries.iter().map(move |entry| (shown, entry)))
+            .map(|(shown, entry)| pr_row(shown, entry, down.clone(), facts.under_agent)),
     );
     let thaw = if card.iceboxed { "Thaw" } else { "Freeze" };
     rows.push(row(More::Freeze, thaw, down.clone()));
@@ -388,6 +413,8 @@ mod tests {
                 repo: "app".to_owned(),
                 prs: vec![HeaderPr {
                     url: URL.to_owned(),
+                    claimed: true,
+                    head: Some("abc123".to_owned()),
                     ..HeaderPr::default()
                 }],
             }],
@@ -466,6 +493,33 @@ mod tests {
             Ok(("watch-wake", json!({"ref": "acme/app#12"})))
         );
         assert_eq!(sent(TopMenuPrAct::Rerun), Err("no".to_owned()));
+    }
+
+    #[test]
+    fn an_unclaimed_or_stacked_pr_is_held_back_and_the_shown_head_is_sent() {
+        let menu = with_pr(&[(TopMenuPrAct::Update, None), (TopMenuPrAct::Auto, None)]);
+        let sent = |claimed: bool, stack: &[u64], act| {
+            let mut header = headed();
+            for pr in header.repos.iter_mut().flat_map(|repo| &mut repo.prs) {
+                pr.claimed = claimed;
+                pr.stack = stack.to_vec();
+                pr.head = Some("def456".to_owned());
+            }
+            pr_call(&header, &menu, act).map(|call| Value::Object(call.args))
+        };
+
+        assert_eq!(
+            [
+                sent(false, &[], TopMenuPrAct::Update),
+                sent(true, &[11, 12], TopMenuPrAct::Auto),
+                sent(true, &[11, 12], TopMenuPrAct::Update),
+            ],
+            [
+                Err("not claimed by this workspace".to_owned()),
+                Err("stacked: merge it with gh stack".to_owned()),
+                Ok(json!({"ref": "acme/app#12", "head": "def456"})),
+            ]
+        );
     }
 
     #[test]

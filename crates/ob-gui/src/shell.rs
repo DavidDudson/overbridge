@@ -2626,6 +2626,30 @@ impl Shell {
         dialog.open(&self.theme, window, cx);
     }
 
+    fn send_pr(&mut self, ws: &str, call: &ActionCall, cx: &Context<'_, Self>) {
+        let pending = match self.actions.prepare(call) {
+            Ok(pending) => pending.within(REMOVAL_LIMIT),
+            Err(message) => {
+                self.notice = Some(message);
+                return;
+            }
+        };
+        let ws = ws.to_owned();
+        cx.spawn(async move |this, cx| {
+            let sent = cx
+                .background_executor()
+                .spawn(async move { pending.send() })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.notice = sent.err();
+                shell.read_menu(&ws, cx);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
     fn send_removal(&mut self, ws: &str, call: &ActionCall, cx: &mut Context<'_, Self>) {
         let pending = match self.actions.prepare(call) {
             Ok(pending) => pending.within(REMOVAL_LIMIT),
@@ -2837,7 +2861,10 @@ impl Shell {
                 let call = menu
                     .ok_or_else(|| "still reading".to_owned())
                     .and_then(|menu| more_menu::pr_call(&self.header(), &menu, *act));
-                self.notice = call.and_then(|call| self.actions.post(&call)).err();
+                match call {
+                    Ok(call) => self.send_pr(ws, &call, cx),
+                    Err(why) => self.notice = Some(why),
+                }
             }
             More::Freeze => {
                 let outcome = self.controller.freeze_of(ws);
