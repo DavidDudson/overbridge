@@ -21,6 +21,7 @@ getrandom.workspace = true
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-findings = { path = "../ob-findings" }
+ob-fs = { path = "../ob-fs" }
 ob-guardprop = { path = "../ob-guardprop" }
 ob-history-native = { path = "../ob-history-native" }
 ob-job = { path = "../ob-job" }

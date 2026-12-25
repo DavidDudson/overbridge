@@ -2368,6 +2368,7 @@
       "readOnly": false,
       "scope": "workspace",
       "cancellable": true,
+      "defersRead": true,
       "tool": "inbox_wait",
       "cli": [
         "inbox",
