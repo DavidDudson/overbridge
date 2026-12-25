@@ -124,6 +124,20 @@ mod tests {
         (dir, got)
     }
 
+    #[test]
+    fn the_stamp_moves_when_the_transcript_grows() {
+        let (dir, _) = root_with(Some("s1"), Some(LINE));
+        let root = dir.path().join("ws");
+        let config = dir.path().join("claude").to_string_lossy().into_owned();
+        let var = move |name: &str| (name == "CLAUDE_CONFIG_DIR").then(|| config.clone());
+        let first = stamp(&root, &var);
+        let same = stamp(&root, &var);
+        let path = transcript(&root, &var).unwrap();
+        fs::write(path, format!("{LINE}{LINE}")).unwrap();
+
+        assert_eq!((first == same, first == stamp(&root, &var)), (true, false));
+    }
+
     #[rstest]
     #[case::latest_session(Some("s1"), Some(LINE), json!({"events":[{"type":"user","text":"hi"}]}))]
     #[case::no_history(None, Some(LINE), json!({"events":[]}))]

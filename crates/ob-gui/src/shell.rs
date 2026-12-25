@@ -4797,8 +4797,17 @@ mod tests {
             cx.run_until_parked();
             cx.debug_bounds("orchestrator-thread").is_some()
         };
+        let opened = [after("f1"), after("enter")];
+        shell.update(cx, |shell, cx| {
+            shell.thread = OrchestratorThread::default();
+            let grown = r#"{"events":[{"type":"tool-start","id":"t1","name":"Bash"}]}"#;
+            shell.thread_read(Ok(grown.to_owned()));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let arrived = cx.debug_bounds("orchestrator-thread").is_some();
 
-        assert_eq!([after("f1"), after("enter")], [true, false]);
+        assert_eq!((opened, arrived), ([true, false], false));
     }
 
     #[gpui::test]
