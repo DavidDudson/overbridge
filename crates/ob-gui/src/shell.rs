@@ -6155,8 +6155,7 @@ mod tests {
 
     #[gpui::test]
     fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut TestAppContext) {
-        let sock =
-            std::path::PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
+        let sock = PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
         let _server =
             ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Errors).expect("binds");
         let theme = Theme::darcula();

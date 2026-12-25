@@ -201,6 +201,17 @@ impl RunningScreen {
     }
 }
 
+fn stop_left_button(left: usize, look: &Look<'_>) -> Button {
+    let on_intent = Rc::clone(look.on_intent);
+    Button::new(
+        ("running-stop-left", 0_usize),
+        format!("Stop the {left} left over"),
+        look.theme,
+    )
+    .on_click(move |_, window, cx| on_intent(Intent::AskStop, window, cx))
+    .disabled(look.down)
+}
+
 pub(crate) fn screen(
     shown: &RunningScreen,
     down: bool,
@@ -244,18 +255,7 @@ pub(crate) fn screen(
 
     let asking = running.asking();
     let left = running.left_over().len();
-    let stop_left = (left > 0 && asking.is_empty()).then(|| {
-        Button::new(
-            ("running-stop-left", 0_usize),
-            format!("Stop the {left} left over"),
-            theme,
-        )
-        .on_click({
-            let on_intent = Rc::clone(on_intent);
-            move |_, window, cx| on_intent(Intent::AskStop, window, cx)
-        })
-        .disabled(down)
-    });
+    let stop_left = (left > 0 && asking.is_empty()).then(|| stop_left_button(left, &look));
 
     let table = div()
         .flex_1()
