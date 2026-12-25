@@ -25,7 +25,6 @@ const REFRESH_LIMIT: Duration = Duration::from_secs(120);
 const START_LIMIT: Duration = Duration::from_secs(120);
 
 mod bound;
-mod decor;
 
 pub struct Machine {
     env: Env,
@@ -229,11 +228,9 @@ impl Refresher for Machine {
 
 impl Decorate for Machine {
     fn decorate(&mut self, list: &[Ranked]) -> Option<Decorated> {
-        let records = ob_work::decorate_list(&self.env, &self.own, "tickets", &|| {
-            (decor::tickets_input(list), decor::tickets_key(list))
-        })?;
+        let (decor, error) = ob_work::decorate_tickets(&self.env, &self.own, list)?;
 
-        Some(decor::decorated(&records))
+        Some(Decorated { decor, error })
     }
 }
 

@@ -13,7 +13,7 @@ use crate::lines::{Span, ViewLine, error_line, step};
 use crate::prs::sections;
 use crate::reviews::{Bucket, Sort, arranged, row_lines};
 use crate::slot::Slot;
-use crate::work_table::{self, DEFAULT_SORT, WorkTable};
+use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
     Chip, ChipState, Query, Row, chip_states, row_key, selected_after, ticket_rows,
 };
@@ -216,11 +216,12 @@ impl WorklistPane {
             .shown(list)
             .iter()
             .enumerate()
-            .map(|(index, row)| {
-                selected_at(
+            .map(|(index, row)| WorkLine {
+                line: selected_at(
                     work_table::cells(list, row, self.now_ms),
                     index == self.cursor,
-                )
+                ),
+                badges: work_table::badges(row),
             })
             .collect();
         if table.rows.is_empty() {
@@ -244,7 +245,7 @@ impl WorklistPane {
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         let table = self.table();
-        let rows = table.rows.into_iter().map(joined);
+        let rows = table.rows.into_iter().map(|row| joined(row.line));
 
         table
             .above
@@ -541,6 +542,7 @@ mod tests {
 
     const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
     const RANKED: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.ranked.json");
+    const DECORATED: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.decorated.json");
     const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
 
     struct Served(Result<String, FetchError>);
@@ -635,7 +637,7 @@ mod tests {
         table
             .rows
             .iter()
-            .map(|row| row.spans[at].text.clone())
+            .map(|row| row.line.spans[at].text.clone())
             .collect()
     }
 
@@ -693,7 +695,7 @@ mod tests {
             pane.table()
                 .heads
                 .iter()
-                .map(|head| head.label)
+                .map(|head| head.label.clone())
                 .collect::<Vec<_>>()
         };
 
@@ -709,6 +711,48 @@ mod tests {
             [
                 "Status", "Priority", "Stream", "Ticket", "Title", "Epic", "Updated"
             ]
+        );
+    }
+
+    #[test]
+    fn decorators_add_columns_before_the_title_and_badges_after_it() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(DECORATED));
+
+        let table = pane.table();
+
+        let labels: Vec<_> = table.heads.iter().map(|head| head.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Status", "Priority", "Stream", "Ticket", "ci", "Title", "Updated"
+            ]
+        );
+        let decorated: Vec<_> = table
+            .rows
+            .iter()
+            .filter(|row| !row.badges.is_empty())
+            .map(|row| {
+                let badges: Vec<_> = row
+                    .badges
+                    .iter()
+                    .map(|badge| (badge.text.as_str(), badge.token))
+                    .collect();
+
+                (
+                    row.line.spans[3].text.as_str(),
+                    row.line.spans[4].text.as_str(),
+                    badges,
+                )
+            })
+            .collect();
+        assert_eq!(
+            decorated,
+            [(
+                "12",
+                "pass",
+                vec![("hot", Token::StatusFailed), ("docs", Token::Ink)]
+            )]
         );
     }
 

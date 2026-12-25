@@ -22,6 +22,7 @@ paths:
 - Look up ticket owners in one batch per poll, never one `ps` per ticket.
 - Keep the check queue lock-free: one ticket file per check in `<meta>/check-queue/`. Keep the ticket format compatible with tickets an earlier build wrote.
 - Count every running ticket, not only those ahead, in the `gateFor` caps.
+- Measure a check only from its own cgroup scope (`crates/ob-checkq/src/cgroup.rs`); where the probe fails, run the command unwrapped and record no usage.
 - Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
 - Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/obd/src/reclaim.rs`.
 - Write a check-command command key only after `record::redact_command` redacts it.

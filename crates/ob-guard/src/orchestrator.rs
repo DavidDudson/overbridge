@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use ob_fs::is_read_only;
 use ob_proto::hook;
 use ob_shellview::js::re;
-use ob_shellview::{blank_comment_quotes, command_invocations};
+use ob_shellview::{blank_comment_quotes, command_invocations, split_command};
 use regress::Regex;
 
 use crate::native::{self, Policy, Who};
@@ -77,8 +77,6 @@ const WRITE_VERBS: [&str; 29] = [
     "rename", "replace", "reset", "run", "send", "set", "update", "upsert", "write",
 ];
 const JOINERS: [&str; 3] = ["and", "or", "then"];
-static SAFE_REDIRECT: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^>>?\s*(?:&\d|/dev/null(?![^\s;&|]))", ""));
 static ASSIGN: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z_][A-Za-z0-9_]*=", ""));
 static GIT_BRANCH_WRITE: LazyLock<Regex> = LazyLock::new(|| {
     re(
@@ -168,195 +166,6 @@ fn overbridge_allowed(sub: &str) -> Option<&'static [&'static str]> {
     };
 
     Some(actions)
-}
-
-/// JavaScript's `\s`.
-fn js_space(ch: char) -> bool {
-    matches!(
-        ch,
-        '\t' | '\n'
-            | '\u{b}'
-            | '\u{c}'
-            | '\r'
-            | ' '
-            | '\u{a0}'
-            | '\u{1680}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202f}'
-            | '\u{205f}'
-            | '\u{3000}'
-            | '\u{feff}'
-    ) || ('\u{2000}'..='\u{200a}').contains(&ch)
-}
-
-fn end_word(words: &mut Vec<String>, word: &mut String, in_word: &mut bool) {
-    if *in_word {
-        words.push(std::mem::take(word));
-    }
-
-    word.clear();
-    *in_word = false;
-}
-
-fn end_segment(
-    segments: &mut Vec<Vec<String>>,
-    words: &mut Vec<String>,
-    word: &mut String,
-    in_word: &mut bool,
-) {
-    end_word(words, word, in_word);
-
-    if !words.is_empty() {
-        segments.push(std::mem::take(words));
-    }
-
-    words.clear();
-}
-
-pub(crate) struct Refused(String);
-
-#[derive(Default)]
-struct Scan {
-    segments: Vec<Vec<String>>,
-    words: Vec<String>,
-    word: String,
-    in_word: bool,
-    quote: Option<char>,
-}
-
-impl Scan {
-    fn end_word(&mut self) {
-        end_word(&mut self.words, &mut self.word, &mut self.in_word);
-    }
-
-    fn end_segment(&mut self) {
-        end_segment(
-            &mut self.segments,
-            &mut self.words,
-            &mut self.word,
-            &mut self.in_word,
-        );
-    }
-
-    /// Returns the index of the next character to read.
-    fn step(&mut self, chars: &[char], idx: usize, ch: char) -> Result<usize, Refused> {
-        let next = chars.get(idx.saturating_add(1)).copied();
-
-        if self.quote == Some('\'') {
-            if ch == '\'' {
-                self.quote = None;
-            } else {
-                self.word.push(ch);
-            }
-
-            return Ok(idx.saturating_add(1));
-        }
-
-        if ch == '`' || (ch == '$' && next == Some('(')) {
-            return Err(Refused(blocked("command substitution")));
-        }
-
-        let last = if self.quote == Some('"') {
-            self.double_quoted(chars, idx, ch)
-        } else {
-            self.unquoted(chars, idx, ch)?
-        };
-
-        Ok(last.saturating_add(1))
-    }
-
-    /// Returns the index of the last character taken.
-    fn double_quoted(&mut self, chars: &[char], idx: usize, ch: char) -> usize {
-        if ch == '"' {
-            self.quote = None;
-        } else if ch == '\\' && chars.get(idx.saturating_add(1)).is_some() {
-            self.word.extend(chars.get(idx.saturating_add(1)));
-
-            return idx.saturating_add(1);
-        } else {
-            self.word.push(ch);
-        }
-
-        idx
-    }
-
-    /// Returns the index of the last character taken.
-    fn unquoted(&mut self, chars: &[char], idx: usize, ch: char) -> Result<usize, Refused> {
-        let next = chars.get(idx.saturating_add(1)).copied();
-
-        match ch {
-            '\'' | '"' => {
-                self.quote = Some(ch);
-                self.in_word = true;
-            }
-            '\\' if next.is_some() => {
-                self.word.extend(next.as_ref());
-                self.in_word = true;
-
-                return Ok(idx.saturating_add(1));
-            }
-            '<' | '>' if next == Some('(') => return Err(Refused(blocked("process substitution"))),
-            '<' if next == Some('>') => return Err(Refused(blocked("redirection"))),
-            '<' => self.end_word(),
-            '>' => return self.output_redirect(chars, idx),
-            ';' | '|' | '&' | '\n' => {
-                self.end_segment();
-
-                if (ch == '|' || ch == '&') && next == Some(ch) {
-                    return Ok(idx.saturating_add(1));
-                }
-            }
-            _ if js_space(ch) => self.end_word(),
-            _ => {
-                self.word.push(ch);
-                self.in_word = true;
-            }
-        }
-
-        Ok(idx)
-    }
-
-    /// Only safe redirects pass; returns the index of the last character read.
-    fn output_redirect(&mut self, chars: &[char], idx: usize) -> Result<usize, Refused> {
-        let rest: String = chars.get(idx..).unwrap_or_default().iter().collect();
-        let Some(safe) = SAFE_REDIRECT.find(&rest) else {
-            return Err(Refused(blocked("redirection to a file")));
-        };
-
-        // the `2` of `2>&1` is a descriptor, not an argument
-        if self.in_word && self.word.len() == 1 && self.word.chars().all(|dir| dir.is_ascii_digit())
-        {
-            self.word.clear();
-            self.in_word = false;
-        }
-
-        self.end_word();
-
-        Ok(idx.saturating_add(
-            rest.get(..safe.end())
-                .map_or(1, |text| text.chars().count())
-                .saturating_sub(1),
-        ))
-    }
-}
-
-pub(crate) fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
-    let chars: Vec<char> = cmd.chars().collect();
-    let mut scan = Scan::default();
-    let mut idx = 0;
-
-    while let Some(&ch) = chars.get(idx) {
-        idx = scan.step(&chars, idx, ch)?;
-    }
-
-    if scan.quote.is_some() {
-        return Err(Refused(blocked("an unterminated quote")));
-    }
-
-    scan.end_segment();
-
-    Ok(scan.segments)
 }
 
 fn has_positional(args: &[String]) -> bool {
@@ -681,7 +490,7 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
         let command = blank_comment_quotes(&command);
         let segments = match split_command(&command) {
             Ok(sub_arg) => sub_arg,
-            Err(Refused(reason)) => return Verdict::Block(reason),
+            Err(refused) => return Verdict::Block(blocked(&refused.to_string())),
         };
         let refused = segments.iter().find_map(|sub_arg| segment_reason(sub_arg));
 

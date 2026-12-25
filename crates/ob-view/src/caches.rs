@@ -72,11 +72,13 @@ pub(crate) fn worklist(held: Option<&Value>) -> worklist::Input {
             || Worklist {
                 at: 0,
                 rows: Vec::new(),
+                columns: Vec::new(),
                 notes: Vec::new(),
             },
             |raw| Worklist {
                 at: raw.get("at").and_then(Value::as_u64).unwrap_or(0),
                 rows: rows_of::<WorkRow>(&raw),
+                columns: Vec::new(),
                 notes: raw
                     .get("notes")
                     .and_then(Value::as_array)
