@@ -265,6 +265,9 @@ fn stop_hook_title(prompt: &str) -> Option<String> {
 
         notified.then(|| error.split_once("\": ").map(|(_, said)| said))?
     })?;
+    let body = body
+        .split_once("</system-reminder>")
+        .map_or(body, |(said, _)| said);
     let mut lines = body
         .split('\n')
         .map(squeeze)
@@ -276,7 +279,7 @@ fn stop_hook_title(prompt: &str) -> Option<String> {
         .map_or(first.as_str(), |(_, said)| said);
     let heading = reason.strip_suffix(':').map(|head| {
         head.strip_suffix(')')
-            .and_then(|aside| aside.split_once(" ("))
+            .and_then(|aside| aside.rsplit_once(" ("))
             .map_or(head, |(name, _)| name)
     });
     let named = match heading.zip(lines.next()) {
