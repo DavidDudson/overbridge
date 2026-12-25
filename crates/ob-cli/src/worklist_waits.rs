@@ -9,13 +9,18 @@ const BATCH: usize = 25;
 
 const MAX_OUTSIDE: usize = 200;
 
+const PAGE: usize = 50;
+
 pub(crate) const BLOCKING: &str =
-    "blocking(first:50){nodes{number url state repository{nameWithOwner}}}";
+    "blocking(first:50){pageInfo{hasNextPage}nodes{number url state repository{nameWithOwner}}}";
 
 pub(crate) struct Walk {
     seen: HashSet<String>,
     queue: VecDeque<(String, u64)>,
     edges: Vec<(String, String)>,
+    reread: Vec<String>,
+    truncated: bool,
+    capped: bool,
 }
 
 impl Walk {
@@ -27,10 +32,21 @@ impl Walk {
                 .collect(),
             queue: VecDeque::new(),
             edges: Vec::new(),
+            reread: Vec::new(),
+            truncated: false,
+            capped: false,
         }
     }
 
     pub(crate) fn take(&mut self, blocker: &str, issue: &Value) {
+        if blocker.is_empty() {
+            return;
+        }
+        self.reread.push(blocker.to_owned());
+        self.truncated |= issue
+            .pointer("/blocking/pageInfo/hasNextPage")
+            .and_then(Value::as_bool)
+            == Some(true);
         let open = issue
             .pointer("/blocking/nodes")
             .and_then(Value::as_array)
@@ -48,9 +64,6 @@ impl Walk {
                 continue;
             };
 
-            if blocker.is_empty() {
-                continue;
-            }
             self.edges.push((blocker.to_owned(), url.to_owned()));
 
             if self.seen.insert(url.to_owned()) {
@@ -64,9 +77,8 @@ impl Walk {
 
         while let Some((slug, _)) = self.queue.front().cloned() {
             if followed >= MAX_OUTSIDE {
-                return Err(format!(
-                    "more than {MAX_OUTSIDE} tickets wait outside the list, counting stopped there"
-                ));
+                self.capped = true;
+                break;
             }
             let (mut batch, rest): (VecDeque<_>, VecDeque<_>) = std::mem::take(&mut self.queue)
                 .into_iter()
@@ -108,10 +120,45 @@ impl Walk {
         }
     }
 
+    pub(crate) fn limits(&self) -> Vec<String> {
+        let capped = self.capped.then(|| {
+            format!("more than {MAX_OUTSIDE} tickets wait outside the list, counting stopped there")
+        });
+        let truncated = self.truncated.then(|| {
+            format!("a ticket blocks more than {PAGE} others, only the first {PAGE} are counted")
+        });
+
+        capped.into_iter().chain(truncated).collect()
+    }
+
+    pub(crate) fn reread(&self) -> Vec<String> {
+        self.reread.clone()
+    }
+
     pub(crate) fn waits(self, repo: &str) -> Vec<Value> {
         self.edges
             .into_iter()
             .map(|(blocker, blocked)| json!({ "repo": repo, "blocker": blocker, "blocked": blocked }))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cut_off_blocking_list_is_noted() {
+        let mut walk = Walk::new(&[]);
+
+        walk.take(
+            "u1",
+            &json!({"blocking":{"pageInfo":{"hasNextPage":true},"nodes":[]}}),
+        );
+
+        assert_eq!(
+            walk.limits(),
+            ["a ticket blocks more than 50 others, only the first 50 are counted"]
+        );
     }
 }

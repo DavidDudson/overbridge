@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use ob_proto::gui::{Frees, WorkRow, WorkStatus};
+use ob_proto::gui::{Frees, WorkLinkKind, WorkRow, WorkStatus};
 use serde::Deserialize;
 
 /// Rank 0 is first in the repo's `priority-classes`.
@@ -248,8 +248,15 @@ pub fn frees(rows: &[WorkRow], outside: &[Wait]) -> HashMap<String, Frees> {
     let mut waiting: HashMap<String, Vec<String>> = HashMap::new();
     let by_url: HashMap<&str, &WorkRow> = rows
         .iter()
-        .filter(|row| !row.url.is_empty())
-        .map(|row| (row.url.as_str(), row))
+        .flat_map(|row| {
+            row.links
+                .iter()
+                .filter(|link| link.kind == WorkLinkKind::Issue)
+                .map(|link| link.url.as_str())
+                .chain([row.url.as_str()])
+                .map(move |url| (url, row))
+        })
+        .filter(|(url, _)| !url.is_empty())
         .collect();
     let named = |url: &str| {
         by_url

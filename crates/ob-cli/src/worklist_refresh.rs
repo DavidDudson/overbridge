@@ -239,6 +239,7 @@ pub struct Read {
     pub stale_facts: Vec<String>,
     pub waits: Vec<Value>,
     pub stale_waits: Vec<String>,
+    pub reread_blockers: Vec<String>,
 }
 
 /// One read of a [`Plan`]: a GitHub board or a Jira project. The server caches each read by its [`Board::key`].
@@ -348,6 +349,7 @@ pub fn finish_reads(
         read.stale_facts.extend(part.stale_facts);
         read.waits.extend(part.waits);
         read.stale_waits.extend(part.stale_waits);
+        read.reread_blockers.extend(part.reread_blockers);
     }
     let meta = env.meta();
     let previous = previous_rows(&meta.join("worklist.json"));
@@ -357,7 +359,12 @@ pub fn finish_reads(
     carry_joined(&mut fresh, &previous, &read.failed, &read.unread);
     read.stale_waits.extend(read.failed.iter().cloned());
     let path = meta.join("worklist.json");
-    let waits = keep_waits(previous_waits(&path), read.waits, &read.stale_waits);
+    let waits = keep_waits(
+        previous_waits(&path),
+        read.waits,
+        &read.stale_waits,
+        &read.reread_blockers,
+    );
     let rows = join_rows(keep_last_good(previous, fresh, &read.failed), &read.pulls);
     let count = rows.len();
     let mut notes = plan_notes.to_vec();
@@ -383,6 +390,8 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
     let mut unread = None;
     let mut uncounted = None;
     let mut waits = Vec::new();
+    let mut limits = Vec::new();
+    let mut reread = Vec::new();
     let rows: Rows = match state {
         Source::Github {
             repo,
@@ -406,6 +415,8 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
                     if unread.is_none() {
                         uncounted = walk.follow(ctx).err();
                     }
+                    limits = walk.limits();
+                    reread = walk.reread();
                     waits = walk.waits(repo);
                 }
 
@@ -448,6 +459,12 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
                 read.notes.push(note);
             }
             read.waits = waits;
+            read.reread_blockers = reread;
+            read.notes.extend(
+                limits
+                    .into_iter()
+                    .map(|why| format!("{}: {why}", state.name())),
+            );
             read.notes
                 .extend(unread.map(|why| format!("{}: {why}", state.name())));
 
@@ -672,13 +689,21 @@ fn previous_waits(path: &Path) -> Vec<Value> {
         .collect()
 }
 
-fn keep_waits(previous: Vec<Value>, fresh: Vec<Value>, stale: &[String]) -> Vec<Value> {
+fn keep_waits(
+    previous: Vec<Value>,
+    fresh: Vec<Value>,
+    stale: &[String],
+    reread: &[String],
+) -> Vec<Value> {
+    let reread: HashSet<&str> = reread.iter().map(String::as_str).collect();
     let kept: Vec<Value> = previous
         .into_iter()
         .filter(|wait| {
             let repo = wait.get("repo").and_then(Value::as_str).unwrap_or("");
 
-            stale.iter().any(|name| name == repo) && !fresh.contains(wait)
+            let blocker = wait.get("blocker").and_then(Value::as_str).unwrap_or("");
+
+            stale.iter().any(|name| name == repo) && !reread.contains(blocker)
         })
         .collect();
 
@@ -1301,9 +1326,15 @@ mod tests {
 
         assert_eq!(
             keep_waits(
-                vec![wait("u1", "u2"), wait("u2", "u3"), other],
+                vec![
+                    wait("u1", "u2"),
+                    wait("u1", "gone"),
+                    wait("u2", "u3"),
+                    other
+                ],
                 vec![wait("u1", "u2")],
-                &["app".to_owned()]
+                &["app".to_owned()],
+                &["u1".to_owned()]
             ),
             vec![wait("u1", "u2"), wait("u2", "u3")]
         );

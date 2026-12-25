@@ -79,3 +79,37 @@ fn frees_follows_chains_through_tickets_outside_the_list() {
         )])
     );
 }
+
+#[test]
+fn frees_counts_edges_of_an_issue_joined_into_another_row() {
+    let mut joined = row("1", "todo", &[]);
+    joined["links"] = json!([{ "kind": "issue", "id": "app#5", "url": "five" }]);
+    let rows: Vec<WorkRow> =
+        serde_json::from_value(json!([joined, row("6", "todo", &[])])).unwrap();
+    let outside = [("five", "far"), ("6", "five")].map(|(blocker, blocked)| Wait {
+        blocker: blocker.to_owned(),
+        blocked: blocked.to_owned(),
+    });
+
+    let found = frees(&rows, &outside);
+
+    assert_eq!(
+        found,
+        HashMap::from([
+            (
+                "app#1".to_owned(),
+                Frees {
+                    direct: 1,
+                    total: 1
+                }
+            ),
+            (
+                "app#6".to_owned(),
+                Frees {
+                    direct: 1,
+                    total: 2
+                }
+            ),
+        ])
+    );
+}
