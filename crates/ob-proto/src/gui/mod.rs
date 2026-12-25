@@ -1406,6 +1406,21 @@ pub struct TopMenuButton {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum TopKeyAction {
+    Open { url: String },
+    Start { repo: String, id: String },
+    Stop { repo: String, id: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TopKey {
+    pub key: String,
+    #[serde(flatten)]
+    pub action: TopKeyAction,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TopMenu {
     pub ws: String,
     pub dir: String,
@@ -1414,6 +1429,8 @@ pub struct TopMenu {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept: Option<String>,
     pub buttons: Vec<TopMenuButton>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<TopKey>,
 }
 
 /// What starts a workspace's agent in a GUI-hosted terminal (`GET /ws/<ws>/spawn/agent`).

@@ -24,9 +24,8 @@ pub(crate) enum More {
 }
 
 impl More {
-    pub(crate) const KEYED: [Self; 6] = [
+    pub(crate) const KEYED: [Self; 5] = [
         Self::Editor,
-        Self::Terminal,
         Self::Item,
         Self::Restart,
         Self::Freeze,
@@ -62,12 +61,11 @@ impl More {
     pub(crate) const fn leader_key(&self) -> Option<&'static str> {
         match self {
             Self::Editor => Some("e"),
-            Self::Terminal => Some("t"),
             Self::Item => Some("w"),
             Self::Restart => Some("R"),
             Self::Freeze => Some("f"),
             Self::CleanUp => Some("X"),
-            Self::Button(_) | Self::Ready => None,
+            Self::Terminal | Self::Button(_) | Self::Ready => None,
         }
     }
 
@@ -266,6 +264,7 @@ mod tests {
                 key: "app/check".to_owned(),
                 label: "Run the check".to_owned(),
             }],
+            keys: Vec::new(),
         }
     }
 

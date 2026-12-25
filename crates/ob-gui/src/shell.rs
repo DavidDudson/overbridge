@@ -47,7 +47,9 @@ use crate::chords::{
     is_toggle_turns, plain_alt, tab_move, under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
-use crate::controller::{Controller, MORE_KEY, OPEN_PALETTE, Outcome, TOGGLE_SIDEBAR_KEY};
+use crate::controller::{
+    Controller, DIFF_KEY, MORE_KEY, OPEN_PALETTE, Outcome, SHELL_KEY, TOGGLE_SIDEBAR_KEY,
+};
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
@@ -93,6 +95,7 @@ use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::title_bar::TitleBar;
 use crate::top_host::TopHost;
+use crate::top_keys::{self, Pressed};
 use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
@@ -2694,14 +2697,74 @@ impl Shell {
                 }
             }
             Outcome::Header(action) => self.header_action(action, cx),
+            Outcome::Diff => self.leader_diff(window, cx),
+            Outcome::Shell => self.leader_shell(window, cx),
+            Outcome::TopKey { ws, key } => self.top_key(ws, key, cx),
         }
+    }
+
+    fn agent_pane_hidden(&self) -> bool {
+        self.overlay != Overlay::None || self.cover != Cover::None || self.open_tab().is_some()
+    }
+
+    fn leader_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let editing = self
+            .controller
+            .workspaces()
+            .focused()
+            .is_some_and(|workspace| self.over.back.contains_key(workspace));
+        if self.agent_pane_hidden() || editing {
+            self.notice = Some(format!("leader {DIFF_KEY}: no agent pane is showing"));
+            return;
+        }
+        self.toggle_diff(window, cx);
+    }
+
+    fn leader_shell(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.agent_pane_hidden() {
+            self.notice = Some(format!("leader {SHELL_KEY}: no agent pane is showing"));
+            return;
+        }
+        self.toggle_shell();
+        self.focus_tab(window, cx);
+    }
+
+    fn top_key(&mut self, ws: String, key: String, cx: &Context<'_, Self>) {
+        let Some(daemon) = self.daemon.clone().filter(|daemon| !daemon.is_down()) else {
+            self.notice = Some(format!("leader {key}: {DOWN}"));
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let pressed = cx
+                .background_executor()
+                .spawn(async move {
+                    let menu = more_menu::read(&daemon.within(MENU_READ), &ws);
+                    top_keys::resolve(menu, &key)
+                })
+                .await;
+            this.update(cx, |shell, cx| shell.top_key_read(pressed, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn top_key_read(&mut self, pressed: Pressed, cx: &mut Context<'_, Self>) {
+        match pressed {
+            Pressed::Open(url) => cx.open_url(&url),
+            Pressed::App { call, told } => {
+                self.notice = Some(told);
+                self.send_app(call, cx);
+            }
+            Pressed::Nothing(why) => self.notice = Some(why),
+        }
+        cx.notify();
     }
 
     fn open_more(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.more.open.is_some() {
             return;
         }
-        if self.overlay != Overlay::None || self.cover != Cover::None || self.open_tab().is_some() {
+        if self.agent_pane_hidden() {
             self.notice = Some("no agent pane is showing".to_owned());
             return;
         }
@@ -2982,10 +3045,11 @@ impl Shell {
     }
 
     fn press_app(&self, row: &apps_menu::Row, cx: &Context<'_, Self>) {
-        let (mut actions, call) = (
-            Actions::new(self.root.clone(), self.daemon.clone()),
-            row.call(),
-        );
+        self.send_app(row.call(), cx);
+    }
+
+    fn send_app(&self, call: ActionCall, cx: &Context<'_, Self>) {
+        let mut actions = Actions::new(self.root.clone(), self.daemon.clone());
         cx.spawn(async move |this, cx| {
             let done = cx
                 .background_executor()

@@ -69,6 +69,7 @@ mod theme_file;
 mod thread;
 mod title_bar;
 mod top_host;
+mod top_keys;
 mod top_state;
 mod top_view;
 mod turns_host;
