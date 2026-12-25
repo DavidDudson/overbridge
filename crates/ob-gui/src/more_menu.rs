@@ -181,7 +181,7 @@ fn ready(header: &Header, down: Option<String>) -> Row {
     row(More::Ready, label, reason)
 }
 
-const PERSON_ONLY: &str = "only a person can turn on auto-merge";
+const PERSON_ONLY: &str = "person only";
 
 fn lead_pr<'a>(header: &'a Header, menu: &'a TopMenu) -> Option<(&'a HeaderPr, &'a TopMenuPr)> {
     let lead = crate::pr_header::lead(header)?;
@@ -468,7 +468,7 @@ mod tests {
             [
                 ("Update", None),
                 ("Rerun", Some("behind base")),
-                ("Auto", Some("only a person can turn on auto-merge")),
+                ("Auto", Some("person only")),
             ]
         );
     }
