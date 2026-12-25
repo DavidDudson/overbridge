@@ -98,6 +98,18 @@ impl Values {
         Some(value)
     }
 
+    pub(crate) fn stored(&self, key: &str) -> Option<String> {
+        self.read()
+            .get(key)?
+            .get("value")?
+            .as_str()
+            .map(str::to_owned)
+    }
+
+    pub(crate) fn store(&self, key: &str, value: &str, now: i64) {
+        self.write(self.read(), key, value, now);
+    }
+
     /// A failed write only costs the next caller a fetch.
     fn write(&self, entries: Map<String, Value>, key: &str, value: &str, now: i64) {
         // a null entry blocks the write
