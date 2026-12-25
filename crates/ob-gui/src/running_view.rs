@@ -4,18 +4,13 @@ use gpui::{
     App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
-use ob_gui_api::metrics::{space, text};
+use ob_gui_api::metrics::{running, space, text};
 use ob_gui_api::{Theme, Token};
 
 use crate::controls::button::Button;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::running::{Entry, Intent, Running};
-
-const PORT: f32 = 64.0;
-const OWNER: f32 = 220.0;
-const STATUS: f32 = 170.0;
-const ACTIONS: f32 = 240.0;
 
 pub(crate) type OnIntent = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
 
@@ -30,13 +25,14 @@ fn line() -> Div {
 
 fn cells(app: Div, port: Div, owner: Div, status: Div, actions: Div) -> Div {
     line()
-        .child(app.flex_1().min_w_0().truncate())
-        .child(port.w(px(PORT)))
-        .child(owner.w(px(OWNER)).truncate())
-        .child(status.w(px(STATUS)).truncate())
+        .child(app.flex_1().min_w(px(running::APP_MIN)).truncate())
+        .child(port.w(px(running::PORT)))
+        .child(owner.w(px(running::OWNER)).min_w_0().truncate())
+        .child(status.w(px(running::STATUS)).min_w_0().truncate())
         .child(
             actions
-                .w(px(ACTIONS))
+                .w(px(running::ACTIONS))
+                .flex_none()
                 .flex()
                 .justify_end()
                 .gap(px(f32::from(space::S6))),
@@ -63,7 +59,7 @@ fn button(
 }
 
 struct Look<'a> {
-    cursor: usize,
+    cursor: Option<usize>,
     down: bool,
     theme: &'a Theme,
     on_intent: &'a OnIntent,
@@ -118,7 +114,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
     )
     .bg(paint(
         theme,
-        Some(if index == cursor {
+        Some(if Some(index) == cursor {
             Token::Selected
         } else {
             Token::Deck
@@ -130,6 +126,14 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
 pub(crate) struct RunningScreen {
     pub(crate) model: Running,
     pub(crate) scroll: ScrollHandle,
+}
+
+impl RunningScreen {
+    pub(crate) fn follow(&self) {
+        if let Some(cursor) = self.model.cursor() {
+            self.scroll.scroll_to_item(cursor);
+        }
+    }
 }
 
 pub(crate) fn screen(
@@ -167,11 +171,12 @@ pub(crate) fn screen(
         .children(count.map(|count| {
             line().child(ink(Token::InkBright, count, theme).typeset(text::LABEL_STRONG))
         }))
-        .children(
-            running
-                .failure()
-                .map(|failure| said(Token::StatusFailed, failure.to_owned())),
-        )
+        .children(running.failure().map(|failure| {
+            said(Token::StatusFailed, failure.to_owned())
+                .id("running-failure")
+                .max_h(px(running::SAID_MAX))
+                .overflow_y_scroll()
+        }))
         .child(cells(
             head("App"),
             head("Port"),
@@ -193,10 +198,16 @@ pub(crate) fn screen(
                 .note()
                 .map(|note| said(Token::InkMuted, note.to_owned())),
         )
-        .children(
-            running
-                .problems()
-                .into_iter()
-                .map(|problem| said(Token::StatusFailed, problem)),
+        .child(
+            div()
+                .id("running-problems")
+                .max_h(px(running::SAID_MAX))
+                .overflow_y_scroll()
+                .children(
+                    running
+                        .problems()
+                        .into_iter()
+                        .map(|problem| said(Token::StatusFailed, problem)),
+                ),
         )
 }

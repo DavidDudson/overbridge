@@ -1058,6 +1058,7 @@ impl Shell {
             return;
         }
         self.overlay = target;
+        self.running.model.opened();
         window.focus(&self.focus, cx);
         if tab == Tab::Requests {
             Self::run_job(self.requests.reader(), cx);
@@ -1102,6 +1103,9 @@ impl Shell {
     ) -> bool {
         let counted = *key == ViewKey::Apps && self.count_running(body);
         let listed = *key == ViewKey::Apps && self.running.model.apply(body);
+        if listed {
+            self.running.follow();
+        }
         let changed = self.apps.apply(key, body);
         let open = self
             .controller
@@ -1146,7 +1150,7 @@ impl Shell {
         match intent {
             running::Intent::Open(url) => cx.open_url(&url),
             running::Intent::Toggle(row) => {
-                self.running.model.pressed();
+                self.running.model.pressed(&row);
                 self.press_app(&row, cx);
             }
             running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
@@ -1567,9 +1571,7 @@ impl Shell {
         let key = &key_of(keystroke);
         let outcome = if tab == Tab::Running {
             let (outcome, intent) = self.running.model.key(key);
-            self.running
-                .scroll
-                .scroll_to_item(self.running.model.cursor());
+            self.running.follow();
             if let Some(intent) = intent {
                 self.run_running(intent, window, cx);
             }

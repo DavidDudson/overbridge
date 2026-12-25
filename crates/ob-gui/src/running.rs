@@ -118,28 +118,30 @@ impl Running {
         )));
     }
 
-    pub(crate) fn pressed(&mut self) {
+    pub(crate) fn opened(&mut self) {
         self.failure = None;
     }
 
-    pub(crate) fn cursor(&self) -> usize {
+    pub(crate) fn pressed(&mut self, row: &Row) {
+        self.failure = None;
+        self.select(row);
+    }
+
+    pub(crate) fn cursor(&self) -> Option<usize> {
         self.position(&self.entries())
     }
 
-    fn position(&self, entries: &[Entry]) -> usize {
+    fn position(&self, entries: &[Entry]) -> Option<usize> {
         let Some((workspace, repo, id)) = &self.selected else {
-            return 0;
+            return (!entries.is_empty()).then_some(0);
         };
         let wanted = (workspace.as_str(), repo.as_str(), id.as_str());
 
-        entries
-            .iter()
-            .position(|entry| entry.app.key() == wanted)
-            .unwrap_or_default()
+        entries.iter().position(|entry| entry.app.key() == wanted)
     }
 
-    fn select(&mut self, entry: &Entry) {
-        let (workspace, repo, id) = entry.app.key();
+    fn select(&mut self, row: &Row) {
+        let (workspace, repo, id) = row.key();
         self.selected = Some((workspace.to_owned(), repo.to_owned(), id.to_owned()));
     }
 
@@ -149,17 +151,19 @@ impl Running {
         }
         let entries = self.entries();
         let at = self.position(&entries);
-        let current = entries.get(at);
+        let current = at.and_then(|at| entries.get(at));
         let intent = match key.name.as_str() {
             "j" | "down" => {
-                if let Some(next) = entries.get(at.saturating_add(1)) {
-                    self.select(next);
+                let next = at.map_or(0, |at| at.saturating_add(1));
+                if let Some(entry) = entries.get(next) {
+                    self.select(&entry.app);
                 }
                 None
             }
             "k" | "up" => {
-                if let Some(previous) = entries.get(at.saturating_sub(1)) {
-                    self.select(previous);
+                let previous = at.map_or(0, |at| at.saturating_sub(1));
+                if let Some(entry) = entries.get(previous) {
+                    self.select(&entry.app);
                 }
                 None
             }
@@ -167,7 +171,7 @@ impl Running {
                 .and_then(|entry| entry.app.url.clone())
                 .map(Intent::Open),
             "s" => current.filter(|entry| !entry.app.blocked).map(|entry| {
-                self.select(entry);
+                self.select(&entry.app);
                 Intent::Toggle(Box::new(entry.app.clone()))
             }),
             "g" => current
@@ -204,7 +208,8 @@ mod tests {
     }
 
     fn under_cursor(running: &Running) -> (String, String) {
-        let entry = running.entries().swap_remove(running.cursor());
+        let at = running.cursor().expect("a selection");
+        let entry = running.entries().swap_remove(at);
 
         (entry.owner, entry.app.label)
     }
@@ -279,7 +284,23 @@ mod tests {
             under_cursor(&running),
             ("w1".to_owned(), "worker".to_owned())
         );
-        assert_eq!(running.cursor(), 2);
+        assert_eq!(running.cursor(), Some(2));
+    }
+
+    #[test]
+    fn no_row_is_acted_on_once_the_selected_app_has_left_the_list() {
+        let mut running = loaded();
+        for _ in 0..3 {
+            press(&mut running, "j");
+        }
+
+        let gone = APPS.replace("\"id\": \"worker\"", "\"id\": \"other\"");
+        assert!(running.apply(&Ok(gone)));
+
+        assert_eq!(running.cursor(), None);
+        assert_eq!(press(&mut running, "s"), None);
+        press(&mut running, "j");
+        assert_eq!(running.cursor(), Some(0));
     }
 
     #[test]
@@ -293,8 +314,9 @@ mod tests {
             running.failure(),
             Some("Start worker failed: port 3000 is taken\n[31mby node")
         );
-        running.pressed();
+        running.pressed(&row);
         assert_eq!(running.failure(), None);
+        assert_eq!(under_cursor(&running).1, "worker");
     }
 
     #[test]
