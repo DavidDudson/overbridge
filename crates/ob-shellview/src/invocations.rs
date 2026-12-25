@@ -8,7 +8,6 @@ use regress::Regex;
 
 use crate::ast;
 use crate::js::{is_match, is_ws, re, replace_with, trim};
-use crate::split::Refused;
 
 const SHELLS: [&str; 5] = ["sh", "bash", "zsh", "dash", "ksh"];
 const RUNNERS: [&str; 3] = ["npx", "pnpx", "bunx"];
@@ -72,7 +71,7 @@ static SCRIPT_PATH: LazyLock<Regex> = LazyLock::new(|| re(r"[\\/]|\.[cm]?[jt]s$"
 static SCRIPT_EXT: LazyLock<Regex> = LazyLock::new(|| re(r"\.[cm]?[jt]s$", ""));
 static SUBSTITUTIONS: LazyLock<Regex> = LazyLock::new(|| re(r"\$\(|[<>]\(|`|\)", "g"));
 static REDIRECTS: LazyLock<Regex> = LazyLock::new(|| re(r"\d*(?:>>?|<)&?\s*[^\s;&|()]+", "g"));
-static OPERATORS: LazyLock<Regex> = LazyLock::new(|| re(r"&&|\|\||;|\||\n", "g"));
+static OPERATORS: LazyLock<Regex> = LazyLock::new(|| re(r"&&|\|\||;|&|\||\n", "g"));
 static EDGE_QUOTE: LazyLock<Regex> = LazyLock::new(|| re(r#"^['"]|['"]$"#, "g"));
 
 /// For programs that run the rest of their words as a command: the flags that take a value and how many positionals
@@ -139,9 +138,21 @@ fn joined(first: &[String], then: &[String]) -> Vec<String> {
 ///
 /// A line that does not parse is also cut at every operator, so nothing in it hides.
 fn segments_of(cmd: &str) -> Vec<Vec<String>> {
-    let script = ast::parse(cmd);
+    let mut script = ast::parse(cmd);
 
-    if script.refused != Some(Refused::Unparsed) {
+    if cmd.contains("\\\n") {
+        let joined = ast::parse(&cmd.replace("\\\n", ""));
+
+        script.unparsed |= joined.unparsed;
+
+        for words in joined.commands {
+            if !script.commands.contains(&words) {
+                script.commands.push(words);
+            }
+        }
+    }
+
+    if !script.unparsed {
         return script.commands;
     }
 
@@ -540,12 +551,18 @@ mod tests {
     #[case::node_script("node node_modules/.bin/ng.js build", &[("ng", &["build"][..])])]
     #[case::pnpm_exec("pnpm exec vitest run", &[("vitest", &["run"][..])])]
     #[case::bun_test("bun test a.ts", &[("bun test", &["a.ts"][..])])]
-    #[case::substitution("echo $(nx test)", &[("echo", &[][..]), ("nx", &["test"][..])])]
+    #[case::substitution("echo $(nx test)", &[("echo", &["$(nx test)"][..]), ("nx", &["test"][..])])]
+    #[case::words_after_write("git 2>/dev/null push --force", &[("git", &["push", "--force"][..])])]
+    #[case::words_after_last_in_pipe("a | npx >/dev/null foo", &[("a", &[][..]), ("foo", &[][..])])]
+    #[case::words_after_heredoc("git push <<E --force\nx\nE", &[("git", &["push", "--force"][..]), ("x", &[][..])])]
+    #[case::substitution_as_flag_value("nice -n $(nproc) git push main", &[("git", &["push", "main"][..]), ("nproc", &[][..])])]
+    #[case::quoted_assignment("MSG=\"run npx foo\"", &[])]
+    #[case::continued_assignment("FOO=bar\\\nbaz npx a", &[("baz", &["npx", "a"][..]), ("a", &[][..])])]
     #[case::comment_quotes("ls # '\nrm -rf x # '", &[("ls", &[][..]), ("rm", &["-rf", "x"][..])])]
     #[case::shell_heredoc("bash <<E\nrm x\nE", &[("rm", &["x"][..])])]
     #[case::nested_substitution(
         "echo \"$(rm x; echo $(a))\"",
-        &[("echo", &["$(rm x; echo $(a))"][..]), ("rm", &["x"][..]), ("echo", &[][..]), ("a", &[][..])]
+        &[("echo", &["$(rm x; echo $(a))"][..]), ("rm", &["x"][..]), ("echo", &["$(a)"][..]), ("a", &[][..])]
     )]
     fn unwraps(#[case] cmd: &str, #[case] want: &[(&str, &[&str])]) {
         let want: Vec<_> = want.iter().map(|(prog, arg)| call(prog, arg)).collect();

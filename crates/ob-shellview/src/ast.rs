@@ -7,6 +7,7 @@ const MAX_HEREDOC_DEPTH: usize = 8;
 pub(crate) struct Script {
     pub(crate) commands: Vec<Vec<String>>,
     pub(crate) refused: Option<Refused>,
+    pub(crate) unparsed: bool,
 }
 
 fn tree_of(source: &str) -> Option<Tree> {
@@ -49,32 +50,102 @@ fn unquote(word: &str) -> String {
     out
 }
 
+fn destinations(redirect: Node<'_>) -> Vec<Node<'_>> {
+    let mut cursor = redirect.walk();
+
+    redirect
+        .children_by_field_name("destination", &mut cursor)
+        .collect()
+}
+
+fn operand_words<'a>(redirect: Node<'a>, source: &str) -> Vec<Node<'a>> {
+    match redirect.kind() {
+        "file_redirect" => {
+            let reads = text(redirect, source)
+                .trim_start_matches(|ch: char| ch.is_ascii_digit())
+                .starts_with('<');
+
+            destinations(redirect)
+                .into_iter()
+                .skip(usize::from(!reads))
+                .collect()
+        }
+        "herestring_redirect" => children(redirect).into_iter().skip(1).collect(),
+        "heredoc_redirect" => {
+            let mut cursor = redirect.walk();
+            let mut out: Vec<_> = redirect
+                .children_by_field_name("argument", &mut cursor)
+                .collect();
+
+            out.extend(
+                children(redirect)
+                    .into_iter()
+                    .filter(|child| child.kind() == "file_redirect")
+                    .flat_map(|child| operand_words(child, source)),
+            );
+            out
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn outer_operands<'a>(command: Node<'a>, source: &str) -> Vec<Node<'a>> {
+    let mut out = Vec::new();
+    let mut node = command;
+
+    while let Some(parent) = node.parent() {
+        let kids = children(parent);
+
+        match parent.kind() {
+            "redirected_statement" if kids.first().is_some_and(|first| first.id() == node.id()) => {
+                out.extend(
+                    kids.into_iter()
+                        .skip(1)
+                        .flat_map(|redirect| operand_words(redirect, source)),
+                );
+            }
+            "pipeline" | "list" | "negated_command"
+                if kids.last().is_some_and(|last| last.id() == node.id()) => {}
+            _ => break,
+        }
+
+        node = parent;
+    }
+
+    out
+}
+
+fn word_of(node: Node<'_>, source: &str) -> String {
+    if matches!(node.kind(), "command_substitution" | "process_substitution") {
+        text(node, source).to_owned()
+    } else {
+        unquote(text(node, source))
+    }
+}
+
 fn words_of(node: Node<'_>, source: &str) -> Vec<String> {
     match node.kind() {
         "command" | "declaration_command" | "unset_command" => {
-            let own = children(node)
+            let mut words: Vec<_> = children(node)
                 .into_iter()
-                .filter_map(|child| match child.kind() {
-                    "file_redirect" => read_target(child, source),
-                    "herestring_redirect" => children(child).last().copied(),
-                    "command_substitution" | "process_substitution" => None,
-                    _ => Some(child),
-                });
-            let outer = node
-                .parent()
-                .filter(|parent| parent.kind() == "redirected_statement")
-                .map_or_else(Vec::new, children);
-            let fed = outer
-                .into_iter()
-                .filter(|child| child.kind() == "file_redirect")
-                .filter_map(|child| read_target(child, source));
+                .flat_map(|child| {
+                    if child.kind().ends_with("_redirect") {
+                        operand_words(child, source)
+                    } else {
+                        vec![child]
+                    }
+                })
+                .collect();
 
-            own.chain(fed)
-                .map(|child| unquote(text(child, source)))
+            words.extend(outer_operands(node, source));
+            words.sort_by_key(Node::start_byte);
+            words
+                .into_iter()
+                .map(|word| word_of(word, source))
                 .collect()
         }
         "test_command" => text(node, source).split_whitespace().map(unquote).collect(),
-        "variable_assignment" | "variable_assignments" => {
+        "variable_assignment" => {
             let lone = node.parent().is_none_or(|parent| {
                 !matches!(
                     parent.kind(),
@@ -83,21 +154,17 @@ fn words_of(node: Node<'_>, source: &str) -> Vec<String> {
             });
 
             if lone {
-                text(node, source).split_whitespace().map(unquote).collect()
+                vec![word_of(node, source)]
             } else {
                 Vec::new()
             }
         }
+        "variable_assignments" => children(node)
+            .into_iter()
+            .map(|child| word_of(child, source))
+            .collect(),
         _ => Vec::new(),
     }
-}
-
-fn read_target<'a>(node: Node<'a>, source: &str) -> Option<Node<'a>> {
-    text(node, source)
-        .trim_start_matches(|ch: char| ch.is_ascii_digit())
-        .starts_with('<')
-        .then(|| node.child_by_field_name("destination"))
-        .flatten()
 }
 
 fn redirect_refusal(node: Node<'_>, source: &str) -> Option<Refused> {
@@ -132,15 +199,13 @@ fn refusal(node: Node<'_>, source: &str) -> Option<Refused> {
 
 fn walk(source: &str, depth: usize, script: &mut Script) {
     let Some(tree) = tree_of(source) else {
-        script.refused.get_or_insert(Refused::Unparsed);
+        script.unparsed = true;
 
         return;
     };
     let root = tree.root_node();
 
-    if root.has_error() {
-        script.refused.get_or_insert(Refused::Unparsed);
-    }
+    script.unparsed |= root.has_error();
 
     let mut pending = vec![root];
 
@@ -167,6 +232,7 @@ pub(crate) fn parse(source: &str) -> Script {
     let mut script = Script {
         commands: Vec::new(),
         refused: None,
+        unparsed: false,
     };
 
     walk(source, 0, &mut script);

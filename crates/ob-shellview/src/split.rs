@@ -27,7 +27,11 @@ pub enum Refused {
 pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
     let script = ast::parse(cmd);
 
-    script.refused.map_or(Ok(script.commands), Err)
+    let refused = script
+        .refused
+        .or_else(|| script.unparsed.then_some(Refused::Unparsed));
+
+    refused.map_or(Ok(script.commands), Err)
 }
 
 #[cfg(test)]
@@ -59,7 +63,7 @@ mod tests {
     #[case::backtick("echo `x`", Refused::CommandSubstitution)]
     #[case::dollar("echo $(x)", Refused::CommandSubstitution)]
     #[case::process("diff <(a) b", Refused::ProcessSubstitution)]
-    #[case::read_write("a <> b", Refused::Unparsed)]
+    #[case::read_write("a <> b", Refused::Redirection)]
     #[case::file("echo x > out", Refused::FileRedirection)]
     #[case::append("echo x >> out", Refused::FileRedirection)]
     #[case::open_quote("echo 'x", Refused::Unparsed)]
