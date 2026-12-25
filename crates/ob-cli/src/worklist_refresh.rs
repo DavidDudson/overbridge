@@ -236,6 +236,8 @@ pub struct Read {
     pub reread_blockers: Vec<String>,
     #[serde(default)]
     pub viewers: Vec<String>,
+    #[serde(default)]
+    pub viewers_unread: bool,
 }
 
 /// One read of a [`Plan`]: a GitHub board or a Jira project. The server caches each read by its [`Board::key`].
@@ -342,11 +344,12 @@ pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, 
         read.stale_waits.extend(part.stale_waits);
         read.reread_blockers.extend(part.reread_blockers);
         read.viewers.extend(part.viewers);
+        read.viewers_unread |= part.viewers_unread;
     }
     let viewers = viewers_of(
         previous,
         read.viewers,
-        !read.failed.is_empty() || !read.stale_facts.is_empty(),
+        read.viewers_unread || !read.failed.is_empty() || !read.stale_facts.is_empty(),
     );
     let mut fresh = read.rows;
 
@@ -412,7 +415,12 @@ fn viewers_of(previous: Option<&Value>, fresh: Vec<String>, incomplete: bool) ->
     viewers
 }
 
-fn source_viewers(ctx: &Ctx<'_>, source: &Source, rows: &[Value], facts: bool) -> Vec<String> {
+fn source_viewers(
+    ctx: &Ctx<'_>,
+    source: &Source,
+    rows: &[Value],
+    facts: bool,
+) -> (Vec<String>, bool) {
     let (mut viewers, on_github): (Vec<String>, bool) = match source {
         Source::Github { .. } => (Vec::new(), true),
         Source::Jira { slugs, .. } => (
@@ -424,11 +432,16 @@ fn source_viewers(ctx: &Ctx<'_>, source: &Source, rows: &[Value], facts: bool) -
         ),
     };
 
+    let mut unread = false;
+
     if facts && on_github {
-        viewers.extend(github_login(ctx).ok());
+        match github_login(ctx) {
+            Ok(login) => viewers.push(login),
+            Err(_) => unread = true,
+        }
     }
 
-    viewers
+    (viewers, unread)
 }
 
 /// A source that fails adds a note and no rows.
@@ -497,10 +510,11 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
 
     match rows {
         Ok(rows) => {
-            let viewers = source_viewers(ctx, state, &rows, facts);
+            let (viewers, viewers_unread) = source_viewers(ctx, state, &rows, facts);
             let mut read = read_beside(ctx, state, rows, facts);
 
             read.viewers = viewers;
+            read.viewers_unread = viewers_unread;
 
             if !facts || unread.is_some() {
                 read.stale_facts = repos_of(state);
@@ -1498,10 +1512,15 @@ mod tests {
             ..Read::default()
         };
 
+        let no_login = Read {
+            viewers_unread: true,
+            ..Read::default()
+        };
+
         assert_eq!(
-            [complete, incomplete]
+            [complete, incomplete, no_login]
                 .map(|read| merge(Some(&held), &[], vec![read], 5)["viewers"].clone()),
-            [json!(["ann"]), json!(["Ann B", "ann"])]
+            [json!(["ann"]), json!(["Ann B", "ann"]), json!(["Ann B"])]
         );
     }
 
