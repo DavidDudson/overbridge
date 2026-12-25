@@ -39,6 +39,8 @@ mod palette_model;
 mod pane_frame;
 mod proposals_host;
 mod rail;
+mod removal;
+mod removal_view;
 mod requests_host;
 mod review_host;
 mod screens;

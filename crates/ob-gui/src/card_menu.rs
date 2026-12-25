@@ -55,7 +55,7 @@ pub(crate) fn choices(card: &Card, listed: bool, server: Server) -> [Choice; 6] 
         of(RESTART, Action::Restart, frozen),
         of("Freeze", Action::Freeze, frozen),
         of("Thaw", Action::Freeze, thawed),
-        of("Remove workspace…", Action::Delete, offline),
+        of("Remove workspace…", Action::Dismiss, offline),
     ]
 }
 

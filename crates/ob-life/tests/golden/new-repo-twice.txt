@@ -52,7 +52,8 @@ comments
     "OVERBRIDGE_NAME": "fresh",
     "OVERBRIDGE_ROOT": "@ROOT@",
     "TMPDIR": "@ROOT@/.overbridge/tmp/fresh",
-    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/fresh"
+    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/fresh",
+    "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0"
   },
   "extraKnownMarketplaces": {
     "overbridge": {
@@ -264,6 +265,40 @@ comments
             "type": "command",
             "command": "/opt/ob-hook",
             "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/ob-hook",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/ob-hook",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/ob-hook",
+            "timeout": 60
           }
         ]
       }

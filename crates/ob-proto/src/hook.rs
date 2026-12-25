@@ -20,6 +20,9 @@ pub enum Event {
     PostCompact,
     SubagentStart,
     SubagentStop,
+    PermissionDenied,
+    PostToolBatch,
+    Interrupt,
 }
 
 /// What a hook receives on stdin. Every field is optional because the hook must tolerate

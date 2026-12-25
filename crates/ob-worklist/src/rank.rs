@@ -1,7 +1,8 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use ob_proto::gui::{Frees, WorkRow, WorkStatus};
+use ob_proto::gui::{Frees, WorkLinkKind, WorkRow, WorkStatus};
+use serde::Deserialize;
 
 /// Rank 0 is first in the repo's `priority-classes`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,11 +235,34 @@ fn order(first: &Scored, second: &Scored) -> Ordering {
         .then_with(|| utf16_cmp(&first.key, &second.key))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Wait {
+    pub blocker: String,
+    pub blocked: String,
+}
+
 /// What waits on each open row that blocks another, by its key. Counts direct and indirect waiters. A done row neither
 /// waits nor passes waiting on; a blocker cycle counts each row once, never itself.
 #[must_use]
-pub fn frees(rows: &[WorkRow]) -> HashMap<String, Frees> {
-    let mut waiting: HashMap<&str, Vec<String>> = HashMap::new();
+pub fn frees(rows: &[WorkRow], outside: &[Wait]) -> HashMap<String, Frees> {
+    let mut waiting: HashMap<String, Vec<String>> = HashMap::new();
+    let by_url: HashMap<&str, &WorkRow> = rows
+        .iter()
+        .flat_map(|row| {
+            row.links
+                .iter()
+                .filter(|link| link.kind == WorkLinkKind::Issue)
+                .map(|link| link.url.as_str())
+                .chain([row.url.as_str()])
+                .map(move |url| (url, row))
+        })
+        .filter(|(url, _)| !url.is_empty())
+        .collect();
+    let named = |url: &str| {
+        by_url
+            .get(url)
+            .map_or_else(|| url.to_owned(), |row| key_of(row))
+    };
 
     for row in rows
         .iter()
@@ -246,10 +270,21 @@ pub fn frees(rows: &[WorkRow]) -> HashMap<String, Frees> {
     {
         for blocker in &row.blocked_by {
             waiting
-                .entry(blocker.as_str())
+                .entry(blocker.clone())
                 .or_default()
                 .push(key_of(row));
         }
+    }
+
+    for wait in outside.iter().filter(|wait| {
+        by_url
+            .get(wait.blocked.as_str())
+            .is_none_or(|row| !matches!(row.status, WorkStatus::Done))
+    }) {
+        waiting
+            .entry(named(&wait.blocker))
+            .or_default()
+            .push(named(&wait.blocked));
     }
 
     rows.iter()

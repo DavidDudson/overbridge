@@ -8,6 +8,7 @@ use ob_proto::gui::{ReviewerState, WorkChecks, WorkComment, WorkPr, WorkPrState,
 use serde_json::{Value, json};
 
 use crate::worklist_board::Ctx;
+use crate::worklist_waits::{BLOCKING, Walk};
 
 /// Issues asked for in one query.
 const BATCH: usize = 25;
@@ -33,7 +34,12 @@ const PR_FIELDS: &str = "number url title state isDraft updatedAt mergeable head
 /// # Errors
 ///
 /// Returns why a query could not be read.
-pub(crate) fn add_issue_facts(ctx: &Ctx<'_>, slug: &str, rows: &mut [Value]) -> Result<(), String> {
+pub(crate) fn add_issue_facts(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    rows: &mut [Value],
+    walk: &mut Walk,
+) -> Result<(), String> {
     let mut failure = None;
 
     for batch in rows.chunks_mut(BATCH) {
@@ -50,8 +56,9 @@ pub(crate) fn add_issue_facts(ctx: &Ctx<'_>, slug: &str, rows: &mut [Value]) -> 
         let read = repository_of(
             ctx,
             slug,
+            "pull requests",
             &format!(
-                "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}} fragment I on Issue{{assignees(first:1){{nodes{{login}}}} blockedBy(first:20){{nodes{{number state}}}} closedByPullRequestsReferences(first:5,includeClosedPrs:true){{nodes{{{PR_FIELDS}}}}}}}"
+                "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}} fragment I on Issue{{assignees(first:1){{nodes{{login}}}} blockedBy(first:20){{nodes{{number state}}}} {BLOCKING} closedByPullRequestsReferences(first:5,includeClosedPrs:true){{nodes{{{PR_FIELDS}}}}}}}"
             ),
         );
         let repository = match read {
@@ -73,6 +80,7 @@ pub(crate) fn add_issue_facts(ctx: &Ctx<'_>, slug: &str, rows: &mut [Value]) -> 
 
             set(row, owner, pr);
             set_blockers(row, issue);
+            walk.take(&text(row, "/url").unwrap_or_default(), issue);
         }
     }
 
@@ -197,6 +205,7 @@ fn list_pulls(ctx: &Ctx<'_>, slug: &str) -> Result<Vec<Found>, String> {
         let repository = repository_of(
             ctx,
             slug,
+            "pull requests",
             &format!(
                 "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{open:pullRequests(states:OPEN,first:{PAGE},orderBy:{{field:CREATED_AT,direction:DESC}}{cursor}){{pageInfo{{hasNextPage endCursor}} nodes{{{LIGHT_FIELDS}}}}}{merged}}}}}"
             ),
@@ -290,6 +299,7 @@ fn read_pulls(ctx: &Ctx<'_>, slug: &str, numbers: &[u64]) -> Result<Vec<(u64, Va
     let repository = repository_of(
         ctx,
         slug,
+        "pull requests",
         &format!(
             "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}}"
         ),
@@ -329,9 +339,14 @@ fn set_blockers(row: &mut Value, issue: &Value) {
     }
 }
 
-fn repository_of(ctx: &Ctx<'_>, slug: &str, query: &str) -> Result<Value, String> {
+pub(crate) fn repository_of(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    what: &str,
+    query: &str,
+) -> Result<Value, String> {
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
-    let failed = |why: &str| format!("reading the pull requests of {slug} failed: {why}");
+    let failed = |why: &str| format!("reading the {what} of {slug} failed: {why}");
 
     graphql(ctx, query, &[("owner", owner), ("name", name)])
         .map_err(|why| failed(&why))?

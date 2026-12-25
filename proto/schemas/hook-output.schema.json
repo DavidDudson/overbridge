@@ -14,7 +14,10 @@
         "PreCompact",
         "PostCompact",
         "SubagentStart",
-        "SubagentStop"
+        "SubagentStop",
+        "PermissionDenied",
+        "PostToolBatch",
+        "Interrupt"
       ],
       "type": "string"
     },

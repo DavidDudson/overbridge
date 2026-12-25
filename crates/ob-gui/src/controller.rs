@@ -23,6 +23,7 @@ pub(crate) enum Outcome {
     Idle,
     Opened,
     Quit,
+    Remove(String),
     /// A top-panel button was chosen; its `<repo>/<id>` key.
     Press(String),
     /// An orchestration tab was chosen, by its name.
@@ -642,10 +643,8 @@ impl Controller {
             return self.kill();
         } else if action == Action::Restart {
             return self.restart();
-        } else if action == Action::Edit {
-            return self.on_selected(Outcome::Editor);
-        } else if action == Action::Open {
-            return self.on_selected(Outcome::PullRequest);
+        } else if let Some(outcome) = of_selected(action) {
+            return self.on_selected(outcome);
         } else {
             self.change_view(action);
         }
@@ -752,6 +751,20 @@ impl Controller {
 
         Outcome::Notice(notice)
     }
+}
+
+type OfSelected = fn(String) -> Outcome;
+
+fn of_selected(action: Action) -> Option<OfSelected> {
+    let outcomes: [(Action, OfSelected); 3] = [
+        (Action::Dismiss, Outcome::Remove),
+        (Action::Edit, Outcome::Editor),
+        (Action::Open, Outcome::PullRequest),
+    ];
+    outcomes
+        .into_iter()
+        .find(|(bound, _)| *bound == action)
+        .map(|(_, outcome)| outcome)
 }
 
 fn restart_card(card: &Card) -> Outcome {
@@ -919,6 +932,7 @@ mod tests {
             (Action::Open, Outcome::PullRequest("c".to_owned())),
             (Action::Restart, Outcome::Act(relaunch_call("c"))),
             (Action::Freeze, Outcome::Act(icebox_call("c"))),
+            (Action::Dismiss, Outcome::Remove("c".to_owned())),
             (
                 Action::Delete,
                 Outcome::Notice("press d again to kill c; unsaved work is lost".to_owned()),
@@ -936,6 +950,16 @@ mod tests {
             assert_eq!(selected(&controller), Some("c"));
         }
         assert_eq!(controller().run_on("gone", Action::Edit), Outcome::Idle);
+    }
+
+    #[test]
+    fn shift_x_asks_how_to_remove_the_selected_workspace() {
+        let mut controller = controller();
+
+        assert_eq!(
+            press(&mut controller, "x", Modifiers::SHIFT, None),
+            Outcome::Remove("a".to_owned())
+        );
     }
 
     #[test]
