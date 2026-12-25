@@ -64,6 +64,7 @@ mod top_host;
 mod top_state;
 mod top_view;
 mod turns_host;
+mod work_bar;
 mod workbench;
 mod worker;
 mod workspace_card;
@@ -256,7 +257,7 @@ fn main() {
                     ..TitleBar::window_options()
                 },
                 move |window, cx| {
-                    let reborrowed = &*window;
+                    let reborrowed = &mut *window;
                     let shell = cx.new(move |cx| {
                         let launch = Launch {
                             started,

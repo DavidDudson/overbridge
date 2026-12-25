@@ -12,9 +12,11 @@ use gpui::{
     Stateful, Subscription, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{
-    InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
+    Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
+    Styled as _,
 };
 use gpui_component::WindowExt as _;
+use gpui_component::input::{InputEvent, InputState};
 use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
 use ob_action::Scope;
@@ -86,6 +88,7 @@ use crate::top_host::TopHost;
 use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
+use crate::work_bar::work_bar;
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
@@ -267,6 +270,7 @@ pub(crate) struct Shell {
     root: std::path::PathBuf,
     daemon: Option<Daemon>,
     tabs: Tabs,
+    work_filter: Entity<InputState>,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_open: HashSet<String>,
@@ -289,7 +293,7 @@ impl Shell {
         launch: Launch,
         controller: Controller,
         focus: FocusHandle,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
@@ -306,12 +310,7 @@ impl Shell {
                     .then(|| Daemon::new(sock.clone(), std_duration(section.config_timeout))),
             );
         }
-        let daemon = launch.settings.sock.clone().map(|sock| {
-            Daemon::new(
-                sock,
-                std_duration(GuiViewsSection::default().request_timeout),
-            )
-        });
+        let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
@@ -332,6 +331,7 @@ impl Shell {
         Self {
             notices,
             _chosen: chosen,
+            work_filter: Self::work_filter_field(window, cx),
             palette: None,
             recents: Vec::new(),
             list_state: launch.settings.sock.as_ref().map_or_else(
@@ -689,14 +689,13 @@ impl Shell {
 
     /// The tab's terminal takes it only when no overlay, diff or side pane has it.
     fn focus_pane(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        window.focus(&self.focus, cx);
         if self.overlay == Overlay::None
             && self.diff_workspace().is_none()
             && !self.top_focused
             && !self.turns_focused()
         {
             self.focus_tab(window, cx);
-        } else {
-            window.focus(&self.focus, cx);
         }
     }
 
@@ -1247,6 +1246,10 @@ impl Shell {
             }
             outcome
         };
+        if tab == Tab::Work && self.tabs.work().take_filter_focus() {
+            let field = self.work_filter.focus_handle(cx);
+            window.focus(&field, cx);
+        }
         if outcome == KeyOutcome::Ignored && key.name == "q" {
             self.toggle_tab(tab, window, cx);
             return true;
@@ -1726,7 +1729,7 @@ impl Shell {
     }
 
     /// Drawn whether or not a workspace is focused.
-    fn overlay_area(&mut self) -> Option<AnyElement> {
+    fn overlay_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
             Overlay::Proposals => self.proposals.lines(),
@@ -1734,7 +1737,33 @@ impl Shell {
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer => return None,
         };
-        Some(lines_view::lines(&rows, &self.theme).into_any_element())
+        let lines = lines_view::lines(&rows, &self.theme);
+        if self.overlay != Overlay::Tab(Tab::Work) {
+            return Some(lines.into_any_element());
+        }
+        let shell = cx.entity().downgrade();
+        let bar = work_bar(
+            self.tabs.work().chips(),
+            &self.work_filter,
+            &self.theme,
+            move |chip, _, cx| {
+                shell
+                    .update(cx, |shell, cx| {
+                        shell.tabs.work().toggle(chip);
+                        cx.notify();
+                    })
+                    .unwrap_or_default();
+            },
+        );
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(bar)
+                .child(div().flex_1().min_h_0().overflow_hidden().child(lines))
+                .into_any_element(),
+        )
     }
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -1965,7 +1994,7 @@ impl Shell {
     }
 
     fn pane_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        if let Some(rows) = self.overlay_area() {
+        if let Some(rows) = self.overlay_area(cx) {
             return Some(rows);
         }
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
@@ -2465,7 +2494,50 @@ impl Shell {
         true
     }
 
+    fn work_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Filter tickets"));
+        cx.subscribe_in(
+            &field,
+            window,
+            |shell, field, event, window, cx| match event {
+                InputEvent::Change => {
+                    let text = field.read(cx).value();
+                    shell.tabs.work().set_filter(&text);
+                    cx.notify();
+                }
+                InputEvent::PressEnter { .. } => window.focus(&shell.focus, cx),
+                InputEvent::Focus | InputEvent::Blur => {}
+            },
+        )
+        .detach();
+
+        field
+    }
+
+    fn leave_work_filter(
+        &mut self,
+        keystroke: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let typing = self.overlay == Overlay::Tab(Tab::Work)
+            && self.work_filter.focus_handle(cx).is_focused(window);
+        if !typing || keystroke.key != "escape" {
+            return false;
+        }
+        self.work_filter
+            .update(cx, |field, cx| field.set_value("", window, cx));
+        self.tabs.work().set_filter("");
+        window.focus(&self.focus, cx);
+        cx.notify();
+
+        true
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.leave_work_filter(&event.keystroke, window, cx) {
+            return;
+        }
         if !self.focus.is_focused(window) {
             return;
         }
@@ -3170,6 +3242,15 @@ impl Render for Shell {
     }
 }
 
+fn request_daemon(settings: &Settings) -> Option<Daemon> {
+    settings.sock.clone().map(|sock| {
+        Daemon::new(
+            sock,
+            std_duration(GuiViewsSection::default().request_timeout),
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::TestAppContext;
@@ -3198,9 +3279,7 @@ mod tests {
                 theme_changes: None,
             };
             let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
-            let reborrowed = &*window;
-            let shell =
-                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
         });
@@ -3236,6 +3315,74 @@ mod tests {
                 shell.controller.prompt().map(str::to_owned)
             )),
             (Cover::None, Some("abc".to_owned()))
+        );
+    }
+
+    #[gpui::test]
+    fn the_ticket_filter_takes_typing_until_escape_or_enter(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.toggle_tab(Tab::Work, window, cx));
+        });
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("/");
+        cx.run_until_parked();
+        cx.simulate_input("label:ui");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        let entered = shell.update(cx, |shell, _| shell.tabs.work().filter().to_owned());
+        cx.simulate_input("x");
+        cx.run_until_parked();
+        let after_enter = shell.update(cx, |shell, _| shell.tabs.work().filter().to_owned());
+
+        cx.simulate_keystrokes("/");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let escaped = shell.update(cx, |shell, cx| {
+            (
+                shell.tabs.work().filter().to_owned(),
+                shell.work_filter.read(cx).value().to_string(),
+            )
+        });
+
+        cx.simulate_keystrokes("/");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("f2");
+        cx.run_until_parked();
+        assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
+
+        assert_eq!(
+            (entered, after_enter, escaped),
+            (
+                "label:ui".to_owned(),
+                "label:ui".to_owned(),
+                (String::new(), String::new())
+            )
         );
     }
 
