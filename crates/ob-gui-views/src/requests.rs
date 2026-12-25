@@ -1,40 +1,13 @@
 //! What waits on the user, and the two-step approval that is the only way to decide a request.
 //!
-//! Requests are user-only. [`Inbox::confirm`] refuses under an agent, and a decision needs three separate acts: pick a request
-//! (all of it is shown), pick approve or deny, confirm. A request that changed since it was shown (another digest, no longer
-//! waiting, expired) is refused, so the user never approves what they did not read. Nothing here runs: the decision is an
-//! [`ActionCall`] (`request-approve` or `request-deny`). Agent text (`why`, the command) is shown with control characters escaped.
+//! Requests are user-only. [`Inbox::confirm`] refuses under an agent, and a decision needs two separate acts: pick approve or
+//! deny, confirm. A request that changed since it was shown (another digest, no longer waiting, expired) is refused, so the
+//! user never approves what they did not read. Nothing here runs: the decision is an [`ActionCall`] (`request-approve` or
+//! `request-deny`).
 
 use ob_proto::gui::{RequestRow, RequestStatus, Requests};
 
 use crate::call::{ActionCall, request_approve_call, request_deny_call};
-use crate::key::is_hidden;
-
-/// Id length in the list.
-const SHORT_ID: usize = 8;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RequestLine<'model> {
-    pub request: &'model RequestRow,
-    pub short_id: &'model str,
-    /// Shell-quoted and escaped, one line.
-    pub command: String,
-    /// The user can still decide it.
-    pub actionable: bool,
-}
-
-/// What the user reads before deciding.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Detail {
-    /// Shell-quoted and escaped.
-    pub command: String,
-    /// Run folder, escaped.
-    pub cwd: String,
-    /// Agent's reason, escaped. Never trusted.
-    pub why: String,
-    /// Why it is tainted, escaped; empty when not.
-    pub taint: Vec<String>,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
@@ -54,6 +27,11 @@ pub enum Refusal {
     /// Gone, decided, or changed since shown.
     Stale,
     Expired,
+    Sudo,
+    NoText,
+    NotWhole,
+    PermissionOnce,
+    TaintedOnce,
 }
 
 /// `overbridge` arguments the PRs pane asks the shell to run.
@@ -64,10 +42,6 @@ pub struct Command(pub Vec<String>);
 enum Step {
     #[default]
     Idle,
-    Reviewing {
-        id: String,
-        digest: String,
-    },
     Confirming {
         id: String,
         digest: String,
@@ -75,108 +49,65 @@ enum Step {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Seen {
+    pub under_agent: bool,
+    pub whole: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Inbox {
     step: Step,
-}
-
-/// Escapes control characters, line separators and invisible direction or format characters, so text cannot move the cursor,
-/// fake a line or reorder what the user reads.
-fn escaped(text: &str) -> String {
-    text.chars()
-        .flat_map(|ch| {
-            if is_hidden(ch) {
-                ch.escape_default().collect::<Vec<_>>()
-            } else {
-                vec![ch]
-            }
-        })
-        .collect()
-}
-
-fn word(arg: &str) -> String {
-    let plain = !arg.is_empty()
-        && arg
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || "-_./:=@%+,".contains(ch));
-    if plain {
-        arg.to_owned()
-    } else {
-        format!("'{}'", arg.replace('\'', "'\\''"))
-    }
-}
-
-fn command_text(row: &RequestRow) -> String {
-    escaped(
-        &row.argv
-            .iter()
-            .map(|arg| word(arg))
-            .collect::<Vec<_>>()
-            .join(" "),
-    )
 }
 
 pub(crate) const fn waits(row: &RequestRow) -> bool {
     matches!(row.status, RequestStatus::Pending | RequestStatus::Manual)
 }
 
-/// Server order (oldest first).
-#[must_use]
-pub fn lines(model: &Requests) -> Vec<RequestLine<'_>> {
-    model
-        .rows
-        .iter()
-        .map(|request| RequestLine {
-            request,
-            short_id: request.id.get(..SHORT_ID).unwrap_or(&request.id),
-            command: command_text(request),
-            actionable: waits(request),
-        })
-        .collect()
+pub(crate) fn is_permission(row: &RequestRow) -> bool {
+    row.kind.as_deref() == Some("permission")
 }
 
-#[must_use]
-pub fn detail(row: &RequestRow) -> Detail {
-    Detail {
-        command: command_text(row),
-        cwd: escaped(&row.cwd),
-        why: escaped(&row.why),
-        taint: row.taint.iter().map(|text| escaped(text)).collect(),
+fn refused(row: &RequestRow, choice: Choice, whole: bool) -> Option<Refusal> {
+    let Choice::Approve { workspace } = choice else {
+        return None;
+    };
+
+    if row.status == RequestStatus::Manual {
+        Some(Refusal::Sudo)
+    } else if row.shown.is_none() {
+        Some(Refusal::NoText)
+    } else if !whole {
+        Some(Refusal::NotWhole)
+    } else if workspace && is_permission(row) {
+        Some(Refusal::PermissionOnce)
+    } else if workspace && row.tainted {
+        Some(Refusal::TaintedOnce)
+    } else {
+        None
     }
 }
 
 impl Inbox {
-    /// A request that no longer waits is not offered.
-    pub fn review(&mut self, row: &RequestRow) {
-        self.step = if waits(row) {
-            Step::Reviewing {
-                id: row.id.clone(),
-                digest: row.digest.clone(),
-            }
-        } else {
-            Step::Idle
-        };
-    }
-
-    /// Ignored when none is being reviewed.
-    pub fn choose(&mut self, choice: Choice) {
-        if let Step::Reviewing { id, digest } = &self.step {
-            self.step = Step::Confirming {
-                id: id.clone(),
-                digest: digest.clone(),
-                choice,
-            };
+    pub fn choose(&mut self, row: &RequestRow, choice: Choice, whole: bool) -> Option<Refusal> {
+        self.step = Step::Idle;
+        if !waits(row) {
+            return Some(Refusal::Stale);
         }
+        if let Some(refusal) = refused(row, choice, whole) {
+            return Some(refusal);
+        }
+        self.step = Step::Confirming {
+            id: row.id.clone(),
+            digest: row.digest.clone(),
+            choice,
+        };
+
+        None
     }
 
     pub fn cancel(&mut self) {
         self.step = Step::Idle;
-    }
-
-    /// Reviewing a request or holding an unconfirmed choice.
-    #[must_use]
-    pub const fn reviewing(&self) -> bool {
-        !matches!(self.step, Step::Idle)
     }
 
     /// The choice awaiting confirmation.
@@ -184,7 +115,7 @@ impl Inbox {
     pub const fn pending(&self) -> Option<Choice> {
         match &self.step {
             Step::Confirming { choice, .. } => Some(*choice),
-            Step::Idle | Step::Reviewing { .. } => None,
+            Step::Idle => None,
         }
     }
 
@@ -196,7 +127,7 @@ impl Inbox {
         &mut self,
         model: &Requests,
         now_ms: u64,
-        under_agent: bool,
+        Seen { under_agent, whole }: Seen,
     ) -> Result<ActionCall, Refusal> {
         if under_agent {
             return Err(Refusal::UnderAgent);
@@ -213,6 +144,9 @@ impl Inbox {
         if row.status == RequestStatus::Pending && now_ms >= row.expires_at {
             return Err(Refusal::Expired);
         }
+        if let Some(refusal) = refused(row, choice, whole) {
+            return Err(refusal);
+        }
 
         Ok(match choice {
             Choice::Approve { workspace } => request_approve_call(&id, &digest, workspace),
@@ -223,17 +157,21 @@ impl Inbox {
 
 #[cfg(test)]
 mod tests {
+    use ob_proto::gui::RequestShown;
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    const ONCE: Choice = Choice::Approve { workspace: false };
+    const ALWAYS: Choice = Choice::Approve { workspace: true };
 
     fn row(id: &str, digest: &str) -> RequestRow {
         RequestRow {
             id: id.to_owned(),
             ws: "ws1".to_owned(),
-            argv: vec!["rm".to_owned(), "-rf".to_owned(), "my dir".to_owned()],
+            argv: vec!["rm".to_owned()],
             cwd: "/work".to_owned(),
-            why: "clean up\u{1b}[2J".to_owned(),
+            why: "clean".to_owned(),
             tainted: false,
             taint: Vec::new(),
             created_at: 0,
@@ -242,6 +180,15 @@ mod tests {
             status: RequestStatus::Pending,
             digest: digest.to_owned(),
             kind: None,
+            shown: Some(RequestShown {
+                heading: "command".to_owned(),
+                argv: vec!["[0] rm".to_owned()],
+                line: "rm".to_owned(),
+                cwd: "/work".to_owned(),
+                ws: "ws1".to_owned(),
+                origin: Vec::new(),
+                why: None,
+            }),
         }
     }
 
@@ -249,141 +196,148 @@ mod tests {
         Requests { rows }
     }
 
-    fn approve(inbox: &mut Inbox, row: &RequestRow) {
-        inbox.review(row);
-        inbox.choose(Choice::Approve { workspace: false });
-    }
-
     #[test]
-    fn the_agents_text_is_quoted_and_its_control_characters_escaped() {
-        let shown = detail(&row("abc", "d1"));
-
-        assert_eq!(shown.command, "rm -rf 'my dir'");
-        assert_eq!(shown.why, "clean up\\u{1b}[2J");
-    }
-
-    #[test]
-    fn a_decision_needs_pick_choice_and_confirm_in_that_order() {
-        let pending = row("abcdef123456", "d1");
-        let all = model(vec![pending.clone()]);
-        let mut inbox = Inbox::default();
-
-        assert_eq!(inbox.confirm(&all, 5, false), Err(Refusal::NotAsked));
-        inbox.review(&pending);
-        assert_eq!(inbox.confirm(&all, 5, false), Err(Refusal::NotAsked));
-        inbox.choose(Choice::Approve { workspace: true });
-        assert_eq!(inbox.pending(), Some(Choice::Approve { workspace: true }));
-        assert_eq!(
-            inbox.confirm(&all, 5, false),
-            Ok(request_approve_call("abcdef123456", "d1", true))
-        );
-        assert_eq!(inbox.pending(), None);
-    }
-
-    #[test]
-    fn deny_builds_its_command() {
-        let pending = row("abc", "d1");
-        let mut inbox = Inbox::default();
-        inbox.review(&pending);
-        inbox.choose(Choice::Deny);
-
-        assert_eq!(
-            inbox.confirm(&model(vec![pending]), 5, false),
-            Ok(request_deny_call("abc", "d1"))
-        );
-    }
-
-    #[test]
-    fn an_agent_never_decides_and_keeps_nothing_it_could_replay() {
+    fn a_decision_needs_a_choice_and_then_a_confirm() {
         let pending = row("abc", "d1");
         let all = model(vec![pending.clone()]);
         let mut inbox = Inbox::default();
-        approve(&mut inbox, &pending);
-
-        assert_eq!(inbox.confirm(&all, 5, true), Err(Refusal::UnderAgent));
-    }
-
-    #[test]
-    fn a_request_changed_since_it_was_shown_is_refused_and_the_pick_is_dropped() {
-        let shown = row("abc", "d1");
-        let mut inbox = Inbox::default();
-        approve(&mut inbox, &shown);
 
         assert_eq!(
-            inbox.confirm(&model(vec![row("abc", "d2")]), 5, false),
-            Err(Refusal::Stale)
-        );
-        assert_eq!(
-            inbox.confirm(&model(vec![shown.clone()]), 5, false),
+            inbox.confirm(
+                &all,
+                5,
+                Seen {
+                    under_agent: false,
+                    whole: true
+                }
+            ),
             Err(Refusal::NotAsked)
         );
-
-        let mut decided = shown.clone();
-        decided.status = RequestStatus::Done;
-        approve(&mut inbox, &shown);
+        assert_eq!(inbox.choose(&pending, ALWAYS, true), None);
         assert_eq!(
-            inbox.confirm(&model(vec![decided]), 5, false),
-            Err(Refusal::Stale)
+            inbox.confirm(
+                &all,
+                5,
+                Seen {
+                    under_agent: false,
+                    whole: true
+                }
+            ),
+            Ok(request_approve_call("abc", "d1", true))
         );
-        approve(&mut inbox, &shown);
-        assert_eq!(inbox.confirm(&model(vec![]), 5, false), Err(Refusal::Stale));
-    }
-
-    #[test]
-    fn a_request_past_its_time_is_refused_and_one_that_is_not_waiting_is_not_offered() {
-        let shown = row("abc", "d1");
-        let mut inbox = Inbox::default();
-        approve(&mut inbox, &shown);
-        assert_eq!(
-            inbox.confirm(&model(vec![shown.clone()]), 1000, false),
-            Err(Refusal::Expired)
-        );
-
-        let mut done = shown;
-        done.status = RequestStatus::Denied;
-        inbox.review(&done);
-        inbox.choose(Choice::Deny);
         assert_eq!(inbox.pending(), None);
     }
 
     #[test]
-    fn direction_marks_in_the_agents_text_are_escaped() {
-        let mut sneaky = row("abc", "d1");
-        sneaky.why = "safe\u{202e}dne".to_owned();
-        sneaky.argv = vec!["ls".to_owned(), "a\u{200b}b".to_owned()];
+    fn what_cannot_be_approved_is_refused_by_name_and_can_still_be_denied() {
+        let mut sudo = row("abc", "d1");
+        sudo.status = RequestStatus::Manual;
+        let mut prompt = row("abc", "d1");
+        prompt.kind = Some("permission".to_owned());
+        let mut tainted = row("abc", "d1");
+        tainted.tainted = true;
+        let mut bare = row("abc", "d1");
+        bare.shown = None;
+        let cases = [
+            (&sudo, ONCE, true, Some(Refusal::Sudo)),
+            (&prompt, ALWAYS, true, Some(Refusal::PermissionOnce)),
+            (&prompt, ONCE, true, None),
+            (&tainted, ALWAYS, true, Some(Refusal::TaintedOnce)),
+            (&tainted, ONCE, true, None),
+            (&bare, ONCE, true, Some(Refusal::NoText)),
+            (&row("abc", "d1"), ONCE, false, Some(Refusal::NotWhole)),
+            (&row("abc", "d1"), Choice::Deny, false, None),
+            (&sudo, Choice::Deny, true, None),
+        ];
 
-        let shown = detail(&sneaky);
-
-        assert_eq!(shown.why, "safe\\u{202e}dne");
-        assert_eq!(shown.command, "ls 'a\\u{200b}b'");
+        for (subject, choice, whole, want) in cases {
+            assert_eq!(
+                Inbox::default().choose(subject, choice, whole),
+                want,
+                "{choice:?} {want:?}"
+            );
+        }
     }
 
     #[test]
-    fn a_manual_request_does_not_expire() {
-        let mut manual = row("abc", "d1");
-        manual.status = RequestStatus::Manual;
+    fn an_approval_no_longer_whole_at_confirm_is_refused() {
+        let pending = row("abc", "d1");
         let mut inbox = Inbox::default();
-        approve(&mut inbox, &manual);
+        assert_eq!(inbox.choose(&pending, ONCE, true), None);
 
         assert_eq!(
-            inbox
-                .confirm(&model(vec![manual]), 5000, false)
-                .map(|call| call.action),
-            Ok("request-approve")
+            inbox.confirm(
+                &model(vec![pending]),
+                5,
+                Seen {
+                    under_agent: false,
+                    whole: false
+                }
+            ),
+            Err(Refusal::NotWhole)
         );
     }
 
     #[test]
-    fn the_list_marks_what_can_still_be_decided() {
-        let mut done = row("zzzzzzzzzzzz", "d");
-        done.status = RequestStatus::Done;
-        let all = model(vec![row("abcdef123456", "d1"), done]);
+    fn an_agent_never_decides() {
+        let pending = row("abc", "d1");
+        let mut inbox = Inbox::default();
+        assert_eq!(inbox.choose(&pending, ONCE, true), None);
 
-        let got: Vec<(&str, bool)> = lines(&all)
-            .iter()
-            .map(|line| (line.short_id, line.actionable))
-            .collect();
+        assert_eq!(
+            inbox.confirm(
+                &model(vec![pending]),
+                5,
+                Seen {
+                    under_agent: true,
+                    whole: true
+                }
+            ),
+            Err(Refusal::UnderAgent)
+        );
+    }
 
-        assert_eq!(got, [("abcdef12", true), ("zzzzzzzz", false)]);
+    #[test]
+    fn a_request_changed_since_it_was_shown_is_refused_and_the_choice_is_dropped() {
+        let shown = row("abc", "d1");
+        let mut decided = shown.clone();
+        decided.status = RequestStatus::Done;
+
+        for now in [vec![row("abc", "d2")], vec![decided], Vec::new()] {
+            let mut inbox = Inbox::default();
+            assert_eq!(inbox.choose(&shown, ONCE, true), None);
+
+            assert_eq!(
+                inbox.confirm(
+                    &model(now),
+                    5,
+                    Seen {
+                        under_agent: false,
+                        whole: true
+                    }
+                ),
+                Err(Refusal::Stale)
+            );
+            assert_eq!(inbox.pending(), None);
+        }
+    }
+
+    #[test]
+    fn a_request_past_its_time_is_refused() {
+        let shown = row("abc", "d1");
+        let mut inbox = Inbox::default();
+        assert_eq!(inbox.choose(&shown, ONCE, true), None);
+
+        assert_eq!(
+            inbox.confirm(
+                &model(vec![shown]),
+                1000,
+                Seen {
+                    under_agent: false,
+                    whole: true
+                }
+            ),
+            Err(Refusal::Expired)
+        );
     }
 }

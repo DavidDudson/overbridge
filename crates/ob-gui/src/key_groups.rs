@@ -90,7 +90,6 @@ const PERF: &[Row] = &[
 const REQUESTS: &[Row] = &[
     DOWN,
     UP,
-    row(&["enter"], "Review the request"),
     row(&["a"], "Approve once"),
     row(&["w"], "Approve for the workspace"),
     row(&["d"], "Deny"),

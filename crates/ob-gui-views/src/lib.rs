@@ -44,10 +44,8 @@ pub use lists::{Goto, PrsPane, WorklistPane};
 pub use perf_pane::{FINDINGS, GROUPS, PerfPane, PerfView, ViewRow};
 pub use proposals_pane::ProposalsPane;
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
-pub use requests::{
-    Choice, Command, Detail, Inbox, Refusal, RequestLine, detail, lines as request_lines,
-};
-pub use requests_pane::RequestsPane;
+pub use requests::{Choice, Command, Inbox, Refusal, Seen};
+pub use requests_pane::{RequestButton, RequestSections, RequestsPane};
 pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
 pub use table::{Cell, Column, Kind, Row as TableRow, Sort as TableSort, Table, TableState, Value};

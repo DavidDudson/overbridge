@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, SidebarDecorator};
-use ob_request::{Kind, Status, Store};
+use ob_request::{Kind, Status, Store, shown};
 use ob_state::{Registry, StateSection};
 use serde_json::{Map, Value, json};
 
@@ -431,6 +431,15 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
                 "tainted": record.tainted, "taint": record.taint, "createdAt": record.created_at,
                 "expiresAt": record.expires_at, "timeoutMs": record.timeout_ms, "status": record.status.word(),
                 "digest": record.digest,
+                "shown": {
+                    "heading": shown::heading(record.kind == Some(Kind::Permission)),
+                    "argv": shown::argv_lines(&record.argv),
+                    "line": record.argv.iter().map(|arg| shown::escape_arg(arg)).collect::<Vec<_>>().join(" "),
+                    "cwd": shown::escape_arg(&record.cwd),
+                    "ws": shown::escape_arg(&record.ws),
+                    "origin": shown::origin_lines(record.tainted, &record.taint),
+                    "why": (record.kind != Some(Kind::Permission)).then(|| shown::reason(&record.why)),
+                },
             });
 
             if let (Some(Kind::Permission), Some(fields)) = (record.kind, row.as_object_mut()) {

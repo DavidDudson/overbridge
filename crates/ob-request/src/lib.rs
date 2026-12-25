@@ -5,6 +5,7 @@ mod policy;
 mod record;
 mod store;
 
+pub mod shown;
 pub use policy::{ARGV_ITEM_MAX, WHY_MAX, argv_problem};
 pub use record::{Identity, Kind, Record, Status, argv_key, digest_of};
 pub use store::{Limits, NewRequest, Refusal, Store, random_id};

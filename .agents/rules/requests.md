@@ -12,7 +12,7 @@ paths:
 - Treat sudo as `manual`: show it, never run it.
 - Keep the `request` config block root-only.
 - Run an approved argv with no shell, a scrubbed env and git hardening via `GIT_CONFIG_*`. Re-judge policy at run time. Bind approval to the digest the user saw.
-- Show the user only text built by `ob-request-cmd`'s view, never model-drawn text.
+- Show the user only text built by `ob-request-cmd`'s view or sent in the server's `shown`, never model-drawn text. Phrase and escape it only in `ob_request::shown`, which both use.
 - Store requests in `<meta>/requests/<id>.json` (0600, atomic, one mkdir lock, digest-verified on read). Only `ob-request` writes them.
 - Treat a turn as tainted when watch or teammate prompts or outside reads fed it; no origin record means tainted.
 - Redact output before cutting it. A pattern that fails to compile withholds the output.
