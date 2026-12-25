@@ -628,10 +628,41 @@ async fn the_perf_views_are_read_over_the_socket() {
         "/view/perf/2h",
         "/view/stats",
         "/view/usage",
+        "/view/machine",
     ] {
         statuses.push(call(&item.sock(), "GET", path, "", "").await.0);
     }
     task.abort();
 
-    assert_eq!(statuses, [200, 200, 404, 200, 200]);
+    assert_eq!(statuses, [200, 200, 404, 200, 200, 200]);
+}
+
+#[tokio::test]
+async fn a_handed_work_list_is_read_back_over_the_socket() {
+    let dir = short_tmp();
+    let item = cfg(dir.path(), 100, "v1", None);
+    let entry = start(&item, true).unwrap();
+    entry
+        .core()
+        .set_view(crate::view_run::ViewHandle::new(dir.path()));
+    let task = tokio::spawn(entry.run(std::future::pending()));
+    let batch = r#"{"at":7,"notes":["n"],"reads":[]}"#;
+
+    let empty = call(&item.sock(), "GET", "/view/worklist/rows", "", "").await;
+    let handed = call(&item.sock(), "POST", "/refresh/worklist/result", "", batch).await;
+    let rows = call(&item.sock(), "GET", "/view/worklist/rows", "", "").await;
+    let view = call(&item.sock(), "GET", "/view/worklist", "", "").await;
+    task.abort();
+
+    let at = |body: &str| serde_json::from_str::<serde_json::Value>(body).unwrap()["at"].clone();
+    assert_eq!(
+        (empty.0, handed, rows.0, at(&rows.1), at(&view.1)),
+        (
+            404,
+            (200, r#"{"served":7,"rows":0}"#.to_owned()),
+            200,
+            serde_json::json!(7),
+            serde_json::json!(7)
+        )
+    );
 }

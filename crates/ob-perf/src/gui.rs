@@ -1,6 +1,6 @@
 //! Rows are ordered by the functions the pane draws with, so GUI and pane agree.
 
-use ob_history::num::num;
+use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{
     Perf, PerfCheckGroup, PerfCommand, PerfCompaction, PerfCost, PerfCycle, PerfDashboard,
     PerfDenial, PerfError, PerfErrorOp, PerfHour, PerfHuman, PerfIdle, PerfLimit, PerfLimits,
@@ -9,7 +9,6 @@ use ob_proto::gui::perf::{
     PerfTally, PerfTokens, PerfUsage, PerfWaits, PerfWorkspace, ProcKind, Procs,
 };
 use serde::Deserialize;
-use serde_json::{Number, Value};
 
 use crate::commands::{COMMAND_COLUMNS, mean_ctx};
 use crate::dash_builder::default_order;
@@ -52,17 +51,8 @@ pub struct ProcsInput {
     pub problem: Option<String>,
 }
 
-fn number(value: f64) -> Number {
-    match num(value) {
-        Value::Number(found) => found,
-        Value::Null | Value::Bool(_) | Value::String(_) | Value::Array(_) | Value::Object(_) => {
-            Number::from(0)
-        }
-    }
-}
-
-fn opt(value: Option<f64>) -> Option<Number> {
-    value.map(number)
+fn opt(value: Option<f64>) -> Option<Figure> {
+    value.map(Figure::from)
 }
 
 fn all<Row, Out>(rows: &[Row], make: impl Fn(&Row) -> Out) -> Vec<Out> {
@@ -72,9 +62,9 @@ fn all<Row, Out>(rows: &[Row], make: impl Fn(&Row) -> Out) -> Vec<Out> {
 fn tally((name, found): &(String, Tally)) -> PerfTally {
     PerfTally {
         name: name.clone(),
-        count: number(found.count),
-        ms: number(found.ms),
-        mean_ms: number(mean_of(found)),
+        count: Figure::from(found.count),
+        ms: Figure::from(found.ms),
+        mean_ms: Figure::from(mean_of(found)),
     }
 }
 
@@ -84,25 +74,25 @@ fn tallies(table: &str, ranked: &[(String, Tally)]) -> Vec<PerfTally> {
 
 fn tokens(found: &Tokens) -> PerfTokens {
     PerfTokens {
-        input: number(found.input),
-        output: number(found.output),
-        cache_create: number(found.cache_create),
-        cache_read: number(found.cache_read),
-        thinking: number(found.thinking),
-        calls: number(found.calls),
-        turns: number(found.turns),
-        peak_context: number(found.peak_context),
-        mean_context: number(mean_context(found)),
-        sidechain_calls: number(found.sidechain_calls),
+        input: Figure::from(found.input),
+        output: Figure::from(found.output),
+        cache_create: Figure::from(found.cache_create),
+        cache_read: Figure::from(found.cache_read),
+        thinking: Figure::from(found.thinking),
+        calls: Figure::from(found.calls),
+        turns: Figure::from(found.turns),
+        peak_context: Figure::from(found.peak_context),
+        mean_context: Figure::from(mean_context(found)),
+        sidechain_calls: Figure::from(found.sidechain_calls),
         hit_pct: opt(hit_pct(found)),
     }
 }
 
 fn cost(found: &Cost) -> PerfCost {
     PerfCost {
-        usd: number(found.usd),
-        priced: number(found.priced),
-        unpriced: number(found.unpriced),
+        usd: Figure::from(found.usd),
+        priced: Figure::from(found.priced),
+        unpriced: Figure::from(found.unpriced),
         usd_per_turn: opt(usd_per_turn(found)),
     }
 }
@@ -111,9 +101,9 @@ fn compaction(found: &Compaction) -> PerfCompaction {
     let (before, after) = compaction_means(found);
 
     PerfCompaction {
-        count: number(found.count),
-        auto: number(found.auto),
-        manual: number(found.manual),
+        count: Figure::from(found.count),
+        auto: Figure::from(found.auto),
+        manual: Figure::from(found.manual),
         mean_before: opt(before),
         mean_after: opt(after),
         turns_between: opt(turns_between(found)),
@@ -122,10 +112,10 @@ fn compaction(found: &Compaction) -> PerfCompaction {
 
 fn subagents(found: &Subagents) -> PerfSubagents {
     PerfSubagents {
-        count: number(found.count),
-        ms: number(found.ms),
-        measured: number(found.measured),
-        tokens: number(subagent_tokens(found)),
+        count: Figure::from(found.count),
+        ms: Figure::from(found.ms),
+        measured: Figure::from(found.measured),
+        tokens: Figure::from(subagent_tokens(found)),
         cost: cost(&found.cost),
     }
 }
@@ -152,23 +142,23 @@ fn summary(found: &Summary) -> PerfSummary {
     let checks = check_total(found);
 
     PerfSummary {
-        sessions: number(found.sessions),
-        turns: number(found.turns),
-        turn_ms: number(found.turn_ms),
-        active_ms: number(active_ms(found)),
-        model_ms: number(found.model_ms),
-        tool_ms: number(found.tool_ms),
-        permission_ms: number(found.permission_ms),
-        permissions: number(found.permissions),
-        question_ms: number(found.question_ms),
-        questions: number(found.questions),
-        blocked_ms: number(found.blocked_ms),
-        idle_ms: number(found.idle_ms),
-        away_ms: number(found.away_ms),
-        tool_calls: number(found.tool_calls),
-        max_calls_per_turn: number(found.max_calls_per_turn),
-        check_runs: number(checks.count),
-        check_ms: number(checks.ms),
+        sessions: Figure::from(found.sessions),
+        turns: Figure::from(found.turns),
+        turn_ms: Figure::from(found.turn_ms),
+        active_ms: Figure::from(active_ms(found)),
+        model_ms: Figure::from(found.model_ms),
+        tool_ms: Figure::from(found.tool_ms),
+        permission_ms: Figure::from(found.permission_ms),
+        permissions: Figure::from(found.permissions),
+        question_ms: Figure::from(found.question_ms),
+        questions: Figure::from(found.questions),
+        blocked_ms: Figure::from(found.blocked_ms),
+        idle_ms: Figure::from(found.idle_ms),
+        away_ms: Figure::from(found.away_ms),
+        tool_calls: Figure::from(found.tool_calls),
+        max_calls_per_turn: Figure::from(found.max_calls_per_turn),
+        check_runs: Figure::from(checks.count),
+        check_ms: Figure::from(checks.ms),
         tokens: tokens(&found.tokens),
         cost: cost(&found.cost),
         compaction: found.compaction.as_ref().map(compaction),
@@ -180,14 +170,14 @@ fn summary(found: &Summary) -> PerfSummary {
             &default_order("checks", &CHECK_COLUMNS, &by_group_ms(found)),
             |(name, group)| PerfCheckGroup {
                 name: name.clone(),
-                count: number(group.count),
-                ms: number(group.ms),
-                mean_ms: number(mean_of(&Tally {
+                count: Figure::from(group.count),
+                ms: Figure::from(group.ms),
+                mean_ms: Figure::from(mean_of(&Tally {
                     count: group.count,
                     ms: group.ms,
                 })),
-                failed: number(group.failed),
-                queued_ms: number(group.queued_ms),
+                failed: Figure::from(group.failed),
+                queued_ms: Figure::from(group.queued_ms),
             },
         ),
         skills: all(
@@ -198,9 +188,9 @@ fn summary(found: &Summary) -> PerfSummary {
             &default_order("skill tokens", &SKILL_TOKEN_COLUMNS, &by_tokens(found)),
             |(name, spent)| PerfSkill {
                 name: name.clone(),
-                turns: number(spent.turns),
-                tokens: number(spent.tokens),
-                usd: (spent.priced > 0.0).then(|| number(spent.usd)),
+                turns: Figure::from(spent.turns),
+                tokens: Figure::from(spent.tokens),
+                usd: (spent.priced > 0.0).then(|| Figure::from(spent.usd)),
             },
         ),
     }
@@ -209,19 +199,19 @@ fn summary(found: &Summary) -> PerfSummary {
 fn stage(found: &StageTally) -> PerfStage {
     PerfStage {
         stage: found.stage.clone(),
-        entries: number(found.entries),
-        reentries: number(found.reentries),
-        wall_ms: number(found.wall_ms),
-        turns: number(found.turns),
-        turn_ms: number(found.turn_ms),
-        input_tokens: number(found.input_tokens),
-        output_tokens: number(found.output_tokens),
-        subagent_tokens: number(found.subagent_tokens),
-        cost_usd: number(found.cost_usd),
-        subagent_cost_usd: number(found.subagent_cost_usd),
-        checks: number(found.checks),
-        check_failures: number(found.check_failures),
-        external_wait_ms: number(found.external_wait_ms),
+        entries: Figure::from(found.entries),
+        reentries: Figure::from(found.reentries),
+        wall_ms: Figure::from(found.wall_ms),
+        turns: Figure::from(found.turns),
+        turn_ms: Figure::from(found.turn_ms),
+        input_tokens: Figure::from(found.input_tokens),
+        output_tokens: Figure::from(found.output_tokens),
+        subagent_tokens: Figure::from(found.subagent_tokens),
+        cost_usd: Figure::from(found.cost_usd),
+        subagent_cost_usd: Figure::from(found.subagent_cost_usd),
+        checks: Figure::from(found.checks),
+        check_failures: Figure::from(found.check_failures),
+        external_wait_ms: Figure::from(found.external_wait_ms),
     }
 }
 
@@ -232,13 +222,13 @@ fn stages(rows: &[StageTally]) -> Vec<PerfStage> {
 fn reclaim(found: &ReclaimRow) -> PerfReclaim {
     PerfReclaim {
         ws: found.ws.clone(),
-        count: number(found.count),
-        cpu: number(found.cpu),
-        memory: number(found.memory),
-        slept: number(found.slept),
-        reniced: number(found.reniced),
-        slept_ms: number(found.slept_ms),
-        last_at: number(found.last_at),
+        count: Figure::from(found.count),
+        cpu: Figure::from(found.cpu),
+        memory: Figure::from(found.memory),
+        slept: Figure::from(found.slept),
+        reniced: Figure::from(found.reniced),
+        slept_ms: Figure::from(found.slept_ms),
+        last_at: Figure::from(found.last_at),
         last: found.last.clone(),
     }
 }
@@ -247,12 +237,12 @@ fn pr(found: &PrRow) -> PerfPr {
     PerfPr {
         ws: found.ws.clone(),
         repo: found.repo.clone(),
-        number: number(found.number),
+        number: Figure::from(found.number),
         state: found.state.clone(),
-        turns: number(found.turns),
+        turns: Figure::from(found.turns),
         cost_usd: opt(found.cost_usd),
-        unpriced_turns: number(found.unpriced_turns),
-        check_reruns: number(found.check_reruns),
+        unpriced_turns: Figure::from(found.unpriced_turns),
+        check_reruns: Figure::from(found.check_reruns),
         commits_after_open: opt(found.commits_after_open),
         open_to_green_ms: opt(found.open_to_green_ms),
         green_to_merge_ms: opt(found.green_to_merge_ms),
@@ -275,38 +265,38 @@ fn cycle(found: &CycleRow) -> PerfCycle {
 
 fn waits(found: &WaitsMs) -> PerfWaits {
     PerfWaits {
-        queue: number(found.queue),
-        head_of_line: number(found.head_of_line),
-        parallel: number(found.parallel),
-        heavy: number(found.heavy),
-        load: number(found.load),
-        cpu: number(found.cpu),
-        overhead: number(found.overhead),
-        detached: number(found.detached),
+        queue: Figure::from(found.queue),
+        head_of_line: Figure::from(found.head_of_line),
+        parallel: Figure::from(found.parallel),
+        heavy: Figure::from(found.heavy),
+        load: Figure::from(found.load),
+        cpu: Figure::from(found.cpu),
+        overhead: Figure::from(found.overhead),
+        detached: Figure::from(found.detached),
     }
 }
 
 fn pressure(found: &CheckPressure) -> PerfPressure {
     PerfPressure {
         max_parallel: opt(found.max_parallel),
-        runs: number(found.runs),
-        waited: number(found.waited),
-        queued_ms: number(found.queued_ms),
-        max_depth: number(found.max_depth),
-        cap_ms: number(found.cap_ms),
-        gate_ms: number(found.gate_ms),
+        runs: Figure::from(found.runs),
+        waited: Figure::from(found.waited),
+        queued_ms: Figure::from(found.queued_ms),
+        max_depth: Figure::from(found.max_depth),
+        cap_ms: Figure::from(found.cap_ms),
+        gate_ms: Figure::from(found.gate_ms),
         waits_ms: waits(&found.waits_ms),
-        unattributed_ms: number(found.unattributed_ms),
-        untracked_ms: number(found.untracked_ms),
+        unattributed_ms: Figure::from(found.unattributed_ms),
+        untracked_ms: Figure::from(found.untracked_ms),
         hours: all(&found.hours, |hour| PerfHour {
-            hour: number(hour.hour),
-            runs: number(hour.runs),
-            waited: number(hour.waited),
-            queued_ms: number(hour.queued_ms),
-            depth_sum: number(hour.depth_sum),
-            max_depth: number(hour.max_depth),
-            cap_ms: number(hour.cap_ms),
-            gate_ms: number(hour.gate_ms),
+            hour: Figure::from(hour.hour),
+            runs: Figure::from(hour.runs),
+            waited: Figure::from(hour.waited),
+            queued_ms: Figure::from(hour.queued_ms),
+            depth_sum: Figure::from(hour.depth_sum),
+            max_depth: Figure::from(hour.max_depth),
+            cap_ms: Figure::from(hour.cap_ms),
+            gate_ms: Figure::from(hour.gate_ms),
             waits_ms: waits(&hour.waits_ms),
         }),
     }
@@ -331,7 +321,7 @@ fn command(found: &CommandRow) -> PerfCommand {
 fn idle(found: &IdleWorkspace) -> PerfIdle {
     PerfIdle {
         ws: found.ws.clone(),
-        idle_days: number(found.idle_days),
+        idle_days: Figure::from(found.idle_days),
         last_turn_at: opt(found.last_turn_at),
     }
 }
@@ -353,7 +343,7 @@ fn dashboard(views: &Views, data: &Window) -> PerfDashboard {
         ),
         pressure: pressure(&data.pressure),
         idle: all(&default_order("idle", &IDLE_COLUMNS, &views.idle), idle),
-        idle_days: number(views.idle_days.unwrap_or(IDLE_DAYS)),
+        idle_days: Figure::from(views.idle_days.unwrap_or(IDLE_DAYS)),
         slowest: all(
             &default_order("commands", &COMMAND_COLUMNS, &slowest),
             command,
@@ -372,18 +362,18 @@ fn workspace(found: &WorkspaceSummary) -> PerfWorkspace {
 fn repo(found: &RepoSummary) -> PerfRepo {
     PerfRepo {
         repo: found.repo.clone(),
-        count: number(found.count),
-        ms: number(found.ms),
-        queued_ms: number(found.queued_ms),
-        failed: number(found.failed),
+        count: Figure::from(found.count),
+        ms: Figure::from(found.ms),
+        queued_ms: Figure::from(found.queued_ms),
+        failed: Figure::from(found.failed),
         groups: top_groups(found)
             .into_iter()
             .map(|(name, group)| PerfRepoGroup {
                 name: name.clone(),
-                count: number(group.count),
-                ms: number(group.ms),
-                failed: number(group.failed),
-                queued_ms: number(group.queued_ms),
+                count: Figure::from(group.count),
+                ms: Figure::from(group.ms),
+                failed: Figure::from(group.failed),
+                queued_ms: Figure::from(group.queued_ms),
                 fulls: group.fulls.clone(),
             })
             .collect(),
@@ -406,9 +396,9 @@ fn denial(found: &DenialRow) -> PerfDenial {
 
 fn stat(found: Stat) -> PerfStat {
     PerfStat {
-        avg: number(found.avg),
-        p95: number(found.p95),
-        max: number(found.max),
+        avg: Figure::from(found.avg),
+        p95: Figure::from(found.p95),
+        max: Figure::from(found.max),
     }
 }
 
@@ -421,8 +411,8 @@ fn usage(found: &UsageRow) -> PerfUsage {
         cpu: stat(found.cpu),
         procs_max: found.procs_max,
         last_at: found.last_at,
-        last_mem_kb: number(found.last_mem_kb),
-        last_cpu: number(found.last_cpu),
+        last_mem_kb: Figure::from(found.last_mem_kb),
+        last_cpu: Figure::from(found.last_cpu),
         last_procs: found.last_procs,
     }
 }
@@ -430,7 +420,7 @@ fn usage(found: &UsageRow) -> PerfUsage {
 fn limit(found: LimitStats) -> PerfLimit {
     PerfLimit {
         pct: stat(found.pct),
-        last_pct: number(found.last.pct),
+        last_pct: Figure::from(found.last.pct),
         burn_per_hour: opt(found.burn_per_hour),
     }
 }
@@ -442,7 +432,7 @@ fn limits(found: LimitsView) -> PerfLimits {
     }
 }
 
-fn series(values: &[Option<f64>]) -> Vec<Option<Number>> {
+fn series(values: &[Option<f64>]) -> Vec<Option<Figure>> {
     all(values, |value| opt(*value))
 }
 
@@ -451,14 +441,14 @@ fn machine(found: &MachineView) -> PerfMachine {
 
     PerfMachine {
         samples: stats.samples,
-        covered_ms: number(stats.covered_ms),
-        pressure_ms: number(stats.pressure_ms),
+        covered_ms: Figure::from(stats.covered_ms),
+        pressure_ms: Figure::from(stats.pressure_ms),
         cpu_stat: stats.cpu.map(stat),
         load_stat: stats.load1.map(stat),
         mem_used_pct: stat(stats.mem_used_percent),
         swap_used_pct: stat(stats.swap_used_percent),
-        mem_avail_min_kb: number(stats.mem_avail_min_kb),
-        mem_total_kb: number(stats.last.mem_total_kb),
+        mem_avail_min_kb: Figure::from(stats.mem_avail_min_kb),
+        mem_total_kb: Figure::from(stats.last.mem_total_kb),
         last_at: stats.last.at,
         cpu: series(&found.cpu),
         mem: series(&found.mem),
@@ -537,8 +527,8 @@ fn process(found: &ProcNode) -> PerfProc {
         pid: found.pid,
         comm: found.comm.clone(),
         label: found.label.clone(),
-        cpu_pct: number(found.cpu_percent),
-        rss_kb: number(found.rss_kb),
+        cpu_pct: Figure::from(found.cpu_percent),
+        rss_kb: Figure::from(found.rss_kb),
         children: by_cpu(&found.children).into_iter().map(process).collect(),
     }
 }
@@ -550,8 +540,8 @@ fn group(found: &UsageGroup) -> PerfProcGroup {
         urgent: found.kind.urgent(),
         note: note(found.kind).map(str::to_owned),
         procs: found.procs,
-        cpu_pct: number(found.cpu_percent),
-        rss_kb: number(found.rss_kb),
+        cpu_pct: Figure::from(found.cpu_percent),
+        rss_kb: Figure::from(found.rss_kb),
         roots: all(&found.roots, process),
         subagents: all(&found.subagents, |agent| PerfSubagent {
             id: agent.id.clone(),

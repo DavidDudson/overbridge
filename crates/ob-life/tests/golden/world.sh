@@ -366,7 +366,7 @@ GH
 esac
 # start --many: the children are `ob start <repo> <id> ...`, so `ob` is a stub in bin/ that answers by item id: 5 and 6 start gh-app-5 and gh-app-6,
 # 4 prints the words it was given, 8 is refused, 9 fails with noise and exit 3, 7 makes its workspace in state.json and then fails. `ob rm` drops
-# a workspace from state.json. startmanypressure adds a pressure.json whose loop stopped a workspace.
+# a workspace from state.json.
 many_world() {
   local real
   real="$(cd "$root" && pwd -P)"
@@ -395,9 +395,6 @@ case "\$1" in
 esac
 STUB
   chmod +x "$root/bin/ob"
-  case "${1:-}" in
-    startmanypressure) printf '{"at":1,"hot":3,"clear":0,"level":2,"actedAt":1,"deprioritised":[],"asleep":[],"paused":[],"pauseFailed":[],"reasons":[]}\n' > "$root/.overbridge/pressure.json" ;;
-  esac
 }
 # a worktree of app on a branch off main, for the workspace named: w9 <branch> [claim]
 holds() {

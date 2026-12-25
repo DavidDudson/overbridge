@@ -1,7 +1,7 @@
 //! The shell of the priority pass.
 //!
 //! The process list with each process's `OVERBRIDGE_NAME`, renice per thread, macOS `taskpolicy`,
-//! the workspaces' classes from state and their top caches, and `cpu-priority.json`. The decisions
+//! the workspaces' classes from state and their top caches. The decisions
 //! are in `priority`.
 
 use crate::pass;
@@ -15,7 +15,9 @@ use ob_proc::model::{EnvProc, ProcInfo};
 use ob_proc::{ProcCache, Procs};
 use ob_spawn::wait_within;
 use rustix::process::{Pid, setpriority_process};
-use serde_json::Value;
+use serde_json::{Value, json};
+
+use crate::pressure_state::{patch_doc, read_doc};
 use tokio::runtime::Handle;
 
 use crate::files::pid_alive;
@@ -74,37 +76,65 @@ fn now_ms() -> u64 {
         })
 }
 
-fn report_path(meta: &Path) -> PathBuf {
+fn legacy_report_path(meta: &Path) -> PathBuf {
     meta.join("cpu-priority.json")
 }
 
-/// Keeps only well-formed workspace entries; empty when the file is missing or unreadable.
-#[must_use]
-pub fn read_report(meta: &Path) -> priority::Report {
-    let parsed = fs::read_to_string(report_path(meta))
-        .ok()
-        .and_then(|time| serde_json::from_str::<Value>(&time).ok())
-        .and_then(|value| {
-            let at = value.get("at")?.as_u64()?;
-            let workspaces = value
-                .get("workspaces")?
-                .as_object()?
-                .iter()
-                .filter_map(|(ws, item)| {
-                    serde_json::from_value::<priority::Workspace>(item.clone())
-                        .ok()
-                        .map(|item| (ws.clone(), item))
-                })
-                .collect();
-            Some(priority::Report { at, workspaces })
-        });
-    parsed.unwrap_or_default()
+fn legacy_background(meta: &Path) -> Option<Value> {
+    let text = fs::read_to_string(legacy_report_path(meta)).ok()?;
+    let report = serde_json::from_str::<Value>(&text).ok()?;
+    let held = report
+        .get("workspaces")?
+        .as_object()?
+        .iter()
+        .filter_map(|(ws, item)| Some((ws.clone(), item.get("backgroundPids")?.clone())))
+        .collect();
+
+    Some(Value::Object(held))
 }
 
-fn write_report(meta: &Path, report: &priority::Report) -> std::io::Result<()> {
-    let file = report_path(meta);
-    let text = format!("{}\n", serde_json::to_string(report)?);
-    ob_fs::write_atomic(&file, text.as_bytes()).map_err(Into::into)
+fn read_background(meta: &Path) -> priority::Report {
+    let held = read_doc(meta)
+        .remove("background")
+        .or_else(|| legacy_background(meta));
+    let workspaces = held
+        .as_ref()
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(ws, pids)| {
+            let background_pids: Vec<u32> = serde_json::from_value(pids.clone()).ok()?;
+            let entry = priority::Workspace {
+                class_name: String::new(),
+                nice: 0,
+                background: !background_pids.is_empty(),
+                procs: 0,
+                stuck: 0,
+                background_pids,
+            };
+
+            Some((ws.clone(), entry))
+        })
+        .collect();
+
+    priority::Report { at: 0, workspaces }
+}
+
+fn write_background(meta: &Path, report: &priority::Report) -> std::io::Result<()> {
+    let held = report
+        .workspaces
+        .iter()
+        .filter(|(_, item)| !item.background_pids.is_empty())
+        .map(|(ws, item)| (ws.clone(), json!(item.background_pids)))
+        .collect();
+
+    patch_doc(meta, |doc| {
+        doc.insert("background".to_owned(), Value::Object(held));
+    })?;
+    match fs::remove_file(legacy_report_path(meta)) {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
 }
 
 /// Whether the removal mark still hides the workspace: a live worker, or a mark inside its grace.
@@ -271,7 +301,7 @@ impl priority::Procs for SystemPriority<'_> {
     }
 
     fn previous(&self) -> priority::Report {
-        read_report(&self.meta)
+        read_background(&self.meta)
     }
 }
 
@@ -289,8 +319,8 @@ impl priority::Effects for SystemPriority<'_> {
     }
 
     fn write(&mut self, report: &priority::Report) {
-        if let Err(err) = write_report(&self.meta, report) {
-            tracing::warn!(error = %err, "could not write cpu-priority.json");
+        if let Err(err) = write_background(&self.meta, report) {
+            tracing::warn!(error = %err, "could not write reclaim.json");
         }
     }
 }
@@ -306,11 +336,9 @@ pub fn run(
     rt: &Handle,
     cache: &Mutex<ProcCache>,
     shared: Option<&[ProcInfo]>,
-) -> Result<(), pass::Failure> {
+) -> Result<priority::Report, pass::Failure> {
     let mut deps = SystemPriority::new(root, meta, rt, cache, shared.and_then(env_procs_of))?;
-    priority::apply(&mut deps)
-        .map(|_| ())
-        .ok_or_else(|| "could not list processes".into())
+    priority::apply(&mut deps).ok_or_else(|| "could not list processes".into())
 }
 
 #[cfg(test)]
@@ -319,31 +347,24 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     #[test]
-    fn a_report_round_trips_and_a_bad_entry_is_dropped() {
+    fn background_pids_survive_a_restart_and_the_old_file_is_read_once() {
         let tmp = tempfile::tempdir().unwrap();
-        let good = priority::Workspace {
-            class_name: "low".to_owned(),
-            nice: 9,
-            background: true,
-            procs: 2,
-            stuck: 0,
-            background_pids: vec![4, 5],
-        };
-        let report = priority::Report {
-            at: 7,
-            workspaces: std::iter::once(("a".to_owned(), good)).collect(),
-        };
-        write_report(tmp.path(), &report).unwrap();
-        assert_eq!(read_report(tmp.path()), report);
-
+        let meta = tmp.path();
         fs::write(
-            report_path(tmp.path()),
-            r#"{"at":8,"workspaces":{"a":{"class":"low","nice":9,"background":true,"procs":2,"stuck":0,"backgroundPids":[4,5]},"b":{"class":1}}}"#,
+            legacy_report_path(meta),
+            r#"{"at":8,"workspaces":{"a":{"backgroundPids":[4,5]},"b":{"backgroundPids":[]}}}"#,
         )
         .unwrap();
-        assert_eq!(read_report(tmp.path()).workspaces.len(), 1);
-        fs::write(report_path(tmp.path()), "nope").unwrap();
-        assert_eq!(read_report(tmp.path()), priority::Report::default());
+        let old = read_background(meta);
+        assert_eq!(old.workspaces["a"].background_pids, [4, 5]);
+
+        write_background(meta, &old).unwrap();
+
+        assert!(!legacy_report_path(meta).exists());
+        assert_eq!(
+            read_doc(meta)["background"],
+            serde_json::json!({ "a": [4, 5] })
+        );
     }
 
     #[test]

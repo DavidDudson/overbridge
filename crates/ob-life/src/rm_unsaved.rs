@@ -1,5 +1,6 @@
 //! The check before a removal: does the workspace hold work that would be lost.
 
+use crate::hosted::SessionApi;
 use std::io::Write;
 
 use ob_cli::Env;
@@ -74,13 +75,22 @@ pub(crate) fn no_unsaved_work(site: &Site<'_>, git: &Git) -> bool {
     )
 }
 
+pub(crate) fn work_list(obd: Option<&dyn SessionApi>) -> Option<Value> {
+    let reply = obd?.call("GET", "/view/worklist/rows", None)?;
+
+    serde_json::from_str(&reply.body)
+        .ok()
+        .filter(|_| reply.status == 200)
+}
+
 /// Re-read the PRs, since a stale cache hides a squash merge. An unreadable PR keeps the old cache and notes it on
 /// `err`.
-pub(crate) fn refresh(site: &Site<'_>, err: &mut dyn Write) {
+pub(crate) fn refresh(site: &Site<'_>, obd: Option<&dyn SessionApi>, err: &mut dyn Write) {
     match ob_cli::top_refresh::run(
         site.env,
         &ob_cli::GitCli,
         &["--ws", site.ws],
+        &|| work_list(obd),
         &mut |_line| {},
     ) {
         Exit::Code(0) => {}
@@ -95,7 +105,11 @@ pub(crate) fn refresh(site: &Site<'_>, err: &mut dyn Write) {
 }
 
 /// Fail when removing the workspace would lose uncommitted, unpushed or unmerged work.
-pub(crate) fn refuse_unsaved(site: &Site<'_>, err: &mut dyn Write) -> Result<(), RemoveError> {
+pub(crate) fn refuse_unsaved(
+    site: &Site<'_>,
+    obd: Option<&dyn SessionApi>,
+    err: &mut dyn Write,
+) -> Result<(), RemoveError> {
     let git = Git::default();
     let dirty: Vec<&str> = site
         .claims
@@ -113,7 +127,7 @@ pub(crate) fn refuse_unsaved(site: &Site<'_>, err: &mut dyn Write) -> Result<(),
     }
 
     if !no_unsaved_work(site, &git) {
-        refresh(site, err);
+        refresh(site, obd, err);
 
         if !no_unsaved_work(site, &git) {
             return Err(failed(format!(

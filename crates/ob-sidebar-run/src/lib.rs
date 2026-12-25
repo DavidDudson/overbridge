@@ -19,6 +19,7 @@ mod git_reads;
 mod history;
 mod judge;
 mod listing;
+mod machine_view;
 mod polling;
 mod presence;
 mod queue;

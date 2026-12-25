@@ -36,6 +36,7 @@ use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{Actions, DOWN};
+use crate::agent_heading::AgentHeading;
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::card_menu::pull_request;
@@ -66,6 +67,7 @@ use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::options::Options;
+use crate::orchestrator;
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::overlays::notification::{Chosen, NoticeStack};
@@ -97,6 +99,7 @@ use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::work_bar::work_bar;
+use crate::work_table::work_table;
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
@@ -284,12 +287,14 @@ pub(crate) struct Shell {
     review: ReviewHost,
     overlay: Overlay,
     apps: AppsMenu,
+    heading: AgentHeading,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
     root: std::path::PathBuf,
     daemon: Option<Daemon>,
     tabs: Tabs,
     work_filter: Entity<InputState>,
+    work_scroll: ScrollHandle,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
@@ -306,6 +311,10 @@ pub(crate) struct Shell {
     title: String,
     /// Dropping a task stops its loop.
     follows: HashMap<String, Task<()>>,
+}
+
+fn first_link(sock: Option<&Path>) -> ServerLink {
+    ServerLink::new(sock.map_or(Server::Disconnected, |_| Server::Connecting))
 }
 
 fn first_list_state(sock: Option<&Path>) -> ListState {
@@ -364,14 +373,11 @@ impl Shell {
             notices,
             _chosen: chosen,
             work_filter: Self::work_filter_field(window, cx),
+            work_scroll: ScrollHandle::new(),
             palette: None,
             recents: Vec::new(),
             list_state: first_list_state(launch.settings.sock.as_deref()),
-            link: ServerLink::new(if launch.settings.sock.is_some() {
-                Server::Connecting
-            } else {
-                Server::Disconnected
-            }),
+            link: first_link(launch.settings.sock.as_deref()),
             heard: Rc::default(),
             running_apps: None,
             list,
@@ -391,6 +397,7 @@ impl Shell {
             review,
             overlay: Overlay::None,
             apps: AppsMenu::default(),
+            heading: AgentHeading::default(),
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
@@ -438,6 +445,7 @@ impl Shell {
     }
 
     fn toggle_shell(&mut self) {
+        self.leave_orchestrator();
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
@@ -901,7 +909,12 @@ impl Shell {
 
     /// Starts its session on first use.
     fn focus_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.overlay == Overlay::Tab(Tab::Orchestrator) {
+            self.focus_overlay(window, cx);
+            return;
+        }
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            window.focus(&self.focus, cx);
             return;
         };
         let id = self.session_of(&workspace, cx);
@@ -912,7 +925,7 @@ impl Shell {
 
     /// The tab's terminal takes it only when no overlay, diff or side pane has it.
     fn focus_pane(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        window.focus(&self.focus, cx);
+        self.focus_overlay(window, cx);
         if self.overlay == Overlay::None
             && self.diff_workspace().is_none()
             && !self.top_focused
@@ -1055,10 +1068,31 @@ impl Shell {
         }
         self.overlay = target;
         window.focus(&self.focus, cx);
-        if tab == Tab::Requests {
+        if tab == Tab::Orchestrator {
+            self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
+            self.focus_overlay(window, cx);
+        } else if tab == Tab::Requests {
             Self::run_job(self.requests.reader(), cx);
         } else {
             self.read_tab(tab, cx);
+        }
+    }
+
+    fn focus_overlay(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && let Some(handle) = self
+                .terminals
+                .focus_handle(&Terminals::orchestrator_id(), cx)
+        {
+            window.focus(&handle, cx);
+        } else {
+            window.focus(&self.focus, cx);
+        }
+    }
+
+    fn leave_orchestrator(&mut self) {
+        if self.overlay == Overlay::Tab(Tab::Orchestrator) {
+            self.overlay = Overlay::None;
         }
     }
 
@@ -1098,6 +1132,12 @@ impl Shell {
     ) -> bool {
         let counted = *key == ViewKey::Apps && self.count_running(body);
         let changed = self.apps.apply(key, body);
+        let focused = self.controller.workspaces().focused();
+        let headed = *key == ViewKey::Procs
+            && match body {
+                Ok(text) => self.heading.apply(text, focused),
+                Err(_) => self.heading.forget(focused),
+            };
         let open = self
             .controller
             .workspaces()
@@ -1107,7 +1147,7 @@ impl Shell {
             self.read_view(ViewKey::Procs, cx);
         }
 
-        changed || counted
+        changed || counted || headed
     }
 
     fn tab_read(
@@ -1137,7 +1177,12 @@ impl Shell {
         self.over.full = None;
         match screen.tab {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
-            Some(_) => window.focus(&self.focus, cx),
+            Some(tab) => {
+                if tab == Tab::Orchestrator {
+                    self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
+                }
+                self.focus_overlay(window, cx);
+            }
             None => {
                 self.overlay = Overlay::None;
                 self.focus_pane(window, cx);
@@ -1226,6 +1271,7 @@ impl Shell {
             Overlay::Tab(Tab::Work) => Place::Work,
             Overlay::Tab(Tab::Prs) => Place::Reviews,
             Overlay::Tab(Tab::Perf) => Place::Perf,
+            Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
             Overlay::None if self.diff_workspace().is_some() => Place::Diff,
@@ -1512,6 +1558,23 @@ impl Shell {
         })
         .detach();
     }
+    fn refresh_worklist(&self, cx: &Context<'_, Self>) {
+        let daemon = self.daemon.clone().filter(|_| !self.link.down());
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { post_refresh(daemon.as_ref()) })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.tabs.posted(result);
+                shell.read_tab(Tab::Work, cx);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
     /// True when the pane used it.
     fn tab_key(
         &mut self,
@@ -1534,6 +1597,12 @@ impl Shell {
             }
             outcome
         };
+        if tab == Tab::Work && outcome == KeyOutcome::Consumed {
+            self.work_scroll.scroll_to_item(self.tabs.work().cursor());
+            if self.tabs.work().take_refresh() {
+                self.refresh_worklist(cx);
+            }
+        }
         if tab == Tab::Work && self.tabs.work().take_filter_focus() {
             let field = self.work_filter.focus_handle(cx);
             window.focus(&field, cx);
@@ -2065,7 +2134,10 @@ impl Shell {
     }
 
     /// Drawn whether or not a workspace is focused.
-    fn overlay_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    fn overlay_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if self.overlay == Overlay::Tab(Tab::Orchestrator) {
+            return Some(self.orchestrator_area(window, cx));
+        }
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
             Overlay::Proposals => self.proposals.lines(),
@@ -2077,7 +2149,24 @@ impl Shell {
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines.into_any_element());
         }
+        let now = i64::try_from(status_bar::epoch_ms()).unwrap_or_default();
+        self.tabs.work().set_now(now);
         let shell = cx.entity().downgrade();
+        let sorter = shell.clone();
+        let table = work_table(
+            &self.tabs.work().table(),
+            &self.theme,
+            &self.work_scroll,
+            move |column, _, cx| {
+                sorter
+                    .update(cx, |shell, cx| {
+                        shell.tabs.work().sort_by(column);
+                        shell.work_scroll.scroll_to_item(shell.tabs.work().cursor());
+                        cx.notify();
+                    })
+                    .unwrap_or_default();
+            },
+        );
         let bar = work_bar(
             self.tabs.work().chips(),
             &self.work_filter,
@@ -2097,9 +2186,27 @@ impl Shell {
                 .flex_col()
                 .size_full()
                 .child(bar)
-                .child(div().flex_1().min_h_0().overflow_hidden().child(lines))
+                .child(div().flex_1().min_h_0().overflow_hidden().child(table))
                 .into_any_element(),
         )
+    }
+
+    fn orchestrator_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
+        let id = Terminals::orchestrator_id();
+        let keyboard = self
+            .terminals
+            .focus_handle(&id, cx)
+            .is_some_and(|handle| handle.contains_focused(window, cx));
+        let content = match self.terminals.view(&id) {
+            Ok(view) => view,
+            Err(message) => div()
+                .p(px(PAD))
+                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                .child(message)
+                .into_any_element(),
+        };
+
+        orchestrator::screen(&self.theme, content, keyboard)
     }
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -2114,11 +2221,22 @@ impl Shell {
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.toggle_tab(Tab::Work, window, cx);
                     }));
+                let ask = Button::new("ask-orchestrator", "Ask the orchestrator", &self.theme)
+                    .disabled(self.link.down())
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.toggle_tab(Tab::Orchestrator, window, cx);
+                    }));
                 let items = self.controller.suggested();
                 let pressed = |item: &WorkRow, row: Div| self.suggestion_row(item, row, cx);
                 let start = self.start_button(cx);
+                let ask = div()
+                    .debug_selector(|| "ask-orchestrator".to_owned())
+                    .child(ask);
+                let buttons = start
+                    .into_iter()
+                    .chain([open.into_any_element(), ask.into_any_element()]);
                 Some(
-                    empty_state::no_workspaces(&self.theme, items, &pressed, start, open)
+                    empty_state::no_workspaces(&self.theme, items, &pressed, buttons.collect())
                         .into_any_element(),
                 )
             }
@@ -2390,8 +2508,8 @@ impl Shell {
         Some((header, body))
     }
 
-    fn pane_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        if let Some(rows) = self.overlay_area(cx) {
+    fn pane_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if let Some(rows) = self.overlay_area(window, cx) {
             return Some(rows);
         }
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
@@ -2557,6 +2675,7 @@ impl Shell {
     }
 
     fn show_focused_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.leave_orchestrator();
         self.sync_top(cx);
         if self.diff_workspace().is_some() {
             window.focus(&self.focus, cx);
@@ -2624,6 +2743,30 @@ impl Shell {
             dialog = dialog.other(lose.label, answer(lose.call));
         }
         dialog.open(&self.theme, window, cx);
+    }
+
+    fn send_pr(&mut self, ws: &str, call: &ActionCall, cx: &Context<'_, Self>) {
+        let pending = match self.actions.prepare(call) {
+            Ok(pending) => pending.within(REMOVAL_LIMIT),
+            Err(message) => {
+                self.notice = Some(message);
+                return;
+            }
+        };
+        let ws = ws.to_owned();
+        cx.spawn(async move |this, cx| {
+            let sent = cx
+                .background_executor()
+                .spawn(async move { pending.send() })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.notice = sent.err();
+                shell.read_menu(&ws, cx);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
     }
 
     fn send_removal(&mut self, ws: &str, call: &ActionCall, cx: &mut Context<'_, Self>) {
@@ -2744,6 +2887,7 @@ impl Shell {
             header: &header,
             menu: menu.map(|(_, menu)| menu),
             armed: more_menu::armed(self.cleanup_armed.as_ref(), ws, Instant::now()),
+            under_agent: under_agent(),
         })
     }
 
@@ -2832,6 +2976,15 @@ impl Shell {
                 Ok(call) => self.notice = self.actions.post(&call).err(),
                 Err(reason) => self.notice = Some(reason.to_owned()),
             },
+            More::Pr(act) => {
+                let call = menu
+                    .ok_or_else(|| "still reading".to_owned())
+                    .and_then(|menu| more_menu::pr_call(&self.header(), &menu, *act));
+                match call {
+                    Ok(call) => self.send_pr(ws, &call, cx),
+                    Err(why) => self.notice = Some(why),
+                }
+            }
             More::Freeze => {
                 let outcome = self.controller.freeze_of(ws);
                 self.carry_out(outcome, window, cx);
@@ -2849,6 +3002,12 @@ impl Shell {
         self.cleanup_armed = Some((ws.to_owned(), Instant::now()));
         self.notice = Some(format!("press Clean up again to remove {ws}"));
         cx.defer_in(window, Self::open_more);
+    }
+
+    fn shows_agent(&self, ws: &str) -> bool {
+        self.placement(ws) != Placement::Full
+            && self.editors.get(ws).is_none_or(Vec::is_empty)
+            && matches!(self.kind_of(ws), PaneKind::Claude)
     }
 
     fn framed_pane(&mut self, ws: &str, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
@@ -2875,12 +3034,25 @@ impl Shell {
                 });
             })
             .child(button);
+        let heading = if self.shows_agent(ws) {
+            let cards = self.controller.workspaces().cards();
+            let card = cards.iter().find(|card| card.ws == ws);
+            self.heading
+                .of(
+                    ws,
+                    card.map_or(&[], |card| &card.claims),
+                    card.and_then(|card| card.face.context),
+                )
+                .element(&self.theme)
+        } else {
+            div().flex_1().child(ws.to_owned()).into_any_element()
+        };
         let header = div()
             .flex()
             .w_full()
             .items_center()
-            .justify_between()
-            .child(ws.to_owned())
+            .gap(px(f32::from(space::S8)))
+            .child(heading)
             .child(
                 div().flex().flex_col().items_end().child(button).children(
                     self.more
@@ -3384,6 +3556,9 @@ impl Shell {
         }
         self.follow_cursor();
         self.sync_top(cx);
+        if opened {
+            self.leave_orchestrator();
+        }
         if opened
             && !self.top_focused
             && !self.turns_focused()
@@ -3415,6 +3590,17 @@ impl Shell {
         })
     }
 
+    fn open_stub_screen(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let screen = self
+            .stub
+            .as_ref()
+            .and_then(|stub| stub.scenario().opens())
+            .and_then(Tab::from_name);
+        if let Some(tab) = screen {
+            self.toggle_tab(tab, window, cx);
+        }
+    }
+
     fn prepare_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.dialog = if window.has_active_dialog(cx) {
             Dialog::Open
@@ -3426,6 +3612,7 @@ impl Shell {
         }
         if !self.reported {
             self.reported = true;
+            self.open_stub_screen(window, cx);
             let started = self.started;
             let options = self.options;
             window.on_next_frame(move |_, cx| on_first_frame(options, started, cx));
@@ -3738,8 +3925,9 @@ impl Shell {
     }
 
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
-        let pane = self.pane_area(cx);
-        let header = self.header_bar(cx);
+        let pane = self.pane_area(window, cx);
+        let orchestrating = self.overlay == Overlay::Tab(Tab::Orchestrator);
+        let header = self.header_bar(cx).filter(|_| !orchestrating);
         let viewport = window.viewport_size();
         let sizes = layout(
             f32::from(viewport.width),
@@ -3757,9 +3945,12 @@ impl Shell {
             (rows, top.turns_scroll.clone())
         });
         let down = self.link.down();
-        let top = prepared.as_ref().map(|(view, note, scroll)| {
-            top_view::top(view, note.as_deref(), down, scroll, &self.theme).into_any_element()
-        });
+        let top = prepared
+            .as_ref()
+            .filter(|_| !orchestrating)
+            .map(|(view, note, scroll)| {
+                top_view::top(view, note.as_deref(), down, scroll, &self.theme).into_any_element()
+            });
         let focus = TopFocus {
             top: self.top_focused,
             turns: self.turns_focused(),
@@ -3926,6 +4117,17 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
             Field::Change => overlay == Overlay::Proposals,
             Field::Denial => matches!(overlay, Overlay::Requests | Overlay::Tab(Tab::Requests)),
         })
+}
+
+const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
+
+fn post_refresh(daemon: Option<&Daemon>) -> Result<(), String> {
+    let daemon = daemon.ok_or_else(|| DOWN.to_owned())?;
+
+    daemon
+        .within(BOARDS_READ_LIMIT)
+        .post("/refresh/worklist?force=1")
+        .map_err(|error| format!("refresh: {error}"))
 }
 
 pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
@@ -4098,6 +4300,38 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
+        use std::io::{BufRead as _, BufReader, Write as _};
+
+        let dir =
+            std::path::PathBuf::from("/tmp").join(format!("obg-refresh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let sock = dir.join("obd.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).expect("binds");
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accepts");
+            let head: Vec<String> = BufReader::new(&stream)
+                .lines()
+                .map(|line| line.expect("reads"))
+                .take_while(|line| !line.is_empty())
+                .collect();
+            stream
+                .write_all(b"HTTP/1.0 202 Accepted\r\n\r\n")
+                .expect("writes");
+            head
+        });
+        let daemon = Daemon::new(sock, Duration::from_secs(2));
+
+        assert_eq!(post_refresh(Some(&daemon)), Ok(()));
+        assert_eq!(
+            server.join().expect("server").first().map(String::as_str),
+            Some("POST /refresh/worklist?force=1 HTTP/1.0")
+        );
+        assert_eq!(post_refresh(None), Err(DOWN.to_owned()));
+        std::fs::remove_dir_all(&dir).expect("removes");
+    }
+
     #[gpui::test]
     fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
         let theme = Theme::darcula();
@@ -4208,6 +4442,14 @@ mod tests {
         });
         let shell = made.expect("a shell");
         cx.run_until_parked();
+        let headed = shell.update(cx, |shell, _| {
+            let agent = shell.shows_agent("work");
+            shell.toggle_shell();
+            let terminal = shell.shows_agent("work");
+            shell.toggle_shell();
+            (agent, terminal)
+        });
+        assert_eq!(headed, (true, false));
         let mut after = |keys: &str| {
             cx.simulate_keystrokes(keys);
             cx.run_until_parked();
@@ -4265,6 +4507,129 @@ mod tests {
                 (true, false, uncommitted),
                 (false, false, uncommitted),
             ]
+        );
+    }
+
+    #[gpui::test]
+    fn the_orchestrator_screen_asks_obd_for_the_session_and_a_workspace_leaves_it(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = std::env::temp_dir().join(format!("obg-orch-{}", std::process::id()));
+        let (_, _posted) = crate::test_obd::fake_obd(&dir, r#"{"error":"none"}"#, "{}");
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings {
+                    sock: Some(dir.join("obd.sock")),
+                },
+                stub: None,
+                theme_changes: None,
+            };
+            let mut controller =
+                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            controller.open_workspace("work");
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+        let mut after = |keys: &str| {
+            cx.simulate_keystrokes(keys);
+            cx.run_until_parked();
+            shell.update(cx, |shell, _| {
+                let asked = shell
+                    .terminals
+                    .take_failure(&Terminals::orchestrator_id())
+                    .is_some_and(|message| message.contains("agent reply"));
+                (shell.open_tab(), asked)
+            })
+        };
+
+        let seen = [after("f1"), after("f2"), after("f1"), after("alt-1")];
+
+        let _removed = std::fs::remove_dir_all(&dir);
+        let asked_obd = (Some(Tab::Orchestrator), true);
+        assert_eq!(seen, [asked_obd, (None, false), asked_obd, (None, false)]);
+    }
+
+    #[gpui::test]
+    fn the_empty_screen_button_and_the_fixture_scenario_open_the_orchestrator(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = std::env::temp_dir().join(format!("obg-ask-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+
+        let mut open = |stub: Option<ob_gui_fixture::Server>, click: bool| {
+            let theme = theme.clone();
+            let mut made = None;
+            let (_, cx) = cx.add_window_view(|window, cx| {
+                let launch = Launch {
+                    started: Instant::now(),
+                    options: Options {
+                        exit_after_first_frame: false,
+                        report_first_frame: false,
+                        idle_seconds: None,
+                        watch_theme: false,
+                    },
+                    theme,
+                    settings: Settings { sock: None },
+                    stub,
+                    theme_changes: None,
+                };
+                let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+                let shell =
+                    cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+                made = Some(shell.clone());
+                gpui_component::Root::new(shell, window, cx)
+            });
+            let shell = made.expect("a shell");
+            cx.run_until_parked();
+            if click {
+                shell.update(cx, |shell, cx| {
+                    shell.list_state = ListState::Ready;
+                    shell.link = ServerLink::new(Server::Connecting);
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                let button = cx.debug_bounds("ask-orchestrator").expect("a button");
+                cx.simulate_click(button.center(), gpui::Modifiers::default());
+                cx.run_until_parked();
+                let clicked = shell.read_with(cx, |shell, _| shell.open_tab());
+                cx.simulate_keystrokes("alt-1 f3");
+                cx.run_until_parked();
+                return (clicked, shell.read_with(cx, |shell, _| shell.open_tab()));
+            }
+            (shell.read_with(cx, |shell, _| shell.open_tab()), None)
+        };
+
+        let clicked = open(None, true);
+        let server = ob_gui_fixture::Server::start(
+            &dir.join("obd.sock"),
+            ob_gui_fixture::Scenario::Orchestrator,
+        )
+        .expect("starts");
+        let scenario = open(Some(server), false);
+
+        let _removed = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            (clicked, scenario),
+            (
+                (Some(Tab::Orchestrator), Some(Tab::Prs)),
+                (Some(Tab::Orchestrator), None)
+            )
         );
     }
 

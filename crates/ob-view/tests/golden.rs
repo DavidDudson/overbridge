@@ -139,7 +139,7 @@ fn agent_of(input: AgentInput) -> Agent {
 }
 
 #[test]
-fn a_state_a_newer_hook_writes_survives_the_sidebar() -> Result<(), String> {
+fn a_state_a_newer_hook_writes_shows_as_unknown_in_the_sidebar() -> Result<(), String> {
     let input = serde_json::json!({
         "state": { "version": 1, "workspaces": { "w": { "repos": {}, "iceboxed": { "since": "t", "blocked": { "on": { "ws": "x" } } } } } },
         "agents": { "w": { "state": "snoozing" } }
@@ -148,7 +148,7 @@ fn a_state_a_newer_hook_writes_survives_the_sidebar() -> Result<(), String> {
     assert_eq!(
         got,
         serde_json::json!({ "workspaces": [
-            { "ws": "w", "agent": { "state": "snoozing" }, "repos": [], "iceboxed": true, "blocked": true, "group": "iceboxed" }
+            { "ws": "w", "agent": { "state": "unknown" }, "repos": [], "iceboxed": true, "blocked": true, "group": "iceboxed" }
         ] })
     );
     Ok(())

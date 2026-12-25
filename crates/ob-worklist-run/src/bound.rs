@@ -321,7 +321,7 @@ mod tests {
             name: None,
         };
         std::fs::create_dir_all(env.meta()).unwrap();
-        let host = Machine::new(env.clone(), Vec::new());
+        let host = Machine::new(env.clone(), Vec::new(), || None);
 
         for (to, ok, message) in [
             ("@root", true, "sync: sent to @root"),

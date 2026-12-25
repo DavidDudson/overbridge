@@ -10,7 +10,6 @@ use serde_json::{Map, Value};
 
 use ob_history::num::{js_str, num};
 use ob_history::time::parse_iso;
-use ob_ids::GithubRepo;
 
 use crate::Gh;
 
@@ -765,12 +764,6 @@ pub(crate) fn write_snapshot(meta: &Path, ws: &str, links: &Value) -> std::io::R
     ob_fs::write_atomic_mode(&file, text.as_bytes(), 0o600).map_err(Into::into)
 }
 
-/// ssh or https GitHub URLs.
-#[must_use]
-pub(crate) fn owner_repo(url: &str) -> Option<String> {
-    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -820,19 +813,6 @@ mod tests {
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-
-    #[rstest]
-    #[case("git@github.com:o/r.git", Some("o/r"))]
-    #[case("https://github.com/o/r", Some("o/r"))]
-    #[case("https://github.com/o/r/", Some("o/r"))]
-    #[case("https://github.com/o/.git", Some("o/.git"))]
-    #[case("https://github.com/o/r.git/", Some("o/r"))]
-    #[case("https://gitlab.com/o/r.git", None)]
-    #[case("https://github.com/o", None)]
-    #[case("https://github.com/o/r/extra", None)]
-    fn the_slug_of_a_remote(#[case] url: &str, #[case] want: Option<&str>) {
-        assert_eq!(owner_repo(url).as_deref(), want);
-    }
 
     #[rstest]
     #[case("ENG-123", "jira")]

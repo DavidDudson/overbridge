@@ -41,9 +41,10 @@ const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.jso
 const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
 const APPS: &str = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
 const APPS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-apps.empty.json");
-const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[],"subagents":[]}]}"#;
+const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
 pub(crate) const LOG_PATH: &str = "/ci/logs";
+pub(crate) const ENSURE_ROOT_PATH: &str = "/agent/ensure/@root";
 const FAILED_LOG: &str = "check 'lint' [fetched]\nlint: clippy\n  error: unused variable: `slug`\n    --> src/ci/logs.rs:106:5\n  error: could not compile `app` due to 1 previous error\n";
 /// A backup whose push was refused.
 const ACTION_FAILED: &str = r#"{"id":"fixture","status":"failed","output":"","error":"overbridge: backing up ws1/app failed: remote rejected; nothing was removed"}"#;
@@ -449,6 +450,18 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::Requests => views.requests = load(REQUEST_KINDS),
         Scenario::Vacant => views.sidebar = load(SIDEBAR_EMPTY),
         Scenario::Restoring => restoring(&mut views),
+        Scenario::Orchestrator => {
+            let mut served = serve(&views);
+            served.insert(
+                ENSURE_ROOT_PATH.to_owned(),
+                Reply {
+                    status: 503,
+                    body: json!({"error": "the fixture has no session host"}).to_string(),
+                },
+            );
+
+            return served;
+        }
         Scenario::Headers => {
             header_cards(&mut views);
             let mut served = serve(&views);

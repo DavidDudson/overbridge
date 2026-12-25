@@ -22,6 +22,7 @@ const BRANCH_SYNC: &str = "\u{f14ce}";
 
 /// A meta folder cache file, by name.
 type Read<'a> = dyn Fn(&str) -> Option<Value> + 'a;
+type Worklist<'a> = dyn Fn() -> Option<Value> + 'a;
 /// Current silence store and mentions.
 type Silences<'a> = dyn Fn() -> Silence + 'a;
 /// None when unreadable.
@@ -38,6 +39,7 @@ pub struct Waiting {
 
 pub struct BadgeSources<'a> {
     pub read: Box<Read<'a>>,
+    pub worklist: Box<Worklist<'a>>,
     pub silence: Box<Silences<'a>>,
     pub requests: Box<Requests<'a>>,
     pub reviews: Box<Reviews<'a>>,
@@ -103,10 +105,13 @@ impl<'a> TabBadges<'a> {
 
     /// Open, unsilenced items; a done item needs nothing.
     fn work(&self) -> Option<TabBadge> {
-        let rows: Vec<Value> = self
-            .rows("worklist.json")?
-            .into_iter()
-            .filter(is_work_row)
+        let held = (self.sources.worklist)()?;
+        let rows: Vec<Value> = held
+            .get("rows")
+            .and_then(Value::as_array)?
+            .iter()
+            .filter(|row| is_work_row(row))
+            .cloned()
             .collect();
         let statuses: Vec<(String, &str)> = rows
             .iter()

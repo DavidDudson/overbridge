@@ -1,17 +1,18 @@
-//! `overbridge worklist refresh`: read every registered repo's board into `<meta>/worklist.json`.
+//! `overbridge worklist refresh`: read every registered repo's board into the list obd holds.
 //!
-//! Input that cannot be judged (an odd config, a reply of an unexpected shape, a `gh` token in the environment) is refused before the cache is written.
+//! Input that cannot be judged (an odd config, a reply of an unexpected shape, a `gh` token in the environment) is refused before the list is handed over.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
-use ob_ids::GithubRepo;
+use ob_ids::github_slug;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::env::Env;
 use crate::git::Git;
-use crate::refresh::Exit;
+use crate::refresh::{Exit, Server};
 use crate::worklist_board::{
     Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_rows,
     is_word_char, key_of, parse_project, project_rows, pull_rows,
@@ -74,10 +75,6 @@ impl Source {
     }
 }
 
-fn slug_from_url(url: &str) -> Option<String> {
-    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
-}
-
 /// `/^[\w.-]+\/[\w.-]+$/`.
 fn is_slug(text: &str) -> bool {
     text.split_once('/').is_some_and(|(arg, second)| {
@@ -103,7 +100,7 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
         .iter()
         .filter(|(_, pm)| pm.name == "github")
         .map(|(result, pm)| {
-            let slug = slug_from_url(&result.url)
+            let slug = github_slug(&result.url)
                 .or_else(|| is_slug(&pm.project).then(|| pm.project.clone()));
 
             (*result, *pm, slug)
@@ -173,7 +170,7 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
             slugs: group
                 .iter()
                 .filter_map(|(result, _)| {
-                    slug_from_url(&result.url).map(|slug| (result.repo.clone(), slug))
+                    github_slug(&result.url).map(|slug| (result.repo.clone(), slug))
                 })
                 .collect(),
             project,
@@ -209,7 +206,7 @@ fn filter_by_org(sources: Vec<Source>, orgs: &[String]) -> Vec<Source> {
 }
 
 /// What a plan's reads returned.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Read {
     /// The work rows read.
     pub rows: Vec<Value>,
@@ -316,16 +313,11 @@ pub fn read_board(ctx: &Ctx<'_>, board: &Board, facts: bool) -> Read {
     read_source(ctx, &board.0, facts)
 }
 
-/// Writes `<meta>/worklist.json` from the plan's notes and the reads, keeping the last good rows of a failed repo. Returns the number of rows written.
-///
-/// # Errors
-/// [`Fail::Unsupported`] when the earlier cache holds a row that cannot be rewritten byte for byte, or the file cannot be written.
-pub fn finish_reads(
-    env: &Env,
-    plan_notes: &[String],
-    reads: Vec<Read>,
-    now: i64,
-) -> Result<usize, Fail> {
+/// Merges the plan's notes and the reads, keeping the last good rows of a failed repo.
+#[must_use]
+pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, now: i64) -> Value {
+    let last = previous_rows(previous);
+    let partial = lacks_rows(&last, &reads);
     let mut read = Read::default();
 
     for part in reads {
@@ -339,22 +331,18 @@ pub fn finish_reads(
         read.stale_waits.extend(part.stale_waits);
         read.reread_blockers.extend(part.reread_blockers);
     }
-    let meta = env.meta();
-    let previous = previous_rows(&meta.join("worklist.json"));
     let mut fresh = read.rows;
 
-    keep_facts(&previous, &mut fresh, &read.stale_facts);
-    carry_joined(&mut fresh, &previous, &read.failed, &read.unread);
+    keep_facts(&last, &mut fresh, &read.stale_facts);
+    carry_joined(&mut fresh, &last, &read.failed, &read.unread);
     read.stale_waits.extend(read.failed.iter().cloned());
-    let path = meta.join("worklist.json");
     let waits = keep_waits(
-        previous_waits(&path),
+        previous_waits(previous),
         read.waits,
         &read.stale_waits,
         &read.reread_blockers,
     );
-    let rows = join_rows(keep_last_good(previous, fresh, &read.failed), &read.pulls);
-    let count = rows.len();
+    let rows = join_rows(keep_last_good(last, fresh, &read.failed), &read.pulls);
     let mut notes = plan_notes.to_vec();
 
     notes.extend(read.notes);
@@ -366,11 +354,28 @@ pub fn finish_reads(
         fields.insert("waits".to_owned(), Value::Array(waits));
     }
 
-    if !write_cache(&meta, &cache) {
-        return Err(Fail::Failed("cannot write the cache".to_owned()));
+    if partial && let Some(fields) = cache.as_object_mut() {
+        fields.insert("partial".to_owned(), Value::Bool(true));
     }
 
-    Ok(count)
+    cache
+}
+
+fn lacks_rows(last: &[Value], reads: &[Read]) -> bool {
+    let held = |name: &String| {
+        last.iter().any(|row| {
+            row.get("repo").and_then(Value::as_str) == Some(name)
+                || row
+                    .get("repos")
+                    .and_then(Value::as_array)
+                    .is_some_and(|repos| repos.iter().any(|repo| repo.as_str() == Some(name)))
+        })
+    };
+
+    reads.iter().any(|part| {
+        (!part.failed.is_empty() && !last.iter().any(|row| of_failed(row, &part.failed)))
+            || part.unread.iter().any(|name| !held(name))
+    })
 }
 
 /// A source that fails adds a note and no rows.
@@ -596,11 +601,8 @@ fn has_float(value: &Value) -> bool {
 }
 
 /// The cached rows that are work rows; none for a missing or unusable file.
-fn previous_rows(path: &Path) -> Vec<Value> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    let Ok(Value::Object(opts)) = serde_json::from_str::<Value>(&text) else {
+fn previous_rows(previous: Option<&Value>) -> Vec<Value> {
+    let Some(Value::Object(opts)) = previous else {
         return Vec::new();
     };
     let (Some(Value::Array(rows)), Some(Value::Array(_))) = (opts.get("rows"), opts.get("notes"))
@@ -657,38 +659,40 @@ fn keep_last_good(previous: Vec<Value>, fresh: Vec<Value>, failed: &[String]) ->
     let have: HashSet<String> = fresh.iter().map(row_key).collect();
     let mut rows = fresh;
 
-    let is_failed = |name: &str| failed.iter().any(|func| func == name);
-
-    rows.extend(previous.into_iter().filter(|result| {
-        let repo = result.get("repo").and_then(Value::as_str).unwrap_or("");
-        // two reads can share a Jira project, so a ticket must also be one of the failed read's
-        let ours = result
-            .get("repos")
-            .and_then(Value::as_array)
-            .is_none_or(|repos| repos.iter().filter_map(Value::as_str).any(is_failed));
-
-        is_failed(repo) && ours && !have.contains(&row_key(result))
-    }));
+    rows.extend(
+        previous
+            .into_iter()
+            .filter(|result| of_failed(result, failed) && !have.contains(&row_key(result))),
+    );
 
     rows
 }
 
-fn previous_waits(path: &Path) -> Vec<Value> {
-    let waits = std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|mut cache| cache.get_mut("waits").map(Value::take));
-    let Some(Value::Array(waits)) = waits else {
+fn of_failed(row: &Value, failed: &[String]) -> bool {
+    let is_failed = |name: &str| failed.iter().any(|func| func == name);
+    let repo = row.get("repo").and_then(Value::as_str).unwrap_or("");
+    // two reads can share a Jira project, so a ticket must also be one of the failed read's
+    let ours = row
+        .get("repos")
+        .and_then(Value::as_array)
+        .is_none_or(|repos| repos.iter().filter_map(Value::as_str).any(is_failed));
+
+    is_failed(repo) && ours
+}
+
+fn previous_waits(previous: Option<&Value>) -> Vec<Value> {
+    let Some(Value::Array(waits)) = previous.and_then(|cache| cache.get("waits")) else {
         return Vec::new();
     };
 
     waits
-        .into_iter()
+        .iter()
         .filter(|wait| {
             ["repo", "blocker", "blocked"]
                 .iter()
                 .all(|key| wait.get(key).is_some_and(Value::is_string))
         })
+        .cloned()
         .collect()
 }
 
@@ -711,18 +715,6 @@ fn keep_waits(
         .collect();
 
     fresh.into_iter().chain(kept).collect()
-}
-
-/// A temp file renamed over the cache.
-fn write_cache(meta: &Path, cache: &Value) -> bool {
-    let Ok(mut text) = serde_json::to_string_pretty(cache) else {
-        return false;
-    };
-    let path = meta.join("worklist.json");
-
-    text.push('\n');
-
-    std::fs::create_dir_all(meta).is_ok() && ob_fs::write_atomic(&path, text.as_bytes()).is_ok()
 }
 
 fn object<'a>(value: &'a Value, key: &str) -> Option<&'a serde_json::Map<String, Value>> {
@@ -869,9 +861,15 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
 const UNSUPPORTED: &str =
     "refresh stopped: a config, cache or reply has an unreadable shape. Nothing was written";
 
-fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<String, Fail> {
-    let (sources, plan_notes) = plan(env, git)?;
-    let mut reads = Vec::new();
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Batch {
+    at: i64,
+    notes: Vec<String>,
+    reads: Vec<Read>,
+}
+
+fn gather(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Batch, Fail> {
+    let (sources, notes) = plan(env, git)?;
     let needs = |program: &str| {
         sources.iter().any(|state| match state {
             Source::Github { .. } => program == "gh",
@@ -886,34 +884,82 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
         return Err(Fail::Failed("gh or jira is not installed".to_owned()));
     }
 
-    for state in &sources {
-        reads.push(read_source(ctx, state, true));
-    }
-    let mut notes = plan_notes.clone();
+    Ok(Batch {
+        at: now,
+        notes,
+        reads: sources
+            .iter()
+            .map(|state| read_source(ctx, state, true))
+            .collect(),
+    })
+}
 
-    notes.extend(reads.iter().flat_map(|part| part.notes.clone()));
-    let count = finish_reads(env, &plan_notes, reads, now)?;
+fn summary(batch: &Batch, count: usize) -> String {
+    let mut notes = batch.notes.clone();
 
-    Ok(format!(
+    notes.extend(batch.reads.iter().flat_map(|part| part.notes.clone()));
+
+    format!(
         "worklist: {count} open item(s){}",
         if notes.is_empty() {
             String::new()
         } else {
             format!("; {}", notes.join("; "))
         }
-    ))
+    )
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|dir| i64::try_from(dir.as_millis()).ok())
+        .unwrap_or_default()
+}
+
+#[must_use]
+pub fn read_now(env: &Env, git: &dyn Git) -> Option<Value> {
+    let values = Values::new(&env.meta());
+    let ctx = Ctx {
+        runner: &CommandRunner,
+        values: &values,
+        vars: &|key| std::env::var(key).ok(),
+        now: &now_ms,
+    };
+    let batch = gather(env, git, &ctx, now_ms()).ok()?;
+
+    Some(merge(None, &batch.notes, batch.reads, batch.at))
+}
+
+pub struct Ports<'a> {
+    pub runner: &'a dyn Runner,
+    pub vars: &'a dyn Fn(&str) -> Option<String>,
+    pub now: &'a dyn Fn() -> i64,
+    pub ready: &'a dyn Fn() -> Result<(), String>,
+    pub hand: &'a dyn Fn(&Value) -> Result<usize, String>,
+}
+
+impl std::fmt::Debug for Ports<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Ports").finish_non_exhaustive()
+    }
 }
 
 /// `overbridge worklist refresh` with the process boundary, the environment and the clock injected.
 ///
 /// The line to log comes back with the exit instead of through a callback.
-pub fn run_with(
-    env: &Env,
-    git: &dyn Git,
-    runner: &dyn Runner,
-    vars: &dyn Fn(&str) -> Option<String>,
-    now: &dyn Fn() -> i64,
-) -> (Exit, Option<String>) {
+pub fn run_with(env: &Env, git: &dyn Git, ports: &Ports<'_>) -> (Exit, Option<String>) {
+    let Ports {
+        runner,
+        vars,
+        now,
+        ready,
+        hand,
+    } = *ports;
+
+    if let Err(why) = ready() {
+        return unsaved(&why);
+    }
     let values = Values::new(&env.meta());
     let ctx = Ctx {
         runner,
@@ -922,30 +968,36 @@ pub fn run_with(
         now,
     };
 
-    match try_refresh(env, git, &ctx, now()) {
-        Ok(line) => (Exit::Code(0), Some(line)),
+    match gather(env, git, &ctx, now()) {
+        Ok(batch) => match hand(&json!(batch)) {
+            Ok(count) => (Exit::Code(0), Some(summary(&batch, count))),
+            Err(why) => unsaved(&why),
+        },
         Err(Fail::Failed(why)) => (Exit::Code(1), Some(format!("worklist: {why}"))),
         Err(Fail::Unsupported) => (Exit::Code(1), Some(format!("worklist: {UNSUPPORTED}"))),
     }
 }
 
-/// `overbridge worklist refresh`; the words after it are ignored.
-pub fn run(env: &Env, git: &dyn Git, _args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
-    let now = || {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .and_then(|dir| i64::try_from(dir.as_millis()).ok())
-            .unwrap_or_default()
-    };
+fn unsaved(why: &str) -> (Exit, Option<String>) {
+    (Exit::Code(1), Some(format!("worklist: not saved: {why}")))
+}
 
-    let (exit, line) = run_with(
-        env,
-        git,
-        &CommandRunner,
-        &|key_k| std::env::var(key_k).ok(),
-        &now,
-    );
+/// `overbridge worklist refresh`; the words after it are ignored.
+pub fn run(
+    env: &Env,
+    git: &dyn Git,
+    _args: &[&str],
+    server: &Server<'_>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
+    let ports = Ports {
+        runner: &CommandRunner,
+        vars: &|key_k| std::env::var(key_k).ok(),
+        now: &now_ms,
+        ready: server.ready,
+        hand: server.hand,
+    };
+    let (exit, line) = run_with(env, git, &ports);
 
     if let Some(line) = line {
         log(&line);
@@ -978,24 +1030,6 @@ mod tests {
             pm: Some(pm),
             columns: Columns::new(),
         }
-    }
-
-    #[test]
-    fn slugs_come_from_ssh_and_https_remotes() {
-        assert_eq!(
-            [
-                slug_from_url("git@github.com:acme/app.git"),
-                slug_from_url("https://github.com/acme/app/"),
-                slug_from_url("https://github.com/acme/app.git.git"),
-                slug_from_url("https://gitlab.com/acme/app"),
-            ],
-            [
-                Some("acme/app".to_owned()),
-                Some("acme/app".to_owned()),
-                Some("acme/app.git".to_owned()),
-                None
-            ]
-        );
     }
 
     #[test]
@@ -1391,6 +1425,55 @@ mod tests {
                 stale.into_iter().map(str::to_owned).collect::<Vec<_>>(),
                 partial
             )
+        );
+    }
+
+    #[test]
+    fn a_failed_repo_keeps_its_held_rows_and_waits() {
+        let row = |repo: &str, id: &str| json!({"repo":repo,"id":id,"title":"t","url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":""});
+        let held = json!({"at":1,"rows":[row("app","1"),row("web","2")],"notes":[],"waits":[wait("u1","u2")]});
+        let failed = Read {
+            notes: vec!["app: HTTP 502".to_owned()],
+            failed: vec!["app".to_owned()],
+            ..Read::default()
+        };
+
+        let list = merge(Some(&held), &["plan".to_owned()], vec![failed], 5);
+
+        assert_eq!(
+            list,
+            json!({"at":5,"rows":[row("app","1")],"notes":["plan","app: HTTP 502"],"waits":[wait("u1","u2")]})
+        );
+    }
+
+    #[test]
+    fn a_list_missing_a_failed_repo_with_no_held_rows_is_partial() {
+        let failed = || Read {
+            failed: vec!["app".to_owned()],
+            ..Read::default()
+        };
+        let held = json!({"at":1,"rows":[{"repo":"app","id":"1","title":"t","url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":""}],"notes":[]});
+
+        assert_eq!(
+            (
+                merge(None, &[], vec![failed()], 5)["partial"].clone(),
+                merge(Some(&held), &[], vec![failed()], 5)["partial"].clone()
+            ),
+            (json!(true), Value::Null)
+        );
+    }
+
+    #[test]
+    fn a_ticket_of_another_board_in_the_same_project_does_not_count_as_held() {
+        let failed = Read {
+            failed: vec!["web".to_owned(), "PROJ".to_owned()],
+            ..Read::default()
+        };
+        let held = json!({"at":1,"rows":[{"repo":"PROJ","repos":["app"],"id":"PROJ-1","title":"t","url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":""}],"notes":[]});
+
+        assert_eq!(
+            merge(Some(&held), &[], vec![failed], 5)["partial"],
+            json!(true)
         );
     }
 

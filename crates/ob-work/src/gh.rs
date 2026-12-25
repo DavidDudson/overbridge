@@ -9,21 +9,16 @@ use std::sync::Mutex;
 
 use ob_cli::{Env, Git};
 use ob_gh::{ClaimedPr, GhDeps, GhReply, GhRequest, gh_command, parse_reply, read_locally};
-use ob_ids::GithubRepo;
+use ob_ids::github_slug;
 use serde_json::Value;
 
 use crate::git::run as git_out;
 use crate::skill::refuse;
 use crate::{Exit, Io, Server};
 
-/// `owner/name` of a GitHub remote URL (ssh or https), none for another host.
-pub(crate) fn owner_repo(url: &str) -> Option<String> {
-    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
-}
-
 /// `owner/name` of the repo checked out in `dir`, from its `origin`.
 pub(crate) fn slug_of_dir(dir: &Path) -> Option<String> {
-    owner_repo(&git_out(dir, &["remote", "get-url", "origin"])?)
+    github_slug(&git_out(dir, &["remote", "get-url", "origin"])?)
 }
 
 /// One repo claim: name, branch and PR.
@@ -222,18 +217,6 @@ mod tests {
             String::from_utf8_lossy(&out).into_owned(),
             String::from_utf8_lossy(&err).into_owned(),
         )
-    }
-
-    #[rstest]
-    #[case::ssh("git@github.com:acme/app.git", Some("acme/app"))]
-    #[case::https("https://github.com/acme/app", Some("acme/app"))]
-    #[case::slash("https://github.com/acme/app/", Some("acme/app"))]
-    #[case::one_git_only("https://github.com/acme/app.git.git", Some("acme/app.git"))]
-    #[case::other_host("https://gitlab.com/acme/app", None)]
-    #[case::no_name("https://github.com/acme", None)]
-    #[case::deep("https://github.com/acme/app/tree/main", None)]
-    fn slugs_come_from_github_remotes(#[case] url: &str, #[case] want: Option<&str>) {
-        assert_eq!(owner_repo(url).as_deref(), want);
     }
 
     #[test]
