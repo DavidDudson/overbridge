@@ -1,16 +1,16 @@
 //! Every colour is a theme [`Token`].
 
 use gpui::{
-    Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
+    AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, div, px, rgb,
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::{Theme, Token, metrics::size};
 use ob_gui_views::{Mark, ViewLine};
 
+use crate::fonts;
 use crate::lucide::Lucide;
 
-const PAD: f32 = 10.0;
 const GAP: f32 = 6.0;
 
 pub(crate) fn lines(rows: &[ViewLine], theme: &Theme) -> impl IntoElement {
@@ -29,6 +29,44 @@ pub(crate) fn scrolled(
         .track_scroll(scroll)
 }
 
+pub(crate) fn grid(
+    rows: &[ViewLine],
+    theme: &Theme,
+    each: &dyn Fn(usize, Div) -> AnyElement,
+) -> Div {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .p(px(f32::from(size::DRAWER_PAD)))
+        .overflow_hidden()
+        .font_family(fonts::MONO)
+        .children(rows.iter().enumerate().map(|(index, row)| {
+            let background = if row.selected {
+                Token::Selected
+            } else {
+                Token::Deck
+            };
+            let line = div()
+                .flex()
+                .flex_none()
+                .h(px(f32::from(size::TOOL_ROW)))
+                .items_center()
+                .whitespace_nowrap()
+                .bg(paint(background))
+                .children(row.spans.iter().map(|span| {
+                    div()
+                        .flex_none()
+                        .text_color(paint(span.token))
+                        .child(span.text.clone())
+                }));
+
+            each(index, line)
+        }))
+}
+
 pub(crate) fn wrapped(
     rows: &[ViewLine],
     theme: &Theme,
@@ -41,7 +79,7 @@ pub(crate) fn wrapped(
         .size_full()
         .flex()
         .flex_col()
-        .p(px(PAD))
+        .p(px(f32::from(size::DRAWER_PAD)))
         .overflow_y_scroll()
         .track_scroll(scroll)
         .children(rows.iter().map(|row| {
@@ -83,7 +121,7 @@ fn column(rows: &[ViewLine], theme: &Theme) -> Div {
         .size_full()
         .flex()
         .flex_col()
-        .p(px(PAD))
+        .p(px(f32::from(size::DRAWER_PAD)))
         .overflow_hidden()
         .children(rows.iter().map(|row| {
             let background = if row.selected {

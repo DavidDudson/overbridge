@@ -50,7 +50,7 @@ pub use top::{
 };
 pub use top_pane::{ButtonView, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
-pub use turns_pane::{DiffTarget, TurnsPane};
+pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
 pub use work_detail::WorkDetail;
 pub use work_table::{TableHead, WorkTable};
 pub use worklist::{

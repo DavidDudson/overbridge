@@ -29,8 +29,8 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, ViewLine, cleanup_call, start_call,
-    std_duration,
+    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, TurnsIntent, ViewLine, cleanup_call,
+    start_call, std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -64,7 +64,7 @@ use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
 use crate::key_groups::Place;
 use crate::launch;
-use crate::layout::{Layout, TopRow, diff_files, layout};
+use crate::layout::{Layout, diff_files, drawer_budget, drawer_height, layout, top_beside_drawer};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
@@ -87,6 +87,8 @@ use crate::removal;
 use crate::removal_view;
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
+use crate::running;
+use crate::running_view::{self, RunningScreen};
 use crate::screens::{self, SCREENS, Screen};
 use crate::server_link::ServerLink;
 use crate::server_log;
@@ -98,7 +100,7 @@ use crate::terminals::{Terminals, root_from, split_target};
 use crate::title_bar::TitleBar;
 use crate::top_host::TopHost;
 use crate::top_keys::{self, Pressed};
-use crate::top_state::TopState;
+use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::work_bar::work_bar;
@@ -296,6 +298,7 @@ pub(crate) struct Shell {
     link: ServerLink,
     heard: Rc<Cell<Option<Instant>>>,
     running_apps: Option<u32>,
+    running: RunningScreen,
     list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
@@ -402,6 +405,7 @@ impl Shell {
             link: first_link(launch.settings.sock.as_deref()),
             heard: Rc::default(),
             running_apps: None,
+            running: RunningScreen::default(),
             list,
             started: launch.started,
             stub: launch.stub,
@@ -984,9 +988,10 @@ impl Shell {
         self.top = Some(TopState {
             host,
             turns: TurnsHost::new(&ws),
-            turns_focused: false,
+            drawer: Drawer::Shut,
             scroll: ScrollHandle::new(),
             turns_scroll: ScrollHandle::new(),
+            turns_shown: None,
             shown: None,
             details_open: false,
             over_details: false,
@@ -1022,7 +1027,9 @@ impl Shell {
     }
 
     fn turns_focused(&self) -> bool {
-        self.top.as_ref().is_some_and(|top| top.turns_focused)
+        self.top
+            .as_ref()
+            .is_some_and(|top| top.drawer == Drawer::Focused)
     }
 
     fn focus_turns(&mut self, focused: bool) {
@@ -1030,7 +1037,7 @@ impl Shell {
             self.diff_column.blur();
         }
         if let Some(top) = self.top.as_mut() {
-            top.turns_focused = focused;
+            top.drawer = top.drawer.with_focus(focused);
         }
     }
 
@@ -1038,13 +1045,34 @@ impl Shell {
         if self.top.is_none() {
             return;
         }
+        self.leave_orchestrator();
         self.focus_top(false);
-        self.focus_turns(!self.turns_focused());
-        if self.turns_focused() {
-            window.focus(&self.focus, cx);
-        } else {
-            self.focus_tab(window, cx);
+        let Some(next) = self.top.as_ref().map(|top| top.drawer.toggled()) else {
+            return;
+        };
+        let shut = next == Drawer::Shut;
+        if !shut {
+            self.focus_turns(true);
         }
+        if let Some(top) = self.top.as_mut() {
+            top.drawer = next;
+        }
+        if shut {
+            self.focus_pane(window, cx);
+        } else {
+            window.focus(&self.focus, cx);
+        }
+        cx.notify();
+    }
+
+    fn click_turns(&mut self, line: usize, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(top) = self.top.as_mut() else {
+            return;
+        };
+        if let Some(intent) = top.turns.click(line) {
+            self.run_turns_intent(intent, window, cx);
+        }
+        cx.notify();
     }
 
     /// A file the panel opened shows its workspace's diff.
@@ -1060,14 +1088,57 @@ impl Shell {
         let Some(top) = self.top.as_mut() else {
             return false;
         };
-        let (outcome, target) = top.turns.key(key);
-        if let Some(target) = target {
-            top.turns_focused = false;
-            self.show_turn_diff(&target);
-            window.focus(&self.focus, cx);
+        let (outcome, intent) = top.turns.key(key);
+        if let Some(intent) = intent {
+            self.run_turns_intent(intent, window, cx);
         }
 
         outcome == KeyOutcome::Consumed
+    }
+
+    fn run_turns_intent(
+        &mut self,
+        intent: TurnsIntent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match intent {
+            TurnsIntent::Diff(target) => {
+                self.focus_turns(false);
+                self.show_turn_diff(&target);
+                window.focus(&self.focus, cx);
+            }
+            TurnsIntent::Edit(target) => {
+                self.focus_turns(false);
+                let path = Path::new(&target.repo).join(&target.path);
+                if self.terminals.has_file(&target.ws, &path) {
+                    self.edit_path(&target.ws, &path, window, cx);
+                } else {
+                    self.notice = Some(format!("{} is no longer there", path.display()));
+                    cx.notify();
+                }
+            }
+            TurnsIntent::ToggleEverything => {
+                if let Some(ws) = self.diff_on_screen() {
+                    let everything = self
+                        .diffs
+                        .get(&ws)
+                        .is_some_and(|pane| pane.state().everything());
+                    self.show_everything(&ws, !everything, window, cx);
+                }
+            }
+            TurnsIntent::ToggleContext => {
+                if let Some(ws) = self.diff_on_screen() {
+                    self.change_diff(&ws, window, cx, DiffPane::toggle_relaxed);
+                }
+            }
+            TurnsIntent::Close => {
+                if let Some(top) = self.top.as_mut() {
+                    top.drawer = Drawer::Shut;
+                }
+                self.focus_pane(window, cx);
+            }
+        }
     }
 
     /// Only when the focused tab is that workspace's.
@@ -1102,6 +1173,7 @@ impl Shell {
             return;
         }
         self.overlay = target;
+        self.running.model.opened();
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
             self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
@@ -1167,6 +1239,10 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) -> bool {
         let counted = *key == ViewKey::Apps && self.count_running(body);
+        let listed = *key == ViewKey::Apps && self.running.model.apply(body);
+        if listed {
+            self.running.follow();
+        }
         let changed = self.apps.apply(key, body);
         let focused = self.controller.workspaces().focused();
         let headed = *key == ViewKey::Procs
@@ -1183,7 +1259,45 @@ impl Shell {
             self.read_view(ViewKey::Procs, cx);
         }
 
-        changed || counted || headed
+        changed || counted || headed || listed
+    }
+
+    fn running_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let on_intent: running_view::OnIntent = Rc::new(move |intent, window, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    shell.run_running(intent, window, cx);
+                    cx.notify();
+                })
+                .unwrap_or_default();
+        });
+        let down = self.daemon.as_ref().is_none_or(Daemon::is_down);
+
+        running_view::screen(
+            &self.running.model,
+            down,
+            &self.theme,
+            &self.running.scroll,
+            &on_intent,
+        )
+        .into_any_element()
+    }
+
+    fn run_running(
+        &mut self,
+        intent: running::Intent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match intent {
+            running::Intent::Open(url) => cx.open_url(&url),
+            running::Intent::Toggle(row) => {
+                self.running.model.pressed(&row);
+                self.press_app(&row, cx);
+            }
+            running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
+        }
     }
 
     fn tab_read(
@@ -1307,6 +1421,7 @@ impl Shell {
             Overlay::Tab(Tab::Work) => Place::Work,
             Overlay::Tab(Tab::Prs) => Place::Reviews,
             Overlay::Tab(Tab::Perf) => Place::Perf,
+            Overlay::Tab(Tab::Running) => Place::Running,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
@@ -1695,6 +1810,33 @@ impl Shell {
         self.reviews_scroll.scroll_to_item(line);
     }
 
+    fn running_key(
+        &mut self,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> KeyOutcome {
+        let (outcome, intent) = self.running.model.key(key);
+        self.running.follow();
+        if let Some(intent) = intent {
+            self.run_running(intent, window, cx);
+        }
+        outcome
+    }
+
+    fn requests_key(
+        &mut self,
+        key: &Key,
+        typed: Option<&str>,
+        cx: &Context<'_, Self>,
+    ) -> KeyOutcome {
+        let (outcome, job) = self.requests.key(key, typed);
+        if let Some(job) = job {
+            Self::run_job(job, cx);
+        }
+        outcome
+    }
+
     /// True when the pane used it.
     fn tab_key(
         &mut self,
@@ -1704,12 +1846,10 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = &key_of(keystroke);
-        let outcome = if tab == Tab::Requests {
-            let (outcome, job) = self.requests.key(key, keystroke.key_char.as_deref());
-            if let Some(job) = job {
-                Self::run_job(job, cx);
-            }
-            outcome
+        let outcome = if tab == Tab::Running {
+            self.running_key(key, window, cx)
+        } else if tab == Tab::Requests {
+            self.requests_key(key, keystroke.key_char.as_deref(), cx)
         } else {
             let outcome = self.tabs.key(tab, key);
             if let Some((from, call)) = self.tabs.take_call() {
@@ -2283,6 +2423,7 @@ impl Shell {
         }
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
+            Overlay::Tab(Tab::Running) => return Some(self.running_area(cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
                 return None;
@@ -3164,7 +3305,7 @@ impl Shell {
             Pressed::Open(url) => cx.open_url(&url),
             Pressed::App { call, told } => {
                 self.notice = Some(told);
-                self.send_app(call, cx);
+                self.send_app(call, None, cx);
             }
             Pressed::Nothing(why) => self.notice = Some(why),
         }
@@ -3485,10 +3626,10 @@ impl Shell {
     }
 
     fn press_app(&self, row: &apps_menu::Row, cx: &Context<'_, Self>) {
-        self.send_app(row.call(), cx);
+        self.send_app(row.call(), Some(row.clone()), cx);
     }
 
-    fn send_app(&self, call: ActionCall, cx: &Context<'_, Self>) {
+    fn send_app(&self, call: ActionCall, row: Option<apps_menu::Row>, cx: &Context<'_, Self>) {
         let mut actions = Actions::new(self.root.clone(), self.daemon.clone());
         cx.spawn(async move |this, cx| {
             let done = cx
@@ -3499,15 +3640,23 @@ impl Shell {
                         .and_then(|pending| pending.within(APP_LIMIT).send())
                 })
                 .await;
-            this.update(cx, |shell, cx| shell.app_pressed(done, cx))
+            this.update(cx, |shell, cx| shell.app_pressed(row.as_ref(), done, cx))
                 .unwrap_or_default();
         })
         .detach();
     }
 
-    fn app_pressed(&mut self, done: Result<(), String>, cx: &mut Context<'_, Self>) {
+    fn app_pressed(
+        &mut self,
+        row: Option<&apps_menu::Row>,
+        done: Result<(), String>,
+        cx: &mut Context<'_, Self>,
+    ) {
         if let Err(refusal) = done {
-            self.notice = Some(refusal);
+            match row.filter(|_| self.open_tab() == Some(Tab::Running)) {
+                Some(row) => self.running.model.failed(row, &refusal),
+                None => self.notice = Some(refusal),
+            }
         }
         self.read_view(ViewKey::Apps, cx);
         cx.notify();
@@ -3982,13 +4131,6 @@ impl Shell {
             window.set_window_title(&title);
             self.title = title;
         }
-        let above = if self.top.is_some() && self.full_diff().is_none() {
-            self.section
-                .top_height
-                .saturating_add(pr_header::height(&self.header(), self.apps_present()))
-        } else {
-            0
-        };
         let viewport = window.viewport_size();
         let sizes = layout(
             f32::from(viewport.width),
@@ -3997,6 +4139,8 @@ impl Shell {
             self.section.top_height,
             self.controller.collapsed(),
         );
+        let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
+        let above = self.above_pane(sizes, f32::from(viewport.height));
         self.diff_column.fit(sizes.diff);
         self.load_column(cx);
         if let Some(workspace) = self.diff_on_screen()
@@ -4018,9 +4162,36 @@ impl Shell {
                     .saturating_sub(u32::from(size::TITLE_BAR))
                     .saturating_sub(u32::from(size::PANE_HEADER))
                     .saturating_sub(u32::from(header_height(shown)))
-                    .saturating_sub(u32::from(above)),
+                    .saturating_sub(u32::from(px(above))),
             });
         }
+    }
+
+    fn fit_drawer(&self, sizes: Layout, height: f32) -> Layout {
+        let shut = self
+            .top
+            .as_ref()
+            .is_none_or(|top| top.drawer == Drawer::Shut);
+        if shut {
+            return sizes;
+        }
+        let header = pr_header::height(&self.header(), self.apps_present());
+
+        Layout {
+            top: top_beside_drawer(height, sizes.top, header),
+            ..sizes
+        }
+    }
+
+    fn above_pane(&self, sizes: Layout, height: f32) -> f32 {
+        let Some(top) = self.top.as_ref().filter(|_| self.full_diff().is_none()) else {
+            return 0.0;
+        };
+        let header = pr_header::height(&self.header(), self.apps_present());
+        let budget = drawer_budget(height, sizes.top, header);
+        let rows = (top.drawer != Drawer::Shut).then(|| top.turns.lines().len());
+
+        sizes.top + f32::from(header) + drawer_height(rows, budget)
     }
 
     fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
@@ -4137,19 +4308,38 @@ impl Shell {
     }
 
     fn edit_workspace(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.edit_path(ws, Path::new("."), window, cx);
+    }
+
+    fn edit_path(
+        &mut self,
+        ws: &str,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         if !self.controller.open_workspace(ws) {
             return;
         }
+        if self.over.back.contains_key(ws) {
+            self.notice = Some("close the open editor first".to_owned());
+            return;
+        }
         self.overlay = Overlay::None;
-        if self.placement(ws) == Placement::Full {
+        let full = self.placement(ws) == Placement::Full;
+        if full {
             self.diff_column.close_full(ws);
+        }
+        let started = self.start_editor(ws, (path, None), window, cx);
+        if full && started {
             let back = DiffReturn {
                 pane: true,
                 full: false,
             };
             self.over.back.insert(ws.to_owned(), back);
+        } else if full {
+            self.diff_column.open_full(ws);
         }
-        self.start_editor(ws, (Path::new("."), None), window, cx);
     }
 
     fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
@@ -4286,13 +4476,42 @@ impl Shell {
         );
         let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
+        let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| {
-            let rows = top.turns.lines();
-            if let Some(index) = rows.iter().position(|row| row.selected) {
-                top.turns_scroll.scroll_to_item(index);
+            let open = top.drawer != Drawer::Shut;
+            let summary = top.turns.summary(open);
+            let rows = open.then(|| top.turns.lines());
+            top.follow_turn(
+                rows.as_ref()
+                    .and_then(|rows| rows.iter().position(|row| row.selected)),
+            );
+            DrawerParts {
+                summary,
+                rows,
+                scroll: top.turns_scroll.clone(),
             }
-            (rows, top.turns_scroll.clone())
+        });
+        let turns = turns.filter(|_| !orchestrating).map(|parts| {
+            let edge = edge_of(self.turns_focused());
+            let budget = drawer_budget(
+                f32::from(viewport.height),
+                sizes.top,
+                pr_header::height(&self.header(), self.apps_present()),
+            );
+            let shell = cx.entity().downgrade();
+            let row = move |index: usize, line: Div| turn_row(shell.clone(), index, line);
+            turns_drawer(&self.theme, budget, &parts, edge, &row).child(
+                div()
+                    .id("turns-summary")
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(drawer_height(None, 0.0)))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
+            )
         });
         let down = self.link.down();
         let top = prepared
@@ -4301,10 +4520,6 @@ impl Shell {
             .map(|(view, note, scroll)| {
                 top_view::top(view, note.as_deref(), down, scroll, &self.theme).into_any_element()
             });
-        let focus = TopFocus {
-            top: self.top_focused,
-            turns: self.turns_focused(),
-        };
         div()
             .flex_1()
             .min_h_0()
@@ -4321,8 +4536,11 @@ impl Shell {
                     .h_full()
                     .flex()
                     .flex_col()
-                    .children(top.map(|element| top_row(&self.theme, sizes, element, turns, focus)))
+                    .children(
+                        top.map(|element| top_row(&self.theme, sizes, element, self.top_focused)),
+                    )
                     .children(header)
+                    .children(turns)
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
     }
@@ -4511,53 +4729,19 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
     }
 }
 
-#[derive(Clone, Copy)]
-struct TopFocus {
-    top: bool,
-    turns: bool,
-}
-
 const fn edge_of(focused: bool) -> Token {
     if focused { Token::Focus } else { Token::Line }
 }
 
-/// A narrow window shows only one of the two.
-fn top_row(
-    theme: &Theme,
-    sizes: Layout,
-    top: AnyElement,
-    turns: Option<(Vec<ViewLine>, ScrollHandle)>,
-    focus: TopFocus,
-) -> Div {
-    let turns_edge = edge_of(focus.turns);
-    let mut edge = edge_of(focus.top);
-    let (main, column) = match (sizes.turns.row(focus.turns), turns) {
-        (TopRow::Both { turns_width }, turns) => (
-            top,
-            turns.map(|(rows, scroll)| {
-                turns_column(theme, &rows, &scroll, turns_edge)
-                    .w(px(turns_width))
-                    .flex_none()
-                    .border_l_1()
-            }),
-        ),
-        (TopRow::TurnsOnly, Some((rows, scroll))) => {
-            edge = turns_edge;
-            let turns = turns_column(theme, &rows, &scroll, turns_edge).w_full();
-            (turns.into_any_element(), None)
-        }
-        (TopRow::TopOnly | TopRow::TurnsOnly, _) => (top, None),
-    };
-
+fn top_row(theme: &Theme, sizes: Layout, top: AnyElement, focused: bool) -> Div {
     div()
         .h(px(sizes.top))
         .flex_none()
         .flex()
         .overflow_hidden()
         .border_b_1()
-        .border_color(rgb(theme.color(edge).hex()))
-        .child(div().flex_1().h_full().overflow_hidden().child(main))
-        .children(column)
+        .border_color(rgb(theme.color(edge_of(focused)).hex()))
+        .child(div().flex_1().h_full().overflow_hidden().child(top))
 }
 
 fn list_pointer(
@@ -4596,13 +4780,58 @@ fn list_pointer(
     }
 }
 
-/// `edge` colours whatever border the caller adds.
-fn turns_column(theme: &Theme, rows: &[ViewLine], scroll: &ScrollHandle, edge: Token) -> Div {
+fn turn_row(shell: WeakEntity<Shell>, index: usize, line: Div) -> AnyElement {
+    line.id(("turn-row", index))
+        .cursor_pointer()
+        .on_click(move |_, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.click_turns(index, window, cx))
+                .unwrap_or_default();
+        })
+        .into_any_element()
+}
+
+struct DrawerParts {
+    summary: ViewLine,
+    rows: Option<Vec<ViewLine>>,
+    scroll: ScrollHandle,
+}
+
+fn turns_drawer(
+    theme: &Theme,
+    max_height: f32,
+    parts: &DrawerParts,
+    edge: Token,
+    row: &dyn Fn(usize, Div) -> AnyElement,
+) -> Div {
     div()
-        .h_full()
+        .relative()
+        .w_full()
+        .flex_none()
+        .flex()
+        .flex_col()
         .overflow_hidden()
+        .border_b_1()
         .border_color(rgb(theme.color(edge).hex()))
-        .child(lines_view::scrolled(rows, theme, scroll))
+        .child(lines_view::grid(
+            std::slice::from_ref(&parts.summary),
+            theme,
+            &|_, line| line.into_any_element(),
+        ))
+        .children(parts.rows.as_deref().map(|rows| {
+            div()
+                .max_h(px(max_height))
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .child(
+                    lines_view::grid(rows, theme, row)
+                        .h_full()
+                        .id("turns-rows")
+                        .overflow_y_scroll()
+                        .track_scroll(&parts.scroll),
+                )
+        }))
 }
 
 fn on_first_frame(options: Options, started: Instant, cx: &App) {
