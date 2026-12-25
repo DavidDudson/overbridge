@@ -598,6 +598,7 @@ mod tests {
     struct World {
         exec: Fake,
         tracker: Option<Tracker>,
+        layers: Vec<(String, Option<u64>)>,
     }
 
     impl RemoteDeps for World {
@@ -614,7 +615,7 @@ mod tests {
         }
 
         fn stack_layers(&self, _repo: &str, _branch: Option<&str>) -> Vec<(String, Option<u64>)> {
-            Vec::new()
+            self.layers.clone()
         }
 
         fn pr_search_limit(&self) -> usize {
@@ -682,6 +683,7 @@ mod tests {
                 asked: RefCell::new(Vec::new()),
             },
             tracker: None,
+            layers: Vec::new(),
         }
     }
 
@@ -734,6 +736,7 @@ mod tests {
                 asked: RefCell::new(Vec::new()),
             },
             tracker: None,
+            layers: Vec::new(),
         };
 
         assert_eq!(
@@ -754,6 +757,7 @@ mod tests {
                 asked: RefCell::new(Vec::new()),
             },
             tracker: None,
+            layers: Vec::new(),
         };
         let facts = gather_facts(&target(), &broken).expect("read");
 
@@ -764,6 +768,25 @@ mod tests {
             ),
             (Some((1, true)), 1)
         );
+    }
+
+    #[rstest]
+    #[case::merged_by_branch("abc", StackState::Merged)]
+    #[case::newer_work_on_the_branch("def", StackState::Unfinished)]
+    fn a_layer_with_no_recorded_pr_is_read_by_its_branch(
+        #[case] tip: &str,
+        #[case] want: StackState,
+    ) {
+        let pulls = r#"[{"number":5,"state":"closed","merged_at":"2026-01-01T00:00:00Z","head":{"ref":"feat/x","sha":"abc"}}]"#;
+        let mut stacked = world(vec![
+            ("pulls?head=".to_owned(), Ran::ok(pulls)),
+            ("for-each-ref".to_owned(), Ran::ok(tip)),
+        ]);
+        stacked.layers = vec![("feat/x".to_owned(), None), ("feat/y".to_owned(), None)];
+
+        let facts = gather_facts(&target(), &stacked).expect("read");
+
+        assert_eq!(facts.repos.first().map(|repo| repo.stack), Some(want));
     }
 
     #[rstest]

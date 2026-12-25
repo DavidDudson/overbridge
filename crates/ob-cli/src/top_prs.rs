@@ -948,9 +948,70 @@ fn merged_head(reader: &Reader<'_>, dir: &Path, number: u64) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
     use serde_json::json;
 
     use super::*;
+    use crate::prlist_refresh::Done;
+
+    struct Layer {
+        tip: &'static str,
+    }
+
+    impl Gh for Layer {
+        fn run(&self, cmd: &[String], _limit: Duration) -> Option<Done> {
+            let line = cmd.join(" ");
+            let (ok, stdout) = if line.contains("pulls?head=") {
+                (
+                    true,
+                    r#"[{"state":"closed","merged_at":"2026-01-01T00:00:00Z","head":{"sha":"abc"}}]"#,
+                )
+            } else if line.contains("for-each-ref") {
+                (true, self.tip)
+            } else {
+                (false, "")
+            };
+
+            Some(Done {
+                ok,
+                code: Some(i32::from(!ok)),
+                stdout: stdout.to_owned(),
+                stderr: String::new(),
+            })
+        }
+
+        fn var(&self, _key: &str) -> Option<String> {
+            None
+        }
+
+        fn now(&self) -> i64 {
+            0
+        }
+    }
+
+    #[rstest]
+    #[case::the_merged_head("abc", true)]
+    #[case::newer_work("def", false)]
+    fn a_layer_with_no_recorded_pr_is_read_by_its_branch(
+        #[case] tip: &'static str,
+        #[case] want: bool,
+    ) {
+        let reader = Reader {
+            gh: &Layer { tip },
+            root: Path::new("/root"),
+            ws: "w1",
+            claims: &[],
+            old: Previous {
+                links: &[],
+                branches: None,
+            },
+        };
+
+        assert_eq!(
+            branch_landed(&reader, Path::new("/root/w1/app"), "feat/x"),
+            want
+        );
+    }
 
     #[test]
     fn the_check_summary_names_failed_statuses_and_leaves_coderabbit_out() {
