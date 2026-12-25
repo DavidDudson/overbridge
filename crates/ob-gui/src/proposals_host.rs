@@ -22,37 +22,45 @@ pub(crate) struct Job {
 
 /// What a [`Job`] came to: why obd refused the decision, and the proposals read after it.
 pub(crate) struct Done {
+    decided: bool,
     note: Option<String>,
     body: Result<String, FetchError>,
 }
 
 impl Job {
     pub(crate) fn run(self) -> Done {
-        let many = self.calls.len() > 1;
-        let note = self.actions.lock().map_or_else(
-            |_| Some("actions are unavailable".to_owned()),
-            |mut actions| {
-                let refused: Vec<String> = self
-                    .calls
-                    .iter()
-                    .filter_map(|call| {
-                        let why = actions.post(call).err()?;
-                        Some(match call.args.get("id") {
-                            Some(id) if many => format!("skipped #{id}: {why}"),
-                            _ => why,
-                        })
-                    })
-                    .collect();
-                (!refused.is_empty()).then(|| refused.join("; "))
-            },
-        );
+        let decided = !self.calls.is_empty();
+        let note = decided.then(|| post(&self.actions, &self.calls)).flatten();
         let body = self.daemon.as_ref().map_or_else(
             || Err(FetchError::Unavailable("no obd socket".to_owned())),
             |daemon| ob_gui_views::Fetch::get(daemon, &ViewKey::Proposals.path()),
         );
 
-        Done { note, body }
+        Done {
+            decided,
+            note,
+            body,
+        }
     }
+}
+
+fn post(actions: &Mutex<Actions>, calls: &[ActionCall]) -> Option<String> {
+    let Ok(mut actions) = actions.lock() else {
+        return Some("actions are unavailable".to_owned());
+    };
+    let many = calls.len() > 1;
+    let refused: Vec<String> = calls
+        .iter()
+        .filter_map(|call| {
+            let why = actions.post(call).err()?;
+            Some(match call.args.get("id") {
+                Some(id) if many => format!("skipped #{id}: {why}"),
+                _ => why,
+            })
+        })
+        .collect();
+
+    (!refused.is_empty()).then(|| refused.join("; "))
 }
 
 /// The proposals pane and the line the shell adds under it.
@@ -83,7 +91,8 @@ impl ProposalsHost {
     }
 
     /// A read of the proposals with no decision, for when the pane opens.
-    pub(crate) fn reader(&self) -> Job {
+    pub(crate) fn reader(&mut self) -> Job {
+        self.note = None;
         self.job(Vec::new())
     }
 
@@ -95,7 +104,7 @@ impl ProposalsHost {
         } else {
             self.pane.key(key)
         };
-        let calls = self.pane.take_calls();
+        let calls = self.pane.take_call();
         let job = (!calls.is_empty()).then(|| self.job(calls));
 
         (outcome, job)
@@ -117,7 +126,9 @@ impl ProposalsHost {
 
     /// Takes in what a job came to.
     pub(crate) fn finish(&mut self, done: Done) {
-        self.note = done.note;
+        if done.decided {
+            self.note = done.note;
+        }
         self.apply(done.body);
     }
 
@@ -175,7 +186,8 @@ mod tests {
         std::fs::create_dir_all(dir.join(".overbridge")).expect("meta");
         std::fs::write(dir.join(".overbridge").join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
         let mut host = ProposalsHost::new(dir.to_owned(), Some(daemon), false);
-        host.finish(host.reader().run());
+        let first = host.reader().run();
+        host.finish(first);
 
         (host, posted)
     }
@@ -254,6 +266,15 @@ mod tests {
         )
         .expect("a job");
         host.finish(job.run());
+
+        host.finish(
+            Job {
+                calls: Vec::new(),
+                actions: Arc::clone(&host.actions),
+                daemon: None,
+            }
+            .run(),
+        );
 
         let sent = posted.lock().expect("lock").len();
         let shown = host.lines().last().map(ViewLine::text);

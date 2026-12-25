@@ -86,6 +86,13 @@ impl ProposalsPane {
             self.reviewing = false;
         }
         if self
+            .all
+            .as_ref()
+            .is_some_and(|all| self.row().is_none_or(|row| row.ws != all.ws))
+        {
+            self.all = None;
+        }
+        if self
             .picked
             .as_ref()
             .is_some_and(|picked| !self.current(picked))
@@ -104,7 +111,7 @@ impl ProposalsPane {
     }
 
     /// The decision the user confirmed since the last call, once.
-    pub fn take_calls(&mut self) -> Vec<ActionCall> {
+    pub fn take_call(&mut self) -> Vec<ActionCall> {
         std::mem::take(&mut self.calls)
     }
 
@@ -380,6 +387,7 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
             "k" | "up" => self.move_cursor(-1),
             "enter" => {
                 self.note = None;
+                self.all = None;
                 self.reviewing = self.row().is_some();
             }
             "a" => self.choose(Verdict::Approve),
@@ -464,14 +472,14 @@ mod tests {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
         press(&mut pane, &["a", "y"]);
-        assert_eq!(pane.take_calls(), []);
+        assert_eq!(pane.take_call(), []);
         press(&mut pane, &["enter", "a", "y"]);
 
         assert_eq!(
-            pane.take_calls(),
+            pane.take_call(),
             [proposal_decide_call("ws1", 3, 2, &Verdict::Approve)]
         );
-        assert_eq!(pane.take_calls(), []);
+        assert_eq!(pane.take_call(), []);
     }
 
     #[test]
@@ -479,11 +487,11 @@ mod tests {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
         press(&mut pane, &["enter", "d", "escape", "y"]);
-        assert_eq!(pane.take_calls(), []);
+        assert_eq!(pane.take_call(), []);
         press(&mut pane, &["d", "y"]);
 
         assert_eq!(
-            pane.take_calls(),
+            pane.take_call(),
             [proposal_decide_call("ws1", 3, 2, &Verdict::Deny)]
         );
     }
@@ -493,12 +501,12 @@ mod tests {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
         press(&mut pane, &["enter", "c", "enter"]);
-        assert_eq!(pane.take_calls(), []);
+        assert_eq!(pane.take_call(), []);
         pane.insert("shorter, please");
         press(&mut pane, &["backspace", "enter"]);
 
         assert_eq!(
-            pane.take_calls(),
+            pane.take_call(),
             [proposal_decide_call(
                 "ws1",
                 3,
@@ -515,7 +523,7 @@ mod tests {
 
         press(&mut pane, &["enter", "a", "y"]);
 
-        assert_eq!(pane.take_calls(), []);
+        assert_eq!(pane.take_call(), []);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
             Some("! an agent runs this window: proposals are for the user")
@@ -530,7 +538,7 @@ mod tests {
 
         press(&mut pane, &["y"]);
 
-        assert_eq!(pane.take_calls(), []);
+        assert_eq!(pane.take_call(), []);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
             Some("! pick a proposal and a choice first")
@@ -549,7 +557,7 @@ mod tests {
         press(&mut pane, &["y"]);
 
         assert_eq!(
-            pane.take_calls(),
+            pane.take_call(),
             [proposal_decide_call("ws1", 2, 1, &Verdict::Approve)]
         );
     }
@@ -590,7 +598,7 @@ mod tests {
         let mut pane = pane_with(rows, false);
 
         press(&mut pane, &["Y", "y", "enter", "Y", "escape", "y"]);
-        assert_eq!(pane.take_calls(), []);
+        assert_eq!(pane.take_call(), []);
         press(&mut pane, &["Y"]);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
@@ -599,9 +607,20 @@ mod tests {
         press(&mut pane, &["y"]);
 
         assert_eq!(
-            pane.take_calls(),
+            pane.take_call(),
             [approval("ws1", 1, 1), approval("ws1", 2, 4)]
         );
+    }
+
+    #[test]
+    fn an_approve_all_is_dropped_when_the_cursor_lands_on_another_workspace() {
+        let mut pane = pane_with(vec![row("ws1", 1, 1), row("ws2", 1, 1)], false);
+        press(&mut pane, &["enter", "Y"]);
+        serve(&mut pane, vec![row("ws2", 1, 1)]);
+
+        press(&mut pane, &["enter", "y"]);
+
+        assert_eq!(pane.take_call(), []);
     }
 
     #[test]
@@ -622,7 +641,7 @@ mod tests {
 
         press(&mut pane, &["y"]);
 
-        assert_eq!(pane.take_calls(), [approval("ws1", 2, 1)]);
+        assert_eq!(pane.take_call(), [approval("ws1", 2, 1)]);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
             Some("! skipped #1 #3 of ws1: changed or gone, read again")
