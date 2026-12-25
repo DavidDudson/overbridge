@@ -13,6 +13,7 @@ use crate::view_run::now_ms;
 pub(crate) const KEY: &str = "apps-usage";
 const LEASE: Duration = Duration::from_secs(6);
 const LIMIT: Duration = Duration::from_secs(5);
+const WINDOW_MS: u64 = 1_000;
 
 #[derive(Debug, Default)]
 struct Held {
@@ -38,12 +39,22 @@ impl UsageLease {
         let live = self.wanted(now);
         let mut held = self.held();
         held.read = Some(now);
+        if !live {
+            held.previous = None;
+        }
 
-        held.previous.clone().filter(|_| live)
+        held.previous.clone()
     }
 
     fn keep(&self, previous: Previous) {
-        self.held().previous = Some(previous);
+        let mut held = self.held();
+        if held
+            .previous
+            .as_ref()
+            .is_none_or(|kept| previous.at_ms.saturating_sub(kept.at_ms) >= WINDOW_MS)
+        {
+            held.previous = Some(previous);
+        }
     }
 }
 
@@ -103,7 +114,7 @@ pub(crate) async fn reply(core: &Core) -> Option<Reply> {
                 cpu_seconds: sample.cpu_seconds,
             })
             .collect(),
-        previous,
+        previous: previous.filter(|kept| now_ms.saturating_sub(kept.at_ms) >= WINDOW_MS),
     });
 
     Some(Reply::json(200, &json!(model)))
@@ -135,6 +146,14 @@ mod tests {
             [true, false]
         );
         assert_eq!(lease.read(after(2)).map(|kept| kept.at_ms), Some(7));
+        let sampled = |at_ms| {
+            lease.keep(Previous {
+                at_ms,
+                cpu_seconds: BTreeMap::new(),
+            });
+            lease.read(after(2)).map(|kept| kept.at_ms)
+        };
+        assert_eq!([sampled(1_006), sampled(1_007)], [Some(7), Some(1_007)]);
         assert!(lease.read(after(60)).is_none());
     }
 }

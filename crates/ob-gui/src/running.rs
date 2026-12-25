@@ -34,7 +34,9 @@ fn memory(kb: u64) -> String {
     const GIB: u64 = 1024 * MIB;
     match kb {
         0..MIB => format!("{kb} KB"),
-        MIB..GIB => format!("{} MB", kb.saturating_add(MIB / 2) / MIB),
+        _ if kb.saturating_add(MIB / 2) / MIB < 1024 => {
+            format!("{} MB", kb.saturating_add(MIB / 2) / MIB)
+        }
         _ => {
             let tenths = kb.saturating_mul(10).saturating_add(GIB / 2) / GIB;
             format!("{}.{} GB", tenths / 10, tenths % 10)
@@ -186,10 +188,10 @@ impl Running {
                 })
                 .collect()
         });
-        let changed = usage != self.usage;
+        let before = (self.entries(), self.total_memory());
         self.usage = usage;
 
-        changed
+        before != (self.entries(), self.total_memory())
     }
 
     fn used(&self, app: &Row) -> Option<&AppUsage> {
@@ -475,6 +477,14 @@ mod tests {
             ]
         );
         assert_eq!(loaded().count(), Some(2));
+    }
+
+    #[test]
+    fn memory_takes_the_unit_its_rounded_figure_fits() {
+        assert_eq!(
+            [512, 153_600, 1_048_063, 1_048_064, 1_572_864].map(memory),
+            ["512 KB", "150 MB", "1023 MB", "1.0 GB", "1.5 GB"]
+        );
     }
 
     #[test]
