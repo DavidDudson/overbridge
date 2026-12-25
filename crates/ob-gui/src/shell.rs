@@ -3987,6 +3987,27 @@ impl Shell {
                 shell.go_to(ws, window, cx);
             });
         });
+        div()
+            .w(px(f32::from(size::RAIL)))
+            .h_full()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .items_center()
+            .border_r_1()
+            .border_color(rgb(self.theme.color(Token::Line).hex()))
+            .children(self.rail_problem())
+            .child(div().flex_1().min_h_0().w_full().child(rail::plates(
+                self.controller.workspaces(),
+                &self.theme,
+                &pick,
+                &list_pointer(cx, self.listed_pull_requests(), self.link.state()),
+                self.controller.restore(),
+            )))
+            .child(self.sidebar_toggle(cx))
+    }
+
+    fn rail_problem(&self) -> Option<Tooltip> {
         let error = match &self.list_state {
             ListState::Failed(error) => Some(error),
             ListState::Loading | ListState::Ready => None,
@@ -3996,7 +4017,8 @@ impl Shell {
             .notice
             .as_ref()
             .filter(|_| !self.controller.awaiting_button());
-        let problem = error.or(note).map(|message| {
+
+        error.or(note).map(|message| {
             let glyph = div().child(
                 Icon::new(Lucide::CircleX)
                     .with_size(px(f32::from(size::ICON)))
@@ -4004,6 +4026,16 @@ impl Shell {
             );
 
             Tooltip::new("rail-problem", message.clone(), glyph, &self.theme)
+        })
+    }
+
+    fn fleet_column(&self, cx: &Context<'_, Self>) -> Div {
+        let shell = cx.entity().downgrade();
+        let open: rail::Open = Rc::new(move |window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.toggle_tab(Tab::Orchestrator, window, cx);
+                cx.notify();
+            });
         });
 
         div()
@@ -4015,15 +4047,12 @@ impl Shell {
             .items_center()
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .children(problem)
-            .child(div().flex_1().min_h_0().w_full().child(rail::plates(
-                self.controller.workspaces(),
+            .children(self.rail_problem())
+            .child(div().flex_1().min_h_0().w_full().child(rail::strip(
+                self.controller.workspaces().cards(),
                 &self.theme,
-                &pick,
-                &list_pointer(cx, self.listed_pull_requests(), self.link.state()),
-                self.controller.restore(),
+                &open,
             )))
-            .child(self.sidebar_toggle(cx))
     }
 
     fn list_column(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> Div {
@@ -4093,7 +4122,9 @@ impl Shell {
             .min_h_0()
             .w_full()
             .flex()
-            .child(if self.controller.collapsed() {
+            .child(if orchestrating {
+                self.fleet_column(cx)
+            } else if self.controller.collapsed() {
                 self.rail_column(cx)
             } else {
                 self.list_column(sizes.sidebar, window, cx)
@@ -4694,6 +4725,45 @@ mod tests {
         let _removed = std::fs::remove_dir_all(&dir);
         let asked_obd = (Some(Tab::Orchestrator), true);
         assert_eq!(seen, [asked_obd, (None, false), asked_obd, (None, false)]);
+    }
+
+    #[gpui::test]
+    fn a_count_on_the_orchestrator_screen_opens_the_fleet(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let card = ob_gui_api::Card {
+                group: Some("idle".to_owned()),
+                ..work_card()
+            };
+            let controller = Controller::new(Workspaces::new(vec![card]), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.simulate_keystrokes("f1");
+        cx.run_until_parked();
+        let count = cx.debug_bounds("fleet-idle").expect("a count");
+
+        cx.simulate_click(count.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        assert_eq!(shell.update(cx, |shell, _| shell.open_tab()), None);
     }
 
     #[gpui::test]
