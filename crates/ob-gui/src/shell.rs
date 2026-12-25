@@ -3704,7 +3704,7 @@ mod tests {
                 stub: None,
                 theme_changes: None,
             };
-            let reborrowed = &*window;
+            let reborrowed = &mut *window;
             let shell =
                 cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
             made = Some(shell.clone());

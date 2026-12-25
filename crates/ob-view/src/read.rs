@@ -612,6 +612,9 @@ fn sidebar_view(
         limits: fs::read_to_string(meta.join("limits.json"))
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok()),
+        mains: fs::read_to_string(meta.join("main-ci.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok()),
         now: probe.now_ms,
         // obd or the `ob view` CLI; all crates share the workspace version.
         version: Some(env!("CARGO_PKG_VERSION").to_owned()),

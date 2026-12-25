@@ -131,6 +131,29 @@
       ],
       "type": "object"
     },
+    "MainCi": {
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/MainCiState"
+        }
+      },
+      "required": [
+        "repo",
+        "state"
+      ],
+      "type": "object"
+    },
+    "MainCiState": {
+      "examples": [
+        "passing",
+        "failing",
+        "running"
+      ],
+      "type": "string"
+    },
     "Priority": {
       "description": "The check-queue class of a workspace's claims.",
       "properties": {
@@ -720,6 +743,12 @@
         }
       ],
       "description": "Absent when neither window is known."
+    },
+    "mains": {
+      "items": {
+        "$ref": "#/$defs/MainCi"
+      },
+      "type": "array"
     },
     "restore": {
       "anyOf": [
