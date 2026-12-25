@@ -427,6 +427,7 @@ mod tests {
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
         } else if path == "/view/config/gui-views"
             || path == "/view/apps"
+            || path == "/view/thread"
             || path.starts_with("/view/prs")
         {
             out.write_all(b"HTTP/1.0 200 OK\r\n\r\n{}").expect("writes");
@@ -472,7 +473,10 @@ mod tests {
         let mut signals = Vec::new();
         while reads.len() < 2 {
             match link.events.recv_blocking().expect("an event") {
-                Event::Read(ViewKey::Apps | ViewKey::Procs | ViewKey::Prs(_), _) => {}
+                Event::Read(
+                    ViewKey::Apps | ViewKey::Procs | ViewKey::Thread | ViewKey::Prs(_),
+                    _,
+                ) => {}
                 Event::Read(key, body) => reads.push((key, body)),
                 Event::Stream(signal) => signals.push(signal),
                 Event::Note(text) => panic!("unexpected note {text}"),
