@@ -58,6 +58,7 @@ fn digest(text: &str) -> String {
 }
 
 const BINDING_WAIT: Duration = Duration::from_secs(35);
+const START_WAIT: Duration = Duration::from_secs(120);
 
 /// The terminal frontend's key form, so a repeat from any frontend gets the first answer: `<id>:<digest>:<once|workspace|deny>`.
 /// A proposal decision has no such key: each press is its own request.
@@ -159,6 +160,8 @@ impl Actions {
 
         Ok(if action == Action::BindingRun {
             pending.within(BINDING_WAIT)
+        } else if action == Action::Start {
+            pending.within(START_WAIT)
         } else {
             pending
         })
