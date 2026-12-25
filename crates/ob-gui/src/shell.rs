@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -29,14 +29,15 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, TurnsIntent, ViewLine, cleanup_call,
-    start_call, std_duration,
+    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, PerfWindow, TurnsIntent, ViewLine,
+    cleanup_call, start_call, std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
-use crate::actions::{Actions, DOWN};
+use crate::actions::{self, Actions, DOWN};
 use crate::agent_heading::AgentHeading;
+use crate::agent_list;
 use crate::agent_picker;
 use crate::agent_picker_view::{self, PickerPress};
 use crate::app_log;
@@ -66,12 +67,16 @@ use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
 use crate::key_groups::Place;
 use crate::launch;
-use crate::layout::{Layout, diff_files, drawer_budget, drawer_height, layout, top_beside_drawer};
+use crate::layout::{
+    Layout, agents_width, diff_files, drawer_budget, drawer_height, layout, running_panel,
+    top_beside_drawer,
+};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::options::Options;
 use crate::orchestrator;
+use crate::orchestrator_thread::OrchestratorThread;
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::overlays::notification::{Chosen, NoticeStack};
@@ -79,6 +84,7 @@ use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice, HeaderEntry};
 use crate::pane_frame::PaneFrame;
+use crate::perf_view;
 use crate::pr_header::{self, HeaderAction};
 use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
 use crate::pr_log::{self, PrLog, Source};
@@ -88,6 +94,7 @@ use crate::rail;
 use crate::removal;
 use crate::removal_view;
 use crate::requests_host::{Job, RequestsHost};
+use crate::requests_view;
 use crate::review_host::{self, ReviewHost};
 use crate::running;
 use crate::running_view::{self, RunningScreen};
@@ -105,14 +112,16 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::work_bar;
-use crate::work_table::work_table;
+use crate::work_bar::{group_switch, work_bar};
+use crate::work_detail::work_detail;
+use crate::work_table::{Clicks, work_table};
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
 
 const PAD: f32 = 8.0;
+const PERF_REFRESH: &str = "/refresh/perf?force=1&async=1";
 const RECENTS: usize = 5;
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
 const SHEET_STEP: f32 = 60.0;
@@ -271,6 +280,7 @@ pub(crate) struct Shell {
     reviews_scroll: ScrollHandle,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
+    perf_scroll: ScrollHandle,
     /// Opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
     shortcuts_by_key: bool,
     /// Dropping it stops the watch from reaching the window.
@@ -314,10 +324,11 @@ pub(crate) struct Shell {
     overlay: Overlay,
     apps: AppsMenu,
     heading: AgentHeading,
+    pub(crate) thread: OrchestratorThread,
     picker: PickerMenu,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
-    root: std::path::PathBuf,
+    root: PathBuf,
     daemon: Option<Daemon>,
     tabs: Tabs,
     work_filter: Entity<InputState>,
@@ -417,6 +428,7 @@ impl Shell {
             reviews_scroll: ScrollHandle::new(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
+            perf_scroll: ScrollHandle::new(),
             shortcuts_by_key: false,
             _theme_task: launch
                 .theme_changes
@@ -428,6 +440,7 @@ impl Shell {
             overlay: Overlay::None,
             apps: AppsMenu::default(),
             heading: AgentHeading::default(),
+            thread: OrchestratorThread::default(),
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
@@ -1179,6 +1192,7 @@ impl Shell {
         self.running.model.opened();
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
+            self.thread.show_terminal(false);
             self.controller.release();
             self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
             self.focus_overlay(window, cx);
@@ -1192,6 +1206,7 @@ impl Shell {
 
     fn focus_overlay(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && !self.thread_shown()
             && let Some(handle) = self
                 .terminals
                 .focus_handle(&Terminals::orchestrator_id(), cx)
@@ -1202,6 +1217,26 @@ impl Shell {
         }
     }
 
+    const fn thread_shown(&self) -> bool {
+        self.chat.enabled && self.thread.shown()
+    }
+
+    fn thread_read(&mut self, body: Result<String, FetchError>) -> bool {
+        let had = self.thread.has_thread();
+        let changed = self.thread.apply(body.map_err(|error| error.to_string()));
+        if !had && self.overlay == Overlay::Tab(Tab::Orchestrator) {
+            self.thread.show_terminal(true);
+        }
+
+        self.chat.enabled && changed
+    }
+
+    fn switch_thread(&mut self, terminal: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.thread.show_terminal(terminal);
+        self.focus_overlay(window, cx);
+        cx.notify();
+    }
+
     fn leave_orchestrator(&mut self) {
         if self.overlay == Overlay::Tab(Tab::Orchestrator) {
             self.overlay = Overlay::None;
@@ -1209,7 +1244,7 @@ impl Shell {
     }
 
     fn read_tab(&self, tab: Tab, cx: &Context<'_, Self>) {
-        for view in tab.views() {
+        for view in self.tabs.views(tab) {
             self.read_view(view, cx);
         }
     }
@@ -1267,7 +1302,7 @@ impl Shell {
         changed || counted || headed || listed || used
     }
 
-    fn running_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn running_area(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
         let on_intent: running_view::OnIntent = Rc::new(move |intent, window, cx| {
             shell
@@ -1279,14 +1314,17 @@ impl Shell {
         });
         let down = self.daemon.as_ref().is_none_or(Daemon::is_down);
 
-        running_view::screen(
-            &self.running.model,
-            down,
-            &self.theme,
-            &self.running.scroll,
-            &on_intent,
-        )
-        .into_any_element()
+        let viewport = window.viewport_size();
+        let sizes = layout(
+            f32::from(viewport.width),
+            f32::from(viewport.height),
+            self.section.list_width,
+            self.section.top_height,
+            self.controller.collapsed(),
+        );
+        let place = running_panel(f32::from(viewport.width), sizes.sidebar);
+
+        running_view::screen(&self.running, down, place, &self.theme, &on_intent).into_any_element()
     }
 
     fn run_running(
@@ -1301,8 +1339,26 @@ impl Shell {
                 self.running.model.pressed(&row);
                 self.press_app(&row, cx);
             }
+            running::Intent::Restart(row) => {
+                self.running.model.pressed(&row);
+                let call = row.restart_call();
+                self.send_app(call, Some(("Restart", *row)), cx);
+            }
+            running::Intent::Select(row) => {
+                self.running.model.pressed(&row);
+            }
+            running::Intent::Log(path) => cx.open_with_system(&path),
             running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
+            running::Intent::AskStop => self.running.model.ask(),
+            running::Intent::Cancel => self.running.model.cancel(),
+            running::Intent::Confirm => {
+                for row in self.running.model.confirmed() {
+                    self.press_app(&row, cx);
+                }
+            }
         }
+        cx.notify();
+        self.tail_log(cx);
     }
 
     fn tab_read(
@@ -1316,6 +1372,9 @@ impl Shell {
             _ => false,
         };
         let apps = self.apps_read(key, &body, cx);
+        if *key == ViewKey::Apps {
+            self.tail_log(cx);
+        }
         if self.tabs.apply(key, body) || suggested || apps {
             cx.notify();
         }
@@ -1397,7 +1456,8 @@ impl Shell {
     /// True when a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
-        let popup = self.controller.prompt().is_some();
+        let popup = self.controller.prompt().is_some()
+            || (self.overlay == Overlay::Tab(Tab::Work) && self.tabs.prompting());
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.review.noting(), Field::Note),
@@ -1678,6 +1738,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        self.proposals.seen_top(self.panel.handle.top_item());
         let (outcome, job) = self.proposals.key(key, text);
         if let Some(job) = job {
             Self::run_proposals_job(job, cx);
@@ -1767,24 +1828,34 @@ impl Shell {
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
+        let bound = call.action == "binding-run";
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    actions.lock().map_or_else(
+                    let pending = actions.lock().map_or_else(
                         |_| Err("actions are unavailable".to_owned()),
-                        |mut actions| actions.post(&call),
-                    )
+                        |mut actions| actions.prepare(&call),
+                    );
+                    pending.and_then(actions::Pending::run)
                 })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(tab, result);
+                shell.tab_answered(tab, bound, result);
                 cx.notify();
             })
             .unwrap_or_default();
         })
         .detach();
     }
+    fn tab_answered(&mut self, tab: Tab, bound: bool, result: Result<String, String>) {
+        if bound {
+            self.tabs.work().ran(result);
+        } else {
+            self.tabs.posted(tab, result.map(drop));
+        }
+    }
+
     fn refresh_worklist(&self, cx: &Context<'_, Self>) {
         let daemon = self.daemon.clone().filter(|_| !self.link.down());
         cx.spawn(async move |this, cx| {
@@ -1815,6 +1886,60 @@ impl Shell {
         self.reviews_scroll.scroll_to_item(line);
     }
 
+    fn tail_log(&self, cx: &Context<'_, Self>) {
+        let wanted = self
+            .running
+            .model
+            .log_wanted()
+            .filter(|_| self.open_tab() == Some(Tab::Running));
+        let Some(path) = wanted else {
+            return;
+        };
+        let read = path.clone();
+        cx.spawn(async move |this, cx| {
+            let state = cx
+                .background_executor()
+                .spawn(async move { app_log::read(&read) })
+                .await;
+            this.update(cx, |shell, cx| shell.log_tailed(path, state, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn log_tailed(&mut self, path: PathBuf, state: pr_log::State, cx: &mut Context<'_, Self>) {
+        let scroll = &self.running.log_scroll;
+        let follow = running::follows(
+            self.running.model.log_of(&path).is_none(),
+            f32::from(scroll.offset().y),
+            f32::from(scroll.max_offset().y),
+        );
+        if self.running.model.tailed(path, state) {
+            if follow {
+                self.running.log_scroll.scroll_to_bottom();
+            }
+            cx.notify();
+        }
+    }
+
+    fn binding_prompt_key(
+        &mut self,
+        tab: Tab,
+        keystroke: &gpui::Keystroke,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        if tab != Tab::Work || !self.tabs.prompting() {
+            return false;
+        }
+        self.tabs
+            .work()
+            .prompt_key(&key_of(keystroke), keystroke.key_char.as_deref());
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        true
+    }
+
     fn running_key(
         &mut self,
         key: &Key,
@@ -1825,6 +1950,8 @@ impl Shell {
         self.running.follow();
         if let Some(intent) = intent {
             self.run_running(intent, window, cx);
+        } else {
+            self.tail_log(cx);
         }
         outcome
     }
@@ -1835,6 +1962,9 @@ impl Shell {
         typed: Option<&str>,
         cx: &Context<'_, Self>,
     ) -> KeyOutcome {
+        self.requests.set_whole(
+            self.cover == Cover::None && requests_view::card_in_view(&self.panel.handle),
+        );
         let (outcome, job) = self.requests.key(key, typed);
         if let Some(job) = job {
             Self::run_job(job, cx);
@@ -1851,6 +1981,10 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = &key_of(keystroke);
+        if self.binding_prompt_key(tab, keystroke, cx) {
+            return true;
+        }
+        let window_before = self.tabs.perf_shown().window();
         let outcome = if tab == Tab::Running {
             self.running_key(key, window, cx)
         } else if tab == Tab::Requests {
@@ -1868,15 +2002,11 @@ impl Shell {
             }
             outcome
         };
-        if tab == Tab::Work && outcome == KeyOutcome::Consumed {
-            self.work_scroll.scroll_to_item(self.tabs.work().cursor());
-            if self.tabs.work().take_refresh() {
-                self.refresh_worklist(cx);
-            }
+        if tab == Tab::Perf && outcome == KeyOutcome::Consumed {
+            self.after_perf(window_before, cx);
         }
-        if tab == Tab::Work && self.tabs.work().take_filter_focus() {
-            let field = self.work_filter.focus_handle(cx);
-            window.focus(&field, cx);
+        if tab == Tab::Work {
+            self.after_work(outcome == KeyOutcome::Consumed, window, cx);
         }
         if outcome == KeyOutcome::Ignored && key.name == "q" {
             self.toggle_tab(tab, window, cx);
@@ -1886,16 +2016,92 @@ impl Shell {
         outcome == KeyOutcome::Consumed
     }
 
+    fn after_work(&mut self, consumed: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if consumed {
+            self.work_scroll
+                .scroll_to_item(self.tabs.work().scroll_row());
+            if self.tabs.work().take_refresh() {
+                self.refresh_worklist(cx);
+            }
+        }
+        if self.tabs.work().take_filter_focus() {
+            let field = self.work_filter.focus_handle(cx);
+            window.focus(&field, cx);
+        }
+    }
+
+    fn pick_perf(&mut self, pick: &perf_view::Pick, cx: &mut Context<'_, Self>) {
+        let window_before = self.tabs.perf_shown().window();
+        pick.apply(self.tabs.perf());
+        self.after_perf(window_before, cx);
+        cx.notify();
+    }
+
+    fn after_perf(&mut self, window_before: PerfWindow, cx: &Context<'_, Self>) {
+        if let Some(at) = self
+            .tabs
+            .perf_shown()
+            .table()
+            .and_then(|table| table.selected)
+        {
+            self.perf_scroll.scroll_to_item(at);
+        }
+        if self.tabs.perf_shown().window() != window_before {
+            self.read_tab(Tab::Perf, cx);
+        }
+        if self.tabs.perf().take_reload() {
+            self.reload_perf(cx);
+        }
+    }
+
+    fn reload_perf(&mut self, cx: &Context<'_, Self>) {
+        let Some(daemon) = self.daemon.clone().filter(|daemon| !daemon.is_down()) else {
+            self.notice = Some(DOWN.to_owned());
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let posted = cx
+                .background_executor()
+                .spawn(async move { daemon.post(PERF_REFRESH) })
+                .await;
+            this.update(cx, |shell, cx| shell.reloaded_perf(posted.err(), cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn reloaded_perf(
+        &mut self,
+        failed: Option<impl std::fmt::Display>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(error) = failed {
+            self.notice = Some(format!("reload: {error}"));
+            cx.notify();
+        }
+        self.read_tab(Tab::Perf, cx);
+    }
+
     /// None when it took the read, else gives the event back.
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
             Event::Read(ViewKey::Review, body) => self.review.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
+            Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
-                self.apps_read(&key, &body, cx)
+                let changed = self.apps_read(&key, &body, cx);
+                self.tail_log(cx);
+                changed
+            }
+            Event::AppLogs => {
+                self.tail_log(cx);
+                false
             }
             Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
+                if key == ViewKey::Stats && self.open_tab() == Some(Tab::Perf) {
+                    self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
+                }
                 self.tab_read(&key, body, cx);
                 false
             }
@@ -2429,14 +2635,78 @@ impl Shell {
         }
     }
 
+    fn perf_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        perf_view::screen(
+            self.tabs.perf_shown(),
+            &self.theme,
+            &self.perf_scroll,
+            move |pick, _, cx| {
+                shell
+                    .update(cx, |shell, cx| shell.pick_perf(&pick, cx))
+                    .unwrap_or_default();
+            },
+        )
+    }
+
     /// Drawn whether or not a workspace is focused.
-    fn overlay_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    fn work_rows(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let sorter = shell.clone();
+        let selector = shell.clone();
+        let folder = shell;
+        work_table(
+            &self.tabs.work().table(),
+            &self.theme,
+            &self.work_scroll,
+            Clicks {
+                sort: move |column, _: &mut Window, cx: &mut App| {
+                    sorter
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().sort_by(column);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+                fold: move |epic: &str, _: &mut Window, cx: &mut App| {
+                    folder
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().fold(epic);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+                select: move |index, _: &mut Window, cx: &mut App| {
+                    selector
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().select(index);
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+            },
+        )
+    }
+
+    fn overlay_area(
+        &mut self,
+        window: &Window,
+        detail_width: Option<f32>,
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
         if self.overlay == Overlay::Tab(Tab::Orchestrator) {
             return Some(self.orchestrator_area(window, cx));
         }
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
-            Overlay::Tab(Tab::Running) => return Some(self.running_area(cx)),
+            Overlay::Tab(Tab::Running) => return Some(self.running_area(window, cx)),
+            Overlay::Tab(Tab::Perf) => return Some(self.perf_area(cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
                 return None;
@@ -2446,32 +2716,43 @@ impl Shell {
             let lines = lines_view::scrolled(&rows, &self.theme, &self.reviews_scroll);
             return Some(lines.into_any_element());
         }
-        let lines = lines_view::lines(&rows, &self.theme);
         if self.overlay != Overlay::Tab(Tab::Work) {
-            return Some(lines.into_any_element());
+            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
         let now = i64::try_from(status_bar::epoch_ms()).unwrap_or_default();
         self.tabs.work().set_now(now);
+        self.tabs
+            .work()
+            .set_needs_you(self.controller.needs_you().clone());
+        let table = self.work_rows(cx);
         let shell = cx.entity().downgrade();
-        let sorter = shell.clone();
-        let table = work_table(
-            &self.tabs.work().table(),
-            &self.theme,
-            &self.work_scroll,
-            move |column, _, cx| {
-                sorter
-                    .update(cx, |shell, cx| {
-                        shell.tabs.work().sort_by(column);
-                        shell.work_scroll.scroll_to_item(shell.tabs.work().cursor());
-                        cx.notify();
-                    })
-                    .unwrap_or_default();
-            },
-        );
+        let grouper = shell.clone();
+        let panel = detail_width
+            .zip(self.tabs.work().detail())
+            .map(|(width, detail)| {
+                work_detail(detail, width, &self.theme, |link, _, cx| {
+                    cx.open_url(link);
+                })
+            });
         let bar = work_bar(
             self.tabs.work().chips(),
             &self.work_filter,
             &self.theme,
+            group_switch(
+                self.tabs.work().by_epic(),
+                &self.theme,
+                move |by_epic, _, cx| {
+                    grouper
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().set_by_epic(by_epic);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+            ),
             move |chip, _, cx| {
                 shell
                     .update(cx, |shell, cx| {
@@ -2487,7 +2768,21 @@ impl Shell {
                 .flex_col()
                 .size_full()
                 .child(bar)
-                .child(div().flex_1().min_h_0().overflow_hidden().child(table))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .h_full()
+                                .overflow_hidden()
+                                .child(table),
+                        )
+                        .children(panel),
+                )
                 .into_any_element(),
         )
     }
@@ -2498,16 +2793,55 @@ impl Shell {
             .terminals
             .focus_handle(&id, cx)
             .is_some_and(|handle| handle.contains_focused(window, cx));
-        let content = match self.terminals.view(&id) {
-            Ok(view) => view,
-            Err(message) => div()
-                .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                .child(message)
-                .into_any_element(),
+        let shown = self.thread_shown();
+        let content = if shown {
+            self.terminals.hide_all();
+            self.thread.render(&self.theme, &cx.weak_entity())
+        } else {
+            match self.terminals.view(&id) {
+                Ok(view) => view,
+                Err(message) => div()
+                    .p(px(PAD))
+                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                    .child(message)
+                    .into_any_element(),
+            }
+        };
+        let content = if self.chat.enabled && self.thread.has_thread() {
+            self.with_switch(shown, content, cx)
+        } else {
+            content
         };
 
-        orchestrator::screen(&self.theme, content, keyboard)
+        let shell = cx.entity().downgrade();
+        let open: agent_list::Open = Rc::new(move |ws, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.go_to(ws, window, cx))
+                .unwrap_or_default();
+        });
+        let rows = agent_list::rows(self.controller.workspaces().cards());
+        let agents = agent_list::list(&self.theme, rows, &open);
+        let beside = f32::from(window.viewport_size().width) - f32::from(size::RAIL);
+        let width = agents_width(beside);
+
+        orchestrator::screen(&self.theme, content, agents, width, keyboard)
+    }
+
+    fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
+        let label = if shown { "Terminal (Enter)" } else { "Thread" };
+        let switch = Button::new("orchestrator-switch", label, &self.theme)
+            .variant(Variant::Ghost)
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.switch_thread(shown, window, cx);
+            }));
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex().justify_end().child(switch))
+            .child(div().flex_1().min_h_0().child(content))
+            .into_any_element()
     }
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -2812,15 +3146,15 @@ impl Shell {
     fn pane_area(
         &mut self,
         window: &Window,
-        width: f32,
+        sizes: Layout,
         keyboard: bool,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
-        if let Some(rows) = self.overlay_area(window, cx) {
+        if let Some(rows) = self.overlay_area(window, sizes.detail, cx) {
             return Some(rows);
         }
         let main = self.main_area(cx);
-        let Some(panel) = self.side_panel(width, keyboard, cx) else {
+        let Some(panel) = self.side_panel(sizes.panel, keyboard, cx) else {
             return main;
         };
 
@@ -2834,32 +3168,49 @@ impl Shell {
         )
     }
 
+    fn press_request(&mut self, name: &str, cx: &mut Context<'_, Self>) {
+        let key = Key {
+            name: name.to_owned(),
+            modifiers: Modifiers::NONE,
+        };
+        self.requests_key(&key, None, cx);
+        cx.notify();
+    }
+
+    fn scroll_panel(&mut self, title: &'static str, anchor: usize, cursor: usize) {
+        if self.panel.anchor != Some((title, anchor, cursor)) {
+            self.panel.anchor = Some((title, anchor, cursor));
+            self.panel.handle.scroll_to_top_of_item(anchor);
+        }
+    }
+
     fn side_panel(
         &mut self,
         width: f32,
         keyboard: bool,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
-        let (title, rows, anchor, cursor) = match self.overlay {
-            Overlay::Requests => (
-                "Requests",
-                self.requests.lines(),
-                self.requests.anchor(),
-                self.requests.cursor(),
-            ),
-            Overlay::Proposals => (
-                "Proposals",
-                self.proposals.lines(),
-                self.proposals.anchor(),
-                self.proposals.cursor(),
-            ),
+        let (title, content) = match self.overlay {
+            Overlay::Requests => {
+                let sections = self.requests.sections();
+                self.scroll_panel("Requests", 0, self.requests.cursor());
+                let on_press = request_presses(cx.entity().downgrade());
+                let content =
+                    requests_view::panel(&sections, &self.theme, &self.panel.handle, &on_press);
+                ("Requests", content)
+            }
+            Overlay::Proposals => {
+                let rows = self.proposals.lines();
+                self.scroll_panel(
+                    "Proposals",
+                    self.proposals.anchor(),
+                    self.proposals.cursor(),
+                );
+                let content = lines_view::wrapped(&rows, &self.theme, &self.panel.handle);
+                ("Proposals", content.into_any_element())
+            }
             Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => return None,
         };
-        if self.panel.anchor != Some((title, anchor, cursor)) {
-            self.panel.anchor = Some((title, anchor, cursor));
-            self.panel.handle.scroll_to_top_of_item(anchor);
-        }
-        let content = lines_view::wrapped(&rows, &self.theme, &self.panel.handle);
 
         Some(
             div()
@@ -2874,10 +3225,7 @@ impl Shell {
                     window.focus(&shell.focus, cx);
                     cx.notify();
                 }))
-                .child(
-                    PaneFrame::new(&self.theme, title.to_owned(), content.into_any_element())
-                        .keyboard(keyboard),
-                )
+                .child(PaneFrame::new(&self.theme, title.to_owned(), content).keyboard(keyboard))
                 .into_any_element(),
         )
     }
@@ -3757,10 +4105,16 @@ impl Shell {
     }
 
     fn press_app(&self, row: &apps_menu::Row, cx: &Context<'_, Self>) {
-        self.send_app(row.call(), Some(row.clone()), cx);
+        let verb = row.toggle.label();
+        self.send_app(row.call(), Some((verb, row.clone())), cx);
     }
 
-    fn send_app(&self, call: ActionCall, row: Option<apps_menu::Row>, cx: &Context<'_, Self>) {
+    fn send_app(
+        &self,
+        call: ActionCall,
+        row: Option<(&'static str, apps_menu::Row)>,
+        cx: &Context<'_, Self>,
+    ) {
         let mut actions = Actions::new(self.root.clone(), self.daemon.clone());
         cx.spawn(async move |this, cx| {
             let done = cx
@@ -3779,13 +4133,13 @@ impl Shell {
 
     fn app_pressed(
         &mut self,
-        row: Option<&apps_menu::Row>,
+        row: Option<&(&'static str, apps_menu::Row)>,
         done: Result<(), String>,
         cx: &mut Context<'_, Self>,
     ) {
         if let Err(refusal) = done {
             match row.filter(|_| self.open_tab() == Some(Tab::Running)) {
-                Some(row) => self.running.model.failed(row, &refusal),
+                Some((verb, row)) => self.running.model.failed(verb, row, &refusal),
                 None => self.notice = Some(refusal),
             }
         }
@@ -4083,6 +4437,14 @@ impl Shell {
         }
         if self.controller.prompt().is_some() {
             self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
+            return;
+        }
+        if self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && self.thread_shown()
+            && key.name == "enter"
+            && !keystroke.modifiers.modified()
+        {
+            self.switch_thread(true, window, cx);
             return;
         }
         if let Some(workspace) = self.full_diff().map(str::to_owned) {
@@ -4642,7 +5004,7 @@ impl Shell {
             self.controller.collapsed(),
         );
         let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
-        let pane = self.pane_area(window, sizes.panel, keyboard, cx);
+        let pane = self.pane_area(window, sizes, keyboard, cx);
         let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| {
@@ -4702,6 +5064,7 @@ impl Shell {
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .h_full()
                     .flex()
                     .flex_col()
@@ -4711,7 +5074,7 @@ impl Shell {
                     .children(header)
                     .children(orchestrating.then(|| self.list_status()).flatten())
                     .children(turns)
-                    .children(pane.map(|pane| div().flex_1().w_full().child(pane)))
+                    .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
                     .children(orchestrating.then(|| self.prompt_line()).flatten())
                     .children(orchestrating.then(|| self.list_note()).flatten()),
             )
@@ -5049,6 +5412,14 @@ fn request_daemon(settings: &Settings) -> Option<Daemon> {
     })
 }
 
+fn request_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
+    Rc::new(move |name, _, cx| {
+        shell
+            .update(cx, |shell, cx| shell.press_request(name, cx))
+            .unwrap_or_default();
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::TestAppContext;
@@ -5061,8 +5432,7 @@ mod tests {
     fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
         use std::io::{BufRead as _, BufReader, Write as _};
 
-        let dir =
-            std::path::PathBuf::from("/tmp").join(format!("obg-refresh-{}", std::process::id()));
+        let dir = PathBuf::from("/tmp").join(format!("obg-refresh-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let sock = dir.join("obd.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).expect("binds");
@@ -5321,6 +5691,98 @@ mod tests {
     }
 
     #[gpui::test]
+    fn choosing_an_agent_row_on_the_orchestrator_screen_opens_its_workspace(
+        cx: &mut TestAppContext,
+    ) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.simulate_keystrokes("f1");
+        cx.run_until_parked();
+
+        let row = cx.debug_bounds("agent-row-0").expect("a row");
+        cx.simulate_click(row.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let seen = shell.read_with(cx, |shell, _| {
+            let focused = shell.controller.workspaces().focused().map(str::to_owned);
+            (shell.open_tab(), focused)
+        });
+        assert_eq!(seen, (None, Some("work".to_owned())));
+    }
+
+    #[gpui::test]
+    fn the_orchestrator_screen_draws_the_thread_and_enter_returns_to_the_terminal(
+        cx: &mut TestAppContext,
+    ) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        shell.update(cx, |shell, cx| {
+            shell.chat.enabled = true;
+            let said = r#"{"events":[{"type":"user","text":"hi"}]}"#;
+            shell.thread_read(Ok(said.to_owned()));
+            cx.notify();
+        });
+        let mut after = |keys: &str| {
+            cx.simulate_keystrokes(keys);
+            cx.run_until_parked();
+            cx.debug_bounds("orchestrator-thread").is_some()
+        };
+        let opened = [after("f1"), after("enter")];
+        shell.update(cx, |shell, cx| {
+            shell.thread = OrchestratorThread::default();
+            let grown = r#"{"events":[{"type":"tool-start","id":"t1","name":"Bash"}]}"#;
+            shell.thread_read(Ok(grown.to_owned()));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let arrived = cx.debug_bounds("orchestrator-thread").is_some();
+
+        assert_eq!((opened, arrived), ([true, false], false));
+    }
+
+    #[gpui::test]
     fn a_count_on_the_orchestrator_screen_opens_the_fleet(cx: &mut TestAppContext) {
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
@@ -5571,10 +6033,13 @@ mod tests {
                 shell.overlay.is_panel(),
                 shell.overlay.covers(),
                 shell.requests.waiting_in(&ws),
-                shell.requests.anchor(),
+                shell.requests.cursor(),
             )
         };
 
+        shell.update(cx, |shell, _| {
+            shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
+        });
         cx.simulate_keystrokes("alt-r");
         shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
         let opened = shell.read_with(cx, |shell, _| shown(shell));
@@ -5589,13 +6054,55 @@ mod tests {
 
         assert_eq!((opened, closed), ((true, false, 1, 1), false));
         assert_eq!(moved, [1, 0]);
+
+        cx.simulate_keystrokes("alt-r");
+        cx.run_until_parked();
+        let mut armed = |height: f32| {
+            cx.simulate_resize(gpui::size(px(1600.0), px(height)));
+            cx.run_until_parked();
+            cx.simulate_keystrokes("escape a");
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| shell.requests.wants_escape())
+        };
+
+        assert_eq!([armed(1000.0), armed(160.0)], [true, false]);
+        assert!(armed(1000.0));
+
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let once = cx
+            .debug_bounds("request-button-0")
+            .expect("a button")
+            .center();
+        cx.simulate_click(once, gpui::Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_event(gpui::MouseDownEvent {
+            position: once,
+            click_count: 2,
+            ..Default::default()
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            position: once,
+            click_count: 2,
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let repeated = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
+
+        shell.update(cx, |shell, cx| {
+            shell.press_request("escape", cx);
+            shell.cover = Cover::Gallery;
+            shell.press_request("a", cx);
+        });
+        let covered = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
+
+        assert_eq!([repeated, covered], [true, false]);
     }
 
     #[gpui::test]
     fn a_workspace_tab_loads_its_column_and_a_new_agent_view_reloads_it(cx: &mut TestAppContext) {
         const DIFF: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}]}"#;
-        let dir =
-            std::path::PathBuf::from("/tmp").join(format!("obg-column-{}", std::process::id()));
+        let dir = PathBuf::from("/tmp").join(format!("obg-column-{}", std::process::id()));
         let (daemon, _) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
@@ -5651,5 +6158,60 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap_or_default();
 
         assert_eq!((loaded, reloaded), (Some(1), Some(1)));
+    }
+
+    #[gpui::test]
+    fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut TestAppContext) {
+        let sock = PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
+        let _server =
+            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Errors).expect("binds");
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme: theme.clone(),
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let reborrowed = &mut *window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.toggle_tab(Tab::Perf, window, cx));
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("r");
+        cx.run_until_parked();
+        let without_server = shell.update(cx, |shell, _| shell.notice.clone());
+
+        shell.update(cx, |shell, _| {
+            shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+        });
+        cx.simulate_keystrokes("w");
+        cx.run_until_parked();
+        let notes = shell.update(cx, |shell, _| {
+            format!("{:?}", shell.tabs.perf_shown().notes())
+        });
+        std::fs::remove_file(&sock).unwrap_or_default();
+
+        assert_eq!(without_server.as_deref(), Some(DOWN));
+        assert!(
+            notes.contains("fails every read"),
+            "the new window was read: {notes}"
+        );
     }
 }

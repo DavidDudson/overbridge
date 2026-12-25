@@ -107,6 +107,10 @@ fn merged_w1(world: &World) -> Res<()> {
 }
 
 fn sweep(world: &World) -> Res<Ran> {
+    sweep_in(world, &[])
+}
+
+fn sweep_in(world: &World, extra: &[(&str, &str)]) -> Res<Ran> {
     let own = world.root.join("fake-ob");
     exe::write(&own, "#!/bin/sh\nexit 0\n")?;
     let own = own.to_string_lossy().into_owned();
@@ -117,8 +121,92 @@ fn sweep(world: &World) -> Res<Ran> {
         None,
         &["top".to_owned(), "sweep".to_owned()],
         &mux,
-        &[("OVERBRIDGE_SELF", own.as_str())],
+        &[&[("OVERBRIDGE_SELF", own.as_str())], extra].concat(),
     )
+}
+
+const FAKE_GH: &str = r#"#!/bin/sh
+echo "$*" >> "${0%/*}/gh.log"
+case "$1 $2" in
+  "pr view") echo '{"mergedAt":"2026-01-02T00:00:00Z"}' ;;
+  "run list") echo '[{"databaseId":11,"event":"pull_request","status":"in_progress","createdAt":"2026-01-01T00:00:00Z"},{"databaseId":12,"event":"pull_request","status":"queued","createdAt":"2026-01-02T00:00:01Z"}]' ;;
+esac
+"#;
+
+fn sweep_with_gh(world: &World) -> Res<(Ran, String)> {
+    let bin = world.root.join("bin");
+    std::fs::create_dir_all(&bin)?;
+    exe::write(&bin.join("gh"), FAKE_GH)?;
+    std::fs::write(
+        world.root.join("repos.toml"),
+        "[repos.app]\nurl = \"https://github.com/o/r\"\n",
+    )?;
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH")?);
+    let ran = sweep_in(world, &[("PATH", path.as_str())])?;
+    let log = std::fs::read_to_string(bin.join("gh.log")).unwrap_or_default();
+
+    Ok((ran, log))
+}
+
+fn queue_check(world: &World, queued_at_ms: u64) -> Res<std::process::Child> {
+    let owner = std::process::Command::new("sleep").arg("60").spawn()?;
+    let queue = world.root.join(".overbridge/check-queue");
+    std::fs::create_dir_all(&queue)?;
+    std::fs::write(
+        queue.join(format!("{queued_at_ms:015}-{}.json", owner.id())),
+        json!({ "pid": owner.id(), "ws": "w1", "queuedAtMs": queued_at_ms }).to_string(),
+    )?;
+
+    Ok(owner)
+}
+
+#[test]
+fn a_fresh_merge_cancels_checks_and_older_runs_once() -> Res<()> {
+    let world = world("")?;
+    merged_w1(&world)?;
+    let mut owner = queue_check(&world, 1)?;
+    let mut follow_up = queue_check(&world, now_ms()?)?;
+    let reaper = std::thread::spawn(move || owner.wait());
+
+    let (ran, first) = sweep_with_gh(&world)?;
+    let (_again, second) = sweep_with_gh(&world)?;
+
+    let ended = reaper.join().map_err(|_panic| "wait panicked")??;
+    assert!(!ended.success());
+    let spared = follow_up.try_wait()?;
+    follow_up.kill()?;
+    follow_up.wait()?;
+    assert_eq!(spared, None);
+    assert!(
+        ran.err.contains("w1 merged: stopped 1 check(s)"),
+        "{}",
+        ran.err
+    );
+    assert!(first.contains("run cancel 11 -R o/r"), "{first}");
+    assert!(!first.contains("run cancel 12"), "{first}");
+    assert_eq!(second, first);
+
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::on_a_stack(r#"{"schemaVersion":1,"stacks":[{"trunk":{"branch":"main"},"branches":[{"branch":"feat/x"}]}]}"#)]
+#[case::unreadable_catalog("not json")]
+fn a_merged_workspace_that_may_be_stacked_is_left_running(#[case] catalog: &str) -> Res<()> {
+    let world = world("")?;
+    merged_w1(&world)?;
+    std::fs::write(world.root.join(".bare/app.git/gh-stack"), catalog)?;
+    let mut owner = queue_check(&world, 1)?;
+
+    let (_ran, log) = sweep_with_gh(&world)?;
+
+    let ended = owner.try_wait()?;
+    owner.kill()?;
+    owner.wait()?;
+    assert_eq!(ended, None);
+    assert_eq!(log, "");
+
+    Ok(())
 }
 
 #[test]

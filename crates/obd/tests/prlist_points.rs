@@ -26,7 +26,7 @@ fn the_cost_model_prices_the_recorded_queries() -> Result<(), points::Failure> {
         "the probe costs one point"
     );
     assert_eq!(sizes, [1, 4, 11, 27], "detail query points by id count");
-    assert_eq!(reviews, [1, 13, 53], "review query points");
+    assert_eq!(reviews, [1, 13, 54], "review query points");
     Ok(())
 }
 

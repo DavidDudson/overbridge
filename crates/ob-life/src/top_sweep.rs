@@ -25,6 +25,7 @@ use crate::hosted::SessionApi;
 use crate::hosted_net::SocketApi;
 use crate::inbox_wake::tell_blocker;
 use crate::layout::own_command;
+use crate::merge_cancel::cancel_merged;
 use crate::opening::log;
 use crate::order::{is_removing, pid_alive};
 use crate::rm::claims_of;
@@ -494,6 +495,7 @@ pub(crate) fn run(
     apply_blocks(ctx, &state, &outcome.verdicts);
     resolve_blocked(ctx);
     apply_marks(ctx, &state, workspaces, &outcome);
+    cancel_merged(ctx, &state, workspaces);
     remove_all(ctx, session, &outcome.removals);
     log(ctx, &summary(&outcome));
 

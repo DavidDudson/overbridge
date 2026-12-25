@@ -4,7 +4,7 @@
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, Fetch as _, FetchError, Goto, PrKind, PrsPane, StatsPane, ViewKey, ViewLine,
+    ActionCall, Fetch as _, FetchError, Goto, PerfPane, PrKind, PrsPane, ViewKey, ViewLine,
     WorklistPane,
 };
 
@@ -54,7 +54,7 @@ impl Tab {
             Self::Prs => "Pull Requests",
             Self::Requests => "Requests",
             Self::Running => "Running",
-            Self::Perf => "Stats",
+            Self::Perf => "Perf",
             Self::Orchestrator => "Orchestrator",
         }
     }
@@ -65,12 +65,11 @@ impl Tab {
 
     pub(crate) fn views(self) -> Vec<ViewKey> {
         match self {
-            Self::Work => vec![ViewKey::Worklist],
+            Self::Work => vec![ViewKey::Worklist, ViewKey::Bindings],
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
             Self::Requests => vec![ViewKey::Requests],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
-            Self::Perf => vec![ViewKey::Stats],
-            Self::Orchestrator => Vec::new(),
+            Self::Perf | Self::Orchestrator => Vec::new(),
         }
     }
 }
@@ -111,12 +110,32 @@ impl Reader {
 pub(crate) struct Tabs {
     work: WorklistPane,
     prs: PrsPane,
-    stats: StatsPane,
+    perf: PerfPane,
 }
 
 impl Tabs {
+    pub(crate) const fn prompting(&self) -> bool {
+        self.work.prompting()
+    }
+
     pub(crate) const fn work(&mut self) -> &mut WorklistPane {
         &mut self.work
+    }
+
+    pub(crate) const fn perf(&mut self) -> &mut PerfPane {
+        &mut self.perf
+    }
+
+    pub(crate) const fn perf_shown(&self) -> &PerfPane {
+        &self.perf
+    }
+
+    pub(crate) fn views(&self, tab: Tab) -> Vec<ViewKey> {
+        if tab == Tab::Perf {
+            self.perf.view_keys().to_vec()
+        } else {
+            tab.views()
+        }
     }
 
     /// None until the list has been read.
@@ -132,8 +151,9 @@ impl Tabs {
         };
 
         match key {
-            ViewKey::Stats => self.stats.refresh(&fetch),
+            ViewKey::Stats | ViewKey::Perf(_) => self.perf.refresh(&fetch, key),
             ViewKey::Worklist => self.work.refresh(&fetch),
+            ViewKey::Bindings => self.work.refresh_bindings(&fetch),
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
             ViewKey::Sidebar
             | ViewKey::Apps
@@ -146,7 +166,8 @@ impl Tabs {
             | ViewKey::Held(_)
             | ViewKey::Proposals
             | ViewKey::Diff(_)
-            | ViewKey::Procs => false,
+            | ViewKey::Procs
+            | ViewKey::Thread => false,
         }
     }
 
@@ -158,8 +179,8 @@ impl Tabs {
         self.prs.take_call().map(|call| (Tab::Prs, call))
     }
 
-    pub(crate) const fn take_open(&mut self) -> Option<Goto> {
-        self.prs.take_open()
+    pub(crate) fn take_open(&mut self) -> Option<Goto> {
+        self.work.take_open().or_else(|| self.prs.take_open())
     }
 
     pub(crate) fn reviews_waiting(&self) -> usize {
@@ -178,7 +199,7 @@ impl Tabs {
         match tab {
             Tab::Work => self.work.key(key),
             Tab::Prs => self.prs.key(key),
-            Tab::Perf => self.stats.key(key),
+            Tab::Perf => self.perf.key(key),
             Tab::Requests | Tab::Running | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
@@ -187,7 +208,7 @@ impl Tabs {
         match tab {
             Tab::Work => self.work.view(),
             Tab::Prs => self.prs.view(),
-            Tab::Perf => self.stats.view(),
+            Tab::Perf => self.perf.view(),
             Tab::Requests | Tab::Running | Tab::Orchestrator => Vec::new(),
         }
     }
@@ -196,6 +217,7 @@ impl Tabs {
 #[cfg(test)]
 mod tests {
     use ob_gui_api::Modifiers;
+    use ob_gui_views::PerfView;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -216,7 +238,7 @@ mod tests {
                 "Tab: @prs Pull Requests",
                 "Tab: @requests Requests",
                 "Tab: @running Running",
-                "Tab: @perf Stats",
+                "Tab: @perf Perf",
                 "Tab: @root Orchestrator",
             ]
         );
@@ -254,6 +276,7 @@ mod tests {
     #[test]
     fn a_stats_read_fills_the_perf_tab_and_a_read_of_another_view_does_not() {
         let mut tabs = Tabs::default();
+        tabs.perf().show(PerfView::Findings);
         assert_eq!(tabs.lines(Tab::Perf).len(), 1);
 
         assert!(tabs.apply(&ViewKey::Stats, Ok(STATS.to_owned())));

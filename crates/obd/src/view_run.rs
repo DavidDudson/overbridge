@@ -12,7 +12,8 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, GitCli};
-use ob_proto::gui::{Restore, WorkRow};
+use ob_prlist::Lists;
+use ob_proto::gui::{BindingRow, Bindings, Restore, WorkRow};
 use ob_view::read::{Probe, Settings, ViewError, pid_alive, view_with};
 use ob_view::worklist::Facts;
 use ob_work::{worklist_decor, worklist_facts};
@@ -26,9 +27,10 @@ use crate::view_extra;
 
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-const BUILT: [&str; 20] = [
+const BUILT: [&str; 21] = [
     "apps",
     "apps-usage",
+    "bindings",
     "find",
     "sidebar",
     "agent",
@@ -77,6 +79,24 @@ fn apps(meta: &Path, root: &Path) -> Result<Value, ViewError> {
 
     serde_json::to_value(ob_view::apps::apps(input))
         .map_err(|err| ViewError::State(err.to_string()))
+}
+
+fn bindings(root: &Path) -> Result<Value, ViewError> {
+    let (list, fault) = ob_bindings_run::load(root, ob_bindings::BindingPane::Tickets);
+    let model = Bindings {
+        bindings: list
+            .iter()
+            .map(|binding| BindingRow {
+                key: binding.key.clone(),
+                label: binding.label.clone(),
+                prompt: binding.prompt.clone(),
+                digest: ob_bindings_run::digest(binding),
+            })
+            .collect(),
+        fault,
+    };
+
+    serde_json::to_value(model).map_err(|err| ViewError::State(err.to_string()))
 }
 
 fn extra(built: Result<Value, view_extra::Unreadable>) -> Result<Value, ViewError> {
@@ -218,6 +238,7 @@ pub(crate) async fn answer(
     handle: &ViewHandle,
     rest: String,
     worklist: Option<Arc<Value>>,
+    lists: Lists,
 ) -> Option<Reply> {
     let spawn_path = format!("/{rest}");
 
@@ -237,10 +258,12 @@ pub(crate) async fn answer(
 
         let mut built = match rest.as_str() {
             "apps" => apps(&meta, &root),
+            "bindings" => bindings(&root),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
             _ => {
                 let mut settings = Settings::of(&root_config(&root));
                 settings.worklist = worklist;
+                settings.lists = lists;
 
                 view_with(&meta, &rest, probe, &settings, &|rows| {
                     facts_of(&root, rows)
@@ -312,6 +335,7 @@ mod tests {
             ViewKey::Agent(ws()),
             ViewKey::Top(ws()),
             ViewKey::Worklist,
+            ViewKey::Bindings,
             ViewKey::Prs(PrKind::Prs),
             ViewKey::Prs(PrKind::Reviews),
             ViewKey::Stats,
@@ -374,10 +398,10 @@ mod tests {
         std::fs::create_dir_all(&meta).expect("meta");
         std::fs::write(meta.join("state.json"), r#"{"version":1,"workspaces":{}}"#).expect("state");
         let handle = ViewHandle::new(dir.path());
-        let missing = answer(&handle, "turns/w9".to_owned(), None)
+        let missing = answer(&handle, "turns/w9".to_owned(), None, Lists::default())
             .await
             .expect("reply");
-        let sidebar = answer(&handle, "sidebar".to_owned(), None)
+        let sidebar = answer(&handle, "sidebar".to_owned(), None, Lists::default())
             .await
             .expect("reply");
 

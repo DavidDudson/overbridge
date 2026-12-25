@@ -105,6 +105,8 @@ values! {
     SIDEBAR_MAX = 400,
     RAIL = 52,
     DIFF_PANEL = 432,
+    DETAIL_PANEL = 300,
+    AGENT_LIST = 560,
     TRACK = 5,
     TRACK_GAP = 1,
     TAB_UNDERLINE = 3,
@@ -132,6 +134,8 @@ values! {
     GAUGE_SEGMENT_WIDTH = 6,
     GAUGE_SEGMENT_HEIGHT = 8,
     FILTER_FIELD = 280,
+    PERF_NAV = 200,
+    TABLE_NUMBER = 96,
 }
 
 values! {
@@ -175,7 +179,12 @@ pub mod running {
     pub const MEMORY: f32 = 72.0;
     pub const UP: f32 = 56.0;
     pub const STATUS: f32 = 150.0;
+    pub const PROBLEM: f32 = 220.0;
     pub const ACTIONS: f32 = 180.0;
+    pub const PANEL: f32 = 380.0;
+    pub const PANEL_BELOW: f32 = 280.0;
+    pub const FACT: f32 = 72.0;
+    pub const TABLE_MIN: f32 = 640.0;
 }
 
 #[cfg(test)]

@@ -4,17 +4,19 @@
 //! agent runs this process and what time it is, so the pane reads no clock.
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
-use ob_proto::gui::{RequestRow, Requests};
+use ob_proto::gui::{RequestRow, RequestShown, RequestStatus, Requests};
 
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
-use crate::requests::{Choice, Inbox, Refusal, detail, lines, waits};
+use crate::requests::{Choice, Inbox, Refusal, Seen, is_permission, waits};
 use crate::slot::Slot;
+use ob_units::{Millis, ShortAge};
 
 const DENY_NOTE_MAX_CHARS: usize = 1000;
 const DENY_NOTE_ROW_CHARS: usize = 60;
+const FACT_LABEL: usize = 11;
 
 fn note_rows(text: &str) -> Vec<ViewLine> {
     let typed: Vec<char> = text.chars().chain(['█']).collect();
@@ -36,16 +38,130 @@ fn note_rows(text: &str) -> Vec<ViewLine> {
     rows
 }
 
-const fn prompt_text(pending: Option<Choice>) -> &'static str {
-    match pending {
-        None => "a approve  w approve for the workspace  d deny  N deny with a note  esc cancel",
-        Some(Choice::Approve { workspace: false }) => "approve? y confirms, esc cancels",
-        Some(Choice::Approve { workspace: true }) => {
-            "approve and let the workspace run it again? y confirms, esc cancels"
-        }
-        Some(Choice::Deny) => "deny? y confirms, esc cancels",
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RequestButton {
+    pub label: &'static str,
+    pub key: &'static str,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RequestSections {
+    pub card: Vec<ViewLine>,
+    pub buttons: Vec<RequestButton>,
+    pub prompt: Vec<ViewLine>,
+    pub queue: Vec<ViewLine>,
+}
+
+const fn button(label: &'static str, key: &'static str) -> RequestButton {
+    RequestButton { label, key }
+}
+
+fn offered(row: &RequestRow, pending: Option<Choice>) -> Vec<RequestButton> {
+    if pending.is_some() {
+        return vec![button("Confirm", "y"), button("Cancel", "escape")];
+    }
+    let deny_note = button("Deny with a note", "N");
+
+    if row.status == RequestStatus::Manual {
+        vec![button("Deny", "d"), deny_note]
+    } else if is_permission(row) {
+        vec![button("Allow once", "a"), button("Decline", "d"), deny_note]
+    } else if row.tainted {
+        vec![button("Approve once", "a"), button("Deny", "d"), deny_note]
+    } else {
+        vec![
+            button("Approve once", "a"),
+            button("Approve for workspace", "w"),
+            button("Deny", "d"),
+            deny_note,
+        ]
     }
 }
+
+fn confirm_text(row: &RequestRow, choice: Choice) -> String {
+    let what = match (is_permission(row), choice) {
+        (true, Choice::Deny) => "Decline this permission prompt",
+        (true, Choice::Approve { .. }) => "Allow this tool call once",
+        (false, Choice::Deny) => "Deny",
+        (false, Choice::Approve { workspace: false }) => "Run exactly as shown",
+        (false, Choice::Approve { workspace: true }) => {
+            "Run exactly as shown, and again for this workspace while no outside text is in play"
+        }
+    };
+
+    format!("{what}? y confirms, esc cancels")
+}
+
+fn status_text(row: &RequestRow, now_ms: u64) -> String {
+    if row.status == RequestStatus::Manual {
+        return "manual".to_owned();
+    }
+    let left = Millis::from(row.expires_at.saturating_sub(now_ms));
+    let mut text = if now_ms >= row.expires_at {
+        "expired".to_owned()
+    } else {
+        format!("pending, expires in {}", ShortAge::from(left))
+    };
+
+    if is_permission(row) {
+        text.push_str(". If unanswered, it is declined and the agent continues with other work");
+    } else if let Some(timeout) = row.timeout_ms {
+        let seconds = timeout.saturating_add(500) / 1000;
+        text = format!("{text}, timeout {seconds}s");
+    }
+
+    text
+}
+
+fn fact(label: &str, text: String, token: Token) -> ViewLine {
+    ViewLine {
+        spans: vec![
+            Span::new(format!("{label:<FACT_LABEL$}"), Token::InkMuted),
+            Span::new(text, token),
+        ],
+        selected: false,
+    }
+}
+
+fn card(row: &RequestRow, shown: &RequestShown, now_ms: u64) -> Vec<ViewLine> {
+    let mut out = vec![ViewLine::plain(shown.heading.clone(), Token::InkMuted)];
+    out.extend(
+        shown
+            .argv
+            .iter()
+            .map(|arg| ViewLine::plain(arg.clone(), Token::InkBright)),
+    );
+    if let Some(why) = &shown.why {
+        out.push(ViewLine::plain(
+            "reason (written by the agent, not verified):",
+            Token::InkMuted,
+        ));
+        out.push(ViewLine::plain(why.clone(), Token::Ink));
+    }
+    out.push(fact("folder", shown.cwd.clone(), Token::Ink));
+    out.push(fact("workspace", shown.ws.clone(), Token::Ink));
+    let origin = if row.tainted {
+        Token::StatusAttention
+    } else {
+        Token::Ink
+    };
+    out.extend(shown.origin.iter().enumerate().map(|(at, text)| {
+        let label = if at == 0 { "origin" } else { "" };
+
+        fact(label, text.clone(), origin)
+    }));
+    out.push(fact("status", status_text(row, now_ms), Token::Ink));
+    out.push(fact("request", row.id.clone(), Token::InkMuted));
+    if row.status == RequestStatus::Manual {
+        out.push(ViewLine::plain(
+            "a sudo command is never run here. Run it yourself, then deny to clear it",
+            Token::StatusAttention,
+        ));
+    }
+
+    out
+}
+
 #[derive(Debug)]
 pub struct RequestsPane {
     slot: Slot<Requests>,
@@ -54,6 +170,7 @@ pub struct RequestsPane {
     noting: Option<String>,
     under_agent: bool,
     now_ms: u64,
+    whole: bool,
     call: Option<ActionCall>,
     note: Option<&'static str>,
     wanted: Option<String>,
@@ -62,9 +179,16 @@ pub struct RequestsPane {
 const fn refusal_text(refusal: Refusal) -> &'static str {
     match refusal {
         Refusal::UnderAgent => "an agent runs this window: requests are for the user",
-        Refusal::NotAsked => "pick a request and a choice first",
+        Refusal::NotAsked => "pick a choice first",
         Refusal::Stale => "the request changed or is gone: read it again",
         Refusal::Expired => "the request expired",
+        Refusal::Sudo => "a sudo command is never run here. Run it yourself, then deny to clear it",
+        Refusal::NoText => "the server sent no text for this request: restart obd to approve",
+        Refusal::NotWhole => {
+            "the whole request is not in view. Scroll or enlarge the window to approve (deny still works)"
+        }
+        Refusal::PermissionOnce => "a permission prompt can only be allowed once",
+        Refusal::TaintedOnce => "a request from a turn with outside text can only be approved once",
     }
 }
 
@@ -79,6 +203,7 @@ impl RequestsPane {
             noting: None,
             under_agent,
             now_ms: 0,
+            whole: false,
             call: None,
             note: None,
             wanted: None,
@@ -151,7 +276,7 @@ impl RequestsPane {
 
     #[must_use]
     pub const fn wants_escape(&self) -> bool {
-        self.inbox.reviewing() || self.noting.is_some()
+        self.inbox.pending().is_some() || self.noting.is_some()
     }
 
     #[must_use]
@@ -159,21 +284,13 @@ impl RequestsPane {
         self.cursor
     }
 
-    #[must_use]
-    pub fn anchor(&self) -> usize {
-        let above = usize::from(self.slot.error().is_some());
-        let rows = self.slot.model().map_or(0, |model| model.rows.len());
-
-        above.saturating_add(if self.inbox.reviewing() {
-            rows.saturating_add(1)
-        } else {
-            self.cursor
-        })
-    }
-
     /// Milliseconds since the epoch, for request expiry.
     pub const fn set_now(&mut self, now_ms: u64) {
         self.now_ms = now_ms;
+    }
+
+    pub const fn set_whole(&mut self, whole: bool) {
+        self.whole = whole;
     }
 
     /// The confirmed decision, returned once.
@@ -195,8 +312,7 @@ impl RequestsPane {
     }
 
     fn start_note(&mut self) {
-        if self.inbox.reviewing() && self.inbox.pending().is_none() {
-            self.note = None;
+        if self.inbox.pending().is_none() && self.choose(Choice::Deny) {
             self.noting = Some(String::new());
         }
     }
@@ -210,7 +326,6 @@ impl RequestsPane {
             self.noting = Some(text);
             return;
         }
-        self.inbox.choose(Choice::Deny);
         self.confirm();
         if let Some(call) = &mut self.call {
             call.args.insert("note".to_owned(), text.into());
@@ -230,21 +345,36 @@ impl RequestsPane {
         self.inbox.cancel();
     }
 
-    fn review(&mut self) {
-        if let Some(row) = self
+    fn picked(&self) -> Option<&RequestRow> {
+        self.slot.model()?.rows.get(self.cursor)
+    }
+
+    /// Whether the choice is now held for confirmation.
+    fn choose(&mut self, choice: Choice) -> bool {
+        let Some(row) = self
             .slot
             .model()
             .and_then(|model| model.rows.get(self.cursor))
-        {
-            self.inbox.review(row);
-        }
+        else {
+            return false;
+        };
+        self.note = self.inbox.choose(row, choice, self.whole).map(refusal_text);
+
+        self.note.is_none()
     }
 
     fn confirm(&mut self) {
         let Some(model) = self.slot.model() else {
             return;
         };
-        match self.inbox.confirm(model, self.now_ms, self.under_agent) {
+        match self.inbox.confirm(
+            model,
+            self.now_ms,
+            Seen {
+                under_agent: self.under_agent,
+                whole: self.whole,
+            },
+        ) {
             Ok(call) => {
                 self.call = Some(call);
                 self.note = None;
@@ -254,69 +384,75 @@ impl RequestsPane {
     }
 
     #[must_use]
-    pub fn lines(&self) -> Vec<ViewLine> {
-        let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
+    pub fn sections(&self) -> RequestSections {
+        let mut out = RequestSections::default();
+        out.card.extend(self.slot.error().map(error_line));
         let Some(model) = self.slot.model() else {
-            if out.is_empty() {
-                out.push(ViewLine::plain("no requests read yet", Token::InkMuted));
+            if out.card.is_empty() {
+                out.card
+                    .push(ViewLine::plain("no requests read yet", Token::InkMuted));
             }
             return out;
         };
-        if model.rows.is_empty() {
-            out.push(ViewLine::plain("nothing waits on you", Token::InkMuted));
+        let Some(row) = self.picked() else {
+            out.card
+                .push(ViewLine::plain("nothing waits on you", Token::InkMuted));
+            return out;
+        };
+        if let Some(shown) = &row.shown {
+            out.card.extend(card(row, shown, self.now_ms));
+        } else {
+            out.card.push(ViewLine::plain(
+                refusal_text(Refusal::NoText),
+                Token::StatusFailed,
+            ));
         }
-        for (index, line) in lines(model).iter().enumerate() {
-            let token = if line.actionable {
-                Token::Ink
-            } else {
-                Token::InkMuted
-            };
-            out.push(ViewLine {
-                spans: vec![
-                    Span::new(format!("{} ", line.short_id), Token::InkMuted),
-                    Span::new(format!("{}  ", line.request.ws), Token::InkBright),
-                    Span::new(line.command.clone(), token),
-                ],
-                selected: index == self.cursor,
-            });
-        }
-        if self.inbox.reviewing()
-            && let Some(row) = model.rows.get(self.cursor)
-        {
-            let shown = detail(row);
-            out.push(ViewLine::plain("", Token::Ink));
-            out.push(ViewLine::plain(
-                format!("run   {}", shown.command),
-                Token::Ink,
-            ));
-            out.push(ViewLine::plain(
-                format!("in    {}", shown.cwd),
-                Token::InkMuted,
-            ));
-            out.push(ViewLine::plain(
-                format!("why   {}", shown.why),
-                Token::InkMuted,
-            ));
-            out.extend(
-                shown
-                    .taint
-                    .iter()
-                    .map(|text| ViewLine::plain(format!("taint {text}"), Token::StatusAttention)),
+        if let Some(text) = &self.noting {
+            out.prompt.extend(note_rows(text));
+        } else if waits(row) {
+            out.buttons = offered(row, self.inbox.pending());
+            out.prompt.extend(
+                self.inbox
+                    .pending()
+                    .map(|choice| ViewLine::plain(confirm_text(row, choice), Token::InkBright)),
             );
-            if let Some(text) = &self.noting {
-                out.extend(note_rows(text));
-            } else {
-                out.push(ViewLine::plain(
-                    prompt_text(self.inbox.pending()),
-                    Token::InkBright,
-                ));
-            }
         }
-        if let Some(note) = self.note {
-            out.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
+        out.prompt.extend(
+            self.note
+                .map(|note| ViewLine::plain(format!("! {note}"), Token::StatusFailed)),
+        );
+        let others = model
+            .rows
+            .iter()
+            .cycle()
+            .skip(self.cursor.saturating_add(1))
+            .take(model.rows.len().saturating_sub(1))
+            .filter_map(|other| other.shown.as_ref());
+        out.queue.extend(others.map(|shown| ViewLine {
+            spans: vec![
+                Span::new(shown.ws.clone(), Token::InkMuted),
+                Span::new(shown.line.clone(), Token::Ink),
+            ],
+            selected: false,
+        }));
+        if !out.queue.is_empty() {
+            out.queue
+                .insert(0, ViewLine::plain("Next in line", Token::InkBright));
         }
 
         out
+    }
+
+    #[must_use]
+    pub fn lines(&self) -> Vec<ViewLine> {
+        let RequestSections {
+            card,
+            prompt,
+            queue,
+            ..
+        } = self.sections();
+
+        [card, prompt, queue].concat()
     }
 }
 
@@ -341,13 +477,15 @@ impl Pane<Vec<ViewLine>> for RequestsPane {
         match name.as_str() {
             "j" | "down" => self.move_cursor(1),
             "k" | "up" => self.move_cursor(-1),
-            "enter" => {
-                self.note = None;
-                self.review();
+            "a" => {
+                self.choose(Choice::Approve { workspace: false });
             }
-            "a" => self.inbox.choose(Choice::Approve { workspace: false }),
-            "w" => self.inbox.choose(Choice::Approve { workspace: true }),
-            "d" => self.inbox.choose(Choice::Deny),
+            "w" => {
+                self.choose(Choice::Approve { workspace: true });
+            }
+            "d" => {
+                self.choose(Choice::Deny);
+            }
             "N" => self.start_note(),
             "y" => self.confirm(),
             "escape" => {
@@ -368,7 +506,6 @@ impl Pane<Vec<ViewLine>> for RequestsPane {
 #[cfg(test)]
 mod tests {
     use ob_gui_api::Modifiers;
-    use ob_proto::gui::RequestStatus;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -398,6 +535,15 @@ mod tests {
             status: RequestStatus::Pending,
             digest: digest.to_owned(),
             kind: None,
+            shown: Some(RequestShown {
+                heading: "command".to_owned(),
+                argv: vec!["[0] rm".to_owned(), "[1] x".to_owned()],
+                line: "rm x".to_owned(),
+                cwd: "/work".to_owned(),
+                ws: "ws1".to_owned(),
+                origin: vec!["clean turn".to_owned()],
+                why: Some("clean".to_owned()),
+            }),
         }
     }
 
@@ -405,6 +551,7 @@ mod tests {
         let mut pane = RequestsPane::new(under_agent);
         let body = serde_json::to_string(&Requests { rows }).unwrap_or_default();
         pane.refresh(&Served(body));
+        pane.set_whole(true);
         pane
     }
 
@@ -427,7 +574,7 @@ mod tests {
 
         press(&mut pane, &["y"]);
         assert_eq!(pane.take_call(), None);
-        press(&mut pane, &["enter", "w", "y"]);
+        press(&mut pane, &["w", "y"]);
 
         assert_eq!(
             pane.take_call(),
@@ -446,10 +593,8 @@ mod tests {
         pane.refresh(&Served(
             serde_json::to_string(&Requests { rows }).unwrap_or_default(),
         ));
-        let selected = |pane: &RequestsPane| pane.lines().iter().position(|line| line.selected);
 
-        assert_eq!(selected(&pane), Some(1));
-        assert_eq!(pane.lines().len(), 3);
+        assert_eq!(pane.cursor(), 1);
         assert_eq!(
             [
                 pane.waiting_in("ws1"),
@@ -459,13 +604,11 @@ mod tests {
             [2, 1, 0]
         );
         press(&mut pane, &["j"]);
-        assert_eq!((selected(&pane), pane.anchor()), (Some(2), 2));
-        press(&mut pane, &["enter"]);
-        assert_eq!(pane.anchor(), 4);
+        assert_eq!(pane.cursor(), 2);
         pane.select_workspace("ws2");
         press(&mut pane, &["y"]);
 
-        assert_eq!(selected(&pane), Some(0));
+        assert_eq!(pane.cursor(), 0);
         assert_eq!(pane.take_call(), None);
     }
 
@@ -473,9 +616,9 @@ mod tests {
     fn deny_and_cancel() {
         let mut pane = pane_with(vec![row("abc", "d1")], false);
 
-        press(&mut pane, &["enter", "d", "escape", "y"]);
+        press(&mut pane, &["d", "escape", "y"]);
         assert_eq!(pane.take_call(), None);
-        press(&mut pane, &["enter", "d", "y"]);
+        press(&mut pane, &["d", "y"]);
 
         assert_eq!(pane.take_call(), Some(request_deny_call("abc", "d1")));
     }
@@ -484,9 +627,7 @@ mod tests {
     fn shift_n_denies_with_the_typed_note() {
         let mut pane = pane_with(vec![row("abc", "d1")], false);
 
-        press(&mut pane, &["N"]);
-        assert!(!pane.writing());
-        press(&mut pane, &["enter", "N", "enter"]);
+        press(&mut pane, &["N", "enter"]);
         assert_eq!(pane.take_call(), None);
         pane.insert("use rgx");
         press(&mut pane, &["backspace", "enter"]);
@@ -501,7 +642,7 @@ mod tests {
     fn a_long_note_wraps_so_its_end_stays_on_screen() {
         let mut pane = pane_with(vec![row("abc", "d1")], false);
 
-        press(&mut pane, &["enter", "N"]);
+        press(&mut pane, &["N"]);
         pane.insert(&"a".repeat(60));
         pane.insert("end");
 
@@ -517,10 +658,10 @@ mod tests {
     }
 
     #[test]
-    fn escape_drops_the_note_and_keeps_the_review() {
+    fn escape_drops_the_note_and_the_choice() {
         let mut pane = pane_with(vec![row("abc", "d1")], false);
 
-        press(&mut pane, &["enter", "N"]);
+        press(&mut pane, &["N"]);
         pane.insert("no");
         press(&mut pane, &["escape", "d", "y"]);
 
@@ -531,7 +672,7 @@ mod tests {
     fn an_agent_never_confirms_and_the_user_is_told_why() {
         let mut pane = pane_with(vec![row("abc", "d1")], true);
 
-        press(&mut pane, &["enter", "a", "y"]);
+        press(&mut pane, &["a", "y"]);
 
         assert_eq!(pane.take_call(), None);
         assert_eq!(
@@ -543,7 +684,7 @@ mod tests {
     #[test]
     fn a_request_that_changed_under_the_cursor_is_refused() {
         let mut pane = pane_with(vec![row("abc", "d1")], false);
-        press(&mut pane, &["enter", "a"]);
+        press(&mut pane, &["a"]);
         let body = serde_json::to_string(&Requests {
             rows: vec![row("abc", "d2")],
         })
@@ -565,7 +706,7 @@ mod tests {
             vec![row("pppp", "d0"), row("aaaa", "d1"), row("bbbb", "d2")],
             false,
         );
-        press(&mut pane, &["j", "enter", "a"]);
+        press(&mut pane, &["j", "a"]);
         let gone = serde_json::to_string(&Requests {
             rows: vec![row("aaaa", "d1"), row("bbbb", "d2")],
         })
@@ -578,7 +719,7 @@ mod tests {
             Some(request_approve_call("aaaa", "d1", false))
         );
 
-        press(&mut pane, &["enter", "a"]);
+        press(&mut pane, &["a"]);
         let removed = serde_json::to_string(&Requests {
             rows: vec![row("bbbb", "d2")],
         })
@@ -590,31 +731,76 @@ mod tests {
     }
 
     #[test]
-    fn the_list_and_the_prompt_show_what_the_user_decides() {
-        let mut pane = pane_with(
-            vec![row("abcdef123456", "d1"), row("zzzzzzzzzzzz", "d2")],
-            false,
-        );
-        press(&mut pane, &["j", "enter", "a"]);
+    fn the_card_the_prompt_and_the_queue_show_what_the_user_decides() {
+        let mut next = row("zzzz", "d2");
+        if let Some(shown) = &mut next.shown {
+            shown.line = "ls".to_owned();
+        }
+        let mut picked = row("abcd", "d1");
+        picked.timeout_ms = Some(60_000);
+        let mut pane = pane_with(vec![picked, next], false);
+        press(&mut pane, &["a"]);
 
         assert_eq!(
             texts(&pane),
             [
-                "abcdef12 ws1  rm x",
-                "zzzzzzzz ws1  rm x",
-                "",
-                "run   rm x",
-                "in    /work",
-                "why   clean",
-                "approve? y confirms, esc cancels",
+                "command",
+                "[0] rm",
+                "[1] x",
+                "reason (written by the agent, not verified):",
+                "clean",
+                "folder     /work",
+                "workspace  ws1",
+                "origin     clean turn",
+                "status     pending, expires in 1s, timeout 60s",
+                "request    abcd",
+                "Run exactly as shown? y confirms, esc cancels",
+                "Next in line",
+                "ws1ls",
             ]
         );
-        assert_eq!(
-            pane.lines()
+    }
+
+    #[test]
+    fn each_kind_of_request_offers_only_what_it_can_take() {
+        let mut sudo = row("abc", "d1");
+        sudo.status = RequestStatus::Manual;
+        let mut prompt = row("abc", "d1");
+        prompt.kind = Some("permission".to_owned());
+        let mut tainted = row("abc", "d1");
+        tainted.tainted = true;
+        let cases = [
+            (row("abc", "d1"), "a w d N"),
+            (sudo, "d N"),
+            (prompt, "a d N"),
+            (tainted, "a d N"),
+        ];
+
+        for (subject, want) in cases {
+            let keys: Vec<&str> = pane_with(vec![subject], false)
+                .sections()
+                .buttons
                 .iter()
-                .map(|line| line.selected)
-                .collect::<Vec<_>>()[..2],
-            [false, true]
+                .map(|button| button.key)
+                .collect();
+
+            assert_eq!(keys.join(" "), want);
+        }
+    }
+
+    #[test]
+    fn a_request_not_wholly_in_view_is_not_armed_and_says_why() {
+        let mut pane = pane_with(vec![row("abc", "d1")], false);
+        pane.set_whole(false);
+
+        press(&mut pane, &["a"]);
+
+        assert_eq!(pane.take_call(), None);
+        assert_eq!(
+            texts(&pane).last().map(String::as_str),
+            Some(
+                "! the whole request is not in view. Scroll or enlarge the window to approve (deny still works)"
+            )
         );
     }
 }

@@ -104,6 +104,7 @@ check-queue:
   # heavy-max-parallel: 1   # at most this many compile / whole-suite checks (nx, ng, ngc, tsc, test runners) at once; 0 = only max-parallel; root config.yml only
   # heavy-threads: 1        # workers a heavy check may use in place of threads; 0 = threads; root config.yml only
   # heavy-memory-mb: 4096   # --max-old-space-size for a heavy check (NODE_OPTIONS); 0 = none; root config.yml only
+  # heavy-memory-floor-mb: 0   # hold a heavy check whose recorded peak would leave less than this available; 0 = off; root config.yml only
   bin-dirs: [node_modules/.bin]  # a bare program in a check runs from the nearest of these first; [] leaves it to PATH
   # Checks start by the workspace's class (the root config.yml's priority-classes; default high, normal, low),
   # and the @work list ranks items of the same priority by class.
@@ -121,7 +122,6 @@ check-queue:
 # loop:
 #   pr: false
 #   approve: auto
-
 # How overbridge sync-main brings a branch up to date: merge (default) or rebase. Stacks always rebase.
 # sync:
 #   strategy: rebase

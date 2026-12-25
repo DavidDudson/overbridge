@@ -2,9 +2,9 @@
 //! unchanged.
 
 use ob_proto::gui::{
-    Agent, Apps, AppsUsage, Changed, Diff, DiffNotes, HeldReview, Hello, LocalWork, Proposals, Prs,
-    Requests, Resync, Review, Sidebar, Snapshot, SpawnSpec, Stats, TaskStatus, Top, TopMenu, Turns,
-    Worklist,
+    Agent, Apps, AppsUsage, Bindings, Changed, Diff, DiffNotes, HeldReview, Hello, LocalWork,
+    Proposals, Prs, Requests, Resync, Review, Sidebar, Snapshot, SpawnSpec, Stats, TaskStatus, Top,
+    TopMenu, Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
 use pretty_assertions::assert_eq;
@@ -64,6 +64,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-diff-notes" => round_trip::<DiffNotes>(&json, &file),
             "gui-local" => round_trip::<LocalWork>(&json, &file),
             "gui-menu" => round_trip::<TopMenu>(&json, &file),
+            "gui-bindings" => round_trip::<Bindings>(&json, &file),
             other => Err(format!("{file}: no model for {other}")),
         };
         done?;

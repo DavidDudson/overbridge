@@ -17,8 +17,10 @@ ob-fs = { path = "../ob-fs" }
 ob-guard = { path = "../ob-guard" }
 ob-pane = { path = "../ob-pane" }
 ob-proc = { path = "../ob-proc" }
+ob-request = { path = "../ob-request" }
 ob-request-policy = { path = "../ob-request-policy" }
 ob-termtext = { path = "../ob-termtext" }
+ob-units = { path = "../ob-units" }
 getrandom.workspace = true
 ob-shellview = { path = "../ob-shellview" }
 regex.workspace = true

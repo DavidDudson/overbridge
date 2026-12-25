@@ -542,7 +542,7 @@ mod tests {
         let reason = |id| found(&model, id).reason.map(|why| why.to_string());
 
         assert_eq!(reason("pane:Diff:s"), None);
-        assert_eq!(reason("pane:Perf:s"), Some("only in Perf".to_owned()));
+        assert_eq!(reason("pane:Perf:S"), Some("only in Perf".to_owned()));
         assert_eq!(reason("key:alt-d"), Some("no workspace is open".to_owned()));
         assert_eq!(reason("list:d"), Some("no row is selected".to_owned()));
         assert_eq!(reason("list:j"), None);

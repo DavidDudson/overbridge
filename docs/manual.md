@@ -440,6 +440,7 @@ An armada runs an epic or a set of tickets: a list of items and what each waits 
 - Dev loop:
   - `loop-item`, the sole work-item entry point: scope gate, plan approval, implement, self-review, then PR and green build. `--no-pr` or `loop.pr: false` stops before the PR.
   - `scope-item`
+  - `plan`: asks every open design question, gathers a design (made with Claude Design when there is none), example API and schema shapes and a benchmark baseline, then publishes a one-page plan for approval. `loop-item` runs it before plan mode.
   - `propose-changes` (comments mode, only where comments need approval, replaces `comment-recommend`)
   - `pickup` (also picks up a PR by URL, number, item id or branch)
   - `merge-main`, which also rebases
@@ -851,7 +852,7 @@ defaults:
 4. **Stop.** The command is killed (TERM, then KILL after 10 seconds) when it runs past `timeout-seconds` (exit 124),
    or when its process group uses no CPU for `stall-seconds` (exit 137). A call unable to start within `wait-seconds`
    gives up with exit 75. Otherwise it exits with the command's code. Each run's history record splits its
-   wait by what held it back (`waitsMs`: `heavy` slot, `headOfLine` behind a waiting heavy check, `parallel`,
+   wait by what held it back (`waitsMs`: `heavy` slot, `headOfLine` behind a waiting heavy check, `parallel`, `memory` floor,
    `queue` order, `load`, `cpu`), which `overbridge history --by queue` and the Stats tab sum by hour.
 5. **Wake.** An agent never waits on a busy queue. Its check waits at most `check-wake.agent-wait-seconds` (30), then
    keeps its place as a detached run and exits 75, and the agent ends its turn. `check --changed` queues its remaining
@@ -1015,6 +1016,7 @@ out; move it up if it must run.
 | `board.columns` | none | GitHub Projects v2 only: maps a `Status` column name (any case) to `todo`, `in-progress`, `blocked` or `done`. Unlisted names fall back to common ones (done, in progress, blocked), then to labels. Needs `gh auth refresh -s read:project` |
 | `loop.approve` | `ask` | `ask`: `loop-item` stops for you to approve its plan and scope. `auto`: it treats them as approved and carries on, for overnight runs; a scope `SPLIT` or `CLARIFY` still stops it. Settable in `overbridge.yml` and in the root `config.yml` under `defaults` (or per repo under `repos.<name>`) |
 | `loop.pr` | `true` | `true`: it then implements, self-reviews and opens the PR. `false`: it stops after self-review with the work committed on the branch and no PR (same as `/loop-item <id> --no-pr`; `--pr` overrides it for one run) |
+| `loop.plan` | `true` | `true`: `loop-item` runs the `plan` skill before plan mode: it asks the open design questions, gathers designs, contracts and baselines, and publishes a plan page. `false`: it goes straight to plan mode. |
 | `sync.strategy` | `merge` | `merge` or `rebase`: how `sync-main` brings a branch up to date. A rebase keeps a backup branch; `merge-main` pushes it with `--force-with-lease` without asking only when every commit on the branch is yours and nothing on origin would be lost. Stacks always rebase. |
 | `apps` | `[]` | launchable apps, see [Apps](#apps) |
 | `browser.mode` | `manual` | panel opens: `auto` when an app is ready, `manual` only on `overbridge browser open`, `off` never |
@@ -1038,6 +1040,7 @@ out; move it up if it must run.
 | `check-queue.heavy-max-parallel` | `1` | at most this many *heavy* checks (nx, ng, ngc, tsc, bundlers, test runners, `cargo` builds and tests, `just` recipes, `build`/`test` scripts: `is_heavy` in `crates/ob-check/src/flow_heavy.rs`) at once, beside `max-parallel`; `0` leaves only `max-parallel`. A heavy check that has not started never holds a light one, and a heavy check never takes the quick-check shortcut; root `config.yml` only |
 | `check-queue.heavy-threads` | `1` | workers a heavy check may use in place of `threads` (`NX_PARALLEL`, `NG_BUILD_MAX_WORKERS`, `GOMAXPROCS`, ...); `0` uses `threads`; root `config.yml` only |
 | `check-queue.heavy-memory-mb` | `4096` | `--max-old-space-size` for a heavy check (added to `NODE_OPTIONS` unless one is already set); `0` sets none; root `config.yml` only |
+| `check-queue.heavy-memory-floor-mb` | `0` | beside a running check, hold a heavy check while `MemAvailable`, less the highest peak of its last passing runs and the peaks of heavy runs started within `checkq.queue.load-settle`, is under this many MB; light checks pass a heavy one held this way; a check with no recorded peak is not held, and an idle queue always starts one. Linux only; `0` is off; root `config.yml` only |
 | `reclaim` | on | root `config.yml` only: a mapping `enabled` (`false` turns it off), `cpu-percent` (`80`, of all cores), `memory-percent` (`80`), `samples` (`3` passes, 20 s apart) and `grace-seconds` (`5`) and `machine` (the machine-wide loop: `enabled`, `dry-run`, `cpu-limit` `90`, `memory-percent` `92`, `memory-critical` `97`, `swap-rate` `500`, `psi-memory` `25`, `psi-cpu` `0`, `samples` `3`, `clear-samples` `4`, `cooldown-seconds` `60`, `sleep-max-seconds` `600`, `min-share` `3`, `protect`; `machine: false` turns it off). See the Reclaim paragraph under Server |
 | `check-queue.priority` | the default class | class of this repo's claims when no rule matches: a name from the root `priority-classes` |
 | `check-queue.priority-rules` | none | list of `{ priority, branch?, item?, type?, label? }`; the first rule whose regexes all match the claim or work item sets the class, for the check queue and the `@work` list |
@@ -1397,6 +1400,9 @@ bindings:
 
 A pane runs one binding at a time: while one runs, another binding key says so instead of starting a second. In the
 Pull Requests pane a binding runs beside a list refresh, and the focused list does not refresh while a prompt is open.
+
+The GUI's Work screen lists the `tickets` bindings above the list and runs one on the selected ticket. A binding with a
+`prompt` asks on that line (Enter runs, Esc cancels). It reads the block when the screen opens and on `r`.
 
 `run` gets these, beside `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF` (a variable with nothing to put in it is left out):
 
@@ -1907,6 +1913,7 @@ Four audited commands give an agent the few privileged actions it needs. Each is
   - It takes no path. It can remove only `index.lock` in the git dir of this workspace's own worktree of that repo (found from the worktree's `.git` file, checked from both ends, without running git).
   - It removes it only when it is a plain file older than 60 s and no git process holds that worktree: none has its working directory, command line or `GIT_DIR`/`GIT_INDEX_FILE`/`GIT_WORK_TREE` there. A git whose working directory cannot be read counts as holding it (macOS cannot read it, so a running git there always blocks).
   - It re-checks just before the unlink.
+- `overbridge plan page <plan.json> [--check]` checks a plan manifest and writes `plan.html` beside it, for the agent to publish as an artifact. It refuses a `goal`, `architecture` or `pattern` that is empty or too long to skim, and open questions. It also refuses a `ui` change with no design, an `api` or `db` change with no example, and a `perf` change with no baseline of at least three runs. The manifest's files must sit in the workspace or its scratch folder.
 - `overbridge pr receipts <repo> <manifest.json> [--pr n] [--check]` checks the evidence a PR owes and publishes it. The manifest lists entries of kind `screenshot`, `recording`, `perf`, `transcript` or `diagram` ([format](../plugin/skills/ship-pr/receipts.md)).
   - It is refused while an entry has no evidence, an entry marked `changed` has no `before`, a benchmark has under three runs a side, misses a target or improves no metric, or a file looks like it holds a credential. `waived` records the user's acceptance of a gap. `--check` only reports.
   - Publishing writes the `receipts` [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts), adds `receipts-interactive` (before/after sliders) for still-image pairs, and puts screenshots, recordings and benchmarks in the PR body at the `<!-- receipts -->` marker or over an earlier block.

@@ -1,5 +1,6 @@
 //! The review search's rows.
 
+use ob_prlist::insert_refs;
 use serde_json::{Value, json};
 
 use super::{
@@ -368,6 +369,7 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
         row.insert("via".into(), json!(teams.join(", ")));
     }
     insert_thread_counts(&mut row, &threads);
+    insert_refs(&mut row, node);
     let reviews = reviews_of(node)?;
 
     if !reviews.is_empty() {

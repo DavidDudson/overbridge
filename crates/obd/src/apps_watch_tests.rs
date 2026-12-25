@@ -36,7 +36,7 @@ fn a_start_a_ready_an_exit_and_a_stop_each_publish_once() {
     let record = root.join("@explore/.overbridge/apps/web/site.json");
     let live = Fake::default();
     let mut watch = Watch::default();
-    let mut tick = |listening| watch.tick(root, listening, &live);
+    let mut tick = |listening| watch.tick(root, listening, &live).apps;
 
     put(
         &root.join("@explore/web/overbridge.yml"),
@@ -81,11 +81,34 @@ fn an_app_is_not_ready_while_its_config_cannot_be_read() {
         &root.join("@explore/.overbridge/apps/web/site.json"),
         r#"{"pid":42,"startedAt":1}"#,
     );
-    assert!(watch.tick(root, true, &live), "first look");
+    assert!(watch.tick(root, true, &live).apps, "first look");
 
     put(
         &config,
         "apps:\n  - { id: site, dir: ., start: serve, ready: { tcp: 1 } }\n",
     );
-    assert!(watch.tick(root, true, &live), "ready once it reads");
+    assert!(watch.tick(root, true, &live).apps, "ready once it reads");
+}
+
+#[test]
+fn a_log_that_grows_publishes_the_logs_and_not_the_apps() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let root = dir.path();
+    let apps = root.join("@explore/.overbridge/apps/web");
+    let log = ob_apps::log_path(root, "@explore", "web", "site");
+    let live = Fake::default();
+    let mut watch = Watch::default();
+
+    live.alive.set(true);
+    put(&apps.join("site.json"), r#"{"pid":42,"startedAt":1}"#);
+    put(&log, "one\n");
+    watch.tick(root, true, &live);
+    let quiet = watch.tick(root, true, &live);
+    put(&log, "one\ntwo\n");
+    let grown = watch.tick(root, true, &live);
+
+    assert_eq!(
+        [(quiet.apps, quiet.logs), (grown.apps, grown.logs)],
+        [(false, false), (false, true)]
+    );
 }

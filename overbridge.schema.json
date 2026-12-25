@@ -170,6 +170,7 @@
       "additionalProperties": false,
       "properties": {
         "pr": { "type": "boolean", "description": "Whether loop-item opens the PR after self-review. false stops at a committed, reviewed branch (the same as `--no-pr`); `--pr` overrides it for one run. Default true." },
+        "plan": { "type": "boolean", "description": "true (default): loop-item runs the `plan` skill before plan mode, which asks the open design questions, gathers designs, contracts and baselines, and publishes a plan page." },
         "approve": { "type": "string", "enum": ["ask", "auto"], "description": "ask (default): loop-item stops for you to approve its plan and scope. auto: it approves its own plan and scope and continues, for unwatched runs. A scope-item SPLIT or CLARIFY still stops it." }
       }
     },
@@ -364,6 +365,11 @@
         },
         "heavy-memory-mb": {
           "description": "--max-old-space-size, in MB, added to NODE_OPTIONS for a heavy check unless the caller already sets one. Read only from the root config. 0 sets none. Default 4096.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "heavy-memory-floor-mb": {
+          "description": "Beside a running check, hold a heavy check while the available memory less the highest peak of its last passing runs is under this many MB. A check with no recorded peak is not held, and an idle queue always starts one. Linux only. Read only from the root config. Default 0 (off).",
           "type": "integer",
           "minimum": 0
         },

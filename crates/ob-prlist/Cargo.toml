@@ -16,6 +16,7 @@ serde_json = { workspace = true, features = ["preserve_order"] }
 
 [dev-dependencies]
 pretty_assertions.workspace = true
+rstest.workspace = true
 tempfile.workspace = true
 
 [lints]

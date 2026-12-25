@@ -51,7 +51,7 @@ pub(super) struct Receipt {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum Better {
+pub(crate) enum Better {
     Lower,
     Higher,
 }
@@ -67,7 +67,7 @@ pub(super) struct Metric {
     pub after: Vec<f64>,
 }
 
-pub(super) fn median(runs: &[f64]) -> Option<f64> {
+pub(crate) fn median(runs: &[f64]) -> Option<f64> {
     let mut sorted = runs.to_vec();
     sorted.sort_by(f64::total_cmp);
     let upper = sorted.get(sorted.len() / 2).copied()?;

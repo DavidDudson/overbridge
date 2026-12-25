@@ -221,6 +221,7 @@ mod tests {
             bots: None,
             silenced: None,
             review: None,
+            change: Vec::new(),
         }
     }
 

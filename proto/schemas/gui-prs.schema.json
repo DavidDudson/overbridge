@@ -24,6 +24,45 @@
       ],
       "type": "object"
     },
+    "PrChange": {
+      "properties": {
+        "ci": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "listed": {
+          "type": "boolean"
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "order": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "number",
+        "url",
+        "listed"
+      ],
+      "type": "object"
+    },
     "PrReviewEnv": {
       "description": "The review environment of a listed PR.",
       "properties": {
@@ -109,6 +148,12 @@
             "string",
             "null"
           ]
+        },
+        "change": {
+          "items": {
+            "$ref": "#/$defs/PrChange"
+          },
+          "type": "array"
         },
         "ci": {
           "type": [

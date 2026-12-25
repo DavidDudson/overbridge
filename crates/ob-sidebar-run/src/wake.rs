@@ -26,8 +26,9 @@ const RECONNECT: (Duration, Duration) = (Duration::from_secs(1), Duration::from_
 
 /// The greeting is not a change.
 #[must_use]
-pub const fn is_change(update: &Update) -> bool {
+pub fn is_change(update: &Update) -> bool {
     !matches!(update, Update::Hello(_))
+        && !matches!(update, Update::Changed(name) if name == "applogs")
 }
 
 /// Write time and length.

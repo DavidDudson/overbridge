@@ -43,8 +43,9 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// `bytes` of an image as a `data:` URI, by its magic number.
-pub(super) fn data_uri(bytes: &[u8]) -> String {
+pub(crate) fn data_uri(bytes: &[u8]) -> String {
     let mime = match bytes.first() {
+        Some(b'<') => "image/svg+xml",
         Some(0x89) => "image/png",
         Some(0xff) => "image/jpeg",
         Some(b'G') => "image/gif",
@@ -54,7 +55,7 @@ pub(super) fn data_uri(bytes: &[u8]) -> String {
     format!("data:{mime};base64,{}", base64(bytes))
 }
 
-fn escaped(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

@@ -17,7 +17,22 @@
       "expiresAt": 1760000060000,
       "timeoutMs": 1000,
       "status": "manual",
-      "digest": "d1"
+      "digest": "d1",
+      "shown": {
+        "heading": "command (exact argv, run with no shell):",
+        "argv": [
+          "[0] \"sudo\"",
+          "[1] \"ls\""
+        ],
+        "line": "\"sudo\" \"ls\"",
+        "cwd": "\"/w/ws1/app\"",
+        "ws": "\"ws1\"",
+        "origin": [
+          "TAINTED: approve once only",
+          "- \"web\""
+        ],
+        "why": "\"needs root\""
+      }
     },
     {
       "id": "fedcba9876543210fedcba9876543210",
@@ -35,7 +50,20 @@
       "timeoutMs": 1000,
       "status": "pending",
       "digest": "d1",
-      "kind": "permission"
+      "kind": "permission",
+      "shown": {
+        "heading": "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):",
+        "argv": [
+          "[0] \"sudo\"",
+          "[1] \"ls\""
+        ],
+        "line": "\"sudo\" \"ls\"",
+        "cwd": "\"/w/ws1/app\"",
+        "ws": "\"ws1\"",
+        "origin": [
+          "no outside text seen this turn. Still read the command"
+        ]
+      }
     }
   ]
 }

@@ -22,6 +22,38 @@ impl PrKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum PerfWindow {
+    Hour,
+    #[default]
+    Day,
+    Week,
+    All,
+}
+
+impl PerfWindow {
+    pub const ALL: [Self; 4] = [Self::Hour, Self::Day, Self::Week, Self::All];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Hour => "1h",
+            Self::Day => "24h",
+            Self::Week => "7d",
+            Self::All => "all",
+        }
+    }
+
+    pub(crate) const fn next(self) -> Self {
+        match self {
+            Self::Hour => Self::Day,
+            Self::Day => Self::Week,
+            Self::Week => Self::All,
+            Self::All => Self::Hour,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ViewKey {
     Sidebar,
@@ -30,8 +62,10 @@ pub enum ViewKey {
     Agent(String),
     Top(String),
     Worklist,
+    Bindings,
     Prs(PrKind),
     Stats,
+    Perf(PerfWindow),
     Turns(String),
     Requests,
     Proposals,
@@ -41,6 +75,7 @@ pub enum ViewKey {
     /// Diff of the workspace's repo folders.
     Diff(String),
     Procs,
+    Thread,
 }
 
 /// Only one path segment of letters, digits, `.`, `_` and `-`, so a name cannot reach another view or change what the path
@@ -87,10 +122,12 @@ impl ViewKey {
             ("apps", None) => Some(Self::Apps),
             ("apps-usage", None) => Some(Self::AppsUsage),
             ("worklist", None) => Some(Self::Worklist),
+            ("bindings", None) => Some(Self::Bindings),
             ("requests", None) => Some(Self::Requests),
             ("proposals", None) => Some(Self::Proposals),
             ("review", None) => Some(Self::Review),
             ("procs", None) => Some(Self::Procs),
+            ("thread", None) => Some(Self::Thread),
             ("stats" | "perf", None) => Some(Self::Stats),
             ("prs" | "prlist", Some(kind)) => PrKind::of(kind).map(Self::Prs),
             ("agent", Some(ws)) => workspace(ws).map(Self::Agent),
@@ -111,8 +148,10 @@ impl ViewKey {
             Self::Agent(ws) => format!("/view/agent/{ws}"),
             Self::Top(ws) => format!("/view/top/{ws}"),
             Self::Worklist => "/view/worklist".to_owned(),
+            Self::Bindings => "/view/bindings".to_owned(),
             Self::Prs(kind) => format!("/view/prs/{}", kind.name()),
             Self::Stats => "/view/stats".to_owned(),
+            Self::Perf(window) => format!("/view/perf/{}", window.name()),
             Self::Turns(ws) => format!("/view/turns/{ws}"),
             Self::Requests => "/view/requests".to_owned(),
             Self::Proposals => "/view/proposals".to_owned(),
@@ -120,6 +159,7 @@ impl ViewKey {
             Self::Held(ws) => format!("/view/held/{ws}"),
             Self::Diff(ws) => format!("/view/diff/{ws}"),
             Self::Procs => "/view/procs".to_owned(),
+            Self::Thread => "/view/thread".to_owned(),
         }
     }
 }
@@ -133,6 +173,7 @@ mod tests {
 
     #[rstest]
     #[case::sidebar("sidebar", Some(ViewKey::Sidebar))]
+    #[case::thread("thread", Some(ViewKey::Thread))]
     #[case::apps("apps", Some(ViewKey::Apps))]
     #[case::apps_usage("apps-usage", Some(ViewKey::AppsUsage))]
     #[case::top("top:w1", Some(ViewKey::Top("w1".to_owned())))]

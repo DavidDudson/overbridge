@@ -15,6 +15,8 @@ pub enum Gate {
     Load,
     /// The CPU is busier than `max-cpu-percent`, or has not been sampled yet.
     Cpu,
+    // The available memory less this check's recorded peak is under `heavy-memory-floor-mb`.
+    Memory,
 }
 
 /// The `check-queue` settings the gate reads.
@@ -29,6 +31,7 @@ pub struct Settings {
     pub load_settle_ms: u64,
     /// Passing runs of the exact command a skip needs, so one lucky run cannot send a slow check past the queue (`checkq.queue.skip-min-runs`).
     pub skip_min_runs: usize,
+    pub heavy_memory_floor_bytes: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,6 +40,7 @@ pub struct Machine {
     pub cores: f64,
     /// How busy the CPU was over the last poll; none before a second sample.
     pub cpu_percent: Option<f64>,
+    pub memory_available_bytes: Option<u64>,
     /// When the machine was read, in epoch milliseconds.
     pub now_ms: i64,
 }
@@ -86,6 +90,52 @@ pub fn heavy_slot_full(live: &[Ticket], settings: &Settings) -> bool {
             >= settings.heavy_max_parallel
 }
 
+#[must_use]
+pub fn memory_left(
+    item: &Ticket,
+    running: &[&Ticket],
+    settings: &Settings,
+    machine: &Machine,
+) -> Option<u64> {
+    let peak = item.peak_bytes.filter(|_| item.is_heavy())?;
+    let settle = i64::try_from(settings.load_settle_ms).unwrap_or(i64::MAX);
+    let unallocated = running
+        .iter()
+        .filter(|run| {
+            machine
+                .now_ms
+                .saturating_sub(run.running_since_ms.unwrap_or(machine.now_ms))
+                < settle
+        })
+        .filter_map(|run| run.peak_bytes)
+        .fold(0_u64, u64::saturating_add);
+
+    Some(
+        machine
+            .memory_available_bytes?
+            .saturating_sub(unallocated)
+            .saturating_sub(peak),
+    )
+}
+
+#[must_use]
+pub fn holds_heavy(item: &Ticket, live: &[Ticket], settings: &Settings, machine: &Machine) -> bool {
+    let running: Vec<&Ticket> = live.iter().filter(|run| run.is_running()).collect();
+
+    heavy_slot_full(live, settings)
+        || (!running.is_empty() && is_memory_short(item, &running, settings, machine))
+}
+
+fn is_memory_short(
+    item: &Ticket,
+    running: &[&Ticket],
+    settings: &Settings,
+    machine: &Machine,
+) -> bool {
+    memory_left(item, running, settings, machine)
+        .is_some_and(|left| left < settings.heavy_memory_floor_bytes)
+}
+
 /// Whether a check this quick starts at once instead of queueing. `run_ms` and `runs` are the exact command's own.
 #[must_use]
 pub fn skips_queue(estimate: Option<(u64, usize)>, settings: &Settings) -> bool {
@@ -105,9 +155,11 @@ pub fn decide(
 ) -> Gate {
     let cmp = comparator_for(live, overrides);
 
-    if !blockers_of(me, live, cmp, heavy_slot_full(live, settings))
-        .iter()
-        .all(|item| item.is_running())
+    if !blockers_of(me, live, cmp, |item| {
+        holds_heavy(item, live, settings, machine)
+    })
+    .iter()
+    .all(|item| item.is_running())
     {
         return Gate::Queue;
     }
@@ -142,6 +194,10 @@ fn cap_gate(me: &Ticket, running: &[&Ticket], settings: &Settings, machine: &Mac
         return Gate::Start;
     }
 
+    if is_memory_short(me, running, settings, machine) {
+        return Gate::Memory;
+    }
+
     // the load average counts threads waiting on more than the CPU, so it only backs up the measured CPU use
     let unsettled = unsettled_load(running, machine.now_ms, settings.load_settle_ms);
 
@@ -169,6 +225,7 @@ fn cap_gate(me: &Ticket, running: &[&Ticket], settings: &Settings, machine: &Mac
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     fn settings() -> Settings {
         Settings {
@@ -178,6 +235,7 @@ mod tests {
             heavy_max_parallel: 0,
             skip_queue_seconds: 5,
             load_settle_ms: 60_000,
+            heavy_memory_floor_bytes: 0,
             skip_min_runs: 3,
         }
     }
@@ -186,6 +244,7 @@ mod tests {
         load1: 0.0,
         cores: 8.0,
         cpu_percent: Some(10.0),
+        memory_available_bytes: None,
         now_ms: 0,
     };
 
@@ -211,6 +270,7 @@ mod tests {
             rank: Some(0),
             icon: None,
             heavy: heavy.then_some(true),
+            peak_bytes: None,
             run_pid: running.then_some(pid.saturating_add(1000)),
             running_since_ms: running.then_some(0),
             hold: None,
@@ -295,6 +355,7 @@ mod tests {
             load1: 100.0,
             cores: 8.0,
             cpu_percent: Some(100.0),
+            memory_available_bytes: None,
             now_ms: 0,
         };
         assert_eq!(
@@ -398,6 +459,85 @@ mod tests {
                 &unsampled,
                 10_000_000
             ),
+            Gate::Start
+        );
+    }
+
+    #[rstest]
+    #[case::heavy_below_the_floor(Kind::WaitingHeavy, Some(500), 1_499, Gate::Memory)]
+    #[case::heavy_at_the_floor(Kind::WaitingHeavy, Some(500), 1_500, Gate::Start)]
+    #[case::heavy_with_no_recorded_peak(Kind::WaitingHeavy, None, 0, Gate::Start)]
+    #[case::light_below_the_floor(Kind::Waiting, Some(500), 0, Gate::Start)]
+    fn the_memory_floor_holds_only_a_heavy_run_with_a_peak(
+        #[case] kind: Kind,
+        #[case] peak_bytes: Option<u64>,
+        #[case] available: u64,
+        #[case] want: Gate,
+    ) {
+        let text = memory_floor();
+        let me = Ticket {
+            peak_bytes,
+            ..item(2, 2, kind)
+        };
+        let at = Machine {
+            memory_available_bytes: Some(available),
+            ..IDLE
+        };
+        let live = [item(1, 1, Kind::Running), me.clone()];
+
+        assert_eq!(gate(&me, &live, &text, &at, 10_000_000), want);
+        assert_eq!(
+            gate(&me, std::slice::from_ref(&me), &text, &at, 10_000_000),
+            Gate::Start,
+            "an idle queue always starts one run"
+        );
+    }
+
+    fn memory_floor() -> Settings {
+        Settings {
+            heavy_memory_floor_bytes: 1_000,
+            ..settings()
+        }
+    }
+
+    #[rstest]
+    #[case::just_started(1_000, Gate::Memory)]
+    #[case::settled(61_000, Gate::Start)]
+    fn a_fresh_heavy_run_still_owes_its_peak(#[case] now: i64, #[case] want: Gate) {
+        let running = Ticket {
+            peak_bytes: Some(600),
+            ..item(1, 1, Kind::RunningHeavy)
+        };
+        let me = Ticket {
+            peak_bytes: Some(500),
+            ..item(2, 2, Kind::WaitingHeavy)
+        };
+        let at = Machine {
+            memory_available_bytes: Some(2_000),
+            ..IDLE
+        };
+
+        assert_eq!(
+            gate(&me, &[running, me.clone()], &memory_floor(), &at, now),
+            want
+        );
+    }
+
+    #[test]
+    fn a_light_ticket_passes_a_heavy_one_held_for_memory() {
+        let heavy = Ticket {
+            peak_bytes: Some(500),
+            ..item(2, 2, Kind::WaitingHeavy)
+        };
+        let light = item(3, 3, Kind::Waiting);
+        let at = Machine {
+            memory_available_bytes: Some(100),
+            ..IDLE
+        };
+        let live = [item(1, 1, Kind::Running), heavy, light.clone()];
+
+        assert_eq!(
+            gate(&light, &live, &memory_floor(), &at, 10_000_000),
             Gate::Start
         );
     }

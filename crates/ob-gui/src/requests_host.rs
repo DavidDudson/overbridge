@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Token};
-use ob_gui_views::{ActionCall, FetchError, RequestsPane, ViewKey, ViewLine};
+use ob_gui_views::{ActionCall, FetchError, RequestSections, RequestsPane, ViewKey, ViewLine};
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
@@ -42,6 +42,14 @@ impl Job {
     }
 }
 
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
 pub(crate) struct RequestsHost {
     pane: RequestsPane,
     actions: Arc<Mutex<Actions>>,
@@ -71,12 +79,7 @@ impl RequestsHost {
 
     /// Gives `key` to the pane; the job to run when the key confirmed a decision.
     pub(crate) fn key(&mut self, key: &Key, text: Option<&str>) -> (KeyOutcome, Option<Job>) {
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| {
-                u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-            });
-        self.pane.set_now(now_ms);
+        self.pane.set_now(now_ms());
         let outcome = if self.pane.writing() && is_text(key, text) {
             self.pane.insert(text.unwrap_or_default());
             KeyOutcome::Consumed
@@ -112,9 +115,10 @@ impl RequestsHost {
         self.pane.cursor()
     }
 
-    pub(crate) fn anchor(&self) -> usize {
-        self.pane.anchor()
+    pub(crate) const fn set_whole(&mut self, whole: bool) {
+        self.pane.set_whole(whole);
     }
+
     /// Returns whether to redraw.
     pub(crate) fn apply(&mut self, body: Result<String, FetchError>) -> bool {
         let fetch = Prefetched {
@@ -130,13 +134,16 @@ impl RequestsHost {
         self.apply(done.body);
     }
 
-    pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
-        let mut lines = self.pane.view();
+    pub(crate) fn sections(&mut self) -> RequestSections {
+        self.pane.set_now(now_ms());
+        let mut sections = self.pane.sections();
         if let Some(note) = &self.note {
-            lines.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
+            sections
+                .prompt
+                .push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
         }
 
-        lines
+        sections
     }
 }
 
@@ -151,7 +158,7 @@ mod tests {
     use super::*;
     use crate::test_obd::fake_obd;
 
-    const REQUESTS: &str = r#"{"rows":[{"id":"abcdef123456","ws":"ws1","argv":["rm","x"],"cwd":"/work","why":"clean","tainted":false,"taint":[],"createdAt":0,"expiresAt":99999999999999,"status":"pending","digest":"d1"}]}"#;
+    const REQUESTS: &str = r#"{"rows":[{"id":"abcdef123456","ws":"ws1","argv":["rm","x"],"cwd":"/work","why":"clean","tainted":false,"taint":[],"createdAt":0,"expiresAt":99999999999999,"status":"pending","digest":"d1","shown":{"heading":"command","argv":["[0] rm","[1] x"],"line":"rm x","cwd":"/work","ws":"ws1","origin":["clean turn"],"why":"clean"}}]}"#;
     const OK: &str = r#"{"id":"act-1","status":"ok"}"#;
 
     fn press(host: &mut RequestsHost, names: &[&str]) -> Option<Job> {
@@ -176,8 +183,9 @@ mod tests {
         std::fs::write(dir.join(".overbridge").join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
         let mut host = RequestsHost::new(dir.clone(), Some(daemon), false);
         host.finish(host.reader().run());
+        host.set_whole(true);
 
-        let job = press(&mut host, &["enter", "a", "y"]).expect("a confirmed decision is a job");
+        let job = press(&mut host, &["a", "y"]).expect("a confirmed decision is a job");
         host.finish(job.run());
 
         let sent = posted.lock().expect("lock").clone();
@@ -199,8 +207,8 @@ mod tests {
             )]
         );
         assert_eq!(
-            host.lines().first().map(ViewLine::text).as_deref(),
-            Some("abcdef12 ws1  rm x")
+            host.sections().card.first().map(ViewLine::text).as_deref(),
+            Some("command")
         );
     }
 
@@ -216,11 +224,12 @@ mod tests {
         std::fs::write(dir.join(".overbridge").join(HUMAN_TOKEN_FILE), "s3cret").expect("token");
         let mut host = RequestsHost::new(dir.clone(), Some(daemon), false);
         host.finish(host.reader().run());
+        host.set_whole(true);
 
-        let job = press(&mut host, &["enter", "d", "y"]).expect("a job");
+        let job = press(&mut host, &["d", "y"]).expect("a job");
         host.finish(job.run());
 
-        let shown = host.lines().last().map(ViewLine::text);
+        let shown = host.sections().prompt.last().map(ViewLine::text);
         std::fs::remove_dir_all(&dir).unwrap_or_default();
         assert_eq!(shown.as_deref(), Some("! request is gone"));
     }

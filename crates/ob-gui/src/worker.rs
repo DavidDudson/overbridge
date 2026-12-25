@@ -36,6 +36,7 @@ pub(crate) enum Command {
 pub(crate) enum Event {
     Read(ViewKey, Result<String, FetchError>),
     Stale(ViewKey),
+    AppLogs,
     /// For the pane's message row.
     Note(String),
     /// Only the workspace list's threads send this.
@@ -82,6 +83,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
                 ViewKey::Sidebar,
                 ViewKey::Apps,
                 ViewKey::Procs,
+                ViewKey::Thread,
                 ViewKey::Prs(PrKind::Prs),
                 ViewKey::Prs(PrKind::Reviews),
                 ViewKey::Requests,
@@ -197,6 +199,9 @@ impl Worker {
             Update::Reload => self.stale(ViewKey::AppsUsage) && self.read_all(),
             Update::Changed(name) if ViewKey::from_changed(&name) == Some(ViewKey::AppsUsage) => {
                 self.stale(ViewKey::AppsUsage)
+            }
+            Update::Changed(name) if name == "applogs" => {
+                self.ws.is_some() || self.tell(Event::AppLogs)
             }
             Update::Changed(name) => {
                 let shown = watched(self.ws.as_deref());
@@ -444,6 +449,7 @@ mod tests {
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
         } else if path == "/view/config/gui-views"
             || path == "/view/apps"
+            || path == "/view/thread"
             || path == "/view/requests"
             || path == "/view/proposals"
             || path.starts_with("/view/prs")
@@ -494,12 +500,14 @@ mod tests {
                 Event::Read(
                     ViewKey::Apps
                     | ViewKey::Procs
+                    | ViewKey::Thread
                     | ViewKey::Prs(_)
                     | ViewKey::Requests
                     | ViewKey::Proposals,
                     _,
                 )
-                | Event::Stale(_) => {}
+                | Event::Stale(_)
+                | Event::AppLogs => {}
                 Event::Read(key, body) => reads.push((key, body)),
                 Event::Stream(signal) => signals.push(signal),
                 Event::Note(text) => panic!("unexpected note {text}"),

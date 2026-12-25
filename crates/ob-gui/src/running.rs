@@ -1,11 +1,13 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers};
 use ob_gui_views::FetchError;
-use ob_proto::gui::{AppRow, AppUsage, Apps, AppsUsage};
+use ob_proto::gui::{AppRow, AppUsage, Apps, AppsUsage, LeftOver, RunStatus};
 
 use crate::apps_menu::{self, Row};
 use crate::fleet;
+use crate::pr_log::State;
 use crate::status_bar;
 
 pub(crate) const NO_APPS: &str = "No repo has apps to run.";
@@ -16,6 +18,8 @@ pub(crate) struct Entry {
     pub(crate) figures: Option<Figures>,
     pub(crate) owner: String,
     pub(crate) goes_to: Option<String>,
+    pub(crate) problem: Option<&'static str>,
+    pub(crate) left_over: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,7 +59,58 @@ fn figures(used: &AppUsage) -> Figures {
 pub(crate) enum Intent {
     Open(String),
     Toggle(Box<Row>),
+    Restart(Box<Row>),
+    Select(Box<Row>),
+    Log(PathBuf),
     GoTo(String),
+    AskStop,
+    Confirm,
+    Cancel,
+}
+
+const fn problem(app: &AppRow) -> Option<&'static str> {
+    match (app.left_over, app.status) {
+        (Some(LeftOver::Gone), _) => Some("left over: workspace gone"),
+        (Some(LeftOver::Finished), _) => Some("left over: workspace finished"),
+        (Some(LeftOver::Unknown), _) => Some("left over"),
+        (None, RunStatus::Exited) => Some("exited"),
+        (None, _) => None,
+    }
+}
+
+fn owned((workspace, repo, id): (&str, &str, &str)) -> (String, String, String) {
+    (workspace.to_owned(), repo.to_owned(), id.to_owned())
+}
+
+impl Entry {
+    pub(crate) fn title(&self) -> String {
+        self.app.port.map_or_else(
+            || self.app.label.clone(),
+            |port| format!("{} on :{port}", self.app.label),
+        )
+    }
+
+    pub(crate) fn facts(&self) -> Vec<(&'static str, String)> {
+        let address = self.app.url.as_deref().map(printable);
+        let mut facts = vec![
+            (
+                "Address",
+                address.unwrap_or_else(|| "not serving".to_owned()),
+            ),
+            ("Runs in", printable(&self.app.dir)),
+            ("Status", self.app.state.to_owned()),
+        ];
+        if let Some(used) = &self.figures {
+            let uses = match used.cpu.as_str() {
+                "" => used.memory.clone(),
+                cpu => format!("{cpu} CPU, {}", used.memory),
+            };
+            facts.push(("Uses", uses));
+            facts.push(("Up for", used.up.clone()));
+        }
+
+        facts
+    }
 }
 
 fn printable(text: &str) -> String {
@@ -80,7 +135,9 @@ fn entry(app: &AppRow, rows: &[AppRow]) -> Entry {
         } else {
             app.owner.clone()
         }),
-        goes_to: (!main).then(|| app.workspace.clone()),
+        goes_to: (!main && app.left_over != Some(LeftOver::Gone)).then(|| app.workspace.clone()),
+        problem: problem(app),
+        left_over: app.left_over.is_some(),
     }
 }
 
@@ -91,6 +148,8 @@ pub(crate) struct Running {
     unreadable: bool,
     selected: Option<(String, String, String)>,
     failure: Option<String>,
+    log: Option<(PathBuf, State)>,
+    confirming: Vec<(String, String, String)>,
 }
 
 impl Running {
@@ -105,6 +164,9 @@ impl Running {
         let changed = self.unreadable || self.apps.as_ref() != Some(&apps);
         self.apps = Some(apps);
         self.unreadable = false;
+        if self.asking().is_empty() {
+            self.confirming.clear();
+        }
 
         changed
     }
@@ -161,6 +223,45 @@ impl Running {
         entries
     }
 
+    pub(crate) fn left_over(&self) -> Vec<Entry> {
+        let mut entries = self.entries();
+        entries.retain(|entry| entry.left_over);
+
+        entries
+    }
+
+    pub(crate) fn asking(&self) -> Vec<Entry> {
+        let mut entries = self.left_over();
+        entries.retain(|entry| {
+            let (workspace, repo, id) = entry.app.key();
+            self.confirming.iter().any(|named| {
+                (named.0.as_str(), named.1.as_str(), named.2.as_str()) == (workspace, repo, id)
+            })
+        });
+
+        entries
+    }
+
+    pub(crate) fn ask(&mut self) {
+        self.confirming = self
+            .left_over()
+            .iter()
+            .map(|entry| owned(entry.app.key()))
+            .collect();
+    }
+
+    pub(crate) fn cancel(&mut self) {
+        self.confirming.clear();
+    }
+
+    pub(crate) fn confirmed(&mut self) -> Vec<Row> {
+        let rows = self.asking().into_iter().map(|entry| entry.app).collect();
+        self.confirming.clear();
+        self.failure = None;
+
+        rows
+    }
+
     pub(crate) fn count(&self) -> Option<usize> {
         self.apps.as_ref().map(status_bar::running_count)
     }
@@ -190,17 +291,46 @@ impl Running {
         self.failure.as_deref()
     }
 
-    pub(crate) fn failed(&mut self, row: &Row, said: &str) {
-        self.failure = Some(printable(&format!(
-            "{} {} failed: {}",
-            row.toggle.label(),
-            row.label,
-            said.trim_end()
-        )));
+    pub(crate) fn selected(&self) -> Option<Entry> {
+        let mut entries = self.entries();
+        let at = self.position(&entries)?;
+
+        Some(entries.swap_remove(at))
+    }
+
+    pub(crate) fn log_wanted(&self) -> Option<PathBuf> {
+        self.selected().map(|entry| entry.app.log)
+    }
+
+    pub(crate) fn tailed(&mut self, path: PathBuf, state: State) -> bool {
+        if self.log_wanted().as_ref() != Some(&path) {
+            return false;
+        }
+        let read = Some((path, state));
+        let changed = self.log != read;
+        self.log = read;
+
+        changed
+    }
+
+    pub(crate) fn log_of(&self, path: &Path) -> Option<&State> {
+        self.log
+            .as_ref()
+            .filter(|(read, _)| read == path)
+            .map(|(_, state)| state)
+    }
+
+    pub(crate) fn failed(&mut self, verb: &str, row: &Row, said: &str) {
+        let said = printable(&format!("{verb} {} failed: {}", row.label, said.trim_end()));
+        self.failure = Some(match self.failure.take() {
+            Some(earlier) => format!("{earlier}\n{said}"),
+            None => said,
+        });
     }
 
     pub(crate) fn opened(&mut self) {
         self.failure = None;
+        self.confirming.clear();
     }
 
     pub(crate) fn pressed(&mut self, row: &Row) {
@@ -222,13 +352,24 @@ impl Running {
     }
 
     fn select(&mut self, row: &Row) {
-        let (workspace, repo, id) = row.key();
-        self.selected = Some((workspace.to_owned(), repo.to_owned(), id.to_owned()));
+        self.selected = Some(owned(row.key()));
     }
 
     pub(crate) fn key(&mut self, key: &Key) -> (KeyOutcome, Option<Intent>) {
         if key.modifiers != Modifiers::NONE {
             return (KeyOutcome::Ignored, None);
+        }
+        if !self.confirming.is_empty() {
+            let intent = match key.name.as_str() {
+                "enter" => Some(Intent::Confirm),
+                "escape" => {
+                    self.cancel();
+                    None
+                }
+                _ => None,
+            };
+
+            return (KeyOutcome::Consumed, intent);
         }
         let entries = self.entries();
         let at = self.position(&entries);
@@ -255,14 +396,27 @@ impl Running {
                 self.select(&entry.app);
                 Intent::Toggle(Box::new(entry.app.clone()))
             }),
+            "r" => current.filter(|entry| entry.app.restartable).map(|entry| {
+                self.select(&entry.app);
+                Intent::Restart(Box::new(entry.app.clone()))
+            }),
+            "l" => current.map(|entry| Intent::Log(entry.app.log.clone())),
             "g" => current
                 .and_then(|entry| entry.goes_to.clone())
                 .map(Intent::GoTo),
+            "x" => {
+                self.ask();
+                None
+            }
             _ => return (KeyOutcome::Ignored, None),
         };
 
         (KeyOutcome::Consumed, intent)
     }
+}
+
+pub(crate) fn follows(first: bool, offset: f32, max_offset: f32) -> bool {
+    first || offset <= 1.0 - max_offset
 }
 
 #[cfg(test)]
@@ -357,6 +511,13 @@ mod tests {
             ]
         );
         assert_eq!(running.total_memory(), Some("1.6 GB".to_owned()));
+        assert_eq!(
+            running.selected().map(|entry| entry.facts().split_off(3)),
+            Some(vec![
+                ("Uses", "38% CPU, 150 MB".to_owned()),
+                ("Up for", "10m".to_owned()),
+            ])
+        );
         assert!(running.apply_usage(&Err(FetchError::Unavailable("502".to_owned()))));
         assert_eq!(running.total_memory(), None);
     }
@@ -423,11 +584,47 @@ mod tests {
     }
 
     #[test]
+    fn stopping_the_left_over_apps_names_them_first_and_stops_only_those() {
+        let mut running = loaded();
+        let problems: Vec<_> = running
+            .entries()
+            .into_iter()
+            .filter_map(|entry| entry.problem.map(|why| (entry.app.label, why)))
+            .collect();
+        assert_eq!(
+            problems,
+            [
+                ("Site".to_owned(), "left over: workspace finished"),
+                ("Docs".to_owned(), "left over: workspace finished"),
+                ("worker".to_owned(), "exited"),
+            ]
+        );
+
+        press(&mut running, "x");
+        assert_eq!(press(&mut running, "s"), None);
+        press(&mut running, "escape");
+        assert_eq!(running.asking().len(), 0);
+
+        press(&mut running, "x");
+        let reused = APPS.replacen("\"leftOver\": \"finished\"", "\"leftOver\": null", 1);
+        assert!(running.apply(&Ok(reused)));
+        assert_eq!(press(&mut running, "enter"), Some(Intent::Confirm));
+
+        let stopped: Vec<_> = running
+            .confirmed()
+            .into_iter()
+            .map(|row| (row.call().action, row.label))
+            .collect();
+        assert_eq!(stopped, [("app-stop", "Docs".to_owned())]);
+        assert_eq!(running.asking().len(), 0);
+    }
+
+    #[test]
     fn a_failure_says_what_the_command_said_until_the_next_press() {
         let mut running = loaded();
         let row = running.entries().swap_remove(3).app;
 
-        running.failed(&row, "port 3000 is taken\n\u{1b}[31mby node\n");
+        running.failed("Start", &row, "port 3000 is taken\n\u{1b}[31mby node\n");
 
         assert_eq!(
             running.failure(),
@@ -436,6 +633,57 @@ mod tests {
         running.pressed(&row);
         assert_eq!(running.failure(), None);
         assert_eq!(under_cursor(&running).1, "worker");
+    }
+
+    #[test]
+    fn restart_is_offered_only_for_a_running_app_and_the_log_for_any() {
+        let mut running = loaded();
+
+        let Some(Intent::Restart(row)) = press(&mut running, "r") else {
+            panic!("r restarts");
+        };
+        assert_eq!(row.restart_call().action, "app-restart");
+
+        for _ in 0..3 {
+            press(&mut running, "j");
+        }
+        assert_eq!(under_cursor(&running).1, "worker");
+        assert_eq!(press(&mut running, "r"), None);
+        let Some(Intent::Log(path)) = press(&mut running, "l") else {
+            panic!("l opens the log");
+        };
+        assert_eq!(Some(path), running.log_wanted());
+    }
+
+    #[test]
+    fn a_log_read_is_kept_only_for_the_selected_app_and_redraws_on_change() {
+        let mut running = loaded();
+        let first = running.log_wanted().expect("a selection");
+        let read = || State::Read("ready".to_owned());
+
+        assert_eq!(
+            [
+                running.tailed(first.clone(), read()),
+                running.tailed(first.clone(), read()),
+            ],
+            [true, false]
+        );
+        assert_eq!(running.log_of(&first), Some(&read()));
+
+        press(&mut running, "j");
+        assert!(!running.tailed(first.clone(), State::Read("late".to_owned())));
+        assert_eq!(running.log_of(&first), Some(&read()));
+    }
+
+    #[test]
+    fn the_panel_says_where_the_app_serves_and_runs() {
+        let entry = loaded().selected().expect("a selection");
+
+        assert_eq!(entry.title(), "Site on :3000");
+        assert_eq!(
+            entry.facts()[0],
+            ("Address", "http://localhost:3000/".to_owned())
+        );
     }
 
     #[test]
@@ -450,5 +698,16 @@ mod tests {
 
         assert_eq!(running.note(), Some("Cannot read the apps."));
         assert_eq!(running.entries().len(), 6);
+    }
+
+    #[test]
+    fn a_log_is_followed_only_from_its_end() {
+        for (first, offset, followed) in [
+            (true, 0.0, true),
+            (false, -200.0, true),
+            (false, -120.0, false),
+        ] {
+            assert_eq!(follows(first, offset, 200.0), followed, "{first} {offset}");
+        }
     }
 }

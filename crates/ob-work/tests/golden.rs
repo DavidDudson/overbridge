@@ -716,6 +716,7 @@ fn every_route_has_a_golden_case() {
             "resolve",
             // `pr receipts` is pinned by the unit tests in src/pr_receipts/tests.rs
             "receipts",
+            "page",
             // `item view|from-branch|branch|assigned|brief` replay tests/golden/item in src/item/tests.rs;
             // `item create|edit|close` are pinned command by command in src/item/write_tests.rs
             "item",
@@ -798,9 +799,14 @@ impl ob_work::Server for Holding<'_> {
     }
 
     fn get(&self, path: &str) -> Option<(u16, String)> {
-        assert_eq!(path, "/view/worklist/rows", "the only read");
+        let file = match path {
+            "/view/worklist/rows" => "worklist.json",
+            "/view/prlist/prs" => "prlist-prs.json",
+            "/view/prlist/reviews" => "prlist-reviews.json",
+            _ => return None,
+        };
 
-        std::fs::read_to_string(&self.1)
+        std::fs::read_to_string(self.1.join(file))
             .ok()
             .map(|text| (200, text))
     }
@@ -813,7 +819,7 @@ fn silence(env: &Env, server: &dyn ob_work::Server, args: &[&str]) -> Res<(Exit,
         .map(str::to_owned)
         .collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let server = Holding(server, env.meta().join("worklist.json"));
+    let server = Holding(server, env.meta());
     let exit = ob_work::run_with(
         env,
         &words,
@@ -926,6 +932,22 @@ fn silenced_world(list: Option<&str>) -> Res<(tempfile::TempDir, Env)> {
 #[test]
 fn silence_toggle_prunes_nothing_from_a_partial_work_list() -> Res<()> {
     let (_dir, env) = silenced_world(Some(r#"{"at":5,"rows":[],"notes":[],"partial":true}"#))?;
+
+    silence(
+        &env,
+        &ob_work::NoServer,
+        &["toggle", "https://github.com/acme/app/pull/3"],
+    )?;
+
+    assert!(std::fs::read_to_string(env.meta().join("silenced.json"))?.contains("issues/99"));
+
+    Ok(())
+}
+
+#[test]
+fn silence_toggle_prunes_nothing_while_a_pr_list_is_unknown() -> Res<()> {
+    let (_dir, env) = silenced_world(Some(r#"{"at":5,"rows":[],"notes":[]}"#))?;
+    std::fs::remove_file(env.meta().join("prlist-reviews.json"))?;
 
     silence(
         &env,

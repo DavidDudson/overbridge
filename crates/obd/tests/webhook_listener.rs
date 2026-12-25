@@ -59,6 +59,7 @@ fn config() -> WebhookConfig {
 
 fn wiring(meta: &Path, effects: Arc<Recorded>, secret: Option<&'static str>) -> Wiring {
     let mut item = Wiring::live(meta.to_path_buf(), vec![], effects);
+    item.lists.open(meta);
     item.env = Arc::new(move |_| secret.map(str::to_owned));
     item.port = Some(0);
     item.wake_wait = Some(Duration::from_millis(1_000));
@@ -70,8 +71,8 @@ fn wiring(meta: &Path, effects: Arc<Recorded>, secret: Option<&'static str>) -> 
 fn meta_with_listed(repo: &str) -> Res<tempfile::TempDir> {
     let dir = tempfile::tempdir()?;
     std::fs::write(
-        dir.path().join("prlist-prs.json"),
-        format!(r#"{{"at":1,"rows":[{{"repo":"{repo}"}}]}}"#),
+        dir.path().join("prlist-state.json"),
+        format!(r#"{{"prs":{{"at":1,"rows":[{{"repo":"{repo}"}}]}}}}"#),
     )?;
     Ok(dir)
 }

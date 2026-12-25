@@ -1,6 +1,7 @@
 //! The reviews list: one GraphQL search per owner, a row per result. Who a request names (me or my team) tells direct from team;
 //! rows carry Copilot, `CodeRabbit`, CI and merge state.
 
+use ob_prlist::insert_refs;
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
@@ -18,6 +19,7 @@ use crate::time::parse_utc;
 /// A review request PR's fields. `review-requested:<me>` matches me and my teams, so `reviewRequests` tells them apart.
 pub(crate) const REVIEW_FIELDS: &str = r"
   number title url isDraft updatedAt mergeable reviewDecision headRefOid headRefName baseRefName isCrossRepository
+  body closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } }
   author { login }
   repository { nameWithOwner }
   reviewRequests(first: 20) { nodes { requestedReviewer {
@@ -225,6 +227,9 @@ pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
     if !reviews.is_empty() {
         row.insert("reviews".into(), Value::Array(reviews));
     }
+    if let Some(found) = node.as_object() {
+        insert_refs(&mut row, found);
+    }
     Value::Object(row)
 }
 
@@ -343,4 +348,22 @@ pub async fn read_reviews<Gql: GraphQl>(
         lists.push(rows_from_reviews(&reply, login));
     }
     Ok(filter_orgs(merge_rows(lists), orgs))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_carries_the_items_and_dependencies_its_body_names() {
+        let node = serde_json::json!({
+            "number": 1, "repository": { "nameWithOwner": "acme/api" },
+            "body": "Closes #2\nDepends on acme/web#3"
+        });
+
+        let row = row_from_node(&node, "me");
+
+        assert_eq!(row["items"], serde_json::json!(["acme/api#2"]));
+        assert_eq!(row["after"], serde_json::json!(["acme/web#3"]));
+    }
 }

@@ -28,6 +28,7 @@ mod cases {
         assert!(is_change(&seen[0]));
         assert!(is_change(&Update::Reload));
         assert!(!is_change(&Update::Hello(1)));
+        assert!(!is_change(&Update::Changed("applogs".to_owned())));
     }
 
     #[test]

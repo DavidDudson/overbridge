@@ -37,6 +37,8 @@ pub struct Ticket {
     /// A compile or whole-suite run: it counts against `heavy-max-parallel`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heavy: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak_bytes: Option<u64>,
     /// Group leader of the running command, once it has the turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_pid: Option<i64>,
@@ -151,18 +153,18 @@ pub fn ahead_of<'a>(me: &Ticket, live: &'a [Ticket], cmp: Comparator<'_>) -> Vec
         .collect()
 }
 
-/// The tickets ahead that `me` waits for: a light ticket skips heavy ones that wait on a full heavy
-/// slot, never one that could start, so lights cannot starve it.
+/// The tickets ahead that `me` waits for: a light ticket skips heavy ones held by a full heavy slot
+/// or the memory floor, never one that could start, so lights cannot starve it.
 #[must_use]
 pub fn blockers_of<'a>(
     me: &Ticket,
     live: &'a [Ticket],
     cmp: Comparator<'_>,
-    slot_full: bool,
+    held: impl Fn(&Ticket) -> bool,
 ) -> Vec<&'a Ticket> {
     ahead_of(me, live, cmp)
         .into_iter()
-        .filter(|item| me.is_heavy() || !item.is_heavy() || item.is_running() || !slot_full)
+        .filter(|item| me.is_heavy() || !item.is_heavy() || item.is_running() || !held(item))
         .collect()
 }
 
@@ -210,6 +212,7 @@ mod tests {
             rank,
             icon: None,
             heavy: None,
+            peak_bytes: None,
             run_pid: None,
             running_since_ms: None,
             hold: None,
@@ -273,8 +276,8 @@ mod tests {
         let overrides = QueueOverrides::new();
         let cmp = comparator_for(&live, &overrides);
 
-        assert_eq!(blockers_of(&light, &live, cmp, true).len(), 0);
-        assert_eq!(blockers_of(&light, &live, cmp, false).len(), 1);
+        assert_eq!(blockers_of(&light, &live, cmp, |_| true).len(), 0);
+        assert_eq!(blockers_of(&light, &live, cmp, |_| false).len(), 1);
     }
 
     #[test]

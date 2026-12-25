@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
+    App, ClickEvent, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use ob_gui_api::metrics::{running, space, text};
@@ -10,7 +10,9 @@ use ob_gui_api::{Theme, Token};
 use crate::controls::button::Button;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::layout::PanelPlace;
 use crate::running::{Entry, Intent, Running};
+use crate::running_panel_view::{self, Panel};
 
 pub(crate) type OnIntent = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
 
@@ -23,8 +25,7 @@ fn line() -> Div {
         .py(px(f32::from(space::S6)))
 }
 
-fn cells(named: [Div; 3], figures: [Div; 3], status: Div, actions: Div) -> Div {
-    let [app, port, owner] = named;
+fn cells([app, port, owner, status, problem, actions]: [Div; 6], figures: [Div; 3]) -> Div {
     let [cpu, memory, up] = figures;
     line()
         .child(app.flex_1().min_w(px(running::APP_MIN)).truncate())
@@ -34,6 +35,7 @@ fn cells(named: [Div; 3], figures: [Div; 3], status: Div, actions: Div) -> Div {
         .child(memory.w(px(running::MEMORY)).flex_none())
         .child(up.w(px(running::UP)).flex_none())
         .child(status.w(px(running::STATUS)).min_w_0().truncate())
+        .child(problem.w(px(running::PROBLEM)).min_w_0().truncate())
         .child(
             actions
                 .w(px(running::ACTIONS))
@@ -105,6 +107,14 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         )
     });
     let state = if app.on { Token::Ink } else { Token::InkMuted };
+    let select = {
+        let on_intent = Rc::clone(on_intent);
+        let row = app.clone();
+
+        move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            on_intent(Intent::Select(Box::new(row.clone())), window, cx);
+        }
+    };
 
     let figures = entry
         .figures
@@ -122,11 +132,18 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
                 theme,
             ),
             ink(Token::Ink, entry.owner.clone(), theme),
+            ink(state, app.state, theme),
+            ink(
+                Token::StatusFailed,
+                entry.problem.unwrap_or_default(),
+                theme,
+            ),
+            div().children(open).child(toggle).children(go),
         ],
         figures.map(|figure| ink(Token::Ink, figure, theme)),
-        ink(state, app.state, theme),
-        div().children(open).child(toggle).children(go),
     )
+    .id(("running-row", index))
+    .on_click(select)
     .bg(paint(
         theme,
         Some(if Some(index) == cursor {
@@ -137,10 +154,57 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
     ))
 }
 
+fn confirm(asking: &[Entry], look: &Look<'_>) -> Div {
+    let &Look {
+        down,
+        theme,
+        on_intent,
+        ..
+    } = look;
+    let said = |token: Token, value: String| ink(token, value, theme).px(px(f32::from(space::S8)));
+
+    div()
+        .flex()
+        .flex_col()
+        .child(said(Token::InkBright, "Stop these apps?".to_owned()))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .children(asking.iter().map(|entry| {
+                    said(Token::Ink, format!("{} · {}", entry.owner, entry.app.label))
+                }))
+                .id("running-confirm-list")
+                .max_h(px(running::SAID_MAX))
+                .overflow_y_scroll(),
+        )
+        .child(
+            line()
+                .child(
+                    button(
+                        ("running-confirm", 0),
+                        "Stop",
+                        Intent::Confirm,
+                        theme,
+                        on_intent,
+                    )
+                    .disabled(down),
+                )
+                .child(button(
+                    ("running-cancel", 0),
+                    "Cancel",
+                    Intent::Cancel,
+                    theme,
+                    on_intent,
+                )),
+        )
+}
+
 #[derive(Default)]
 pub(crate) struct RunningScreen {
     pub(crate) model: Running,
     pub(crate) scroll: ScrollHandle,
+    pub(crate) log_scroll: ScrollHandle,
 }
 
 impl RunningScreen {
@@ -151,16 +215,10 @@ impl RunningScreen {
     }
 }
 
-pub(crate) fn screen(
-    running: &Running,
-    down: bool,
-    theme: &Theme,
-    scroll: &ScrollHandle,
-    on_intent: &OnIntent,
-) -> impl IntoElement + use<> {
-    let cursor = running.cursor();
+fn count_line(running: &Running) -> Option<String> {
     let total = running.total_memory();
-    let count = running.count().map(|apps| {
+
+    running.count().map(|apps| {
         let apps = match apps {
             1 => "1 app running".to_owned(),
             many => format!("{many} apps running"),
@@ -170,7 +228,49 @@ pub(crate) fn screen(
             Some(total) => format!("{apps}, {total}"),
             None => apps,
         }
+    })
+}
+
+fn stop_left(running: &Running, down: bool, theme: &Theme, on_intent: &OnIntent) -> Option<Button> {
+    let left = running.left_over().len();
+
+    (left > 0 && running.asking().is_empty()).then(|| {
+        Button::new(
+            ("running-stop-left", 0_usize),
+            format!("Stop the {left} left over"),
+            theme,
+        )
+        .on_click({
+            let on_intent = Rc::clone(on_intent);
+            move |_, window, cx| on_intent(Intent::AskStop, window, cx)
+        })
+        .disabled(down)
+    })
+}
+
+pub(crate) fn screen(
+    shown: &RunningScreen,
+    down: bool,
+    place: PanelPlace,
+    theme: &Theme,
+    on_intent: &OnIntent,
+) -> impl IntoElement + use<> {
+    let running = &shown.model;
+    let scroll = &shown.scroll;
+    let selected = running.selected();
+    let panel = selected.as_ref().map(|entry| {
+        running_panel_view::panel(&Panel {
+            entry,
+            log: running.log_of(&entry.app.log),
+            scroll: &shown.log_scroll,
+            down,
+            place,
+            theme,
+            on_intent,
+        })
     });
+    let cursor = running.cursor();
+    let count = count_line(running);
     let head = |label: &str| ink(Token::InkMuted, label, theme);
     let entries = running.entries();
     let look = Look {
@@ -186,14 +286,23 @@ pub(crate) fn screen(
         .collect();
     let said = |token: Token, value: String| ink(token, value, theme).px(px(f32::from(space::S8)));
 
-    div()
-        .size_full()
+    let asking = running.asking();
+    let stop_left = stop_left(running, down, theme, on_intent);
+
+    let table = div()
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
         .flex()
         .flex_col()
         .p(px(f32::from(space::S8)))
         .children(count.map(|count| {
-            line().child(ink(Token::InkBright, count, theme).typeset(text::LABEL_STRONG))
+            line()
+                .child(ink(Token::InkBright, count, theme).typeset(text::LABEL_STRONG))
+                .child(div().flex_1())
+                .children(stop_left)
         }))
+        .children((!asking.is_empty()).then(|| confirm(&asking, &look)))
         .children(running.failure().map(|failure| {
             said(Token::StatusFailed, failure.to_owned())
                 .id("running-failure")
@@ -201,10 +310,15 @@ pub(crate) fn screen(
                 .overflow_y_scroll()
         }))
         .child(cells(
-            [head("App"), head("Port"), head("Owner")],
+            [
+                head("App"),
+                head("Port"),
+                head("Owner"),
+                head("Status"),
+                head("Problem"),
+                div(),
+            ],
             [head("CPU"), head("Memory"), head("Up for")],
-            head("Status"),
-            div(),
         ))
         .child(
             div()
@@ -231,5 +345,12 @@ pub(crate) fn screen(
                         .into_iter()
                         .map(|problem| said(Token::StatusFailed, problem)),
                 ),
-        )
+        );
+    let frame = div().size_full().flex();
+    let frame = match place {
+        PanelPlace::Beside => frame,
+        PanelPlace::Below => frame.flex_col(),
+    };
+
+    frame.child(table).children(panel)
 }

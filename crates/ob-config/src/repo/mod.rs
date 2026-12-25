@@ -114,6 +114,7 @@ const CHECK_QUEUE_KEYS: &[&str] = &[
     "heavy-max-parallel",
     "heavy-threads",
     "heavy-memory-mb",
+    "heavy-memory-floor-mb",
     "priority",
     "priority-rules",
 ];
@@ -169,7 +170,7 @@ fn default_config() -> Value {
         "icebox": { "prune": [] },
         "browser": { "mode": "manual", "idleCloseMinutes": 10, "profile": "workspace" },
         "preCommit": { "skip": true },
-        "loop": { "pr": true, "approve": "ask" },
+        "loop": { "pr": true, "approve": "ask", "plan": true },
         "branch": { "unique": "collision" },
         "buttons": [],
         "mcpServers": [],
@@ -972,12 +973,12 @@ fn ci(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
 fn loop_config(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     let Some(val) = def(raw, "loop") else { return };
     let Value::Object(lp) = val else {
-        pred.add("loop", "expected a mapping with pr, approve");
+        pred.add("loop", "expected a mapping with pr, approve, plan");
 
         return;
     };
 
-    pred.unknown_keys(lp, &["pr", "approve"], "loop");
+    pred.unknown_keys(lp, &["pr", "approve", "plan"], "loop");
 
     match def(lp, "approve") {
         None => put_in(config, &["loop", "approve"], "ask".into()),
@@ -991,6 +992,11 @@ fn loop_config(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         config,
         &["loop", "pr"],
         bool_or_true(pred, lp, "pr", "loop").into(),
+    );
+    put_in(
+        config,
+        &["loop", "plan"],
+        bool_or_true(pred, lp, "plan", "loop").into(),
     );
 }
 
@@ -1242,6 +1248,8 @@ fn check_queue(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         set_queue(config, "heavyThreads", val);
         let val = pred.whole_int(queue, "heavy-memory-mb", path);
         set_queue(config, "heavyMemoryMb", val);
+        let val = pred.whole_int(queue, "heavy-memory-floor-mb", path);
+        set_queue(config, "heavyMemoryFloorMb", val);
         let val = pred.positive_int(queue, "heavy-timeout-seconds", path, Some(3600.0));
         set_queue(config, "heavyTimeoutSeconds", val);
         let val = pred.whole_int(queue, "timeout-headroom", path);

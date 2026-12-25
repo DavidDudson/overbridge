@@ -6,17 +6,18 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use ob_apps::{Ready, System};
 
 use crate::apps_usage;
 use crate::files::meta_dir;
 use crate::handler::Core;
-use crate::view_apps::{EXPLORE, config_of, recorded_ids, root_layers, workspaces};
+use crate::view_apps::{EXPLORE, config_of, folders, recorded_ids, root_layers, workspaces};
 
 /// The view key a change publishes.
 const KEY: &str = "apps";
+const LOG_KEY: &str = "applogs";
 /// How often the apps are looked at while someone listens.
 const EVERY: Duration = Duration::from_secs(2);
 
@@ -118,6 +119,12 @@ pub(crate) fn recorded(root: &Path) -> Vec<Key> {
         .filter(|ws| !ws.starts_with('@'))
         .collect();
 
+    let gone: Vec<String> = folders(root)
+        .into_iter()
+        .filter(|ws| !ws.starts_with('@') && !names.contains(ws))
+        .collect();
+
+    names.extend(gone);
     names.push(EXPLORE.to_owned());
 
     names.iter().flat_map(|ws| keys_of(root, ws)).collect()
@@ -135,26 +142,51 @@ fn scan(root: &Path, before: &Apps, live: &dyn Live) -> Apps {
         .collect()
 }
 
+type Logs = BTreeMap<Key, (u64, Option<SystemTime>)>;
+
+fn logs_of<'a>(root: &Path, keys: impl Iterator<Item = &'a Key>) -> Logs {
+    keys.filter_map(|key| {
+        let (ws, repo, id) = key;
+        let log = std::fs::metadata(ob_apps::log_path(root, ws, repo, id)).ok()?;
+
+        Some((key.clone(), (log.len(), log.modified().ok())))
+    })
+    .collect()
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Stale {
+    apps: bool,
+    logs: bool,
+}
+
 /// The scan's memory: what the last one saw, none while nobody listens.
 #[derive(Debug, Default)]
 struct Watch {
     seen: Option<Apps>,
+    logs: Logs,
 }
 
 impl Watch {
     /// Look once; whether the apps view is stale. The first look after a stream opens says it is: a change between that
     /// client's read and this look would otherwise go unseen.
-    fn tick(&mut self, root: &Path, listening: bool, live: &dyn Live) -> bool {
+    fn tick(&mut self, root: &Path, listening: bool, live: &dyn Live) -> Stale {
         if !listening {
             self.seen = None;
+            self.logs.clear();
 
-            return false;
+            return Stale::default();
         }
         let empty = Apps::new();
         let now = scan(root, self.seen.as_ref().unwrap_or(&empty), live);
-        let stale = self.seen.as_ref() != Some(&now);
+        let logs = logs_of(root, now.keys());
+        let stale = Stale {
+            apps: self.seen.as_ref() != Some(&now),
+            logs: self.logs != logs,
+        };
 
         self.seen = Some(now);
+        self.logs = logs;
 
         stale
     }
@@ -184,11 +216,14 @@ pub fn start(root: PathBuf, core: Arc<Core>) -> tokio::task::JoinHandle<()> {
             };
 
             watch = back;
-            if stale {
+            if stale.apps {
                 core.events().publish(KEY);
             }
             if listening && core.apps_usage().wanted(Instant::now()) {
                 core.events().publish(apps_usage::KEY);
+            }
+            if stale.logs {
+                core.events().publish(LOG_KEY);
             }
         }
     })

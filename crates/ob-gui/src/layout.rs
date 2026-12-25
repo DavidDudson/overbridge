@@ -1,4 +1,4 @@
-use ob_gui_api::metrics::size;
+use ob_gui_api::metrics::{running, size};
 
 /// At most.
 const TOP_SHARE: f32 = 0.45;
@@ -10,12 +10,17 @@ pub(crate) struct Layout {
     pub(crate) top: f32,
     pub(crate) diff: Option<f32>,
     pub(crate) panel: f32,
+    pub(crate) detail: Option<f32>,
 }
 
 const DIFF_FILES: f32 = 372.0;
 
 pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
+}
+
+pub(crate) fn agents_width(width: f32) -> f32 {
+    f32::from(size::AGENT_LIST).min(width * 0.4)
 }
 
 pub(crate) fn drawer_budget(height: f32, top: f32, header: u16) -> f32 {
@@ -47,6 +52,20 @@ pub(crate) fn drawer_height(rows: Option<usize>, budget: f32) -> f32 {
     pad.mul_add(2.0, row) + body + 1.0
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PanelPlace {
+    Beside,
+    Below,
+}
+
+pub(crate) fn running_panel(width: f32, sidebar: f32) -> PanelPlace {
+    if width - sidebar >= running::TABLE_MIN + running::PANEL {
+        PanelPlace::Beside
+    } else {
+        PanelPlace::Below
+    }
+}
+
 /// The configured list width and top pane height are upper limits.
 pub(crate) fn layout(
     width: f32,
@@ -69,6 +88,7 @@ pub(crate) fn layout(
         top: f32::from(top_height).min(height * TOP_SHARE),
         diff: (!narrow).then(|| f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0)),
         panel: f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0),
+        detail: (!narrow).then(|| f32::from(size::DETAIL_PANEL).min((width - sidebar) / 3.0)),
     }
 }
 
@@ -79,23 +99,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_app_panel_sits_beside_the_table_only_when_both_fit() {
+        assert_eq!(running_panel(1280.0, 260.0), PanelPlace::Beside);
+        assert_eq!(running_panel(1279.0, 260.0), PanelPlace::Below);
+    }
+
+    #[test]
     fn the_columns_follow_the_window() {
         let cases = [
             (
                 (1280.0, 720.0, 360, 300),
-                (360.0, 300.0, Some(432.0), 432.0),
+                (360.0, 300.0, Some(432.0), 432.0, Some(300.0)),
             ),
             (
                 (1101.0, 800.0, 360, 300),
-                (360.0, 300.0, Some(370.5), 370.5),
+                (360.0, 300.0, Some(370.5), 370.5, Some(247.0)),
             ),
-            ((1100.0, 800.0, 360, 300), (272.0, 300.0, None, 414.0)),
-            ((800.0, 500.0, 360, 300), (272.0, 225.0, None, 264.0)),
-            ((900.0, 800.0, 240, 200), (240.0, 200.0, None, 330.0)),
+            ((1100.0, 800.0, 360, 300), (272.0, 300.0, None, 414.0, None)),
+            ((800.0, 500.0, 360, 300), (272.0, 225.0, None, 264.0, None)),
+            ((900.0, 800.0, 240, 200), (240.0, 200.0, None, 330.0, None)),
         ];
-        for ((width, height, list, top), (sidebar, height_of_top, diff, panel)) in cases {
+        for ((width, height, list, top), (sidebar, height_of_top, diff, panel, detail)) in cases {
             let expected = Layout {
                 panel,
+                detail,
                 sidebar,
                 top: height_of_top,
                 diff,
@@ -105,6 +132,14 @@ mod tests {
                 expected,
                 "{width}x{height}"
             );
+        }
+    }
+
+    #[test]
+    fn the_agent_list_takes_a_share_of_what_the_sidebar_leaves_up_to_its_width() {
+        let cases = [(500.0, 200.0), (1400.0, 560.0), (2000.0, 560.0)];
+        for (width, expected) in cases {
+            assert_eq!((width, agents_width(width)), (width, expected));
         }
     }
 

@@ -54,6 +54,10 @@ const WORK: &[Row] = &[
     row(&["S"], "Reverse the sort"),
     row(&["r"], "Read the boards again"),
     row(&["x"], "Silence or un-silence"),
+    row(&["o"], "Open in browser"),
+    row(&["e"], "Group by epic"),
+    row(&["z"], "Fold or reopen the epic"),
+    row(&["Z"], "Fold or unfold all epics"),
     row(&["/"], "Filter"),
     row(&["1"], "High and up"),
     row(&["2"], "Can start"),
@@ -70,11 +74,22 @@ const REVIEWS: &[Row] = &[
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
 ];
-const PERF: &[Row] = &[row(&["tab"], "Next table"), row(&["s"], "Sort"), CLOSE];
+const PERF: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["g"], "First row"),
+    row(&["G"], "Last row"),
+    row(&["<", ">"], "Sort column"),
+    row(&["S"], "Reverse the sort"),
+    row(&["v"], "Next view"),
+    row(&["w"], "Next window"),
+    row(&["r"], "Reload"),
+    row(&["tab"], "Next findings table"),
+    CLOSE,
+];
 const REQUESTS: &[Row] = &[
     DOWN,
     UP,
-    row(&["enter"], "Review the request"),
     row(&["a"], "Approve once"),
     row(&["w"], "Approve for the workspace"),
     row(&["d"], "Deny"),
@@ -87,14 +102,18 @@ const RUNNING: &[Row] = &[
     DOWN,
     UP,
     row(&["enter"], "Open its address"),
+    row(&["r"], "Restart it"),
+    row(&["l"], "Open its whole log"),
     row(&["s"], "Start or stop"),
     row(&["g"], "Go to the workspace"),
+    row(&["x"], "Stop the left over apps"),
     CLOSE,
 ];
 const PROPOSALS: &[Row] = &[
-    DOWN,
-    UP,
-    row(&["enter"], "Review the proposal"),
+    row(&["["], "Previous proposal"),
+    row(&["]"], "Next proposal"),
+    row(&["j", "down"], "Scroll the diff down"),
+    row(&["k", "up"], "Scroll the diff up"),
     row(&["a"], "Approve"),
     row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),
@@ -402,7 +421,7 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        ProposalsPane, PrsPane, RequestsPane, StatsPane, TopPane, TurnsPane, WorklistPane,
+        PerfPane, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -482,7 +501,7 @@ mod tests {
             ),
             (
                 Place::Perf,
-                taken(true, consumes(|| Box::new(StatsPane::default()))),
+                taken(true, consumes(|| Box::new(PerfPane::default()))),
             ),
             (
                 Place::Top,

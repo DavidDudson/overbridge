@@ -2,9 +2,11 @@
 
 mod common;
 mod exe;
+mod fake_list;
 mod tmux;
 
 use common::{Opts, Res, drive, drive_with, world};
+use fake_list::FakeList;
 use ob_mux::exec::System;
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
@@ -261,20 +263,15 @@ fn a_blocked_cleanup_mark_is_dropped_once_its_dependency_closed() -> Res<()> {
 }
 
 /// Turn on `review-env` in the root config and write the reviews list as read at `at` with `rows`.
-fn review_world(at: u64, rows: &serde_json::Value) -> Res<common::World> {
+fn review_world(at: u64, rows: &serde_json::Value) -> Res<(common::World, FakeList)> {
     let world = world("send")?;
-    let meta = world.root.join(".overbridge");
-
     std::fs::write(
         world.root.join("config.yml"),
         "review-env:\n  enabled: true\n",
     )?;
-    std::fs::write(
-        meta.join("prlist-reviews.json"),
-        serde_json::to_string(&serde_json::json!({"at": at, "rows": rows}))?,
-    )?;
+    let list = serde_json::to_string(&serde_json::json!({"at": at, "rows": rows}))?;
 
-    Ok(world)
+    Ok((world, FakeList::start("reviews", list)?))
 }
 
 fn now_ms() -> Res<u64> {
@@ -287,7 +284,7 @@ fn now_ms() -> Res<u64> {
 
 #[test]
 fn a_stale_reviews_list_finishes_nothing() -> Res<()> {
-    let world = review_world(1, &serde_json::json!([]))?;
+    let (world, list) = review_world(1, &serde_json::json!([]))?;
     let state_file = world.root.join(".overbridge/state.json");
     let mut state: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
@@ -304,6 +301,39 @@ fn a_stale_reviews_list_finishes_nothing() -> Res<()> {
         &mux,
         Opts {
             extra: &[],
+            stdin: "{}",
+            obd: Some(&list.api),
+        },
+    )?;
+
+    assert_eq!(
+        ran.out,
+        r#"{"ok":true,"value":{"opened":[],"refreshed":[],"removed":[],"failed":[],"log":[]}}"#,
+        "{}",
+        ran.err
+    );
+
+    Ok(())
+}
+
+#[test]
+fn an_unknown_reviews_list_removes_no_environment() -> Res<()> {
+    let (world, _list) = review_world(now_ms()?, &serde_json::json!([]))?;
+    let state_file = world.root.join(".overbridge/state.json");
+    let mut state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
+
+    state["workspaces"]["w2"]["review"] = serde_json::json!({
+        "slug": "o/r", "pr": 7, "status": "posted", "since": "2026-12-01T00:00:00.000Z"
+    });
+    std::fs::write(&state_file, serde_json::to_string_pretty(&state)?)?;
+    let mux = Client::new(System::default(), Options::default());
+    let ran = drive_with(
+        &world,
+        None,
+        &args(&["watch", "effect", "reviews"]),
+        &mux,
+        Opts {
             stdin: "{}",
             ..Opts::default()
         },
@@ -342,7 +372,7 @@ fn review_env_off_does_nothing() -> Res<()> {
 
 #[test]
 fn a_posted_review_whose_request_is_gone_is_removed_unless_it_holds_work() -> Res<()> {
-    let world = review_world(now_ms()?, &serde_json::json!([]))?;
+    let (world, list) = review_world(now_ms()?, &serde_json::json!([]))?;
     let state_file = world.root.join(".overbridge/state.json");
     let mut state: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&state_file)?)?;
@@ -360,7 +390,7 @@ fn a_posted_review_whose_request_is_gone_is_removed_unless_it_holds_work() -> Re
         Opts {
             extra: &[],
             stdin: "{}",
-            ..Opts::default()
+            obd: Some(&list.api),
         },
     )?;
     let value: serde_json::Value = serde_json::from_str(&ran.out)?;

@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, SidebarDecorator};
-use ob_request::{Kind, Status, Store};
+use ob_request::{Kind, Status, Store, shown};
 use ob_state::{Registry, StateSection};
 use serde_json::{Map, Value, json};
 
@@ -431,6 +431,15 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
                 "tainted": record.tainted, "taint": record.taint, "createdAt": record.created_at,
                 "expiresAt": record.expires_at, "timeoutMs": record.timeout_ms, "status": record.status.word(),
                 "digest": record.digest,
+                "shown": {
+                    "heading": shown::heading(record.kind == Some(Kind::Permission)),
+                    "argv": shown::argv_lines(&record.argv),
+                    "line": record.argv.iter().map(|arg| shown::escape_arg(arg)).collect::<Vec<_>>().join(" "),
+                    "cwd": shown::escape_arg(&record.cwd),
+                    "ws": shown::escape_arg(&record.ws),
+                    "origin": shown::origin_lines(record.tainted, &record.taint),
+                    "why": (record.kind != Some(Kind::Permission)).then(|| shown::reason(&record.why)),
+                },
             });
 
             if let (Some(Kind::Permission), Some(fields)) = (record.kind, row.as_object_mut()) {
@@ -481,11 +490,11 @@ fn review_env(meta: &Path, ws: &str) -> Result<Option<held::Env>, ViewError> {
         .and_then(|review| serde_json::from_value(review.clone()).ok()))
 }
 
-fn held_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
+fn held_view(meta: &Path, ws: String, reviews: Option<&Value>) -> Result<Value, ViewError> {
     let env = review_env(meta, &ws)?.ok_or_else(|| ViewError::NoWorkspace(ws.clone()))?;
     let file = json_file(&meta.join("review-held").join(format!("{ws}.json")))
         .and_then(|raw| serde_json::from_value(raw).ok());
-    let listed = listed_review(meta, &env);
+    let listed = listed_review(reviews, &env);
 
     model(&held::held(held::Input {
         ws,
@@ -500,17 +509,21 @@ fn held_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
 /// # Errors
 ///
 /// `State` for an unparsable `state.json`.
-pub fn review_base(meta: &Path, ws: &str) -> Result<Option<String>, ViewError> {
+pub fn review_base(
+    meta: &Path,
+    ws: &str,
+    reviews: Option<&Value>,
+) -> Result<Option<String>, ViewError> {
     let Some(env) = review_env(meta, ws)? else {
         return Ok(None);
     };
 
-    Ok(listed_review(meta, &env).and_then(|listed| listed.base))
+    Ok(listed_review(reviews, &env).and_then(|listed| listed.base))
 }
 
 /// Falls back to the environment's base once the PR left the list.
-fn listed_review(meta: &Path, env: &held::Env) -> Option<held::Listed> {
-    let listed = caches::review_row(meta, &env.slug, env.pr);
+fn listed_review(reviews: Option<&Value>, env: &held::Env) -> Option<held::Listed> {
+    let listed = caches::review_row(reviews, &env.slug, env.pr);
     if listed.as_ref().is_some_and(|row| row.base.is_some()) {
         return listed;
     }
@@ -595,7 +608,7 @@ fn sidebar_view(
     meta: &Path,
     probe: Probe<'_>,
     draw: &Draw<'_>,
-    decorators: &[SidebarDecorator],
+    settings: &Settings,
 ) -> Result<Value, ViewError> {
     let read: StateIn =
         serde_json::from_value(state(meta)?).map_err(|err| ViewError::State(err.to_string()))?;
@@ -658,7 +671,7 @@ fn sidebar_view(
         state: read,
         agents,
         turns,
-        checks: caches::sidebar_checks(meta),
+        checks: caches::sidebar_checks(meta, settings.lists.get("prs")),
         inbox,
         tools,
         cards,
@@ -671,7 +684,8 @@ fn sidebar_view(
         now: probe.now_ms,
         // obd or the `ob view` CLI; all crates share the workspace version.
         version: Some(env!("CARGO_PKG_VERSION").to_owned()),
-        records: decorators
+        records: settings
+            .decorators
             .iter()
             .filter_map(|SidebarDecorator { id, .. }| {
                 let file = meta.join("decorators").join(format!("{id}.json"));
@@ -680,7 +694,7 @@ fn sidebar_view(
                 Some((id.clone(), record))
             })
             .collect(),
-        decorators: decorators.to_vec(),
+        decorators: settings.decorators.clone(),
     }))
 }
 
@@ -702,6 +716,7 @@ pub struct Settings {
     pub decorators: Vec<SidebarDecorator>,
     pub review_env: Option<bool>,
     pub worklist: Option<std::sync::Arc<Value>>,
+    pub lists: ob_prlist::Lists,
 }
 
 impl Settings {
@@ -713,6 +728,7 @@ impl Settings {
             decorators: decorators(root),
             review_env: Some(root.pointer("/review-env/enabled") == Some(&Value::Bool(true))),
             worklist: None,
+            lists: ob_prlist::Lists::default(),
         }
     }
 }
@@ -760,7 +776,7 @@ fn decorators(root: &Value) -> Vec<SidebarDecorator> {
 }
 
 fn prs_view(meta: &Path, kind: &str, settings: &Settings) -> Result<Value, ViewError> {
-    let mut input = caches::prs(meta, kind);
+    let mut input = caches::prs(meta, kind, settings.lists.get(kind));
 
     input.review_env = settings.review_env;
     model(&prs::prs(input))
@@ -805,7 +821,7 @@ pub fn view_with(
     };
 
     match (name, arg) {
-        ("sidebar", None) => sidebar_view(meta, probe, &draw, &settings.decorators),
+        ("sidebar", None) => sidebar_view(meta, probe, &draw, settings),
         ("agent", _) => {
             let ws = for_ws()?;
 
@@ -852,7 +868,7 @@ pub fn view_with(
             }))
         }
         ("tasks", _) => tasks_view(meta, for_ws()?),
-        ("held", _) => held_view(meta, for_ws()?),
+        ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("proposals", None) => proposals_view(meta),

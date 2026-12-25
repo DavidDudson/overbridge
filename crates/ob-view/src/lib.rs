@@ -5,6 +5,7 @@
 pub mod apps;
 pub mod apps_usage;
 mod caches;
+mod change;
 mod facts;
 pub mod find;
 pub mod held;

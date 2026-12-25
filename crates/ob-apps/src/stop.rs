@@ -5,6 +5,7 @@ use std::path::Path;
 use thiserror::Error;
 
 use crate::host::Host;
+use crate::host::Procs;
 use crate::spec::{Found, Record, read_record, record_path};
 
 const STOP_GRACE_MS: u64 = 5_000;
@@ -44,6 +45,14 @@ pub fn kill_group(host: &dyn Host, pid: u32) {
 
 /// The record id of a repo's browser panel (`overbridge browser open`); no app id starts with `@`.
 const BROWSER_RECORD_ID: &str = "@browser";
+
+#[must_use]
+pub fn runs_under(host: &dyn Procs, root: &Path, ws: &str, pid: u32) -> bool {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+
+    host.cwd(pid)
+        .is_some_and(|cwd| cwd.starts_with(root.join(ws)))
+}
 
 /// False when `repo` has no record for `id`.
 pub fn kill_recorded(host: &dyn Host, root: &Path, ws: &str, repo: &str, id: &str) -> bool {
