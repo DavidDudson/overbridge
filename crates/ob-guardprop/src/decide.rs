@@ -174,7 +174,7 @@ fn apply(env: &Env<'_>, found: &Proposal, how: Confirmed<'_>) -> Result<Reply, F
             "overbridge guard apply: there is no diff to show, so nothing was changed",
         ));
     }
-    if let Some(advice) = advice(env.config_file, Some(&made.diff)) {
+    if let Some(advice) = advice(env.config_file, &found.id, Some(&made.diff)) {
         return Ok(Reply::said(1, &format!("overbridge guard: {advice}")));
     }
     let question = describe(found, Some(&made.diff), env.now_ms)

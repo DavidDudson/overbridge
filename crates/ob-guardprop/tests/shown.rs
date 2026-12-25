@@ -155,6 +155,7 @@ fn a_read_only_config_asks_for_the_change_at_its_source() -> Res<()> {
         assert_eq!(code, want, "{words:?}: {text}");
         assert!(text.contains("source that generates the file"), "{text}");
         assert!(text.contains("+    - /srv/more"), "{text}");
+        assert!(text.contains("guard reject aaabbbbb"), "{text}");
         assert!(!text.contains("guard apply"), "{text}");
     }
     assert_eq!(fs::read_to_string(&config)?, BEFORE);

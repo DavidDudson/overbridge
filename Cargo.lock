@@ -5297,6 +5297,7 @@ dependencies = [
  "hmac",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

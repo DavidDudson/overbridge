@@ -103,7 +103,7 @@ pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
 
     Reply::said(
         0,
-        &advice(env.config_file, diff.as_deref()).map_or_else(
+        &advice(env.config_file, &made.id, diff.as_deref()).map_or_else(
             || {
                 format!(
                     "proposal {}: the user decides with `overbridge guard apply {}`",
@@ -154,7 +154,7 @@ pub(crate) fn draft(env: &Env<'_>, rest: &[String]) -> Reply {
     match patch_text(&parsed).and_then(|patch| attach(env, &found, &patch)) {
         Ok(diff) => Reply::said(
             0,
-            &advice(env.config_file, Some(&diff)).map_or_else(
+            &advice(env.config_file, &found.id, Some(&diff)).map_or_else(
                 || {
                     format!(
                         "patch saved on {}: the user reviews it with `overbridge guard show` and applies it",

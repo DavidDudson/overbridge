@@ -74,7 +74,7 @@ fn show(env: &Env<'_>, prefix: Option<&str>) -> Reply {
             let mut rows = describe(&found, shown.as_deref(), env.now_ms);
 
             if found.status.is_open() {
-                rows.extend(source::note(env.config_file).map(str::to_owned));
+                rows.extend(source::note(env.config_file, &found.id));
             }
             Reply::said(0, &rows.join("\n"))
         }
