@@ -6,6 +6,7 @@ use std::sync::mpsc;
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
 use ob_gui_views::{Fetch, FetchError, Intent, TopPane, TopView};
 
+use crate::actions::DOWN;
 use crate::worker::{Command, Event};
 
 /// Answers the pane as if it were the fetch.
@@ -29,6 +30,7 @@ pub(crate) struct TopHost {
     pane: TopPane,
     commands: Option<mpsc::Sender<Command>>,
     note: Option<String>,
+    down: bool,
 }
 
 impl TopHost {
@@ -43,6 +45,14 @@ impl TopHost {
             pane: TopPane::new(ws),
             commands,
             note,
+            down: false,
+        }
+    }
+
+    pub(crate) fn set_down(&mut self, down: bool) {
+        self.down = down;
+        if !down && self.note.as_deref() == Some(DOWN) {
+            self.note = None;
         }
     }
 
@@ -79,6 +89,9 @@ impl TopHost {
 
     /// Returns the note to show when it could not be queued.
     fn send(&self, command: Command) -> Option<String> {
+        if self.down && !matches!(command, Command::Open(_)) {
+            return Some(DOWN.to_owned());
+        }
         match &self.commands {
             Some(commands) if commands.send(command).is_ok() => None,
             Some(_) => Some("the worker stopped".to_owned()),
@@ -198,6 +211,26 @@ mod tests {
         assert!(host.apply(Event::Note("opened x".to_owned())));
         assert_eq!(host.apply(Event::Note("opened x".to_owned())), false);
         assert_eq!(host.view().1, Some("opened x"));
+    }
+
+    #[test]
+    fn a_down_server_queues_no_press_but_still_opens_links() {
+        let (mut host, queued) = loaded();
+        host.set_down(true);
+
+        press(&mut host, "j");
+        press(&mut host, "j");
+        press(&mut host, "enter");
+        press(&mut host, "1");
+
+        assert_eq!(
+            queued.try_iter().collect::<Vec<_>>(),
+            [Command::Open("https://example.test/2".to_owned())]
+        );
+        assert_eq!(host.view().1, Some("server disconnected"));
+
+        host.set_down(false);
+        assert_eq!(host.view().1, None);
     }
 
     #[test]

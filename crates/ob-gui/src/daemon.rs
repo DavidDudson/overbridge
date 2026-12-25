@@ -5,6 +5,8 @@
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ob_gui_views::{Fetch, FetchError};
@@ -23,6 +25,7 @@ pub(crate) struct Reply {
 pub(crate) struct Daemon {
     sock: PathBuf,
     timeout: Duration,
+    down: Arc<AtomicBool>,
 }
 
 fn unavailable(error: impl std::fmt::Display) -> FetchError {
@@ -82,8 +85,20 @@ fn failure(reply: Reply) -> FetchError {
 }
 
 impl Daemon {
-    pub(crate) const fn new(sock: PathBuf, timeout: Duration) -> Self {
-        Self { sock, timeout }
+    pub(crate) fn new(sock: PathBuf, timeout: Duration) -> Self {
+        Self {
+            sock,
+            timeout,
+            down: Arc::default(),
+        }
+    }
+
+    pub(crate) fn set_down(&self, down: bool) {
+        self.down.store(down, Ordering::Relaxed);
+    }
+
+    pub(crate) fn is_down(&self) -> bool {
+        self.down.load(Ordering::Relaxed)
     }
 
     fn connect(&self, idle: Option<Duration>) -> Result<UnixStream, FetchError> {

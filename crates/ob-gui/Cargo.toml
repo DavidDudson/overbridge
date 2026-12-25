@@ -20,6 +20,7 @@ log = { version = "0.4", default-features = false }
 gpui = "0.3.0"
 gpui-component = "1.1.0"
 gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
+jiff.workspace = true
 ob-action = { path = "../ob-action" }
 ob-browser = { path = "../ob-browser" }
 ob-diff = { path = "../ob-diff" }

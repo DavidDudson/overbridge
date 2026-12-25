@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::daemon::Daemon;
 
 const META: &str = ".overbridge";
+pub(crate) const DOWN: &str = "server disconnected";
 
 pub(crate) struct Actions {
     root: PathBuf,
@@ -112,6 +113,9 @@ impl Actions {
     }
 
     pub(crate) fn prepare(&mut self, call: &ActionCall) -> Result<Pending, String> {
+        if self.daemon.as_ref().is_some_and(Daemon::is_down) {
+            return Err(DOWN.to_owned());
+        }
         let action = Action::parse(call.action).ok_or("obd has no such action")?;
         let human_token = if action.needs_human() {
             Some(
@@ -247,6 +251,18 @@ mod tests {
     }
 
     const OK: &str = "{\"id\":\"act-1\",\"status\":\"ok\"}";
+
+    #[test]
+    fn a_down_server_refuses_before_anything_is_sent() {
+        let daemon = Daemon::new("/nonexistent.sock".into(), Duration::from_secs(2));
+        let mut actions = Actions::new("/nonexistent".into(), Some(daemon.clone()));
+        daemon.set_down(true);
+
+        assert_eq!(
+            actions.post(&send_call("ws1", "hi")),
+            Err("server disconnected".to_owned())
+        );
+    }
 
     #[test]
     fn a_noted_denial_is_not_answered_by_an_earlier_one() {

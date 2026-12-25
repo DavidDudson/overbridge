@@ -78,7 +78,7 @@ fn line(row: &LineView, theme: &Theme) -> impl IntoElement {
         )
 }
 
-fn button(item: &ButtonView, theme: &Theme) -> impl IntoElement {
+fn button(item: &ButtonView, down: bool, theme: &Theme) -> impl IntoElement {
     let digit = item
         .digit
         .map_or_else(String::new, |digit| format!("[{digit}] "));
@@ -87,7 +87,14 @@ fn button(item: &ButtonView, theme: &Theme) -> impl IntoElement {
         .px(px(GAP))
         .border_1()
         .border_color(paint(theme, Token::Edge))
-        .text_color(paint(theme, color_token(item.color.as_deref())))
+        .text_color(paint(
+            theme,
+            if down {
+                Token::InkMuted
+            } else {
+                color_token(item.color.as_deref())
+            },
+        ))
         .child(format!("{digit}{}", item.text))
 }
 
@@ -160,6 +167,7 @@ fn notes(view: &TopView, note: Option<&str>, theme: &Theme) -> impl IntoElement 
 pub(crate) fn top(
     view: &TopView,
     note: Option<&str>,
+    down: bool,
     scroll: &ScrollHandle,
     theme: &Theme,
 ) -> impl IntoElement {
@@ -200,7 +208,7 @@ pub(crate) fn top(
                 .flex_wrap()
                 .gap(px(GAP))
                 .px(px(PAD))
-                .children(view.buttons.iter().map(|item| button(item, theme))),
+                .children(view.buttons.iter().map(|item| button(item, down, theme))),
         )
         .child(div().px(px(PAD)).child(filter_line(view, theme)))
         .child(

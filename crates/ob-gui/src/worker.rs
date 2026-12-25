@@ -70,6 +70,7 @@ impl Settings {
 pub(crate) struct Link {
     pub(crate) commands: mpsc::Sender<Command>,
     pub(crate) events: async_channel::Receiver<Event>,
+    pub(crate) retry: mpsc::Sender<()>,
 }
 
 /// The workspace list when `ws` is none, else its top pane.
@@ -110,7 +111,8 @@ fn reap(mut child: Child) {
     std::thread::spawn(move || child.wait().unwrap_or_default());
 }
 
-struct SpawnFailed {
+/// A program that could not be started.
+pub(crate) struct SpawnFailed {
     program: &'static str,
     source: std::io::Error,
 }
@@ -121,7 +123,8 @@ impl std::fmt::Display for SpawnFailed {
     }
 }
 
-fn open_link(url: &str) -> Result<(), SpawnFailed> {
+/// Opens `url` in the desktop's browser.
+pub(crate) fn open_link(url: &str) -> Result<(), SpawnFailed> {
     let opener = if cfg!(target_os = "macos") {
         "open"
     } else {
@@ -208,11 +211,13 @@ impl Worker {
             if connected {
                 backoff.reset();
             }
-            if matches!(
-                stop.recv_timeout(backoff.wait()),
-                Err(mpsc::RecvTimeoutError::Disconnected)
-            ) {
-                return;
+            match stop.recv_timeout(backoff.wait()) {
+                Ok(()) => {
+                    stop.try_iter().for_each(drop);
+                    backoff.reset();
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
             }
         }
     }
@@ -334,6 +339,8 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let (commands, wanted) = mpsc::channel();
     let (events, arrived) = async_channel::unbounded();
     let ws = ws.map(str::to_owned);
+    let (stop, stopped) = mpsc::channel::<()>();
+    let retry = stop.clone();
     std::thread::spawn(move || {
         let section = load_section(&sock);
         let worker = std::sync::Arc::new(Worker {
@@ -347,7 +354,6 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
             section,
             events,
         });
-        let (stop, stopped) = mpsc::channel::<()>();
         let watching = std::sync::Arc::clone(&worker);
         std::thread::spawn(move || watching.watch(&stopped));
         while let Ok(command) = wanted.recv() {
@@ -361,6 +367,7 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     Some(Link {
         commands,
         events: arrived,
+        retry,
     })
 }
 
@@ -494,6 +501,38 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn a_retry_ends_the_wait_before_the_next_attempt() {
+        let (events, arrived) = async_channel::unbounded();
+        let sock = PathBuf::from("/nonexistent/s.sock");
+        let hour = ob_units::Duration::from(ob_units::Millis::from(3_600_000));
+        let worker = Worker {
+            ws: None,
+            section: GuiViewsSection {
+                reconnect_delay: hour,
+                reconnect_max: hour,
+                ..GuiViewsSection::default()
+            },
+            daemon: Daemon::new(sock.clone(), Duration::from_secs(2)),
+            presser: Daemon::new(sock, Duration::from_secs(2)),
+            events,
+        };
+        let (retry, stop) = mpsc::channel();
+        std::thread::spawn(move || worker.watch(&stop));
+        let (seen, closed) = mpsc::channel();
+        let is_closed = |event| matches!(event, Event::Stream(Signal::Closed));
+        std::thread::spawn(move || {
+            std::iter::from_fn(|| arrived.recv_blocking().ok())
+                .filter_map(|event| is_closed(event).then(|| seen.send(())))
+                .for_each(drop);
+        });
+        let limit = Duration::from_secs(1);
+        closed.recv_timeout(limit).expect("the first attempt fails");
+
+        retry.send(()).expect("the watch is waiting");
+
+        closed.recv_timeout(limit).expect("a second attempt fails");
+    }
     /// Returns the request lines it saw.
     fn answer_each(
         replies: Vec<&'static str>,
