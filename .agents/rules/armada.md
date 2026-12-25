@@ -1,0 +1,18 @@
+---
+paths:
+  - "crates/ob-armada/**"
+  - "crates/ob-life/src/armada/**"
+  - "plugin/skills/armada/**"
+---
+
+# Armada
+
+- Keep every scheduling rule pure in `ob-armada`. `ob-life/src/armada` only reads facts, runs the planned actions and records each as it is done.
+- Make a repeated pass with unchanged facts do nothing.
+- Change an armada file only through `armada/store.rs`. Run one pass at a time, under `<meta>/armada/tick.lock`.
+- Start workspaces by running `overbridge start` as a child with `OVERBRIDGE_NAME` unset.
+- Keep a gh-stack chain linear: one workspace a ticket, joined with `gh stack link`.
+- Freeze a blocked item's workspace, never remove it. Thaw it only with an inbox message.
+- Keep the `armada` config section root-only: it starts agents unattended.
+- Let a workspace's agent run only `armada ls`, `status` and `blocked`.
+- Keep the armada skill asking the user before `armada create`.

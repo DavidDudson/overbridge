@@ -22,6 +22,7 @@ ob-devshell = 2       # the dev-shell capture of `check` and the spawn spec
 ob-launch = 3         # the spawn spec of a workspace agent or orchestration tab: `obd` and `ob-life` build it
 ob-checkq = 2
 ob-argv = 0
+ob-armada = 2
 ob-cli = 2
 ob-comments = 1
 ob-config = 1

@@ -107,6 +107,9 @@ pub struct Claim {
     pub pr: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rebound_from: Option<ReboundFrom>,
+    /// The branch this one was cut from and its PR targets, when not the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -201,6 +204,9 @@ pub struct Blocked {
     pub gone: Option<BlockGone>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<BlockSeen>,
+    /// The armada whose item it waits on; that armada thaws it, and a task message does too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub armada: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }

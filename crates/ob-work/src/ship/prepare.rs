@@ -45,6 +45,10 @@ pub(super) trait Run {
 pub(super) trait Lookup {
     /// The branch this workspace has claimed in `repo`.
     fn claimed_branch(&self, repo: &str) -> Option<String>;
+    /// The branch that claim was cut from, when not the default.
+    fn claimed_base(&self, _repo: &str) -> Option<String> {
+        None
+    }
     /// The layers of the branch's local stack, bottom first.
     fn stack_of(&self, branch: &str) -> Option<Vec<String>>;
     fn item_from_branch(&self, branch: &str) -> Option<String>;
@@ -185,9 +189,16 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
     let below = branch
         .as_deref()
         .and_then(|current| stack_base(current, stack.as_deref()));
-    let base = below
-        .clone()
-        .unwrap_or_else(|| format!("origin/{}", plain.default_branch));
+    let claimed_base = plain
+        .repo
+        .as_deref()
+        .and_then(|name| lookup.claimed_base(name));
+    let base = below.clone().unwrap_or_else(|| {
+        format!(
+            "origin/{}",
+            claimed_base.as_deref().unwrap_or(&plain.default_branch)
+        )
+    });
     let (permission, permission_read) = viewer_permission(run, &errors);
     let range = format!("{base}..HEAD");
     let ahead = parse_ahead(&git(&["log", "--format=%h%x09%s", &range]));
@@ -250,6 +261,10 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
     out.insert("watch".to_owned(), json!(watch));
 
     out.insert("errors".to_owned(), json!(errors.into_inner()));
+
+    if let Some(parent) = claimed_base {
+        out.insert("baseBranch".to_owned(), json!(parent));
+    }
 
     if let Some(run) = pre_commit {
         out.insert("preCommit".to_owned(), json!(run));

@@ -43,7 +43,13 @@ const DOWN: Row = row(&["j", "down"], "Move down");
 const UP: Row = row(&["k", "up"], "Move up");
 const CLOSE: Row = row(&["q"], "Close");
 
-const WORK: &[Row] = &[DOWN, UP, row(&["s"], "Sort"), CLOSE];
+const WORK: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["s"], "Sort"),
+    row(&["x"], "Silence or un-silence"),
+    CLOSE,
+];
 const REVIEWS: &[Row] = &[DOWN, UP, row(&["tab"], "Yours or asked of you"), CLOSE];
 const PERF: &[Row] = &[row(&["tab"], "Next table"), row(&["s"], "Sort"), CLOSE];
 const REQUESTS: &[Row] = &[
@@ -62,6 +68,7 @@ const PROPOSALS: &[Row] = &[
     UP,
     row(&["enter"], "Review the proposal"),
     row(&["a"], "Approve"),
+    row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),
     row(&["c"], "Ask for a change"),
     row(&["y"], "Confirm"),

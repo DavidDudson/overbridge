@@ -55,6 +55,36 @@ pub(crate) fn clear_subagents(meta: &Path, ws: &str) {
     drop(fs::remove_dir_all(sub_dir(meta, ws)));
 }
 
+fn background_dir(meta: &Path, ws: &str) -> PathBuf {
+    meta.join("agent").join(format!("{ws}.bg"))
+}
+
+pub(crate) fn mark_background(
+    meta: &Path,
+    ws: &str,
+    id: &str,
+    description: &str,
+) -> std::io::Result<()> {
+    let dir = background_dir(meta, ws);
+
+    plain_dir(&dir)?;
+
+    fs::write(dir.join(marker_name(id)), description)
+}
+
+pub(crate) fn take_background(meta: &Path, ws: &str, id: &str) -> Option<String> {
+    let marker = background_dir(meta, ws).join(marker_name(id));
+    let description = fs::read_to_string(&marker).ok()?;
+
+    fs::remove_file(marker).ok()?;
+
+    Some(description)
+}
+
+pub(crate) fn clear_backgrounds(meta: &Path, ws: &str) {
+    drop(fs::remove_dir_all(background_dir(meta, ws)));
+}
+
 /// A stopped subagent's cost, read from its own transcript.
 pub(crate) fn subagent_record(
     transcript: &str,

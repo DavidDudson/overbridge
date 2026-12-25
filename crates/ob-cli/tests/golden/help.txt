@@ -157,6 +157,8 @@ Workspaces
   overbridge block <name> --on-pr <owner/name#n|PR url>
                                         freeze <name> until that PR (anyone's) merges, or its CI fails or it
                                         conflicts; the watch reads it each tick and thaws <name> with what changed
+  overbridge armada create <name> --file <json> [--mode merge|pr] | ls | status | tick ...
+                                        run a list of work items with dependencies: a workspace per unblocked item
   overbridge thaw <name> [--prompt text]        reopen an iceboxed workspace's tab. Its agent resumes, reads the
                                         handoff, then does --prompt (else the handoff's Next).
                                         Recreates dropped worktrees on their branches

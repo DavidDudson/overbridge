@@ -1,0 +1,324 @@
+//! `armada` through `create`, `tick` and `status`, over a fixture root and fake `gh`. The child `start` is a
+//! stand-in that logs its call and records the claim.
+
+mod common;
+mod exe;
+mod tmux;
+
+use common::{Ran, Res, World, drive, world};
+use pretty_assertions::assert_eq;
+use std::process::Command;
+use tmux::{Server, args};
+
+fn run(world: &World, server: &Server, words: &[&str]) -> Res<Ran> {
+    run_as(world, server, None, words)
+}
+
+fn run_as(world: &World, server: &Server, bound: Option<&str>, words: &[&str]) -> Res<Ran> {
+    let root = world.root.to_string_lossy().into_owned();
+    let own = format!("{root}/fake-ob");
+    let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
+    let mut all = vec!["armada"];
+    all.extend_from_slice(words);
+
+    drive(
+        world,
+        bound,
+        &args(&all),
+        &server.client("ob"),
+        &[("OVERBRIDGE_SELF", own.as_str()), ("PATH", path.as_str())],
+    )
+}
+
+/// What `start` was asked, one call a line.
+fn started(world: &World) -> String {
+    std::fs::read_to_string(world.root.join("starts.log")).unwrap_or_default()
+}
+
+/// Make `gh` answer the armada's one read with `repository`.
+fn github(world: &World, repository: &str) -> Res<()> {
+    let reply = world.root.join("reply.json");
+
+    std::fs::write(
+        &reply,
+        format!(r#"{{"data":{{"repository":{repository}}}}}"#),
+    )?;
+    exe::write(
+        &world.root.join("bin/gh"),
+        format!("#!/bin/sh\nexec cat '{}'\n", reply.display()),
+    )?;
+
+    Ok(())
+}
+
+fn fixture() -> Res<World> {
+    let world = world("start")?;
+    let root = world.root.to_string_lossy().into_owned();
+
+    std::fs::write(
+        world.root.join("repos.toml"),
+        "[repos.app]\nurl = \"git@github.com:o/r.git\"\n",
+    )?;
+    exe::write(
+        &world.root.join("fake-ob"),
+        format!(
+            r#"#!/bin/sh
+echo "$2 $3${{7:+ on $7}}" >> '{root}/starts.log'
+ws="w-$3"
+[ -e '{root}/as-w1' ] && [ "$3" = 5 ] && ws=w1
+jq --arg ws "$ws" --arg branch "$3-work" '.workspaces[$ws] = {{repos: {{app: {{branch: $branch}}}}}}' \
+  '{root}/.overbridge/state.json' > '{root}/.overbridge/state.tmp'
+mv '{root}/.overbridge/state.tmp' '{root}/.overbridge/state.json'
+echo "$ws"
+"#
+        ),
+    )?;
+    github(&world, "{}")?;
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5},{"id":6,"after":[5]}]}"#,
+    )?;
+
+    Ok(world)
+}
+
+#[test]
+fn a_dependent_starts_only_once_its_blocker_merged() -> Res<()> {
+    let server = Server::start("armada");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+
+    let made = run(&world, &server, &["create", "epic", "--file", &list])?;
+    assert_eq!(
+        (made.code, made.out.contains("epic")),
+        (0, true),
+        "{}",
+        made.err
+    );
+
+    for _ in 0..2 {
+        let ran = run(&world, &server, &["tick", "epic"])?;
+        assert_eq!(ran.code, 0, "{}", ran.err);
+    }
+    assert_eq!(started(&world), "app 5\n");
+
+    github(
+        &world,
+        r#"{"b0":{"nodes":[{"number":9,"state":"MERGED","headRefOid":"abc","isCrossRepository":false}]}}"#,
+    )?;
+    let ran = run(&world, &server, &["tick", "epic"])?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(started(&world), "app 5\napp 6\n");
+
+    Ok(())
+}
+
+#[test]
+fn a_blocked_workspace_is_frozen_until_its_blocker_merges() -> Res<()> {
+    let server = Server::start("armada-blocked");
+    let world = fixture()?;
+    std::fs::write(world.root.join("as-w1"), "")?;
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5},{"id":6}]}"#,
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server, &["tick", "epic"])?;
+
+    let blocked = run_as(
+        &world,
+        &server,
+        Some("w1"),
+        &["blocked", "--on", "6", "--why", "needs the schema"],
+    )?;
+    assert_eq!(blocked.code, 0, "{}", blocked.err);
+    let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
+    assert!(state.contains(r#""armada": "epic""#), "{state}");
+
+    github(
+        &world,
+        r#"{"b1":{"nodes":[{"number":9,"state":"MERGED","headRefOid":"abc","isCrossRepository":false}]}}"#,
+    )?;
+    let ran = run(&world, &server, &["tick", "epic"])?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    // the message in its inbox is what thaws it
+    let inbox = Command::new("grep")
+        .args(["-rl", "next-stack"])
+        .arg(world.root.join(".overbridge"))
+        .output()?;
+    assert!(inbox.status.success(), "{}", ran.out);
+
+    Ok(())
+}
+
+fn git(dir: &std::path::Path, words: &[&str]) -> Res<()> {
+    let ran = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(words)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@example.com")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@example.com")
+        .output()?;
+
+    if ran.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&ran.stderr).into_owned().into())
+    }
+}
+
+#[test]
+fn pr_mode_stacks_on_an_open_blocker_then_retargets_once_it_merges() -> Res<()> {
+    let server = Server::start("armada-pr");
+    let world = fixture()?;
+    let source = world.root.with_file_name("root.src");
+    std::fs::write(
+        source.join("overbridge.yml"),
+        "project-management:\n  name: github\n  project: o/r\nstack:\n  style: gh-stack\n",
+    )?;
+    git(&source, &["commit", "-q", "-am", "stack"])?;
+    git(
+        &world.root.join(".bare/app.git"),
+        &["fetch", "-q", "origin"],
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    let log = world.root.join("gh.log");
+    let reply = world.root.join("reply.json");
+    let answer = |repository: &str| -> Res<()> {
+        github(&world, repository)?;
+        exe::write(
+            &world.root.join("bin/gh"),
+            format!(
+                "#!/bin/sh\necho \"$1 $2 $3 $4 $5\" >> '{}'\nexec cat '{}'\n",
+                log.display(),
+                reply.display()
+            ),
+        )?;
+
+        Ok(())
+    };
+    let tick = || run(&world, &server, &["tick", "epic"]);
+    let pr = |number: u32, state: &str| {
+        format!(
+            r#"{{"nodes":[{{"number":{number},"state":"{state}","headRefOid":"abc","isCrossRepository":false}}]}}"#
+        )
+    };
+    answer("{}")?;
+    run(
+        &world,
+        &server,
+        &["create", "epic", "--mode", "pr", "--file", &list],
+    )?;
+    tick()?;
+
+    answer(&format!(r#"{{"b0":{}}}"#, pr(9, "OPEN")))?;
+    tick()?;
+    assert_eq!(started(&world), "app 5\napp 6 on 5-work\n");
+
+    let both = |first: &str| {
+        format!(
+            r#"{{"p0":{{"number":9,"state":"{first}","headRefOid":"abc"}},"b1":{}}}"#,
+            pr(10, "OPEN")
+        )
+    };
+    answer(&both("OPEN"))?;
+    tick()?;
+    tick()?;
+    answer(&both("MERGED"))?;
+    let ran = tick()?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    let calls = std::fs::read_to_string(&log)?;
+    assert_eq!(calls.matches("stack link 9 10").count(), 1, "{calls}");
+    assert!(calls.contains("pr edit 10 --base main"), "{calls}");
+
+    Ok(())
+}
+
+#[test]
+fn the_watch_starts_nothing_while_it_is_off() -> Res<()> {
+    let server = Server::start("armada-off");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    std::fs::write(
+        world.root.join("config.yml"),
+        "version: 1\nwatch:\n  enabled: false\n",
+    )?;
+
+    let ran = drive(
+        &world,
+        None,
+        &args(&["watch", "effect", "armada"]),
+        &server.client("ob"),
+        &[],
+    )?;
+
+    assert_eq!((ran.code, started(&world).as_str()), (0, ""), "{}", ran.err);
+
+    Ok(())
+}
+
+#[test]
+fn a_retry_starts_again_and_one_bad_issue_stops_nothing() -> Res<()> {
+    let server = Server::start("armada-retry");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server, &["tick", "epic"])?;
+    let closed = r#"{"b0":{"nodes":[{"number":9,"state":"CLOSED","headRefOid":"abc","isCrossRepository":false}]},"s1":null}"#;
+    github(&world, closed)?;
+    // gh exits 1 on a missing issue while still answering for the rest
+    exe::write(
+        &world.root.join("bin/gh"),
+        format!(
+            "#!/bin/sh\ncat '{}'\nexit 1\n",
+            world.root.join("reply.json").display()
+        ),
+    )?;
+    run(&world, &server, &["tick", "epic"])?;
+
+    let retried = run(&world, &server, &["retry", "epic", "5"])?;
+    assert_eq!(retried.code, 0, "{}", retried.err);
+    run(&world, &server, &["tick", "epic"])?;
+
+    assert_eq!(started(&world), "app 5\napp 5\n");
+
+    Ok(())
+}
+
+#[test]
+fn removing_an_armada_thaws_what_it_blocked() -> Res<()> {
+    let server = Server::start("armada-rm");
+    let world = fixture()?;
+    std::fs::write(world.root.join("as-w1"), "")?;
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5},{"id":6}]}"#,
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server, &["tick", "epic"])?;
+    run_as(
+        &world,
+        &server,
+        Some("w1"),
+        &["blocked", "--on", "6", "--why", "needs the schema"],
+    )?;
+
+    let removed = run(&world, &server, &["rm", "epic"])?;
+
+    assert_eq!(removed.code, 0, "{}", removed.err);
+    let inbox = Command::new("grep")
+        .args(["-rl", "no longer tracks app#5"])
+        .arg(world.root.join(".overbridge"))
+        .output()?;
+    assert!(inbox.status.success(), "{}", removed.out);
+
+    Ok(())
+}
