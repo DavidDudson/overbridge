@@ -9,8 +9,8 @@ use ob_gui_api::{Command, Target};
 use crate::actions::DOWN;
 use crate::controller::{MORE_COMMAND, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND};
 use crate::key_groups::{self, Binding, Place};
-use crate::overlays::command_palette::{Entry, Group};
 use crate::more_menu::{More, Row as MoreRow};
+use crate::overlays::command_palette::{Entry, Group};
 use crate::pr_header::HeaderAction;
 use crate::screens::{SCREENS, key_label};
 use crate::shell::SHORTCUTS;
@@ -227,8 +227,15 @@ impl Builder {
         }
     }
 
-    fn more(&mut self, rows: &[MoreRow], leader: Option<&str>) {
+    fn more(&mut self, rows: &[MoreRow], leader: Option<&str>, listed: &[Command]) {
         for row in rows {
+            if let More::Button(button) = &row.what
+                && listed
+                    .iter()
+                    .any(|command| matches!(&command.target, Target::Button(key) if key == button))
+            {
+                continue;
+            }
             let key = leader
                 .zip(row.what.leader_key())
                 .map(|(leader, key)| format!("{} {key}", key_label(leader)));
@@ -279,7 +286,7 @@ pub(crate) fn model(state: &State<'_>) -> Model {
         builder.sidebar_without_chord();
     }
     builder.header(state.header, state.leader);
-    builder.more(state.more, state.leader);
+    builder.more(state.more, state.leader, state.buttons);
     builder.commands(state.commands, None);
     let refused = if state.server == Server::Disconnected {
         Some(DOWN)
@@ -442,6 +449,25 @@ mod tests {
         });
 
         assert_eq!(found(&model, "command:api/deploy").label.as_ref(), "Deploy");
+
+        let listed = [Command {
+            title: "Deploy".to_owned(),
+            target: Target::Button("api/deploy".to_owned()),
+        }];
+        let once = super::model(&State {
+            more: &rows,
+            buttons: &listed,
+            focused: true,
+            ..state(Place::Window, &[])
+        });
+        let entries = once
+            .groups
+            .iter()
+            .flat_map(|group| &group.entries)
+            .filter(|entry| entry.id.as_ref() == "command:api/deploy")
+            .count();
+
+        assert_eq!(entries, 1);
     }
 
     #[test]

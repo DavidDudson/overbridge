@@ -2766,7 +2766,12 @@ impl Shell {
 
     fn menu_read(&mut self, ws: String, read: Result<TopMenu, String>, cx: &mut Context<'_, Self>) {
         if self.controller.workspaces().focused() == Some(ws.as_str()) {
-            self.top_menu = Some((ws, read));
+            let shown = self.more_rows(&ws);
+            let open = self.more.open.as_ref().is_some_and(|(open, _)| *open == ws);
+            self.top_menu = Some((ws.clone(), read));
+            let now = self.more_rows(&ws);
+            drop(ws);
+            self.more.stale = open && now != shown;
             cx.notify();
         }
     }
@@ -3851,6 +3856,7 @@ struct DiffReturn {
 struct MoreMenu {
     open: Option<(String, Dropped)>,
     was_open: bool,
+    stale: bool,
 }
 
 fn open_editor(menu: TopMenu) -> Result<(), String> {
@@ -4064,6 +4070,10 @@ fn on_first_frame(options: Options, started: Instant, cx: &App) {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let begun = Instant::now();
+        if std::mem::take(&mut self.more.stale) {
+            self.more.open = None;
+            cx.defer_in(window, Self::open_more);
+        }
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 

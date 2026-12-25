@@ -7,7 +7,7 @@ use ob_gui_api::{
     Action, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
 use ob_gui_views::{
-    ActionCall, Query, Ready, icebox_call, kill_call, relaunch_call, rows,
+    ActionCall, Query, Ready, button_press_call, icebox_call, kill_call, relaunch_call, rows,
     start_call, thaw_call,
 };
 use ob_proto::gui::{Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
@@ -245,8 +245,8 @@ impl Controller {
             }
 
             return Some(match ws {
-                Some(_) if name.chars().count() == 1 => More::of_leader_key(&name).map_or_else(
-                    || Outcome::Notice(format!("no button on {name}")),
+                Some(ws) if name.chars().count() == 1 => More::of_leader_key(&name).map_or_else(
+                    || Outcome::Act(button_press_call(&ws, &name)),
                     Outcome::Menu,
                 ),
                 Some(_) | None => Outcome::Idle,
@@ -642,11 +642,10 @@ impl Controller {
         let Some(card) = card else {
             return Outcome::Idle;
         };
-        item_url(card)
-            .map_or_else(
-                || Outcome::Notice(format!("no item link for {}", card.ws)),
-                |url| Outcome::Link(url.to_owned()),
-            )
+        item_url(card).map_or_else(
+            || Outcome::Notice(format!("no item link for {}", card.ws)),
+            |url| Outcome::Link(url.to_owned()),
+        )
     }
 
     pub(crate) fn run_on(&mut self, ws: &str, action: Action) -> Outcome {
@@ -776,7 +775,7 @@ mod tests {
         action_commands,
     };
     use ob_gui_views::{
-        icebox_call, kill_call, relaunch_call, start_call, thaw_call,
+        button_press_call, icebox_call, kill_call, relaunch_call, start_call, thaw_call,
     };
     use pretty_assertions::assert_eq;
 
@@ -802,7 +801,7 @@ mod tests {
             (
                 "1",
                 Modifiers::NONE,
-                Outcome::Notice("no button on 1".to_owned()),
+                Outcome::Act(button_press_call("b", "1")),
             ),
         ];
         for (name, modifiers, expect) in keys {
@@ -1098,7 +1097,7 @@ mod tests {
             [
                 None,
                 Some(Outcome::Notice("leader: press a button key".to_owned())),
-                Some(Outcome::Notice("no button on r".to_owned())),
+                Some(Outcome::Act(button_press_call("b", "r"))),
                 None,
                 Some(Outcome::Notice("leader: press a button key".to_owned())),
                 Some(Outcome::Idle),

@@ -200,17 +200,13 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
             item_url(card).is_none().then(|| "no item link".to_owned()),
         ),
     ];
-    rows.extend(
-        menu.iter()
-            .flat_map(|menu| &menu.buttons)
-            .map(|button| {
-                row(
-                    More::Button(button.key.clone()),
-                    button.label.clone(),
-                    down.clone(),
-                )
-            }),
-    );
+    rows.extend(menu.iter().flat_map(|menu| &menu.buttons).map(|button| {
+        row(
+            More::Button(button.key.clone()),
+            button.label.clone(),
+            down.clone(),
+        )
+    }));
     let frozen = card.iceboxed.then(|| "frozen".to_owned());
     rows.push(row(
         More::Restart,
@@ -340,9 +336,9 @@ mod tests {
         let failed = Err("no view".to_owned());
         for (read, why) in [(None, "still reading"), (Some(&failed), "no view")] {
             let entries = built(&card(false), Server::Connected, read);
-            let clean_up = entries.last().map(|row| {
-                (row.reason.as_deref(), row.note.as_deref())
-            });
+            let clean_up = entries
+                .last()
+                .map(|row| (row.reason.as_deref(), row.note.as_deref()));
 
             assert_eq!(clean_up, Some((Some("cannot tell yet"), Some(why))));
         }

@@ -41,7 +41,10 @@ mod tests {
     #[test]
     fn the_named_terminal_wins_over_the_desktop_one() {
         for (named, argv) in [
-            (Some("kitty --single-instance"), vec!["kitty", "--single-instance"]),
+            (
+                Some("kitty --single-instance"),
+                vec!["kitty", "--single-instance"],
+            ),
             (Some("  "), vec!["xdg-terminal-exec"]),
             (None, vec!["xdg-terminal-exec"]),
         ] {
