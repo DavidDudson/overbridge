@@ -70,6 +70,7 @@ pub fn peaks_file(dir: &Path) -> PathBuf {
     dir.join("check-peaks.json")
 }
 
+// The highest kept peak, not the median: the memory floor has to hold on the worst run.
 #[must_use]
 pub fn peak_for(store: &Store, repo: &str, redacted_command: &str) -> Option<u64> {
     if redacted_command.chars().count() >= REDACTED_MAX_CHARS {
