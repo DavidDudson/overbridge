@@ -373,7 +373,7 @@ fn lacks_rows(last: &[Value], reads: &[Read]) -> bool {
     };
 
     reads.iter().any(|part| {
-        (!part.failed.is_empty() && !part.failed.iter().any(&held))
+        (!part.failed.is_empty() && !last.iter().any(|row| of_failed(row, &part.failed)))
             || part.unread.iter().any(|name| !held(name))
     })
 }
@@ -659,20 +659,25 @@ fn keep_last_good(previous: Vec<Value>, fresh: Vec<Value>, failed: &[String]) ->
     let have: HashSet<String> = fresh.iter().map(row_key).collect();
     let mut rows = fresh;
 
-    let is_failed = |name: &str| failed.iter().any(|func| func == name);
-
-    rows.extend(previous.into_iter().filter(|result| {
-        let repo = result.get("repo").and_then(Value::as_str).unwrap_or("");
-        // two reads can share a Jira project, so a ticket must also be one of the failed read's
-        let ours = result
-            .get("repos")
-            .and_then(Value::as_array)
-            .is_none_or(|repos| repos.iter().filter_map(Value::as_str).any(is_failed));
-
-        is_failed(repo) && ours && !have.contains(&row_key(result))
-    }));
+    rows.extend(
+        previous
+            .into_iter()
+            .filter(|result| of_failed(result, failed) && !have.contains(&row_key(result))),
+    );
 
     rows
+}
+
+fn of_failed(row: &Value, failed: &[String]) -> bool {
+    let is_failed = |name: &str| failed.iter().any(|func| func == name);
+    let repo = row.get("repo").and_then(Value::as_str).unwrap_or("");
+    // two reads can share a Jira project, so a ticket must also be one of the failed read's
+    let ours = row
+        .get("repos")
+        .and_then(Value::as_array)
+        .is_none_or(|repos| repos.iter().filter_map(Value::as_str).any(is_failed));
+
+    is_failed(repo) && ours
 }
 
 fn previous_waits(previous: Option<&Value>) -> Vec<Value> {
@@ -1455,6 +1460,20 @@ mod tests {
                 merge(Some(&held), &[], vec![failed()], 5)["partial"].clone()
             ),
             (json!(true), Value::Null)
+        );
+    }
+
+    #[test]
+    fn a_ticket_of_another_board_in_the_same_project_does_not_count_as_held() {
+        let failed = Read {
+            failed: vec!["web".to_owned(), "PROJ".to_owned()],
+            ..Read::default()
+        };
+        let held = json!({"at":1,"rows":[{"repo":"PROJ","repos":["app"],"id":"PROJ-1","title":"t","url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":""}],"notes":[]});
+
+        assert_eq!(
+            merge(Some(&held), &[], vec![failed], 5)["partial"],
+            json!(true)
         );
     }
 

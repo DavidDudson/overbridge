@@ -179,16 +179,7 @@ impl Inner {
 
         match self.boards.get(&key, fetch, opts).await {
             Ok(got) => match got.error {
-                Some(why) => {
-                    let (read_at, mut stale) = got.value;
-
-                    stale.notes.push(format!(
-                        "{name}: {} (showing the last read)",
-                        first_line(&why)
-                    ));
-
-                    (read_at, stale)
-                }
+                Some(why) => last_read(&name, &why, got.value.1, now_ms()),
                 None => got.value,
             },
             Err(err) => {
@@ -244,6 +235,15 @@ impl Inner {
     }
 }
 
+fn last_read(name: &str, why: &str, mut read: Read, now: i64) -> (i64, Read) {
+    read.notes.push(format!(
+        "{name}: {} (showing the last read)",
+        first_line(why)
+    ));
+
+    (now, read)
+}
+
 /// Answer one `POST /refresh/worklist`; none when the upstream must (a config not read here).
 pub(crate) async fn answer(
     handle: &WorklistHandle,
@@ -290,6 +290,16 @@ mod tests {
                 serde_json::from_str(&got.body).unwrap_or_default(),
             )
         })
+    }
+
+    #[test]
+    fn a_stale_read_served_after_a_failure_does_not_age_the_run() {
+        let (at, read) = last_read("app", "gh: 502\nmore", Read::default(), 500);
+
+        assert_eq!(
+            (at, read.notes),
+            (500, vec!["app: gh: 502 (showing the last read)".to_owned()])
+        );
     }
 
     #[tokio::test]
