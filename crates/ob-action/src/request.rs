@@ -64,10 +64,12 @@ pub enum Action {
     /// The sidebar's next-tab key: the next tab that needs the user.
     Next,
     SilenceToggle,
+    CheckMove,
+    CheckKill,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 38] = [
+const ALL: [Action; 40] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -106,6 +108,8 @@ const ALL: [Action; 38] = [
     Action::FitWidths,
     Action::Next,
     Action::SilenceToggle,
+    Action::CheckMove,
+    Action::CheckKill,
 ];
 
 impl Action {
@@ -156,6 +160,8 @@ impl Action {
             Self::FitWidths => "fit-widths",
             Self::Next => "next",
             Self::SilenceToggle => "silence-toggle",
+            Self::CheckMove => "check-move",
+            Self::CheckKill => "check-kill",
         }
     }
 
@@ -175,6 +181,8 @@ impl Action {
                 | Self::BindingRun
                 | Self::ProposalDecide
                 | Self::ReviewApprove
+                | Self::CheckMove
+                | Self::CheckKill
         )
     }
 }
@@ -504,7 +512,9 @@ fn top_args(
         | Action::FitHeights
         | Action::FitWidths
         | Action::Next
-        | Action::DiffPatch => {}
+        | Action::DiffPatch
+        | Action::CheckMove
+        | Action::CheckKill => {}
     }
     Ok(())
 }
@@ -708,6 +718,8 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
         Action::FitHeights => vec!["layout".to_owned(), "fit".to_owned()],
         Action::FitWidths => vec!["widths".to_owned()],
+        Action::CheckMove => vec!["check-queue".to_owned(), "move".to_owned()],
+        Action::CheckKill => vec!["check-queue".to_owned(), "kill".to_owned()],
         Action::Start
         | Action::Rm
         | Action::Icebox
@@ -767,6 +779,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             line.push(word(args, "digest")?.to_owned());
         }
         Action::Next | Action::FitWidths => only(args, &[])?,
+        Action::CheckMove | Action::CheckKill => check_args(action, args, &mut line)?,
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::LayoutPane => layout_pane_args(args, &mut line)?,
         Action::Model => model_args(args, &mut line)?,
@@ -838,6 +851,26 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         }
     }
     Ok(line)
+}
+
+fn check_args(
+    action: Action,
+    args: &Map<String, Value>,
+    line: &mut Vec<String>,
+) -> Result<(), Refusal> {
+    if action == Action::CheckKill {
+        only(args, &["id"])?;
+        line.push(word(args, "id")?.to_owned());
+    } else {
+        only(args, &["id", "to"])?;
+        line.push(word(args, "id")?.to_owned());
+        let to = word(args, "to")?;
+        if !matches!(to, "up" | "down" | "top" | "bottom") {
+            return Err(refused(400, "args.to must be up, down, top or bottom"));
+        }
+        line.push(to.to_owned());
+    }
+    Ok(())
 }
 
 /// The inverse of [`argv`]: `None` for anything else (another flag, a missing word, a command that is not an action),
@@ -1083,6 +1116,8 @@ mod tests {
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("fit-heights", json!({"pane": "%7", "rows": 12}), &["layout", "fit", "%7", "12"])]
     #[case("fit-widths", json!({}), &["widths"])]
+    #[case("check-move", json!({"id": "000000000000001-2.json", "to": "top"}), &["check-queue", "move", "000000000000001-2.json", "top"])]
+    #[case("check-kill", json!({"id": "000000000000001-2.json"}), &["check-queue", "kill", "000000000000001-2.json"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
     #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
     #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]

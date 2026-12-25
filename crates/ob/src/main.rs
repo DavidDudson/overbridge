@@ -12,6 +12,7 @@ use ob::{
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
 
+mod check_queue_cmd;
 mod find_cmd;
 mod sandbox_cmd;
 mod top_cmd;
@@ -21,12 +22,13 @@ mod worklist_cmd;
 type Handled = Option<i32>;
 
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 22] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 23] = [
         shell_command,
         check,
         work,
         life,
         request,
+        check_queue,
         explore,
         perf,
         sidebar,
@@ -525,6 +527,24 @@ fn forward_request(
         obd_client::Sent::Refused(refusal) => Forwarded::Answered(Err(refusal.error)),
         obd_client::Sent::Indeterminate(reason) => Forwarded::Answered(Err(reason)),
     }
+}
+
+fn check_queue(args: &[std::ffi::OsString]) -> Handled {
+    let (first, rest) = args.split_first()?;
+    if first != "check-queue" {
+        return None;
+    }
+    let env = Env::from_process()?;
+    let words: Vec<String> = rest
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+
+    Some(check_queue_cmd::run(
+        &env.root,
+        &words,
+        ob_proc::under_agent(),
+    ))
 }
 
 /// None when the command is not `request`.
