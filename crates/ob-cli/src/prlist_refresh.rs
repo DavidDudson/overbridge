@@ -7,7 +7,7 @@
 //! while a server runs. CI gates, webhook hints and the notifications probe come from `ob-prlist`, the code `obd` shares.
 
 use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -16,7 +16,6 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use ob_config::{RootLayers, load_root_layers};
-use ob_ids::{GithubTarget, GithubUrl};
 use ob_prlist::{NotifAnswer, NotifState, NotifVerdict, RestReply};
 use regress::Regex;
 use serde_json::{Map, Value};
@@ -493,25 +492,15 @@ fn ungate(row: Value) -> Value {
 }
 
 /// The `slug#number` of each PR URL, lower-cased.
-fn watched_keys(urls: &[&str]) -> Result<HashSet<String>, Bad> {
-    let mut keys = HashSet::new();
-
-    for url in urls {
-        if !url.is_ascii() {
-            return Err(Bad::Unsupported);
-        }
-
-        if let Ok(found) = url.parse::<GithubUrl>()
-            && let GithubTarget::Pull(number) = found.target()
-        {
-            keys.insert(format!(
-                "{}#{number}",
-                found.repo().to_string().to_ascii_lowercase()
-            ));
-        }
+fn watched_keys(urls: &[&str]) -> Result<BTreeSet<String>, Bad> {
+    if !urls.iter().all(|url| url.is_ascii()) {
+        return Err(Bad::Unsupported);
     }
 
-    Ok(keys)
+    Ok(ob_ids::watched_keys(urls.iter().copied())
+        .iter()
+        .map(ToString::to_string)
+        .collect())
 }
 
 /// The conditional-read validators and poll times of `<meta>/notif-probe.json`.
@@ -811,7 +800,7 @@ fn notif_verdict(
         return Ok(None);
     }
 
-    let watched: BTreeSet<String> = watched_keys(&urls)?.into_iter().collect();
+    let watched = watched_keys(&urls)?;
 
     if watched.len() < open.len() {
         return Ok(None);

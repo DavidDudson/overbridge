@@ -62,7 +62,7 @@ fn watched_keys_name_each_github_pull_request_once_in_lower_case() {
     ])
     .unwrap();
 
-    assert_eq!(keys, HashSet::from(["acme/app#7".to_owned()]));
+    assert_eq!(keys, BTreeSet::from(["acme/app#7".to_owned()]));
 }
 
 #[test]

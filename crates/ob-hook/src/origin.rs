@@ -20,8 +20,6 @@ const MESSAGE_MARKERS: [&str; 3] = [
     "<cross-session-message",
 ];
 
-static EXTERNAL_TOOL: LazyLock<Regex> =
-    LazyLock::new(|| js::re(r"^(?:WebFetch|WebSearch|mcp__.+)$", ""));
 static EXTERNAL_BASH: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
         r"\b(?:gh\s+(?:(?:pr|issue)\s+(?:view|diff|list|status|comment)|api|run\s+(?:view|download)|search|release\s+view)|jira\b|curl\b|wget\b|overbridge\s+item\b)",
@@ -106,8 +104,15 @@ fn prompt_taint(prompt: Option<&str>) -> Vec<String> {
     taint
 }
 
+fn is_external(tool: &str) -> bool {
+    matches!(tool, "WebFetch" | "WebSearch")
+        || tool
+            .strip_prefix("mcp__")
+            .is_some_and(|rest| !rest.is_empty())
+}
+
 fn tool_taint(tool: Option<&str>, command: Option<&str>) -> Option<String> {
-    if let Some(tool) = tool.filter(|tool| test(&EXTERNAL_TOOL, tool)) {
+    if let Some(tool) = tool.filter(|tool| is_external(tool)) {
         let via = if tool.starts_with("mcp__") {
             "an MCP tool"
         } else {
@@ -279,6 +284,9 @@ mod tests {
     #[case(Some("Bash"), Some("git status"), None)]
     #[case(Some("Bash"), Some("gh pr create --title x"), None)]
     #[case(Some("Read"), None, None)]
+    #[case(Some("mcp__"), None, None)]
+    #[case(Some("WebFetchX"), None, None)]
+    #[case(Some("xmcp__a"), None, None)]
     #[case(Some("Edit"), None, None)]
     #[case(Some("Bash"), None, None)]
     fn taint(

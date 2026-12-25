@@ -7,7 +7,6 @@ use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
-use ob_ids::{GithubTarget, GithubUrl};
 use serde_json::{Map, Value};
 
 use crate::RestReply;
@@ -89,23 +88,6 @@ fn pr_key(repo: &str, subject_url: &str) -> Option<String> {
     let (_, count) = subject_url.rsplit_once("/pulls/")?;
     (!count.is_empty() && count.bytes().all(|second| second.is_ascii_digit()))
         .then(|| format!("{}#{count}", repo.to_lowercase()))
-}
-
-/// The lower-cased `slug#number` of each PR url.
-#[must_use]
-pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
-    urls.into_iter()
-        .filter_map(|unit| {
-            let url = unit.parse::<GithubUrl>().ok()?;
-            let GithubTarget::Pull(number) = url.target() else {
-                return None;
-            };
-            Some(format!(
-                "{}#{number}",
-                url.repo().to_string().to_lowercase()
-            ))
-        })
-        .collect()
 }
 
 /// Reading a notification in the browser moves the feed's validators but not `updated_at`, so only a newer one counts.

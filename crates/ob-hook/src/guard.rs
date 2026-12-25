@@ -37,38 +37,36 @@ pub struct Outcome {
     pub stderr: Option<String>,
 }
 
-static LEAD: LazyLock<Regex> = LazyLock::new(|| re(r"^overbridge guard:\s*", ""));
 static EXACT: LazyLock<Regex> = LazyLock::new(|| re(r"(run exactly: )`[^`]*`", "g"));
 static PATH: LazyLock<Regex> =
     LazyLock::new(|| re(r#"(?<![\w<>])(?:~|\.{1,2})?/[\w.@~+-][^\s'"`),;:]*"#, "g"));
 static HASH: LazyLock<Regex> = LazyLock::new(|| re(r"\b[0-9a-f]{7,40}\b", "g"));
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| re(r"\b\d+\b", "g"));
-static SPACES: LazyLock<Regex> = LazyLock::new(|| re(r"\s+", "g"));
-static NON_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"[^a-z0-9]+", "g"));
 
 /// Collapses paths, hashes and numbers, so one rule with different arguments is one case.
 fn normalize_reason(text: &str) -> String {
-    let cleaned = replace_with(&LEAD, text, false, |_| String::new());
-    let cleaned = replace_with(&EXACT, &cleaned, true, |found| {
+    let cleaned = text
+        .strip_prefix("overbridge guard:")
+        .map_or(text, |rest| rest.trim_start_matches(js::is_ws));
+    let cleaned = replace_with(&EXACT, cleaned, true, |found| {
         format!(
             "{}`<command>`",
-            group(found, &cleaned, 1).unwrap_or_default()
+            group(found, cleaned, 1).unwrap_or_default()
         )
     });
     let cleaned = replace_with(&PATH, &cleaned, true, |_| "<path>".to_owned());
     let cleaned = replace_with(&HASH, &cleaned, true, |_| "<hash>".to_owned());
     let cleaned = replace_with(&NUMBER, &cleaned, true, |_| "<n>".to_owned());
-    let cleaned = replace_with(&SPACES, &cleaned, true, |_| " ".to_owned());
+    let cleaned = js::words(&cleaned).collect::<Vec<_>>().join(" ");
 
-    js::utf16_prefix(cleaned.trim(), MAX_REASON_UTF16_UNITS)
+    js::utf16_prefix(&cleaned, MAX_REASON_UTF16_UNITS)
 }
 
 /// `guard:<first six words of the reason>`.
 fn rule_id(reason: &str) -> String {
     let lower = reason.to_lowercase();
-    let words = replace_with(&NON_WORD, &lower, true, |_| " ".to_owned());
-    let first: Vec<&str> = words
-        .split(' ')
+    let first: Vec<&str> = lower
+        .split(|ch: char| !ch.is_ascii_lowercase() && !ch.is_ascii_digit())
         .filter(|world| !world.is_empty())
         .take(6)
         .collect();
@@ -303,6 +301,8 @@ mod tests {
     )]
     #[case("commit abc1234def and 12 files", "commit <hash> and <n> files")]
     #[case("a   b\n c", "a b c")]
+    #[case("overbridge guard:\n\t  nope \u{a0}", "nope")]
+    #[case("said overbridge guard: nope", "said overbridge guard: nope")]
     fn reasons_collapse_to_a_rule(#[case] text: &str, #[case] want: &str) {
         assert_eq!(normalize_reason(text), want);
     }

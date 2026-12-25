@@ -181,6 +181,18 @@ fn nx_output_reads_as_typescript_reads_it() -> TestResult {
 }
 
 #[test]
+fn a_header_note_naming_the_cache_in_any_case_is_a_hit() {
+    let run = parse_nx_run("> nx run a:t  [Local CACHE]\n> nx run b:t  [existing outputs]\n");
+    let cache: Vec<_> = run
+        .rows
+        .iter()
+        .map(|row| row_json(row)["cache"].clone())
+        .collect();
+
+    assert_eq!(cache, [json!("hit"), json!("miss")]);
+}
+
+#[test]
 fn project_lists_and_steps_match() -> TestResult {
     let all = cases()?;
 

@@ -72,10 +72,6 @@ impl PatchError {
     }
 }
 
-static PLAIN_HEADER: LazyLock<Pattern> =
-    LazyLock::new(|| Pattern::new(r"^(index |(new|deleted) file mode 100644$)"));
-static PROSE: LazyLock<Pattern> = LazyLock::new(|| Pattern::new(r"(?i)\.(rst|adoc)$"));
-static MARKDOWN: LazyLock<Pattern> = LazyLock::new(|| Pattern::new(r"(?i)\.(md|mdx|markdown)$"));
 static HUNK: LazyLock<Pattern> =
     LazyLock::new(|| Pattern::new(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@"));
 static HUNK_SIDES: LazyLock<Pattern> =
@@ -97,6 +93,15 @@ pub struct ParsedPatch {
     /// First changed line in the new file: where an editor lands.
     #[serde(rename = "firstChange")]
     pub first_change: u64,
+}
+
+fn is_plain_header(raw: &str) -> bool {
+    raw.starts_with("index ") || raw == "new file mode 100644" || raw == "deleted file mode 100644"
+}
+
+fn has_extension(path: &str, wanted: &[&str]) -> bool {
+    path.rsplit_once('.')
+        .is_some_and(|(_, found)| wanted.iter().any(|one| found.eq_ignore_ascii_case(one)))
 }
 
 fn strip(path: &str) -> String {
@@ -139,7 +144,7 @@ fn scan_header(scan: &mut Scan, raw: &str) -> Result<(), PatchError> {
         scan.from = Some(strip(rest));
     } else if let Some(rest) = raw.strip_prefix("+++ ") {
         scan.to = Some(strip(rest));
-    } else if !raw.is_empty() && !PLAIN_HEADER.is_match(raw) {
+    } else if !raw.is_empty() && !is_plain_header(raw) {
         return Err(PatchError::new(format!(
             "unsupported line before the first hunk: {}",
             cut(raw)
@@ -332,11 +337,11 @@ pub fn classify(file: &str, diff: &str) -> Kind {
         return Kind::Rules;
     }
 
-    if !code && (is_docs_path(file) || PROSE.is_match(file)) {
+    if !code && (is_docs_path(file) || has_extension(file, &["rst", "adoc"])) {
         return Kind::Docs;
     }
 
-    if MARKDOWN.is_match(file) {
+    if has_extension(file, &["md", "mdx", "markdown"]) {
         return Kind::Markdown;
     }
 
@@ -351,4 +356,49 @@ pub fn code_refusal(file: &str) -> String {
     format!(
         "{file}: this change touches code, so it is not a proposal. Propose only rules (CLAUDE.md, AGENTS.md, skills), docs, markdown and comment-only changes. Make code edits directly. Keep their comments out of the same diff."
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn prose_and_markdown_go_by_extension_in_any_case() {
+        let cases = [
+            ("notes.rst", Kind::Docs),
+            ("notes.ADOC", Kind::Docs),
+            (".rst", Kind::Docs),
+            ("x/notes.Md", Kind::Markdown),
+            ("x/notes.mdx", Kind::Markdown),
+            ("x/notes.MARKDOWN", Kind::Markdown),
+            ("x/notes.rst.bak", Kind::Code),
+            ("x/rst", Kind::Code),
+        ];
+
+        for (file, want) in cases {
+            assert_eq!(classify(file, ""), want, "{file}");
+        }
+    }
+
+    #[test]
+    fn only_index_and_plain_mode_lines_may_precede_the_first_hunk() {
+        let cases = [
+            ("index 1..2 100644", true),
+            ("new file mode 100644", true),
+            ("deleted file mode 100644", true),
+            ("new file mode 100755", false),
+            ("new file mode 100644 ", false),
+            ("old mode 100644", false),
+            ("index", false),
+            ("rename from a", false),
+        ];
+
+        for (header, accepted) in cases {
+            let diff = format!("{header}\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n");
+
+            assert_eq!(parse_patch(&diff).is_ok(), accepted, "{header}");
+        }
+    }
 }

@@ -5803,7 +5803,6 @@ name = "ob-prlist"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
- "ob-ids",
  "pretty_assertions",
  "regex",
  "serde_json",
@@ -5845,6 +5844,7 @@ name = "ob-propose-ui"
 version = "0.1.0-dev"
 dependencies = [
  "ob-propose",
+ "ob-termtext",
  "pretty_assertions",
  "regex",
  "rstest",

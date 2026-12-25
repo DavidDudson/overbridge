@@ -42,6 +42,11 @@ const LOW: &str = "\u{f072e}";
     "build",
     CommandClass::Build
 )]
+#[case("A_1=2 npm run build", "npm run build", "build", CommandClass::Build)]
+#[case("a-b=1 ls", "", "a-b=1", CommandClass::Other)]
+#[case("echo a:b", "echo", "echo", CommandClass::Other)]
+#[case("npm run a:b", "npm run", "a:b", CommandClass::Other)]
+#[case("npm run x=1", "npm run", "npm run", CommandClass::Other)]
 fn describes_commands(
     #[case] command: &str,
     #[case] label: &str,

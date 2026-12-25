@@ -1,6 +1,4 @@
-use std::sync::LazyLock;
-
-use regex::Regex;
+use ob_termtext::strip_ansi;
 
 pub(crate) const ESC: char = '\u{1b}';
 pub(crate) const RESET: &str = "\u{1b}[0m";
@@ -89,55 +87,49 @@ pub(crate) fn safe(text: &str) -> String {
         .collect()
 }
 
+fn is_channel(part: &str) -> bool {
+    (1..=3).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+const fn is_attribute(part: &str) -> bool {
+    matches!(
+        part.as_bytes(),
+        [b'0'..=b'4']
+            | [b'2', b'2'..=b'4' | b'7']
+            | [b'3' | b'4', b'0'..=b'7' | b'9']
+            | [b'9', b'0'..=b'7']
+            | [b'1', b'0', b'0'..=b'7']
+    )
+}
+
 /// Colour and weight only: no conceal, reverse or blink, so a file cannot hide or fake diff content.
-static SGR_PARTS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
-    [
-        "0",
-        "1",
-        "2",
-        "3",
-        "4",
-        "22",
-        "23",
-        "24",
-        "27",
-        "3[0-79]",
-        "4[0-79]",
-        "9[0-7]",
-        "10[0-7]",
-        r"[34]8;5;\d{1,3}",
-        r"[34]8;2;\d{1,3};\d{1,3};\d{1,3}",
-    ]
-    .iter()
-    .filter_map(|part| Regex::new(&format!("^(?:{part})")).ok())
-    .collect()
-});
+fn is_colour(params: &str) -> bool {
+    let list = params.strip_suffix(';').unwrap_or(params);
+    let parts: Vec<&str> = list.split(';').collect();
+    let mut left = parts.as_slice();
+
+    while !params.is_empty() && !left.is_empty() {
+        left = match left {
+            ["38" | "48", "5", index, rest @ ..] if is_channel(index) => rest,
+            ["38" | "48", "2", red, green, blue, rest @ ..]
+                if [red, green, blue].iter().all(|part| is_channel(part)) =>
+            {
+                rest
+            }
+            [part, rest @ ..] if is_attribute(part) => rest,
+            _ => return false,
+        };
+    }
+
+    true
+}
 
 /// Length of the colour sequence starting `text`; none when it is not an allowed one.
 fn sgr_len(text: &str) -> Option<usize> {
     let body = text.strip_prefix(ESC)?.strip_prefix('[')?;
-    let mut used = 0_usize;
+    let (params, _) = body.split_once('m')?;
 
-    loop {
-        let rest = body.get(used..)?;
-
-        if rest.starts_with('m') {
-            return Some(used.saturating_add(3));
-        }
-
-        let taken = SGR_PARTS.iter().find_map(|part| {
-            let found = part.find(rest)?;
-            let after = rest.get(found.end()..)?;
-
-            (after.starts_with(';') || after.starts_with('m')).then(|| {
-                found
-                    .end()
-                    .saturating_add(usize::from(after.starts_with(';')))
-            })
-        })?;
-
-        used = used.saturating_add(taken);
-    }
+    is_colour(params).then(|| params.len().saturating_add(3))
 }
 
 /// Cuts to `width` visible columns.
@@ -187,14 +179,9 @@ pub(crate) fn clip_ansi(text: &str, width: usize) -> String {
     out
 }
 
-static SGR_SEQ: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new("\u{1b}\\[[0-9;]*m").ok());
-
 /// Padded so it overwrites a longer previous row.
 fn pad_row(row: &str, width: usize) -> String {
-    let plain = SGR_SEQ.as_ref().map_or_else(
-        || row.to_owned(),
-        |found| found.replace_all(row, "").into_owned(),
-    );
+    let plain = strip_ansi(row);
     let short = width.saturating_sub(text_width(&plain));
 
     if short == 0 {
@@ -218,4 +205,50 @@ pub(crate) fn frame(rows: &[String], height: usize, width: usize) -> String {
         })
         .collect::<Vec<String>>()
         .concat()
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case("\u{1b}[m", Some(3))]
+    #[case("\u{1b}[0mx", Some(4))]
+    #[case("\u{1b}[1;31m", Some(7))]
+    #[case("\u{1b}[1;m", Some(5))]
+    #[case("\u{1b}[22;23;24;27m", Some(14))]
+    #[case("\u{1b}[39;49;97;107m", Some(15))]
+    #[case("\u{1b}[38;5;999;1m", Some(13))]
+    #[case("\u{1b}[48;2;1;22;255m", Some(16))]
+    #[case("\u{1b}[;m", None)]
+    #[case("\u{1b}[;1m", None)]
+    #[case("\u{1b}[1;;m", None)]
+    #[case("\u{1b}[01m", None)]
+    #[case("\u{1b}[7m", None)]
+    #[case("\u{1b}[8;31m", None)]
+    #[case("\u{1b}[38m", None)]
+    #[case("\u{1b}[48;5m", None)]
+    #[case("\u{1b}[38;5;1000m", None)]
+    #[case("\u{1b}[38;2;1;2m", None)]
+    #[case("\u{1b}[108m", None)]
+    #[case("\u{1b}[31", None)]
+    #[case("\u{1b}]0;tm", None)]
+    #[case("31m", None)]
+    fn only_colour_and_weight_sequences_have_a_length(
+        #[case] text: &str,
+        #[case] want: Option<usize>,
+    ) {
+        assert_eq!(sgr_len(text), want);
+    }
+
+    #[rstest]
+    #[case("ab", "ab  ")]
+    #[case("\u{1b}[31mab\u{1b}[0m", "\u{1b}[31mab\u{1b}[0m\u{1b}[0m  ")]
+    #[case("abcd", "abcd")]
+    fn a_row_is_padded_by_its_visible_width(#[case] row: &str, #[case] want: &str) {
+        assert_eq!(pad_row(row, 4), want);
+    }
 }

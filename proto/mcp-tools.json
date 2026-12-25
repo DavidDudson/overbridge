@@ -2879,42 +2879,27 @@
   "hints": [
     {
       "tool": "gh_issues",
-      "match": {
-        "source": "unknown field",
-        "flags": ""
-      },
+      "contains": "unknown field",
       "hint": "Fields are listed above. Comments are not a field: item_brief returns an item's newest comments."
     },
     {
       "tool": "gh_issues",
-      "match": {
-        "source": "repo",
-        "flags": ""
-      },
+      "contains": "repo",
       "hint": "Pass repo as owner/name, for example {\"numbers\":[12],\"repo\":\"acme/app\"}; the orchestrator root has no default repo."
     },
     {
       "tool": "start",
-      "match": {
-        "source": "already exists on origin",
-        "flags": ""
-      },
+      "contains": "already exists on origin",
       "hint": "The branch is already pushed: pull it with mcp__overbridge__checkout {\"repo\":\"app\",\"ref\":\"#12\"} (a PR number or branch) instead of starting it again."
     },
     {
       "tool": "start",
-      "match": {
-        "source": "is claimed by workspace",
-        "flags": ""
-      },
+      "contains": "is claimed by workspace",
       "hint": "Another workspace holds that branch or item, so do not retry: mcp__overbridge__status {\"all\":true} shows which, and the user decides who takes it."
     },
     {
       "tool": "phase",
-      "match": {
-        "source": "usage",
-        "flags": ""
-      },
+      "contains": "usage",
       "hint": "Pass phase (plan, implement or mob-review) or clear=true, for example {\"phase\":\"implement\"}."
     }
   ],

@@ -11,7 +11,7 @@ use regress::Regex;
 use serde_json::{Map, Value};
 
 use crate::session::continuing_end;
-use crate::util::{is_tool_name, plain_dir, str_field, test};
+use crate::util::{is_tool_name, plain_dir, str_field};
 
 /// What a workspace's agent is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,7 +68,6 @@ const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
 /// Notification types that block Claude until the user answers.
 const BLOCKING: &[&str] = &["permission_prompt", "elicitation_dialog"];
 
-static IDLE_MESSAGE: LazyLock<Regex> = LazyLock::new(|| js::re("waiting for your input", "i"));
 static PERMISSION_TOOL: LazyLock<Regex> =
     LazyLock::new(|| js::re(r"permission to use (\S+?)\.?$", "i"));
 
@@ -79,7 +78,10 @@ pub(crate) fn agent_file(meta: &Path, ws: &str) -> PathBuf {
 /// Whether a notification means Claude is blocked on the user; a Claude too old to send a type is judged by its message.
 pub(crate) fn is_blocking(kind: Option<&str>, message: Option<&str>) -> bool {
     kind.map_or_else(
-        || !message.is_some_and(|text| test(&IDLE_MESSAGE, text)),
+        || {
+            !message
+                .is_some_and(|text| text.to_ascii_lowercase().contains("waiting for your input"))
+        },
         |kind| BLOCKING.contains(&kind),
     )
 }
@@ -431,6 +433,7 @@ mod tests {
     #[case("Notification", json!({"notification_type": "permission_prompt"}), Some(State::Empty), None)]
     #[case("Notification", json!({"notification_type": "idle_prompt"}), Some(State::Busy), None)]
     #[case("Notification", json!({"message": "Claude is waiting for your input"}), Some(State::Done), None)]
+    #[case("Notification", json!({"message": "WAITING FOR YOUR INPUT."}), Some(State::Done), None)]
     #[case("Notification", json!({"message": "needs a decision"}), Some(State::Done), Some(State::Waiting))]
     #[case("PermissionRequest", json!({}), None, Some(State::Waiting))]
     #[case("Stop", json!({}), None, Some(State::Done))]

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use thiserror::Error;
@@ -24,6 +25,15 @@ pub struct GithubRepo {
 pub enum GithubTarget {
     Pull(PrNumber),
     Issue(IssueNumber),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PullKey(String);
+
+impl core::fmt::Display for PullKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,6 +176,23 @@ impl FromStr for GithubUrl {
     fn from_str(url: &str) -> Result<Self, GithubUrlError> {
         page(url).ok_or(GithubUrlError)
     }
+}
+
+/// The lower-cased `slug#number` of each PR url.
+#[must_use]
+pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<PullKey> {
+    urls.into_iter()
+        .filter_map(|unit| {
+            let url = unit.parse::<GithubUrl>().ok()?;
+            let GithubTarget::Pull(number) = url.target() else {
+                return None;
+            };
+            Some(PullKey(format!(
+                "{}#{number}",
+                url.repo().to_string().to_lowercase()
+            )))
+        })
+        .collect()
 }
 
 #[cfg(test)]
