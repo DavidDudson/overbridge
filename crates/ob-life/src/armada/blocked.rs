@@ -1,0 +1,103 @@
+//! `armada blocked`: a workspace's agent says its item waits on another. The edge is recorded, the workspace
+//! is frozen, and a later pass thaws it once the blocker allows.
+
+use ob_armada::{Armada, Item, Limits, Stacking, block};
+use serde_json::json;
+
+use super::{store, tick};
+use crate::Ctx;
+use crate::args::Parsed;
+use crate::caller::current_caller;
+use crate::failure::Failure;
+use crate::icebox::{Freezing, Reclaim, freeze};
+use crate::state::read_workspace;
+
+const USAGE: &str = "usage: overbridge armada blocked --on <item> --why <text>";
+
+/// The armada and item `ws` works on.
+fn mine(ctx: &Ctx<'_>, ws: &str) -> Result<(Armada, Item), Failure> {
+    for armada in store::all(ctx)? {
+        let found = armada
+            .items
+            .iter()
+            .find(|item| item.workspace.as_deref() == Some(ws) && !item.status.landed())
+            .cloned();
+
+        if let Some(item) = found {
+            return Ok((armada, item));
+        }
+    }
+
+    Err(Failure::say(format!("{ws} is not working an armada item")))
+}
+
+pub(super) fn run(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
+    let (Some(on), Some(why)) = (parsed.value("on"), parsed.value("why")) else {
+        return Err(Failure::say(USAGE));
+    };
+    let ws = current_caller(ctx)?
+        .ws
+        .or_else(|| ctx.env.name.clone())
+        .ok_or_else(|| Failure::say("run this from the workspace that is blocked"))?;
+    let (armada, item) = mine(ctx, &ws)?;
+    let (name, key) = (armada.name.clone(), item.key());
+    let on = armada.key_of(on).ok_or_else(|| {
+        Failure::say(format!(
+            "{on} is not an item of armada {name}. Use `overbridge block` for work outside it"
+        ))
+    })?;
+    let stacking = tick::stackings(ctx, &armada)?;
+    let repo = |repo: &str| stacking.get(repo).copied().unwrap_or((Stacking::Off, 0));
+    let record = read_workspace(ctx, &ws)?;
+
+    // recorded before the freeze, which closes the tab this runs in
+    store::change(ctx, &name, |armada| {
+        let limits = Limits {
+            max_parallel: usize::MAX,
+            repo: &repo,
+        };
+
+        block(armada, &key, &on, limits).map_err(|refused| Failure::say(refused.to_string()))?;
+        if let Some(item) = armada.item_mut(&key) {
+            item.why = Some(format!("blocked on {on}: {why}"));
+        }
+
+        Ok(())
+    })?;
+    let next = format!(
+        "Armada {name}: you are blocked on {on} ({why}). You are thawed with the branch to rebase onto"
+    );
+    let frozen = freeze(
+        ctx,
+        &ws,
+        &record,
+        &Freezing {
+            reason: "blocked",
+            blocked: Some(json!({"armada": name, "item": key})),
+            next: &next,
+            reclaim: Reclaim::default(),
+            keeps_commits: false,
+        },
+    );
+    let path = match frozen {
+        Ok(path) => path,
+        Err(fault) => {
+            store::change(ctx, &name, |armada| {
+                if let Some(held) = armada.item_mut(&key) {
+                    *held = item;
+                }
+
+                Ok(())
+            })?;
+
+            return Err(fault);
+        }
+    };
+
+    drop(writeln!(
+        ctx.out,
+        "{key} waits on {on}. {ws} is frozen. The handoff is at {path}"
+    ));
+
+    Ok(())
+}

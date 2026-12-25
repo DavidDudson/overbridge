@@ -457,6 +457,7 @@ fn create_stack(
             topic: wanted.topic,
             same: wanted.same,
             task: false,
+            base: None,
         },
     )
 }
