@@ -239,11 +239,7 @@ fn row_agent(agent: Option<&AgentIn>) -> RowAgent {
 }
 
 /// Group key and wait start, ranked by `ob_state::rank_of`.
-fn grouping(
-    card: Option<&StateCard>,
-    agent: &RowAgent,
-    iceboxed: bool,
-) -> (String, Option<u64>) {
+fn grouping(card: Option<&StateCard>, agent: &RowAgent, iceboxed: bool) -> (String, Option<u64>) {
     let mut pending: Vec<(&str, u64)> = card.map_or_default(|card| {
         card.pending
             .iter()
