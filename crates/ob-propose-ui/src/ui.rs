@@ -1,7 +1,7 @@
 use ob_propose::{Batch, ChangeProposal, Status, result_of};
 
 use crate::input::Input;
-use crate::text::{CYAN, ESC, GREEN, RED, RESET, bold, char_width, clip_ansi, colorize, dim, safe};
+use crate::text::{CYAN, ESC, GREEN, RED, RESET, bold, clip_ansi, colorize, dim, is_unsafe, safe};
 use crate::word::{paint_segs, word_segments};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -343,6 +343,13 @@ pub(crate) fn color_diff_lines(lines: &[String]) -> Vec<String> {
     out
 }
 
+fn visible(line: &str) -> String {
+    line.replace('\t', "    ")
+        .chars()
+        .map(|letter| if is_unsafe(letter) { '·' } else { letter })
+        .collect()
+}
+
 fn soft_wrap(line: &str, cols: usize) -> Vec<String> {
     let marker = if line.starts_with('+') { "+" } else { " " };
     let mut rows = Vec::new();
@@ -350,7 +357,7 @@ fn soft_wrap(line: &str, cols: usize) -> Vec<String> {
     let mut used = 0_usize;
 
     for letter in line.chars() {
-        let columns = char_width(letter);
+        let columns = if letter.is_ascii() { 1 } else { 2 };
 
         if used.saturating_add(columns) > cols && used > 1 {
             rows.push(std::mem::replace(&mut row, marker.to_owned()));
@@ -376,7 +383,7 @@ fn diff_lines(proposal: &ChangeProposal, cols: usize) -> Vec<String> {
     if proposal.reply.is_some() {
         lines = lines
             .iter()
-            .flat_map(|line| soft_wrap(&line.replace('\t', "    "), cols))
+            .flat_map(|line| soft_wrap(&visible(line), cols))
             .collect();
     }
 

@@ -1,3 +1,4 @@
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::{self, Write as _};
 
 use ob_propose::{ReplyTarget, Status, parse_patch, read_batch};
@@ -219,9 +220,15 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
 }
 
 fn draft_of(pane: &Pane<'_>, reply: &ReplyTarget) -> std::path::PathBuf {
-    pane.meta
-        .join("propose")
-        .join(format!("{}.reply-{}.md", pane.ws, reply.thread))
+    let mut written = DefaultHasher::new();
+
+    reply.body.hash(&mut written);
+    pane.meta.join("propose").join(format!(
+        "{}.reply-{}-{:x}.md",
+        pane.ws,
+        reply.thread,
+        written.finish()
+    ))
 }
 
 fn edited_reply(pane: &Pane<'_>, open: &Editor<'_>, reply: &ReplyTarget) -> Result<Action, String> {

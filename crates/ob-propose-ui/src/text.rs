@@ -35,7 +35,7 @@ const fn is_private_use(code: u32) -> bool {
 }
 
 /// 2 for emoji, 0 for variation selectors and joiners, else 1.
-pub(crate) fn char_width(letter: char) -> usize {
+fn char_width(letter: char) -> usize {
     let code = u32::from(letter);
 
     if code == 0xfe0f || code == 0x200d {
