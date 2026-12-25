@@ -14,6 +14,7 @@ use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::overlays::surface;
 use crate::pr_header::{self, CARD_ROW, ROW};
+use crate::pr_log::{PrLog, State};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Press {
@@ -21,6 +22,8 @@ pub(crate) enum Press {
     Close,
     OverDetails(bool),
     Merge,
+    FailedLog,
+    CloseLog,
     Open(String),
     Copy(String),
 }
@@ -41,13 +44,27 @@ pub(crate) struct MergeButton<'a> {
     pub(crate) disabled: bool,
 }
 
-fn title_row(
-    header: &Header,
-    open: bool,
-    merge: Option<MergeButton<'_>>,
-    theme: &Theme,
-    on_press: &OnPress,
-) -> impl IntoElement {
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Bar<'a> {
+    pub(crate) open: bool,
+    pub(crate) merge: Option<MergeButton<'a>>,
+    pub(crate) log_hint: Option<&'a str>,
+    pub(crate) log: Option<&'a PrLog>,
+}
+
+fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+    let Bar {
+        open,
+        merge,
+        log_hint,
+        ..
+    } = bar;
+    let log = log_hint.map(|hint| {
+        let on_press = Rc::clone(on_press);
+        Button::new("pr-failed-log", "Failed log", theme)
+            .hint(hint.to_owned())
+            .on_click(move |_, window, cx| on_press(Press::FailedLog, window, cx))
+    });
     let merge = merge.map(|merge| {
         let on_press = Rc::clone(on_press);
         Button::new("pr-merge", merge.label, theme)
@@ -116,6 +133,7 @@ fn title_row(
                         .child(checks)
                 }),
         )
+        .children(log)
         .children(merge)
         .children(details)
 }
@@ -192,10 +210,68 @@ fn details(header: &Header, theme: &Theme, on_press: &OnPress) -> impl IntoEleme
         .children(rows)
 }
 
+fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+    let close = Rc::clone(on_press);
+    let copy = match &log.state {
+        State::Read(text) => {
+            let on_press = Rc::clone(on_press);
+            let text = text.clone();
+            Some(
+                Button::new("pr-log-copy", "Copy", theme)
+                    .icon(Lucide::Copy)
+                    .on_click(move |_, window, cx| {
+                        on_press(Press::Copy(text.clone()), window, cx);
+                    }),
+            )
+        }
+        State::Loading | State::Failed(_) => None,
+    };
+    let (body, token) = match &log.state {
+        State::Loading => ("Reading the log…", Token::InkMuted),
+        State::Read(text) => (text.as_str(), Token::Ink),
+        State::Failed(why) => (why.as_str(), Token::StatusFailed),
+    };
+
+    surface(div(), theme, radius::POPUP)
+        .occlude()
+        .w(px(720.0))
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(f32::from(space::S8)))
+                .p(px(f32::from(space::S8)))
+                .child(
+                    div()
+                        .flex_1()
+                        .typeset(text::LABEL_STRONG)
+                        .child(format!("Failed log #{}", log.target.number)),
+                )
+                .children(copy)
+                .child(
+                    Button::new("pr-log-close", "Close", theme)
+                        .hint("escape".to_owned())
+                        .on_click(move |_, window, cx| close(Press::CloseLog, window, cx)),
+                ),
+        )
+        .child(
+            div()
+                .id("pr-log-body")
+                .max_h(px(420.0))
+                .overflow_y_scroll()
+                .track_scroll(&log.scroll)
+                .p(px(f32::from(space::S8)))
+                .typeset(text::CODE)
+                .text_color(paint(theme, Some(token)))
+                .children(body.lines().map(|line| div().child(line.to_owned()))),
+        )
+}
+
 pub(crate) fn header(
     header: &Header,
-    open: bool,
-    merge: Option<MergeButton<'_>>,
+    bar: Bar<'_>,
     theme: &Theme,
     on_press: &OnPress,
 ) -> Option<AnyElement> {
@@ -210,7 +286,16 @@ pub(crate) fn header(
             .text_color(paint(theme, Some(Token::InkMuted)))
             .child(line)
     });
-    let popover = (open && pr_header::lead(header).is_some()).then(|| {
+    let panel = bar.log.map(|log| {
+        deferred(
+            div()
+                .absolute()
+                .top(px(f32::from(ROW)))
+                .right(px(f32::from(space::S8)))
+                .child(log_panel(log, theme, on_press)),
+        )
+    });
+    let popover = (bar.open && pr_header::lead(header).is_some()).then(|| {
         deferred(
             div()
                 .absolute()
@@ -229,9 +314,10 @@ pub(crate) fn header(
             .flex_col()
             .border_b_1()
             .border_color(paint(theme, Some(Token::Line)))
-            .child(title_row(header, open, merge, theme, on_press))
+            .child(title_row(header, bar, theme, on_press))
             .children(card)
             .children(popover)
+            .children(panel)
             .into_any_element(),
     )
 }

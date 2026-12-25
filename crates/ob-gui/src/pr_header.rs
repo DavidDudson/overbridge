@@ -1,6 +1,6 @@
 use ob_gui_api::{Header, HeaderPr, PrState, Token};
 
-use crate::pr_merge;
+use crate::{pr_log, pr_merge};
 
 pub(crate) const ROW: u16 = 32;
 pub(crate) const CARD_ROW: u16 = 24;
@@ -13,10 +13,17 @@ pub(crate) enum HeaderAction {
     CopyLink,
     Open,
     Merge,
+    FailedLog,
 }
 
 impl HeaderAction {
-    pub(crate) const ALL: [Self; 4] = [Self::Details, Self::CopyLink, Self::Open, Self::Merge];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Details,
+        Self::CopyLink,
+        Self::Open,
+        Self::Merge,
+        Self::FailedLog,
+    ];
 
     pub(crate) const fn id(self) -> &'static str {
         match self {
@@ -24,6 +31,7 @@ impl HeaderAction {
             Self::CopyLink => "header:copy-link",
             Self::Open => "header:open",
             Self::Merge => "header:merge",
+            Self::FailedLog => "header:failed-log",
         }
     }
 
@@ -33,6 +41,7 @@ impl HeaderAction {
             Self::CopyLink => "Copy pull request link",
             Self::Open => "Open pull request in the browser",
             Self::Merge => "Merge pull request",
+            Self::FailedLog => "Show the failed check's log",
         }
     }
 
@@ -42,6 +51,7 @@ impl HeaderAction {
             Self::CopyLink => Some("y"),
             Self::Open => None,
             Self::Merge => Some("m"),
+            Self::FailedLog => Some("l"),
         }
     }
 
@@ -61,6 +71,13 @@ impl HeaderAction {
             Self::Merge => return refusal.or_else(|| pr_merge::target(header).err()),
             Self::Details => lead.is_some(),
             Self::CopyLink | Self::Open => lead.is_some_and(|pr| !pr.url.is_empty()),
+            Self::FailedLog => {
+                return match (lead, pr_log::target(header)) {
+                    (None, _) => Some(NO_PR),
+                    (_, None) => Some(pr_log::NOTHING_FAILED),
+                    _ => None,
+                };
+            }
         };
 
         (!has).then_some(NO_PR)

@@ -6,17 +6,29 @@
 //! answers without calling GitHub (a cached job log is still served), and a failure that reads as a
 //! rate limit pauses the gate. `gh` runs on a blocking thread.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use ob_gh::LogTarget;
-use ob_gh::{LogError, LogStore, RateBudget, RateGate, fetch_gated};
+use ob_gh::{Fetched, LogError, LogStore, RateBudget, RateGate, fetch_gated};
 use serde_json::{Map, Value, json};
 
+use crate::batch_run::BatchHandle;
 use crate::context_run::is_slug;
 use crate::handler::Reply;
 
 pub(crate) const ROUTE: &str = "/ci/logs";
+
+const PR_DEADLINE: Duration = Duration::from_secs(60);
+const PR_LIMIT: Duration = Duration::from_secs(100);
+const PR_BYTES: usize = 64 * 1024;
+
+#[derive(Debug, PartialEq, Eq)]
+enum Wanted {
+    One(LogTarget),
+    Pr(u64),
+}
 
 /// What the route needs: the meta dir of the log cache and the shared gate.
 #[derive(Clone)]
@@ -44,7 +56,7 @@ fn text_of<'a>(body: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 /// The slug and target of a body, or why it is not a request.
-fn parse(body: &[u8]) -> Result<(String, LogTarget), &'static str> {
+fn parse(body: &[u8]) -> Result<(String, Wanted), &'static str> {
     let value: Value = serde_json::from_slice(body).or(Err("body must be a JSON request"))?;
     if !value.is_object() {
         return Err("body must be a JSON object");
@@ -52,22 +64,22 @@ fn parse(body: &[u8]) -> Result<(String, LogTarget), &'static str> {
     let slug = text_of(&value, "slug")
         .filter(|text| is_slug(text))
         .ok_or("slug must be owner/name")?;
-    if value.get("job").is_none() == value.get("run").is_none() {
-        return Err("give exactly one of job and run");
-    }
-    let is_job = value.get("job").is_some();
-    let id = text_of(&value, if is_job { "job" } else { "run" })
+    let mut named = ["job", "run", "pr"]
+        .into_iter()
+        .filter(|key| value.get(key).is_some());
+    let (Some(key), None) = (named.next(), named.next()) else {
+        return Err("give exactly one of job, run and pr");
+    };
+    let id = text_of(&value, key)
         .filter(|text| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
-        .ok_or("job and run are numeric ids")?;
+        .ok_or("job, run and pr are numeric ids")?;
+    let wanted = match key {
+        "job" => Wanted::One(LogTarget::Job(id.to_owned())),
+        "run" => Wanted::One(LogTarget::Run(id.to_owned())),
+        _ => Wanted::Pr(id.parse().or(Err("job, run and pr are numeric ids"))?),
+    };
 
-    Ok((
-        slug.to_owned(),
-        if is_job {
-            LogTarget::Job(id.to_owned())
-        } else {
-            LogTarget::Run(id.to_owned())
-        },
-    ))
+    Ok((slug.to_owned(), wanted))
 }
 
 fn failure(err: &LogError) -> Value {
@@ -81,26 +93,91 @@ fn failure(err: &LogError) -> Value {
     Value::Object(out)
 }
 
-pub(crate) async fn answer(handle: &CiHandle, body: &[u8]) -> Reply {
+fn gated(
+    meta: &Path,
+    gate: &RateGate,
+    slug: &str,
+    target: &LogTarget,
+) -> Result<Fetched, LogError> {
+    let paused = || gate.message();
+    let found = fetch_gated(&LogStore::new(meta), slug, target, &paused);
+    // a failure that reads as a rate limit pauses the gate for everyone
+    if let Err(err) = &found
+        && err.paused
+    {
+        let _seen = gate.observe(&err.reason, RateBudget::Core);
+    }
+
+    found
+}
+
+fn refused(reason: &str) -> Reply {
+    Reply::json(200, &json!({ "ok": false, "reason": reason }))
+}
+
+fn capped(mut text: String) -> String {
+    if text.len() > PR_BYTES {
+        text.truncate(text.floor_char_boundary(PR_BYTES));
+        text.push_str("\n[cut at 64 KiB]\n");
+    }
+
+    text
+}
+
+fn failed_text(meta: &Path, gate: &RateGate, slug: &str, view: &Value, number: u64) -> String {
+    let started = Instant::now();
+
+    ob_work::failed_log(view, number, &|target| {
+        if started.elapsed() > PR_DEADLINE {
+            return Err(LogError {
+                reason: "not read, the time limit is reached".to_owned(),
+                paused: false,
+            });
+        }
+
+        gated(meta, gate, slug, target)
+    })
+}
+
+async fn pr_log(handle: &CiHandle, batch: &BatchHandle, slug: String, number: u64) -> Reply {
+    let meta = handle.meta.clone();
+    let gate = Arc::clone(&handle.gate);
+    let checks = batch.read(slug.clone(), number);
+    let read = async move {
+        let found: Value = serde_json::from_str(&checks.await.body).unwrap_or_default();
+        let Some(view) = found.get("view").filter(|view| view.is_object()).cloned() else {
+            let why = text_of(&found, "error").unwrap_or("could not read the PR's checks");
+
+            return refused(why);
+        };
+
+        tokio::task::spawn_blocking(move || failed_text(&meta, &gate, &slug, &view, number))
+            .await
+            .map_or_else(
+                |_| Reply::json(502, &json!({ "error": "log read aborted" })),
+                |text| Reply::json(200, &json!({ "ok": true, "text": capped(text) })),
+            )
+    };
+
+    tokio::time::timeout(PR_LIMIT, read)
+        .await
+        .unwrap_or_else(|_| refused("the log read took too long"))
+}
+
+pub(crate) async fn answer(handle: &CiHandle, batch: Option<&BatchHandle>, body: &[u8]) -> Reply {
     let (slug, target) = match parse(body) {
-        Ok(found) => found,
+        Ok((slug, Wanted::One(target))) => (slug, target),
+        Ok((slug, Wanted::Pr(number))) => {
+            return match batch {
+                Some(batch) => pr_log(handle, batch, slug, number).await,
+                None => refused("this server cannot read checks"),
+            };
+        }
         Err(problem) => return Reply::json(400, &json!({ "error": problem })),
     };
     let meta = handle.meta.clone();
     let gate = Arc::clone(&handle.gate);
-    let read = tokio::task::spawn_blocking(move || {
-        let paused = || gate.message();
-        let found = fetch_gated(&LogStore::new(&meta), &slug, &target, &paused);
-        // a failure that reads as a rate limit pauses the gate for everyone
-        if let Err(err) = &found
-            && err.paused
-        {
-            let _seen = gate.observe(&err.reason, RateBudget::Core);
-        }
-
-        found
-    })
-    .await;
+    let read = tokio::task::spawn_blocking(move || gated(&meta, &gate, &slug, &target)).await;
 
     match read {
         Ok(Ok(found)) => {
@@ -131,13 +208,13 @@ mod tests {
     #[case("{", "body must be a JSON request")]
     #[case("[]", "body must be a JSON object")]
     #[case(r#"{"slug":"nope","job":"1"}"#, "slug must be owner/name")]
-    #[case(r#"{"slug":"o/r"}"#, "give exactly one of job and run")]
+    #[case(r#"{"slug":"o/r"}"#, "give exactly one of job, run and pr")]
     #[case(
         r#"{"slug":"o/r","job":"1","run":"2"}"#,
-        "give exactly one of job and run"
+        "give exactly one of job, run and pr"
     )]
-    #[case(r#"{"slug":"o/r","job":"x"}"#, "job and run are numeric ids")]
-    #[case(r#"{"slug":"o/r","run":7}"#, "job and run are numeric ids")]
+    #[case(r#"{"slug":"o/r","job":"x"}"#, "job, run and pr are numeric ids")]
+    #[case(r#"{"slug":"o/r","run":7}"#, "job, run and pr are numeric ids")]
     fn a_body_that_is_no_request_is_a_400(#[case] body: &str, #[case] problem: &str) {
         assert_eq!(parse(body.as_bytes()).err(), Some(problem));
     }
@@ -146,11 +223,14 @@ mod tests {
     fn a_request_names_one_target() {
         assert_eq!(
             parse(br#"{"slug":"o/r","run":"42"}"#).ok(),
-            Some(("o/r".to_owned(), LogTarget::Run("42".to_owned())))
+            Some((
+                "o/r".to_owned(),
+                Wanted::One(LogTarget::Run("42".to_owned()))
+            ))
         );
     }
 
-    fn handle(meta: &std::path::Path) -> CiHandle {
+    fn handle(meta: &Path) -> CiHandle {
         CiHandle::new(meta.to_path_buf(), Arc::new(RateGate::new(system_clock())))
     }
 
@@ -164,7 +244,7 @@ mod tests {
         )
         .unwrap_or_default();
 
-        let got = answer(&handle(&dir), br#"{"slug":"o/r","job":"5"}"#).await;
+        let got = answer(&handle(&dir), None, br#"{"slug":"o/r","job":"5"}"#).await;
         let body: Value = serde_json::from_str(&got.body).unwrap_or_default();
 
         assert_eq!(got.status, 200);
@@ -189,7 +269,7 @@ mod tests {
         let handle = CiHandle::new(dir, gate);
 
         for body in [r#"{"slug":"o/r","job":"6"}"#, r#"{"slug":"o/r","run":"6"}"#] {
-            let got = answer(&handle, body.as_bytes()).await;
+            let got = answer(&handle, None, body.as_bytes()).await;
             let said: Value = serde_json::from_str(&got.body).unwrap_or_default();
 
             assert_eq!(
@@ -200,5 +280,37 @@ mod tests {
                 )
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_pr_log_reads_only_the_failed_jobs() {
+        let dir = std::env::temp_dir().join(format!("obd-ci-pr-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("ci-logs")).unwrap_or_default();
+        std::fs::write(
+            dir.join("ci-logs").join("o_r_job-5.json"),
+            r#"{"v":1,"sections":[{"job":"build","step":"test","lines":["boom"],"total":1}]}"#,
+        )
+        .unwrap_or_default();
+        let batch = BatchHandle::answering(json!({ "view": { "statusCheckRollup": [
+            { "__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "FAILURE",
+              "detailsUrl": "https://github.com/o/r/actions/runs/4/job/5" },
+            { "__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS",
+              "detailsUrl": "https://github.com/o/r/actions/runs/4/job/6" },
+        ] } }));
+
+        let got = answer(&handle(&dir), Some(&batch), br#"{"slug":"o/r","pr":"7"}"#).await;
+        let body: Value = serde_json::from_str(&got.body).unwrap_or_default();
+        let text = text_of(&body, "text").unwrap_or_default();
+
+        assert!(text.starts_with("check 'test' [cached]\n"), "{text}");
+        assert!(text.contains("boom") && !text.contains("lint"), "{text}");
+        drop(std::fs::remove_dir_all(&dir));
+    }
+
+    #[test]
+    fn a_long_log_is_cut_at_the_cap() {
+        let got = capped("é".repeat(PR_BYTES));
+
+        assert_eq!(got.len(), PR_BYTES + "\n[cut at 64 KiB]\n".len());
     }
 }

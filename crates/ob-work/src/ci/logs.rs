@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use ob_cli::{Env, Git};
-use ob_gh::{CheckBucket, LogTarget, run_ids};
+use ob_gh::{CheckBucket, CheckRow, LogTarget, run_ids};
 
 use super::{DEFAULT_TAIL, Host, Reply, refuse, slug_for_run, tail_of, target_of};
 use crate::pr_target::{Flags, Target};
@@ -95,6 +95,18 @@ pub(super) fn logs_with(
         Ok(read) => read,
         Err(why) => return (format!("could not read the PR's checks: {}\n", why.0), 1),
     };
+
+    render_failed(&rows, target.pr, tail, &|wanted| {
+        host.log(&target.slug, wanted)
+    })
+}
+
+pub(super) fn render_failed(
+    rows: &[CheckRow],
+    pr: u64,
+    tail: usize,
+    fetch: &dyn Fn(&LogTarget) -> Reply,
+) -> (String, i32) {
     let bad: Vec<_> = rows
         .iter()
         .filter(|row| matches!(row.bucket, CheckBucket::Fail | CheckBucket::Cancel))
@@ -148,13 +160,13 @@ pub(super) fn logs_with(
             label: format!("check '{}'", row.name),
             tail,
             hint: Hint {
-                pr: Some(target.pr),
+                pr: Some(pr),
                 run: Some(&ids.run),
             },
             check: &|_| name.clone(),
         };
 
-        code = code.max(show(&host.log(&target.slug, &log_target), &shown, &mut out));
+        code = code.max(show(&fetch(&log_target), &shown, &mut out));
     }
 
     if seen.len() > MAX_JOBS {
