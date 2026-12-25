@@ -70,6 +70,7 @@ use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::options::Options;
 use crate::orchestrator;
+use crate::orchestrator_thread::OrchestratorThread;
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::overlays::notification::{Chosen, NoticeStack};
@@ -292,6 +293,7 @@ pub(crate) struct Shell {
     overlay: Overlay,
     apps: AppsMenu,
     heading: AgentHeading,
+    pub(crate) thread: OrchestratorThread,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
     root: std::path::PathBuf,
@@ -403,6 +405,7 @@ impl Shell {
             overlay: Overlay::None,
             apps: AppsMenu::default(),
             heading: AgentHeading::default(),
+            thread: OrchestratorThread::default(),
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
@@ -1074,6 +1077,10 @@ impl Shell {
         self.overlay = target;
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
+            self.thread.show_terminal(false);
+            if self.chat.enabled {
+                self.read_view(ViewKey::Thread, cx);
+            }
             self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
             self.focus_overlay(window, cx);
         } else if tab == Tab::Requests {
@@ -1085,6 +1092,7 @@ impl Shell {
 
     fn focus_overlay(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && !self.thread_shown()
             && let Some(handle) = self
                 .terminals
                 .focus_handle(&Terminals::orchestrator_id(), cx)
@@ -1093,6 +1101,26 @@ impl Shell {
         } else {
             window.focus(&self.focus, cx);
         }
+    }
+
+    fn thread_shown(&self) -> bool {
+        self.chat.enabled && self.thread.shown()
+    }
+
+    fn thread_read(&mut self, body: Result<String, FetchError>) -> bool {
+        let had = self.thread.has_thread();
+        let changed = self.thread.apply(body.map_err(|error| error.to_string()));
+        if !had && self.overlay == Overlay::Tab(Tab::Orchestrator) {
+            self.thread.show_terminal(true);
+        }
+
+        self.chat.enabled && changed
+    }
+
+    fn switch_thread(&mut self, terminal: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.thread.show_terminal(terminal);
+        self.focus_overlay(window, cx);
+        cx.notify();
     }
 
     fn leave_orchestrator(&mut self) {
@@ -1653,6 +1681,7 @@ impl Shell {
             Event::Read(ViewKey::Review, body) => self.review.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
+            Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
                 self.apps_read(&key, &body, cx)
             }
@@ -2243,16 +2272,43 @@ impl Shell {
             .terminals
             .focus_handle(&id, cx)
             .is_some_and(|handle| handle.contains_focused(window, cx));
-        let content = match self.terminals.view(&id) {
-            Ok(view) => view,
-            Err(message) => div()
-                .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                .child(message)
-                .into_any_element(),
+        let shown = self.thread_shown();
+        let content = if shown {
+            self.thread.render(&self.theme, &cx.weak_entity())
+        } else {
+            match self.terminals.view(&id) {
+                Ok(view) => view,
+                Err(message) => div()
+                    .p(px(PAD))
+                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                    .child(message)
+                    .into_any_element(),
+            }
+        };
+        let content = if self.chat.enabled && self.thread.has_thread() {
+            self.with_switch(shown, content, cx)
+        } else {
+            content
         };
 
         orchestrator::screen(&self.theme, content, keyboard)
+    }
+
+    fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
+        let label = if shown { "Terminal (Enter)" } else { "Thread" };
+        let switch = Button::new("orchestrator-switch", label, &self.theme)
+            .variant(Variant::Ghost)
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.switch_thread(shown, window, cx);
+            }));
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex().justify_end().child(switch))
+            .child(div().flex_1().min_h_0().child(content))
+            .into_any_element()
     }
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -3588,6 +3644,13 @@ impl Shell {
             cx.notify();
             return;
         }
+        if self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && self.thread_shown()
+            && key.name == "enter"
+        {
+            self.switch_thread(true, window, cx);
+            return;
+        }
         if self.controller.prompt().is_some() {
             self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
             return;
@@ -4694,6 +4757,48 @@ mod tests {
         let _removed = std::fs::remove_dir_all(&dir);
         let asked_obd = (Some(Tab::Orchestrator), true);
         assert_eq!(seen, [asked_obd, (None, false), asked_obd, (None, false)]);
+    }
+
+    #[gpui::test]
+    fn the_orchestrator_screen_draws_the_thread_and_enter_returns_to_the_terminal(
+        cx: &mut TestAppContext,
+    ) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        shell.update(cx, |shell, cx| {
+            shell.chat.enabled = true;
+            let said = r#"{"events":[{"type":"user","text":"hi"}]}"#;
+            shell.thread_read(Ok(said.to_owned()));
+            cx.notify();
+        });
+        let mut after = |keys: &str| {
+            cx.simulate_keystrokes(keys);
+            cx.run_until_parked();
+            cx.debug_bounds("orchestrator-thread").is_some()
+        };
+
+        assert_eq!([after("f1"), after("enter")], [true, false]);
     }
 
     #[gpui::test]

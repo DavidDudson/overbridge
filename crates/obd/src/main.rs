@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use std::time::SystemTime;
 
 use clap::{Parser, Subcommand};
+use ob_section::Section as _;
 use obd::daemon::{Config, Daemon, UpstreamConfig};
 use obd::files::pid_alive;
 use obd::pass;
@@ -184,6 +185,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     ));
     install_lsp(&daemon.core(), &cfg);
     install_diffs(&daemon.core(), &cfg);
+    install_thread(&daemon.core(), &cfg);
     let gui_watch = {
         let core = daemon.core();
 
@@ -278,6 +280,22 @@ fn install_diffs(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
     tokio::spawn(obd::diff_run::watch(handle, move |key: &str| {
         events.events().publish(key);
     }));
+}
+
+fn install_thread(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
+    let Ok(layers) = ob_config::load_root_layers(&cfg.root.join("config.yml")) else {
+        return;
+    };
+    if !ob_gui_chat::ChatSection::load(layers.to_json()).is_ok_and(|chat| chat.enabled) {
+        return;
+    }
+    let events = std::sync::Arc::clone(core);
+    tokio::spawn(obd::thread_run::watch(
+        cfg.root.clone(),
+        move |key: &str| {
+            events.events().publish(key);
+        },
+    ));
 }
 
 fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {

@@ -81,6 +81,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
                 ViewKey::Sidebar,
                 ViewKey::Apps,
                 ViewKey::Procs,
+                ViewKey::Thread,
                 ViewKey::Prs(PrKind::Prs),
                 ViewKey::Prs(PrKind::Reviews),
             ]

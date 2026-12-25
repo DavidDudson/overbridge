@@ -73,7 +73,7 @@ pub fn own_command(var: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
         )
 }
 
-fn transcript_dir(var: &dyn Fn(&str) -> Option<String>, dir: &str) -> Option<PathBuf> {
+pub fn transcript_dir(var: &dyn Fn(&str) -> Option<String>, dir: &str) -> Option<PathBuf> {
     let base = var("CLAUDE_CONFIG_DIR")
         .filter(|configured| !configured.is_empty())
         .map(PathBuf::from)

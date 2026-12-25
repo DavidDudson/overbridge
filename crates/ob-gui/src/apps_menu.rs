@@ -188,7 +188,8 @@ impl AppsMenu {
             | ViewKey::Proposals
             | ViewKey::Review
             | ViewKey::Held(_)
-            | ViewKey::Diff(_) => false,
+            | ViewKey::Diff(_)
+            | ViewKey::Thread => false,
         }
     }
 
