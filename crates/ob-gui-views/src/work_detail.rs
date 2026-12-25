@@ -1,5 +1,5 @@
 use ob_gui_api::Token;
-use ob_proto::gui::{WorkLinkKind, WorkRow, Worklist};
+use ob_proto::gui::{WorkLinkKind, WorkRow, WorkStatus, Worklist};
 use ob_worklist::{age, key_of, row_priority};
 
 use crate::lines::Span;
@@ -85,19 +85,29 @@ fn placement(work: &WorkRow, lines: &mut Vec<DetailLine>) {
     }
 }
 
-fn waiting(list: &Worklist, key: &str, lines: &mut Vec<DetailLine>) {
-    let rows = waiting_on(list, key);
-    if rows.is_empty() {
+fn waiting(list: &Worklist, work: &WorkRow, lines: &mut Vec<DetailLine>) {
+    if matches!(work.status, WorkStatus::Done) {
+        return;
+    }
+    let rows = waiting_on(list, &key_of(work));
+    let unlisted = frees_total(work).saturating_sub(rows.len());
+    if rows.is_empty() && unlisted == 0 {
         return;
     }
     lines.push(DetailLine::new(
-        format!("waiting on it: {}", rows.len()),
+        format!("waiting on it: {}", frees_total(work).max(rows.len())),
         Token::Ink,
     ));
     lines.extend(
         rows.into_iter()
             .map(|row| row_line(row, &format!("{} {}", key_of(row), row.title))),
     );
+    if unlisted > 0 {
+        lines.push(DetailLine::new(
+            format!("  {unlisted} more not on this list"),
+            Token::InkMuted,
+        ));
+    }
 }
 
 fn blocked_by(list: &Worklist, work: &WorkRow, lines: &mut Vec<DetailLine>) {
@@ -237,7 +247,7 @@ pub(crate) fn detail(list: &Worklist, row: &Row<'_>, now_ms: i64) -> WorkDetail 
         ));
     }
     placement(work, &mut lines);
-    waiting(list, &key, &mut lines);
+    waiting(list, work, &mut lines);
     blocked_by(list, work, &mut lines);
     approvals(list, work, now_ms, &mut lines);
     comments(work, &mut lines);
@@ -437,6 +447,10 @@ mod tests {
                 "  app#1 1 frees 1",
             ]
         );
+
+        let (lines, _) = shown(&list, 3);
+
+        assert!(lines.contains(&"  5 more not on this list".to_owned()));
     }
 
     #[rstest]

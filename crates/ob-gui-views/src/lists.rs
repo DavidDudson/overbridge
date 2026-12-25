@@ -60,6 +60,8 @@ fn joined(row: ViewLine) -> ViewLine {
 }
 
 /// Ranked by the server.
+const HIDDEN: &str = "that ticket is hidden by a filter or a fold";
+
 #[derive(Debug)]
 pub struct WorklistPane {
     slot: Slot<Worklist>,
@@ -215,6 +217,12 @@ impl WorklistPane {
         })
     }
 
+    fn forget_hidden(&mut self) {
+        if self.refused.as_deref() == Some(HIDDEN) {
+            self.refused = None;
+        }
+    }
+
     pub fn select_key(&mut self, key: &str) {
         let Some(list) = self.slot.model() else {
             return;
@@ -228,7 +236,7 @@ impl WorklistPane {
                 self.cursor = index;
                 self.refused = None;
             }
-            None => self.refused = Some("that ticket is hidden by a filter or a fold".to_owned()),
+            None => self.refused = Some(HIDDEN.to_owned()),
         }
     }
 
@@ -418,6 +426,7 @@ impl WorklistPane {
     }
 
     fn reselect(&mut self, key: Option<&str>) {
+        self.forget_hidden();
         if let Some(list) = self.slot.model() {
             self.cursor = selected_after(&self.shown(list), key, self.cursor);
         }
@@ -549,6 +558,7 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
         } else if let Some(by) = delta(&name) {
             let len = self.slot.model().map_or(0, |list| self.shown(list).len());
             self.cursor = step(self.cursor, by, len);
+            self.forget_hidden();
         } else if !self.act(&name) {
             return KeyOutcome::Ignored;
         }
@@ -1195,6 +1205,14 @@ mod tests {
         assert_eq!(
             texts(&pane.lines()).first().map(String::as_str),
             Some("! that ticket is hidden by a filter or a fold")
+        );
+
+        pane.set_filter("");
+
+        assert!(
+            !texts(&pane.lines())
+                .iter()
+                .any(|line| line.starts_with('!'))
         );
     }
 
