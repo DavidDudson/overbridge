@@ -550,6 +550,11 @@ mod tests {
         };
 
         let first = order(&pane);
+        press(&mut pane, "w");
+        let windowed = pane.view_keys()[0].path();
+        assert_eq!(windowed, "/view/perf/7d");
+        pane.set_window(PerfWindow::default());
+        pane.refresh(&Read, &ViewKey::Perf(pane.window()));
         pane.sort_by(1);
         pane.sort_by(1);
 
