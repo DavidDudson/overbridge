@@ -191,6 +191,31 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_draft_is_marked_ready_and_an_open_pull_request_goes_back_to_draft() {
+        let drafted = |pr| draft_call(&of(pr)).map(|call| call.action);
+        let cases = [
+            (HeaderPr { draft: true, ..pr() }, Ok("pr-ready")),
+            (pr(), Ok("pr-draft")),
+            (
+                HeaderPr { claimed: false, ..pr() },
+                Err("not claimed by this workspace"),
+            ),
+            (
+                HeaderPr { state: PrState::Merged, ..pr() },
+                Err("already merged"),
+            ),
+            (
+                HeaderPr { state: PrState::Closed, ..pr() },
+                Err("closed"),
+            ),
+        ];
+
+        for (pr, expect) in cases {
+            assert_eq!(drafted(pr), expect);
+        }
+    }
+
     fn wanted() -> Target {
         Target {
             reference: "acme/app#7".to_owned(),
