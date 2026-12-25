@@ -190,6 +190,7 @@ async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
     entry
         .core()
         .set_view(crate::view_run::ViewHandle::new(dir.path()));
+    let mut changes = entry.core().events().subscribe(HEARTBEAT, None);
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let run = tokio::spawn(entry.run(async move {
         drop(stopped.await);
@@ -204,9 +205,20 @@ async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
         waited += 1;
     }
     let marker = fs::read_to_string(marker).unwrap();
+    let published = tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(frame) = changes.next().await {
+            if String::from_utf8_lossy(&frame).contains("\"procs\"") {
+                return true;
+            }
+        }
+        false
+    })
+    .await
+    .unwrap_or(false);
     stop.send(()).unwrap();
     run.await.unwrap();
 
+    assert!(published, "the usage pass publishes procs");
     assert!(
         usage.contains("\"at\""),
         "the first tick samples usage: {usage}"
