@@ -152,8 +152,8 @@ impl Tabs {
         self.prs.take_call().map(|call| (Tab::Prs, call))
     }
 
-    pub(crate) const fn take_open(&mut self) -> Option<Goto> {
-        self.prs.take_open()
+    pub(crate) fn take_open(&mut self) -> Option<Goto> {
+        self.work.take_open().or_else(|| self.prs.take_open())
     }
 
     pub(crate) fn reviews_waiting(&self) -> usize {

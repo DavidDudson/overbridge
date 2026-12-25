@@ -8,7 +8,7 @@ use ob_worklist::{
 use crate::lines::{Mark, Span, ViewLine};
 use crate::worklist::{Ready, Row, epic_text, has_epic, natural_key};
 
-const LOWEST_PRIORITY: u8 = 3;
+pub(crate) const LOWEST_PRIORITY: u8 = 3;
 
 pub(crate) const DEFAULT_SORT: SortState = SortState {
     column: "rank",
@@ -57,7 +57,7 @@ fn timestamp_order(iso: &str) -> Option<Cell> {
     ob_worklist::epoch_ms(iso).map(Cell::Number)
 }
 
-fn status_span(row: &Row<'_>) -> Span {
+pub(crate) fn status_span(row: &Row<'_>) -> Span {
     let (word, token) = match (row.ready, &row.work.status) {
         (Ready::Yes, _) => ("Can start", Token::StatusDone),
         (Ready::Wip, _) => ("Working", Token::StatusRunning),

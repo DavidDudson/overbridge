@@ -103,6 +103,7 @@ values! {
     SIDEBAR_MAX = 400,
     RAIL = 52,
     DIFF_PANEL = 432,
+    DETAIL_PANEL = 300,
     TRACK = 5,
     TRACK_GAP = 1,
     TAB_UNDERLINE = 3,

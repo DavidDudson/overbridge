@@ -34,9 +34,11 @@ pub(crate) fn work_table(
     theme: &Theme,
     scroll: &ScrollHandle,
     sort: impl Fn(&'static str, &mut Window, &mut App) + 'static,
+    select: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let sort = Rc::new(sort);
+    let select = Rc::new(select);
     let widths = shares(&table.heads);
     let cell = |share: f32| {
         div()
@@ -77,25 +79,29 @@ pub(crate) fn work_table(
             div().text_color(paint(span.token)).child(span.text.clone()),
         )
     };
-    let row =
-        |row: &ViewLine| {
-            let background = if row.selected {
-                Token::Selected
-            } else {
-                Token::Deck
-            };
-            div().flex().flex_none().bg(paint(background)).children(
-                row.spans.iter().zip(&widths).map(|(cell_span, share)| {
-                    let (mark, text) = span(cell_span);
-                    cell(*share)
-                        .flex()
-                        .items_center()
-                        .gap(px(f32::from(space::S6)))
-                        .child(text)
-                        .children(mark)
-                }),
-            )
+    let row = |(index, row): (usize, &ViewLine)| {
+        let select = Rc::clone(&select);
+        let background = if row.selected {
+            Token::Selected
+        } else {
+            Token::Deck
         };
+        div()
+            .id(("work-row", index))
+            .flex()
+            .flex_none()
+            .bg(paint(background))
+            .on_click(move |_, window, cx| select(index, window, cx))
+            .children(row.spans.iter().zip(&widths).map(|(cell_span, share)| {
+                let (mark, text) = span(cell_span);
+                cell(*share)
+                    .flex()
+                    .items_center()
+                    .gap(px(f32::from(space::S6)))
+                    .child(text)
+                    .children(mark)
+            }))
+    };
 
     div()
         .flex()
@@ -112,7 +118,7 @@ pub(crate) fn work_table(
                 .min_h_0()
                 .overflow_y_scroll()
                 .track_scroll(scroll)
-                .children(table.rows.iter().map(row)),
+                .children(table.rows.iter().enumerate().map(row)),
         )
         .child(lines_view::listed(&table.below, theme))
         .into_any_element()

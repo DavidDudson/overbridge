@@ -102,6 +102,7 @@ use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::work_bar::work_bar;
+use crate::work_detail::work_detail;
 use crate::work_table::work_table;
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
@@ -2199,6 +2200,7 @@ impl Shell {
         self.tabs.work().set_now(now);
         let shell = cx.entity().downgrade();
         let sorter = shell.clone();
+        let selector = shell.clone();
         let table = work_table(
             &self.tabs.work().table(),
             &self.theme,
@@ -2212,7 +2214,20 @@ impl Shell {
                     })
                     .unwrap_or_default();
             },
+            move |index, _, cx| {
+                selector
+                    .update(cx, |shell, cx| {
+                        shell.tabs.work().select(index);
+                        cx.notify();
+                    })
+                    .unwrap_or_default();
+            },
         );
+        let panel = self
+            .tabs
+            .work()
+            .detail()
+            .map(|detail| work_detail(detail, &self.theme, |link, _, cx| cx.open_url(link)));
         let bar = work_bar(
             self.tabs.work().chips(),
             &self.work_filter,
@@ -2232,7 +2247,21 @@ impl Shell {
                 .flex_col()
                 .size_full()
                 .child(bar)
-                .child(div().flex_1().min_h_0().overflow_hidden().child(table))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .h_full()
+                                .overflow_hidden()
+                                .child(table),
+                        )
+                        .children(panel),
+                )
                 .into_any_element(),
         )
     }
