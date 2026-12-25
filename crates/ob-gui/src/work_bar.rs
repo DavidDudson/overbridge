@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{App, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, px};
 use gpui_component::input::InputState;
 use ob_gui_api::Theme;
-use ob_gui_api::metrics::space;
+use ob_gui_api::metrics::{size, space};
 use ob_gui_views::{Chip, ChipState};
 
 use crate::controls::button::{Button, Variant};
@@ -43,5 +43,9 @@ pub(crate) fn work_bar(
         .p(px(f32::from(space::S6)))
         .children(buttons)
         .child(div().flex_1())
-        .child(TextField::new(filter, "Filter tickets", theme).icon(Lucide::Search))
+        .child(
+            div()
+                .w(px(f32::from(size::FILTER_FIELD)))
+                .child(TextField::new(filter, "Filter tickets", theme).icon(Lucide::Search)),
+        )
 }

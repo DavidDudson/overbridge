@@ -180,6 +180,7 @@ values! {
     GAUGE_SEGMENT_WIDTH = 6,
     /// The height of a context gauge segment.
     GAUGE_SEGMENT_HEIGHT = 8,
+    FILTER_FIELD = 280,
 }
 
 values! {
