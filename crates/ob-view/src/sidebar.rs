@@ -3,8 +3,9 @@ use std::time::Duration;
 
 use ob_proto::agent::{AgentState, TurnSummary};
 use ob_proto::gui::{
-    Agent, AgentSettings, BrowserCard, ContextUse, LimitWindow, MainCi, Priority, RecentTool,
-    RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard, UsageLimits,
+    Agent, AgentSettings, BrowserCard, ContextUse, Figure, LimitWindow, MainCi, Priority,
+    RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard,
+    UsageLimits,
 };
 use ob_state::{
     Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
@@ -128,7 +129,7 @@ pub struct LinkItemIn {
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct DecorRowIn {
     #[serde(default)]
-    pub sort: Option<serde_json::Number>,
+    pub sort: Option<Figure>,
     #[serde(default)]
     pub group: Option<String>,
 }
@@ -339,7 +340,7 @@ fn decor_of(input: &Input, ws: &str) -> Option<RowDecor> {
         };
 
         if let Some(sort) = &row.sort {
-            decor.sort.insert(id.clone(), sort.clone());
+            decor.sort.insert(id.clone(), *sort);
         }
         if let Some(group) = &row.group {
             decor.group.insert(id.clone(), group.clone());

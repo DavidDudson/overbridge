@@ -238,7 +238,7 @@ impl Decorations {
     }
 
     fn sort_value(&self, id: &str, ws: &str) -> Option<f64> {
-        self.rows.get(ws)?.sort.get(id)?.as_f64()
+        self.rows.get(ws)?.sort.get(id).map(|sort| sort.get())
     }
 
     fn group_of(&self, id: &str, ws: &str) -> String {
