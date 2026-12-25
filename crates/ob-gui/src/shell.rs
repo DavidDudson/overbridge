@@ -29,7 +29,7 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, GuiViewsSection, ViewLine, cleanup_call, start_call,
+    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, ViewLine, cleanup_call, start_call,
     std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
@@ -87,7 +87,7 @@ use crate::removal;
 use crate::removal_view;
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
-use crate::screens::{self, SCREENS};
+use crate::screens::{self, SCREENS, Screen};
 use crate::server_link::ServerLink;
 use crate::server_log;
 use crate::sidebar::view_caption;
@@ -248,6 +248,7 @@ pub(crate) struct Shell {
     cover: Cover,
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
+    reviews_scroll: ScrollHandle,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
     /// Opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
@@ -332,6 +333,10 @@ fn first_list_state(sock: Option<&Path>) -> ListState {
     )
 }
 
+fn chat_section(sock: Option<&Path>) -> ChatSection {
+    sock.map_or_else(ChatSection::default, worker::load_chat)
+}
+
 impl Shell {
     pub(crate) fn new(
         launch: Launch,
@@ -359,11 +364,7 @@ impl Shell {
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
-        let chat = launch
-            .settings
-            .sock
-            .as_deref()
-            .map_or_else(ChatSection::default, worker::load_chat);
+        let chat = chat_section(launch.settings.sock.as_deref());
         let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
@@ -389,6 +390,7 @@ impl Shell {
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
+            reviews_scroll: ScrollHandle::new(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
             shortcuts_by_key: false,
@@ -1318,7 +1320,15 @@ impl Shell {
     fn title_bar(&self, cx: &Context<'_, Self>) -> TitleBar {
         let items = SCREENS
             .iter()
-            .map(|row| TabItem::new(row.label).hint(screens::key_label(row.key)))
+            .map(|row| {
+                let item = TabItem::new(row.label).hint(screens::key_label(row.key));
+                let waiting = u32::try_from(self.tabs.reviews_waiting()).unwrap_or(u32::MAX);
+                if row.screen == Screen::Reviews && waiting > 0 {
+                    item.badge(waiting)
+                } else {
+                    item
+                }
+            })
             .collect();
         let select = cx.entity().downgrade();
         let help = select.clone();
@@ -1541,7 +1551,7 @@ impl Shell {
         .detach();
     }
 
-    fn post_tab_call(&self, call: ActionCall, cx: &Context<'_, Self>) {
+    fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -1554,7 +1564,7 @@ impl Shell {
                 })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(result);
+                shell.tabs.posted(tab, result);
                 cx.notify();
             })
             .unwrap_or_default();
@@ -1569,13 +1579,26 @@ impl Shell {
                 .spawn(async move { post_refresh(daemon.as_ref()) })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(result);
+                shell.tabs.posted(Tab::Work, result);
                 shell.read_tab(Tab::Work, cx);
                 cx.notify();
             })
             .unwrap_or_default();
         })
         .detach();
+    }
+
+    fn reveal_review(&mut self) {
+        let rows = self.tabs.lines(Tab::Prs);
+        let Some(first) = rows.iter().position(|row| row.selected) else {
+            return;
+        };
+        let line = if first < self.reviews_scroll.top_item() {
+            first
+        } else {
+            rows.iter().rposition(|row| row.selected).unwrap_or(first)
+        };
+        self.reviews_scroll.scroll_to_item(line);
     }
 
     /// True when the pane used it.
@@ -1595,8 +1618,14 @@ impl Shell {
             outcome
         } else {
             let outcome = self.tabs.key(tab, key);
-            if let Some(call) = self.tabs.take_call() {
-                self.post_tab_call(call, cx);
+            if let Some((from, call)) = self.tabs.take_call() {
+                self.post_tab_call(from, call, cx);
+            }
+            if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
+                self.reveal_review();
+            }
+            if let Some(goto) = self.tabs.take_open() {
+                self.follow(goto, window, cx);
             }
             outcome
         };
@@ -1823,6 +1852,16 @@ impl Shell {
                 }
             }
         });
+    }
+
+    fn follow(&mut self, goto: Goto, window: &mut Window, cx: &mut Context<'_, Self>) {
+        match goto {
+            Goto::Url(url) => cx.open_url(&url),
+            Goto::Workspace(ws) if self.controller.open_workspace(&ws) => {
+                self.go_to(&ws, window, cx);
+            }
+            Goto::Workspace(ws) => self.notice = Some(format!("workspace {ws} is not listed")),
+        }
     }
 
     fn go_to(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -2148,6 +2187,10 @@ impl Shell {
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer => return None,
         };
+        if self.overlay == Overlay::Tab(Tab::Prs) {
+            let lines = lines_view::scrolled(&rows, &self.theme, &self.reviews_scroll);
+            return Some(lines.into_any_element());
+        }
         let lines = lines_view::lines(&rows, &self.theme);
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines.into_any_element());
