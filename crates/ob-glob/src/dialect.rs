@@ -12,6 +12,7 @@ pub fn config<S: AsRef<str>>(patterns: &[S]) -> Paths {
         .collect::<Vec<_>>()
         .iter()
         .flat_map(|part| config_variants(part))
+        .filter(|variant| Paths::build(&[variant]).is_some())
         .collect();
 
     Paths::build(&variants).unwrap_or_default()
@@ -242,6 +243,10 @@ mod tests {
     #[case("src/a**z", "other/az", false)]
     #[case("a?c", "abc", true)]
     #[case("a?c", "a/c", false)]
+    #[case("a?c.ts", "aéc.ts", true)]
+    #[case("a??c.ts", "aéc.ts", false)]
+    #[case("é?.ts", "éü.ts", true)]
+    #[case("é.ts", "è.ts", false)]
     #[case("*.{js,ts}", "a.ts", true)]
     #[case("*.{js,ts}", "a.rs", false)]
     #[case("{gen,dist}/**", "dist/a", true)]

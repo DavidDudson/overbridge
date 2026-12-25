@@ -79,7 +79,6 @@ static LICENCE: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-
 static DIRECTIVE: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
         r"^(#!|\/\/\s*@ts-(ignore|expect-error|nocheck|check)\b|\/\/\s*(eslint|prettier|biome)-\w+|\/\*\s*eslint(-\w+|\s+[\w@/-]+\s*:)|\/\/\/\s*<reference\b|#\s*(type:|noqa\b|pylint:|-\*-|shellcheck\s+\w+=|syntax=|pragma:)|\/\/\s*go:\w+|\/\/\s*#(end)?region\b)",

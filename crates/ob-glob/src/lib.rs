@@ -2,12 +2,17 @@
 
 mod dialect;
 
+use std::borrow::Cow;
+
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
 pub use dialect::{bun, config};
 
 #[derive(Debug, Default)]
-pub struct Paths(GlobSet);
+pub struct Paths {
+    set: GlobSet,
+    wide: Vec<char>,
+}
 
 impl Paths {
     #[must_use]
@@ -22,7 +27,7 @@ impl Paths {
 
     #[must_use]
     pub fn is_match(&self, path: &str) -> bool {
-        self.0.is_match(path)
+        self.set.is_match(narrow(path, &self.wide).as_ref())
     }
 
     fn build<S: AsRef<str>>(patterns: &[S]) -> Option<Self> {
@@ -31,9 +36,16 @@ impl Paths {
 
     fn compile<S: AsRef<str>>(patterns: &[S], any_case: bool) -> Option<Self> {
         let mut set = GlobSetBuilder::new();
+        let mut wide: Vec<char> = patterns
+            .iter()
+            .flat_map(|pattern| pattern.as_ref().chars())
+            .filter(|found| !found.is_ascii())
+            .collect();
 
+        wide.sort_unstable();
+        wide.dedup();
         for pattern in patterns {
-            let glob = GlobBuilder::new(pattern.as_ref())
+            let glob = GlobBuilder::new(&narrow(pattern.as_ref(), &wide))
                 .literal_separator(true)
                 .backslash_escape(false)
                 .empty_alternates(true)
@@ -43,8 +55,29 @@ impl Paths {
             set.add(glob);
         }
 
-        set.build().ok().map(Self)
+        set.build().ok().map(|set| Self { set, wide })
     }
+}
+
+fn narrow<'a>(text: &'a str, wide: &[char]) -> Cow<'a, str> {
+    if text.is_ascii() {
+        return Cow::Borrowed(text);
+    }
+
+    Cow::Owned(text.chars().map(|found| stand_in(found, wide)).collect())
+}
+
+fn stand_in(found: char, wide: &[char]) -> char {
+    if found.is_ascii() {
+        return found;
+    }
+
+    wide.binary_search(&found)
+        .ok()
+        .and_then(|at| u8::try_from(at).ok())
+        .and_then(|at| at.checked_add(2))
+        .filter(|byte| *byte < b' ')
+        .map_or('\u{1}', char::from)
 }
 
 #[must_use]
