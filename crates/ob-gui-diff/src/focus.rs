@@ -327,6 +327,7 @@ mod tests {
     fn file_steps_from_the_hidden_section_go_back_to_the_last_drawn_file_only() {
         let mut state = state();
         state.move_cursor(Move::Down(usize::MAX), 80);
+        state.move_cursor(Move::Up(1), 80);
         let listed = state.cursor();
 
         let onward = (state.next_file(80), state.cursor());
