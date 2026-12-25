@@ -9,7 +9,6 @@ use std::process::ExitCode;
 use std::time::SystemTime;
 
 use clap::{Parser, Subcommand};
-use ob_section::Section as _;
 use obd::daemon::{Config, Daemon, UpstreamConfig};
 use obd::files::pid_alive;
 use obd::pass;
@@ -283,10 +282,7 @@ fn install_diffs(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
 }
 
 fn install_thread(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
-    let Ok(layers) = ob_config::load_root_layers(&cfg.root.join("config.yml")) else {
-        return;
-    };
-    if !ob_gui_chat::ChatSection::load(layers.to_json()).is_ok_and(|chat| chat.enabled) {
+    if !obd::thread_run::enabled(&cfg.root) {
         return;
     }
     let events = std::sync::Arc::clone(core);

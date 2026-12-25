@@ -194,6 +194,11 @@ async fn published(changes: &mut crate::events::EventStream, key: &str) -> bool 
 async fn the_thread_view_answers_over_the_socket() {
     let dir = short_tmp();
     let item = cfg(dir.path(), std::process::id(), "v1", None);
+    fs::write(
+        dir.path().join("config.yml"),
+        "gui-chat:\n  enabled: true\n",
+    )
+    .unwrap();
     let entry = start(&item, true).unwrap();
     entry
         .core()

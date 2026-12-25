@@ -371,6 +371,9 @@ impl Shell {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
         });
+        if chat.enabled {
+            cx.defer_in(window, |shell, _, cx| shell.read_view(ViewKey::Thread, cx));
+        }
         let notices = cx.new(|cx| NoticeStack::new(&launch.theme, cx));
         let chosen = cx.subscribe_in(&notices, window, |shell, _, Chosen(ws), window, cx| {
             shell.go_to(ws, window, cx);
@@ -1078,9 +1081,6 @@ impl Shell {
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
             self.thread.show_terminal(false);
-            if self.chat.enabled {
-                self.read_view(ViewKey::Thread, cx);
-            }
             self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
             self.focus_overlay(window, cx);
         } else if tab == Tab::Requests {
@@ -1103,7 +1103,7 @@ impl Shell {
         }
     }
 
-    fn thread_shown(&self) -> bool {
+    const fn thread_shown(&self) -> bool {
         self.chat.enabled && self.thread.shown()
     }
 
@@ -1194,6 +1194,12 @@ impl Shell {
             _ => false,
         };
         let apps = self.apps_read(key, &body, cx);
+        if *key == ViewKey::Thread {
+            if self.thread_read(body) {
+                cx.notify();
+            }
+            return;
+        }
         if self.tabs.apply(key, body) || suggested || apps {
             cx.notify();
         }
@@ -2274,6 +2280,7 @@ impl Shell {
             .is_some_and(|handle| handle.contains_focused(window, cx));
         let shown = self.thread_shown();
         let content = if shown {
+            self.terminals.hide_all();
             self.thread.render(&self.theme, &cx.weak_entity())
         } else {
             match self.terminals.view(&id) {
@@ -3644,15 +3651,16 @@ impl Shell {
             cx.notify();
             return;
         }
+        if self.controller.prompt().is_some() {
+            self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
+            return;
+        }
         if self.overlay == Overlay::Tab(Tab::Orchestrator)
             && self.thread_shown()
             && key.name == "enter"
+            && !keystroke.modifiers.modified()
         {
             self.switch_thread(true, window, cx);
-            return;
-        }
-        if self.controller.prompt().is_some() {
-            self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
             return;
         }
         if let Some(workspace) = self.full_diff().map(str::to_owned) {

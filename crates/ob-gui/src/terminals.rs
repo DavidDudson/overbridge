@@ -306,6 +306,14 @@ impl Terminals {
         }
     }
 
+    pub(crate) fn hide_all(&self) {
+        for slot in self.slots.values() {
+            if let Slot::Live(pane) = slot {
+                pane.set_visible(false);
+            }
+        }
+    }
+
     /// Tells every other pane it is hidden, so it stops sending frames to the window.
     pub(crate) fn view(&mut self, id: &str) -> Result<AnyElement, String> {
         for (other, slot) in &self.slots {

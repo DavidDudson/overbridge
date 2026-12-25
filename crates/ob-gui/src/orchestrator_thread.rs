@@ -27,6 +27,7 @@ pub(crate) struct OrchestratorThread {
     body: String,
     transcript: Transcript,
     terminal: bool,
+    seen: bool,
     open: HashSet<(String, bool)>,
     all: HashSet<String>,
     scroll: ScrollHandle,
@@ -53,6 +54,7 @@ impl OrchestratorThread {
         for event in read.events {
             transcript.apply(event);
         }
+        self.seen |= !transcript.blocks().is_empty();
         self.transcript = transcript;
         self.body = body;
         if at_end {
@@ -62,11 +64,11 @@ impl OrchestratorThread {
         true
     }
 
-    pub(crate) fn has_thread(&self) -> bool {
-        !self.transcript.blocks().is_empty()
+    pub(crate) const fn has_thread(&self) -> bool {
+        self.seen
     }
 
-    pub(crate) fn shown(&self) -> bool {
+    pub(crate) const fn shown(&self) -> bool {
         !self.terminal && self.has_thread()
     }
 
@@ -215,6 +217,15 @@ mod tests {
                 true
             )
         );
+    }
+
+    #[test]
+    fn an_emptied_thread_stays_on_screen() {
+        let mut thread = OrchestratorThread::default();
+        thread.apply(Ok(SAID.to_owned()));
+        thread.apply(Ok(r#"{"events":[]}"#.to_owned()));
+
+        assert!(thread.shown());
     }
 
     #[test]

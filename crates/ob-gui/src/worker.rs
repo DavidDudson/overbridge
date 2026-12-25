@@ -81,7 +81,6 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
                 ViewKey::Sidebar,
                 ViewKey::Apps,
                 ViewKey::Procs,
-                ViewKey::Thread,
                 ViewKey::Prs(PrKind::Prs),
                 ViewKey::Prs(PrKind::Reviews),
             ]
@@ -104,6 +103,7 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
         keys.push(ViewKey::Requests);
         keys.push(ViewKey::Proposals);
         keys.push(ViewKey::Review);
+        keys.push(ViewKey::Thread);
         keys.extend([ViewKey::Stats, ViewKey::Worklist]);
     }
 

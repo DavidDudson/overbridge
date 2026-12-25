@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use ob_fs::MetaDir;
-use ob_gui_chat::claude_events;
+use ob_gui_chat::{ChatSection, claude_events};
+use ob_section::Section as _;
 use serde_json::{Value, json};
 
 use crate::handler::Reply;
@@ -14,6 +15,8 @@ pub(crate) const PATH: &str = "/view/thread";
 const KEY: &str = "thread";
 const HISTORY: &str = "@root.jsonl";
 const TAIL: u64 = 512 * 1024;
+const TAIL_MAX: u64 = 16 * 1024 * 1024;
+const TAIL_LINES: usize = 20;
 const POLL: Duration = Duration::from_secs(1);
 
 type Var = dyn Fn(&str) -> Option<String>;
@@ -22,18 +25,38 @@ fn env_var(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
-fn tail(path: &Path) -> io::Result<String> {
+fn last_bytes(path: &Path, limit: u64) -> io::Result<(String, bool)> {
     let mut file = fs::File::open(path)?;
-    let from = file.metadata()?.len().saturating_sub(TAIL);
+    let from = file.metadata()?.len().saturating_sub(limit);
     let mut bytes = Vec::new();
     file.seek(SeekFrom::Start(from))?;
-    file.take(TAIL).read_to_end(&mut bytes)?;
+    file.take(limit).read_to_end(&mut bytes)?;
     let text = String::from_utf8_lossy(&bytes).into_owned();
+    if from == 0 {
+        return Ok((text, true));
+    }
+    let whole = text
+        .split_once('\n')
+        .map_or_else(String::new, |(_cut, rest)| rest.to_owned());
 
-    Ok(match text.split_once('\n') {
-        Some((_cut, rest)) if from > 0 => rest.to_owned(),
-        _whole => text,
-    })
+    Ok((whole, false))
+}
+
+fn tail(path: &Path) -> io::Result<String> {
+    let mut limit = TAIL;
+    loop {
+        let (text, all) = last_bytes(path, limit)?;
+        if all || limit >= TAIL_MAX || text.lines().count() >= TAIL_LINES {
+            return Ok(text);
+        }
+        limit = limit.saturating_mul(4);
+    }
+}
+
+#[must_use]
+pub fn enabled(root: &Path) -> bool {
+    ob_config::load_root_layers(&root.join("config.yml"))
+        .is_ok_and(|layers| ChatSection::load(layers.to_json()).is_ok_and(|chat| chat.enabled))
 }
 
 fn session(root: &Path) -> Option<String> {
@@ -63,9 +86,17 @@ fn view(root: &Path, var: &Var) -> Value {
 }
 
 pub(crate) async fn answer(root: PathBuf) -> Reply {
-    tokio::task::spawn_blocking(move || Reply::json(200, &view(&root, &env_var)))
-        .await
-        .unwrap_or_else(|error| Reply::json(500, &json!({ "error": error.to_string() })))
+    tokio::task::spawn_blocking(move || {
+        let body = if enabled(&root) {
+            view(&root, &env_var)
+        } else {
+            json!({ "events": [] })
+        };
+
+        Reply::json(200, &body)
+    })
+    .await
+    .unwrap_or_else(|error| Reply::json(500, &json!({ "error": error.to_string() })))
 }
 
 type Stamp = Option<(PathBuf, u64, Option<SystemTime>)>;
@@ -122,6 +153,14 @@ mod tests {
         let got = view(&root, &var);
 
         (dir, got)
+    }
+
+    #[test]
+    fn one_huge_last_line_keeps_the_lines_before_it() {
+        let huge = "x".repeat(600 * 1024);
+        let (_, got) = root_with(Some("s1"), Some(&format!("{LINE}{huge}\n")));
+
+        assert_eq!(got, json!({"events":[{"type":"user","text":"hi"}]}));
     }
 
     #[test]

@@ -2,12 +2,32 @@ use serde_json::Value;
 
 use crate::event::ChatEvent;
 
+const HIDDEN: [&str; 4] = [
+    "isMeta",
+    "isSidechain",
+    "isCompactSummary",
+    "isVisibleInTranscriptOnly",
+];
+
+const WRAPPERS: [&str; 10] = [
+    "<command-name>",
+    "<command-message>",
+    "<command-args>",
+    "<local-command-stdout>",
+    "<local-command-stderr>",
+    "<local-command-caveat>",
+    "<bash-input>",
+    "<bash-stdout>",
+    "<system-reminder>",
+    "<task-notification>",
+];
+
 #[must_use]
 pub fn claude_events(jsonl: &str) -> Vec<ChatEvent> {
     jsonl
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter(|line| !flag(line, "isMeta") && !flag(line, "isSidechain"))
+        .filter(|line| !HIDDEN.iter().any(|key| flag(line, key)))
         .flat_map(|line| line_events(&line))
         .collect()
 }
@@ -22,6 +42,13 @@ fn field<'a>(value: &'a Value, key: &str) -> &'a str {
 
 fn line_events(line: &Value) -> Vec<ChatEvent> {
     let kind = field(line, "type");
+    if kind == "attachment" {
+        return line
+            .get("attachment")
+            .and_then(queued)
+            .into_iter()
+            .collect();
+    }
     let Some(message) = line.get("message") else {
         return Vec::new();
     };
@@ -45,9 +72,23 @@ fn line_events(line: &Value) -> Vec<ChatEvent> {
 fn said(text: &str) -> Option<ChatEvent> {
     let text = text.trim();
 
-    (!text.is_empty() && !text.starts_with('<')).then(|| ChatEvent::User {
+    let markup = WRAPPERS.iter().any(|tag| text.starts_with(tag));
+
+    (!text.is_empty() && !markup).then(|| ChatEvent::User {
         text: text.to_owned(),
     })
+}
+
+fn queued(attachment: &Value) -> Option<ChatEvent> {
+    let typed = attachment
+        .get("origin")
+        .is_none_or(|origin| field(origin, "kind") == "human");
+    let prompt = field(attachment, "type") == "queued_command"
+        && field(attachment, "commandMode") == "prompt";
+
+    (typed && prompt)
+        .then(|| said(field(attachment, "prompt")))
+        .flatten()
 }
 
 fn user_block(block: &Value) -> Option<ChatEvent> {
@@ -142,6 +183,10 @@ mod tests {
     #[case::meta(r#"{"type":"user","isMeta":true,"message":{"content":"hi"}}"#, vec![])]
     #[case::subagent(r#"{"type":"user","isSidechain":true,"message":{"content":"hi"}}"#, vec![])]
     #[case::other_type(r#"{"type":"api-request-blob","message":{"content":"hi"}}"#, vec![])]
+    #[case::typed_markup(r#"{"type":"user","message":{"content":"<div> is off"}}"#, vec![user("<div> is off")])]
+    #[case::compact_summary(r#"{"type":"user","isCompactSummary":true,"message":{"content":"hi"}}"#, vec![])]
+    #[case::queued(r#"{"type":"attachment","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"hi"}}"#, vec![user("hi")])]
+    #[case::queued_by_a_peer(r#"{"type":"attachment","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"hi","origin":{"kind":"peer"}}}"#, vec![])]
     #[case::half_written(r#"{"type":"user","mess"#, vec![])]
     fn a_line_reads_as_its_events(#[case] line: &str, #[case] want: Vec<ChatEvent>) {
         assert_eq!(claude_events(line), want);
