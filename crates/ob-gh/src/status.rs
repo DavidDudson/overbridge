@@ -1,7 +1,7 @@
 //! `overbridge pr status`: a PR context bundle plus local facts in, one compact object with the next step out. Pure; no GitHub call of its own.
 
 use ob_prlist::is_rabbit_check;
-use regex::Regex;
+use regress::Regex;
 use serde::Serialize;
 
 use crate::checks::{CheckBucket, FailClass, RERUN_BUDGET, classify};
@@ -567,7 +567,7 @@ fn pending_names(pr_context: &PrContext, is_gate: &dyn Fn(&str) -> bool) -> Vec<
 #[must_use]
 pub fn status_of(pr_context: &PrContext, status_facts: &StatusFacts<'_>) -> PrStatus {
     let conflict = &pr_context.conflict;
-    let is_gate = |name: &str| status_facts.gates.is_some_and(|gate| gate.is_match(name));
+    let is_gate = |name: &str| status_facts.gates.is_some_and(|gate| gate.find(name).is_some());
     let failed = pr_context
         .rows
         .iter()

@@ -180,8 +180,18 @@ async fn a_stop_signal_ends_the_run_and_releases_the_files() {
     );
 }
 
+async fn published(changes: &mut crate::events::EventStream, key: &str) -> bool {
+    let wanted = format!("\"{key}\"");
+    while let Some(frame) = changes.next().await {
+        if String::from_utf8_lossy(&frame).contains(&wanted) {
+            return true;
+        }
+    }
+    false
+}
+
 #[tokio::test]
-async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
+async fn an_owning_daemon_samples_usage() {
     let dir = short_tmp();
     let mut item = cfg(dir.path(), std::process::id(), "v1", None);
     item.passes = vec![crate::pass::Name::Usage];
@@ -196,25 +206,16 @@ async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
         drop(stopped.await);
     }));
 
-    let marker = crate::pass::marker_path(&meta);
     let mut usage = String::new();
     let mut waited = 0;
-    while !(usage.contains("\"at\"") && marker.exists()) && waited < 500 {
+    while !usage.contains("\"at\"") && waited < 500 {
         tokio::time::sleep(Duration::from_millis(20)).await;
         usage = call(&item.sock(), "GET", "/view/usage", "", "").await.1;
         waited += 1;
     }
-    let marker = fs::read_to_string(marker).unwrap();
-    let published = tokio::time::timeout(Duration::from_secs(5), async {
-        while let Some(frame) = changes.next().await {
-            if String::from_utf8_lossy(&frame).contains("\"procs\"") {
-                return true;
-            }
-        }
-        false
-    })
-    .await
-    .unwrap_or(false);
+    let published = tokio::time::timeout(Duration::from_secs(5), published(&mut changes, "procs"))
+        .await
+        .unwrap_or(false);
     stop.send(()).unwrap();
     run.await.unwrap();
 
@@ -224,21 +225,6 @@ async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
         "the first tick samples usage: {usage}"
     );
     assert!(!meta.join("usage.json").exists());
-    let marker: crate::pass::Marker = serde_json::from_str(&marker).unwrap();
-    assert_eq!(
-        (marker.pid, marker.passes, marker.at > 0),
-        (std::process::id(), vec![crate::pass::Name::Usage], true)
-    );
-    assert!(!crate::pass::marker_path(&meta).exists());
-}
-
-#[tokio::test]
-async fn a_daemon_that_owns_no_pass_writes_no_marker() {
-    let dir = short_tmp();
-    let item = cfg(dir.path(), 100, "v1", None);
-    let entry = start(&item, true).unwrap();
-    entry.run(std::future::ready(())).await;
-    assert!(!crate::pass::marker_path(&meta_dir(dir.path())).exists());
 }
 
 #[test]

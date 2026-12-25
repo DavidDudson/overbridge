@@ -17,7 +17,7 @@ macro_rules! git {
 /// Command position: start of line, or after a separator, subshell or backtick; optional path prefix.
 macro_rules! cmd {
     () => {
-        r"(?:^|[;&|(\x60\n])\s*(?:(?:env|command|nohup|setsid|exec|time)\s+(?:(?:-\S+|\w+=\S*)\s+)*|\w+=\S*\s+)*(?:\S*/)?"
+        r"(?:^|[;&|(\x60\n])\s*(?:(?:env|command|nohup|setsid|exec|time)\s+(?:-\S+\s+)*|\w+=\S*\s+)*(?:\S*/)?"
     };
 }
 

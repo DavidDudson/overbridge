@@ -6,6 +6,9 @@ use std::time::Instant;
 fn main() -> io::Result<()> {
     let heredoc = "python3 - <<'PY'\nimport json\nopen('a','w').write(json.dumps(1))\nPY\ngit commit -m \"uses `x`\" && echo 'hi' | bash";
     let cmd = "cd /tmp/x && git add -A && git commit -m 'fix: thing' | tee out.log; overbridge check repo -- bunx nx run web:test";
+    let parser = Instant::now();
+    black_box(ob_shellview::split_command(cmd).ok());
+    let parsed = parser.elapsed();
     let start = Instant::now();
     let view = ob_shellview::shell_view(cmd);
     let pattern = ob_shellview::bash_pattern(cmd);
@@ -28,7 +31,8 @@ fn main() -> io::Result<()> {
 
     writeln!(
         io::stdout(),
-        "first call {:.3} ms, then every other family {:.3} ms, warm {:.3} ms ({} / {})",
+        "parser first call {:.3} ms, first call {:.3} ms, then every other family {:.3} ms, warm {:.3} ms ({} / {})",
+        parsed.as_secs_f64() * 1e3,
         first.as_secs_f64() * 1e3,
         rest.as_secs_f64() * 1e3,
         again.elapsed().as_secs_f64() * 1e3,

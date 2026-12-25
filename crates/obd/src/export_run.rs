@@ -15,7 +15,7 @@ use tokio::runtime::Handle;
 
 use crate::export::{Exporter, Intervals, Mode, Run, Store, Watch};
 use crate::export_status::{Status, export_path, read_status, status_file, write_status};
-use crate::pass::{self, owns};
+use crate::pass;
 use crate::ticker::BusyGuard;
 
 /// How long one export may run before it is killed; the TS server's worker limit.
@@ -171,7 +171,6 @@ impl Store for SystemDeps {
 #[derive(Debug)]
 pub(crate) struct Live {
     meta: PathBuf,
-    pid: u32,
     program: OsString,
     exporter: Mutex<Exporter>,
     busy: Arc<AtomicBool>,
@@ -179,30 +178,23 @@ pub(crate) struct Live {
 
 impl Live {
     #[must_use]
-    pub(crate) fn new(meta: PathBuf, pid: u32) -> Arc<Self> {
-        Self::with_program(meta, pid, ob_program())
+    pub(crate) fn new(meta: PathBuf) -> Arc<Self> {
+        Self::with_program(meta, ob_program())
     }
 
     /// As `new`, running `program` as `ob`.
     #[must_use]
-    pub(crate) fn with_program(meta: PathBuf, pid: u32, program: OsString) -> Arc<Self> {
+    pub(crate) fn with_program(meta: PathBuf, program: OsString) -> Arc<Self> {
         Arc::new(Self {
             meta,
-            pid,
             program,
             exporter: Mutex::new(Exporter::new(Intervals::default())),
             busy: Arc::new(AtomicBool::new(false)),
         })
     }
 
-    /// Ask whether an export is due and run it on a blocking thread, unless the last one is still running or the pass marker
-    /// no longer hands the export to this daemon: the TS server runs its own once the marker is stale, and two exporters
-    /// would write the same files.
+    /// Ask whether an export is due and run it on a blocking thread, unless the last one is still running.
     pub(crate) fn tick(self: &Arc<Self>) -> Option<tokio::task::JoinHandle<()>> {
-        if !owns(&self.meta, self.pid, epoch_ms(), pass::Name::Export) {
-            tracing::debug!("export tick skipped: the pass marker does not hold the export");
-            return None;
-        }
         if self.busy.swap(true, Ordering::AcqRel) {
             tracing::debug!("export tick skipped: the last one is still running");
             return None;
@@ -232,7 +224,6 @@ impl Live {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pass::{MARKER_MAX_AGE_MS, Marker, write_marker};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -337,22 +328,7 @@ mod tests {
         .unwrap();
         fs::set_permissions(&cli, fs::Permissions::from_mode(0o755)).unwrap();
         fs::create_dir_all(&meta).unwrap();
-        let live = Live::with_program(meta.clone(), 7, cli.into_os_string());
-        assert!(live.tick().is_none(), "no marker, no export");
-        let marker = |at: u64| Marker {
-            pid: 7,
-            passes: vec![pass::Name::Export],
-            at,
-        };
-        let now = epoch_ms();
-
-        write_marker(&meta, &marker(now - MARKER_MAX_AGE_MS - 1)).unwrap();
-        assert!(
-            live.tick().is_none(),
-            "a stale marker is the TS server's again"
-        );
-
-        write_marker(&meta, &marker(now)).unwrap();
+        let live = Live::with_program(meta.clone(), cli.into_os_string());
         live.tick().unwrap().await.unwrap();
         let first = read_status(&status_file(&meta)).unwrap();
 

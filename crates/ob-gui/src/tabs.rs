@@ -119,6 +119,7 @@ impl Tabs {
             ViewKey::Worklist => self.work.refresh(&fetch),
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
             ViewKey::Sidebar
+            | ViewKey::Apps
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Turns(_)

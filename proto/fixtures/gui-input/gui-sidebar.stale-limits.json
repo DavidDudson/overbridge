@@ -14,6 +14,10 @@
       "resetsAt": 1760300000
     }
   },
+  "mains": {
+    "at": 1759998199999,
+    "repos": [{ "repo": "overbridge", "state": "failing" }]
+  },
   "now": 1760000000000,
   "version": "1.2.3"
 }

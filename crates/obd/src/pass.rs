@@ -1,11 +1,8 @@
 //! The periodic passes the TS server runs in a `pass-tick` child, scheduled in-process.
 //!
-//! `due_passes` and `run_passes`, plus the marker file naming the passes obd runs, so the TS server
-//! spawns no child for them.
+//! `due_passes` and `run_passes`.
 
 use std::collections::HashMap;
-use std::fs;
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -21,8 +18,7 @@ pub enum Name {
     Reap,
     Reclaim,
     Priority,
-    /// The live stats export: not a tick pass (it has its own timer, `export::TICK`), but ownable, so the marker can tell the
-    /// TS server to stop its own exporter.
+    /// The live stats export: not a tick pass (it has its own timer, `export::TICK`), but ownable.
     Export,
 }
 
@@ -172,59 +168,6 @@ pub fn run_passes<Data: TickDeps>(names: &[Name], deps: &mut Data) -> usize {
         mark = now;
     }
     failed
-}
-
-/// What the marker file says: the daemon that wrote it and the passes it runs in-process.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Marker {
-    pub pid: u32,
-    pub passes: Vec<Name>,
-    /// Epoch ms of the last clean tick; the TS server ignores a marker older than its `MARKER_MAX_AGE_MS` (60 s).
-    pub at: u64,
-}
-
-/// The TS server ignores a marker older than this (`MARKER_MAX_AGE_MS`).
-pub const MARKER_MAX_AGE_MS: u64 = 60_000;
-
-/// Whether the marker at `meta` is `pid`'s, fresh at `now_ms` and names `pass`: the TS server has left `pass` to this daemon.
-#[must_use]
-pub fn owns(meta: &Path, pid: u32, now_ms: u64, pass: Name) -> bool {
-    fs::read_to_string(marker_path(meta))
-        .ok()
-        .and_then(|time| serde_json::from_str::<Marker>(&time).ok())
-        .is_some_and(|item| {
-            item.pid == pid
-                && now_ms.saturating_sub(item.at) <= MARKER_MAX_AGE_MS
-                && item.passes.contains(&pass)
-        })
-}
-
-/// `<meta>/obd-passes.json`, read by the TS server.
-#[must_use]
-pub fn marker_path(meta: &Path) -> PathBuf {
-    meta.join("obd-passes.json")
-}
-
-/// Write the marker atomically.
-///
-/// # Errors
-///
-/// Returns `Err` when the marker cannot be serialised or written.
-pub fn write_marker(meta: &Path, marker: &Marker) -> std::io::Result<()> {
-    let file = marker_path(meta);
-    ob_fs::write_atomic(&file, serde_json::to_string(marker)?.as_bytes()).map_err(Into::into)
-}
-
-/// Remove the marker when it is still ours (a successor's stays).
-pub fn clear_marker(meta: &Path, pid: u32) {
-    let file = marker_path(meta);
-    let ours = fs::read_to_string(&file)
-        .ok()
-        .and_then(|time| serde_json::from_str::<Marker>(&time).ok())
-        .is_some_and(|item| item.pid == pid);
-    if ours {
-        let _removed = fs::remove_file(&file);
-    }
 }
 
 #[cfg(test)]
@@ -385,26 +328,5 @@ mod tests {
                 "job:reap:5:true:3"
             ]
         );
-    }
-
-    #[test]
-    fn marker_round_trips_and_only_its_owner_clears_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let item = Marker {
-            pid: 42,
-            passes: vec![Name::Usage],
-            at: 1500,
-        };
-
-        write_marker(dir.path(), &item).unwrap();
-        assert_eq!(
-            fs::read_to_string(marker_path(dir.path())).unwrap(),
-            r#"{"pid":42,"passes":["usage"],"at":1500}"#
-        );
-
-        clear_marker(dir.path(), 7);
-        assert!(marker_path(dir.path()).exists());
-        clear_marker(dir.path(), 42);
-        assert!(!marker_path(dir.path()).exists());
     }
 }

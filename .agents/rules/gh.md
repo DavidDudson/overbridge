@@ -20,6 +20,7 @@ paths:
 - `PrContext` bundle files in `<meta>/pr-context` are layout version 2. Bump the version when the shape changes. Write them atomically at 0600.
 - `failing_checks` in `gates.rs` is duplicated in `ob-watch` because `ob-watch` depends on this crate. Change both together.
 - A gate pattern comes from the caller (`gate_rows` takes a closure). Do not read the root config here.
+- Compile a gate pattern with `regress` and the flags of `ob_config::gate_flags`, in every caller.
 - `GhBulk` evicts by insertion order and spares immutable entries. `fresh` reads pass `forced` to the transport.
 - The `regex` crate has no look-ahead: `mentions_user` stays a hand-written matcher.
 - Keep `failing_checks`, `classify` and the other pure pieces free of I/O. Inject `Git` and `ContextDeps`.

@@ -96,6 +96,7 @@ fn sidebar_world(meta: &Path) -> Res {
         put(meta, &format!("context/{ws}.json"), &file)?;
     }
     put(meta, "limits.json", field(&input, "limits")?)?;
+    put(meta, "main-ci.json", field(&input, "mains")?)?;
     put(
         meta,
         "prlist-prs.json",
