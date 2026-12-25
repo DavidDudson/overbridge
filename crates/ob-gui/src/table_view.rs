@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, point, px, rgb,
 };
 use ob_gui_api::{
     Theme, Token,
@@ -29,20 +29,46 @@ fn cell(kind: Kind) -> gpui::Div {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct Scrolls {
+    pub(crate) rows: ScrollHandle,
+    pub(crate) columns: ScrollHandle,
+}
+
+fn width(column: &Column) -> f32 {
+    f32::from(match column.kind {
+        Kind::Text => size::TABLE_TEXT,
+        Kind::Number => size::TABLE_NUMBER,
+    })
+}
+
 fn min_width(columns: &[Column]) -> f32 {
-    columns
-        .iter()
-        .map(|column| match column.kind {
-            Kind::Text => f32::from(size::TABLE_TEXT),
-            Kind::Number => f32::from(size::TABLE_NUMBER),
-        })
-        .sum()
+    columns.iter().map(width).sum()
+}
+
+fn pan_to(columns: &[Column], at: usize, panned: f32, viewport: f32) -> f32 {
+    let left: f32 = columns.iter().take(at).map(width).sum();
+    let right = left + columns.get(at).map_or(0.0, width);
+
+    panned.max(right - viewport).min(left)
+}
+
+pub(crate) fn reveal_column(scroll: &ScrollHandle, columns: &[Column], at: usize) {
+    let viewport = f32::from(scroll.bounds().size.width);
+    let offset = scroll.offset();
+    let panned = pan_to(columns, at, -f32::from(offset.x), viewport);
+    scroll.set_offset(point(px(-panned), offset.y));
+}
+
+fn one_axis(mut scrolled: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+    scrolled.style().restrict_scroll_to_axis = Some(true);
+    scrolled
 }
 
 pub(crate) fn table(
     table: &Table,
     theme: &Theme,
-    scroll: &ScrollHandle,
+    scrolls: &Scrolls,
     on_column: impl Fn(usize, &mut Window, &mut App) + 'static,
     on_row: impl Fn(&str, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
@@ -100,7 +126,7 @@ pub(crate) fn table(
         .size_full()
         .min_w(px(min_width(&table.columns)))
         .child(head)
-        .child(
+        .child(one_axis(
             div()
                 .id("table-rows")
                 .flex()
@@ -108,16 +134,42 @@ pub(crate) fn table(
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .track_scroll(scroll)
+                .track_scroll(&scrolls.rows)
                 .children(rows),
-        );
+        ));
 
-    div()
-        .id("table")
-        .flex_1()
-        .min_h_0()
-        .min_w_0()
-        .overflow_x_scroll()
-        .child(body)
-        .into_any_element()
+    one_axis(
+        div()
+            .id("table")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .overflow_x_scroll()
+            .track_scroll(&scrolls.columns)
+            .child(body),
+    )
+    .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_column_off_either_edge_is_panned_into_view() {
+        let text = Column {
+            title: "",
+            kind: Kind::Text,
+        };
+        let number = Column {
+            title: "",
+            kind: Kind::Number,
+        };
+        let columns = [text, number, number, number];
+
+        let panned = [(3, 0.0), (1, 200.0), (2, 50.0)]
+            .map(|(at, panned)| pan_to(&columns, at, panned, 300.0));
+
+        assert_eq!(panned, [132.0, 144.0, 50.0]);
+    }
 }

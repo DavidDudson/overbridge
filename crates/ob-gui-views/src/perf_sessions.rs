@@ -184,10 +184,7 @@ fn workspace_row(row: &PerfWorkspace) -> Row {
 fn repo_row(row: &PerfRepo) -> Row {
     let repo = clean(&row.repo);
     let slowest = row.groups.first().map_or_else(unknown, |group| {
-        let share = share_text(
-            Millis::from(whole(group.ms)),
-            Millis::from(whole(row.ms)),
-        );
+        let share = share_text(Millis::from(whole(group.ms)), Millis::from(whole(row.ms)));
         name(&format!("{} {share}", clean(&group.name)))
     });
 

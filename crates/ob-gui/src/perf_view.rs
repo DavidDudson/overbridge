@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollHandle,
+    AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
 use ob_gui_api::{
@@ -13,6 +13,7 @@ use ob_gui_views::{FINDINGS, GROUPS, PerfPane, PerfView, PerfWindow, SessionsBy}
 use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::fonts::Typeset as _;
+use crate::table_view::Scrolls;
 use crate::{lines_view, table_view};
 
 const FOOTER_SHARE: f32 = 0.4;
@@ -178,7 +179,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
 pub(crate) fn screen(
     pane: &PerfPane,
     theme: &Theme,
-    scroll: &ScrollHandle,
+    scrolls: &Scrolls,
     pick: impl Fn(Pick, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let pick: OnPick = Rc::new(pick);
@@ -190,7 +191,7 @@ pub(crate) fn screen(
         table_view::table(
             &table,
             theme,
-            scroll,
+            scrolls,
             move |at, window, cx| column(Pick::Column(at), window, cx),
             move |id, window, cx| row(Pick::Row(id.to_owned()), window, cx),
         )

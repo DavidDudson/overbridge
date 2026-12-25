@@ -231,6 +231,13 @@ impl PerfPane {
         (self.view, tab)
     }
 
+    fn columns(&self) -> &'static [Column] {
+        if self.view == PerfView::Sessions {
+            return self.by.columns();
+        }
+        &COLUMNS
+    }
+
     fn state(&mut self) -> &mut TableState {
         self.tables.entry(self.slot()).or_default()
     }
@@ -421,7 +428,7 @@ impl Pane<Vec<ViewLine>> for PerfPane {
             _ => {
                 let shown = self
                     .table()
-                    .unwrap_or_else(|| TableState::default().table(&COLUMNS, Vec::new()));
+                    .unwrap_or_else(|| TableState::default().table(self.columns(), Vec::new()));
                 return self.state().key(key, &shown);
             }
         }

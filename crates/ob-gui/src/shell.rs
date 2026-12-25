@@ -29,8 +29,8 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, PerfWindow, TurnsIntent, ViewLine,
-    cleanup_call, start_call, std_duration,
+    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, PerfWindow, TableSort, TurnsIntent,
+    ViewLine, cleanup_call, start_call, std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -104,6 +104,7 @@ use crate::server_log;
 use crate::sidebar::view_caption;
 use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
+use crate::table_view;
 use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::title_bar::TitleBar;
@@ -280,7 +281,7 @@ pub(crate) struct Shell {
     reviews_scroll: ScrollHandle,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
-    perf_scroll: ScrollHandle,
+    perf_scroll: table_view::Scrolls,
     /// Opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
     shortcuts_by_key: bool,
     /// Dropping it stops the watch from reaching the window.
@@ -428,7 +429,7 @@ impl Shell {
             reviews_scroll: ScrollHandle::new(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
-            perf_scroll: ScrollHandle::new(),
+            perf_scroll: table_view::Scrolls::default(),
             shortcuts_by_key: false,
             _theme_task: launch
                 .theme_changes
@@ -1984,6 +1985,7 @@ impl Shell {
             return true;
         }
         let window_before = self.tabs.perf_shown().window();
+        let sort_before = self.perf_sort();
         let outcome = if tab == Tab::Running {
             self.running_key(key, window, cx)
         } else if tab == Tab::Requests {
@@ -2002,7 +2004,7 @@ impl Shell {
             outcome
         };
         if tab == Tab::Perf && outcome == KeyOutcome::Consumed {
-            self.after_perf(window_before, cx);
+            self.after_perf(window_before, sort_before, cx);
         }
         if tab == Tab::Work {
             self.after_work(outcome == KeyOutcome::Consumed, window, cx);
@@ -2031,19 +2033,29 @@ impl Shell {
 
     fn pick_perf(&mut self, pick: &perf_view::Pick, cx: &mut Context<'_, Self>) {
         let window_before = self.tabs.perf_shown().window();
+        let sort_before = self.perf_sort();
         pick.apply(self.tabs.perf());
-        self.after_perf(window_before, cx);
+        self.after_perf(window_before, sort_before, cx);
         cx.notify();
     }
 
-    fn after_perf(&mut self, window_before: PerfWindow, cx: &Context<'_, Self>) {
-        if let Some(at) = self
-            .tabs
-            .perf_shown()
-            .table()
-            .and_then(|table| table.selected)
-        {
-            self.perf_scroll.scroll_to_item(at);
+    fn perf_sort(&self) -> Option<TableSort> {
+        self.tabs.perf_shown().table().and_then(|table| table.sort)
+    }
+
+    fn after_perf(
+        &mut self,
+        window_before: PerfWindow,
+        sort_before: Option<TableSort>,
+        cx: &Context<'_, Self>,
+    ) {
+        if let Some(table) = self.tabs.perf_shown().table() {
+            if let Some(at) = table.selected {
+                self.perf_scroll.rows.scroll_to_item(at);
+            }
+            if let Some(sort) = table.sort.filter(|_| table.sort != sort_before) {
+                table_view::reveal_column(&self.perf_scroll.columns, &table.columns, sort.column);
+            }
         }
         if self.tabs.perf_shown().window() != window_before {
             self.read_tab(Tab::Perf, cx);
