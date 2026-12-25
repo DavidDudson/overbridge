@@ -15,6 +15,7 @@ use crate::daemon::Daemon;
 
 /// The folder under the root where obd keeps its files, the token among them.
 const META: &str = ".overbridge";
+pub(crate) const DOWN: &str = "server disconnected";
 
 /// What a call to obd needs, and the count that keeps its keys apart.
 pub(crate) struct Actions {
@@ -109,6 +110,9 @@ impl Actions {
     /// # Errors
     /// There is no obd, a decision has no token to carry, obd refused, or the action did not go through.
     pub(crate) fn post(&mut self, call: &ActionCall) -> Result<(), String> {
+        if self.daemon.as_ref().is_some_and(Daemon::is_down) {
+            return Err(DOWN.to_owned());
+        }
         let action = Action::parse(call.action).ok_or("obd has no such action")?;
         let human_token = if action.needs_human() {
             Some(
@@ -227,6 +231,21 @@ mod tests {
     }
 
     const OK: &str = "{\"id\":\"act-1\",\"status\":\"ok\"}";
+
+    #[test]
+    fn a_down_server_refuses_before_anything_is_sent() {
+        let daemon = Daemon::new(
+            "/nonexistent.sock".into(),
+            std::time::Duration::from_secs(2),
+        );
+        let mut actions = Actions::new("/nonexistent".into(), Some(daemon.clone()));
+        daemon.set_down(true);
+
+        assert_eq!(
+            actions.post(&send_call("ws1", "hi")),
+            Err("server disconnected".to_owned())
+        );
+    }
 
     #[test]
     fn a_plain_call_carries_no_token_and_each_post_has_its_own_key() {

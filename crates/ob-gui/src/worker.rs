@@ -77,6 +77,7 @@ impl Settings {
 pub(crate) struct Link {
     pub(crate) commands: mpsc::Sender<Command>,
     pub(crate) events: async_channel::Receiver<Event>,
+    pub(crate) retry: mpsc::Sender<()>,
 }
 
 /// The views the threads read: the workspace list when there is no workspace, else the top pane of `ws`.
@@ -118,7 +119,7 @@ fn reap(mut child: Child) {
 }
 
 /// A program that could not be started.
-struct SpawnFailed {
+pub(crate) struct SpawnFailed {
     program: &'static str,
     source: std::io::Error,
 }
@@ -130,7 +131,7 @@ impl std::fmt::Display for SpawnFailed {
 }
 
 /// Opens `url` in the desktop's browser.
-fn open_link(url: &str) -> Result<(), SpawnFailed> {
+pub(crate) fn open_link(url: &str) -> Result<(), SpawnFailed> {
     let opener = if cfg!(target_os = "macos") {
         "open"
     } else {
@@ -343,6 +344,8 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let (commands, wanted) = mpsc::channel();
     let (events, arrived) = async_channel::unbounded();
     let ws = ws.map(str::to_owned);
+    let (stop, stopped) = mpsc::channel::<()>();
+    let retry = stop.clone();
     std::thread::spawn(move || {
         let section = load_section(&sock);
         let worker = std::sync::Arc::new(Worker {
@@ -356,7 +359,6 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
             section,
             events,
         });
-        let (stop, stopped) = mpsc::channel::<()>();
         let watching = std::sync::Arc::clone(&worker);
         std::thread::spawn(move || watching.watch(&stopped));
         while let Ok(command) = wanted.recv() {
@@ -370,6 +372,7 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     Some(Link {
         commands,
         events: arrived,
+        retry,
     })
 }
 

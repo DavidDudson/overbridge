@@ -22,6 +22,7 @@ use crate::overlays::hover_card::{HoverLook, hover_card};
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, badges, block_name};
 use crate::state_plate::PlateState;
+use crate::status_bar::Server;
 use crate::workspace_card::{self, CardLook, Marks};
 
 type Toggle = Rc<dyn Fn(&str, &mut Window, &mut App)>;
@@ -40,13 +41,14 @@ pub(crate) struct Pointer {
     pub(crate) choose: Choose,
     /// Whether the address of this repo's pull request is known.
     pub(crate) listed: Listed,
+    pub(crate) server: Server,
 }
 
 fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
     let listed = pull_request(card).is_some_and(|(repo, number)| (pointer.listed)(repo, number));
     let mut entries = vec![Entry::Header(SharedString::from(card.ws.clone()))];
 
-    for choice in choices(card, listed) {
+    for choice in choices(card, listed, pointer.server) {
         let choose = Rc::clone(&pointer.choose);
         let ws = card.ws.clone();
         let mut item = Item::new(choice.label)

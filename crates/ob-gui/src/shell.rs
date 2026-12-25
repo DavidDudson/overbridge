@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
@@ -15,6 +15,7 @@ use gpui::{
 };
 use gpui_component::WindowExt as _;
 use gpui_component::{Icon, Sizable as _};
+use jiff::tz::TimeZone;
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
@@ -43,6 +44,7 @@ use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
+use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
@@ -61,6 +63,8 @@ use crate::rail;
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::screens::{self, SCREENS};
+use crate::server_link::ServerLink;
+use crate::server_log;
 use crate::sidebar::view_caption;
 use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
@@ -71,7 +75,7 @@ use crate::top_host::TopHost;
 use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::worker::{self, Event, Link, Settings, Signal};
+use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
@@ -237,9 +241,9 @@ pub(crate) struct Shell {
     /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
     list_state: ListState,
     /// How the list's change stream stands, and when it last sent a frame.
-    server: Server,
+    link: ServerLink,
     heard: Rc<Cell<Option<Instant>>>,
-    _list: Option<(Link, Task<()>)>,
+    list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
     /// Workspaces whose tab shows the shell instead of the agent.
@@ -332,13 +336,13 @@ impl Shell {
                 || ListState::Failed("no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned()),
                 |_| ListState::Loading,
             ),
-            server: if launch.settings.sock.is_some() {
+            link: ServerLink::new(if launch.settings.sock.is_some() {
                 Server::Connecting
             } else {
                 Server::Disconnected
-            },
+            }),
             heard: Rc::default(),
-            _list: list,
+            list,
             started: launch.started,
             stub: launch.stub,
             cover: Cover::None,
@@ -712,7 +716,8 @@ impl Shell {
             return;
         }
         let link = worker::start(Some(&ws), &self.settings);
-        let host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
+        let mut host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
+        host.set_down(self.link.down());
         let listen = link.as_ref().map(|link| listen(link.events.clone(), cx));
         self.top = Some(TopState {
             host,
@@ -1323,18 +1328,57 @@ impl Shell {
 
     /// Takes in what the change stream did; a frame alone redraws nothing, since only a tooltip shows its time.
     fn on_stream(&mut self, signal: Signal, cx: &mut Context<'_, Self>) {
-        let server = match signal {
-            Signal::Frame => {
-                self.heard.set(Some(Instant::now()));
-                return;
-            }
-            Signal::Opened => Server::Connected,
-            Signal::Closed => Server::Disconnected,
-        };
-        if self.server != server {
-            self.server = server;
+        if signal == Signal::Frame {
+            self.heard.set(Some(Instant::now()));
+        }
+        if self.link.apply(signal, SystemTime::now()) {
+            self.sync_down();
             cx.notify();
         }
+    }
+
+    fn sync_down(&mut self) {
+        let down = self.link.down();
+        if let Some(daemon) = &self.daemon {
+            daemon.set_down(down);
+        }
+        if let Some(top) = self.top.as_mut() {
+            top.host.set_down(down);
+        }
+    }
+
+    fn disconnected_banner(&self, cx: &Context<'_, Self>) -> Option<impl IntoElement + use<>> {
+        if !self.link.down() || self.list.is_none() {
+            return None;
+        }
+        Some(banner(
+            Banner {
+                explanation: self.link.explanation(&TimeZone::system()),
+                tries: self.link.tries(),
+                open_log: Box::new(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.open_server_log();
+                    cx.notify();
+                })),
+                reconnect: Box::new(cx.listener(|this, _: &ClickEvent, _, _| {
+                    if let Some((link, _)) = &this.list {
+                        link.retry.send(()).unwrap_or_default();
+                    }
+                })),
+            },
+            &self.theme,
+        ))
+    }
+
+    fn open_server_log(&mut self) {
+        let dir = self.root.join(".overbridge").join("logs");
+        self.notice = server_log::newest(&dir).map_or_else(
+            || Some(format!("no server log under {}", dir.display())),
+            |log| {
+                open_link(&log.to_string_lossy())
+                    .err()
+                    .map(|error| error.to_string())
+            },
+        );
     }
 
     /// The window's bottom line. `main` in each repo and running apps are left out until something reads them.
@@ -1346,7 +1390,7 @@ impl Shell {
 
         StatusBar::new(
             StatusFacts {
-                server: self.server,
+                server: self.link.state(),
                 heard: Rc::clone(&self.heard),
                 mains: Vec::new(),
                 apps: None,
@@ -1735,6 +1779,7 @@ impl Shell {
         let call = start_call(&item.repo, &item.id);
         let button = Button::new("start-suggested", label, &self.theme)
             .variant(Variant::Primary)
+            .disabled(self.link.down())
             .hint("1")
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.carry_out(Outcome::Act(call.clone()), window, cx);
@@ -2330,7 +2375,7 @@ impl Shell {
             self.controller.restore(),
             &view,
             &self.theme,
-            &list_pointer(cx, self.listed_pull_requests()),
+            &list_pointer(cx, self.listed_pull_requests(), self.link.state()),
         )
         .into_any_element()
     }
@@ -2469,7 +2514,7 @@ impl Shell {
                 self.controller.workspaces(),
                 &self.theme,
                 &pick,
-                &list_pointer(cx, self.listed_pull_requests()),
+                &list_pointer(cx, self.listed_pull_requests(), self.link.state()),
                 self.controller.restore(),
             )))
             .child(self.sidebar_toggle(cx))
@@ -2526,8 +2571,9 @@ impl Shell {
             }
             (rows, top.turns_scroll.clone())
         });
+        let down = self.link.down();
         let top = prepared.as_ref().map(|(view, note, scroll)| {
-            top_view::top(view, note.as_deref(), scroll, &self.theme).into_any_element()
+            top_view::top(view, note.as_deref(), down, scroll, &self.theme).into_any_element()
         });
         let focus = TopFocus {
             top: self.top_focused,
@@ -2586,6 +2632,7 @@ impl Shell {
             .bg(rgb(self.theme.color(Token::Deck).hex()))
             .text_color(rgb(self.theme.color(Token::Ink).hex()))
             .child(self.title_bar(cx))
+            .children(self.disconnected_banner(cx))
             .child(self.body(window, cx))
             .child(self.status_bar())
             .child(self.notices_layer())
@@ -2705,12 +2752,14 @@ fn top_row(
 fn list_pointer(
     cx: &Context<'_, Shell>,
     listed: BTreeSet<(String, u64)>,
+    server: Server,
 ) -> workspace_list::Pointer {
     let clicked = cx.entity().downgrade();
     let hovered = clicked.clone();
     let chosen = clicked.clone();
 
     workspace_list::Pointer {
+        server,
         toggle: Rc::new(move |block, _, cx| {
             let _gone = clicked.update(cx, |shell, cx| {
                 shell.controller.toggle_block(block);

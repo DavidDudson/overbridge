@@ -2,6 +2,9 @@
 
 use ob_gui_api::{Action, Card};
 
+use crate::actions::DOWN;
+use crate::status_bar::Server;
+
 /// One entry of the menu; it shows the key the list binds to `action`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Choice {
@@ -19,7 +22,7 @@ pub(crate) fn pull_request(card: &Card) -> Option<(&str, u64)> {
 }
 
 /// The entries of `card`, the destructive one last. `listed` is whether the address of its pull request is known.
-pub(crate) fn choices(card: &Card, listed: bool) -> [Choice; 6] {
+pub(crate) fn choices(card: &Card, listed: bool, server: Server) -> [Choice; 6] {
     let of = |label, action, reason| Choice {
         label,
         action,
@@ -30,8 +33,9 @@ pub(crate) fn choices(card: &Card, listed: bool) -> [Choice; 6] {
         (Some(_), false) => Some("not in your PR lists"),
         (Some(_), true) => None,
     };
-    let frozen = card.iceboxed.then_some("frozen");
-    let thawed = (!card.iceboxed).then_some("not frozen");
+    let offline = (server == Server::Disconnected).then_some(DOWN);
+    let frozen = offline.or_else(|| card.iceboxed.then_some("frozen"));
+    let thawed = offline.or_else(|| (!card.iceboxed).then_some("not frozen"));
 
     [
         of("Open in editor", Action::Edit, None),
@@ -39,7 +43,7 @@ pub(crate) fn choices(card: &Card, listed: bool) -> [Choice; 6] {
         of("Restart agent", Action::Restart, frozen),
         of("Freeze", Action::Freeze, frozen),
         of("Thaw", Action::Freeze, thawed),
-        of("Remove workspace…", Action::Delete, None),
+        of("Remove workspace…", Action::Delete, offline),
     ]
 }
 
@@ -49,6 +53,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::choices;
+    use crate::status_bar::Server;
 
     fn card(pr: Option<u64>, iceboxed: bool) -> Card {
         Card {
@@ -71,6 +76,21 @@ mod tests {
             since: None,
             background: false,
         }
+    }
+
+    #[test]
+    fn a_down_server_refuses_every_entry_that_needs_it() {
+        assert_eq!(
+            choices(&card(Some(7), false), true, Server::Disconnected).map(|choice| choice.reason),
+            [
+                None,
+                None,
+                Some("server disconnected"),
+                Some("server disconnected"),
+                Some("server disconnected"),
+                Some("server disconnected"),
+            ]
+        );
     }
 
     #[test]
@@ -108,7 +128,10 @@ mod tests {
         ];
 
         for (card, listed, expect) in cases {
-            assert_eq!(choices(&card, listed).map(|choice| choice.reason), expect);
+            assert_eq!(
+                choices(&card, listed, Server::Connected).map(|choice| choice.reason),
+                expect
+            );
         }
     }
 }
