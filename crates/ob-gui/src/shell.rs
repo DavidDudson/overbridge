@@ -2166,6 +2166,9 @@ impl Shell {
                 let items = self.controller.suggested();
                 let pressed = |item: &WorkRow, row: Div| self.suggestion_row(item, row, cx);
                 let start = self.start_button(cx);
+                let ask = div()
+                    .debug_selector(|| "ask-orchestrator".to_owned())
+                    .child(ask);
                 let buttons = start
                     .into_iter()
                     .chain([open.into_any_element(), ask.into_any_element()]);
@@ -4391,6 +4394,69 @@ mod tests {
         let _removed = std::fs::remove_dir_all(&dir);
         let asked_obd = (Some(Tab::Orchestrator), true);
         assert_eq!(seen, [asked_obd, (None, false), asked_obd, (None, false)]);
+    }
+
+    #[gpui::test]
+    fn the_empty_screen_button_and_the_fixture_scenario_open_the_orchestrator(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = std::env::temp_dir().join(format!("obg-ask-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+
+        let mut open = |stub: Option<ob_gui_fixture::Server>, click: bool| {
+            let theme = theme.clone();
+            let mut made = None;
+            let (_, cx) = cx.add_window_view(|window, cx| {
+                let launch = Launch {
+                    started: Instant::now(),
+                    options: Options {
+                        exit_after_first_frame: false,
+                        report_first_frame: false,
+                        idle_seconds: None,
+                        watch_theme: false,
+                    },
+                    theme,
+                    settings: Settings { sock: None },
+                    stub,
+                    theme_changes: None,
+                };
+                let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+                let shell =
+                    cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+                made = Some(shell.clone());
+                gpui_component::Root::new(shell, window, cx)
+            });
+            let shell = made.expect("a shell");
+            cx.run_until_parked();
+            if click {
+                shell.update(cx, |shell, cx| {
+                    shell.list_state = ListState::Ready;
+                    shell.link = ServerLink::new(Server::Connecting);
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                let button = cx.debug_bounds("ask-orchestrator").expect("a button");
+                cx.simulate_click(button.center(), gpui::Modifiers::default());
+                cx.run_until_parked();
+            }
+            shell.read_with(cx, |shell, _| shell.open_tab())
+        };
+
+        let clicked = open(None, true);
+        let server = ob_gui_fixture::Server::start(
+            &dir.join("obd.sock"),
+            ob_gui_fixture::Scenario::Orchestrator,
+        )
+        .expect("starts");
+        let scenario = open(Some(server), false);
+
+        let _removed = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            (clicked, scenario),
+            (Some(Tab::Orchestrator), Some(Tab::Orchestrator))
+        );
     }
 
     #[gpui::test]
