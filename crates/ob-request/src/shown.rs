@@ -1,3 +1,4 @@
+// Every non-printable-ASCII character is a \u escape per UTF-16 unit, so no lookalike or direction control hides.
 #[must_use]
 pub fn escape_arg(text: &str) -> String {
     serde_json::Value::String(text.to_owned())
@@ -10,6 +11,7 @@ pub fn escape_arg(text: &str) -> String {
         .collect()
 }
 
+// Numbered one a line, so a space inside an argument cannot pass for a boundary.
 #[must_use]
 pub fn argv_lines(argv: &[String]) -> Vec<String> {
     argv.iter()

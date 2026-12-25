@@ -15,6 +15,7 @@ pub(crate) type OnPress = Rc<dyn Fn(&'static str, &mut Window, &mut App)>;
 
 const CARD: usize = 0;
 
+// Approval is offered only for a card the user can see whole, so this reads the last painted bounds.
 pub(crate) fn card_in_view(scroll: &ScrollHandle) -> bool {
     let view = scroll.bounds();
 
