@@ -20698,7 +20698,8 @@
       "ok": {
         "value": {
           "pr": false,
-          "approve": "ask"
+          "approve": "ask",
+          "plan": true
         }
       }
     }
@@ -45701,7 +45702,7 @@
     "kind": "repo",
     "yaml": "{\"loop\":\"x\"}",
     "expect": {
-      "err": "f.yml:\n  loop: expected a mapping with pr, approve"
+      "err": "f.yml:\n  loop: expected a mapping with pr, approve, plan"
     }
   },
   {
