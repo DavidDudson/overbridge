@@ -58,6 +58,7 @@ lucide! {
     PanelLeftOpen => "panel-left-open",
     Paperclip => "paperclip",
     Pencil => "pencil",
+    Play => "play",
     Plus => "plus",
     Search => "search",
     Settings => "settings",

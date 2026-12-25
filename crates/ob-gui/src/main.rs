@@ -6,6 +6,8 @@ mod actions;
 mod agent_attach;
 mod agent_card;
 mod agent_status;
+mod apps_menu;
+mod apps_menu_view;
 mod card_menu;
 mod changes;
 mod chords;

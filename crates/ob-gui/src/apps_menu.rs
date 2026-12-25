@@ -1,0 +1,349 @@
+use ob_gui_views::{ActionCall, FetchError, ViewKey};
+use ob_proto::gui::perf::{ProcKind, Procs};
+use ob_proto::gui::{AppRow, Apps, RunStatus};
+use serde_json::Value;
+
+pub(crate) const NOTHING: &str = "This repo has nothing to run.";
+pub(crate) const READING: &str = "Reading the apps…";
+pub(crate) const UNREADABLE: &str = "Cannot read the apps.";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Toggle {
+    Start,
+    Stop,
+}
+
+impl Toggle {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Start => "Start",
+            Self::Stop => "Stop",
+        }
+    }
+
+    const fn action(self) -> &'static str {
+        match self {
+            Self::Start => "app-start",
+            Self::Stop => "app-stop",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Row {
+    pub(crate) label: String,
+    pub(crate) port: Option<u16>,
+    pub(crate) state: &'static str,
+    pub(crate) on: bool,
+    pub(crate) url: Option<String>,
+    pub(crate) toggle: Toggle,
+    pub(crate) blocked: bool,
+    workspace: String,
+    repo: String,
+    id: String,
+}
+
+impl Row {
+    pub(crate) fn call(&self) -> ActionCall {
+        ActionCall {
+            action: self.toggle.action(),
+            args: [
+                ("workspace", &self.workspace),
+                ("id", &self.id),
+                ("repo", &self.repo),
+            ]
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), Value::from(value.clone())))
+            .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Menu {
+    pub(crate) rows: Vec<Row>,
+    pub(crate) problems: Vec<String>,
+}
+
+impl Menu {
+    pub(crate) fn running(&self) -> usize {
+        self.rows.iter().filter(|row| row.on).count()
+    }
+}
+
+fn row(app: &AppRow, many_repos: bool) -> Row {
+    let (state, on) = match app.status {
+        RunStatus::Running => ("running", true),
+        RunStatus::Starting => ("starting", true),
+        RunStatus::Exited => ("exited", false),
+        RunStatus::Stopped => ("stopped", false),
+        RunStatus::Unrecognized(_) => ("unknown", false),
+    };
+    let blocked = !on && !app.available;
+
+    Row {
+        label: if many_repos {
+            format!("{}/{}", app.repo, app.label)
+        } else {
+            app.label.clone()
+        },
+        port: app.port,
+        state: if blocked {
+            "needs a feature branch"
+        } else {
+            state
+        },
+        on,
+        url: app.url.clone().filter(|_| on),
+        toggle: if on { Toggle::Stop } else { Toggle::Start },
+        blocked,
+        workspace: app.workspace.clone(),
+        repo: app.repo.clone(),
+        id: app.id.clone(),
+    }
+}
+
+pub(crate) fn menu(apps: &Apps, ws: &str) -> Menu {
+    let mine: Vec<&AppRow> = apps.rows.iter().filter(|app| app.workspace == ws).collect();
+    let many_repos = mine
+        .first()
+        .is_some_and(|first| mine.iter().any(|app| app.repo != first.repo));
+
+    Menu {
+        rows: mine.iter().map(|app| row(app, many_repos)).collect(),
+        problems: apps
+            .problems
+            .iter()
+            .filter(|problem| problem.workspace == ws)
+            .map(|problem| format!("{}: {}", problem.repo, problem.reason))
+            .collect(),
+    }
+}
+
+pub(crate) fn uses(procs: &Procs, ws: &str) -> Option<String> {
+    procs.at?;
+    let Some(group) = procs
+        .groups
+        .iter()
+        .find(|group| group.kind == ProcKind::Workspace && group.name == ws)
+    else {
+        return Some("Using nothing".to_owned());
+    };
+    let cpu = group.cpu_pct.as_f64()?;
+    let gigabytes = group.rss_kb.as_f64()? / 1024.0 / 1024.0;
+    let noun = if group.procs == 1 {
+        "process"
+    } else {
+        "processes"
+    };
+
+    Some(format!(
+        "Using {cpu:.0}% CPU and {gigabytes:.1} GB, in {} {noun}",
+        group.procs
+    ))
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct AppsMenu {
+    apps: Option<Apps>,
+    procs: Option<Procs>,
+    open_for: Option<String>,
+    over_button: bool,
+    unreadable: bool,
+}
+
+impl AppsMenu {
+    pub(crate) fn apply(&mut self, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
+        let Ok(text) = body else {
+            return *key == ViewKey::Apps && !std::mem::replace(&mut self.unreadable, true);
+        };
+        match key {
+            ViewKey::Apps => match serde_json::from_str::<Apps>(text) {
+                Ok(apps) => {
+                    let changed = self.unreadable || self.apps.as_ref() != Some(&apps);
+                    self.apps = Some(apps);
+                    self.unreadable = false;
+                    changed
+                }
+                Err(_) => !std::mem::replace(&mut self.unreadable, true),
+            },
+            ViewKey::Procs => serde_json::from_str::<Procs>(text).is_ok_and(|procs| {
+                let changed = self.procs.as_ref() != Some(&procs);
+                self.procs = Some(procs);
+                changed
+            }),
+            ViewKey::Sidebar
+            | ViewKey::Agent(_)
+            | ViewKey::Top(_)
+            | ViewKey::Worklist
+            | ViewKey::Prs(_)
+            | ViewKey::Stats
+            | ViewKey::Turns(_)
+            | ViewKey::Requests
+            | ViewKey::Proposals
+            | ViewKey::Review
+            | ViewKey::Held(_)
+            | ViewKey::Diff(_) => false,
+        }
+    }
+
+    pub(crate) fn toggle(&mut self, ws: &str) -> bool {
+        let open = !self.is_open(ws);
+        self.open_for = open.then(|| ws.to_owned());
+        self.procs = None;
+
+        open
+    }
+
+    pub(crate) fn close(&mut self) -> bool {
+        self.open_for.take().is_some()
+    }
+
+    pub(crate) fn close_for(&mut self, ws: Option<&str>) -> bool {
+        let here = ws.is_some_and(|ws| self.is_open(ws));
+        self.close();
+
+        here
+    }
+
+    pub(crate) fn note(&self, menu: &Menu) -> Option<&'static str> {
+        if self.apps.is_none() {
+            Some(if self.unreadable { UNREADABLE } else { READING })
+        } else {
+            (menu.rows.is_empty() && menu.problems.is_empty()).then_some(NOTHING)
+        }
+    }
+
+    pub(crate) const fn hover(&mut self, over: bool) {
+        self.over_button = over;
+    }
+
+    pub(crate) fn close_from_outside(&mut self) {
+        if !self.over_button {
+            self.close();
+        }
+    }
+
+    pub(crate) fn is_open(&self, ws: &str) -> bool {
+        self.open_for.as_deref() == Some(ws)
+    }
+
+    pub(crate) fn menu(&self, ws: &str) -> Menu {
+        self.apps
+            .as_ref()
+            .map_or_else(Menu::default, |apps| menu(apps, ws))
+    }
+
+    pub(crate) fn uses(&self, ws: &str) -> Option<String> {
+        self.procs.as_ref().and_then(|procs| uses(procs, ws))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    const APPS: &str = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
+    const PROCS: &str = r#"{"at":1,"groups":[{"name":"w1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15.2,"rssKb":3250586,"roots":[],"subagents":[]}]}"#;
+
+    fn loaded() -> AppsMenu {
+        let mut menu = AppsMenu::default();
+        menu.apply(&ViewKey::Apps, &Ok(APPS.to_owned()));
+        menu
+    }
+
+    #[test]
+    fn a_workspace_lists_its_own_apps_with_state_and_what_to_do() {
+        let got = loaded().menu("w1");
+        let shown: Vec<_> = got
+            .rows
+            .iter()
+            .map(|row| (row.label.as_str(), row.port, row.state, row.toggle))
+            .collect();
+
+        assert_eq!(
+            shown,
+            [
+                ("Site", Some(3000), "running", Toggle::Stop),
+                ("Docs", Some(3001), "starting", Toggle::Stop),
+                ("worker", None, "exited", Toggle::Start),
+                ("Preview", None, "needs a feature branch", Toggle::Start),
+            ]
+        );
+        assert_eq!(got.running(), 2);
+        let openable: Vec<bool> = got.rows.iter().map(|row| row.url.is_some()).collect();
+        assert_eq!(openable, [true, true, false, false]);
+        assert_eq!(
+            got.problems,
+            ["api: /ws/w1/api/overbridge.yml: apps: expected a list"]
+        );
+    }
+
+    #[test]
+    fn a_press_names_the_app_of_the_workspace() {
+        let call = loaded().menu("w1").rows[0].call();
+
+        assert_eq!(call.action, "app-stop");
+        assert_eq!(
+            Value::Object(call.args.into_iter().collect()),
+            serde_json::json!({"workspace": "w1", "id": "site", "repo": "web"})
+        );
+    }
+
+    #[test]
+    fn the_menu_says_reading_or_unreadable_before_it_says_nothing_to_run() {
+        let mut menu = AppsMenu::default();
+        let said = |menu: &AppsMenu| menu.note(&menu.menu("other"));
+
+        assert_eq!(said(&menu), Some("Reading the apps…"));
+        assert!(menu.apply(
+            &ViewKey::Apps,
+            &Err(FetchError::Unavailable("404".to_owned()))
+        ));
+        assert_eq!(said(&menu), Some("Cannot read the apps."));
+        assert!(menu.apply(&ViewKey::Apps, &Ok(APPS.to_owned())));
+        assert_eq!(said(&menu), Some("This repo has nothing to run."));
+    }
+
+    #[test]
+    fn escape_takes_only_the_menu_of_the_workspace_in_front() {
+        let mut menu = loaded();
+        menu.toggle("w1");
+
+        assert!(!menu.close_for(Some("w2")));
+        assert!(!menu.is_open("w1"));
+        menu.toggle("w1");
+        assert!(menu.close_for(Some("w1")));
+    }
+
+    #[test]
+    fn a_workspace_with_no_apps_has_an_empty_menu() {
+        assert_eq!(loaded().menu("other"), Menu::default());
+    }
+
+    #[test]
+    fn usage_is_the_workspace_group_of_the_sample() {
+        let mut menu = loaded();
+        assert_eq!(menu.uses("w1"), None);
+
+        menu.apply(&ViewKey::Procs, &Ok(PROCS.to_owned()));
+
+        assert_eq!(
+            menu.uses("w1").as_deref(),
+            Some("Using 15% CPU and 3.1 GB, in 3 processes")
+        );
+        assert_eq!(menu.uses("w2").as_deref(), Some("Using nothing"));
+    }
+
+    #[test]
+    fn the_menu_is_open_for_one_workspace_only() {
+        let mut menu = AppsMenu::default();
+
+        assert!(menu.toggle("w1"));
+        assert!(!menu.is_open("w2"));
+        assert!(!menu.toggle("w1"));
+        assert!(!menu.close());
+    }
+}

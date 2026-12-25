@@ -35,6 +35,7 @@ use ob_proto::gui::{LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{Actions, DOWN};
+use crate::apps_menu::{self, AppsMenu};
 use crate::card_menu::{Choice as MenuChoice, more, pull_request};
 use crate::changes::Change;
 use crate::chords::{
@@ -69,7 +70,7 @@ use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice, HeaderEntry};
 use crate::pane_frame::PaneFrame;
 use crate::pr_header::{self, HeaderAction};
-use crate::pr_header_view::{self, Bar, MergeButton, OnPress, Press};
+use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
 use crate::pr_log::{self, PrLog};
 use crate::pr_merge::{self, Merges, Target as MergeTarget};
 use crate::proposals_host::{self, ProposalsHost};
@@ -112,6 +113,7 @@ const fn header_height(placement: Placement) -> u16 {
         Placement::Full | Placement::Hidden => DIFF_HEADER,
     }
 }
+const APP_LIMIT: Duration = Duration::from_secs(60);
 const LOCAL_READ: Duration = Duration::from_secs(60);
 const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
 const SETTLE: Duration = Duration::from_secs(3);
@@ -264,7 +266,7 @@ pub(crate) struct Shell {
     /// How the list's change stream stands, and when it last sent a frame.
     link: ServerLink,
     heard: Rc<Cell<Option<Instant>>>,
-    apps: Option<u32>,
+    running_apps: Option<u32>,
     list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
@@ -276,6 +278,7 @@ pub(crate) struct Shell {
     proposals: ProposalsHost,
     review: ReviewHost,
     overlay: Overlay,
+    apps: AppsMenu,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
     root: std::path::PathBuf,
@@ -363,7 +366,7 @@ impl Shell {
                 Server::Disconnected
             }),
             heard: Rc::default(),
-            apps: None,
+            running_apps: None,
             list,
             started: launch.started,
             stub: launch.stub,
@@ -380,6 +383,7 @@ impl Shell {
             proposals,
             review,
             overlay: Overlay::None,
+            apps: AppsMenu::default(),
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
@@ -1068,6 +1072,35 @@ impl Shell {
         .detach();
     }
 
+    fn count_running(&mut self, body: &Result<String, FetchError>) -> bool {
+        let running = body
+            .as_ref()
+            .ok()
+            .and_then(|text| status_bar::running_apps(text));
+
+        std::mem::replace(&mut self.running_apps, running) != running
+    }
+
+    fn apps_read(
+        &mut self,
+        key: &ViewKey,
+        body: &Result<String, FetchError>,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        let counted = *key == ViewKey::Apps && self.count_running(body);
+        let changed = self.apps.apply(key, body);
+        let open = self
+            .controller
+            .workspaces()
+            .focused()
+            .is_some_and(|ws| self.apps.is_open(ws));
+        if changed && open && *key == ViewKey::Apps {
+            self.read_view(ViewKey::Procs, cx);
+        }
+
+        changed || counted
+    }
+
     fn tab_read(
         &mut self,
         key: &ViewKey,
@@ -1078,7 +1111,8 @@ impl Shell {
             (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
             _ => false,
         };
-        if self.tabs.apply(key, body) || suggested {
+        let apps = self.apps_read(key, &body, cx);
+        if self.tabs.apply(key, body) || suggested || apps {
             cx.notify();
         }
     }
@@ -1509,9 +1543,8 @@ impl Shell {
             Event::Read(ViewKey::Review, body) => self.review.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
-            Event::Read(ViewKey::Apps, body) => {
-                let running = body.ok().and_then(|text| status_bar::running_apps(&text));
-                std::mem::replace(&mut self.apps, running) != running
+            Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
+                self.apps_read(&key, &body, cx)
             }
             Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
                 self.tab_read(&key, body, cx);
@@ -1689,7 +1722,7 @@ impl Shell {
                 server: self.link.state(),
                 heard: Rc::clone(&self.heard),
                 mains,
-                apps: self.apps,
+                apps: self.running_apps,
                 limits,
             },
             &self.theme,
@@ -2737,6 +2770,13 @@ impl Shell {
             .map_or_else(Header::default, |top| top.host.header())
     }
 
+    fn apps_present(&self) -> bool {
+        self.controller
+            .workspaces()
+            .focused()
+            .is_some_and(|ws| self.apps.is_open(ws) || !self.apps.menu(ws).rows.is_empty())
+    }
+
     fn header_entries(&self) -> Vec<HeaderEntry> {
         let header = self.header();
         let focused = self.controller.workspaces().focused().is_some();
@@ -2770,6 +2810,7 @@ impl Shell {
         match action {
             HeaderAction::Details => {
                 if let Some(top) = self.top.as_mut() {
+                    self.apps.close();
                     top.details_open = !top.details_open;
                     top.log = top.log.take().filter(|_| !top.details_open);
                 }
@@ -2786,6 +2827,7 @@ impl Shell {
             }
             HeaderAction::Merge => self.merge_press(&header, cx),
             HeaderAction::FailedLog => self.show_log(&header, cx),
+            HeaderAction::Apps => self.toggle_apps(cx),
         }
     }
 
@@ -2796,6 +2838,48 @@ impl Shell {
         })
     }
 
+    fn toggle_apps(&mut self, cx: &Context<'_, Self>) {
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        if self.apps.toggle(&workspace) {
+            if let Some(top) = self.top.as_mut() {
+                top.details_open = false;
+                top.log = None;
+            }
+            self.read_view(ViewKey::Apps, cx);
+            self.read_view(ViewKey::Procs, cx);
+        }
+    }
+
+    fn press_app(&self, row: &apps_menu::Row, cx: &Context<'_, Self>) {
+        let (mut actions, call) = (
+            Actions::new(self.root.clone(), self.daemon.clone()),
+            row.call(),
+        );
+        cx.spawn(async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move {
+                    actions
+                        .prepare(&call)
+                        .and_then(|pending| pending.within(APP_LIMIT).send())
+                })
+                .await;
+            this.update(cx, |shell, cx| shell.app_pressed(done, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn app_pressed(&mut self, done: Result<(), String>, cx: &mut Context<'_, Self>) {
+        if let Err(refusal) = done {
+            self.notice = Some(refusal);
+        }
+        self.read_view(ViewKey::Apps, cx);
+        cx.notify();
+    }
+
     fn show_log(&mut self, header: &Header, cx: &Context<'_, Self>) {
         let (Some(target), Some(daemon), Some(top)) =
             (pr_log::target(header), &self.daemon, self.top.as_mut())
@@ -2803,6 +2887,7 @@ impl Shell {
             return;
         };
         top.details_open = false;
+        self.apps.close();
         top.log = Some(PrLog::loading(target.clone()));
         let daemon = daemon.within(pr_log::LIMIT);
         cx.spawn(async move |this, cx| {
@@ -2894,6 +2979,15 @@ impl Shell {
             }
             Press::Open(url) => cx.open_url(&url),
             Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
+            Press::Apps => self.header_action(HeaderAction::Apps, cx),
+            Press::CloseApps => {
+                self.apps.close_from_outside();
+            }
+            Press::OverApps(over) => {
+                self.apps.hover(over);
+                return;
+            }
+            Press::App(row) => self.press_app(&row, cx),
         }
         cx.notify();
     }
@@ -2927,11 +3021,20 @@ impl Shell {
                 disabled: button.disabled,
             });
 
+        let menu = self.apps.menu(workspace);
+        let uses = self.apps.uses(workspace);
         let bar = Bar {
             open: top.details_open,
             merge,
             log_hint,
             log: top.log.as_ref(),
+            apps: AppsBar {
+                menu: &menu,
+                uses: uses.as_deref(),
+                open: self.apps.is_open(workspace),
+                down: self.daemon.as_ref().is_none_or(Daemon::is_down),
+                note: self.apps.note(&menu),
+            },
         };
         pr_header_view::header(&header, bar, &self.theme, &on_press)
     }
@@ -2961,7 +3064,7 @@ impl Shell {
             && self.cover == Cover::None
             && self.full_diff().is_none()
             && key_of(&event.keystroke).name == "escape"
-            && self.close_log()
+            && (self.apps.close_for(self.controller.workspaces().focused()) || self.close_log())
     }
 
     fn work_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
@@ -3194,7 +3297,7 @@ impl Shell {
         let above = if self.top.is_some() && self.full_diff().is_none() {
             self.section
                 .top_height
-                .saturating_add(pr_header::height(&self.header()))
+                .saturating_add(pr_header::height(&self.header(), self.apps_present()))
         } else {
             0
         };

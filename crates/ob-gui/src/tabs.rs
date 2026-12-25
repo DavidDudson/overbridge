@@ -127,7 +127,8 @@ impl Tabs {
             | ViewKey::Review
             | ViewKey::Held(_)
             | ViewKey::Proposals
-            | ViewKey::Diff(_) => false,
+            | ViewKey::Diff(_)
+            | ViewKey::Procs => false,
         }
     }
 

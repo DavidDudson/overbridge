@@ -337,7 +337,11 @@ mod tests {
     use crate::shell::key_of;
 
     const LEADER: &str = "ctrl-space";
-    const HEADER: [HeaderEntry; 5] = [
+    const HEADER: [HeaderEntry; 6] = [
+        HeaderEntry {
+            action: HeaderAction::Apps,
+            reason: None,
+        },
         HeaderEntry {
             action: HeaderAction::Merge,
             reason: None,
