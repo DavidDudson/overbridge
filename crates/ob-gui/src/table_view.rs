@@ -22,15 +22,21 @@ fn heading(column: Column, at: usize, table: &Table) -> String {
 }
 
 fn cell(kind: Kind) -> gpui::Div {
-    let base = div()
-        .px(px(f32::from(space::S8)))
-        .whitespace_nowrap()
-        .overflow_hidden();
-    let width = px(f32::from(size::TABLE_NUMBER));
+    let base = div().px(px(f32::from(space::S8))).overflow_hidden();
     match kind {
-        Kind::Text => base.flex_1().min_w(width),
-        Kind::Number => base.w(width).min_w_0(),
+        Kind::Text => base.flex_1().min_w(px(f32::from(size::TABLE_TEXT))),
+        Kind::Number => base.w(px(f32::from(size::TABLE_NUMBER))).flex_none(),
     }
+}
+
+fn min_width(columns: &[Column]) -> f32 {
+    columns
+        .iter()
+        .map(|column| match column.kind {
+            Kind::Text => f32::from(size::TABLE_TEXT),
+            Kind::Number => f32::from(size::TABLE_NUMBER),
+        })
+        .sum()
 }
 
 pub(crate) fn table(
@@ -47,7 +53,7 @@ pub(crate) fn table(
     let head = div()
         .flex()
         .flex_none()
-        .h(px(f32::from(size::ROW)))
+        .min_h(px(f32::from(size::ROW)))
         .items_center()
         .border_b_1()
         .border_color(paint(Token::Line))
@@ -82,16 +88,17 @@ pub(crate) fn table(
             .on_click(move |_, window, cx| on_row(&id, window, cx))
             .children(row.cells.iter().zip(&table.columns).map(|(value, column)| {
                 cell(column.kind)
+                    .whitespace_nowrap()
                     .text_color(paint(value.token))
                     .child(value.text.clone())
             }))
     });
 
-    div()
+    let body = div()
         .flex()
         .flex_col()
-        .flex_1()
-        .min_h_0()
+        .size_full()
+        .min_w(px(min_width(&table.columns)))
         .child(head)
         .child(
             div()
@@ -103,6 +110,14 @@ pub(crate) fn table(
                 .overflow_y_scroll()
                 .track_scroll(scroll)
                 .children(rows),
-        )
+        );
+
+    div()
+        .id("table")
+        .flex_1()
+        .min_h_0()
+        .min_w_0()
+        .overflow_x_scroll()
+        .child(body)
         .into_any_element()
 }
