@@ -195,7 +195,7 @@ pub(crate) fn screen(
                         .flex_none()
                         .max_h(relative(FOOTER_SHARE))
                         .overflow_y_scroll()
-                        .child(lines_view::listed(&footer, theme))
+                        .child(lines_view::listed_wrapping(&footer, theme))
                 })),
         )
         .into_any_element()

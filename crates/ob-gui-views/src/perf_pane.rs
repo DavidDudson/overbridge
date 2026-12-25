@@ -5,6 +5,7 @@ use ob_proto::gui::perf::Perf;
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
+use crate::perf_history::History;
 use crate::slot::Slot;
 use crate::stats::{StatLine, Which, idle, meter, reasons, table};
 use crate::table::{Cell, Column, Kind, Row, Table, TableState, Value};
@@ -142,6 +143,7 @@ pub struct PerfPane {
     stats: Slot<Stats>,
     findings: usize,
     tables: [TableState; 3],
+    history: [TableState; 3],
     reload: bool,
 }
 
@@ -192,14 +194,29 @@ impl PerfPane {
     }
 
     pub fn select(&mut self, id: &str) {
-        if let Some(state) = self.tables.get_mut(self.findings) {
+        if let Some(state) = self.state_mut() {
             state.select(id);
         }
     }
 
     pub fn sort_by(&mut self, column: usize) {
-        if let Some(state) = self.tables.get_mut(self.findings) {
-            state.sort_by(&COLUMNS, column);
+        let columns = self.columns();
+        if let Some(state) = self.state_mut() {
+            state.sort_by(columns, column);
+        }
+    }
+
+    const fn columns(&self) -> &'static [Column] {
+        match History::of(self.view) {
+            Some(list) => list.columns(),
+            None => &COLUMNS,
+        }
+    }
+
+    fn state_mut(&mut self) -> Option<&mut TableState> {
+        match History::of(self.view) {
+            Some(list) => self.history.get_mut(list.slot()),
+            None => self.tables.get_mut(self.findings),
         }
     }
 
@@ -213,6 +230,12 @@ impl PerfPane {
 
     #[must_use]
     pub fn table(&self) -> Option<Table> {
+        if let Some(list) = History::of(self.view) {
+            let rows = list.rows(self.perf.model()?);
+            let state = self.history.get(list.slot())?;
+
+            return Some(state.table(list.columns(), rows));
+        }
         if self.view != PerfView::Findings {
             return None;
         }
@@ -236,7 +259,11 @@ impl PerfPane {
             .filter(|_| self.view != PerfView::Findings)
             .and_then(|perf| perf.problem.as_deref());
         let mut out: Vec<ViewLine> = error.into_iter().chain(problem).map(error_line).collect();
-        if self.view != PerfView::Findings {
+        if let Some(list) = History::of(self.view) {
+            if self.table().is_some_and(|table| table.rows.is_empty()) {
+                out.push(ViewLine::plain(list.empty(), Token::InkMuted));
+            }
+        } else if self.view != PerfView::Findings {
             out.push(ViewLine::plain(
                 "not in the window yet: see ob perf",
                 Token::InkMuted,
@@ -250,6 +277,15 @@ impl PerfPane {
 
     #[must_use]
     pub fn footer(&self) -> Vec<ViewLine> {
+        if let Some(list) = History::of(self.view) {
+            let picked = self
+                .table()
+                .and_then(|table| table.rows.into_iter().nth(table.selected?));
+
+            return picked
+                .zip(self.perf.model())
+                .map_or_else(Vec::new, |(row, perf)| list.detail(perf, &row.id));
+        }
         let Some(stats) = self
             .stats
             .model()
@@ -363,10 +399,9 @@ impl Pane<Vec<ViewLine>> for PerfPane {
             _ => {
                 let shown = self
                     .table()
-                    .unwrap_or_else(|| TableState::default().table(&COLUMNS, Vec::new()));
+                    .unwrap_or_else(|| TableState::default().table(self.columns(), Vec::new()));
                 return self
-                    .tables
-                    .get_mut(self.findings)
+                    .state_mut()
                     .map_or(KeyOutcome::Ignored, |state| state.key(key, &shown));
             }
         }

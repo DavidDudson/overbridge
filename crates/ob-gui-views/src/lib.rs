@@ -11,6 +11,7 @@ mod fetch;
 mod key;
 mod lines;
 mod lists;
+mod perf_history;
 mod perf_pane;
 mod proposal_diff;
 mod proposals_pane;
