@@ -4,8 +4,9 @@ use super::{
     Cell, Ctx, Ended, Exit, Finished, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Launch, Limits, Open,
     Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, Stamped, StopClock, SystemHost, Ticket,
     WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
-    queue, read_estimates, record, record_run_time, record_waits, recorded_for, redact_command,
-    refused, skips_queue, supervise, system_clock_ms, wait_for_start,
+    peak_for, queue, read_estimates, read_peaks, record, record_peak, record_run_time,
+    record_waits, recorded_for, redact_command, refused, skips_queue, supervise, system_clock_ms,
+    wait_for_start,
 };
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
@@ -159,7 +160,19 @@ impl Session<'_, '_> {
         )
         .map(|err| (err.run_ms, err.runs));
 
-        if skips_queue(estimate, cfg) && !(plan.heavy && cfg.heavy_max_parallel > 0) {
+        let peak_bytes = (plan.heavy && cfg.heavy_memory_floor_bytes > 0)
+            .then(|| {
+                peak_for(
+                    &read_peaks(meta),
+                    &plan.target.repo,
+                    &redact_command(&plan.command),
+                )
+            })
+            .flatten();
+
+        if skips_queue(estimate, cfg)
+            && !(plan.heavy && (cfg.heavy_max_parallel > 0 || peak_bytes.is_some()))
+        {
             return Ok(None);
         }
         let wait_cfg = WaitConfig {
@@ -170,6 +183,7 @@ impl Session<'_, '_> {
                 i64::try_from(self.ctx.wait_seconds.saturating_mul(1_000)).unwrap_or(i64::MAX),
             ),
             redact: redact_command,
+            peak_bytes,
         };
         let clock = StopClock { stop: shared };
         let q_env = queue::Env {
@@ -409,6 +423,15 @@ impl Session<'_, '_> {
                 u64::try_from(ended.saturating_sub(started)).unwrap_or_default(),
                 plan.checkq.history.kept(),
             );
+            if let Some(used) = usage {
+                record_peak(
+                    meta,
+                    &plan.target.repo,
+                    &redact_command(&plan.command),
+                    used.peak_bytes,
+                    plan.checkq.history.kept(),
+                );
+            }
         }
         queue::leave(self.dir, &self.me);
     }

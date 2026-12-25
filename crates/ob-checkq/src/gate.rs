@@ -15,6 +15,7 @@ pub enum Gate {
     Load,
     /// The CPU is busier than `max-cpu-percent`, or has not been sampled yet.
     Cpu,
+    Memory,
 }
 
 /// The `check-queue` settings the gate reads.
@@ -29,6 +30,7 @@ pub struct Settings {
     pub load_settle_ms: u64,
     /// Passing runs of the exact command a skip needs, so one lucky run cannot send a slow check past the queue (`checkq.queue.skip-min-runs`).
     pub skip_min_runs: usize,
+    pub heavy_memory_floor_bytes: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,6 +39,7 @@ pub struct Machine {
     pub cores: f64,
     /// How busy the CPU was over the last poll; none before a second sample.
     pub cpu_percent: Option<f64>,
+    pub memory_left_bytes: Option<u64>,
     /// When the machine was read, in epoch milliseconds.
     pub now_ms: i64,
 }
@@ -142,6 +145,14 @@ fn cap_gate(me: &Ticket, running: &[&Ticket], settings: &Settings, machine: &Mac
         return Gate::Start;
     }
 
+    if me.is_heavy()
+        && machine
+            .memory_left_bytes
+            .is_some_and(|left| left < settings.heavy_memory_floor_bytes)
+    {
+        return Gate::Memory;
+    }
+
     // the load average counts threads waiting on more than the CPU, so it only backs up the measured CPU use
     let unsettled = unsettled_load(running, machine.now_ms, settings.load_settle_ms);
 
@@ -169,6 +180,7 @@ fn cap_gate(me: &Ticket, running: &[&Ticket], settings: &Settings, machine: &Mac
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     fn settings() -> Settings {
         Settings {
@@ -178,6 +190,7 @@ mod tests {
             heavy_max_parallel: 0,
             skip_queue_seconds: 5,
             load_settle_ms: 60_000,
+            heavy_memory_floor_bytes: 0,
             skip_min_runs: 3,
         }
     }
@@ -186,6 +199,7 @@ mod tests {
         load1: 0.0,
         cores: 8.0,
         cpu_percent: Some(10.0),
+        memory_left_bytes: None,
         now_ms: 0,
     };
 
@@ -295,6 +309,7 @@ mod tests {
             load1: 100.0,
             cores: 8.0,
             cpu_percent: Some(100.0),
+            memory_left_bytes: None,
             now_ms: 0,
         };
         assert_eq!(
@@ -399,6 +414,35 @@ mod tests {
                 10_000_000
             ),
             Gate::Start
+        );
+    }
+
+    #[rstest]
+    #[case::heavy_below_the_floor(Kind::WaitingHeavy, Some(999), Gate::Memory)]
+    #[case::heavy_at_the_floor(Kind::WaitingHeavy, Some(1_000), Gate::Start)]
+    #[case::heavy_with_no_recorded_peak(Kind::WaitingHeavy, None, Gate::Start)]
+    #[case::light_below_the_floor(Kind::Waiting, Some(0), Gate::Start)]
+    fn the_memory_floor_holds_only_a_heavy_run_with_a_peak(
+        #[case] kind: Kind,
+        #[case] memory_left_bytes: Option<u64>,
+        #[case] want: Gate,
+    ) {
+        let text = Settings {
+            heavy_memory_floor_bytes: 1_000,
+            ..settings()
+        };
+        let me = item(2, 2, kind);
+        let at = Machine {
+            memory_left_bytes,
+            ..IDLE
+        };
+        let live = [item(1, 1, Kind::Running), me.clone()];
+
+        assert_eq!(gate(&me, &live, &text, &at, 10_000_000), want);
+        assert_eq!(
+            gate(&me, std::slice::from_ref(&me), &text, &at, 10_000_000),
+            Gate::Start,
+            "an idle queue always starts one run"
         );
     }
 

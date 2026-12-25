@@ -45,6 +45,8 @@ impl Clock for SystemClock {
     }
 }
 
+const BYTES_PER_MB: u64 = 1024 * 1024;
+
 /// Every core's idle and total time so far, summed; two of them give the share the CPU was busy in between.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CpuTimes {
@@ -58,6 +60,7 @@ pub trait Host {
     /// The 1-minute load average.
     fn load1(&self) -> f64;
     fn cpu_times(&self) -> CpuTimes;
+    fn memory_available_bytes(&self) -> Option<u64>;
     /// The pids among `pids` whose process is alive and not a zombie.
     fn pids_alive(&self, pids: &[i64]) -> HashSet<i64>;
 }
@@ -91,9 +94,26 @@ impl Host for SystemHost {
         )
     }
 
+    fn memory_available_bytes(&self) -> Option<u64> {
+        fs::read_to_string("/proc/meminfo")
+            .ok()
+            .and_then(|text| parse_mem_available(&text))
+    }
+
     fn pids_alive(&self, pids: &[i64]) -> HashSet<i64> {
         pids_alive_in(Path::new("/proc"), pids)
     }
+}
+
+#[must_use]
+pub fn parse_mem_available(text: &str) -> Option<u64> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("MemAvailable:"))?
+        .split_whitespace()
+        .next()?
+        .parse::<u64>()
+        .ok()
+        .map(|kib| kib.saturating_mul(1024))
 }
 
 /// The first field of `/proc/loadavg`.
@@ -200,6 +220,7 @@ pub enum WaitCause {
     Heavy,
     Load,
     Cpu,
+    Memory,
     Overhead,
     Detached,
 }
@@ -215,6 +236,7 @@ impl WaitCause {
             Self::Heavy => "heavy",
             Self::Load => "load",
             Self::Cpu => "cpu",
+            Self::Memory => "memory",
             Self::Overhead => "overhead",
             Self::Detached => "detached",
         }
@@ -265,6 +287,7 @@ pub fn wait_cause_of(gate: Gate, ahead: &[&Ticket], slot_full: bool) -> Option<W
         Gate::Heavy => Some(WaitCause::Heavy),
         Gate::Load => Some(WaitCause::Load),
         Gate::Cpu => Some(WaitCause::Cpu),
+        Gate::Memory => Some(WaitCause::Memory),
     }
 }
 
@@ -293,6 +316,7 @@ pub struct WaitConfig<'a> {
     pub deadline_ms: i64,
     /// Redacts commands, so the estimates are keyed by the redacted command.
     pub redact: fn(&str) -> String,
+    pub peak_bytes: Option<u64>,
 }
 
 /// The clock and machine the wait reads.
@@ -346,6 +370,7 @@ fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'
         load1,
         cores,
         cpu_percent,
+        memory_left_bytes,
         now_ms: now,
     } = *machine;
     let limit = cores * cfg.settings.max_load_percent / 100.0;
@@ -373,13 +398,19 @@ fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'
     );
     let over_cpu = format!("{busy}, max-cpu-percent {}", cfg.settings.max_cpu_percent);
 
+    let over_machine = match gate {
+        Gate::Cpu => over_cpu,
+        Gate::Memory => format!(
+            "available memory less this check's recorded peak is {} MB, under heavy-memory-floor-mb {}",
+            memory_left_bytes.unwrap_or(0) / BYTES_PER_MB,
+            cfg.settings.heavy_memory_floor_bytes / BYTES_PER_MB,
+        ),
+        Gate::Start | Gate::Queue | Gate::Parallel | Gate::Heavy | Gate::Load => over_load,
+    };
+
     Reason {
         running_now,
-        over_machine: if gate == Gate::Cpu {
-            over_cpu
-        } else {
-            over_load
-        },
+        over_machine,
     }
 }
 
@@ -415,6 +446,11 @@ pub fn wait_for_start(
             load1,
             cores,
             cpu_percent,
+            memory_left_bytes: cfg.peak_bytes.and_then(|peak| {
+                env.host
+                    .memory_available_bytes()
+                    .map(|free| free.saturating_sub(peak))
+            }),
             now_ms: now,
         };
         let gate = decide(me, &live, cfg.settings, &machine, &overrides);
@@ -440,7 +476,7 @@ pub fn wait_for_start(
             running_now,
             over_machine,
         } = reason_for(gate, &live, &machine, cfg);
-        let machine_gate = matches!(gate, Gate::Load | Gate::Cpu);
+        let machine_gate = matches!(gate, Gate::Load | Gate::Cpu | Gate::Memory);
 
         if now >= cfg.deadline_ms {
             let wait_seconds = cfg.wait_seconds;
@@ -562,6 +598,10 @@ mod tests {
             }
         }
 
+        fn memory_available_bytes(&self) -> Option<u64> {
+            None
+        }
+
         fn pids_alive(&self, pids: &[i64]) -> HashSet<i64> {
             pids.iter()
                 .copied()
@@ -581,6 +621,7 @@ mod tests {
             skip_queue_seconds: 0,
             load_settle_ms: 60_000,
             skip_min_runs: 3,
+            heavy_memory_floor_bytes: 0,
         }
     }
 
@@ -650,6 +691,7 @@ mod tests {
                 .unwrap_or(0)
                 .saturating_mul(1_000),
             redact: str::to_owned,
+            peak_bytes: None,
         };
         let env = Env {
             clock: &clock,
@@ -851,6 +893,7 @@ mod tests {
     #[case::heavy(Gate::Heavy, true, WaitCause::Heavy)]
     #[case::load(Gate::Load, false, WaitCause::Load)]
     #[case::cpu(Gate::Cpu, false, WaitCause::Cpu)]
+    #[case::memory(Gate::Memory, false, WaitCause::Memory)]
     fn gate_to_cause(#[case] gate: Gate, #[case] slot_full: bool, #[case] expected: WaitCause) {
         let mut heavy = ticket(1, 1, None);
         heavy.heavy = Some(true);
@@ -894,6 +937,14 @@ mod tests {
     #[case("x 1 1", None)]
     fn loadavg(#[case] text: &str, #[case] expected: Option<f64>) {
         assert_eq!(parse_loadavg(text), expected);
+    }
+
+    #[test]
+    fn available_memory_reads_in_bytes() {
+        let text = "MemTotal:  16000 kB\nMemAvailable:    4000 kB\n";
+
+        assert_eq!(parse_mem_available(text), Some(4_096_000));
+        assert_eq!(parse_mem_available("MemTotal: 1 kB\n"), None);
     }
 
     #[test]
