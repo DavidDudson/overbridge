@@ -3,7 +3,7 @@
 use ob_action::Scope;
 use ob_diffview::Mode;
 use ob_gui_api::{Key, Modifiers};
-use ob_gui_diff::{DiffState, Move, PatchAction};
+use ob_gui_diff::{DiffState, Move, PatchAction, Side};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -33,6 +33,10 @@ pub enum Command {
     NewerTurn,
     Files,
     OpenHidden,
+    Comment(Side),
+    RemoveComment,
+    DropOutdated,
+    Send,
 }
 
 /// The shell carries it out; the pane runs nothing itself.
@@ -46,6 +50,7 @@ pub enum Effect {
         patch: String,
     },
     Scope(Scope),
+    Send(String),
     /// The turn that began at this time.
     Turn(u64),
     /// The shell starts or stops reloading the diff.
@@ -111,6 +116,11 @@ pub fn command(key: &Key) -> Option<Command> {
         ("t", false, false) => Command::SwitchScope,
         ("l", false, false) => Command::Files,
         ("enter", false, false) => Command::OpenHidden,
+        ("enter", true, false) => Command::Send,
+        ("i", false, false) => Command::Comment(Side::New),
+        ("i", false, true) => Command::Comment(Side::Old),
+        ("x", false, false) => Command::RemoveComment,
+        ("x", false, true) => Command::DropOutdated,
         // a shifted bracket arrives as itself with shift, or as the brace it types
         ("[", false, true) | ("{", false, _) => Command::OlderTurn,
         ("]", false, true) | ("}", false, _) => Command::NewerTurn,
@@ -158,7 +168,21 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
         // the pane holds the scope, turn and file list, so it answers these itself
-        Command::SwitchScope | Command::OlderTurn | Command::NewerTurn | Command::Files => {}
+        Command::SwitchScope
+        | Command::OlderTurn
+        | Command::NewerTurn
+        | Command::Files
+        | Command::Comment(_) => {}
+        Command::RemoveComment => {
+            state.remove_comment();
+        }
+        Command::DropOutdated => state.drop_outdated_comments(),
+        Command::Send => {
+            return state
+                .comments()
+                .request()
+                .map_or(Effect::None, Effect::Send);
+        }
         Command::Copy => {
             let text = state.selected_text();
             return if text.is_empty() {
