@@ -6323,6 +6323,7 @@ dependencies = [
  "ob-table",
  "ob-termtext",
  "pretty_assertions",
+ "serde",
  "serde_json",
 ]
 

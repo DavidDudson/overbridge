@@ -1,5 +1,7 @@
+use std::collections::HashMap;
+
 use ob_proto::gui::{Frees, WorkRow};
-use ob_worklist::frees;
+use ob_worklist::{Wait, frees};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -23,7 +25,7 @@ fn frees_counts_open_rows_behind_each_blocker_once() {
         row("8", "todo", &["app#7"]),
     ]))
     .unwrap();
-    let mut found: Vec<(String, usize, usize)> = frees(&rows)
+    let mut found: Vec<(String, usize, usize)> = frees(&rows, &[])
         .into_iter()
         .map(|(key, Frees { direct, total })| (key, direct, total))
         .collect();
@@ -41,5 +43,39 @@ fn frees_counts_open_rows_behind_each_blocker_once() {
     assert_eq!(
         found,
         want.map(|(key, direct, total)| (key.to_owned(), direct, total))
+    );
+}
+
+#[test]
+fn frees_follows_chains_through_tickets_outside_the_list() {
+    let rows: Vec<WorkRow> = serde_json::from_value(json!([
+        row("1", "todo", &[]),
+        row("2", "todo", &[]),
+        row("3", "done", &[]),
+    ]))
+    .unwrap();
+    let outside = [
+        ("1", "far"),
+        ("far", "further"),
+        ("further", "2"),
+        ("2", "3"),
+        ("further", "1"),
+    ]
+    .map(|(blocker, blocked)| Wait {
+        blocker: blocker.to_owned(),
+        blocked: blocked.to_owned(),
+    });
+
+    let found = frees(&rows, &outside);
+
+    assert_eq!(
+        found,
+        HashMap::from([(
+            "app#1".to_owned(),
+            Frees {
+                direct: 1,
+                total: 3
+            }
+        )])
     );
 }

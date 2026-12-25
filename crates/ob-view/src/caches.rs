@@ -5,6 +5,8 @@ use std::fs;
 use std::path::Path;
 
 use ob_proto::gui::{WorkRow, Worklist};
+use ob_worklist::Wait;
+use serde::Deserialize as _;
 use serde_json::Value;
 
 use crate::held::Listed;
@@ -51,7 +53,17 @@ pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
 
 /// Bad rows and non-text notes are dropped.
 pub(crate) fn worklist(meta: &Path) -> worklist::Input {
-    let cache = read_json(&meta.join("worklist.json"))
+    let raw = read_json(&meta.join("worklist.json"));
+    let waits = raw
+        .as_ref()
+        .and_then(|raw| raw.get("waits")?.as_array())
+        .map_or_else(Vec::new, |waits| {
+            waits
+                .iter()
+                .filter_map(|wait| Wait::deserialize(wait).ok())
+                .collect()
+        });
+    let cache = raw
         .filter(|raw| {
             raw.get("rows").is_some_and(Value::is_array)
                 && raw.get("notes").is_some_and(Value::is_array)
@@ -80,6 +92,7 @@ pub(crate) fn worklist(meta: &Path) -> worklist::Input {
     worklist::Input {
         cache,
         facts: worklist::Facts::default(),
+        waits,
     }
 }
 
