@@ -660,18 +660,23 @@ impl ob_perf_cmd::Host for PerfHost {
         };
 
         match self.client.call("POST", path, &opts) {
-            Some(reply) => ob_perf_cmd::refresh_outcome(reply.status, &reply.body),
-            None => self.fold(force),
+            Some(reply) if !matches!(reply.status, 409 | 503) => {
+                ob_perf_cmd::refresh_outcome(reply.status, &reply.body)
+            }
+            _ => self.fold(force),
         }
     }
 
     fn perf(&mut self) -> Option<String> {
-        if let Some(reply) = self.get("/view/perf") {
-            return (reply.status == 200).then_some(reply.body);
-        }
-        let _kept_the_last = self.fold(false);
+        let served = self
+            .get("/view/perf")
+            .map(|reply| (reply.status, reply.body));
+        let now = ob_perf_cmd::Host::now_ms(self);
+        let meta = &self.meta;
 
-        self.local.text()
+        self.local.views(served, now, || {
+            ob_history_native::fold_perf(meta, ob_task::counts_of).map_err(|why| why.0)
+        })
     }
 
     fn usage(&mut self) -> Option<String> {
@@ -1392,6 +1397,10 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
     code
 }
 
+fn stored_usage() -> Option<ob_proc::usage::Snapshot> {
+    serde_json::from_value(top_cmd::usage_sample()?).ok()
+}
+
 /// None when not handled here (nothing was printed).
 fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(DAEMON, args) != Route::Rust {
@@ -1423,6 +1432,7 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
             out: &mut stdout,
             err: &mut stderr,
         },
+        &stored_usage,
     );
     std::io::stdout().flush().unwrap_or_default();
 

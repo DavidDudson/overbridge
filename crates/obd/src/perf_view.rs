@@ -196,6 +196,7 @@ mod tests {
         (dir, handle)
     }
 
+    /// A `perf.json` computed now, holding one error in its `all` window.
     fn kept_error(handle: &PerfHandle) {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)

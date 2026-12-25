@@ -6,9 +6,9 @@ use ob_cli::Env;
 use ob_fs::{Pace, SystemPace};
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{Group, Snapshot};
-use obd::usage_pass::sample;
+use obd::usage_pass::{COMPARABLE_MS, sample};
 
-use crate::{Exit, Io, jsnum, scan};
+use crate::{Exit, Io, Stored, jsnum, scan};
 
 /// What the TS command threw, as its CLI printed it: `overbridge: <message>`.
 const NO_PROCS: &str =
@@ -104,31 +104,45 @@ pub(crate) fn format_usage(snapshot: &Snapshot) -> String {
 /// What reads the process list: a real scan, or a fixed list in a test.
 pub(crate) type Lister<'list> = &'list mut dyn FnMut() -> Option<Vec<ProcInfo>>;
 
+/// A sample with CPU shares: against the last stored one when recent, else against a sample of its own a second ago.
 fn sample_with_baseline(
     env: &Env,
     now_ms: f64,
-    list: Lister<'_>,
+    feed: &mut Feed<'_>,
     pace: &dyn Pace,
 ) -> Option<Snapshot> {
-    let (procs, later, first) = baseline(env, now_ms, list, pace)?;
+    let meta = env.meta();
+    let previous = (feed.stored)().filter(|item| now_ms - item.at < COMPARABLE_MS);
 
-    Some(sample(&env.root, &env.meta(), &procs, later, Some(&first)))
-}
+    if previous.is_some() {
+        return Some(sample(
+            &env.root,
+            &meta,
+            &(feed.list)()?,
+            now_ms,
+            previous.as_ref(),
+        ));
+    }
 
-pub(crate) fn baseline(
-    env: &Env,
-    now_ms: f64,
-    list: Lister<'_>,
-    pace: &dyn Pace,
-) -> Option<(Vec<ProcInfo>, f64, Snapshot)> {
     // Linux gives no CPU share from one sample, so take two
-    let first = sample(&env.root, &env.meta(), &list()?, now_ms, None);
+    let first = sample(&env.root, &meta, &(feed.list)()?, now_ms, None);
 
     pace.pause(BASELINE);
 
     let later = BASELINE.as_secs_f64().mul_add(1000.0, now_ms);
 
-    Some((list()?, later, first))
+    Some(sample(
+        &env.root,
+        &meta,
+        &(feed.list)()?,
+        later,
+        Some(&first),
+    ))
+}
+
+pub(crate) struct Feed<'run> {
+    pub list: Lister<'run>,
+    pub stored: Stored<'run>,
 }
 
 /// Run `args` (the words after `usage`) over `list`.
@@ -136,12 +150,12 @@ pub(crate) fn run_with(
     env: &Env,
     args: &[&str],
     io: &mut Io<'_>,
-    list: Lister<'_>,
+    feed: &mut Feed<'_>,
     pace: &dyn Pace,
 ) -> Exit {
     // the clock is whole milliseconds, well inside what a float holds exactly
     let now_ms = io.now_ms.to_string().parse().unwrap_or(0.0);
-    let Some(snapshot) = sample_with_baseline(env, now_ms, list, pace) else {
+    let Some(snapshot) = sample_with_baseline(env, now_ms, feed, pace) else {
         let _written = writeln!(io.err, "{NO_PROCS}");
 
         return Exit::Code(1);
@@ -159,7 +173,7 @@ pub(crate) fn run_with(
 }
 
 /// Run `args` (the words after `usage`).
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, stored: Stored<'_>) -> Exit {
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -169,7 +183,16 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return Exit::Code(1);
     };
 
-    run_with(env, args, io, &mut || scan::list(&runtime), &SystemPace)
+    run_with(
+        env,
+        args,
+        io,
+        &mut Feed {
+            list: &mut || scan::list(&runtime),
+            stored,
+        },
+        &SystemPace,
+    )
 }
 
 #[cfg(test)]
@@ -246,7 +269,10 @@ mod tests {
                 out: &mut out,
                 err: &mut err,
             },
-            &mut || Some(Vec::new()),
+            &mut Feed {
+                list: &mut || Some(Vec::new()),
+                stored: &|| None,
+            },
             &pace,
         );
 
@@ -265,7 +291,10 @@ mod tests {
                 out: &mut out,
                 err: &mut err,
             },
-            &mut || None,
+            &mut Feed {
+                list: &mut || None,
+                stored: &|| None,
+            },
             &pace,
         );
 
@@ -274,5 +303,41 @@ mod tests {
             String::from_utf8(err).unwrap_or_default(),
             format!("{NO_PROCS}\n")
         );
+    }
+
+    #[test]
+    fn a_recent_server_sample_saves_the_second_one() -> Result<(), serde_json::Error> {
+        let dir = tempfile::tempdir().map(tempfile::TempDir::keep);
+        let root = dir.unwrap_or_default();
+        let env = Env {
+            cwd: root.clone(),
+            root,
+            name: None,
+        };
+        let stored = Snapshot {
+            at: 4_000.0,
+            ..snapshot()?
+        };
+        let pace = Counting(Cell::new(0));
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+
+        run_with(
+            &env,
+            &[],
+            &mut Io {
+                now_ms: 5_000,
+                out: &mut out,
+                err: &mut err,
+            },
+            &mut Feed {
+                list: &mut || Some(Vec::new()),
+                stored: &|| Some(stored.clone()),
+            },
+            &pace,
+        );
+
+        assert_eq!(pace.0.get(), 0);
+
+        Ok(())
     }
 }

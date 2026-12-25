@@ -52,6 +52,7 @@ fn printed(args: &[&str]) -> (Exit, String, String) {
             out: &mut out,
             err: &mut err,
         },
+        &|| None,
     );
 
     (
@@ -122,6 +123,7 @@ fn watch_words_print_and_write_what_typescript_does() {
                 out: &mut out,
                 err: &mut err,
             },
+            &|| None,
         );
         let printed = format!(
             "{}{}",

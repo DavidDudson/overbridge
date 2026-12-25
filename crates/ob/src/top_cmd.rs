@@ -35,7 +35,7 @@ fn top_refresh_served() -> ob_top_run::Serve {
     })
 }
 
-fn usage_sample() -> Option<serde_json::Value> {
+pub(crate) fn usage_sample() -> Option<serde_json::Value> {
     let client = obd_client::Client::from_env(
         |key| std::env::var(key).ok(),
         rustix::process::getuid().as_raw(),

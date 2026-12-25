@@ -95,7 +95,9 @@ impl TickDeps for SystemDeps {
                     load1: &usage_record::load1,
                     limits: &|| usage_record::read_limits(&self.meta),
                 };
-                if let Err(err) = usage_record::record_usage(&snapshot, &deps) {
+                if previous.is_some()
+                    && let Err(err) = usage_record::record_usage(&snapshot, &deps)
+                {
                     tracing::warn!(error = %err, "could not record usage samples");
                 }
                 Ok(())
