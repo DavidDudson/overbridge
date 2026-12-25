@@ -453,7 +453,7 @@ pub fn supervise(
 ) -> io::Result<Finished> {
     let scoped = spec.usage_report.as_deref().and_then(|report| {
         let cmd = cgroup::resolved(&spec.cmd, spec.cwd.as_deref(), &spec.env)?;
-        let cmd = cgroup::scoped(&cmd, report)?;
+        let cmd = cgroup::scoped(&cmd, &spec.env, report)?;
 
         Some(Launch {
             cmd,
@@ -768,7 +768,7 @@ mod tests {
     }
 
     fn has_scope(report: &Path) -> bool {
-        cgroup::scoped(&["true".to_owned()], report).is_some()
+        cgroup::scoped(&["true".to_owned()], &[], report).is_some()
     }
 
     #[test]
@@ -799,16 +799,14 @@ mod tests {
     fn a_scoped_run_keeps_the_command_environment() {
         let dir = tempfile::tempdir().expect("tempdir");
         let report = dir.path().join("usage");
-        if !has_scope(&report) {
-            return;
-        }
         let spec = Launch {
             env: vec![("out".into(), "kept".into()), ("a//b".into(), "odd".into())],
             ..measured("echo $out; env | grep a//b", &report)
         };
+        let scope = cgroup::scoped(&["true".to_owned()], &spec.env, &report);
         let (res, _) = run(&spec, ROOMY);
         assert_eq!(res.tail, "kept\na//b=odd");
-        assert!(res.usage.is_some());
+        assert_eq!(res.usage.is_some(), scope.is_some());
     }
 
     #[test]

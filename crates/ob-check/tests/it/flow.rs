@@ -370,7 +370,7 @@ fn changed_runs_each_command_and_prints_one_summary() {
 fn a_scoped_check_records_its_peak_memory_and_cpu_time() {
     let file = Fixture::new("");
     let report = file.root().join("probe");
-    if ob_checkq::cgroup::scoped(&["true".to_owned()], &report).is_none() {
+    if ob_checkq::cgroup::scoped(&["true".to_owned()], &[], &report).is_none() {
         return;
     }
     let script = counted(
