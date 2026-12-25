@@ -11,6 +11,7 @@ mod fetch;
 mod key;
 mod lines;
 mod lists;
+mod perf_pane;
 mod proposal_diff;
 mod proposals_pane;
 mod prs;
@@ -19,12 +20,13 @@ mod requests_pane;
 mod reviews;
 mod slot;
 mod stats;
-mod stats_pane;
+mod table;
 mod top;
 mod top_pane;
 mod turns;
 mod turns_pane;
 mod work_decor;
+mod work_detail;
 mod work_table;
 mod worklist;
 
@@ -36,9 +38,10 @@ pub use call::{
 pub use config::{GuiViewsSection, std_duration};
 pub use epics::EpicHead;
 pub use fetch::{Fetch, FetchError, LoadError, load};
-pub use key::{PrKind, ViewKey};
+pub use key::{PerfWindow, PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorklistPane};
+pub use perf_pane::{FINDINGS, GROUPS, PerfPane, PerfView, ViewRow};
 pub use proposals_pane::ProposalsPane;
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{
@@ -46,8 +49,8 @@ pub use requests::{
 };
 pub use requests_pane::RequestsPane;
 pub use slot::{Slot, compat_notice};
-pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
-pub use stats_pane::StatsPane;
+pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
+pub use table::{Cell, Column, Kind, Row as TableRow, Sort as TableSort, Table, TableState, Value};
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, header, lines, refresh_request,
     tone_of,
@@ -55,6 +58,7 @@ pub use top::{
 pub use top_pane::{ButtonView, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
 pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
+pub use work_detail::WorkDetail;
 pub use work_table::{TableHead, WorkLine, WorkTable};
 pub use worklist::{
     Chip, ChipState, Query, Ready, Row, Sort, chip_states, epic_text, has_epic, ready_of, row_key,

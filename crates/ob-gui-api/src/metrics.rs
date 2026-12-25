@@ -105,6 +105,7 @@ values! {
     SIDEBAR_MAX = 400,
     RAIL = 52,
     DIFF_PANEL = 432,
+    DETAIL_PANEL = 300,
     AGENT_LIST = 560,
     TRACK = 5,
     TRACK_GAP = 1,
@@ -133,6 +134,8 @@ values! {
     GAUGE_SEGMENT_WIDTH = 6,
     GAUGE_SEGMENT_HEIGHT = 8,
     FILTER_FIELD = 280,
+    PERF_NAV = 200,
+    TABLE_NUMBER = 96,
 }
 
 values! {

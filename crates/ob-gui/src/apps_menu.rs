@@ -200,6 +200,7 @@ impl AppsMenu {
             | ViewKey::Bindings
             | ViewKey::Prs(_)
             | ViewKey::Stats
+            | ViewKey::Perf(_)
             | ViewKey::Turns(_)
             | ViewKey::Requests
             | ViewKey::Proposals
