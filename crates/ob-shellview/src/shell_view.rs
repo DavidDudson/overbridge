@@ -72,7 +72,7 @@ static PRINTED: LazyLock<Regex> = LazyLock::new(|| {
 });
 static CD: LazyLock<Regex> = LazyLock::new(|| {
     re(
-        r#"^\s*(?:[({]\s*)*(?:(?:builtin|command)\s+)?(?:cd|pushd)\s+(?:(?:-[LPe@n]+|--)\s+)*("[^"]*"|'[^']*'|[^\s;&|()<>]+)(?:\s*(?:\d*>>?|&>>?|<)&?\s*[^\s;&|()<>]+)*\s*[)}]*\s*$"#,
+        r#"^\s*(?:[({]\s*)*(?:(?:builtin|command)\s+)?(?:cd|pushd)\s+(?:(?:-[LPe@n]+|--)\s+)*("[^"]*"|'[^']*'|(?:\$\([^()]*\)|[^\s;&|()<>])+)(?:\s*(?:\d*>>?|&>>?|<)&?\s*[^\s;&|()<>]+)*\s*[)}]*\s*$"#,
         "",
     )
 });

@@ -5,6 +5,15 @@ enum Frame {
     Single,
     Ansi,
     Backtick,
+    Brace,
+}
+
+const fn opened_by(ch: char) -> Option<Frame> {
+    match ch {
+        '(' => Some(Frame::Paren),
+        '{' => Some(Frame::Brace),
+        _ => None,
+    }
 }
 
 #[must_use]
@@ -20,7 +29,11 @@ pub fn blank_comment_quotes(cmd: &str) -> String {
         let ends = ch == '\n' || (ch == '`' && top == Some(Frame::Backtick));
 
         if comment && !ends {
-            out.push(if matches!(ch, '\'' | '"' | '`') { ' ' } else { ch });
+            out.push(if matches!(ch, '\'' | '"' | '`') {
+                ' '
+            } else {
+                ch
+            });
             continue;
         }
 
@@ -28,29 +41,34 @@ pub fn blank_comment_quotes(cmd: &str) -> String {
         out.push(ch);
 
         let next = chars.peek().copied();
-        let mut escaped = false;
+        let mut last = Some(ch);
 
         match (top, ch) {
             (Some(Frame::Single | Frame::Ansi), '\'')
             | (Some(Frame::Double), '"')
             | (Some(Frame::Backtick), '`')
-            | (Some(Frame::Paren), ')') => {
+            | (Some(Frame::Paren), ')')
+            | (Some(Frame::Brace), '}') => {
                 frames.pop();
             }
             (Some(Frame::Single), _) => {}
             (_, '\\') => {
-                out.extend(chars.next());
-                escaped = true;
+                let taken = chars.next();
+                out.extend(taken);
+                last = taken.map_or(
+                    last,
+                    |taken| if taken == '\n' { previous } else { Some('\\') },
+                );
             }
             (Some(Frame::Ansi), _) => {}
             (_, '`') => frames.push(Frame::Backtick),
-            (_, '$') if next == Some('(') => {
+            (_, '$') if matches!(next, Some('(' | '{')) => {
                 out.extend(chars.next());
-                frames.push(Frame::Paren);
-                previous = Some('(');
+                frames.extend(next.and_then(opened_by));
+                previous = next;
                 continue;
             }
-            (Some(Frame::Double), _) => {}
+            (Some(Frame::Double), _) | (Some(Frame::Brace), '#') => {}
             (_, '$') if next == Some('\'') => {
                 out.extend(chars.next());
                 frames.push(Frame::Ansi);
@@ -66,7 +84,7 @@ pub fn blank_comment_quotes(cmd: &str) -> String {
             _ => {}
         }
 
-        previous = if escaped { Some('\\') } else { Some(ch) };
+        previous = last;
     }
 
     out

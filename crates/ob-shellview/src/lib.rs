@@ -2,9 +2,9 @@
 //! output.
 
 mod bash_pattern;
+mod comments;
 #[doc(hidden)]
 pub mod corpus;
-mod comments;
 mod invocations;
 pub mod js;
 mod quote;

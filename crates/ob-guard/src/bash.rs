@@ -32,8 +32,7 @@ static HOME_VAR: LazyLock<Regex> = LazyLock::new(|| re(r"\$\{?HOME\}?", "g"));
 static OTHER_WS: LazyLock<Regex> = LazyLock::new(|| re(r"--ws[=\s]+(\S+)", ""));
 static REDIRECT_TARGET: LazyLock<Regex> =
     LazyLock::new(|| re(r#"[<>][&|]?\s*(?:"([^"]*/[^"]*)"|'([^']*/[^']*)')"#, "g"));
-static ATTACHED_FLAG: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^-[A-Za-z0-9]+?(?=[~/]|\.\.)", ""));
+static ATTACHED_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^-[A-Za-z0-9]+?(?=[~/]|\.\.)", ""));
 static SCOPED_CD: LazyLock<Regex> =
     LazyLock::new(|| re(r"^\s*(?:[({]|(?:(?:builtin|command)\s+)?pushd\b)", ""));
 static SEPARATOR: LazyLock<Regex> = LazyLock::new(|| re(r"&&|\|\||;|\n", "g"));
@@ -246,13 +245,13 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
     pieces.push((shown.get(from..).unwrap_or_default(), None));
 
     for (piece, sep) in pieces {
-        let quoted = REDIRECT_TARGET.find_iter(piece).filter_map(|matched| {
-            group(&matched, piece, 1).or_else(|| group(&matched, piece, 2))
-        });
+        let quoted = REDIRECT_TARGET
+            .find_iter(piece)
+            .filter_map(|matched| group(&matched, piece, 1).or_else(|| group(&matched, piece, 2)));
         let tokens: Vec<&str> = PATH_TOKEN
             .find_iter(piece)
             .filter_map(|matched| group(&matched, piece, 1))
-            .map(unattached)
+            .flat_map(with_attached_value)
             .chain(quoted)
             .collect();
         if lost && let Some(token) = tokens.iter().find(|token| !token.starts_with(['/', '~'])) {
@@ -305,10 +304,12 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
     None
 }
 
-fn unattached(token: &str) -> &str {
-    ATTACHED_FLAG
+fn with_attached_value(token: &str) -> impl Iterator<Item = &str> {
+    let value = ATTACHED_FLAG
         .find(token)
-        .map_or(token, |flag| token.get(flag.end()..).unwrap_or(token))
+        .and_then(|flag| token.get(flag.end()..));
+
+    std::iter::once(token).chain(value)
 }
 
 fn union_dirs(mut dirs: Vec<PathBuf>, moved: Vec<PathBuf>) -> Vec<PathBuf> {

@@ -110,7 +110,8 @@ fn orchestrator_refuses_what_the_audit_let_through() {
         }))
         .unwrap()
     };
-    let refused = |input: &hook::Input| matches!(orchestrator::check(input, &ctx), Verdict::Block(_));
+    let refused =
+        |input: &hook::Input| matches!(orchestrator::check(input, &ctx), Verdict::Block(_));
 
     for command in [
         "ls # it's\nrm -rf x\n# '",
@@ -135,6 +136,7 @@ fn orchestrator_refuses_what_the_audit_let_through() {
         "mcp__s__get_or_create_page",
         "mcp__s__list_and_delete",
         "mcp__s__listAndDelete",
+        "mcp__s__find_and_edit",
         "mcp__s__delete__get_x",
         "mcp__s__getaway",
         "mcp__db__query",
@@ -148,6 +150,8 @@ fn orchestrator_refuses_what_the_audit_let_through() {
         "mcp__s__search_code",
         "mcp__s__get_workflow_run",
         "mcp__plugin_a_b__get_doc",
+        "mcp__s__get_merge_request",
+        "mcp__s__list_merge_requests",
     ] {
         assert!(!refused(&tool(name)), "{name}");
     }

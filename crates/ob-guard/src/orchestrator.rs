@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use ob_proto::hook;
-use ob_shellview::{blank_comment_quotes, command_invocations};
 use ob_shellview::js::re;
+use ob_shellview::{blank_comment_quotes, command_invocations};
 use regress::Regex;
 
 use crate::native::{self, Policy, Who};
@@ -60,10 +60,12 @@ const ALLOWED_TOOLS: [&str; 22] = [
 const READ_VERBS: [&str; 8] = [
     "get", "search", "list", "read", "fetch", "view", "lookup", "find",
 ];
-const WRITE_VERBS: [&str; 18] = [
-    "add", "approve", "clear", "create", "delete", "destroy", "execute", "insert", "mark", "merge",
-    "publish", "remove", "replace", "reset", "send", "update", "upsert", "write",
+const WRITE_VERBS: [&str; 29] = [
+    "add", "approve", "archive", "cancel", "clear", "close", "create", "delete", "destroy", "edit",
+    "execute", "insert", "mark", "merge", "move", "patch", "post", "publish", "put", "remove",
+    "rename", "replace", "reset", "run", "send", "set", "update", "upsert", "write",
 ];
+const JOINERS: [&str; 3] = ["and", "or", "then"];
 static SAFE_REDIRECT: LazyLock<Regex> =
     LazyLock::new(|| re(r"^>>?\s*(?:&\d|/dev/null(?![^\s;&|]))", ""));
 static ASSIGN: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z_][A-Za-z0-9_]*=", ""));
@@ -494,8 +496,7 @@ fn gh_api_reason(args: &[String]) -> Option<String> {
         return Some(blocked(&format!("`gh api --method {method}`")));
     }
 
-    call.body
-        .then(|| blocked("`gh api` with a request body"))
+    call.body.then(|| blocked("`gh api` with a request body"))
 }
 
 fn gh_reason(args: &[String]) -> Option<String> {
@@ -639,7 +640,10 @@ fn mcp_read(tool: &str) -> bool {
     words
         .first()
         .is_some_and(|verb| READ_VERBS.contains(&verb.as_str()))
-        && !words.iter().any(|word| WRITE_VERBS.contains(&word.as_str()))
+        && !words.windows(2).any(|pair| {
+            matches!(pair, [joiner, verb]
+                if JOINERS.contains(&joiner.as_str()) && WRITE_VERBS.contains(&verb.as_str()))
+        })
 }
 
 fn own_tool(tool: &str) -> bool {
