@@ -156,9 +156,27 @@ fn set_writes_every_place_and_the_tree_then_passes() -> Result<(), std::io::Erro
 }
 
 #[rstest]
+#[case::nightly("2026.12.1-nightly.20261226")]
+#[case::dev("0.1.0-dev")]
+fn set_takes_a_prerelease(#[case] version: &str) -> Result<(), std::io::Error> {
+    let root = tree(&format!("set-pre-{version}"), good())?;
+    let dir = root.display().to_string();
+
+    assert_eq!(xtask(&["version-set", version, "--root", &dir])?.0, 0);
+    assert_eq!(check(&root)?, (0, format!("version: ok ({version})\n")));
+
+    Ok(())
+}
+
+#[rstest]
 #[case("2.1")]
 #[case("v2.1.0")]
 #[case("2.1.x")]
+#[case("2.1.0-")]
+#[case("2.1.0-a..b")]
+#[case("2.1.0-a b")]
+#[case("2.1.0-01")]
+#[case("2.01.0")]
 fn set_refuses_a_malformed_version(#[case] version: &str) -> Result<(), std::io::Error> {
     let root = tree(&format!("set-bad-{version}"), good())?;
 

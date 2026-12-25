@@ -16,7 +16,7 @@ docs-gen:
 
 docs-meta: docs-gen
     mkdir -p site/data
-    printf 'version = "%s"\n' "$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)" > site/data/version.toml
+    printf 'version = "%s"\n' "$( (git tag --list 'v[0-9]*' --sort=-v:refname 2>/dev/null; grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2) | sed '/-nightly/d; s/^v//' | sed -n 1p)" > site/data/version.toml
 
 docs: docs-meta
     zola --root site build
