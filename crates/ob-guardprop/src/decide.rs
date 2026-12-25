@@ -10,6 +10,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::env::{Env, Reply, find};
 use crate::failure::Failure;
+use crate::source::advice;
 use crate::patch::try_patch;
 use crate::store::{Proposal, Status, read, read_config, write};
 use crate::view::describe;
@@ -172,6 +173,9 @@ fn apply(env: &Env<'_>, found: &Proposal, how: Confirmed<'_>) -> Result<Reply, F
             1,
             "overbridge guard apply: there is no diff to show, so nothing was changed",
         ));
+    }
+    if let Some(advice) = advice(env.config_file, Some(&made.diff)) {
+        return Ok(Reply::said(1, &format!("overbridge guard: {advice}")));
     }
     let question = describe(found, Some(&made.diff), env.now_ms)
         .into_iter()

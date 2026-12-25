@@ -6,6 +6,7 @@ mod decide;
 mod env;
 mod failure;
 mod patch;
+mod source;
 mod store;
 mod view;
 mod write;
@@ -69,10 +70,14 @@ fn show(env: &Env<'_>, prefix: Option<&str>) -> Reply {
     };
 
     match shown_diff(env, &found) {
-        Ok(shown) => Reply::said(
-            0,
-            &describe(&found, shown.as_deref(), env.now_ms).join("\n"),
-        ),
+        Ok(shown) => {
+            let mut rows = describe(&found, shown.as_deref(), env.now_ms);
+
+            if found.status.is_open() {
+                rows.extend(source::note(env.config_file).map(str::to_owned));
+            }
+            Reply::said(0, &rows.join("\n"))
+        }
         Err(failure) => Reply::thrown(&failure.0),
     }
 }

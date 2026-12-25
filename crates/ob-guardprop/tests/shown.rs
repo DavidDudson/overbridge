@@ -135,3 +135,29 @@ fn a_shown_rejection_settles_the_proposal_and_leaves_the_config() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn a_read_only_config_asks_for_the_change_at_its_source() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    world(dir.path())?;
+    let config = dir.path().join("config.yml");
+    let mut perms = fs::metadata(&config)?.permissions();
+    perms.set_readonly(true);
+    fs::set_permissions(&config, perms)?;
+    let seen = digest(dir.path())?;
+    let drafted: &[&str] = &["draft", "aaab", "--diff", PATCH];
+    let applied: &[&str] = &["apply-shown", "aaab", &seen];
+    let shown: &[&str] = &["show", "aaab"];
+
+    for (words, want) in [(drafted, 0), (applied, 1), (shown, 0)] {
+        let (code, text) = call(dir.path(), false, words)?;
+
+        assert_eq!(code, want, "{words:?}: {text}");
+        assert!(text.contains("source that generates the file"), "{text}");
+        assert!(text.contains("+    - /srv/more"), "{text}");
+        assert!(!text.contains("guard apply"), "{text}");
+    }
+    assert_eq!(fs::read_to_string(&config)?, BEFORE);
+
+    Ok(())
+}

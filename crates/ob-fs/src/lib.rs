@@ -8,6 +8,7 @@ pub mod inbox;
 mod jsonl;
 mod lock;
 mod meta;
+mod readonly;
 mod stamp;
 
 pub use atomic::{
@@ -22,4 +23,5 @@ pub use error::{FsError, LockError};
 pub use jsonl::{append, read};
 pub use lock::{LockPolicy, Pace, StateLock, SystemPace};
 pub use meta::{MetaDir, resolve_root};
+pub use readonly::is_read_only;
 pub use stamp::{ReadCache, Stamp};

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use ob_fs::is_read_only;
 use ob_proto::hook;
 use ob_shellview::js::re;
 use ob_shellview::{blank_comment_quotes, command_invocations};
@@ -16,6 +17,16 @@ use crate::tools::{NativeMode, Verdict, root_config};
 pub const START_HINT: &str = "All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`).";
 
 const PROPOSE_HINT: &str = "Do not edit the root config.yml, and do not ask the user to edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). The user applies it with `overbridge guard apply <id>`.";
+
+const PROPOSE_SOURCE_HINT: &str = "The root config.yml is read-only: do not edit it. Propose each change (a guard rule, a default, any root-only block) with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`). Then ask the user to make that change in the source that generates the file (their OS or dotfiles configuration), and show them the diff.";
+
+fn propose_hint(ctx: &OrchCtx) -> &'static str {
+    if is_read_only(&root_config(&ctx.root)) {
+        PROPOSE_SOURCE_HINT
+    } else {
+        PROPOSE_HINT
+    }
+}
 
 fn blocked(what: &str) -> String {
     format!("the orchestrator only coordinates, so {what} is not allowed here. {START_HINT}")
@@ -680,7 +691,7 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
                 .flatten()
                 .any(|word| word.ends_with("config.yml") && is_root_config(ctx, &cwd, word))
             {
-                return Verdict::Block(format!("{refused} {PROPOSE_HINT}"));
+                return Verdict::Block(format!("{refused} {}", propose_hint(ctx)));
             }
 
             return Verdict::Block(refused.clone());
@@ -716,8 +727,9 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
 
     if writes && target.is_some_and(|text| is_root_config(ctx, &cwd, text)) {
         return Verdict::Block(format!(
-            "{} {PROPOSE_HINT}",
-            blocked(&format!("the {tool} tool"))
+            "{} {}",
+            blocked(&format!("the {tool} tool")),
+            propose_hint(ctx)
         ));
     }
 
