@@ -1,4 +1,4 @@
-use ob_diffview::{Span as Words, word_spans};
+use ob_diffview::{Span as Words, token_spans};
 use ob_gui_api::Token;
 
 use crate::lines::{Mark, Span, ViewLine};
@@ -100,7 +100,7 @@ fn mark_pair(out: &mut [ViewLine], lines: &[String], old_at: usize, new_at: usiz
     ) else {
         return;
     };
-    let (left, right) = word_spans(old, new);
+    let (left, right) = token_spans(old, new);
     if !reads_as_edit(old, new, &left) {
         return;
     }
@@ -172,6 +172,7 @@ mod tests {
     #[case::an_edit("-turn it on\n+turn it off", &["on"], &["off"])]
     #[case::another_line("-alpha beta gamma\n+one two three", &[], &[])]
     #[case::file_headers("--- a/x.md\n+++ b/x.md", &[], &[])]
+    #[case::inside_punctuation("-call(one)\n+call(two)", &["one"], &["two"])]
     #[case::second_of_two("-one a\n-two b\n+one a\n+two c", &["b"], &["c"])]
     fn only_the_changed_words_of_a_replaced_line_are_marked(
         #[case] diff: &str,

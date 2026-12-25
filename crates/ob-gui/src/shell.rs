@@ -1677,6 +1677,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        self.proposals.seen_top(self.panel.handle.top_item());
         let (outcome, job) = self.proposals.key(key, text);
         if let Some(job) = job {
             Self::run_proposals_job(job, cx);

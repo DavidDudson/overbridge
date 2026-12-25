@@ -26,12 +26,14 @@ struct Picked {
 struct PickedAll {
     ws: String,
     picks: Vec<Picked>,
+    names: Vec<String>,
 }
 #[derive(Debug)]
 pub struct ProposalsPane {
     slot: Slot<Proposals>,
     cursor: usize,
     scroll: usize,
+    top: Option<usize>,
     picked: Option<Picked>,
     all: Option<PickedAll>,
     /// Change-request note being written, with its proposal.
@@ -50,6 +52,7 @@ impl ProposalsPane {
             slot: Slot::new(),
             cursor: 0,
             scroll: 0,
+            top: None,
             picked: None,
             all: None,
             noting: None,
@@ -174,10 +177,7 @@ impl ProposalsPane {
         if self.scroll == 0 {
             return 0;
         }
-        let above = usize::from(self.slot.error().is_some());
-        let head = self.row().map_or(0, |row| header(row, 0, 0).len());
-
-        above.saturating_add(head).saturating_add(self.scroll)
+        self.head_len().saturating_add(self.scroll)
     }
 
     /// The decision the user confirmed since the last call, once.
@@ -237,9 +237,23 @@ impl ProposalsPane {
         self.all = None;
     }
 
+    pub const fn seen_top(&mut self, top: usize) {
+        self.top = Some(top);
+    }
+
+    fn head_len(&self) -> usize {
+        let above = usize::from(self.slot.error().is_some());
+        let head = self.row().map_or(0, |row| header(row, 0, 0).len());
+
+        above.saturating_add(head)
+    }
+
     fn scroll_diff(&mut self, delta: isize) {
         let len = self.row().map_or(0, |row| row.diff.lines().count());
         self.note = None;
+        if let Some(top) = self.top.take().filter(|_| delta < 0) {
+            self.scroll = self.scroll.min(top.saturating_sub(self.head_len()));
+        }
         self.scroll = step(self.scroll, delta, len);
     }
 
@@ -257,12 +271,19 @@ impl ProposalsPane {
 
     fn pick_all(&self) -> Option<PickedAll> {
         let ws = &self.row()?.ws;
-        let picks: Vec<Picked> = self
+        let pending: Vec<&ProposalRow> = self
             .slot
             .model()?
             .rows
             .iter()
             .filter(|row| &row.ws == ws && row.status == "pending")
+            .collect();
+        let names = pending
+            .iter()
+            .map(|row| format!("#{} {} · {}", row.id, row.file, row.kind))
+            .collect();
+        let picks: Vec<Picked> = pending
+            .iter()
             .map(|row| Picked {
                 ws: row.ws.clone(),
                 id: row.id,
@@ -274,6 +295,7 @@ impl ProposalsPane {
         (!picks.is_empty()).then(|| PickedAll {
             ws: ws.clone(),
             picks,
+            names,
         })
     }
 
@@ -357,6 +379,8 @@ impl ProposalsPane {
                 out.extend(header(row, self.cursor, model.rows.len()));
                 out.extend(diff_lines(&row.diff));
                 out.push(ViewLine::plain("", Token::Ink));
+                let listed = self.all.iter().flat_map(|all| &all.names);
+                out.extend(listed.map(|name| ViewLine::plain(name.clone(), Token::Ink)));
                 out.push(ViewLine::plain(self.prompt(), Token::InkBright));
             }
         }
@@ -701,6 +725,19 @@ mod tests {
     }
 
     #[test]
+    fn scrolling_up_starts_from_the_line_the_view_stopped_at() {
+        let mut long = row("ws1", 3, 2);
+        long.diff = " a\n".repeat(10);
+        let mut pane = pane_with(vec![long], false);
+
+        press(&mut pane, &["j"; 9]);
+        pane.seen_top(8);
+        press(&mut pane, &["k"]);
+
+        assert_eq!(pane.anchor(), 7);
+    }
+
+    #[test]
     fn selecting_a_workspace_moves_to_its_first_pending_proposal_and_counts_them() {
         let mut changed = row("ws2", 1, 1);
         changed.status = "changed".to_owned();
@@ -750,9 +787,16 @@ mod tests {
         press(&mut pane, &["y", "Y", "escape", "y"]);
         assert_eq!(pane.take_call(), []);
         press(&mut pane, &["Y"]);
+        let shown = texts(&pane);
         assert_eq!(
-            texts(&pane).last().map(String::as_str),
-            Some("approve all 2 of ws1 (#1 #2)? y confirms, esc cancels")
+            shown
+                .get(shown.len().saturating_sub(3)..)
+                .unwrap_or_default(),
+            [
+                "#1 README.md · docs",
+                "#2 README.md · docs",
+                "approve all 2 of ws1 (#1 #2)? y confirms, esc cancels"
+            ]
         );
         press(&mut pane, &["y"]);
 
