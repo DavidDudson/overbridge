@@ -61,6 +61,11 @@ fn epic_heading(head: &EpicHead, theme: &Theme, fold: OnFold) -> AnyElement {
                 .text_color(paint(Token::InkBright))
                 .child(head.title.clone()),
         )
+        .children((head.key != head.title && !head.key.is_empty()).then(|| {
+            div()
+                .text_color(paint(Token::InkMuted))
+                .child(head.key.clone())
+        }))
         .child(div().flex_1())
         .child(
             div()

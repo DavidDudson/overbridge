@@ -2224,6 +2224,9 @@ impl Shell {
                 folder
                     .update(cx, |shell, cx| {
                         shell.tabs.work().fold(epic);
+                        shell
+                            .work_scroll
+                            .scroll_to_item(shell.tabs.work().scroll_row());
                         cx.notify();
                     })
                     .unwrap_or_default();
@@ -2240,6 +2243,9 @@ impl Shell {
                     grouper
                         .update(cx, |shell, cx| {
                             shell.tabs.work().set_by_epic(by_epic);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
                             cx.notify();
                         })
                         .unwrap_or_default();

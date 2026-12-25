@@ -12,6 +12,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use ob_state::{Block, Group, Rank, natural, order};
 
 /// In the server's order; `arranged` puts them in list order.
+pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
+    sidebar
+        .workspaces
+        .iter()
+        .map(|row| card(row, prs))
+        .collect()
+}
+
 pub(crate) fn needs_you(sidebar: &Sidebar) -> BTreeSet<String> {
     sidebar
         .workspaces
@@ -24,14 +32,6 @@ pub(crate) fn needs_you(sidebar: &Sidebar) -> BTreeSet<String> {
         })
         .flat_map(|row| [row.item_url.clone(), row.item.clone()])
         .flatten()
-        .collect()
-}
-
-pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
-    sidebar
-        .workspaces
-        .iter()
-        .map(|row| card(row, prs))
         .collect()
 }
 

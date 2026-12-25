@@ -64,6 +64,7 @@ pub struct WorklistPane {
     wants_refresh: bool,
     by_epic: bool,
     folded: BTreeSet<String>,
+    reopen: Option<(String, usize)>,
     needs_you: BTreeSet<String>,
 }
 
@@ -82,6 +83,7 @@ impl Default for WorklistPane {
             wants_refresh: false,
             by_epic: false,
             folded: BTreeSet::new(),
+            reopen: None,
             needs_you: BTreeSet::new(),
         }
     }
@@ -182,6 +184,14 @@ impl WorklistPane {
     }
 
     fn fold_selected(&mut self) {
+        if let Some((epic, at)) = self.reopen.take()
+            && at == self.cursor
+            && self.folded.contains(&epic)
+        {
+            self.folded.remove(&epic);
+            self.select_epic(&epic);
+            return;
+        }
         let epic = self.slot.model().and_then(|list| {
             let shown = self.shown(list);
             let row = shown.get(self.cursor)?;
@@ -190,7 +200,21 @@ impl WorklistPane {
         });
         if let Some(epic) = epic {
             self.fold(&epic);
+            self.select_epic(&epic);
+            self.reopen = Some((epic, self.cursor));
         }
+    }
+
+    fn select_epic(&mut self, epic: &str) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        let (rows, heads) = self.arranged(list);
+        let start = heads
+            .iter()
+            .find(|head| head.key == epic)
+            .map_or(self.cursor, |head| head.before);
+        self.cursor = start.min(rows.len().saturating_sub(1));
     }
 
     fn fold_all(&mut self) {
@@ -711,6 +735,7 @@ mod tests {
     #[rstest]
     #[case::open(&[], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▾ b title  0 need you", "3", "▾ No epic  0 need you", "1"])]
     #[case::fold_selected(&["j", "j", "z"], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▸ b title  0 need you", "▾ No epic  0 need you", "1"])]
+    #[case::fold_twice_reopens(&["j", "j", "z", "z"], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▾ b title  0 need you", "3", "▾ No epic  0 need you", "1"])]
     #[case::fold_all(&["Z"], &["▸ a title  2 of 3 done, 1 needs you", "▸ b title  0 need you", "▸ No epic  0 need you"])]
     #[case::unfold_all(&["Z", "Z"], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▾ b title  0 need you", "3", "▾ No epic  0 need you", "1"])]
     fn by_epic_heads_each_group_and_folds_it(#[case] keys: &[&str], #[case] expected: &[&str]) {

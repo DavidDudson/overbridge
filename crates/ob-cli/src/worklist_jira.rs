@@ -427,7 +427,12 @@ fn add_epic_progress(ctx: &Ctx<'_>, rows: &mut [Value]) {
             continue;
         };
         let progress = read.entry(epic).or_insert_with_key(|epic| {
-            let children = search(ctx, &format!("parent = {epic}"), epic).ok()?;
+            let children = search(
+                ctx,
+                &format!("project IS NOT EMPTY AND parent = {epic}"),
+                epic,
+            )
+            .ok()?;
             let total = children.len();
             let done = children.iter().filter(|child| is_done(child)).count();
 
@@ -664,7 +669,7 @@ mod tests {
         let runner = Fake {
             replies: vec![
                 (
-                    "parent = ENG-0",
+                    "project IS NOT EMPTY AND parent = ENG-0",
                     ok(
                         r#"[{"key":"ENG-1","fields":{"status":{"name":"Done"}}},{"key":"ENG-5","fields":{"status":{"name":"To Do"},"resolution":{"name":"Fixed"}}},{"key":"ENG-6","fields":{"status":{"name":"To Do"}}}]"#,
                     ),
