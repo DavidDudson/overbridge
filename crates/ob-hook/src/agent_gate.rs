@@ -280,6 +280,7 @@ fn called_type(raw: &str) -> String {
         .unwrap_or_else(|| DEFAULT_AGENT_TYPE.to_owned())
 }
 
+// a subagent's child skips the gate: this stops its start releasing a gated start's reservation
 fn note_ungated(meta: &Path, owner: &str, pid: u32, now: u64) -> io::Result<()> {
     fs::create_dir_all(gate_dir(meta))?;
     fs::write(gate_dir(meta).join(format!("{UNGATED}{pid}-{now}")), owner)
@@ -371,6 +372,7 @@ fn decide(
 
     prune_reservations(meta, now);
 
+    // reservations before markers: a start released between the reads counts twice, never zero
     let reserved = reserved_count(meta, (ports.now)());
     let input = Input {
         running: running_agents(meta, (ports.now)()),
