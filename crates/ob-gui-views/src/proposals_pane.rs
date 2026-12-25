@@ -708,6 +708,20 @@ mod tests {
     }
 
     #[test]
+    fn approve_all_leaves_replies_to_be_approved_one_by_one() {
+        let mut reply = row("ws1", 4, 1);
+        reply.kind = "reply".to_owned();
+        let mut pane = pane_with(vec![row("ws1", 3, 2), reply], false);
+
+        press(&mut pane, &["Y", "y"]);
+
+        assert_eq!(
+            pane.take_call(),
+            [proposal_decide_call("ws1", 3, 2, &Verdict::Approve)]
+        );
+    }
+
+    #[test]
     fn only_a_reply_can_be_edited() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
