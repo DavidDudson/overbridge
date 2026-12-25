@@ -2359,7 +2359,7 @@ impl Shell {
     }
 
     fn merge_refusal(&self) -> Option<&'static str> {
-        pr_merge::refusal(self.server, under_agent())
+        pr_merge::refusal(self.link.state(), under_agent())
     }
 
     fn merge_press(&mut self, header: &Header, cx: &Context<'_, Self>) {
