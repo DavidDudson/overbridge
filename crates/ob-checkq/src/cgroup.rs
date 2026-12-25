@@ -83,7 +83,8 @@ fn probe(report: &Path) -> bool {
     ran.is_ok() && take(report).is_some()
 }
 
-pub(crate) fn scoped(cmd: &[String], report: &Path) -> Option<Vec<String>> {
+#[must_use]
+pub fn scoped(cmd: &[String], report: &Path) -> Option<Vec<String>> {
     (!cmd.is_empty() && probe(report)).then(|| wrap(cmd, report))
 }
 
