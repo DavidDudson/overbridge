@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use ob_proto::hook;
-use ob_shellview::command_invocations;
 use ob_shellview::js::re;
+use ob_shellview::{blank_comment_quotes, command_invocations};
 use regress::Regex;
 
 use crate::native::{self, Policy, Who};
@@ -57,12 +57,15 @@ const ALLOWED_TOOLS: [&str; 22] = [
     "ReadMcpResourceTool",
 ];
 
-static MCP_READ: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        r"^mcp__.+__(?:get|search|list|read|fetch|view|lookup|query|find)[A-Za-z_]*$",
-        "i",
-    )
-});
+const READ_VERBS: [&str; 8] = [
+    "get", "search", "list", "read", "fetch", "view", "lookup", "find",
+];
+const WRITE_VERBS: [&str; 29] = [
+    "add", "approve", "archive", "cancel", "clear", "close", "create", "delete", "destroy", "edit",
+    "execute", "insert", "mark", "merge", "move", "patch", "post", "publish", "put", "remove",
+    "rename", "replace", "reset", "run", "send", "set", "update", "upsert", "write",
+];
+const JOINERS: [&str; 3] = ["and", "or", "then"];
 static SAFE_REDIRECT: LazyLock<Regex> =
     LazyLock::new(|| re(r"^>>?\s*(?:&\d|/dev/null(?![^\s;&|]))", ""));
 static ASSIGN: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z_][A-Za-z0-9_]*=", ""));
@@ -74,9 +77,6 @@ static GIT_BRANCH_WRITE: LazyLock<Regex> = LazyLock::new(|| {
 });
 static GIT_ALONE: LazyLock<Regex> =
     LazyLock::new(|| re(r"^(?:--no-pager|--git-dir=.+|--work-tree=.+)$", ""));
-static METHOD_EQ: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:-X|--method=)(.+)$", ""));
-static API_BODY: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^(?:-[fF]|--field|--raw-field|--input)", ""));
 
 /// Read-or-print utilities, each with the flags that would let it write or run a command.
 fn read_util(cmd: &str) -> Option<&'static [&'static str]> {
@@ -430,34 +430,73 @@ fn git_reason(args: &[String]) -> Option<String> {
     }
 }
 
+#[derive(Default)]
+struct ApiCall {
+    methods: Vec<String>,
+    body: bool,
+}
+
+impl ApiCall {
+    fn long(&mut self, long: &str, words: &mut std::slice::Iter<'_, String>) {
+        let (name, value) = long
+            .split_once('=')
+            .map_or((long, None), |(name, value)| (name, Some(value)));
+
+        match name {
+            "method" => self
+                .methods
+                .extend(value.map(str::to_owned).or_else(|| words.next().cloned())),
+            "field" | "raw-field" | "input" => self.body = true,
+            _ => {}
+        }
+    }
+
+    fn short(&mut self, cluster: &str, words: &mut std::slice::Iter<'_, String>) {
+        let Some((at, flag)) = cluster
+            .char_indices()
+            .find(|(_, flag)| matches!(flag, 'X' | 'f' | 'F' | 'H' | 'p' | 'q' | 't'))
+        else {
+            return;
+        };
+        let rest = cluster.get(at.saturating_add(1)..).unwrap_or_default();
+        let value = rest.strip_prefix('=').unwrap_or(rest);
+
+        match flag {
+            'X' if value.is_empty() => self.methods.extend(words.next().cloned()),
+            'X' => self.methods.push(value.to_owned()),
+            'f' | 'F' => self.body = true,
+            _ => {}
+        }
+    }
+}
+
+fn api_call(args: &[String]) -> ApiCall {
+    let mut call = ApiCall::default();
+    let mut words = args.iter();
+
+    while let Some(arg) = words.next() {
+        if let Some(long) = arg.strip_prefix("--") {
+            call.long(long, &mut words);
+        } else if let Some(cluster) = arg.strip_prefix('-') {
+            call.short(cluster, &mut words);
+        }
+    }
+
+    call
+}
+
 fn gh_api_reason(args: &[String]) -> Option<String> {
-    let method_at = args.iter().position(|arg| arg == "-X" || arg == "--method");
-    let method = method_at.map_or_else(
-        || {
-            args.iter().find_map(|arg| {
-                METHOD_EQ
-                    .find(arg)
-                    .and_then(|matched| {
-                        matched
-                            .group(1)
-                            .and_then(|rest| arg.get(rest))
-                            .map(str::to_owned)
-                    })
-                    .filter(|sub_arg| !sub_arg.is_empty())
-            })
-        },
-        |idx| args.get(idx.saturating_add(1)).cloned(),
-    );
+    let call = api_call(args);
 
-    if let Some(matched) = method.filter(|matched| !matched.eq_ignore_ascii_case("GET")) {
-        return Some(blocked(&format!("`gh api --method {matched}`")));
+    if let Some(method) = call
+        .methods
+        .iter()
+        .find(|method| !method.eq_ignore_ascii_case("GET"))
+    {
+        return Some(blocked(&format!("`gh api --method {method}`")));
     }
 
-    if args.iter().any(|arg| API_BODY.find(arg).is_some()) {
-        return Some(blocked("`gh api` with a request body"));
-    }
-
-    None
+    call.body.then(|| blocked("`gh api` with a request body"))
 }
 
 fn gh_reason(args: &[String]) -> Option<String> {
@@ -567,6 +606,46 @@ fn writes_plan(ctx: &OrchCtx, cwd: &Path, target: Option<&str>) -> bool {
     )
 }
 
+fn name_words(name: &str) -> Vec<String> {
+    let mut words = vec![String::new()];
+    let mut lower = false;
+
+    for ch in name.chars() {
+        if !ch.is_ascii_alphanumeric() || (lower && ch.is_ascii_uppercase()) {
+            words.push(String::new());
+        }
+
+        lower = ch.is_ascii_lowercase() || ch.is_ascii_digit();
+
+        if ch.is_ascii_alphanumeric()
+            && let Some(word) = words.last_mut()
+        {
+            word.push(ch.to_ascii_lowercase());
+        }
+    }
+
+    words.retain(|word| !word.is_empty());
+    words
+}
+
+fn mcp_read(tool: &str) -> bool {
+    let Some((_, name)) = tool
+        .strip_prefix("mcp__")
+        .and_then(|rest| rest.split_once("__"))
+    else {
+        return false;
+    };
+    let words = name_words(name);
+
+    words
+        .first()
+        .is_some_and(|verb| READ_VERBS.contains(&verb.as_str()))
+        && !words.windows(2).any(|pair| {
+            matches!(pair, [joiner, verb]
+                if JOINERS.contains(&joiner.as_str()) && WRITE_VERBS.contains(&verb.as_str()))
+        })
+}
+
 fn own_tool(tool: &str) -> bool {
     tool.strip_prefix("mcp__overbridge__")
         .is_some_and(native::orchestrator_may)
@@ -588,6 +667,7 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
             .as_ref()
             .and_then(|text| text.get("command"))
             .map_or_else(String::new, js_string);
+        let command = blank_comment_quotes(&command);
         let segments = match split_command(&command) {
             Ok(sub_arg) => sub_arg,
             Err(Refused(reason)) => return Verdict::Block(reason),
@@ -641,7 +721,7 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
         ));
     }
 
-    if ALLOWED_TOOLS.contains(&tool) || MCP_READ.find(tool).is_some() || own_tool(tool) {
+    if ALLOWED_TOOLS.contains(&tool) || mcp_read(tool) || own_tool(tool) {
         return Verdict::Allow;
     }
 
