@@ -74,10 +74,10 @@ pub(crate) fn work_table(
                 }),
         );
     let span = |span: &Span| {
-        let mark = span.mark.map(|mark| match mark {
-            Mark::Silenced => Icon::new(Lucide::BellOff)
+        let mark = (span.mark == Some(Mark::Silenced)).then(|| {
+            Icon::new(Lucide::BellOff)
                 .with_size(px(f32::from(size::ICON)))
-                .text_color(paint(Token::InkMuted)),
+                .text_color(paint(Token::InkMuted))
         });
         (
             mark,

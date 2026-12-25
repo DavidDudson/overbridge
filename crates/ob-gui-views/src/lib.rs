@@ -9,6 +9,7 @@ mod fetch;
 mod key;
 mod lines;
 mod lists;
+mod proposal_diff;
 mod proposals_pane;
 mod prs;
 mod requests;

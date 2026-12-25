@@ -91,7 +91,7 @@ paths:
 - Add a tunable to `GuiViewsSection` or the `gui-chat` section (root `config.yml` only), the schema, the example file and the README.
 - `gui-chat.enabled` stays off by default.
 - Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).
-- `ob-gui-views` depends on `ob-proto`, `ob-gui-api`, `ob-section`, `ob-units`, `ob-worklist` (the filter terms and priority the TUI uses) and the workspace `serde`, `serde_json`, `schemars`, `thiserror` only.
+- `ob-gui-views` depends on `ob-diffview` (the word spans the diff pane marks), `ob-proto`, `ob-gui-api`, `ob-section`, `ob-units`, `ob-worklist` (the filter terms and priority the TUI uses) and the workspace `serde`, `serde_json`, `schemars`, `thiserror` only.
 
 - Keep `ob-view` builders pure functions over slim serde input types. Put file and process reads in `read.rs` and `caches.rs` with the clock and pid probe injected.
 - Add a model or field in `ob_proto::gui` and the fixtures first, then `ob-view`. Each output `proto/fixtures/gui/<schema>.<case>.json` needs an input `proto/fixtures/gui-input/<schema>.<case>.json`. `crates/ob-view/tests/golden.rs` fails on a stale pair.

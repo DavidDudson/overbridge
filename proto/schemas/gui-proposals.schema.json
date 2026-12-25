@@ -3,11 +3,20 @@
     "ProposalRow": {
       "description": "One change the agent proposed to the user. `why` and `diff` are the agent's own text, never trusted; a decision names `rev`.",
       "properties": {
+        "applied": {
+          "type": "boolean"
+        },
         "diff": {
           "type": "string"
         },
         "dir": {
           "description": "The folder an approval applies the diff in. Absent from an older server.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error": {
           "type": [
             "string",
             "null"

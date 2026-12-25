@@ -10,6 +10,7 @@ use crate::call::{ActionCall, Verdict, proposal_decide_call};
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
+use crate::proposal_diff::diff_lines;
 use crate::slot::Slot;
 
 /// The choice and the proposal it was picked for.
@@ -30,7 +31,7 @@ struct PickedAll {
 pub struct ProposalsPane {
     slot: Slot<Proposals>,
     cursor: usize,
-    reviewing: bool,
+    scroll: usize,
     picked: Option<Picked>,
     all: Option<PickedAll>,
     /// Change-request note being written, with its proposal.
@@ -48,7 +49,7 @@ impl ProposalsPane {
         Self {
             slot: Slot::new(),
             cursor: 0,
-            reviewing: false,
+            scroll: 0,
             picked: None,
             all: None,
             noting: None,
@@ -66,9 +67,9 @@ impl ProposalsPane {
 
     /// Returns whether to redraw. The cursor follows its proposal; a choice or note for one that changed or left is dropped.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
-        let before = self.row().map(|row| (row.ws.clone(), row.id));
+        let before = self.row().map(|row| (row.ws.clone(), row.id, row.rev));
         let changed = self.slot.refresh(fetch, &Self::view_key());
-        let followed = before.as_ref().and_then(|(ws, id)| {
+        let followed = before.as_ref().and_then(|(ws, id, _rev)| {
             self.slot
                 .model()?
                 .rows
@@ -80,7 +81,9 @@ impl ProposalsPane {
         } else {
             let len = self.slot.model().map_or(0, |model| model.rows.len());
             self.cursor = step(self.cursor, 0, len);
-            self.reviewing = false;
+        }
+        if before != self.row().map(|row| (row.ws.clone(), row.id, row.rev)) {
+            self.scroll = 0;
         }
         if self
             .all
@@ -132,6 +135,7 @@ impl ProposalsPane {
             .or_else(|| model.rows.iter().position(of_ws));
         if let Some(index) = found.filter(|index| *index != self.cursor) {
             self.cursor = index;
+            self.scroll = 0;
             self.picked = None;
             self.all = None;
         }
@@ -150,7 +154,7 @@ impl ProposalsPane {
 
     #[must_use]
     pub const fn wants_escape(&self) -> bool {
-        self.reviewing || self.picked.is_some() || self.all.is_some() || self.noting.is_some()
+        self.picked.is_some() || self.all.is_some() || self.noting.is_some()
     }
 
     #[must_use]
@@ -160,14 +164,20 @@ impl ProposalsPane {
 
     #[must_use]
     pub fn anchor(&self) -> usize {
+        let asking = self.picked.is_some()
+            || self.all.is_some()
+            || self.noting.is_some()
+            || self.note.is_some();
+        if asking {
+            return self.lines().len().saturating_sub(1);
+        }
+        if self.scroll == 0 {
+            return 0;
+        }
         let above = usize::from(self.slot.error().is_some());
-        let rows = self.slot.model().map_or(0, |model| model.rows.len());
+        let head = self.row().map_or(0, |row| header(row, 0, 0).len());
 
-        above.saturating_add(if self.reviewing {
-            rows.saturating_add(1)
-        } else {
-            self.cursor
-        })
+        above.saturating_add(head).saturating_add(self.scroll)
     }
 
     /// The decision the user confirmed since the last call, once.
@@ -208,7 +218,7 @@ impl ProposalsPane {
     }
 
     fn pick(&self, verdict: Verdict) -> Option<Picked> {
-        let row = self.row().filter(|_| self.reviewing)?;
+        let row = self.row()?;
 
         Some(Picked {
             ws: row.ws.clone(),
@@ -221,8 +231,16 @@ impl ProposalsPane {
     fn move_cursor(&mut self, delta: isize) {
         let len = self.slot.model().map_or(0, |model| model.rows.len());
         self.cursor = step(self.cursor, delta, len);
+        self.scroll = 0;
+        self.note = None;
         self.picked = None;
         self.all = None;
+    }
+
+    fn scroll_diff(&mut self, delta: isize) {
+        let len = self.row().map_or(0, |row| row.diff.lines().count());
+        self.note = None;
+        self.scroll = step(self.scroll, delta, len);
     }
 
     fn choose(&mut self, verdict: Verdict) {
@@ -238,7 +256,7 @@ impl ProposalsPane {
     }
 
     fn pick_all(&self) -> Option<PickedAll> {
-        let ws = &self.row().filter(|_| self.reviewing)?.ws;
+        let ws = &self.row()?.ws;
         let picks: Vec<Picked> = self
             .slot
             .model()?
@@ -330,33 +348,17 @@ impl ProposalsPane {
             }
             return out;
         };
-        if model.rows.is_empty() {
-            out.push(ViewLine::plain(
+        match self.row() {
+            None => out.push(ViewLine::plain(
                 "nothing is proposed to you",
                 Token::InkMuted,
-            ));
-        }
-        for (index, row) in model.rows.iter().enumerate() {
-            let token = if row.status == "changed" {
-                Token::InkMuted
-            } else {
-                Token::Ink
-            };
-            out.push(ViewLine {
-                spans: vec![
-                    Span::new(format!("{}#{} ", row.ws, row.id), Token::InkBright),
-                    Span::new(format!("{} ", row.kind), Token::InkMuted),
-                    Span::new(row.file.clone(), token),
-                ],
-                selected: index == self.cursor,
-            });
-        }
-        if self.reviewing
-            && let Some(row) = self.row()
-        {
-            out.extend(self.detail(row));
-        } else if let Some(all) = &self.all {
-            out.push(ViewLine::plain(all_prompt(all), Token::InkBright));
+            )),
+            Some(row) => {
+                out.extend(header(row, self.cursor, model.rows.len()));
+                out.extend(diff_lines(&row.diff));
+                out.push(ViewLine::plain("", Token::Ink));
+                out.push(ViewLine::plain(self.prompt(), Token::InkBright));
+            }
         }
         if let Some(note) = &self.note {
             out.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
@@ -365,41 +367,68 @@ impl ProposalsPane {
         out
     }
 
-    fn detail(&self, row: &ProposalRow) -> Vec<ViewLine> {
-        let mut out = vec![
-            ViewLine::plain("", Token::Ink),
-            ViewLine::plain(format!("why   {}", row.why), Token::InkMuted),
-        ];
-        if let Some(note) = &row.note {
-            out.push(ViewLine::plain(format!("asked {note}"), Token::InkMuted));
-        }
-        out.extend(row.diff.lines().map(|line| {
-            let token = match line.chars().next() {
-                Some('+') => Token::StatusDone,
-                Some('-') => Token::StatusFailed,
-                Some('@') => Token::InkBright,
-                _other => Token::Ink,
-            };
-            ViewLine::plain(line, token)
-        }));
-        let prompt = if let Some((_picked, text)) = &self.noting {
+    fn prompt(&self) -> String {
+        if let Some((_picked, text)) = &self.noting {
             format!("change: {text}  (enter sends, esc cancels)")
         } else if let Some(all) = &self.all {
             all_prompt(all)
         } else {
             match self.picked.as_ref().map(|picked| &picked.verdict) {
-                None => {
-                    "a approve  d deny  c ask for a change  Y approve all  esc close".to_owned()
-                }
+                None => "a approve  d deny  c ask for a change  Y approve all  [ ] previous, next  j k scroll".to_owned(),
                 Some(Verdict::Approve) => "approve? y confirms, esc cancels".to_owned(),
                 Some(Verdict::Deny) => "deny? y confirms, esc cancels".to_owned(),
                 Some(Verdict::Change(_note)) => "ask for a change? y confirms".to_owned(),
             }
-        };
-        out.push(ViewLine::plain(prompt, Token::InkBright));
-
-        out
+        }
     }
+}
+
+fn header(row: &ProposalRow, index: usize, total: usize) -> Vec<ViewLine> {
+    let revision = if row.rev > 0 {
+        format!(" · revision {}", row.rev)
+    } else {
+        String::new()
+    };
+    let applied = if row.applied {
+        " · already in the tree"
+    } else {
+        ""
+    };
+    let mut out = vec![
+        ViewLine {
+            spans: vec![
+                Span::new(row.file.clone(), Token::InkBright),
+                Span::new(
+                    format!("{} of {total}", index.saturating_add(1)),
+                    Token::InkMuted,
+                ),
+            ],
+            selected: false,
+        },
+        ViewLine::plain(
+            format!("{}#{} · {}{revision}{applied}", row.ws, row.id, row.kind),
+            Token::InkMuted,
+        ),
+    ];
+    if let Some(dir) = &row.dir {
+        out.push(ViewLine::plain(format!("in    {dir}"), Token::InkMuted));
+    }
+    out.push(ViewLine::plain(
+        format!("why   {}", row.why),
+        Token::InkMuted,
+    ));
+    if let Some(note) = &row.note {
+        out.push(ViewLine::plain(format!("asked {note}"), Token::InkMuted));
+    }
+    if let Some(error) = &row.error {
+        out.push(ViewLine::plain(
+            format!("could not apply: {error}"),
+            Token::StatusFailed,
+        ));
+    }
+    out.push(ViewLine::plain("", Token::Ink));
+
+    out
 }
 
 const UNDER_AGENT: &str = "an agent runs this window: proposals are for the user";
@@ -441,13 +470,10 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
             return KeyOutcome::Consumed;
         }
         match name.as_str() {
-            "j" | "down" => self.move_cursor(1),
-            "k" | "up" => self.move_cursor(-1),
-            "enter" => {
-                self.note = None;
-                self.all = None;
-                self.reviewing = self.row().is_some();
-            }
+            "]" => self.move_cursor(1),
+            "[" => self.move_cursor(-1),
+            "j" | "down" => self.scroll_diff(1),
+            "k" | "up" => self.scroll_diff(-1),
             "a" => self.choose(Verdict::Approve),
             "Y" => self.choose_all(),
             "d" => self.choose(Verdict::Deny),
@@ -455,9 +481,8 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
             "y" => self.confirm(),
             "escape" => {
                 self.note = None;
-                if self.picked.take().is_none() && self.all.take().is_none() {
-                    self.reviewing = false;
-                }
+                self.picked = None;
+                self.all = None;
             }
             _other => return KeyOutcome::Ignored,
         }
@@ -498,6 +523,8 @@ mod tests {
             diff: "@@ -1 +1,2 @@\n a\n+b".to_owned(),
             status: "pending".to_owned(),
             note: None,
+            applied: false,
+            error: None,
         }
     }
 
@@ -526,12 +553,12 @@ mod tests {
     }
 
     #[test]
-    fn a_decision_is_a_call_only_after_review_choice_and_confirm_at_the_shown_revision() {
+    fn a_decision_is_a_call_only_after_choice_and_confirm_at_the_shown_revision() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
-        press(&mut pane, &["a", "y"]);
+        press(&mut pane, &["a"]);
         assert_eq!(pane.take_call(), []);
-        press(&mut pane, &["enter", "a", "y"]);
+        press(&mut pane, &["y"]);
 
         assert_eq!(
             pane.take_call(),
@@ -544,7 +571,7 @@ mod tests {
     fn deny_and_cancel() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
-        press(&mut pane, &["enter", "d", "escape", "y"]);
+        press(&mut pane, &["d", "escape", "y"]);
         assert_eq!(pane.take_call(), []);
         press(&mut pane, &["d", "y"]);
 
@@ -558,7 +585,7 @@ mod tests {
     fn a_change_request_carries_the_written_note() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
-        press(&mut pane, &["enter", "c", "enter"]);
+        press(&mut pane, &["c", "enter"]);
         assert_eq!(pane.take_call(), []);
         pane.insert("shorter, please");
         press(&mut pane, &["backspace", "enter"]);
@@ -579,7 +606,7 @@ mod tests {
     fn an_agent_never_decides_and_the_user_is_told_why() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], true);
 
-        press(&mut pane, &["enter", "a", "y"]);
+        press(&mut pane, &["a", "y"]);
 
         assert_eq!(pane.take_call(), []);
         assert_eq!(
@@ -591,7 +618,7 @@ mod tests {
     #[test]
     fn a_proposal_revised_under_the_cursor_is_never_decided_at_the_old_revision() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
-        press(&mut pane, &["enter", "a"]);
+        press(&mut pane, &["a"]);
         serve(&mut pane, vec![row("ws1", 3, 3)]);
 
         press(&mut pane, &["y"]);
@@ -609,7 +636,7 @@ mod tests {
             vec![row("ws1", 1, 1), row("ws1", 2, 1), row("ws2", 1, 1)],
             false,
         );
-        press(&mut pane, &["j", "enter", "a"]);
+        press(&mut pane, &["]", "a"]);
         serve(&mut pane, vec![row("ws1", 2, 1), row("ws2", 1, 1)]);
 
         press(&mut pane, &["y"]);
@@ -621,22 +648,56 @@ mod tests {
     }
 
     #[test]
-    fn the_list_the_diff_and_the_prompt_show_what_the_user_decides() {
-        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
-        press(&mut pane, &["enter"]);
+    fn one_proposal_shows_with_its_position_folder_and_diff() {
+        let mut comment = row("ws1", 3, 2);
+        comment.dir = Some("/w/ws1/app".to_owned());
+        comment.kind = "comment".to_owned();
+        comment.applied = true;
+        comment.error = Some("patch does not apply".to_owned());
+        let pane = pane_with(vec![comment, row("ws2", 1, 0)], false);
 
         assert_eq!(
             texts(&pane),
             [
-                "ws1#3 docs README.md",
-                "",
+                "README.md1 of 2",
+                "ws1#3 · comment · revision 2 · already in the tree",
+                "in    /w/ws1/app",
                 "why   document it",
+                "could not apply: patch does not apply",
+                "",
                 "@@ -1 +1,2 @@",
                 " a",
                 "+b",
-                "a approve  d deny  c ask for a change  Y approve all  esc close",
+                "",
+                "a approve  d deny  c ask for a change  Y approve all  [ ] previous, next  j k scroll",
             ]
         );
+    }
+
+    #[test]
+    fn previous_and_next_move_one_proposal_and_stop_at_the_ends() {
+        let mut pane = pane_with(vec![row("ws1", 1, 1), row("ws1", 2, 1)], false);
+        let mut seen = Vec::new();
+
+        for name in ["[", "]", "]", "["] {
+            press(&mut pane, &[name]);
+            seen.push(pane.cursor());
+        }
+
+        assert_eq!(seen, [0, 1, 1, 0]);
+    }
+
+    #[test]
+    fn scrolling_brings_a_diff_line_into_view_and_a_prompt_brings_the_end() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+        let mut anchors = vec![pane.anchor()];
+
+        press(&mut pane, &["j"]);
+        anchors.push(pane.anchor());
+        press(&mut pane, &["a"]);
+        anchors.push(pane.anchor());
+
+        assert_eq!(anchors, [0, 5, 8]);
     }
 
     #[test]
@@ -645,13 +706,13 @@ mod tests {
         changed.status = "changed".to_owned();
         let rows = vec![row("ws1", 1, 1), changed, row("ws2", 2, 1)];
         let mut pane = pane_with(rows, false);
-        press(&mut pane, &["enter", "a"]);
+        press(&mut pane, &["a"]);
 
         pane.select_workspace("ws2");
         press(&mut pane, &["y"]);
 
         assert_eq!(pane.take_call(), []);
-        assert_eq!(pane.lines().iter().position(|line| line.selected), Some(2));
+        assert_eq!(pane.cursor(), 2);
         assert_eq!([pane.waiting_in("ws1"), pane.waiting_in("ws2")], [1, 1]);
     }
 
@@ -660,7 +721,7 @@ mod tests {
         let rows = vec![row("ws1", 1, 1), row("ws2", 2, 1)];
         let served = serde_json::to_string(&Proposals { rows: rows.clone() }).unwrap_or_default();
         let mut pane = pane_with(rows, false);
-        press(&mut pane, &["enter", "c"]);
+        press(&mut pane, &["c"]);
 
         pane.select_workspace("ws2");
         let asked = pane.wants_escape();
@@ -686,7 +747,7 @@ mod tests {
         ];
         let mut pane = pane_with(rows, false);
 
-        press(&mut pane, &["Y", "y", "enter", "Y", "escape", "y"]);
+        press(&mut pane, &["y", "Y", "escape", "y"]);
         assert_eq!(pane.take_call(), []);
         press(&mut pane, &["Y"]);
         assert_eq!(
@@ -704,10 +765,10 @@ mod tests {
     #[test]
     fn an_approve_all_is_dropped_when_the_cursor_lands_on_another_workspace() {
         let mut pane = pane_with(vec![row("ws1", 1, 1), row("ws2", 1, 1)], false);
-        press(&mut pane, &["enter", "Y"]);
+        press(&mut pane, &["Y"]);
         serve(&mut pane, vec![row("ws2", 1, 1)]);
 
-        press(&mut pane, &["enter", "y"]);
+        press(&mut pane, &["y"]);
 
         assert_eq!(pane.take_call(), []);
     }
@@ -718,7 +779,7 @@ mod tests {
             vec![row("ws1", 1, 1), row("ws1", 2, 1), row("ws1", 3, 1)],
             false,
         );
-        press(&mut pane, &["enter", "Y"]);
+        press(&mut pane, &["Y"]);
         serve(
             &mut pane,
             vec![row("ws1", 2, 1), row("ws1", 3, 2), row("ws1", 4, 1)],

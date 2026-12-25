@@ -1,8 +1,11 @@
 //! Every colour is a theme [`Token`].
 
+use std::ops::Range;
+
 use gpui::{
-    AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, div, px, rgb,
+    AnyElement, Div, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement as _,
+    ScrollHandle, StatefulInteractiveElement as _, StrikethroughStyle, Styled as _, StyledText,
+    div, px, rgb,
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::{Theme, Token, metrics::size};
@@ -89,6 +92,18 @@ pub(crate) fn wrapped(
                 Token::Deck
             };
             let last = row.spans.len().saturating_sub(1);
+            let line = div().flex().flex_none().min_h(px(f32::from(size::ICON)));
+            if row
+                .spans
+                .iter()
+                .any(|span| !matches!(span.mark, None | Some(Mark::Silenced)))
+            {
+                let fill = row.spans.iter().any(|span| span.mark == Some(Mark::Added));
+                let ground = if fill { Token::DiffAdded } else { background };
+                return line
+                    .bg(paint(ground))
+                    .child(div().flex_1().min_w_0().child(marked(row, theme)));
+            }
 
             div()
                 .flex()
@@ -107,6 +122,32 @@ pub(crate) fn wrapped(
                 }))
                 .min_h(px(f32::from(size::ICON)))
         }))
+}
+
+fn marked(row: &ViewLine, theme: &Theme) -> StyledText {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    let mut text = String::new();
+    let highlights: Vec<(Range<usize>, HighlightStyle)> = row
+        .spans
+        .iter()
+        .map(|span| {
+            let start = text.len();
+            text.push_str(&span.text);
+            let style = HighlightStyle {
+                color: Some(paint(span.token).into()),
+                background_color: (span.mark == Some(Mark::AddedWord))
+                    .then(|| paint(Token::DiffChanged).into()),
+                strikethrough: (span.mark == Some(Mark::RemovedWord)).then(|| StrikethroughStyle {
+                    thickness: px(1.0),
+                    color: None,
+                }),
+                ..HighlightStyle::default()
+            };
+            (start..text.len(), style)
+        })
+        .collect();
+
+    StyledText::new(text).with_highlights(highlights)
 }
 
 /// For a parent that scrolls them with what is above.
@@ -143,7 +184,9 @@ fn column(rows: &[ViewLine], theme: &Theme) -> Div {
                             .flex()
                             .items_center()
                             .child(Icon::new(Lucide::BellOff).with_size(px(f32::from(size::ICON)))),
-                        None => run.child(span.text.trim_end().to_owned()),
+                        Some(Mark::Added | Mark::AddedWord | Mark::RemovedWord) | None => {
+                            run.child(span.text.trim_end().to_owned())
+                        }
                     }
                 }))
         }))
