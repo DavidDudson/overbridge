@@ -1,5 +1,6 @@
 //! What a pane asks the shell to post to the action API; nothing here runs anything. The names are `ob_action::Action::name`, pinned by obd's tests.
 
+use ob_proto::gui::{BindingRow, WorkRow};
 use serde_json::{Map, Value};
 
 const REQUEST_APPROVE: &str = "request-approve";
@@ -17,6 +18,7 @@ const RM_BACKUP: &str = "rm-backup";
 const START: &str = "start";
 
 const SILENCE_TOGGLE: &str = "silence-toggle";
+const BINDING_RUN: &str = "binding-run";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionCall {
@@ -43,6 +45,28 @@ pub enum Verdict {
     Deny,
     /// The note says which change.
     Change(String),
+}
+
+#[must_use]
+pub(crate) fn binding_run_call(
+    binding: &BindingRow,
+    row: &WorkRow,
+    text: Option<&str>,
+) -> ActionCall {
+    let mut call = ActionCall::new(
+        BINDING_RUN,
+        [
+            ("key", binding.key.as_str().into()),
+            ("digest", binding.digest.as_str().into()),
+            ("id", row.id.as_str().into()),
+            ("url", row.url.as_str().into()),
+            ("repo", row.repo.as_str().into()),
+        ],
+    );
+    if let Some(text) = text {
+        call.args.insert("text".to_owned(), text.into());
+    }
+    call
 }
 
 /// The composer's message.

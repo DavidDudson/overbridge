@@ -1396,6 +1396,9 @@ bindings:
 A pane runs one binding at a time: while one runs, another binding key says so instead of starting a second. In the
 Pull Requests pane a binding runs beside a list refresh, and the focused list does not refresh while a prompt is open.
 
+The GUI's Work screen lists the `tickets` bindings above the list and runs one on the selected ticket. A binding with a
+`prompt` asks on that line (Enter runs, Esc cancels). It reads the block when the screen opens and on `r`.
+
 `run` gets these, beside `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF` (a variable with nothing to put in it is left out):
 
 | Pane | Variables |

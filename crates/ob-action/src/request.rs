@@ -34,6 +34,7 @@ pub enum Action {
     ButtonPress,
     /// The `run` of a button, by its id in the repo config. A human decision: a button may deploy.
     ButtonRun,
+    BindingRun,
     WatchToggle,
     PrReady,
     PrDraft,
@@ -65,7 +66,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 36] = [
+const ALL: [Action; 37] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -82,6 +83,7 @@ const ALL: [Action; 36] = [
     Action::AppStop,
     Action::ButtonPress,
     Action::ButtonRun,
+    Action::BindingRun,
     Action::WatchToggle,
     Action::PrReady,
     Action::PrDraft,
@@ -130,6 +132,7 @@ impl Action {
             Self::AppStop => "app-stop",
             Self::ButtonPress => "button-press",
             Self::ButtonRun => "button-run",
+            Self::BindingRun => "binding-run",
             Self::WatchToggle => "watch-toggle",
             Self::PrReady => "pr-ready",
             Self::PrDraft => "pr-draft",
@@ -166,6 +169,7 @@ impl Action {
                 | Self::PrMerge
                 | Self::PrAuto
                 | Self::ButtonRun
+                | Self::BindingRun
                 | Self::ProposalDecide
                 | Self::ReviewApprove
         )
@@ -484,6 +488,7 @@ fn top_args(
         | Action::Relaunch
         | Action::Send
         | Action::ShipRequest
+        | Action::BindingRun
         | Action::RequestApprove
         | Action::RequestDeny
         | Action::ProposalApply
@@ -516,6 +521,24 @@ fn patch_text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Re
 }
 
 /// `diff patch <workspace> <repo> <kind> --patch <text>`.
+fn binding_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["key", "digest", "id", "url", "repo", "text"])?;
+    line.push(button_key(args, "key")?.to_owned());
+    line.push(word(args, "digest")?.to_owned());
+    line.push(word(args, "id")?.to_owned());
+    for name in ["url", "repo"] {
+        line.push(if args.contains_key(name) {
+            text(args, name)?.to_owned()
+        } else {
+            String::new()
+        });
+    }
+    if args.contains_key("text") {
+        line.push(free_text(args, "text")?.to_owned());
+    }
+    Ok(())
+}
+
 fn diff_patch_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["workspace", "repo", "kind", "patch"])?;
     line.push(word(args, "workspace")?.to_owned());
@@ -687,6 +710,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::AppStart | Action::AppStop => vec!["app".to_owned()],
         Action::ButtonPress => vec!["top".to_owned(), "press".to_owned()],
         Action::ButtonRun => vec!["top".to_owned(), "run".to_owned()],
+        Action::BindingRun => vec![action.name().to_owned()],
         Action::WatchToggle => vec!["watch".to_owned(), "toggle".to_owned()],
         Action::PrReady => vec!["prs".to_owned(), "act".to_owned(), "ready".to_owned()],
         Action::PrDraft => vec!["prs".to_owned(), "act".to_owned(), "draft".to_owned()],
@@ -735,6 +759,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Model => model_args(args, &mut line)?,
         Action::FitHeights => fit_heights_args(args, &mut line)?,
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
+        Action::BindingRun => binding_args(args, &mut line)?,
         Action::ShipRequest => {
             only(args, &["workspace"])?;
             line.push(word(args, "workspace")?.to_owned());
@@ -1050,6 +1075,7 @@ mod tests {
     #[case("app-stop", json!({"workspace": "w1", "id": "web", "repo": "app"}), &["app", "web", "stop", "--ws", "w1", "--repo", "app"])]
     #[case("button-press", json!({"workspace": "w1", "key": "r"}), &["top", "press", "r", "--ws", "w1"])]
     #[case("button-run", json!({"workspace": "w1", "repo": "app", "id": "deploy"}), &["top", "run", "deploy", "--ws", "w1", "--repo", "app"])]
+    #[case("binding-run", json!({"key": "N", "digest": "d1", "id": "12", "url": "https://x.test/12", "repo": "acme/app", "text": "-v"}), &["binding-run", "N", "d1", "12", "https://x.test/12", "acme/app", "-v"])]
     #[case("watch-toggle", json!({"ref": "acme/app#12"}), &["watch", "toggle", "acme/app#12"])]
     #[case("pr-ready", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "ready", "acme/app#12", "--head", "abc123"])]
     #[case("pr-update", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "update", "acme/app#12", "--head", "abc123"])]
@@ -1097,6 +1123,9 @@ mod tests {
     #[case("button-run", json!({"workspace": "w1", "repo": "app", "id": "--all"}), 400)]
     #[case("button-run", json!({"workspace": "w1", "id": "deploy"}), 400)]
     #[case("button-run", json!({"workspace": "w1", "repo": "app", "id": "deploy", "run": "rm -rf /"}), 400)]
+    #[case("binding-run", json!({"key": "NN", "digest": "d1", "id": "12", "url": "u", "repo": "app"}), 400)]
+    #[case("binding-run", json!({"key": "N", "digest": "d1", "id": "--all", "url": "u", "repo": "app"}), 400)]
+    #[case("binding-run", json!({"key": "N", "digest": "d1", "id": "12", "url": "u", "repo": "app", "run": "rm -rf /"}), 400)]
     #[case("watch-toggle", json!({"ref": "acme/app"}), 400)]
     #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
     #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]

@@ -1247,7 +1247,8 @@ impl Shell {
     /// True when a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
-        let popup = self.controller.prompt().is_some();
+        let popup = self.controller.prompt().is_some()
+            || (self.overlay == Overlay::Tab(Tab::Work) && self.tabs.prompting());
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.review.noting(), Field::Note),
@@ -1601,6 +1602,24 @@ impl Shell {
         self.reviews_scroll.scroll_to_item(line);
     }
 
+    fn binding_prompt_key(
+        &mut self,
+        tab: Tab,
+        keystroke: &gpui::Keystroke,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        if tab != Tab::Work || !self.tabs.prompting() {
+            return false;
+        }
+        self.tabs
+            .work()
+            .prompt_key(&key_of(keystroke), keystroke.key_char.as_deref());
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        true
+    }
+
     /// True when the pane used it.
     fn tab_key(
         &mut self,
@@ -1610,6 +1629,9 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = &key_of(keystroke);
+        if self.binding_prompt_key(tab, keystroke, cx) {
+            return true;
+        }
         let outcome = if tab == Tab::Requests {
             let (outcome, job) = self.requests.key(key, keystroke.key_char.as_deref());
             if let Some(job) = job {
