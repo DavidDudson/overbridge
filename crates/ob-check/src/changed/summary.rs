@@ -504,7 +504,7 @@ impl Scan {
 
 /// The tasks of an Nx static-output run: each `> nx run project:target [cache note]` header, the lines under it, and the "Failed tasks" list at the end.
 pub(crate) fn parse_nx_run(output: &str) -> NxRun {
-    let plain = super::ansi::strip_ansi(output);
+    let plain = ob_termtext::strip_ansi(output);
     let mut scan = Scan::default();
 
     for line in plain.split('\n') {

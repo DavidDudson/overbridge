@@ -74,14 +74,9 @@ fn owner_of(root: &Path, repo: &str) -> Option<String> {
     let text = std::fs::read_to_string(root.join("repos.toml")).ok()?;
     let data: toml::Table = toml::from_str(&text).ok()?;
     let url = data.get("repos")?.get(repo)?.get("url")?.as_str()?;
-    let slug = regex::Regex::new(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
-        .ok()?
-        .captures(url)?
-        .get(1)?
-        .as_str()
-        .to_owned();
+    let repo = url.parse::<ob_ids::GithubRepo>().ok()?;
 
-    slug.split('/').next().map(str::to_ascii_lowercase)
+    Some(repo.owner().as_ref().to_ascii_lowercase())
 }
 
 /// The default branch of `repo`: its registered one, else what its bare clone's HEAD names; `main` with no repo.

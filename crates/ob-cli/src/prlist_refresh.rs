@@ -16,6 +16,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use ob_config::{RootLayers, load_root_layers};
+use ob_ids::{GithubTarget, GithubUrl};
 use ob_prlist::{NotifAnswer, NotifState, NotifVerdict, RestReply};
 use regress::Regex;
 use serde_json::{Map, Value};
@@ -493,9 +494,6 @@ fn ungate(row: Value) -> Value {
 
 /// The `slug#number` of each PR URL, lower-cased.
 fn watched_keys(urls: &[&str]) -> Result<HashSet<String>, Bad> {
-    let re = Regex::new(r"github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)")
-        .ok()
-        .ok_or(Bad::Unsupported)?;
     let mut keys = HashSet::new();
 
     for url in urls {
@@ -503,13 +501,12 @@ fn watched_keys(urls: &[&str]) -> Result<HashSet<String>, Bad> {
             return Err(Bad::Unsupported);
         }
 
-        if let Some(msg) = re.find(url)
-            && let (Some(slug), Some(number)) = (msg.group(1), msg.group(2))
+        if let Ok(found) = url.parse::<GithubUrl>()
+            && let GithubTarget::Pull(number) = found.target()
         {
             keys.insert(format!(
-                "{}#{}",
-                url.get(slug).unwrap_or("").to_ascii_lowercase(),
-                url.get(number).unwrap_or("")
+                "{}#{number}",
+                found.repo().to_string().to_ascii_lowercase()
             ));
         }
     }

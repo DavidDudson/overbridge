@@ -7,6 +7,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use ob_glob::wildcard;
+
 use crate::cleanup_rounds::ReadError;
 use crate::cleanup_scan::PrState;
 
@@ -67,17 +69,6 @@ pub(crate) struct Policy<'policy> {
     pub(crate) now_ms: u64,
 }
 
-/// `*` matches any run of characters, `/` included.
-pub(crate) fn glob(pattern: &str, text: &str) -> bool {
-    let Some((head, rest)) = pattern.split_once('*') else {
-        return pattern == text;
-    };
-
-    text.strip_prefix(head).is_some_and(|tail| {
-        (0..=tail.len()).any(|at| tail.get(at..).is_some_and(|left| glob(rest, left)))
-    })
-}
-
 pub(crate) fn judge(branch: &RemoteBranch, policy: &Policy<'_>) -> Verdict {
     if policy.held.contains(&branch.name) {
         return Verdict::Keep(Hold::Held);
@@ -86,7 +77,7 @@ pub(crate) fn judge(branch: &RemoteBranch, policy: &Policy<'_>) -> Verdict {
     if policy
         .patterns
         .iter()
-        .any(|pattern| glob(pattern, &branch.name))
+        .any(|pattern| wildcard(pattern, &branch.name))
     {
         return Verdict::Keep(Hold::Pattern);
     }
@@ -364,8 +355,28 @@ mod tests {
     #[case("a*c*e", "abcde", true)]
     #[case("a*c", "abd", false)]
     #[case("main", "main2", false)]
+    #[case("main", "main", true)]
+    #[case("", "", true)]
+    #[case("", "a", false)]
+    #[case("*", "", true)]
+    #[case("**/x", "x", false)]
+    #[case("**/x", "a/b/x", true)]
+    #[case("a/**", "a", false)]
+    #[case("a/**/b", "a/b", false)]
+    #[case("a/**/b", "a/c/d/b", true)]
+    #[case("a?c", "abc", false)]
+    #[case("a?c", "a?c", true)]
+    #[case("[ab]", "a", false)]
+    #[case("[ab]*", "[ab]c", true)]
+    #[case("{a,b}", "a", false)]
+    #[case("{a,b}", "{a,b}", true)]
+    #[case("x{*", "x{y", true)]
+    #[case("a\\*", "a\\b", true)]
+    #[case("Main", "main", false)]
+    #[case("a*a", "a", false)]
+    #[case("*é*", "café/x", true)]
     fn globs(#[case] pattern: &str, #[case] text: &str, #[case] want: bool) {
-        assert_eq!(glob(pattern, text), want);
+        assert_eq!(wildcard(pattern, text), want);
     }
 
     #[test]

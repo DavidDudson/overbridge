@@ -109,6 +109,10 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
   "ansi",
 ] }
 
+globset = { version = "0.4", default-features = false }
+
+granit-parser = { version = "3.1", default-features = false, features = ["std", "error_messages"] }
+
 # ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences), so JS patterns keep their meaning.
 regress = { version = "0.12", default-features = false, features = ["std"] }
 

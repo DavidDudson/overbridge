@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-glob = { path = "../ob-glob" }
 ob-section = { path = "../ob-section" }
 ob-shellview = { path = "../ob-shellview" }
 schemars.workspace = true

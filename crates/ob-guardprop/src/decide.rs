@@ -10,8 +10,8 @@ use sha2::{Digest as _, Sha256};
 
 use crate::env::{Env, Reply, find};
 use crate::failure::Failure;
-use crate::source::advice;
 use crate::patch::try_patch;
+use crate::source::advice;
 use crate::store::{Proposal, Status, read, read_config, write};
 use crate::view::describe;
 

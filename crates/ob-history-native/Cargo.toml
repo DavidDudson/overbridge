@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_history_native"
 
 [dependencies]
+ob-ids = { path = "../ob-ids" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-history = { path = "../ob-history" }

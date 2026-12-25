@@ -5103,6 +5103,7 @@ dependencies = [
  "ob-shellview",
  "ob-spawn",
  "ob-stacks",
+ "ob-termtext",
  "ob-ws",
  "pretty_assertions",
  "regress",
@@ -5158,6 +5159,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-git",
+ "ob-ids",
  "ob-meter",
  "ob-prlist",
  "ob-proto",
@@ -5186,6 +5188,8 @@ dependencies = [
 name = "ob-config"
 version = "0.1.0-dev"
 dependencies = [
+ "granit-parser 3.1.0",
+ "ob-ids",
  "ob-request-policy",
  "ob-section",
  "ob-units",
@@ -5311,8 +5315,10 @@ version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
  "ob-fs",
+ "ob-ids",
  "ob-prlist",
  "ob-spawn",
+ "ob-termtext",
  "pretty_assertions",
  "regex",
  "reqwest",
@@ -5335,6 +5341,15 @@ dependencies = [
  "rstest",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-glob"
+version = "0.1.0-dev"
+dependencies = [
+ "globset",
+ "pretty_assertions",
+ "rstest",
 ]
 
 [[package]]
@@ -5510,6 +5525,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-history",
+ "ob-ids",
  "ob-proto",
  "pretty_assertions",
  "rstest",
@@ -5616,6 +5632,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-glob",
  "ob-guard",
  "ob-history-native",
  "ob-inbox",
@@ -5786,6 +5803,7 @@ name = "ob-prlist"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-ids",
  "pretty_assertions",
  "regex",
  "serde_json",
@@ -5966,6 +5984,7 @@ dependencies = [
 name = "ob-sandbox"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-glob",
  "ob-section",
  "ob-shellview",
  "pretty_assertions",
@@ -6209,6 +6228,7 @@ dependencies = [
  "ob-explore",
  "ob-feed",
  "ob-git",
+ "ob-ids",
  "ob-mux",
  "ob-pane",
  "ob-sidebar",
@@ -6274,6 +6294,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
  "ob-gh",
+ "ob-ids",
  "ob-prlist",
  "ob-proto",
  "pretty_assertions",
@@ -6303,6 +6324,7 @@ dependencies = [
  "ob-gui-diff",
  "ob-history",
  "ob-history-native",
+ "ob-ids",
  "ob-inbox",
  "ob-localreview",
  "ob-mux",
@@ -6432,6 +6454,7 @@ dependencies = [
  "ob-gui-views",
  "ob-history",
  "ob-history-native",
+ "ob-ids",
  "ob-inbox",
  "ob-job",
  "ob-launch",

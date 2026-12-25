@@ -4,10 +4,12 @@
 //! proof. Fields are private, no `Deref`.
 
 mod error;
+mod github;
 mod id;
 mod path;
 mod rules;
 
 pub use error::IdError;
+pub use github::{GithubName, GithubOwner, GithubRepo, GithubTarget, GithubUrl, GithubUrlError};
 pub use id::{BranchName, IssueNumber, PrNumber, RepoName, SessionId, WorkspaceName};
 pub use path::{AbsPath, PathError, RelPath};

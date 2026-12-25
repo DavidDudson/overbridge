@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use ob_ids::{GithubTarget, GithubUrl};
 use ob_prlist::is_rabbit_check;
 use serde_json::Value;
 
@@ -307,38 +308,28 @@ fn reviewer_view(view: &Value, copilot_threads: u64, rabbit_threads: u64) -> Vie
 
 /// The `gh api graphql` call listing a PR's review threads; none when `url` is not a GitHub PR URL.
 fn threads_command(url: &str) -> Option<Vec<String>> {
-    const HOST: &str = "github.com/";
+    let found = url.parse::<GithubUrl>().ok()?;
+    let GithubTarget::Pull(number) = found.target() else {
+        return None;
+    };
+    let repo = found.repo();
 
-    for (at, _) in url.match_indices(HOST) {
-        let rest = url.get(at.saturating_add(HOST.len())..)?;
-        let mut parts = rest.splitn(4, '/');
-        let (owner, repo, pull, tail) =
-            (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
-        let digits: String = tail.chars().take_while(char::is_ascii_digit).collect();
-
-        if owner.is_empty() || repo.is_empty() || pull != "pull" || digits.is_empty() {
-            continue;
-        }
-
-        return Some(
-            [
-                "gh".to_owned(),
-                "api".to_owned(),
-                "graphql".to_owned(),
-                "-f".to_owned(),
-                format!("query={THREADS_QUERY}"),
-                "-F".to_owned(),
-                format!("owner={owner}"),
-                "-F".to_owned(),
-                format!("repo={repo}"),
-                "-F".to_owned(),
-                format!("number={digits}"),
-            ]
-            .to_vec(),
-        );
-    }
-
-    None
+    Some(
+        [
+            "gh".to_owned(),
+            "api".to_owned(),
+            "graphql".to_owned(),
+            "-f".to_owned(),
+            format!("query={THREADS_QUERY}"),
+            "-F".to_owned(),
+            format!("owner={}", repo.owner().as_ref()),
+            "-F".to_owned(),
+            format!("repo={}", repo.name().as_ref()),
+            "-F".to_owned(),
+            format!("number={number}"),
+        ]
+        .to_vec(),
+    )
 }
 
 /// Copilot's and `CodeRabbit`'s open threads, and people's when the list was not cut short.

@@ -199,6 +199,36 @@ fn a_command_line_value_keeps_the_type_it_was_written_with(
     json!("zed"),
     "# managed by me\ndefaults:\n  ide: zed\n"
 )]
+#[case::sibling_keys_with_a_colon(
+    "defaults:\n  commands:\n    test:unit: bun test unit\n    build: x\n",
+    &["defaults", "commands", "build"],
+    json!("y"),
+    "defaults:\n  commands:\n    test:unit: bun test unit\n    build: y\n"
+)]
+#[case::replace_a_key_with_a_colon(
+    "commands:\n  test:unit: a # keep\n",
+    &["commands", "test:unit"],
+    json!("b"),
+    "commands:\n  test:unit: b # keep\n"
+)]
+#[case::add_beside_a_key_with_a_hash(
+    "repos:\n  owner/repo#42:\n    ide: zed\n",
+    &["repos", "web", "ide"],
+    json!("zed"),
+    "repos:\n  owner/repo#42:\n    ide: zed\n  web:\n    ide: zed\n"
+)]
+#[case::beside_a_multi_line_value(
+    "a: |\n  b: not a key\nc:\n  d: one\n    two\n  e: 1\n",
+    &["c", "e"],
+    json!(2),
+    "a: |\n  b: not a key\nc:\n  d: one\n    two\n  e: 2\n"
+)]
+#[case::after_a_key_with_wide_characters(
+    "é:x: 1 # ü\n",
+    &["é:x"],
+    json!(2),
+    "é:x: 2 # ü\n"
+)]
 fn the_edit_changes_one_value_and_nothing_else(
     #[case] text: &str,
     #[case] path: &[&str],

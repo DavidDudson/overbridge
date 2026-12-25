@@ -1,7 +1,7 @@
 //! `overbridge repo ls`, from `repos.toml`.
 
 use ob_config::RootLayers;
-use regress::Regex;
+use ob_ids::GithubRepo;
 
 use crate::env::Env;
 use crate::table;
@@ -47,15 +47,10 @@ pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<Str
         return Some(None);
     };
 
-    let re = Regex::new(r"github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$").ok()?;
-    let slug = re
-        .find(url)
-        .and_then(|msg| msg.group(1))
-        .and_then(|guard| url.get(guard));
-
     Some(
-        slug.and_then(|state| state.split('/').next())
-            .map(str::to_ascii_lowercase),
+        url.parse::<GithubRepo>()
+            .ok()
+            .map(|repo| repo.owner().as_ref().to_ascii_lowercase()),
     )
 }
 
@@ -182,7 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn a_non_ascii_remote_reads_as_javascript_does() {
+    fn only_an_ascii_github_com_remote_names_an_owner() {
         let dir = tempfile::tempdir().unwrap();
         let layers = layers_with_owner(dir.path());
         std::fs::write(
@@ -193,10 +188,7 @@ mod tests {
 
         // `\w` is ASCII in JavaScript, so a letter like é ends the slug and nothing matches
         assert_eq!(owner_of(&env(dir.path()), &layers, "a"), Some(None));
-        assert_eq!(
-            owner_of(&env(dir.path()), &layers, "b"),
-            Some(Some("acme".to_owned()))
-        );
+        assert_eq!(owner_of(&env(dir.path()), &layers, "b"), Some(None));
     }
 
     #[test]

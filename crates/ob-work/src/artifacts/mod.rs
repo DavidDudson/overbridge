@@ -15,10 +15,11 @@ use std::io::Read as _;
 use std::path::PathBuf;
 
 use ob_cli::Env;
+use ob_termtext::strip_ansi;
 use serde_json::Value;
 
 use self::scan::{Artifact, Dirs, Kind, ORCHESTRATOR};
-use self::text::{len16, strip_ansi};
+use self::text::len16;
 use crate::{Exit, Io};
 
 /// A failure of the command, worded as it is printed after `overbridge: `.

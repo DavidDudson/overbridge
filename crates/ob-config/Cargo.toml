@@ -10,6 +10,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+granit-parser.workspace = true
+ob-ids = { path = "../ob-ids" }
 ob-request-policy = { path = "../ob-request-policy" }
 ob-section = { path = "../ob-section" }
 regex.workspace = true

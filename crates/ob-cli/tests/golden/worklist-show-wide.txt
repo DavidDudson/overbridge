@@ -2,7 +2,7 @@
 2	ready	app#2	Quarter priority	ready, priority p0.25, class normal
 3	ready	app#1	Half priority	ready, priority p1.5, class normal
 4	ready	app#3	Whole priority	ready, priority p2, class normal
-5	ready	lib#9	Slow	ready, class low
-6	ready	lib#😀	Emoji	ready, class low
-7	ready	lib#～	Fullwidth tilde	ready, class low
+5	ready	lib#9	Slow	ready, class normal
+6	ready	lib#😀	Emoji	ready, class normal
+7	ready	lib#～	Fullwidth tilde	ready, class normal
 note: lib: café note

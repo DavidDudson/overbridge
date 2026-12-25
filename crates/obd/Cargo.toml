@@ -18,6 +18,7 @@ name = "obd"
 path = "src/main.rs"
 
 [dependencies]
+ob-ids = { path = "../ob-ids" }
 anyhow.workspace = true
 bytes.workspace = true
 clap.workspace = true

@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use ob_ids::GithubUrl;
 use serde_json::{Map, Value};
 
 use crate::bulk::GraphQl;
@@ -16,22 +17,8 @@ pub(crate) const URLS_PER_QUERY: usize = 20;
 /// An issue or PR page on github.com, the only kind the scan can read.
 #[must_use]
 pub fn is_github_item(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://github.com/") else {
-        return false;
-    };
-    let parts: Vec<&str> = rest.split('/').collect();
-    let name_ok = |text: &str| {
-        !text.is_empty()
-            && text
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
-    };
-    matches!(parts.as_slice(), [owner, repo, kind, number]
-        if name_ok(owner)
-            && name_ok(repo)
-            && matches!(*kind, "issues" | "pull")
-            && !number.is_empty()
-            && number.bytes().all(|byte| byte.is_ascii_digit()))
+    url.parse::<GithubUrl>()
+        .is_ok_and(|item| item.to_string() == url)
 }
 
 // `publishedAt` is when a review or comment became visible; a pending review was created earlier and has none yet

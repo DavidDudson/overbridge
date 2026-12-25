@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use ob_history::num::{js_str, num};
 use ob_history::time::parse_iso;
+use ob_ids::GithubRepo;
 
 use crate::Gh;
 
@@ -767,34 +768,7 @@ pub(crate) fn write_snapshot(meta: &Path, ws: &str, links: &Value) -> std::io::R
 /// ssh or https GitHub URLs.
 #[must_use]
 pub(crate) fn owner_repo(url: &str) -> Option<String> {
-    let mut from = 0;
-
-    while let Some(at) = url.get(from..)?.find("github.com") {
-        let rest = url.get(from.saturating_add(at).saturating_add("github.com".len())..)?;
-
-        from = from.saturating_add(at).saturating_add(1);
-
-        let Some(rest) = rest.strip_prefix([':', '/']) else {
-            continue;
-        };
-        let Some((owner, name)) = rest.split_once('/') else {
-            continue;
-        };
-        let name = name.strip_suffix('/').unwrap_or(name);
-        let name = if name.len() > 4 {
-            name.strip_suffix(".git").unwrap_or(name)
-        } else {
-            name
-        };
-        let plain = |text: &str| {
-            !text.is_empty() && !text.chars().any(|ch| ch == '/' || ch.is_whitespace())
-        };
-
-        if plain(owner) && plain(name) {
-            return Some(format!("{owner}/{name}"));
-        }
-    }
-    None
+    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
 }
 
 #[cfg(test)]

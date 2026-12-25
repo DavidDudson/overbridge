@@ -1,0 +1,20 @@
+[package]
+name = "ob-glob"
+description = "The glob matching shared by the crates, on globset"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+globset.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_work"
 
 [dependencies]
+ob-ids = { path = "../ob-ids" }
 ob-apps = { path = "../ob-apps" }
 ob-argv = { path = "../ob-argv" }
 ob-browser = { path = "../ob-browser" }
