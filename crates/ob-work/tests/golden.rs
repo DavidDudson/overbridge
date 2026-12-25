@@ -908,6 +908,73 @@ fn silence_toggle_refuses_an_unlisted_url_while_the_work_list_is_unknown() -> Re
     Ok(())
 }
 
+fn silenced_world(list: Option<&str>) -> Res<(tempfile::TempDir, Env)> {
+    let (dir, env) = silence_world()?;
+
+    std::fs::write(
+        env.meta().join("silenced.json"),
+        r#"{"items":{"https://github.com/acme/app/issues/99":{"state":"silenced","at":"2026-12-01T00:00:00.000Z"}}}"#,
+    )?;
+    match list {
+        Some(body) => std::fs::write(env.meta().join("worklist.json"), body)?,
+        None => std::fs::remove_file(env.meta().join("worklist.json"))?,
+    }
+
+    Ok((dir, env))
+}
+
+#[test]
+fn silence_toggle_prunes_nothing_from_a_partial_work_list() -> Res<()> {
+    let (_dir, env) = silenced_world(Some(r#"{"at":5,"rows":[],"notes":[],"partial":true}"#))?;
+
+    silence(
+        &env,
+        &ob_work::NoServer,
+        &["toggle", "https://github.com/acme/app/pull/3"],
+    )?;
+
+    assert!(std::fs::read_to_string(env.meta().join("silenced.json"))?.contains("issues/99"));
+
+    Ok(())
+}
+
+#[test]
+fn silence_ls_lists_the_stored_items_while_the_work_list_is_unknown() -> Res<()> {
+    let (_dir, env) = silenced_world(None)?;
+    let (_, out, _) = silence(&env, &ob_work::NoServer, &["ls"])?;
+
+    assert!(
+        out.contains("https://github.com/acme/app/issues/99\t2026-12-01T00:00:00.000Z"),
+        "{out}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn silence_refresh_does_not_rescan_work_items_while_the_work_list_is_unknown() -> Res<()> {
+    let (_dir, env) = silenced_world(None)?;
+    std::fs::write(
+        env.meta().join("prlist-reviews.json"),
+        r#"{"at":1000,"rows":[]}"#,
+    )?;
+    let server = Scan(std::sync::Mutex::new(Vec::new()));
+
+    silence(&env, &server, &["refresh"])?;
+    silence(&env, &server, &["refresh"])?;
+
+    assert_eq!(
+        server
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len(),
+        1
+    );
+
+    Ok(())
+}
+
 #[test]
 fn silence_toggle_never_replaces_a_store_it_cannot_read() -> Res<()> {
     for body in ["{ half", "[]", "{\"item\":{}}"] {

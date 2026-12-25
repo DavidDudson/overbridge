@@ -9,7 +9,8 @@ use crate::prlist_refresh::Kind;
 
 pub struct Server<'a> {
     pub fetch: &'a dyn Fn() -> Option<Value>,
-    pub hand: &'a dyn Fn(&Value) -> Option<usize>,
+    pub ready: &'a dyn Fn() -> Result<(), String>,
+    pub hand: &'a dyn Fn(&Value) -> Result<usize, String>,
 }
 
 impl std::fmt::Debug for Server<'_> {
@@ -72,7 +73,7 @@ pub fn run(
 
     match words.as_slice() {
         ["worklist", "refresh", rest @ ..] => {
-            crate::worklist_refresh::run(env, git, rest, server.hand, log)
+            crate::worklist_refresh::run(env, git, rest, server, log)
         }
         ["top", "refresh", rest @ ..] => crate::top_refresh::run(env, git, rest, server.fetch, log),
         ["prs", "refresh", rest @ ..] => crate::prlist_refresh::run(env, Kind::Prs, rest, log),

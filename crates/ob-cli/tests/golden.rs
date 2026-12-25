@@ -67,6 +67,9 @@ const CONFIG_CASES: &[(&str, &str)] = &[
     ("commands", "config-get-map.txt"),
 ];
 
+/// The golden cases over the `worklist-root` and wide fixtures. The wide one has float priorities,
+/// keys that sort differently by UTF-16 than by byte, a non-ASCII remote under a root `owners`
+/// layer, and flags after `show`, which are ignored.
 #[rstest]
 #[case::plain("worklist-root", "worklist-show.txt")]
 #[case::wide("worklist-wide-root", "worklist-show-wide.txt")]

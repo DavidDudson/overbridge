@@ -128,6 +128,7 @@ mod parity {
                         .map(|(_, value)| value.clone())
                 },
                 now: &|| 1_800_000_000_000,
+                ready: &|| Ok(()),
                 hand: &|body| {
                     let batch = &body["reads"];
                     let reads = serde_json::from_value(batch.clone()).unwrap();
@@ -135,7 +136,7 @@ mod parity {
                     let list = merge(Some(&previous), &notes, reads, body["at"].as_i64().unwrap());
                     *held.borrow_mut() = serde_json::to_string_pretty(&list).unwrap() + "\n";
 
-                    list["rows"].as_array().map(Vec::len)
+                    Ok(list["rows"].as_array().unwrap().len())
                 },
             },
         );
@@ -198,17 +199,46 @@ mod parity {
                 runner: &Scripts,
                 vars: &|key| (key == "GH_CONFIG_DIR").then(|| config.to_str().unwrap().to_owned()),
                 now: &|| 1_800_000_000_000,
-                hand: &|_| None,
+                ready: &|| Ok(()),
+                hand: &|_| Err("the server answered HTTP 500".to_owned()),
             },
         );
 
         assert_eq!(
             (exit, line.as_deref(), seeded(&env)),
             (
-                Exit::Code(0),
-                Some("worklist: not saved: no server"),
+                Exit::Code(1),
+                Some("worklist: not saved: the server answered HTTP 500"),
                 before
             )
+        );
+    }
+
+    #[test]
+    fn no_board_is_read_when_the_server_cannot_take_the_result() {
+        struct Unused;
+
+        impl Runner for Unused {
+            fn run(&self, cmd: &[String]) -> Out {
+                panic!("read {cmd:?}");
+            }
+        }
+        let (_dir, env) = root();
+        let (exit, line) = run_with(
+            &env,
+            &Committed,
+            &Ports {
+                runner: &Unused,
+                vars: &|_| None,
+                now: &|| 1_800_000_000_000,
+                ready: &|| Err("no server".to_owned()),
+                hand: &|_| Ok(0),
+            },
+        );
+
+        assert_eq!(
+            (exit, line.as_deref()),
+            (Exit::Code(1), Some("worklist: not saved: no server"))
         );
     }
 }

@@ -158,11 +158,19 @@ fn listed_rows(meta: &Path, held: Option<&Value>) -> Vec<Row> {
         .collect()
 }
 
+fn partial(held: Option<&Value>) -> bool {
+    held.and_then(|list| list.get("partial")?.as_bool()) == Some(true)
+}
+
+fn unknown(held: Option<&Value>) -> bool {
+    held.is_none() || partial(held)
+}
+
 /// The URLs every tab lists, or none while any list was never read.
 fn listed_urls(meta: &Path, held: Option<&Value>) -> Option<BTreeSet<String>> {
     let lists = lists(meta, held);
 
-    if lists.iter().any(|line| line.at == 0) {
+    if partial(held) || lists.iter().any(|line| line.at == 0) {
         return None;
     }
 
@@ -420,13 +428,29 @@ fn keep_newest(
         .collect()
 }
 
+fn unlisted(store: &Store, rows: &[Row]) -> Vec<Row> {
+    store
+        .iter()
+        .filter(|(url, (state, _))| state == "silenced" && !rows.iter().any(|row| &row.url == url))
+        .map(|(url, _)| Row {
+            url: url.clone(),
+            ..Row::default()
+        })
+        .collect()
+}
+
 /// `silence ls`: one `url<TAB>since` line per silenced row, or `nothing silenced`.
 fn ls(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
     let held = held_worklist(server);
     let meta = env.meta();
     let store = read_store(&meta);
     let mentions = read_mentions(&meta).by_url;
-    let lines: Vec<String> = listed_rows(&meta, held.as_ref())
+    let mut rows = listed_rows(&meta, held.as_ref());
+
+    if unknown(held.as_ref()) {
+        rows.extend(unlisted(&store, &rows));
+    }
+    let lines: Vec<String> = rows
         .iter()
         .filter(|result| is_silenced(result, &store, &mentions))
         .map(|result| {
@@ -614,6 +638,20 @@ fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, SilenceError>
         })?
 }
 
+fn unseen(urls: &[String], rows: &[Row], blind: bool) -> bool {
+    urls.iter()
+        .filter(|unit| !(blind && unit.contains("/issues/")))
+        .any(|unit| {
+            !rows.iter().any(|result| {
+                &result.url == unit
+                    && result
+                        .updated_at
+                        .as_deref()
+                        .is_some_and(|ticket| !ticket.is_empty())
+            })
+        })
+}
+
 /// `silence refresh`: scans every watched URL for a mention into `mentions.json`.
 ///
 /// Skipped while no watched item changed and the last scan is young and good. A failed scan keeps the last
@@ -621,21 +659,13 @@ fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, SilenceError>
 fn refresh(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
     let meta = env.meta();
     let now = io.now_ms;
-    let rows = listed_rows(&meta, held_worklist(server).as_ref());
+    let held = held_worklist(server);
+    let rows = listed_rows(&meta, held.as_ref());
     let urls = watched_urls(&rows, &read_store(&meta));
     let sig = signature(&urls, &rows);
     let old = read_mentions(&meta);
     // an item no tab lists has no update time to watch, so its set is scanned every time
-    let unseen = urls.iter().any(|unit| {
-        !rows.iter().any(|result| {
-            &result.url == unit
-                && result
-                    .updated_at
-                    .as_deref()
-                    .is_some_and(|ticket| !ticket.is_empty())
-        })
-    });
-    let kept = !unseen
+    let kept = !unseen(&urls, &rows, unknown(held.as_ref()))
         && old.error.is_none()
         && old.signature.as_deref() == Some(sig.as_str())
         && is_young(old.at, now);

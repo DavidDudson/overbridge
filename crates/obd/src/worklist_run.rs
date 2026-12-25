@@ -1,6 +1,18 @@
+//! `POST /refresh/worklist[?force=1]` answered in obd.
+//!
+//! One run per window however many panes ask: the plan (`ob_cli::plan_boards`), one cached read per
+//! board (key `Board::key`, 60 s, stale for 10 min after a failure, 4 at a time), then
+//! the reads merged into the list obd holds. A failed read that has an earlier one
+//! serves it with a note; with none it adds a note and no rows, and the repo's last good rows stay
+//! in that list. A GitHub read is refused while the rate gate is paused unless the refresh is
+//! forced, and a failed one feeds the gate. The reply is `{served: <ms>}`; `worklist` is published
+//! when the list changes. A config not read here (`Fail::Unsupported`) is left to the upstream: `answer`
+//! returns none. The board cache keys are per process, and the reads run on blocking threads of
+//! this process.
+
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cache::{Cache, GetOptions, Options};
@@ -36,10 +48,10 @@ type Fetching<Value> = Pin<Box<dyn Future<Output = Result<Value, String>> + Send
 struct Inner {
     env: Env,
     gate: Arc<RateGate>,
-    boards: Cache<Read>,
+    boards: Cache<(i64, Read)>,
     run: Cache<i64>,
     unsupported: AtomicBool,
-    published: AtomicI64,
+    published: AtomicU64,
 }
 
 /// The refresher of the work list.
@@ -88,7 +100,7 @@ impl WorklistHandle {
                 boards: cache_of(BOARDS_IN_FLIGHT),
                 run: cache_of(1),
                 unsupported: AtomicBool::new(false),
-                published: AtomicI64::new(0),
+                published: AtomicU64::new(0),
             }),
         }
     }
@@ -96,7 +108,7 @@ impl WorklistHandle {
 
 impl Inner {
     /// One board read on a blocking thread; a failed one is an error, so the cache serves the earlier read.
-    async fn read(self: Arc<Self>, board: Board, force: bool) -> Result<Read, String> {
+    async fn read(self: Arc<Self>, board: Board, force: bool) -> Result<(i64, Read), String> {
         let paused = self.gate.message().filter(|_| !force);
 
         if board.is_github()
@@ -108,6 +120,7 @@ impl Inner {
         let facts = paused.is_none();
         let env = self.env.clone();
         let github = board.is_github();
+        let started = now_ms();
         let read = tokio::task::spawn_blocking(move || {
             let values = Values::new(&env.meta());
             let ctx = Ctx {
@@ -128,7 +141,7 @@ impl Inner {
 
         if read.failed.is_empty() {
             self.observe_unread(&read);
-            return Ok(read);
+            return Ok((started, read));
         }
         let why = read
             .notes
@@ -155,26 +168,26 @@ impl Inner {
     }
 
     /// One board through its cache entry; a failure with nothing to serve is a note and no rows.
-    async fn board(self: Arc<Self>, board: Board, force: bool) -> Read {
+    async fn board(self: Arc<Self>, board: Board, force: bool) -> (i64, Read) {
         let name = board.name().to_owned();
         let failed = board.failed();
         let key = board.key();
         let me = Arc::clone(&self);
-        let fetch = move || -> Fetching<Read> { Box::pin(me.read(board, force)) };
+        let fetch = move || -> Fetching<(i64, Read)> { Box::pin(me.read(board, force)) };
         let opts = GetOptions::new(TTL_MS, STALE_MS);
         let opts = if force { opts.force() } else { opts };
 
         match self.boards.get(&key, fetch, opts).await {
             Ok(got) => match got.error {
                 Some(why) => {
-                    let mut stale = got.value;
+                    let (read_at, mut stale) = got.value;
 
                     stale.notes.push(format!(
                         "{name}: {} (showing the last read)",
                         first_line(&why)
                     ));
 
-                    stale
+                    (read_at, stale)
                 }
                 None => got.value,
             },
@@ -186,17 +199,21 @@ impl Inner {
                     format!("{name}: {line}")
                 };
 
-                Read {
+                let read = Read {
                     rows: Vec::new(),
                     notes: vec![note],
                     failed,
                     ..Read::default()
-                }
+                };
+
+                (now_ms(), read)
             }
         }
     }
 
+    /// The plan, every board, then the list obd holds; the time its oldest read was started.
     async fn once(self: Arc<Self>, store: WorklistStore, force: bool) -> Result<i64, String> {
+        let mut at = now_ms();
         let env = self.env.clone();
         let planned = tokio::task::spawn_blocking(move || plan_boards(&env, &Cli))
             .await
@@ -215,9 +232,11 @@ impl Inner {
         let mut reads = Vec::with_capacity(tasks.len());
 
         for task in tasks {
-            reads.push(task.await.map_err(|err| err.to_string())?);
+            let (read_at, read) = task.await.map_err(|err| err.to_string())?;
+
+            at = at.min(read_at);
+            reads.push(read);
         }
-        let at = now_ms();
         store.merge(&plan.notes, reads, at);
         self.unsupported.store(false, Ordering::SeqCst);
 
@@ -232,15 +251,17 @@ pub(crate) async fn answer(
     events: &Events,
     force: bool,
 ) -> Option<Reply> {
-    let (inner, store) = (Arc::clone(&handle.inner), store.clone());
-    let fetch = move || -> Fetching<i64> { Box::pin(inner.once(store, force)) };
+    let (inner, held) = (Arc::clone(&handle.inner), store.clone());
+    let fetch = move || -> Fetching<i64> { Box::pin(inner.once(held, force)) };
     let opts = GetOptions::new(TTL_MS, STALE_MS);
     let opts = if force { opts.force() } else { opts };
 
     match handle.inner.run.get("worklist", fetch, opts).await {
         Ok(got) => {
             // the refresher serves its own cache, so only a new build is a change
-            if handle.inner.published.swap(got.value, Ordering::SeqCst) != got.value {
+            let revision = store.revision();
+
+            if handle.inner.published.swap(revision, Ordering::SeqCst) != revision {
                 events.publish("worklist");
             }
 
@@ -294,6 +315,37 @@ mod tests {
             ),
             (json!([]), json!([]), first["served"].clone(), false)
         );
+    }
+
+    #[tokio::test]
+    async fn a_run_over_a_cached_board_is_stamped_with_when_that_board_was_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("repos.toml"),
+            "[repos.app]\nurl = \"git@github.com:acme/app.git\"\ndefault_branch = \"main\"\n",
+        )
+        .expect("repos");
+        std::fs::write(
+            dir.path().join("config.yml"),
+            "version: 1\ngithub-orgs: [acme]\ndefaults:\n  project-management:\n    name: github\n    project: acme/app\n",
+        )
+        .expect("config");
+        let refresher = handle(dir.path());
+        let store = WorklistStore::default();
+        let plan = plan_boards(&refresher.inner.env, &Cli).expect("plan");
+        let board = plan.boards.first().expect("a board");
+        let seed = || -> Fetching<(i64, Read)> {
+            Box::pin(std::future::ready(Ok((100, Read::default()))))
+        };
+        let _seeded = refresher
+            .inner
+            .boards
+            .get(&board.key(), seed, GetOptions::new(TTL_MS, STALE_MS))
+            .await;
+
+        let _reply = answer(&refresher, &store, &Events::default(), false).await;
+
+        assert_eq!(store.rows().expect("held")["at"], json!(100));
     }
 
     #[tokio::test]

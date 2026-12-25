@@ -37,16 +37,39 @@ pub(crate) fn fetch() -> Option<Value> {
     held(call("GET", "/view/worklist/rows", None, READ))
 }
 
-pub(crate) fn hand(body: &Value) -> Option<usize> {
-    let answer = call(
+fn answered(answer: Option<(u16, String)>, silence: &str) -> Result<String, String> {
+    match answer {
+        Some((200, body)) => Ok(body),
+        Some((status, _)) => Err(format!("the server answered HTTP {status}")),
+        None => Err(silence.to_owned()),
+    }
+}
+
+fn saved(answer: Option<(u16, String)>) -> Result<usize, String> {
+    let body = answered(answer, "the server did not answer (timed out or stopped)")?;
+
+    serde_json::from_str::<Value>(&body)
+        .ok()
+        .and_then(|reply| reply.get("rows")?.as_u64())
+        .and_then(|rows| usize::try_from(rows).ok())
+        .ok_or_else(|| "the server gave an unreadable answer".to_owned())
+}
+
+pub(crate) fn reach() -> Result<(), String> {
+    if std::env::var("OVERBRIDGE_NO_SERVER").is_ok_and(|value| !value.is_empty()) {
+        return Err("the server is off (OVERBRIDGE_NO_SERVER)".to_owned());
+    }
+
+    answered(call("GET", "/status", None, READ), "no server").map(drop)
+}
+
+pub(crate) fn hand(body: &Value) -> Result<usize, String> {
+    saved(call(
         "POST",
         "/refresh/worklist/result",
         Some(body.to_string()),
         HAND,
-    );
-    let rows = held(answer)?.get("rows")?.as_u64()?;
-
-    usize::try_from(rows).ok()
+    ))
 }
 
 fn rows_to_show(call: &Call<'_>, local: &dyn Fn() -> Option<Value>) -> Option<Value> {
@@ -57,7 +80,7 @@ fn rows_to_show(call: &Call<'_>, local: &dyn Fn() -> Option<Value>) -> Option<Va
         Some((404, _)) => {
             let _asked = call("POST", "/refresh/worklist");
 
-            held(rows())
+            held(rows()).or_else(local)
         }
         _ => local(),
     }
@@ -106,6 +129,32 @@ mod tests {
                     "GET /view/worklist/rows".to_owned()
                 ]
             )
+        );
+    }
+
+    #[test]
+    fn a_server_that_still_has_no_list_after_a_refresh_is_read_around() {
+        let empty = |_: &str, _: &str| Some((404, String::new()));
+
+        assert_eq!(
+            rows_to_show(&empty, &|| Some(serde_json::json!({"at": 1}))),
+            Some(serde_json::json!({"at": 1}))
+        );
+    }
+
+    #[test]
+    fn a_result_that_is_not_saved_names_why() {
+        assert_eq!(
+            [
+                saved(None),
+                saved(Some((409, String::new()))),
+                saved(Some((200, r#"{"rows":2}"#.to_owned())))
+            ],
+            [
+                Err("the server did not answer (timed out or stopped)".to_owned()),
+                Err("the server answered HTTP 409".to_owned()),
+                Ok(2)
+            ]
         );
     }
 

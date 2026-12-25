@@ -1,3 +1,7 @@
+//! `overbridge worklist refresh`: read every registered repo's board into the list obd holds.
+//!
+//! Input that cannot be judged (an odd config, a reply of an unexpected shape, a `gh` token in the environment) is refused before the list is handed over.
+
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -8,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::env::Env;
 use crate::git::Git;
-use crate::refresh::Exit;
+use crate::refresh::{Exit, Server};
 use crate::worklist_board::{
     Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_rows,
     is_word_char, key_of, parse_project, project_rows, pull_rows,
@@ -309,8 +313,11 @@ pub fn read_board(ctx: &Ctx<'_>, board: &Board, facts: bool) -> Read {
     read_source(ctx, &board.0, facts)
 }
 
+/// Merges the plan's notes and the reads, keeping the last good rows of a failed repo.
 #[must_use]
 pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, now: i64) -> Value {
+    let last = previous_rows(previous);
+    let partial = lacks_rows(&last, &reads);
     let mut read = Read::default();
 
     for part in reads {
@@ -324,7 +331,6 @@ pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, 
         read.stale_waits.extend(part.stale_waits);
         read.reread_blockers.extend(part.reread_blockers);
     }
-    let last = previous_rows(previous);
     let mut fresh = read.rows;
 
     keep_facts(&last, &mut fresh, &read.stale_facts);
@@ -348,7 +354,28 @@ pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, 
         fields.insert("waits".to_owned(), Value::Array(waits));
     }
 
+    if partial && let Some(fields) = cache.as_object_mut() {
+        fields.insert("partial".to_owned(), Value::Bool(true));
+    }
+
     cache
+}
+
+fn lacks_rows(last: &[Value], reads: &[Read]) -> bool {
+    let held = |name: &String| {
+        last.iter().any(|row| {
+            row.get("repo").and_then(Value::as_str) == Some(name)
+                || row
+                    .get("repos")
+                    .and_then(Value::as_array)
+                    .is_some_and(|repos| repos.iter().any(|repo| repo.as_str() == Some(name)))
+        })
+    };
+
+    reads.iter().any(|part| {
+        (!part.failed.is_empty() && !part.failed.iter().any(&held))
+            || part.unread.iter().any(|name| !held(name))
+    })
 }
 
 /// A source that fails adds a note and no rows.
@@ -903,7 +930,8 @@ pub struct Ports<'a> {
     pub runner: &'a dyn Runner,
     pub vars: &'a dyn Fn(&str) -> Option<String>,
     pub now: &'a dyn Fn() -> i64,
-    pub hand: &'a dyn Fn(&Value) -> Option<usize>,
+    pub ready: &'a dyn Fn() -> Result<(), String>,
+    pub hand: &'a dyn Fn(&Value) -> Result<usize, String>,
 }
 
 impl std::fmt::Debug for Ports<'_> {
@@ -920,8 +948,13 @@ pub fn run_with(env: &Env, git: &dyn Git, ports: &Ports<'_>) -> (Exit, Option<St
         runner,
         vars,
         now,
+        ready,
         hand,
     } = *ports;
+
+    if let Err(why) = ready() {
+        return unsaved(&why);
+    }
     let values = Values::new(&env.meta());
     let ctx = Ctx {
         runner,
@@ -931,17 +964,17 @@ pub fn run_with(env: &Env, git: &dyn Git, ports: &Ports<'_>) -> (Exit, Option<St
     };
 
     match gather(env, git, &ctx, now()) {
-        Ok(batch) => {
-            let line = hand(&json!(batch)).map_or_else(
-                || "worklist: not saved: no server".to_owned(),
-                |count| summary(&batch, count),
-            );
-
-            (Exit::Code(0), Some(line))
-        }
+        Ok(batch) => match hand(&json!(batch)) {
+            Ok(count) => (Exit::Code(0), Some(summary(&batch, count))),
+            Err(why) => unsaved(&why),
+        },
         Err(Fail::Failed(why)) => (Exit::Code(1), Some(format!("worklist: {why}"))),
         Err(Fail::Unsupported) => (Exit::Code(1), Some(format!("worklist: {UNSUPPORTED}"))),
     }
+}
+
+fn unsaved(why: &str) -> (Exit, Option<String>) {
+    (Exit::Code(1), Some(format!("worklist: not saved: {why}")))
 }
 
 /// `overbridge worklist refresh`; the words after it are ignored.
@@ -949,14 +982,15 @@ pub fn run(
     env: &Env,
     git: &dyn Git,
     _args: &[&str],
-    hand: &dyn Fn(&Value) -> Option<usize>,
+    server: &Server<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
     let ports = Ports {
         runner: &CommandRunner,
         vars: &|key_k| std::env::var(key_k).ok(),
         now: &now_ms,
-        hand,
+        ready: server.ready,
+        hand: server.hand,
     };
     let (exit, line) = run_with(env, git, &ports);
 
@@ -1404,6 +1438,23 @@ mod tests {
         assert_eq!(
             list,
             json!({"at":5,"rows":[row("app","1")],"notes":["plan","app: HTTP 502"],"waits":[wait("u1","u2")]})
+        );
+    }
+
+    #[test]
+    fn a_list_missing_a_failed_repo_with_no_held_rows_is_partial() {
+        let failed = || Read {
+            failed: vec!["app".to_owned()],
+            ..Read::default()
+        };
+        let held = json!({"at":1,"rows":[{"repo":"app","id":"1","title":"t","url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":""}],"notes":[]});
+
+        assert_eq!(
+            (
+                merge(None, &[], vec![failed()], 5)["partial"].clone(),
+                merge(Some(&held), &[], vec![failed()], 5)["partial"].clone()
+            ),
+            (json!(true), Value::Null)
         );
     }
 

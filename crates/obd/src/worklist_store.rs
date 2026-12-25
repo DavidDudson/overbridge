@@ -19,6 +19,7 @@ struct Held {
     doc: Option<Arc<Value>>,
     at: i64,
     tried: Option<Instant>,
+    revision: u64,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -46,13 +47,18 @@ impl WorklistStore {
         if held.doc.is_some() && held.at > at {
             return false;
         }
-        let newer = held.doc.is_none() || at > held.at;
         let doc = merge(held.doc.as_deref(), notes, reads, at);
+        let changed = held.doc.as_deref() != Some(&doc);
 
         held.doc = Some(Arc::new(doc));
         held.at = at;
+        held.revision = held.revision.saturating_add(u64::from(changed));
 
-        newer
+        changed
+    }
+
+    pub(crate) fn revision(&self) -> u64 {
+        self.held().revision
     }
 
     fn claim_refresh(&self, now: Instant) -> bool {

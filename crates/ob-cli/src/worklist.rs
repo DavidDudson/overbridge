@@ -1,3 +1,4 @@
+//! `overbridge worklist show`: the ranked work list a Claude reads, from the list obd holds.
 //!
 //! A registered repo whose committed config cannot be judged is not served.
 
@@ -122,6 +123,7 @@ fn row_of(value: &Value) -> Option<Row> {
     })
 }
 
+/// The cache: its valid rows and its notes.
 pub(crate) fn read_cache(cache: &Value) -> (Vec<Row>, Vec<String>) {
     let (Some(Value::Array(rows)), Some(Value::Array(notes))) =
         (cache.get("rows"), cache.get("notes"))

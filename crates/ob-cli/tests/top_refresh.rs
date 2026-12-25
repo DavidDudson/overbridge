@@ -247,7 +247,8 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
 
     let server = Server {
         fetch: &|| held(&env),
-        hand: &|_| None,
+        ready: &|| Ok(()),
+        hand: &|_| Ok(0),
     };
     let exit = run(&env, &GitCli, &args, &server, &mut |line| {
         logged.push(line.to_owned());
@@ -338,7 +339,8 @@ fn a_command_it_does_not_serve_is_left_to_typescript() {
 
     let server = Server {
         fetch: &|| None,
-        hand: &|_| None,
+        ready: &|| Ok(()),
+        hand: &|_| Ok(0),
     };
 
     assert_eq!(

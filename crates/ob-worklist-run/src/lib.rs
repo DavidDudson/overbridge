@@ -71,6 +71,7 @@ impl Machine {
     }
 }
 
+/// Empty when the held list is missing or not a cache.
 fn read_cache(held: Option<&serde_json::Value>) -> (i64, Vec<WorkRow>, Vec<String>) {
     let Some(serde_json::Value::Object(cache)) = held else {
         return (0, Vec::new(), Vec::new());
