@@ -9,6 +9,7 @@ Rules that apply everywhere:
 
 - `overbridge hook` and `guard --record` run on every tool call, so they load a fixed list of modules. Before adding an import to any file the hook loads, read `.agents/rules/hook.md`.
 - Keep code generic: no repo names, ports, URLs, or branch conventions outside config. Config that can loosen safety (`hooks`, `buttons`, `guard`, `timeouts`, `check-scope`, and the other root-only blocks) is read only from the root `config.yml`. A new config key goes in the schema (`config.schema.json` or `overbridge.schema.json`), the example file, and the README.
+- Gate every breaking change (`!` or `BREAKING CHANGE:`) behind `ob_proc::next_major`: the old behaviour stays the default, and both paths are tested. A change that removes a gate releases it to stable.
 - Process lookups go through `crates/ob-proc`, tmux through `crates/ob-mux`, state changes through `with_state`. Every periodic child, `gh` and `git` call has a time limit.
 - Keep logic pure over injected dependencies and unit-test it. Put I/O in a thin `*-run` or `*-cmd` crate. Tests never call a real `gh`, `jira`, tmux, or server (`start: false`).
 - The guard fails closed. Any new path that removes or lists workspaces skips orchestration tabs and admin, iceboxed, and review workspaces.

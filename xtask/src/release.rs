@@ -1,25 +1,21 @@
-//! `cargo xtask release-next <last-tag>`: the next release version, from the conventional commits on stdin.
-//!
-//! Stdin is `git log --format=%B%x00 <last-tag>..HEAD`: each NUL ends one message. `fix` and `perf` release a patch,
-//! `feat` a
-//! minor, a `!` or a `BREAKING CHANGE:` line a major.
-
 use thiserror::Error;
 
-/// The tag the next version is counted from is not `vX.Y.Z`.
 #[derive(Debug, Error)]
-#[error("release: {0:?} is not a vX.Y.Z tag")]
-pub(crate) struct BadTag(String);
-
-/// The largest bump of the range wins.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Bump {
-    Patch,
-    Minor,
-    Major,
+pub(crate) enum Refused {
+    #[error("release: {0:?} is not auto or any")]
+    Mode(String),
+    #[error("release: {0:?} is not a vX.Y.Z tag")]
+    Tag(String),
+    #[error("release: {0:?} is not a YYYYMMDD date")]
+    Date(String),
 }
 
-/// The subject's type and whether it carries a `!`: `feat(scope)!: x` gives `feat` and true.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Auto,
+    Any,
+}
+
 fn parse_subject(subject: &str) -> Option<(&str, bool)> {
     let (head, _) = subject.split_once(':')?;
     let (head, bang) = head
@@ -30,72 +26,64 @@ fn parse_subject(subject: &str) -> Option<(&str, bool)> {
     (!kind.is_empty() && kind.chars().all(|ch| ch.is_ascii_lowercase())).then_some((kind, bang))
 }
 
-fn bump_of(message: &str) -> Option<Bump> {
+fn is_fix(message: &str) -> bool {
     let subject = message.lines().next().unwrap_or_default();
     let breaking_note = message.lines().any(|line| {
         let line = line.trim_start_matches(['*', '-', ' ']);
 
         line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:")
     });
-    let (kind, bang) = parse_subject(subject)?;
 
-    if bang || breaking_note {
-        return Some(Bump::Major);
-    }
-
-    match kind {
-        "feat" => Some(Bump::Minor),
-        "fix" | "perf" => Some(Bump::Patch),
-        _ => None,
-    }
+    !breaking_note && matches!(parse_subject(subject), Some(("fix" | "perf", false)))
 }
 
-fn parse_version(tag: &str) -> Result<[u64; 3], BadTag> {
-    let bad = || BadTag(tag.to_owned());
-    let mut parts = tag.strip_prefix('v').ok_or_else(bad)?.split('.');
-    let mut next = || -> Result<u64, BadTag> {
-        parts
-            .next()
-            .and_then(|part| part.parse().ok())
-            .ok_or_else(bad)
-    };
+fn parse_version(tag: &str) -> Option<[u64; 3]> {
+    let mut parts = tag.strip_prefix('v')?.split('.');
+    let mut next = || parts.next()?.parse::<u64>().ok();
     let version = [next()?, next()?, next()?];
 
-    if parts.next().is_some() {
-        return Err(bad());
-    }
-
-    Ok(version)
+    parts.next().is_none().then_some(version)
 }
 
-/// The next version without the `v`; `None` when no commit since `last_tag` releases. A `manifest` (root `Cargo.toml`)
-/// version ahead of `last_tag` (a deliberate jump or
-/// an unfinished release) wins over the commits.
-///
-/// # Errors
-/// `last_tag` is not `vX.Y.Z`.
-pub(crate) fn next_version(
-    last_tag: &str,
-    log: &str,
-    manifest: Option<&str>,
-) -> Result<Option<String>, BadTag> {
-    let [major, minor, patch] = parse_version(last_tag)?;
-    let bump = log
-        .split('\0')
-        .map(str::trim_start)
-        .filter_map(bump_of)
-        .max();
-    let ahead = manifest.filter(|text| {
-        parse_version(&format!("v{text}")).is_ok_and(|parsed| parsed > [major, minor, patch])
-    });
-
-    if let Some(declared) = ahead {
-        return Ok(bump.map(|_| declared.to_owned()));
+fn parse_date(date: &str) -> Option<(u64, u64)> {
+    if date.len() != 8 || !date.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
     }
 
-    Ok(bump.map(|bump| match bump {
-        Bump::Major => format!("{}.0.0", major.saturating_add(1)),
-        Bump::Minor => format!("{major}.{}.0", minor.saturating_add(1)),
-        Bump::Patch => format!("{major}.{minor}.{}", patch.saturating_add(1)),
+    let year = date.get(..4)?.parse().ok()?;
+    let month = date.get(4..6)?.parse().ok()?;
+
+    (1..=12).contains(&month).then_some((year, month))
+}
+
+pub(crate) fn next_version(
+    mode: &str,
+    last_tag: &str,
+    date: &str,
+    log: &str,
+) -> Result<Option<String>, Refused> {
+    let mode = match mode {
+        "auto" => Mode::Auto,
+        "any" => Mode::Any,
+        _ => return Err(Refused::Mode(mode.to_owned())),
+    };
+    let [major, minor, patch] =
+        parse_version(last_tag).ok_or_else(|| Refused::Tag(last_tag.to_owned()))?;
+    let (year, month) = parse_date(date).ok_or_else(|| Refused::Date(date.to_owned()))?;
+    let mut messages = log
+        .split('\0')
+        .map(str::trim_start)
+        .filter(|message| !message.is_empty());
+    let releases = match mode {
+        Mode::Auto => messages.any(is_fix),
+        Mode::Any => messages.next().is_some(),
+    };
+
+    Ok(releases.then(|| {
+        if (major, minor) == (year, month) {
+            format!("{year}.{month}.{}", patch.saturating_add(1))
+        } else {
+            format!("{year}.{month}.0")
+        }
     }))
 }
