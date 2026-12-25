@@ -4148,6 +4148,38 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
+        use std::io::{BufRead as _, BufReader, Write as _};
+
+        let dir =
+            std::path::PathBuf::from("/tmp").join(format!("obg-refresh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let sock = dir.join("obd.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).expect("binds");
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accepts");
+            let head: Vec<String> = BufReader::new(&stream)
+                .lines()
+                .map(|line| line.expect("reads"))
+                .take_while(|line| !line.is_empty())
+                .collect();
+            stream
+                .write_all(b"HTTP/1.0 202 Accepted\r\n\r\n")
+                .expect("writes");
+            head
+        });
+        let daemon = Daemon::new(sock, Duration::from_secs(2));
+
+        assert_eq!(post_refresh(Some(&daemon)), Ok(()));
+        assert_eq!(
+            server.join().expect("server").first().map(String::as_str),
+            Some("POST /refresh/worklist?force=1 HTTP/1.0")
+        );
+        assert_eq!(post_refresh(None), Err(DOWN.to_owned()));
+        std::fs::remove_dir_all(&dir).expect("removes");
+    }
+
     #[gpui::test]
     fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
         let theme = Theme::darcula();
