@@ -624,6 +624,7 @@ impl Shell {
             return;
         }
         self.switch_error = None;
+        self.diff_error = None;
         self.cover = Cover::None;
         self.over.full = Some(workspace);
         window.focus(&self.focus, cx);
