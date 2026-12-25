@@ -13,6 +13,7 @@ mod lines;
 mod lists;
 mod perf_pane;
 mod proposal_diff;
+mod proposal_notes;
 mod proposals_pane;
 mod prs;
 mod requests;

@@ -22,6 +22,7 @@ paths:
 - The orchestrator guard may allow `overbridge rm <ws>` only for a live-marked, clean workspace (`rm_allow.rs`).
 
 - Show each proposal's target folder (`dir`) in the review header, so the user sees where an approval applies.
+- Send a proposal's line notes in `proposal-decide`'s `note` as one string that names each file line. Approve and deny take it too, and the review result lists theirs under `notes`.
 - Write proposal store files 0600 in a 0700 folder, atomically by rename, with at most 20 open proposals.
 - `guard apply` and `reject` refuse under an agent (exit 77), in an admin workspace and off a TTY. Show the diff, confirm, then re-check the file is unchanged before the rename.
 - When the root `config.yml` or its folder is not writable, `guard apply` refuses, and no reply or guard hint names it: they give the change to make in the generating source.

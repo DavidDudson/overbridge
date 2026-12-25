@@ -8,31 +8,36 @@
 
 use ob_propose::{Status, lock_decisions};
 
-use crate::act::{ActDeps, act};
+use crate::act::{ActDeps, act_noted};
 use crate::ui::Action;
 
 const USAGE: &str = "usage: propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]";
+
+type Parsed = (u64, u64, Action, Option<String>);
 
 fn number(word: &str) -> Result<u64, String> {
     word.parse()
         .map_err(|_unreadable| format!("{word} is not a number. {USAGE}"))
 }
 
-fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {
+fn parse(words: &[String]) -> Result<Parsed, String> {
     let [id, rev, verdict, rest @ ..] = words else {
         return Err(USAGE.to_owned());
     };
-    let action = match (verdict.as_str(), rest) {
-        ("approve", []) => Action::Approve,
-        ("deny", []) => Action::Deny,
-        ("edit", []) => Action::Edit,
-        ("change", [flag, note]) if flag == "--note" && !note.trim().is_empty() => {
-            Action::Change(note.clone())
-        }
+    let note = match rest {
+        [] => None,
+        [flag, note] if flag == "--note" && !note.trim().is_empty() => Some(note.clone()),
+        _ => return Err(USAGE.to_owned()),
+    };
+    let (action, note) = match (verdict.as_str(), note) {
+        ("approve", note) => (Action::Approve, note),
+        ("deny", note) => (Action::Deny, note),
+        ("edit", None) => (Action::Edit, None),
+        ("change", Some(note)) => (Action::Change(note), None),
         _ => return Err(USAGE.to_owned()),
     };
 
-    Ok((number(id)?, number(rev)?, action))
+    Ok((number(id)?, number(rev)?, action, note))
 }
 
 /// Returns the word for what the proposal became.
@@ -40,9 +45,9 @@ fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {
 /// # Errors
 /// Not a decision, the proposal changed or was decided, or the apply failed.
 pub fn decide(deps: &ActDeps<'_>, words: &[String]) -> Result<String, String> {
-    let (id, rev, action) = parse(words)?;
+    let (id, rev, action, note) = parse(words)?;
     let _one_at_a_time = lock_decisions(deps.meta, deps.ws)?;
-    let batch = act(deps, id, rev, &action)
+    let batch = act_noted(deps, id, rev, &action, note.as_deref())
         .ok_or_else(|| format!("proposal {id} changed or was already decided"))?;
     let proposal = batch
         .proposals
@@ -184,6 +189,51 @@ mod tests {
             (stale.is_err(), changed, item.typed.borrow().len()),
             (true, Ok("changed".to_owned()), 1)
         );
+    }
+
+    #[test]
+    fn a_noted_decision_keeps_the_note_and_tells_an_agent_that_is_not_waiting() {
+        for (verdict, word) in [("approve", "approved"), ("deny", "denied")] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let item = world(false);
+
+            seeded(dir.path());
+            let words = [
+                "1".to_owned(),
+                "0".to_owned(),
+                verdict.to_owned(),
+                "--note".to_owned(),
+                "line 1: why".to_owned(),
+            ];
+            let apply = |_: &Path, _: &str, _: ApplyMode| None;
+            let type_text = |text: &str| {
+                item.typed.borrow_mut().push(text.to_owned());
+                true
+            };
+            let got = decide(
+                &ActDeps {
+                    meta: dir.path(),
+                    ws: WS,
+                    apply: &apply,
+                    edit: &|_, _| None,
+                    alive: &|_| false,
+                    type_text: &type_text,
+                },
+                &words,
+            );
+
+            assert_eq!(got, Ok(word.to_owned()));
+            assert_eq!(
+                read_batch(dir.path(), WS).proposals[0].note.as_deref(),
+                Some("line 1: why")
+            );
+            assert_eq!(
+                *item.typed.borrow(),
+                [format!(
+                    "The user {word} proposal 1 (a.md) with notes: line 1: why."
+                )]
+            );
+        }
     }
 
     #[test]

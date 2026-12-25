@@ -5,12 +5,14 @@
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{ProposalRow, Proposals};
+use std::collections::BTreeMap;
 
 use crate::call::{ActionCall, Verdict, proposal_decide_call};
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::proposal_diff::diff_lines;
+use crate::proposal_notes::{LineNotes, line_names};
 use crate::slot::Slot;
 
 /// The choice and the proposal it was picked for.
@@ -37,7 +39,8 @@ pub struct ProposalsPane {
     picked: Option<Picked>,
     all: Option<PickedAll>,
     /// Change-request note being written, with its proposal.
-    noting: Option<(Picked, String)>,
+    noting: Option<(Picked, Option<usize>, String)>,
+    notes: BTreeMap<(String, u64, u64), LineNotes>,
     under_agent: bool,
     calls: Vec<ActionCall>,
     note: Option<String>,
@@ -56,6 +59,7 @@ impl ProposalsPane {
             picked: None,
             all: None,
             noting: None,
+            notes: BTreeMap::new(),
             under_agent,
             calls: Vec::new(),
             note: None,
@@ -105,9 +109,17 @@ impl ProposalsPane {
         if self
             .noting
             .as_ref()
-            .is_some_and(|(picked, _text)| !self.current(picked))
+            .is_some_and(|(picked, _row, _text)| !self.current(picked))
         {
             self.noting = None;
+        }
+        if let Some(model) = self.slot.model() {
+            self.notes.retain(|(ws, id, rev), _notes| {
+                model
+                    .rows
+                    .iter()
+                    .any(|row| &row.ws == ws && row.id == *id && row.rev == *rev)
+            });
         }
         self.land();
 
@@ -167,6 +179,9 @@ impl ProposalsPane {
 
     #[must_use]
     pub fn anchor(&self) -> usize {
+        if let Some((_picked, Some(row), _text)) = &self.noting {
+            return self.shown_at(*row).saturating_add(1);
+        }
         let asking = self.picked.is_some()
             || self.all.is_some()
             || self.noting.is_some()
@@ -177,7 +192,19 @@ impl ProposalsPane {
         if self.scroll == 0 {
             return 0;
         }
-        self.head_len().saturating_add(self.scroll)
+        self.shown_at(self.scroll)
+    }
+
+    fn shown_at(&self, row: usize) -> usize {
+        let above = self.line_notes().map_or(0, |notes| notes.above(row));
+
+        self.head_len().saturating_add(row).saturating_add(above)
+    }
+
+    fn line_notes(&self) -> Option<&LineNotes> {
+        let row = self.row()?;
+
+        self.notes.get(&(row.ws.clone(), row.id, row.rev))
     }
 
     /// The decision the user confirmed since the last call, once.
@@ -192,13 +219,13 @@ impl ProposalsPane {
     }
 
     pub fn insert(&mut self, text: &str) {
-        if let Some((_picked, note)) = &mut self.noting {
+        if let Some((_picked, _row, note)) = &mut self.noting {
             note.extend(text.chars().filter(|ch| !ch.is_control()));
         }
     }
 
     fn erase(&mut self) {
-        if let Some((_picked, text)) = &mut self.noting {
+        if let Some((_picked, _row, text)) = &mut self.noting {
             text.pop();
         }
     }
@@ -305,7 +332,64 @@ impl ProposalsPane {
         self.all = None;
         self.noting = self
             .pick(Verdict::Change(String::new()))
-            .map(|picked| (picked, String::new()));
+            .map(|picked| (picked, None, String::new()));
+    }
+
+    fn start_line_note(&mut self) {
+        let at = self.scroll;
+        let named = self
+            .row()
+            .is_some_and(|row| line_names(&row.diff).get(at).is_some_and(Option::is_some));
+        if !named {
+            self.note = Some("move to a line of the change first".to_owned());
+            return;
+        }
+        let text = self
+            .line_notes()
+            .and_then(|notes| notes.get(at))
+            .unwrap_or_default()
+            .to_owned();
+        self.note = None;
+        self.picked = None;
+        self.all = None;
+        self.noting = self
+            .pick(Verdict::Change(String::new()))
+            .map(|picked| (picked, Some(at), text));
+    }
+
+    fn discard_line_note(&mut self) {
+        let Some(row) = self.row() else {
+            return;
+        };
+        let key = (row.ws.clone(), row.id, row.rev);
+        if let Some(notes) = self.notes.get_mut(&key) {
+            notes.discard(self.scroll);
+        }
+    }
+
+    fn call(&self, picked: &Picked) -> ActionCall {
+        let mut call = call_for(picked);
+        let lines = self.row_of(picked).and_then(|row| {
+            let key = (row.ws.clone(), row.id, row.rev);
+            self.notes.get(&key)?.message(&row.diff)
+        });
+        if let Some(lines) = lines {
+            let text = match &picked.verdict {
+                Verdict::Change(asked) if !asked.trim().is_empty() => format!("{asked}; {lines}"),
+                Verdict::Approve | Verdict::Deny | Verdict::Change(_) => lines,
+            };
+            call.args.insert("note".to_owned(), text.into());
+        }
+
+        call
+    }
+
+    fn row_of(&self, picked: &Picked) -> Option<&ProposalRow> {
+        self.slot
+            .model()?
+            .rows
+            .iter()
+            .find(|row| row.ws == picked.ws && row.id == picked.id && row.rev == picked.rev)
     }
 
     fn confirm(&mut self) {
@@ -326,7 +410,7 @@ impl ProposalsPane {
         } else if !self.current(picked) {
             self.note = Some("the proposal changed or is gone: read it again".to_owned());
         } else {
-            self.calls.push(call_for(picked));
+            self.calls.push(self.call(picked));
             self.note = None;
         }
     }
@@ -338,7 +422,11 @@ impl ProposalsPane {
         }
         let (current, stale): (Vec<&Picked>, Vec<&Picked>) =
             all.picks.iter().partition(|picked| self.current(picked));
-        self.calls.extend(current.into_iter().map(call_for));
+        let calls: Vec<ActionCall> = current
+            .into_iter()
+            .map(|picked| self.call(picked))
+            .collect();
+        self.calls.extend(calls);
         self.note = (!stale.is_empty()).then(|| {
             format!(
                 "skipped {} of {}: changed or gone, read again",
@@ -349,12 +437,17 @@ impl ProposalsPane {
     }
 
     fn finish_note(&mut self) {
-        let Some((mut picked, text)) = self.noting.take() else {
+        let Some((mut picked, row, text)) = self.noting.take() else {
             return;
         };
-        if text.trim().is_empty() {
+        if let Some(row) = row {
+            let key = (picked.ws, picked.id, picked.rev);
+            self.notes.entry(key).or_default().keep(row, &text);
+            return;
+        }
+        if text.trim().is_empty() && self.line_notes().is_none_or(|notes| notes.len() == 0) {
             self.note = Some("write what to change first".to_owned());
-            self.noting = Some((picked, text));
+            self.noting = Some((picked, None, text));
             return;
         }
         picked.verdict = Verdict::Change(text);
@@ -377,7 +470,7 @@ impl ProposalsPane {
             )),
             Some(row) => {
                 out.extend(header(row, self.cursor, model.rows.len()));
-                out.extend(diff_lines(&row.diff));
+                out.extend(self.noted_diff(&row.diff));
                 out.push(ViewLine::plain("", Token::Ink));
                 let listed = self.all.iter().flat_map(|all| &all.names);
                 out.extend(listed.map(|name| ViewLine::plain(name.clone(), Token::Ink)));
@@ -391,16 +484,54 @@ impl ProposalsPane {
         out
     }
 
+    fn noted_diff(&self, diff: &str) -> Vec<ViewLine> {
+        let names = line_names(diff);
+        let writing = match &self.noting {
+            Some((_picked, Some(row), text)) => Some((*row, text.as_str())),
+            _ => None,
+        };
+        let mut out = Vec::new();
+
+        for (index, mut line) in diff_lines(diff).into_iter().enumerate() {
+            line.selected = index == self.scroll;
+            out.push(line);
+            let name = names
+                .get(index)
+                .and_then(Option::as_deref)
+                .unwrap_or_default();
+            if let Some((_row, text)) = writing.filter(|(row, _text)| *row == index) {
+                out.push(ViewLine::plain(
+                    format!("  your note on {name}: {text}"),
+                    Token::InkBright,
+                ));
+            } else if let Some(text) = self.line_notes().and_then(|notes| notes.get(index)) {
+                out.push(ViewLine::plain(
+                    format!("  note on {name}: {text}"),
+                    Token::InkBright,
+                ));
+            }
+        }
+
+        out
+    }
+
     fn prompt(&self) -> String {
-        if let Some((_picked, text)) = &self.noting {
-            format!("change: {text}  (enter sends, esc cancels)")
+        let noted = match self.line_notes().map_or(0, LineNotes::len) {
+            0 => String::new(),
+            1 => " with 1 note".to_owned(),
+            many => format!(" with {many} notes"),
+        };
+        if let Some((_picked, Some(_row), _text)) = &self.noting {
+            "enter keeps the note, esc cancels".to_owned()
+        } else if let Some((_picked, None, text)) = &self.noting {
+            format!("change: {text}  (enter sends{noted}, esc cancels)")
         } else if let Some(all) = &self.all {
             all_prompt(all)
         } else {
             match self.picked.as_ref().map(|picked| &picked.verdict) {
-                None => "a approve  d deny  c ask for a change  Y approve all  [ ] previous, next  j k scroll".to_owned(),
-                Some(Verdict::Approve) => "approve? y confirms, esc cancels".to_owned(),
-                Some(Verdict::Deny) => "deny? y confirms, esc cancels".to_owned(),
+                None => "a approve  d deny  c ask for a change  n note on line  x discard it  Y approve all  [ ] previous, next  j k line".to_owned(),
+                Some(Verdict::Approve) => format!("approve{noted}? y confirms, esc cancels"),
+                Some(Verdict::Deny) => format!("deny{noted}? y confirms, esc cancels"),
                 Some(Verdict::Change(_note)) => "ask for a change? y confirms".to_owned(),
             }
         }
@@ -502,6 +633,8 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
             "Y" => self.choose_all(),
             "d" => self.choose(Verdict::Deny),
             "c" => self.start_note(),
+            "n" => self.start_line_note(),
+            "x" => self.discard_line_note(),
             "y" => self.confirm(),
             "escape" => {
                 self.note = None;
@@ -523,6 +656,7 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
 mod tests {
     use ob_gui_api::Modifiers;
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::*;
     use crate::fetch::FetchError;
@@ -602,6 +736,82 @@ mod tests {
         assert_eq!(
             pane.take_call(),
             [proposal_decide_call("ws1", 3, 2, &Verdict::Deny)]
+        );
+    }
+
+    #[rstest]
+    #[case::approve("a", "approve")]
+    #[case::deny("d", "deny")]
+    fn kept_line_notes_go_with_the_decision(#[case] key: &str, #[case] verdict: &str) {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+
+        press(&mut pane, &["j", "j", "n"]);
+        pane.insert("say which clock");
+        press(&mut pane, &["enter", key, "y"]);
+
+        let sent = pane.take_call();
+        assert_eq!(
+            sent.first()
+                .map(|call| (&call.args["verdict"], &call.args["note"])),
+            Some((&verdict.into(), &"line 2: say which clock".into()))
+        );
+    }
+
+    #[test]
+    fn a_change_request_carries_its_text_and_the_line_notes() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+
+        press(&mut pane, &["j", "n"]);
+        pane.insert("keep");
+        press(&mut pane, &["enter", "c"]);
+        pane.insert("shorter");
+        press(&mut pane, &["enter"]);
+
+        let sent = pane.take_call();
+        assert_eq!(
+            sent.first().map(|call| &call.args["note"]),
+            Some(&"shorter; line 1: keep".into())
+        );
+    }
+
+    #[test]
+    fn a_discarded_note_and_a_cancelled_one_are_not_sent() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+
+        press(&mut pane, &["j", "n"]);
+        pane.insert("gone");
+        press(&mut pane, &["enter", "x", "j", "n"]);
+        pane.insert("never kept");
+        press(&mut pane, &["escape", "a", "y"]);
+
+        assert_eq!(
+            pane.take_call(),
+            [proposal_decide_call("ws1", 3, 2, &Verdict::Approve)]
+        );
+    }
+
+    #[test]
+    fn a_kept_note_is_shown_under_its_line_until_the_proposal_is_revised() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+
+        press(&mut pane, &["j", "j", "n"]);
+        pane.insert("why");
+        press(&mut pane, &["enter"]);
+        let shown = texts(&pane);
+        serve(&mut pane, vec![row("ws1", 3, 3)]);
+
+        let at = shown
+            .iter()
+            .position(|line| line == "+b")
+            .unwrap_or_default();
+        assert_eq!(
+            shown.get(at.saturating_add(1)).map(String::as_str),
+            Some("  note on line 2: why")
+        );
+        assert!(
+            !texts(&pane)
+                .iter()
+                .any(|line| line.contains("note on line 2:"))
         );
     }
 
@@ -693,7 +903,7 @@ mod tests {
                 " a",
                 "+b",
                 "",
-                "a approve  d deny  c ask for a change  Y approve all  [ ] previous, next  j k scroll",
+                "a approve  d deny  c ask for a change  n note on line  x discard it  Y approve all  [ ] previous, next  j k line",
             ]
         );
     }
