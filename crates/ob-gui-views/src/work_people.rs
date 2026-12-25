@@ -15,7 +15,9 @@ pub(crate) struct Who<'a> {
 
 impl Who<'_> {
     pub(crate) fn needs_you(self, work: &WorkRow) -> bool {
-        self.needs_you.contains(&work.url) || self.needs_you.contains(&work.id)
+        self.needs_you.contains(&work.url)
+            || (!work.id.bytes().all(|byte| byte.is_ascii_digit())
+                && self.needs_you.contains(&work.id))
     }
 
     pub(crate) fn mine(self, work: &WorkRow) -> bool {
@@ -34,12 +36,22 @@ fn reviewers(work: &WorkRow) -> impl Iterator<Item = &WorkReviewer> {
     work.pr.iter().flat_map(|pr| &pr.reviewers)
 }
 
+fn open_pr(work: &WorkRow) -> Option<&WorkPr> {
+    work.pr
+        .as_ref()
+        .filter(|pr| !matches!(pr.state, WorkPrState::Merged))
+}
+
 pub(crate) fn needs_reapproval(work: &WorkRow) -> bool {
-    reviewers(work).any(|reviewer| reviewer.state == ReviewerState::Reapprove)
+    open_pr(work).is_some_and(|pr| {
+        pr.reviewers
+            .iter()
+            .any(|reviewer| reviewer.state == ReviewerState::Reapprove)
+    })
 }
 
 pub(crate) fn unresolved(work: &WorkRow) -> usize {
-    work.pr.as_ref().map_or(0, |pr| pr.unresolved.len())
+    open_pr(work).map_or(0, |pr| pr.unresolved.len())
 }
 
 pub(crate) const fn unowned(work: &WorkRow) -> bool {
@@ -116,8 +128,15 @@ pub(crate) fn lead_reviewer<'a>(work: &'a WorkRow, viewers: &[String]) -> Option
 }
 
 pub(crate) fn reviewer_span(work: &WorkRow, viewers: &[String]) -> Span {
+    let open = unresolved(work);
     let Some(lead) = lead_reviewer(work, viewers) else {
-        return Span::new("", Token::InkMuted);
+        let text = if open > 0 {
+            format!("{open} open")
+        } else {
+            String::new()
+        };
+
+        return Span::new(text, Token::InkMuted);
     };
     let (label, token) = review_word(lead.state);
     let mut text = format!("{}, {label}", name_of(viewers, &lead.login));
@@ -125,7 +144,6 @@ pub(crate) fn reviewer_span(work: &WorkRow, viewers: &[String]) -> Span {
     if others > 0 {
         text = format!("{text} +{others}");
     }
-    let open = unresolved(work);
     if open > 0 {
         text = format!("{text} · {open} open");
     }
@@ -214,6 +232,42 @@ mod tests {
         let row = pr("open", None, false, reviewers);
 
         assert_eq!(reviewer_span(&row, &["me".to_owned()]).text, text);
+    }
+
+    #[rstest]
+    #[case::url("https://x/app/12", "12", true)]
+    #[case::another_repos_number("12", "12", false)]
+    #[case::ticket_key("ENG-12", "ENG-12", true)]
+    fn needs_you_matches_the_url_or_a_key_no_other_repo_has(
+        #[case] held: &str,
+        #[case] id: &str,
+        #[case] found: bool,
+    ) {
+        let needs_you = BTreeSet::from([held.to_owned()]);
+        let who = Who {
+            viewers: &[],
+            needs_you: &needs_you,
+        };
+        let row = work(&serde_json::json!({"id": id, "url": "https://x/app/12"}));
+
+        assert_eq!(who.needs_you(&row), found);
+    }
+
+    #[rstest]
+    #[case::open("open", "1 open", 1)]
+    #[case::merged("merged", "", 0)]
+    fn only_an_open_pr_waits_on_review_threads(
+        #[case] state: &str,
+        #[case] cell: &str,
+        #[case] open: usize,
+    ) {
+        let row = work(&serde_json::json!({"pr": {
+            "number": 7, "url": "", "state": state, "reviewers": [],
+            "unresolved": [{"author": "bot", "path": "a.rs", "body": "why"}],
+        }}));
+
+        assert_eq!(reviewer_span(&row, &[]).text, cell);
+        assert_eq!(unresolved(&row), open);
     }
 
     #[rstest]

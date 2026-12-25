@@ -236,7 +236,9 @@ impl WorklistPane {
     }
 
     pub fn set_needs_you(&mut self, needs_you: BTreeSet<String>) {
+        let kept = self.selected_key();
         self.needs_you = needs_you;
+        self.reselect(kept.as_deref());
     }
 
     #[must_use]
@@ -865,6 +867,23 @@ mod tests {
         press(&mut pane, &["e", "k", "k", "k"]);
 
         pane
+    }
+
+    #[test]
+    fn a_ticket_that_stops_needing_you_leaves_the_cursor_on_its_row() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+        pane.set_needs_you(BTreeSet::from([
+            "https://example.test/2".to_owned(),
+            "https://example.test/10".to_owned(),
+        ]));
+        pane.toggle(Chip::NeedsYou);
+        press(&mut pane, &["j"]);
+        let url = pane.selected_key();
+
+        pane.set_needs_you(BTreeSet::from([url.clone().expect("a row")]));
+
+        assert_eq!(pane.selected_key(), url);
     }
 
     #[rstest]

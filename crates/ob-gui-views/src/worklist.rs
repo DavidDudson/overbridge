@@ -154,6 +154,7 @@ pub fn chip_states(
 pub struct Row<'model> {
     pub work: &'model WorkRow,
     pub ready: Ready,
+    pub viewers: &'model [String],
 }
 
 #[must_use]
@@ -269,6 +270,7 @@ fn arranged(list: &Worklist, sort: Sort, keep: impl Fn(&WorkRow) -> bool) -> Vec
         .map(|work| Row {
             work,
             ready: ready_of(work),
+            viewers: &list.viewers,
         })
         .collect();
 
