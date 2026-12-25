@@ -156,6 +156,7 @@ assert_cmd = "2.2"
 predicates = { version = "3.1", default-features = false }
 # Dev-only: property tests for pure parsers.
 proptest = { version = "1.12", default-features = false, features = ["std"] }
+# obd's analytics database; `bundled` builds SQLite, so no host library is needed.
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 
 # Dev-only: table-driven tests.

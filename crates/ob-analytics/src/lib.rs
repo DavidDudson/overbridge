@@ -78,6 +78,8 @@ pub struct Store {
 }
 
 impl Store {
+    /// # Errors
+    /// The database cannot be created or opened, or a newer build wrote it.
     pub fn open(path: &Path) -> Result<Self, AnalyticsError> {
         schema::create_private(path)?;
         let mut db = rusqlite::Connection::open(path)?;
@@ -85,10 +87,14 @@ impl Store {
         Ok(Self { db })
     }
 
+    /// # Errors
+    /// The log cannot be read or its rows cannot be stored.
     pub fn ingest(&mut self, source: Source, log: &Path) -> Result<u64, AnalyticsError> {
         ingest::ingest(&mut self.db, source, log)
     }
 
+    /// # Errors
+    /// The database cannot be read.
     pub fn summary(&self) -> Result<Summary, AnalyticsError> {
         summary::summary(&self.db)
     }
