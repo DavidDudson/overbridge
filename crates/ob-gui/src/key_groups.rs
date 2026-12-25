@@ -131,7 +131,6 @@ const DIFF: &[Row] = &[
     row(&["s"], "Stage"),
     row(&["u"], "Unstage"),
     row(&["R"], "Revert"),
-    row(&["D"], "Full diff"),
 ];
 const LOCAL_REVIEW: &[Row] = &[
     DOWN,
