@@ -100,7 +100,11 @@ pub(crate) fn patch_doc(
         &SystemPace,
     )
     .map_err(std::io::Error::other)?;
-    let mut doc = read_doc(meta);
+    let mut doc = match fs::read_to_string(reclaim_path(meta)) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Map::new(),
+        Err(err) => return Err(err),
+    };
 
     change(&mut doc);
     write_atomic(&reclaim_path(meta), &serde_json::to_string(&doc)?)
@@ -208,6 +212,20 @@ mod tests {
 
     use super::*;
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn a_document_that_cannot_be_read_is_not_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = reclaim_path(dir.path());
+        fs::write(&path, [0xff, 0xfe]).unwrap();
+
+        let patched = patch_doc(dir.path(), |doc| {
+            doc.insert("background".to_owned(), Value::Null);
+        });
+
+        assert!(patched.is_err());
+        assert_eq!(fs::read(&path).unwrap(), [0xff, 0xfe]);
+    }
 
     #[test]
     fn a_sleeper_in_the_old_file_moves_into_the_reclaim_state() {

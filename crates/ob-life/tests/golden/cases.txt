@@ -462,3 +462,4 @@ guimissing-says-how-to-build | - | gui
 # read, so the cases that start one are pinned by e2e_admin.rs: the recording itself ran inside an agent)
 admin-refused-bound | w1 | admin start x
 admin-refused-before-usage | w1 | admin stop
+keeptick-nothing-unsaved | - | keep tick
