@@ -19,6 +19,7 @@ use crate::worklist_jira::jira_rows;
 use crate::worklist_join::{carry_joined, join_rows};
 use crate::worklist_pr::{add_issue_facts, add_key_facts};
 use crate::worklist_values::Values;
+use crate::worklist_waits::Walk;
 
 /// A repo's `project-management` block, as the resolved config holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -236,6 +237,9 @@ pub struct Read {
     pub unread: Vec<String>,
     /// The repos whose owners and pull requests were not read: their rows keep the last ones.
     pub stale_facts: Vec<String>,
+    pub waits: Vec<Value>,
+    pub stale_waits: Vec<String>,
+    pub reread_blockers: Vec<String>,
 }
 
 /// One read of a [`Plan`]: a GitHub board or a Jira project. The server caches each read by its [`Board::key`].
@@ -343,6 +347,9 @@ pub fn finish_reads(
         read.pulls.extend(part.pulls);
         read.unread.extend(part.unread);
         read.stale_facts.extend(part.stale_facts);
+        read.waits.extend(part.waits);
+        read.stale_waits.extend(part.stale_waits);
+        read.reread_blockers.extend(part.reread_blockers);
     }
     let meta = env.meta();
     let previous = previous_rows(&meta.join("worklist.json"));
@@ -350,12 +357,28 @@ pub fn finish_reads(
 
     keep_facts(&previous, &mut fresh, &read.stale_facts);
     carry_joined(&mut fresh, &previous, &read.failed, &read.unread);
+    read.stale_waits.extend(read.failed.iter().cloned());
+    let path = meta.join("worklist.json");
+    let waits = keep_waits(
+        previous_waits(&path),
+        read.waits,
+        &read.stale_waits,
+        &read.reread_blockers,
+    );
     let rows = join_rows(keep_last_good(previous, fresh, &read.failed), &read.pulls);
     let count = rows.len();
     let mut notes = plan_notes.to_vec();
 
     notes.extend(read.notes);
-    if !write_cache(&meta, &json!({ "at": now, "rows": rows, "notes": notes })) {
+    let mut cache = json!({ "at": now, "rows": rows, "notes": notes });
+
+    if !waits.is_empty()
+        && let Some(fields) = cache.as_object_mut()
+    {
+        fields.insert("waits".to_owned(), Value::Array(waits));
+    }
+
+    if !write_cache(&meta, &cache) {
         return Err(Fail::Failed("cannot write the cache".to_owned()));
     }
 
@@ -365,6 +388,10 @@ pub fn finish_reads(
 /// A source that fails adds a note and no rows.
 fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
     let mut unread = None;
+    let mut uncounted = None;
+    let mut waits = Vec::new();
+    let mut limits = Vec::new();
+    let mut reread = Vec::new();
     let rows: Rows = match state {
         Source::Github {
             repo,
@@ -381,7 +408,16 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
             )
             .map(|mut rows| {
                 if facts {
-                    unread = add_issue_facts(ctx, slug, &mut rows).err();
+                    let mut walk = Walk::new(&rows);
+
+                    unread = add_issue_facts(ctx, slug, &mut rows, &mut walk).err();
+
+                    if unread.is_none() {
+                        uncounted = walk.follow(ctx).err();
+                    }
+                    limits = walk.limits();
+                    reread = walk.reread();
+                    waits = walk.waits(repo);
                 }
 
                 rows
@@ -411,6 +447,24 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
             if !facts || unread.is_some() {
                 read.stale_facts = repos_of(state);
             }
+
+            if !facts || unread.is_some() || uncounted.is_some() {
+                read.stale_waits = repos_of(state);
+            }
+
+            if let Some(why) = uncounted {
+                let note = format!("{}: {why}", state.name());
+
+                read.partial.push(note.clone());
+                read.notes.push(note);
+            }
+            read.waits = waits;
+            read.reread_blockers = reread;
+            read.notes.extend(
+                limits
+                    .into_iter()
+                    .map(|why| format!("{}: {why}", state.name())),
+            );
             read.notes
                 .extend(unread.map(|why| format!("{}: {why}", state.name())));
 
@@ -614,6 +668,46 @@ fn keep_last_good(previous: Vec<Value>, fresh: Vec<Value>, failed: &[String]) ->
     }));
 
     rows
+}
+
+fn previous_waits(path: &Path) -> Vec<Value> {
+    let waits = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|mut cache| cache.get_mut("waits").map(Value::take));
+    let Some(Value::Array(waits)) = waits else {
+        return Vec::new();
+    };
+
+    waits
+        .into_iter()
+        .filter(|wait| {
+            ["repo", "blocker", "blocked"]
+                .iter()
+                .all(|key| wait.get(key).is_some_and(Value::is_string))
+        })
+        .collect()
+}
+
+fn keep_waits(
+    previous: Vec<Value>,
+    fresh: Vec<Value>,
+    stale: &[String],
+    reread: &[String],
+) -> Vec<Value> {
+    let reread: HashSet<&str> = reread.iter().map(String::as_str).collect();
+    let kept: Vec<Value> = previous
+        .into_iter()
+        .filter(|wait| {
+            let repo = wait.get("repo").and_then(Value::as_str).unwrap_or("");
+
+            let blocker = wait.get("blocker").and_then(Value::as_str).unwrap_or("");
+
+            stale.iter().any(|name| name == repo) && !reread.contains(blocker)
+        })
+        .collect();
+
+    fresh.into_iter().chain(kept).collect()
 }
 
 /// A temp file renamed over the cache.
@@ -1127,6 +1221,122 @@ mod tests {
                 json!({"repo":"app","id":"1","owner":"ann","pr":{"number":3}}),
                 json!({"repo":"web","id":"1"}),
             ]
+        );
+    }
+
+    #[derive(Clone, Copy)]
+    struct Chain {
+        walk_fails: bool,
+    }
+
+    impl Runner for Chain {
+        fn run(&self, cmd: &[String]) -> crate::worklist_board::Out {
+            let line = cmd.join(" ");
+            let node = |number| json!({"number":number,"url":format!("u{number}"),"state":"OPEN","repository":{"nameWithOwner":"acme/app"}});
+            let (ok, reply) = if line.contains("fragment I on Issue") {
+                (true, json!({"i1":{"blocking":{"nodes":[node(2)]}}}))
+            } else if line.contains("i2:issue(number:2){url blocking") {
+                (
+                    !self.walk_fails,
+                    json!({"i2":{"url":"u2","blocking":{"nodes":[node(3)]}}}),
+                )
+            } else if line.contains("i3:issue(number:3){url blocking") {
+                (true, json!({"i3":{"url":"u3","blocking":{"nodes":[]}}}))
+            } else {
+                return crate::worklist_board::Out {
+                    ok: true,
+                    stdout: json!({"data":{"repository":{"issues":{"pageInfo":{"hasNextPage":false},"nodes":[
+                        {"number":1,"title":"a","url":"u1","updatedAt":"t","projectItems":{"nodes":[]},
+                         "labels":{"nodes":[]},"blockedBy":{"nodes":[]}}
+                    ]}}}})
+                    .to_string(),
+                    stderr: String::new(),
+                };
+            };
+
+            crate::worklist_board::Out {
+                ok,
+                stdout: json!({"data":{"repository":reply}}).to_string(),
+                stderr: if ok {
+                    String::new()
+                } else {
+                    "API rate limit exceeded".to_owned()
+                },
+            }
+        }
+    }
+
+    fn read_chain(runner: Chain, facts: bool) -> Read {
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let ctx = Ctx {
+            runner: &runner,
+            values: &values,
+            vars: &|_| None,
+            now: &|| 0,
+        };
+        let source = Source::Github {
+            repo: "app".to_owned(),
+            slug: "acme/app".to_owned(),
+            columns: Columns::new(),
+            scope: Some(Scope::All),
+            project: None,
+            list_pulls: false,
+        };
+
+        read_source(&ctx, &source, facts)
+    }
+
+    fn wait(from: &str, to: &str) -> Value {
+        json!({"repo":"app","blocker":from,"blocked":to})
+    }
+
+    #[rstest::rstest]
+    #[case::whole_chain(Chain { walk_fails: false }, true, vec![wait("u1", "u2"), wait("u2", "u3")], vec![], vec![])]
+    #[case::paused(Chain { walk_fails: false }, false, vec![], vec!["app"], vec![])]
+    #[case::rate_limited(
+        Chain { walk_fails: true },
+        true,
+        vec![wait("u1", "u2")],
+        vec!["app"],
+        vec!["app: reading the blocked tickets of acme/app failed: API rate limit exceeded".to_owned()]
+    )]
+    fn blocked_tickets_are_followed_outside_the_list_behind_the_gate(
+        #[case] runner: Chain,
+        #[case] facts: bool,
+        #[case] waits: Vec<Value>,
+        #[case] stale: Vec<&str>,
+        #[case] partial: Vec<String>,
+    ) {
+        let read = read_chain(runner, facts);
+
+        assert_eq!(
+            (read.waits, read.stale_waits, read.partial),
+            (
+                waits,
+                stale.into_iter().map(str::to_owned).collect::<Vec<_>>(),
+                partial
+            )
+        );
+    }
+
+    #[test]
+    fn only_a_stale_repo_keeps_its_last_blocking_edges() {
+        let other = json!({"repo":"web","blocker":"w1","blocked":"w2"});
+
+        assert_eq!(
+            keep_waits(
+                vec![
+                    wait("u1", "u2"),
+                    wait("u1", "gone"),
+                    wait("u2", "u3"),
+                    other
+                ],
+                vec![wait("u1", "u2")],
+                &["app".to_owned()],
+                &["u1".to_owned()]
+            ),
+            vec![wait("u1", "u2"), wait("u2", "u3")]
         );
     }
 

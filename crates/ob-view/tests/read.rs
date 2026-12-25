@@ -947,6 +947,25 @@ fn the_worklist_is_ranked_over_the_facts_the_reader_is_given() -> Res {
 }
 
 #[test]
+fn the_worklist_counts_tickets_blocked_outside_the_cached_rows() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let row = json!({"repo": "app", "id": "1", "title": "t", "url": "u1", "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "x"});
+    let wait = |blocker: &str, blocked: &str| json!({"repo": "app", "blocker": blocker, "blocked": blocked});
+
+    put(
+        meta,
+        "worklist.json",
+        &json!({"at": 7, "rows": [row], "notes": [], "waits": [wait("u1", "u2"), wait("u2", "u3")]}),
+    )?;
+
+    let view = get(meta, "worklist").map_err(|err| err.to_string())?;
+
+    assert_eq!(view["rows"][0]["frees"], json!({"direct": 1, "total": 2}));
+    Ok(())
+}
+
+#[test]
 fn a_class_stays_with_its_own_row_when_two_share_a_key_and_labels() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();
