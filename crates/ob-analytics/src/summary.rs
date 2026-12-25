@@ -17,9 +17,11 @@ pub struct Summary {
     pub calls: Vec<Total>,
 }
 
-fn totals(db: &Connection, sql: &str) -> Result<Vec<Total>, AnalyticsError> {
-    let mut statement = db.prepare(sql)?;
-    let rows = statement.query_map([], |row| {
+fn totals(db: &Connection, kind: &str) -> Result<Vec<Total>, AnalyticsError> {
+    let mut statement = db.prepare(
+        "SELECT name, sum(count), sum(errors), total(ms) FROM daily WHERE kind = ?1 GROUP BY name ORDER BY name",
+    )?;
+    let rows = statement.query_map([kind], |row| {
         Ok(Total {
             name: row.get(0)?,
             count: row.get(1)?,
@@ -32,13 +34,7 @@ fn totals(db: &Connection, sql: &str) -> Result<Vec<Total>, AnalyticsError> {
 
 pub(crate) fn summary(db: &Connection) -> Result<Summary, AnalyticsError> {
     Ok(Summary {
-        jobs: totals(
-            db,
-            "SELECT job, count(*), sum(outcome != 'ok'), total(ms) FROM job GROUP BY job ORDER BY job",
-        )?,
-        calls: totals(
-            db,
-            "SELECT cmd, count(*), sum(coalesce(outcome, 'ok') != 'ok'), total(ms) FROM call GROUP BY cmd ORDER BY cmd",
-        )?,
+        jobs: totals(db, "job")?,
+        calls: totals(db, "call")?,
     })
 }

@@ -5051,6 +5051,7 @@ dependencies = [
 name = "ob-analytics"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-fs",
  "ob-proto",
  "pretty_assertions",
  "rusqlite",

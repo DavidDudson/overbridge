@@ -1,11 +1,13 @@
 #![expect(clippy::unwrap_used, reason = "a test fails by panicking")]
+#![expect(clippy::result_large_err, reason = "rusqlite's row closures return its error")]
 
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
+use std::time::SystemTime;
 
-use ob_analytics::{Source, Store, Total, path};
+use ob_analytics::{Source, Store, Total, backup_path, path};
 use pretty_assertions::assert_eq;
 
 fn job(name: &str, at: u64, outcome: &str) -> String {
@@ -116,6 +118,29 @@ fn a_database_from_a_newer_build_is_refused() {
 
     assert_eq!(
         refused,
-        "analytics database is at version 99, this build knows 1"
+        "analytics database is at version 99, this build knows 2"
+    );
+}
+
+#[test]
+fn upkeep_drops_old_raw_rows_and_keeps_their_totals_in_the_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let (log, backup) = (dir.path().join("server.jsonl"), backup_path(dir.path()));
+    let mut store = Store::open(&path(dir.path())).unwrap();
+    append(&log, &job("a", 1000, "ok"));
+    store.ingest(Source::Jobs, &log).unwrap();
+    let now = SystemTime::now();
+
+    assert!(store.upkeep(&backup, now).unwrap());
+    assert!(!store.upkeep(&backup, now).unwrap());
+
+    let raw: i64 = rusqlite::Connection::open(path(dir.path()))
+        .unwrap()
+        .query_row("SELECT count(*) FROM job", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(raw, 0);
+    assert_eq!(
+        Store::open(&backup).unwrap().summary().unwrap().jobs,
+        [total("a", 1, 0, 5.0)]
     );
 }

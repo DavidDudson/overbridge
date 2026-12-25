@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::SystemTime;
 
 use ob_analytics::{AnalyticsError, Source, Store};
 use serde_json::json;
@@ -30,6 +31,9 @@ fn catch_up<'a>(meta: &Path, slot: &'a mut Option<Store>) -> Result<&'a Store, A
     let store = slot.insert(store);
     for (source, log) in logs(meta) {
         store.ingest(source, &log)?;
+    }
+    if let Err(err) = store.upkeep(&ob_analytics::backup_path(meta), SystemTime::now()) {
+        tracing::warn!("analytics upkeep: {err}");
     }
     Ok(store)
 }
