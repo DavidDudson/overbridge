@@ -478,8 +478,9 @@ fn track_subagents(meta: &Path, ws: &str, event: &str, input: &Value) {
             let agent_type = str_field(input, "agent_type").unwrap_or("");
 
             // the marker goes first, so the start never counts zero times
-            drop(mark_subagent(meta, ws, id, agent_type));
-            agent_gate::release_start(meta, ws, agent_type);
+            if mark_subagent(meta, ws, id, agent_type).is_ok() {
+                agent_gate::release_start(meta, ws, agent_type);
+            }
         }
         ("SubagentStop", Some(id)) => clear_subagent(meta, ws, id),
         ("SessionStart", _) if !matches!(source, Some("resume" | "compact")) => {

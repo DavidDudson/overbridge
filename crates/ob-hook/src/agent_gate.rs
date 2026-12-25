@@ -299,6 +299,12 @@ pub fn release_start(meta: &Path, ws: &str, agent_type: &str) {
 
             (gated, modified, entry.path())
         })
+        .filter(|(_, modified, _)| {
+            modified.is_some_and(|at| {
+                at.elapsed()
+                    .is_ok_and(|age| age.as_millis() < u128::from(RESERVE_MS))
+            })
+        })
         .collect();
 
     matching.sort();
@@ -934,14 +940,17 @@ mod tests {
         assert!(!marker.exists(), "the refused call is unmarked");
     }
 
+    const EXPLORE: &str = "ws1\nExplore";
+
     #[rstest::rstest]
-    #[case::its_own(&[("1-1", "ws1\nExplore")], "Explore", &[])]
-    #[case::one_per_start(&[("1-1", "ws1\nExplore"), ("1-2", "ws1\nExplore")], "Explore", &["1-2"])]
-    #[case::other_type(&[("1-1", "ws1\nExplore")], "Plan", &["1-1"])]
-    #[case::other_workspace(&[("1-1", "ws2\nExplore")], "Explore", &["1-1"])]
-    #[case::nested_start(&[("1-1", "ws1\nExplore"), (".ungated-1-2", "ws1\nExplore")], "Explore", &["1-1"])]
+    #[case::its_own(&[("1-1", EXPLORE, 2_000)], "Explore", &[])]
+    #[case::oldest_first(&[("1-1", EXPLORE, 2_000), ("1-2", EXPLORE, 1_000)], "Explore", &["1-2"])]
+    #[case::expired_is_passed_over(&[("1-1", EXPLORE, 20_000), ("1-2", EXPLORE, 1_000)], "Explore", &["1-1"])]
+    #[case::other_type(&[("1-1", EXPLORE, 1_000)], "Plan", &["1-1"])]
+    #[case::other_workspace(&[("1-1", "ws2\nExplore", 1_000)], "Explore", &["1-1"])]
+    #[case::nested_start(&[("1-1", EXPLORE, 2_000), (".ungated-1-2", EXPLORE, 1_000)], "Explore", &["1-1"])]
     fn a_start_releases_only_what_it_left(
-        #[case] files: &[(&str, &str)],
+        #[case] files: &[(&str, &str, u64)],
         #[case] agent_type: &str,
         #[case] left: &[&str],
     ) {
@@ -949,7 +958,7 @@ mod tests {
 
         fs::create_dir_all(gate_dir(meta.path())).unwrap();
 
-        for (age, (name, text)) in [2_000, 1_000].into_iter().zip(files) {
+        for &(name, text, age) in files {
             let path = gate_dir(meta.path()).join(name);
 
             fs::write(&path, text).unwrap();
