@@ -117,6 +117,10 @@ impl ComposerHost {
         (outcome, sends)
     }
 
+    pub(crate) fn is_blank(&self) -> bool {
+        self.composer.text().trim().is_empty()
+    }
+
     pub(crate) fn finish(&mut self, note: Option<String>) {
         self.note = note;
     }

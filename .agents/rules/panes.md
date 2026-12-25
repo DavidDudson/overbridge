@@ -32,6 +32,6 @@ paths:
 - When a pane gains a key, update `crates/ob-life/tests/fixtures/key-owners.json` and `crates/ob-life/src/keys.rs` together.
 - Refuse a clashing binding in the root `config check` and `config set` (only new clashes). Only warn in a repo's `config check`.
 - Run a `run` binding as a `sh -c` child in its own process group under `bounded`. Read stderr only briefly past exit so a backgrounded process never holds the pane.
-- A `send` puts its text in the target's inbox; never type it into a pane. Refuse one to a missing or iceboxed workspace.
+- A `send` puts its text in the target's inbox; never type it into a pane. Refuse one to a missing or iceboxed workspace. An orchestration tab (`is_orchestration_tab`) takes one with no workspace record.
 - Read the bindings block at pane start and when the file mtime moves, never on a draw.
 - Add a bound-key legend to a pane's own legend. The sidebar lists bindings in the help panel.

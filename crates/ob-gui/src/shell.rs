@@ -105,7 +105,7 @@ use crate::sidebar::view_caption;
 use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
 use crate::tabs::{Reader, Tab, Tabs};
-use crate::terminals::{Terminals, root_from, split_target};
+use crate::terminals::{ORCHESTRATOR, Terminals, root_from, split_target};
 use crate::title_bar::TitleBar;
 use crate::top_host::TopHost;
 use crate::top_keys::{self, Pressed};
@@ -1221,6 +1221,43 @@ impl Shell {
         self.chat.enabled && self.thread.shown()
     }
 
+    fn root_prompted(&self) -> bool {
+        self.overlay == Overlay::Tab(Tab::Orchestrator) && self.thread_shown()
+    }
+
+    fn root_composer(&mut self) -> &mut ComposerHost {
+        self.composers
+            .entry(ORCHESTRATOR.to_owned())
+            .or_insert_with(|| {
+                ComposerHost::new(
+                    &self.chat,
+                    ORCHESTRATOR,
+                    self.root.clone(),
+                    self.daemon.clone(),
+                )
+            })
+    }
+
+    fn root_key(
+        &mut self,
+        key: &Key,
+        text: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let enter = key.name == "enter";
+        if key.modifiers.contains(Modifiers::ALT) && !enter {
+            return false;
+        }
+        if enter && key.modifiers == Modifiers::NONE && self.root_composer().is_blank() {
+            self.switch_thread(true, window, cx);
+            return true;
+        }
+        self.root_composer();
+
+        self.host_key(ORCHESTRATOR, key, text, cx)
+    }
+
     fn thread_read(&mut self, body: Result<String, FetchError>) -> bool {
         let had = self.thread.has_thread();
         let changed = self.thread.apply(body.map_err(|error| error.to_string()));
@@ -1469,7 +1506,7 @@ impl Shell {
         .filter_map(|(is_open, field)| is_open.then_some(field))
         .collect();
 
-        is_typing(self.overlay, &open)
+        self.root_prompted() || is_typing(self.overlay, &open)
     }
 
     fn place(&self) -> Place {
@@ -1799,12 +1836,22 @@ impl Shell {
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
             return false;
         };
-        let Some(host) = self.composers.get_mut(&ws) else {
+        self.host_key(&ws, key, text, cx)
+    }
+
+    fn host_key(
+        &mut self,
+        ws: &str,
+        key: &Key,
+        text: Option<&str>,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        let Some(host) = self.composers.get_mut(ws) else {
             return false;
         };
         let (outcome, sends) = host.key(key, text);
         for send in sends {
-            Self::run_send(ws.clone(), send, cx);
+            Self::run_send(ws.to_owned(), send, cx);
         }
 
         outcome == KeyOutcome::Consumed
@@ -2789,7 +2836,18 @@ impl Shell {
         let shown = self.thread_shown();
         let content = if shown {
             self.terminals.hide_all();
-            self.thread.render(&self.theme, &cx.weak_entity())
+            let thread = self.thread.render(&self.theme, &cx.weak_entity());
+            let rows = self.root_composer().lines();
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(div().flex_1().min_h_0().child(thread))
+                .child(
+                    lines_view::flowed(&rows, &self.theme)
+                        .debug_selector(|| "orchestrator-prompt".to_owned()),
+                )
+                .into_any_element()
         } else {
             match self.terminals.view(&id) {
                 Ok(view) => view,
@@ -4432,12 +4490,8 @@ impl Shell {
             self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
             return;
         }
-        if self.overlay == Overlay::Tab(Tab::Orchestrator)
-            && self.thread_shown()
-            && key.name == "enter"
-            && !keystroke.modifiers.modified()
-        {
-            self.switch_thread(true, window, cx);
+        if self.root_prompted() && self.root_key(&key, keystroke.key_char.as_deref(), window, cx) {
+            cx.notify();
             return;
         }
         if let Some(workspace) = self.full_diff().map(str::to_owned) {
@@ -5415,7 +5469,7 @@ fn request_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
 
 #[cfg(test)]
 mod tests {
-    use gpui::TestAppContext;
+    use gpui::{TestAppContext, VisualTestContext};
     use ob_gui_api::Workspaces;
     use pretty_assertions::assert_eq;
 
@@ -5724,10 +5778,7 @@ mod tests {
         assert_eq!(seen, (None, Some("work".to_owned())));
     }
 
-    #[gpui::test]
-    fn the_orchestrator_screen_draws_the_thread_and_enter_returns_to_the_terminal(
-        cx: &mut TestAppContext,
-    ) {
+    fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let mut made = None;
@@ -5750,7 +5801,50 @@ mod tests {
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
         });
-        let shell = made.expect("a shell");
+        (made.expect("a shell"), cx)
+    }
+
+    #[gpui::test]
+    fn typing_under_the_thread_sends_the_message_to_the_orchestrator(cx: &mut TestAppContext) {
+        let dir = PathBuf::from("/tmp").join(format!("obg-root-say-{}", std::process::id()));
+        let (daemon, posted) =
+            crate::test_obd::fake_obd(&dir, r#"{"id":"act-1","status":"ok"}"#, "{}");
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            shell.chat.enabled = true;
+            shell.root.clone_from(&dir);
+            shell.daemon = Some(daemon);
+            shell.thread_read(Ok(r#"{"events":[{"type":"user","text":"hi"}]}"#.to_owned()));
+            cx.notify();
+        });
+
+        cx.simulate_keystrokes("f1 g o ? enter");
+        cx.run_until_parked();
+
+        let stayed = cx.debug_bounds("orchestrator-thread").is_some()
+            && cx.debug_bounds("orchestrator-prompt").is_some();
+        let sent: Vec<_> = posted
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|body| body["action"] == "send")
+            .map(|body| body["args"].clone())
+            .collect();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(
+            (stayed, sent),
+            (
+                true,
+                vec![serde_json::json!({ "workspace": "@root", "text": "go?" })]
+            )
+        );
+    }
+
+    #[gpui::test]
+    fn the_orchestrator_screen_draws_the_thread_and_enter_returns_to_the_terminal(
+        cx: &mut TestAppContext,
+    ) {
+        let (shell, cx) = bare_shell(cx);
         shell.update(cx, |shell, cx| {
             shell.chat.enabled = true;
             let said = r#"{"events":[{"type":"user","text":"hi"}]}"#;
@@ -6036,7 +6130,7 @@ mod tests {
         cx.simulate_keystrokes("alt-r");
         shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
         let opened = shell.read_with(cx, |shell, _| shown(shell));
-        let press = |cx: &mut gpui::VisualTestContext, top_focused: bool| {
+        let press = |cx: &mut VisualTestContext, top_focused: bool| {
             shell.update(cx, |shell, _| shell.top_focused = top_focused);
             cx.simulate_keystrokes("k");
             shell.read_with(cx, |shell, _| shell.requests.cursor())
