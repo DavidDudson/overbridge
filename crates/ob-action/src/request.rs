@@ -56,10 +56,11 @@ pub enum Action {
     FitWidths,
     /// The sidebar's next-tab key: the next tab that needs the user.
     Next,
+    SilenceToggle,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 30] = [
+const ALL: [Action; 31] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -90,6 +91,7 @@ const ALL: [Action; 30] = [
     Action::FitHeights,
     Action::FitWidths,
     Action::Next,
+    Action::SilenceToggle,
 ];
 
 impl Action {
@@ -132,6 +134,7 @@ impl Action {
             Self::FitHeights => "fit-heights",
             Self::FitWidths => "fit-widths",
             Self::Next => "next",
+            Self::SilenceToggle => "silence-toggle",
         }
     }
 
@@ -413,6 +416,10 @@ fn top_args(
             line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
             line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
         }
+        Action::SilenceToggle => {
+            only(args, &["url"])?;
+            line.push(word(args, "url")?.to_owned());
+        }
         Action::WatchToggle => {
             only(args, &["ref"])?;
             line.push(pr_ref(args, "ref")?.to_owned());
@@ -663,6 +670,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::PrDraft => vec!["prs".to_owned(), "act".to_owned(), "draft".to_owned()],
         Action::PrMerge => vec!["prs".to_owned(), "act".to_owned(), "merge".to_owned()],
         Action::ProposalDecide => vec!["propose-ui".to_owned(), "decide".to_owned()],
+        Action::SilenceToggle => vec!["silence".to_owned(), "toggle".to_owned()],
     }
 }
 
@@ -735,6 +743,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         | Action::AppStop
         | Action::ButtonPress
         | Action::ButtonRun
+        | Action::SilenceToggle
         | Action::WatchToggle
         | Action::PrReady
         | Action::PrDraft
@@ -866,6 +875,10 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
             put("workspace", workspace);
             Action::ButtonPress
         }
+        ["silence", "toggle", url] => {
+            put("url", url);
+            Action::SilenceToggle
+        }
         ["watch", "toggle", reference] => {
             put("ref", reference);
             Action::WatchToggle
@@ -979,6 +992,7 @@ mod tests {
     #[case("model", json!({"workspace": "w1", "effort": "default"}), &["model", "w1", "--effort", "default", "--when-idle"])]
     #[case("model", json!({"workspace": "w1", "model": "default", "effort": "low"}), &["model", "w1", "default", "--effort", "low", "--when-idle"])]
     #[case("next", json!({}), &["next"])]
+    #[case("silence-toggle", json!({"url": "https://github.com/acme/app/issues/1"}), &["silence", "toggle", "https://github.com/acme/app/issues/1"])]
     #[case("ship-request", json!({"workspace": "w1"}), &["ship-request", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("fit-heights", json!({"pane": "%7", "rows": 12}), &["layout", "fit", "%7", "12"])]
@@ -1052,6 +1066,8 @@ mod tests {
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage"}), 400)]
     #[case("layout-choose", json!({}), 400)]
     #[case("next", json!({"workspace": "w1"}), 400)]
+    #[case("silence-toggle", json!({}), 400)]
+    #[case("silence-toggle", json!({"url": "--all"}), 400)]
     #[case("ci-rerun", json!({"repo": "app"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "--all"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "x", "pr": "12"}), 400)]
@@ -1093,6 +1109,8 @@ mod tests {
     #[case(&["layout", "pane", "w1", "diff", "--open"], true)]
     #[case(&["layout", "pane", "w1", "diff", "--open", "--anchor", "%12"], true)]
     #[case(&["next"], true)]
+    #[case(&["silence", "toggle", "https://github.com/acme/app/issues/1"], true)]
+    #[case(&["silence", "refresh"], false)]
     #[case(&["next", "w1"], false)]
     #[case(&["layout", "pane", "w1", "top"], false)]
     #[case(&["widths"], true)]

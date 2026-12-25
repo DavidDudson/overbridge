@@ -4,8 +4,11 @@ use gpui::{
     Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, div, px, rgb,
 };
-use ob_gui_api::{Theme, Token};
-use ob_gui_views::ViewLine;
+use gpui_component::{Icon, Sizable as _};
+use ob_gui_api::{Theme, Token, metrics::size};
+use ob_gui_views::{Mark, ViewLine};
+
+use crate::lucide::Lucide;
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 6.0;
@@ -54,9 +57,14 @@ fn column(rows: &[ViewLine], theme: &Theme) -> Div {
                 .whitespace_nowrap()
                 .bg(paint(background))
                 .children(row.spans.iter().map(|span| {
-                    div()
-                        .text_color(paint(span.token))
-                        .child(span.text.trim_end().to_owned())
+                    let run = div().text_color(paint(span.token));
+
+                    match span.mark {
+                        Some(Mark::Silenced) => run.flex().items_center().child(
+                            Icon::new(Lucide::BellOff).with_size(px(f32::from(size::ICON))),
+                        ),
+                        None => run.child(span.text.trim_end().to_owned()),
+                    }
                 }))
         }))
 }
