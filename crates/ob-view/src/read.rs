@@ -462,8 +462,9 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
 }
 
 fn workspace_names(meta: &Path) -> Result<Vec<String>, ViewError> {
-    Ok(state(meta)?["workspaces"]
-        .as_object()
+    Ok(state(meta)?
+        .get("workspaces")
+        .and_then(Value::as_object)
         .map_or_else(Vec::new, |all| all.keys().cloned().collect()))
 }
 
@@ -475,7 +476,7 @@ fn request_events(meta: &Path, ws: &str) -> Vec<requests::Event> {
     text.lines()
         .filter(|line| line.contains(r#""request""#))
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter(|record| record["kind"] == "request")
+        .filter(|record| record.get("kind").and_then(Value::as_str) == Some("request"))
         .filter_map(|record| serde_json::from_value(record).ok())
         .collect()
 }
