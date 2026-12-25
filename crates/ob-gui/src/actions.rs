@@ -130,7 +130,11 @@ impl Actions {
         // Every ship press is its own request: a shared key would answer later ones from the first.
         let repeats = !matches!(
             action,
-            Action::ProposalDecide | Action::ShipRequest | Action::PrMerge | Action::PrAuto
+            Action::ProposalDecide
+                | Action::ShipRequest
+                | Action::PrMerge
+                | Action::PrAuto
+                | Action::BindingRun
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)
@@ -325,13 +329,22 @@ mod tests {
                 .collect(),
         };
 
+        let bound = ActionCall {
+            action: "binding-run",
+            args: [("key", "N"), ("digest", "5f2c1a"), ("id", "7")]
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), Value::from(value)))
+                .collect(),
+        };
+
         let mut gui = window(&dir, &daemon);
-        let results = [gui.post(&call), gui.post(&call)];
+        let results = [&call, &call, &bound, &bound].map(|call| gui.post(call));
 
         let sent = posted.lock().expect("lock").clone();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
-        assert_eq!(results, [Ok(()), Ok(())]);
+        assert_eq!(results, [Ok(()), Ok(()), Ok(()), Ok(())]);
         assert_ne!(sent[0]["idempotencyKey"], sent[1]["idempotencyKey"]);
+        assert_ne!(sent[2]["idempotencyKey"], sent[3]["idempotencyKey"]);
         assert!(sent.iter().all(|body| body["humanToken"] == "s3cret"));
     }
 
