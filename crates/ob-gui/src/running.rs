@@ -232,11 +232,7 @@ impl Running {
     }
 
     pub(crate) fn failed(&mut self, verb: &str, row: &Row, said: &str) {
-        let said = printable(&format!(
-            "{verb} {} failed: {}",
-            row.label,
-            said.trim_end()
-        ));
+        let said = printable(&format!("{verb} {} failed: {}", row.label, said.trim_end()));
         self.failure = Some(match self.failure.take() {
             Some(earlier) => format!("{earlier}\n{said}"),
             None => said,
