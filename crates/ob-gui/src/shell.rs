@@ -1178,6 +1178,7 @@ impl Shell {
         self.running.model.opened();
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
+            self.controller.release();
             self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
             self.focus_overlay(window, cx);
         } else if tab == Tab::Requests {
@@ -2499,15 +2500,8 @@ impl Shell {
         });
         let rows = agent_list::rows(self.controller.workspaces().cards());
         let agents = agent_list::list(&self.theme, rows, &open);
-        let viewport = window.viewport_size();
-        let sizes = layout(
-            f32::from(viewport.width),
-            f32::from(viewport.height),
-            self.section.list_width,
-            self.section.top_height,
-            self.controller.collapsed(),
-        );
-        let width = agents_width(f32::from(viewport.width) - sizes.sidebar);
+        let beside = f32::from(window.viewport_size().width) - f32::from(size::RAIL);
+        let width = agents_width(beside);
 
         orchestrator::screen(&self.theme, content, agents, width, keyboard)
     }
@@ -4419,6 +4413,37 @@ impl Shell {
             .child(self.sidebar_toggle(cx))
     }
 
+    fn show_fleet(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(row) = SCREENS.iter().find(|row| row.screen == Screen::Fleet) {
+            self.show_screen(row, window, cx);
+        }
+    }
+
+    fn fleet_column(&self, cx: &Context<'_, Self>) -> Div {
+        let shell = cx.entity().downgrade();
+        let open: rail::Open = Rc::new(move |window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.show_fleet(window, cx);
+                cx.notify();
+            });
+        });
+
+        div()
+            .w(px(f32::from(size::RAIL)))
+            .h_full()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .items_center()
+            .border_r_1()
+            .border_color(rgb(self.theme.color(Token::Line).hex()))
+            .child(div().flex_1().min_h_0().w_full().child(rail::strip(
+                self.controller.workspaces().cards(),
+                &self.theme,
+                &open,
+            )))
+    }
+
     fn list_column(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> Div {
         div()
             .w(px(width))
@@ -4434,12 +4459,7 @@ impl Shell {
                     .overflow_hidden()
                     .child(self.workspace_list(window, cx)),
             )
-            .children(self.controller.prompt().map(|line| {
-                div()
-                    .px(px(PAD))
-                    .text_color(rgb(self.theme.color(Token::InkBright).hex()))
-                    .child(format!("new workspace <repo> <id>: {line}_"))
-            }))
+            .children(self.prompt_line())
             .children(self.list_note())
             .child(
                 div()
@@ -4448,6 +4468,15 @@ impl Shell {
                     .justify_end()
                     .child(self.sidebar_toggle(cx)),
             )
+    }
+
+    fn prompt_line(&self) -> Option<Div> {
+        self.controller.prompt().map(|line| {
+            div()
+                .px(px(PAD))
+                .text_color(rgb(self.theme.color(Token::InkBright).hex()))
+                .child(format!("new workspace <repo> <id>: {line}_"))
+        })
     }
 
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
@@ -4512,7 +4541,9 @@ impl Shell {
             .min_h_0()
             .w_full()
             .flex()
-            .child(if self.controller.collapsed() {
+            .child(if orchestrating {
+                self.fleet_column(cx)
+            } else if self.controller.collapsed() {
                 self.rail_column(cx)
             } else {
                 self.list_column(sizes.sidebar, window, cx)
@@ -4527,8 +4558,11 @@ impl Shell {
                         top.map(|element| top_row(&self.theme, sizes, element, self.top_focused)),
                     )
                     .children(header)
+                    .children(orchestrating.then(|| self.list_status()).flatten())
                     .children(turns)
-                    .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
+                    .children(pane.map(|pane| div().flex_1().w_full().child(pane)))
+                    .children(orchestrating.then(|| self.prompt_line()).flatten())
+                    .children(orchestrating.then(|| self.list_note()).flatten()),
             )
     }
 
@@ -5168,6 +5202,49 @@ mod tests {
             (shell.open_tab(), focused)
         });
         assert_eq!(seen, (None, Some("work".to_owned())));
+    }
+
+    #[gpui::test]
+    fn a_count_on_the_orchestrator_screen_opens_the_fleet(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            controller
+                .apply_sidebar(include_str!(
+                    "../../../proto/fixtures/gui/gui-sidebar.full.json"
+                ))
+                .expect("reads the fixture");
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        shell.update(cx, |shell, _| shell.controller.hover("ws1", true));
+        cx.simulate_keystrokes("f1");
+        cx.run_until_parked();
+        let still_held = shell.update(cx, |shell, _| shell.controller.hover("ws1", false));
+        let count = cx.debug_bounds("fleet-iceboxed").expect("a count");
+
+        cx.simulate_click(count.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let open = shell.update(cx, |shell, _| shell.open_tab());
+        assert_eq!((still_held, open), (false, None));
     }
 
     #[gpui::test]
