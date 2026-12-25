@@ -23,7 +23,7 @@ const PERF_LARGE_CHARS: f64 = 50_000.0;
 
 /// One tool call: what it was (never its text), how it ended and how long it took.
 #[derive(Debug, Clone)]
-pub(crate) struct Call {
+pub struct Call {
     pub ws: String,
     pub tool: String,
     pub start: f64,
@@ -176,7 +176,7 @@ fn closed(
 
 /// Every call of `tool` in `all` (records already limited to the window), newest first. A call still open shows only when young.
 #[must_use]
-pub(crate) fn recent<'a, R>(
+pub fn recent<'a, R>(
     all: impl IntoIterator<Item = (&'a str, R)>,
     tool: Tool,
     now: f64,
@@ -221,7 +221,7 @@ fn kind_of(ch: &Call) -> Option<String> {
 
 /// The calls `criteria` keeps, in their order. A call with no end yet is never slow; one with no recorded output size is never large.
 #[must_use]
-pub(crate) fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
+pub fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
     if criteria.is_empty() {
         return calls.to_vec();
     }
@@ -245,7 +245,8 @@ pub(crate) fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
 }
 
 /// The calls whose next call of the same turn started after they ended and was of the same kind.
-fn retried_ids(calls: &[Call]) -> std::collections::HashSet<(&str, &str)> {
+#[must_use]
+pub fn retried_ids(calls: &[Call]) -> std::collections::HashSet<(&str, &str)> {
     let mut groups: HashMap<(&str, u32), Vec<&Call>> = HashMap::new();
     for ch in calls {
         groups

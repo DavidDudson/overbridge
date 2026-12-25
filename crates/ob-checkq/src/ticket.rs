@@ -97,6 +97,33 @@ pub fn read_overrides(dir: &Path) -> QueueOverrides {
     }
 }
 
+#[expect(clippy::missing_errors_doc, reason = "the error text is shown as is")]
+pub fn read_overrides_for_write(dir: &Path) -> Result<QueueOverrides, String> {
+    let file = dir.join(OVERRIDES_FILE);
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(QueueOverrides::new()),
+        Err(err) => return Err(format!("{}: {err}", file.display())),
+    };
+
+    serde_json::from_str(&text).map_err(|err| {
+        format!(
+            "{} is not valid ({err}); fix or delete it to move checks again",
+            file.display()
+        )
+    })
+}
+
+#[expect(
+    clippy::missing_errors_doc,
+    reason = "the error is the file system's own"
+)]
+pub fn write_overrides(dir: &Path, overrides: &QueueOverrides) -> Result<(), ob_fs::FsError> {
+    let text = serde_json::to_value(overrides).unwrap_or_default();
+
+    ob_fs::write_atomic(&dir.join(OVERRIDES_FILE), format!("{text}\n").as_bytes())
+}
+
 /// Queue order by time alone, as an older overbridge sorts.
 #[must_use]
 pub fn by_queue_order(left: &Ticket, right: &Ticket) -> Ordering {

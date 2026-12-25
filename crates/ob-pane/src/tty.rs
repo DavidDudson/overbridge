@@ -81,6 +81,9 @@ pub trait Pane {
     fn on_input(&mut self, input: &Input, size: Size) -> Flow;
     fn work(&mut self);
     fn tick(&mut self);
+    fn period_ms(&self) -> Option<i64> {
+        None
+    }
     /// Defaults to [`Pane::tick`].
     fn woken(&mut self) {
         self.tick();
@@ -259,8 +262,12 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
     let _raw = Raw::enter()?;
     let mut last = String::new();
     let mut wakes = source;
-    let every = Duration::from_millis(u64::try_from(tick_ms).unwrap_or(0));
-    let mut due = after(every);
+    let period = |pane: &P| {
+        let ms = pane.period_ms().unwrap_or(tick_ms);
+
+        Duration::from_millis(u64::try_from(ms).unwrap_or(0))
+    };
+    let mut due = after(period(pane));
 
     write_out(ENTER_SCREEN);
     pane.tick();
@@ -272,12 +279,12 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
             Wait::Gone => break,
             Wait::Tick => {
                 pane.tick();
-                due = after(every);
+                due = after(period(pane));
             }
             Wait::Woken => pane.woken(),
             Wait::Detached => wakes = None,
             Wait::Input(bytes) => {
-                due = after(every);
+                due = after(period(pane));
 
                 if matches!(handle(pane, &mut last, &bytes), Flow::Quit) {
                     break;

@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-checks = { path = "../ob-checks" }
 ob-pane = { path = "../ob-pane" }
 ob-perf = { path = "../ob-perf" }
 ob-table = { path = "../ob-table" }
