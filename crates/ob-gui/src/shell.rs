@@ -1606,6 +1606,7 @@ impl Shell {
         let Some(keystroke) = palette_model::keystroke(key) else {
             return;
         };
+        let from_list = self.list_has_keyboard(window);
         self.cover = Cover::None;
         self.overlay = Overlay::None;
         self.focus_top(false);
@@ -1617,6 +1618,9 @@ impl Shell {
             window,
             cx,
         );
+        if !from_list && self.controller.prompt().is_none() && !self.controller.awaiting_confirm() {
+            self.focus_pane(window, cx);
+        }
     }
 
     /// The line under the workspace list.
@@ -2075,7 +2079,7 @@ impl Shell {
     /// Does what a key press asked of the window.
     fn carry_out(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
         match outcome {
-            Outcome::Idle | Outcome::Tab(_) => {}
+            Outcome::Idle | Outcome::Opened | Outcome::Tab(_) => {}
             Outcome::Quit => cx.quit(),
             Outcome::Slot(action) => {
                 let shown = match action {
@@ -2179,7 +2183,7 @@ impl Shell {
         self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
     }
 
-    /// Gives `key` to the workspace list, and the keyboard to the tab it leaves open.
+    /// Gives `key` to the workspace list, and the keyboard to the tab it opens.
     fn press_list(
         &mut self,
         key: &Key,
@@ -2199,6 +2203,7 @@ impl Shell {
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
         let outcome = self.controller.press(key, text);
+        let opened = outcome == Outcome::Opened;
         if let Outcome::Tab(name) = outcome {
             if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab)) {
                 self.toggle_tab(tab, window, cx);
@@ -2208,7 +2213,7 @@ impl Shell {
         }
         self.follow_cursor();
         self.sync_top(cx);
-        if self.controller.workspaces().focused().is_some()
+        if opened
             && !self.top_focused
             && !self.turns_focused()
             && self.diff_workspace().is_none()
