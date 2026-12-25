@@ -13,6 +13,7 @@ use ob_gui_views::{
 use ob_proto::gui::{Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
 
 use crate::changes::{Change, States};
+use crate::pr_header::HeaderAction;
 use crate::sidebar::{self, Arrangement, Decorations, ListSort};
 use crate::workspace_list::{self, ListState, Shown};
 
@@ -34,6 +35,7 @@ pub(crate) enum Outcome {
     Editor(String),
     PullRequest(String),
     More,
+    Header(HeaderAction),
 }
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
@@ -234,6 +236,11 @@ impl Controller {
                 return Some(Outcome::More);
             }
             let ws = self.workspaces.focused().map(str::to_owned);
+            if ws.is_some()
+                && let Some(action) = HeaderAction::of_leader_key(&name)
+            {
+                return Some(Outcome::Header(action));
+            }
 
             return Some(match ws {
                 Some(ws) if name.chars().count() == 1 => {

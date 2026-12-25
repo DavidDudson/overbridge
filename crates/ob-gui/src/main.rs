@@ -34,6 +34,8 @@ mod options;
 mod overlays;
 mod palette_model;
 mod pane_frame;
+mod pr_header;
+mod pr_header_view;
 mod proposals_host;
 mod rail;
 mod removal;
@@ -133,6 +135,7 @@ fn report_palette_open(controller: &Controller) {
         setup: palette_model::Setup::default(),
         commands,
         buttons,
+        header: &[],
     });
     let elapsed = started.elapsed().as_secs_f64() * 1000.0;
     writeln!(std::io::stderr(), "palette_open_ms={elapsed:.3}").unwrap_or_default();
