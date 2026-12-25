@@ -1,6 +1,62 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
-use globset::GlobBuilder;
+mod dialect;
+
+use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
+
+pub use dialect::{bun, config};
+
+#[derive(Debug, Default)]
+pub struct Paths(GlobSet);
+
+impl Paths {
+    #[must_use]
+    pub fn new(patterns: &[&str]) -> Self {
+        Self::build(patterns).unwrap_or_default()
+    }
+
+    #[must_use]
+    pub fn any_case(patterns: &[&str]) -> Self {
+        Self::compile(patterns, true).unwrap_or_default()
+    }
+
+    #[must_use]
+    pub fn is_match(&self, path: &str) -> bool {
+        self.0.is_match(path)
+    }
+
+    fn build<S: AsRef<str>>(patterns: &[S]) -> Option<Self> {
+        Self::compile(patterns, false)
+    }
+
+    fn compile<S: AsRef<str>>(patterns: &[S], any_case: bool) -> Option<Self> {
+        let mut set = GlobSetBuilder::new();
+
+        for pattern in patterns {
+            let glob = GlobBuilder::new(pattern.as_ref())
+                .literal_separator(true)
+                .backslash_escape(false)
+                .empty_alternates(true)
+                .case_insensitive(any_case)
+                .build()
+                .ok()?;
+            set.add(glob);
+        }
+
+        set.build().ok().map(Self)
+    }
+}
+
+#[must_use]
+pub fn before_word_ext(path: &str) -> Option<&str> {
+    let (stem, ext) = path.rsplit_once('.')?;
+    let word = !ext.is_empty()
+        && ext
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+
+    word.then_some(stem)
+}
 
 #[must_use]
 pub fn wildcard(pattern: &str, text: &str) -> bool {

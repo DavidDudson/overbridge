@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use ob_glob::{Paths, before_word_ext};
 use ob_shellview::js;
 use regress::Regex;
 
@@ -27,12 +28,15 @@ const EXTENSIONS: &[(Family, &str)] = &[
     (Family::Dashes, "sql lua hs elm"),
 ];
 
-static GENERATED_PATH: LazyLock<Regex> = LazyLock::new(|| {
-    js::re(
-        r"(^|\/)(node_modules|dist|vendor|generated|__generated__)\/|\.(lock|min\.js|min\.css|snap|generated\.\w+)$|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|flake\.lock)$",
-        "",
-    )
+static GENERATED_PATH: LazyLock<Paths> = LazyLock::new(|| {
+    Paths::new(&[
+        "**/{node_modules,dist,vendor,generated,__generated__}/**",
+        "**/*.{lock,min.js,min.css,snap}",
+        "**/{package-lock.json,pnpm-lock.yaml,bun.lockb}",
+    ])
 });
+
+static GENERATED_STEM: LazyLock<Paths> = LazyLock::new(|| Paths::new(&["**/*.generated"]));
 
 static GENERATED_TEXT: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
@@ -55,21 +59,25 @@ static LICENCE: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-static DOCS_PATH: LazyLock<Regex> =
-    LazyLock::new(|| js::re(r"(^|\/)((README|CHANGELOG)(\.\w+)?|docs?\/.*)$", "i"));
+static DOCS_DIR: LazyLock<Paths> = LazyLock::new(|| Paths::any_case(&["**/{doc,docs}/**"]));
 
-static AGENT_FILE: LazyLock<Regex> = LazyLock::new(|| {
-    js::re(
-        r"(^|\/)(CLAUDE|AGENTS|GEMINI)\.md$|(^|\/)\.(claude|agents|cursor|windsurf)\/|(^|\/)\.cursorrules$|(^|\/)\.github\/(copilot-instructions\.md|instructions\/)|(^|\/)skills\/[^\/]+\/.+\.md$",
-        "i",
-    )
+static AGENT_FILE: LazyLock<Paths> = LazyLock::new(|| {
+    Paths::any_case(&[
+        "**/{CLAUDE,AGENTS,GEMINI}.md",
+        "**/.{claude,agents,cursor,windsurf}/**",
+        "**/.cursorrules",
+        "**/.github/copilot-instructions.md*",
+        "**/.github/copilot-instructions.md*/**",
+        "**/.github/instructions/**",
+        "**/skills/?*/**/?*.md",
+        "**/skills/?*/**/*/.md",
+    ])
 });
 
-static README_PATH: LazyLock<Regex> =
-    LazyLock::new(|| js::re(r"(^|\/)(README|CHANGELOG)(\.\w+)?$", "i"));
+static README: LazyLock<Paths> = LazyLock::new(|| Paths::any_case(&["**/{README,CHANGELOG}"]));
 
-static PROSE_PATH: LazyLock<Regex> =
-    LazyLock::new(|| js::re(r"\.(md|mdx|markdown|rst|adoc)$", "i"));
+static PROSE_PATH: LazyLock<Paths> =
+    LazyLock::new(|| Paths::any_case(&["**/*.{md,mdx,markdown,rst,adoc}"]));
 
 static DIRECTIVE: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
@@ -104,15 +112,13 @@ const fn block(family: Family) -> Option<(&'static str, &'static str)> {
 /// `CLAUDE.md`, skills, `.claude/` and their like.
 #[must_use]
 pub fn is_agent_file(path: &str) -> bool {
-    js::is_match(&AGENT_FILE, path)
+    AGENT_FILE.is_match(path)
 }
 
 /// Counts as code wherever it sits.
 #[must_use]
 pub fn is_code_path(path: &str) -> bool {
-    family_of(path).is_some()
-        && !js::is_match(&PROSE_PATH, path)
-        && !js::is_match(&README_PATH, path)
+    family_of(path).is_some() && !PROSE_PATH.is_match(path) && !is_readme(path)
 }
 
 /// The `agent.approvals` kind; `None` for code and other files, whose comments are a kind of their own.
@@ -122,9 +128,9 @@ pub fn prose_kind(path: &str) -> Option<&'static str> {
         None
     } else if is_agent_file(path) {
         Some("agent-files")
-    } else if js::is_match(&README_PATH, path) {
+    } else if is_readme(path) {
         Some("readmes")
-    } else if is_docs_path(path) || js::is_match(&PROSE_PATH, path) {
+    } else if is_docs_path(path) || PROSE_PATH.is_match(path) {
         Some("docs")
     } else {
         None
@@ -134,12 +140,17 @@ pub fn prose_kind(path: &str) -> Option<&'static str> {
 /// Build output, vendored code and lock files, which no one reviews line by line.
 #[must_use]
 pub fn is_generated_path(path: &str) -> bool {
-    js::is_match(&GENERATED_PATH, path)
+    GENERATED_PATH.is_match(path)
+        || before_word_ext(path).is_some_and(|stem| GENERATED_STEM.is_match(stem))
 }
 
 #[must_use]
 pub fn is_docs_path(path: &str) -> bool {
-    js::is_match(&DOCS_PATH, path)
+    DOCS_DIR.is_match(path) || is_readme(path)
+}
+
+fn is_readme(path: &str) -> bool {
+    README.is_match(path) || before_word_ext(path).is_some_and(|stem| README.is_match(stem))
 }
 
 fn ext_of(path: &str) -> String {
@@ -376,7 +387,7 @@ pub fn added_comments(path: &str, diff: &str) -> Added {
     let docs = is_docs_path(path) && !is_code_path(path);
     let family = if docs { None } else { family_of(path) };
 
-    if js::is_match(&GENERATED_PATH, path) {
+    if is_generated_path(path) {
         return Added::default();
     }
 

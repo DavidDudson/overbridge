@@ -1,15 +1,16 @@
 //! The regexes of the assertion gate, compiled once. They are ECMAScript patterns, run by `regress`.
 
+use ob_glob::Paths;
 use regress::Regex;
 
 use super::GateError;
 
 #[derive(Debug)]
 pub(super) struct Patterns {
-    pub(super) test_file: Regex,
+    pub(super) test_file: Paths,
     pub(super) coverage_file: Regex,
     pub(super) code_file: Regex,
-    pub(super) rust_test: Regex,
+    pub(super) rust_test: Paths,
     pub(super) test_call: Regex,
     pub(super) quoted_name: Regex,
     pub(super) call_open: Regex,
@@ -61,10 +62,10 @@ impl Patterns {
         );
 
         Ok(Self {
-            test_file: compile(
-                "test file",
-                "(^|\\/)(tests?|__tests__)\\/|\\.(test|spec)\\.[cm]?[jt]sx?$",
-            )?,
+            test_file: Paths::new(&[
+                "**/{test,tests,__tests__}/**",
+                "**/*.{test,spec}.{,c,m}{j,t}s{,x}",
+            ]),
             coverage_file: compile(
                 "coverage file",
                 "(^|\\/)(vitest|vite|jest)\\.(config|workspace)\\.[^/]*$|(^|\\/)(bunfig\\.toml|package\\.json|\\.nycrc[^/]*|\\.c8rc[^/]*)$",
@@ -73,10 +74,11 @@ impl Patterns {
                 "code file",
                 "\\.(?:[cm]?[jt]sx?|rs|kt|java|py|go|vue|svelte)$",
             )?,
-            rust_test: compile(
-                "rust test",
-                "(^|\\/)tests?\\.rs$|_tests?\\.rs$|(^|\\/)tests\\/.*\\.rs$",
-            )?,
+            rust_test: Paths::new(&[
+                "**/{test,tests}.rs",
+                "**/*_{test,tests}.rs",
+                "**/tests/**/*.rs",
+            ]),
             test_call: compile(
                 "test call",
                 "(?<![\\w.$])(?:test|it)(?:\\.(?:only|concurrent|sequential|failing|each))*\\s*(?=\\()",
@@ -130,7 +132,7 @@ impl Patterns {
     /// Whether `path` is a JavaScript or TypeScript test file.
     #[must_use]
     pub(super) fn is_test_file(&self, path: &str) -> bool {
-        self.test_file.find(path).is_some()
+        self.test_file.is_match(path)
     }
 
     /// A source or test code file: what the test-to-source ratio counts (fixtures, docs and configs are neither).
@@ -142,7 +144,7 @@ impl Patterns {
     /// A code file that holds tests.
     #[must_use]
     pub(super) fn is_test_code(&self, path: &str) -> bool {
-        self.is_code_file(path) && (self.is_test_file(path) || self.rust_test.find(path).is_some())
+        self.is_code_file(path) && (self.is_test_file(path) || self.rust_test.is_match(path))
     }
 
     /// A stored snapshot file.
@@ -162,5 +164,37 @@ impl Patterns {
     #[must_use]
     pub(super) fn count(regex: &Regex, text: &str) -> usize {
         regex.find_iter(text).count()
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::Patterns;
+
+    #[test]
+    fn test_paths_are_told_apart() {
+        let cases = [
+            ("tests/a.ts", (true, true)),
+            ("a/__tests__/b.js", (true, true)),
+            ("a.spec.mtsx", (true, true)),
+            ("a.test.cjs", (true, true)),
+            ("a.test.rs", (false, false)),
+            ("a_test.rs", (false, true)),
+            ("a/tests.rs", (false, true)),
+            ("tests/a.md", (true, false)),
+            ("contests/a.ts", (false, false)),
+        ];
+
+        for (path, want) in cases {
+            assert_eq!(
+                {
+                    let patterns = Patterns::new(&[]).expect("patterns");
+
+                    (patterns.is_test_file(path), patterns.is_test_code(path))
+                },
+                want,
+                "{path}"
+            );
+        }
     }
 }
