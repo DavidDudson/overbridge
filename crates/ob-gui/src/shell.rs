@@ -242,6 +242,7 @@ pub(crate) struct Shell {
     cover: Cover,
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
+    reviews_scroll: ScrollHandle,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
     /// Opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
@@ -380,6 +381,7 @@ impl Shell {
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
+            reviews_scroll: ScrollHandle::new(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
             shortcuts_by_key: false,
@@ -1500,7 +1502,7 @@ impl Shell {
         .detach();
     }
 
-    fn post_tab_call(&self, call: ActionCall, cx: &Context<'_, Self>) {
+    fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -1513,13 +1515,26 @@ impl Shell {
                 })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(result);
+                shell.tabs.posted(tab, result);
                 cx.notify();
             })
             .unwrap_or_default();
         })
         .detach();
     }
+    fn reveal_review(&mut self) {
+        let rows = self.tabs.lines(Tab::Prs);
+        let Some(first) = rows.iter().position(|row| row.selected) else {
+            return;
+        };
+        let line = if first < self.reviews_scroll.top_item() {
+            first
+        } else {
+            rows.iter().rposition(|row| row.selected).unwrap_or(first)
+        };
+        self.reviews_scroll.scroll_to_item(line);
+    }
+
     /// True when the pane used it.
     fn tab_key(
         &mut self,
@@ -1537,8 +1552,11 @@ impl Shell {
             outcome
         } else {
             let outcome = self.tabs.key(tab, key);
-            if let Some(call) = self.tabs.take_call() {
-                self.post_tab_call(call, cx);
+            if let Some((from, call)) = self.tabs.take_call() {
+                self.post_tab_call(from, call, cx);
+            }
+            if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
+                self.reveal_review();
             }
             if let Some(goto) = self.tabs.take_open() {
                 self.follow(goto, window, cx);
@@ -2094,6 +2112,10 @@ impl Shell {
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer => return None,
         };
+        if self.overlay == Overlay::Tab(Tab::Prs) {
+            let lines = lines_view::scrolled(&rows, &self.theme, &self.reviews_scroll);
+            return Some(lines.into_any_element());
+        }
         let lines = lines_view::lines(&rows, &self.theme);
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines.into_any_element());

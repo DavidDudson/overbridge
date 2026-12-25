@@ -4,7 +4,8 @@
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, Fetch as _, FetchError, Goto, PrKind, PrsPane, StatsPane, ViewKey, ViewLine, WorklistPane,
+    ActionCall, Fetch as _, FetchError, Goto, PrKind, PrsPane, StatsPane, ViewKey, ViewLine,
+    WorklistPane,
 };
 
 use crate::daemon::Daemon;
@@ -95,7 +96,6 @@ pub(crate) struct Tabs {
     work: WorklistPane,
     prs: PrsPane,
     stats: StatsPane,
-    posting: Option<Tab>,
 }
 
 impl Tabs {
@@ -133,15 +133,12 @@ impl Tabs {
         }
     }
 
-    pub(crate) fn take_call(&mut self) -> Option<ActionCall> {
+    pub(crate) fn take_call(&mut self) -> Option<(Tab, ActionCall)> {
         if let Some(call) = self.work.take_call() {
-            self.posting = Some(Tab::Work);
-            return Some(call);
+            return Some((Tab::Work, call));
         }
-        let call = self.prs.take_call()?;
-        self.posting = Some(Tab::Prs);
 
-        Some(call)
+        self.prs.take_call().map(|call| (Tab::Prs, call))
     }
 
     pub(crate) const fn take_open(&mut self) -> Option<Goto> {
@@ -152,10 +149,10 @@ impl Tabs {
         self.prs.waiting()
     }
 
-    pub(crate) fn posted(&mut self, result: Result<(), String>) {
-        match self.posting {
-            Some(Tab::Prs) => self.prs.posted(result),
-            _other => self.work.posted(result),
+    pub(crate) fn posted(&mut self, tab: Tab, result: Result<(), String>) {
+        match tab {
+            Tab::Prs => self.prs.posted(result),
+            Tab::Work | Tab::Requests | Tab::Perf => self.work.posted(result),
         }
     }
     pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {

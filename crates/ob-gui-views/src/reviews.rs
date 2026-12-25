@@ -60,15 +60,16 @@ pub(crate) fn bucket_of(pr: &PrRow) -> Bucket {
     if pr.silenced == Some(true) {
         return Bucket::Silenced;
     }
+    let pushed = pr.review.as_ref().is_some_and(|env| pushed_since(env, pr));
     let sent = match &pr.review {
         Some(env) if matches!(env.status.as_str(), "queued" | "preparing") => {
             return Bucket::Reading;
         }
-        Some(env) => matches!(env.status.as_str(), "posted" | "approved") && !pushed_since(env, pr),
+        Some(env) => matches!(env.status.as_str(), "posted" | "approved"),
         None => false,
     };
 
-    if sent || pr.decision.as_deref() == Some("CHANGES_REQUESTED") {
+    if !pushed && (sent || pr.decision.as_deref() == Some("CHANGES_REQUESTED")) {
         Bucket::Author
     } else {
         Bucket::Ready
@@ -126,7 +127,8 @@ fn ci_span(pr: &PrRow) -> Option<Span> {
 
 fn merge_span(pr: &PrRow) -> Option<Span> {
     let state = pr.merge_state.as_deref();
-    let (text, token) = if pr.mergeable.as_deref() == Some("CONFLICTING") || state == Some("DIRTY") {
+    let (text, token) = if pr.mergeable.as_deref() == Some("CONFLICTING") || state == Some("DIRTY")
+    {
         ("conflicting", Token::StatusFailed)
     } else if pr.draft {
         ("draft", Token::InkMuted)
@@ -250,6 +252,12 @@ mod tests {
     #[case::approved(Some(env("approved", "h1")), None, None, Bucket::Author)]
     #[case::posted_then_pushed(Some(env("posted", "h0")), None, None, Bucket::Ready)]
     #[case::changes_asked(None, Some("CHANGES_REQUESTED"), None, Bucket::Author)]
+    #[case::changes_asked_then_pushed(
+        Some(env("posted", "h0")),
+        Some("CHANGES_REQUESTED"),
+        None,
+        Bucket::Ready
+    )]
     #[case::silenced(Some(env("preparing", "h1")), None, Some(true), Bucket::Silenced)]
     fn a_review_is_grouped_by_what_it_needs(
         #[case] review: Option<PrReviewEnv>,
