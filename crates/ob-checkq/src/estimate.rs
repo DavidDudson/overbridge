@@ -347,6 +347,7 @@ mod tests {
             rank: Some(0),
             icon: None,
             heavy: None,
+            peak_bytes: None,
             run_pid: running_since.map(|_| pid),
             running_since_ms: running_since,
             hold: None,

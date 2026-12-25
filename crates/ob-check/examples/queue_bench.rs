@@ -62,12 +62,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             rank: None,
             icon: None,
             heavy: None,
+            peak_bytes: None,
             run_pid: None,
             running_since_ms: None,
             hold: None,
         };
         let cfg = WaitConfig {
-            peak_bytes: None,
             dir: &queue,
             settings: &settings,
             wait_seconds: 60,

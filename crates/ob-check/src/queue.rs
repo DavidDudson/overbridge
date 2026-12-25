@@ -9,7 +9,8 @@ use std::thread;
 
 use ob_checkq::estimate::{eta_slots, eta_summary, queue_etas, read_estimates};
 use ob_checkq::gate::{
-    self, Gate, Machine, decide, effective_cpu_percent, heavy_slot_full, unsettled_load,
+    self, Gate, Machine, decide, effective_cpu_percent, heavy_slot_full, holds_heavy, memory_left,
+    unsettled_load,
 };
 use ob_checkq::run::{reap, system_clock_ms};
 use ob_checkq::ticket::{
@@ -316,7 +317,6 @@ pub struct WaitConfig<'a> {
     pub deadline_ms: i64,
     /// Redacts commands, so the estimates are keyed by the redacted command.
     pub redact: fn(&str) -> String,
-    pub peak_bytes: Option<u64>,
 }
 
 /// The clock and machine the wait reads.
@@ -365,13 +365,19 @@ struct Reason {
 }
 
 /// What is running, and which machine limit holds the start back (the CPU's when that is the gate, else the load's).
-fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'_>) -> Reason {
+fn reason_for(
+    gate: Gate,
+    me: &Ticket,
+    live: &[Ticket],
+    machine: &Machine,
+    cfg: &WaitConfig<'_>,
+) -> Reason {
     let Machine {
         load1,
         cores,
         cpu_percent,
-        memory_left_bytes,
         now_ms: now,
+        ..
     } = *machine;
     let limit = cores * cfg.settings.max_load_percent / 100.0;
     let running: Vec<&Ticket> = live.iter().filter(|task| task.is_running()).collect();
@@ -402,7 +408,7 @@ fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'
         Gate::Cpu => over_cpu,
         Gate::Memory => format!(
             "available memory less this check's recorded peak is {} MB, under heavy-memory-floor-mb {}",
-            memory_left_bytes.unwrap_or(0) / BYTES_PER_MB,
+            memory_left(me, &running, cfg.settings, machine).unwrap_or(0) / BYTES_PER_MB,
             cfg.settings.heavy_memory_floor_bytes / BYTES_PER_MB,
         ),
         Gate::Start | Gate::Queue | Gate::Parallel | Gate::Heavy | Gate::Load => over_load,
@@ -438,21 +444,19 @@ pub fn wait_for_start(
         }
 
         let now = env.clock.now_ms();
-        let slot_full = heavy_slot_full(&live, cfg.settings);
-        let ahead = blockers_of(me, &live, comparator_for(&live, &overrides), slot_full);
         let load1 = env.host.load1();
         let cpu_percent = read_cpu();
         let machine = Machine {
             load1,
             cores,
             cpu_percent,
-            memory_left_bytes: cfg.peak_bytes.and_then(|peak| {
-                env.host
-                    .memory_available_bytes()
-                    .map(|free| free.saturating_sub(peak))
-            }),
+            memory_available_bytes: env.host.memory_available_bytes(),
             now_ms: now,
         };
+        let slot_full = heavy_slot_full(&live, cfg.settings);
+        let ahead = blockers_of(me, &live, comparator_for(&live, &overrides), |task| {
+            holds_heavy(task, &live, cfg.settings, &machine)
+        });
         let gate = decide(me, &live, cfg.settings, &machine, &overrides);
 
         if let Some(open) = last {
@@ -475,7 +479,7 @@ pub fn wait_for_start(
         let Reason {
             running_now,
             over_machine,
-        } = reason_for(gate, &live, &machine, cfg);
+        } = reason_for(gate, me, &live, &machine, cfg);
         let machine_gate = matches!(gate, Gate::Load | Gate::Cpu | Gate::Memory);
 
         if now >= cfg.deadline_ms {
@@ -636,6 +640,7 @@ mod tests {
             rank: Some(0),
             icon: None,
             heavy: None,
+            peak_bytes: None,
             run_pid: running_since.map(|_| pid),
             running_since_ms: running_since,
             hold: None,
@@ -691,7 +696,6 @@ mod tests {
                 .unwrap_or(0)
                 .saturating_mul(1_000),
             redact: str::to_owned,
-            peak_bytes: None,
         };
         let env = Env {
             clock: &clock,

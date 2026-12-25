@@ -16,7 +16,17 @@ use ob_proto::history::NxStats;
 const DAEMON_ENV: &str = "NX_DAEMON";
 
 /// The ticket of a check, queued now.
-fn ticket_for(plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket {
+fn ticket_for(meta: &Path, plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket {
+    let peak_bytes = (plan.heavy && plan.gate.heavy_memory_floor_bytes > 0)
+        .then(|| {
+            peak_for(
+                &read_peaks(meta),
+                &plan.target.repo,
+                &redact_command(&plan.command),
+            )
+        })
+        .flatten();
+
     Ticket {
         pid: i64::from(std::process::id()),
         ws: plan.target.ws.clone(),
@@ -27,6 +37,7 @@ fn ticket_for(plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket 
         rank: plan.class.as_ref().map(|ch| ch.rank),
         icon: plan.class.as_ref().map(|ch| ch.icon.clone()),
         heavy: plan.heavy.then_some(true),
+        peak_bytes,
         run_pid: None,
         running_since_ms: None,
         hold: hold.map(|held| held.hold.clone()),
@@ -78,7 +89,7 @@ fn queued_with(
     let queued_at = ctx
         .hold
         .map_or_else(system_clock_ms, |held| held.queued_at_ms);
-    let me = ticket_for(ctx.plan, queued_at, ctx.hold);
+    let me = ticket_for(ctx.meta, ctx.plan, queued_at, ctx.hold);
     let file = dir.join(file_name(&me));
     queue::write_ticket(&file, &me).map_err(|err| Some(refused(log, &err.to_string())))?;
     let session = Session {
@@ -160,18 +171,8 @@ impl Session<'_, '_> {
         )
         .map(|err| (err.run_ms, err.runs));
 
-        let peak_bytes = (plan.heavy && cfg.heavy_memory_floor_bytes > 0)
-            .then(|| {
-                peak_for(
-                    &read_peaks(meta),
-                    &plan.target.repo,
-                    &redact_command(&plan.command),
-                )
-            })
-            .flatten();
-
         if skips_queue(estimate, cfg)
-            && !(plan.heavy && (cfg.heavy_max_parallel > 0 || peak_bytes.is_some()))
+            && !(plan.heavy && (cfg.heavy_max_parallel > 0 || self.me.peak_bytes.is_some()))
         {
             return Ok(None);
         }
@@ -183,7 +184,6 @@ impl Session<'_, '_> {
                 i64::try_from(self.ctx.wait_seconds.saturating_mul(1_000)).unwrap_or(i64::MAX),
             ),
             redact: redact_command,
-            peak_bytes,
         };
         let clock = StopClock { stop: shared };
         let q_env = queue::Env {

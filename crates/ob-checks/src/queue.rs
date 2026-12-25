@@ -437,6 +437,7 @@ mod tests {
                 rank: None,
                 icon: None,
                 heavy: Some(heavy),
+                peak_bytes: None,
                 run_pid: None,
                 running_since_ms: None,
                 hold: None,
