@@ -57,6 +57,8 @@ fn redaction_is_cut_at_500_code_units() {
 #[case::json(r#"curl -d '{"token": "hunter2"}'"#)]
 #[case::quoted_user(r#"curl -u "bob:hunter2" x"#)]
 #[case::long_user("curl --user=bob:hunter2 x")]
+#[case::no_user("curl -u :hunter2 x")]
+#[case::quoted_password("curl -u admin:'hunter2' x")]
 #[case::escaped_quote(r#"x --token "ab\"hunter2""#)]
 #[case::stripe("x sk_live_hunter2hunter2hunter2")]
 #[case::npm("x npm_hunter2hunter2hunter2")]

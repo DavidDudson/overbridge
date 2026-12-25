@@ -258,12 +258,29 @@ pub struct Added {
     pub docs: bool,
 }
 
+fn is_marker(text: &str, line: u64) -> bool {
+    let text = js::trim(text);
+
+    line <= HEADER_LINES
+        && ["//", "#", "/*", "*", "<!--", "--"]
+            .iter()
+            .any(|marker| text.starts_with(marker))
+        && js::is_match(&GENERATED_TEXT, text)
+}
+
 #[derive(Default)]
 struct Collect {
     comments: Vec<AddedComment>,
     run: Vec<AddedComment>,
     generated: bool,
     new_file: bool,
+    markers: Markers,
+}
+
+#[derive(Default)]
+struct Markers {
+    added: bool,
+    removed: bool,
 }
 
 impl Collect {
@@ -280,7 +297,10 @@ impl Collect {
             .join("\n");
         let header = first.line <= HEADER_LINES;
 
-        if header && self.new_file && js::is_match(&GENERATED_TEXT, &text) {
+        let marked = header && js::is_match(&GENERATED_TEXT, &text);
+        self.markers.added |= marked;
+
+        if marked && self.new_file {
             self.generated = true;
         } else if !(header && js::is_match(&LICENCE, &text)) {
             self.comments.append(&mut self.run);
@@ -289,15 +309,8 @@ impl Collect {
         self.run.clear();
     }
 
-    /// `in_block` carries an open block comment to the next line.
-    fn kept_line(&mut self, text: &str, line: u64) {
-        let text = js::trim(text);
-
-        self.generated |= line <= HEADER_LINES
-            && ["//", "#", "/*", "*", "<!--", "--"]
-                .iter()
-                .any(|marker| text.starts_with(marker))
-            && js::is_match(&GENERATED_TEXT, text);
+    fn removed_line(&mut self, text: &str, line: u64) {
+        self.markers.removed |= is_marker(text, line);
     }
 
     fn context_line(&mut self, raw: &str, line: u64) -> u64 {
@@ -305,10 +318,11 @@ impl Collect {
             return line;
         };
 
-        self.kept_line(context, line);
+        self.generated |= is_marker(context, line);
         line.saturating_add(1)
     }
 
+    /// `in_block` carries an open block comment to the next line.
     fn add_line(&mut self, text: &str, line: u64, family: Option<Family>, in_block: &mut bool) {
         let was_block = *in_block;
         let scan = family.map(|fmt| comment_in(text, fmt, was_block));
@@ -362,14 +376,16 @@ pub fn added_comments(path: &str, diff: &str) -> Added {
     };
     let mut line: u64 = 0;
     let mut in_block = false;
+    let mut in_hunk = false;
 
     for raw in diff.split('\n') {
         if let Some(start) = hunk_start(raw) {
             collect.end_run();
             line = start;
             in_block = false;
-        } else if let Some(old) = raw.strip_prefix('-').filter(|_| !raw.starts_with("---")) {
-            collect.kept_line(old, line);
+            in_hunk = true;
+        } else if let Some(old) = raw.strip_prefix('-').filter(|_| in_hunk) {
+            collect.removed_line(old, line);
         } else if !is_skipped_diff_line(raw) {
             if let Some(text) = raw.strip_prefix('+') {
                 collect.add_line(text, line, family, &mut in_block);
@@ -383,7 +399,7 @@ pub fn added_comments(path: &str, diff: &str) -> Added {
 
     collect.end_run();
 
-    if collect.generated {
+    if collect.generated || (collect.markers.added && collect.markers.removed) {
         Added::default()
     } else {
         Added {

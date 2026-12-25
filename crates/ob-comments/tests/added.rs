@@ -225,3 +225,12 @@ fn a_marker_the_file_already_had_or_a_new_file_exempts() {
         assert_eq!(count("a.ts", diff), 0, "{diff}");
     }
 }
+
+#[test]
+fn a_removed_marker_exempts_only_when_a_new_one_replaces_it() {
+    let dropped = "@@ -1,2 +1,2 @@\n-// @generated\n+// hand note\n keep\n";
+    let replaced = "@@ -1,2 +1,2 @@\n--- @generated at 1\n+-- @generated at 2\n keep\n";
+
+    assert_eq!(count("a.ts", dropped), 1);
+    assert_eq!(count("a.sql", replaced), 0);
+}

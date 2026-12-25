@@ -19,7 +19,7 @@ macro_rules! key_shapes {
 
 pub const KEY_SHAPES: &str = key_shapes!();
 pub const JSON_SECRET: &str = r#"(["'][\w.-]*(?:token|secret|passw|api[_-]?key|private[_-]?key|credential)[\w.-]*["']\s*:\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s,}'"]+)"#;
-pub const USER_PASS: &str = r#"((?:^|\s)(?:-u|--user)(?:\s+|=)?)(?:"[^"\s]*:[^"]*"|'[^'\s]*:[^']*'|[^\s'"]+:[^\s'"]*)"#;
+pub const USER_PASS: &str = r#"((?:^|\s)(?:-u|--user)(?:\s+|=)?)(?:"[^"\s]*:[^"]*"|'[^'\s]*:[^']*'|[^\s'"]*:(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s'"])*)"#;
 pub const SECRET_ARG: &str = r#"(--[\w-]*(?:token|secret|passw|api[_-]?key)[\w-]*(?:\s+|=))(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s'"-][^\s'"]*)"#;
 
 /// `$1` and `$2` in `to` are the match's groups.
