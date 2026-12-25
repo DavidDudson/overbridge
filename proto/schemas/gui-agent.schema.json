@@ -29,7 +29,8 @@
         "done",
         "bg",
         "waiting",
-        "end"
+        "end",
+        "unknown"
       ],
       "type": "string"
     },
@@ -197,7 +198,8 @@
         "workspace",
         "config",
         "role",
-        "default"
+        "default",
+        "unknown"
       ],
       "type": "string"
     },

@@ -92,11 +92,11 @@ fn a_field_a_newer_server_adds_is_ignored() {
 }
 
 #[test]
-fn a_status_a_newer_server_adds_survives_a_round_trip() {
+fn a_status_this_build_does_not_know_reads_as_unknown() {
     let json = serde_json::json!({
         "id": "i", "ws": "w", "argv": [], "cwd": "/", "why": "", "tainted": false, "taint": [],
         "createdAt": 1, "expiresAt": 2, "status": "snoozed", "digest": "d"
     });
-    let row: ob_proto::gui::RequestRow = serde_json::from_value(json.clone()).unwrap();
-    assert_eq!(serde_json::to_value(&row).unwrap(), json);
+    let row: ob_proto::gui::RequestRow = serde_json::from_value(json).unwrap();
+    assert_eq!(serde_json::to_value(&row).unwrap()["status"], "unknown");
 }

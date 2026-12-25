@@ -71,7 +71,7 @@ struct FindingIn {
 fn finding(row: Value) -> Option<HeldFinding> {
     let found: FindingIn = serde_json::from_value(row).ok()?;
 
-    if matches!(found.severity, FindingSeverity::Unrecognized(_)) {
+    if matches!(found.severity, FindingSeverity::Unknown) {
         return None;
     }
 
@@ -153,7 +153,7 @@ pub fn held(input: Input) -> HeldReview {
         ws,
         slug: env.slug,
         pr: env.pr,
-        status: env.status,
+        status: (&env.status).into(),
         base: listed.and_then(|row| row.base),
         current_head,
         held,

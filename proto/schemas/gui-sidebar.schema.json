@@ -8,7 +8,8 @@
         "done",
         "bg",
         "waiting",
-        "end"
+        "end",
+        "unknown"
       ],
       "type": "string"
     },
@@ -73,7 +74,8 @@
       "examples": [
         "passing",
         "failing",
-        "running"
+        "running",
+        "unknown"
       ],
       "type": "string"
     },
