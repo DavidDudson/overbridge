@@ -275,6 +275,10 @@ impl Exec for InProcess {
         self.here(argv)
             .unwrap_or_else(|| self.fallback.run_until(argv, stop))
     }
+
+    fn delivered(&self, receipt: &str) {
+        self.fallback.delivered(receipt);
+    }
 }
 
 #[cfg(test)]

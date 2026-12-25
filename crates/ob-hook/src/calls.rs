@@ -147,20 +147,6 @@ pub(crate) fn stopped_agent<'a>(event: &str, input: &'a Value) -> Option<&'a str
     str_field(input.get("tool_input")?, "task_id").filter(|id| !id.is_empty())
 }
 
-pub(crate) fn launched_agent<'a>(event: &str, input: &'a Value) -> Option<&'a str> {
-    if event != "PostToolUse" || !matches!(str_field(input, "tool_name"), Some("Agent" | "Task")) {
-        return None;
-    }
-
-    let response = input.get("tool_response")?;
-
-    if str_field(response, "status") != Some("async_launched") {
-        return None;
-    }
-
-    str_field(response, "agentId").filter(|id| !id.is_empty())
-}
-
 fn mark(dir: &Path, agent: &str, input: &Value, now: u64) -> std::io::Result<()> {
     let tool = str_field(input, "tool_name");
     let tool_input = input.get("tool_input").unwrap_or(&Value::Null);

@@ -62,6 +62,7 @@ paths:
 
 - Treat an unreadable CPU sample as not measured and start the call.
 - Keep `agent-gate` settings root-only.
+- Release a gate reservation only from the `SubagentStart` of the same workspace and agent type, after its marker is written.
 - Block `guard.require-check` programs and `guard.require-check-scripts` package scripts outside `overbridge check` (`crates/ob-guard/src/suggest.rs`).
 - Cap each check's threads with `check-queue.threads`, keep the nx daemon off and share one nx cache per repo (`checkEnv`).
 

@@ -21,6 +21,7 @@ use crate::workspace_list::{self, ListState, Shown};
 pub(crate) enum Outcome {
     /// Redraw or nothing: the state already changed.
     Idle,
+    Opened,
     Quit,
     /// A top-panel button was chosen; its `<repo>/<id>` key.
     Press(String),
@@ -38,6 +39,7 @@ pub(crate) enum Outcome {
     Editor(String),
     /// Open the pull request of this workspace in the browser.
     PullRequest(String),
+    More,
 }
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
@@ -99,6 +101,10 @@ pub(crate) const TOGGLE_SIDEBAR_COMMAND: &str = "window:sidebar";
 
 /// The key after the leader that collapses or expands the sidebar, ahead of the top panel buttons.
 pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "s";
+
+pub(crate) const MORE_COMMAND: &str = "window:more";
+
+pub(crate) const MORE_KEY: &str = ".";
 
 /// Whether the last key moved the cursor, so the card under it shows its hover card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,6 +245,9 @@ impl Controller {
                 self.toggle_sidebar();
 
                 return Some(Outcome::Idle);
+            }
+            if name == MORE_KEY {
+                return Some(Outcome::More);
             }
             let ws = self.workspaces.focused().map(str::to_owned);
 
@@ -530,11 +539,20 @@ impl Controller {
             if self.collapsed() {
                 self.toggle_sidebar();
             } else if self.list_keyboard {
-                self.workspaces.travel(*forward);
+                return self.travel(*forward);
             }
             return Outcome::Idle;
         }
         action.map_or(Outcome::Idle, |action| self.run(action))
+    }
+
+    fn travel(&mut self, forward: bool) -> Outcome {
+        let left = self.workspaces.focused().map(str::to_owned);
+        self.workspaces.travel(forward);
+        if self.workspaces.focused() == left.as_deref() {
+            return Outcome::Idle;
+        }
+        Outcome::Opened
     }
 
     fn press_in_prompt(&mut self, name: &str, text: Option<&str>) -> Outcome {
@@ -575,6 +593,7 @@ impl Controller {
 
                 Outcome::Idle
             }
+            Target::Button(key) if key == MORE_COMMAND => Outcome::More,
             Target::Button(key) if key == TOGGLE_COMMAND => Outcome::Slot(self.slot.toggle()),
             Target::Button(key) => Outcome::Press(key),
             Target::Tab(name) => Outcome::Tab(name),
@@ -608,7 +627,9 @@ impl Controller {
             self.release();
             self.workspaces.toggle_fold();
         } else if action == Action::Enter {
-            self.workspaces.open_selected();
+            if self.workspaces.open_selected().is_some() {
+                return Outcome::Opened;
+            }
         } else if action == Action::Item {
             return self.open_item();
         } else if action == Action::New {
@@ -669,13 +690,18 @@ impl Controller {
     }
 
     fn restart(&self) -> Outcome {
-        let Some(card) = self.workspaces.selected() else {
-            return Outcome::Idle;
-        };
-        if card.iceboxed {
-            return Outcome::Notice(format!("{} is frozen; thaw it first", card.ws));
-        }
-        Outcome::Act(relaunch_call(&card.ws))
+        self.workspaces
+            .selected()
+            .map_or(Outcome::Idle, restart_card)
+    }
+
+    pub(crate) fn restart_of(&mut self, ws: &str) -> Outcome {
+        self.armed_kill = None;
+        self.workspaces
+            .cards()
+            .iter()
+            .find(|card| card.ws == ws)
+            .map_or(Outcome::Idle, restart_card)
     }
 
     /// The keys that change how the list is drawn; any other action does nothing.
@@ -728,9 +754,16 @@ impl Controller {
     }
 }
 
+fn restart_card(card: &Card) -> Outcome {
+    if card.iceboxed {
+        return Outcome::Notice(format!("{} is frozen; thaw it first", card.ws));
+    }
+    Outcome::Act(relaunch_call(&card.ws))
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::controller::TOGGLE_SIDEBAR_COMMAND;
+    use crate::controller::{MORE_COMMAND, TOGGLE_SIDEBAR_COMMAND};
     use std::sync::LazyLock;
     use std::time::{Duration, Instant};
 
@@ -798,6 +831,32 @@ mod tests {
             .workspaces()
             .selected()
             .map(|card| card.ws.as_str())
+    }
+
+    #[test]
+    fn only_a_key_that_opens_a_workspace_says_so() {
+        let mut controller = controller();
+        controller.set_list_keyboard(true);
+        let presses = [
+            ("j", Outcome::Idle),
+            ("enter", Outcome::Opened),
+            ("k", Outcome::Idle),
+            ("v", Outcome::Idle),
+            ("enter", Outcome::Opened),
+            ("enter", Outcome::Opened),
+            ("h", Outcome::Opened),
+            ("h", Outcome::Idle),
+            ("l", Outcome::Opened),
+            ("s", Outcome::Idle),
+            ("f", Outcome::Idle),
+        ];
+        for (name, expect) in presses {
+            assert_eq!(
+                press(&mut controller, name, Modifiers::NONE, None),
+                expect,
+                "{name}"
+            );
+        }
     }
 
     #[test]
@@ -962,7 +1021,7 @@ mod tests {
         for (name, expect) in [("h", "a"), ("l", "b")] {
             assert_eq!(
                 press(&mut controller, name, Modifiers::NONE, None),
-                Outcome::Idle
+                Outcome::Opened
             );
             assert_eq!(controller.workspaces().focused(), Some(expect), "{name}");
             assert_eq!(selected(&controller), Some(expect), "{name}");
@@ -1043,6 +1102,30 @@ mod tests {
 
         controller.choose(Target::Button(TOGGLE_SIDEBAR_COMMAND.to_owned()));
         assert_eq!(controller.collapsed(), false);
+    }
+
+    #[test]
+    fn the_leader_then_a_dot_and_the_palette_open_the_more_menu() {
+        let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+        controller.leader_press(&key("space", Modifiers::CTRL));
+
+        let chord = controller.leader_press(&key(".", Modifiers::NONE));
+        let palette = controller.choose(Target::Button(MORE_COMMAND.to_owned()));
+
+        assert_eq!((chord, palette), (Some(Outcome::More), Outcome::More));
+    }
+
+    #[test]
+    fn a_restart_by_name_leaves_a_collapsed_sidebar_alone() {
+        let mut controller = controller();
+        controller.toggle_sidebar();
+
+        let outcome = controller.restart_of("c");
+
+        assert_eq!(
+            (outcome, controller.collapsed()),
+            (Outcome::Act(relaunch_call("c")), true)
+        );
     }
 
     #[test]

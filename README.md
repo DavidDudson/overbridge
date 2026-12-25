@@ -32,6 +32,10 @@ nix profile install github:DavidDudson/overbridge
 
 Or `brew install DavidDudson/tap/overbridge`, or unpack a [release archive](https://github.com/DavidDudson/overbridge/releases) and put its folder on your PATH. Linux (x86_64, aarch64) and macOS (Apple silicon). More in the [install guide](https://daviddudson.github.io/overbridge/hangar/).
 
+## Releases
+
+Versions are CalVer, `YYYY.M.PATCH`, in stable and nightly [channels](docs/manual.md#release-binaries). overbridge has had three epochs: 1 was the Bun version, 2 is the TUI and 3 is the GUI. They are names only and do not appear in the version number.
+
 ## Documentation
 
 | | |

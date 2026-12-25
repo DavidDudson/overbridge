@@ -64,7 +64,8 @@ comments
     "OVERBRIDGE_NAME": "gh-app-5-stack",
     "OVERBRIDGE_ROOT": "@ROOT@",
     "TMPDIR": "@ROOT@/.overbridge/tmp/gh-app-5-stack",
-    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/gh-app-5-stack"
+    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/gh-app-5-stack",
+    "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0"
   },
   "extraKnownMarketplaces": {
     "overbridge": {
@@ -322,7 +323,8 @@ comments
     "OVERBRIDGE_NAME": "gh-app-5-stack",
     "OVERBRIDGE_ROOT": "@ROOT@",
     "TMPDIR": "@ROOT@/.overbridge/tmp/gh-app-5-stack",
-    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/gh-app-5-stack"
+    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/gh-app-5-stack",
+    "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0"
   },
   "extraKnownMarketplaces": {
     "overbridge": {

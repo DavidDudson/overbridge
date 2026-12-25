@@ -2438,6 +2438,27 @@
    "ws": "w1",
    "code": 1,
    "text": "overbridge request: the request changed since it was shown: look again"
+  },
+  {
+   "name": "deny-shown with a note tells the agent",
+   "args": [
+    "deny-shown",
+    "d6ae5e86e873d8634b0780f5b8d8eaa5",
+    "fa14578b4491c511f731da1b1197750fa32b5043062260d822d1bb29b5ce3e64",
+    "--note",
+    "  -use rg\ninstead "
+   ],
+   "ws": "w1",
+   "code": 0,
+   "text": "denied d6ae5e86",
+   "then": {
+    "args": [
+     "status",
+     "d6ae5e86e873d8634b0780f5b8d8eaa5"
+    ],
+    "code": 77,
+    "text": "[request d6ae5e86: the user denied it. Do not ask again. Do not look for another way to run it. The user's note: -use rg instead]"
+   }
   }
  ]
 }

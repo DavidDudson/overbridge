@@ -53,7 +53,8 @@ comments
     "OVERBRIDGE_NAME": "w2",
     "OVERBRIDGE_ROOT": "@ROOT@",
     "TMPDIR": "@ROOT@/.overbridge/tmp/w2",
-    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/w2"
+    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/w2",
+    "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0"
   },
   "extraKnownMarketplaces": {
     "overbridge": {
@@ -311,7 +312,8 @@ comments
     "OVERBRIDGE_NAME": "w2",
     "OVERBRIDGE_ROOT": "@ROOT@",
     "TMPDIR": "@ROOT@/.overbridge/tmp/w2",
-    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/w2"
+    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/w2",
+    "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0"
   },
   "extraKnownMarketplaces": {
     "overbridge": {

@@ -49,18 +49,6 @@ fn paused_dir(meta: &Path, ws: &str) -> PathBuf {
     meta.join("agent").join(format!("{ws}.paused"))
 }
 
-fn background_dir(meta: &Path, ws: &str) -> PathBuf {
-    meta.join("agent").join(format!("{ws}.bg"))
-}
-
-pub(crate) fn mark_background(meta: &Path, ws: &str, id: &str) -> std::io::Result<()> {
-    let dir = background_dir(meta, ws);
-
-    plain_dir(&dir)?;
-
-    fs::write(dir.join(marker_name(id)), "")
-}
-
 pub(crate) fn is_background(meta: &Path, ws: &str, id: &str) -> bool {
     !id.is_empty() && background_dir(meta, ws).join(marker_name(id)).exists()
 }
@@ -95,11 +83,7 @@ pub(crate) fn resume_subagent(meta: &Path, ws: &str, id: &str) {
 
 /// Forget subagent `id`.
 pub(crate) fn clear_subagent(meta: &Path, ws: &str, id: &str) {
-    for dir in [
-        sub_dir(meta, ws),
-        paused_dir(meta, ws),
-        background_dir(meta, ws),
-    ] {
+    for dir in [sub_dir(meta, ws), paused_dir(meta, ws)] {
         drop(fs::remove_file(dir.join(marker_name(id))));
     }
 }
@@ -108,6 +92,35 @@ pub(crate) fn clear_subagent(meta: &Path, ws: &str, id: &str) {
 pub(crate) fn clear_subagents(meta: &Path, ws: &str) {
     drop(fs::remove_dir_all(sub_dir(meta, ws)));
     drop(fs::remove_dir_all(paused_dir(meta, ws)));
+}
+
+fn background_dir(meta: &Path, ws: &str) -> PathBuf {
+    meta.join("agent").join(format!("{ws}.bg"))
+}
+
+pub(crate) fn mark_background(
+    meta: &Path,
+    ws: &str,
+    id: &str,
+    description: &str,
+) -> std::io::Result<()> {
+    let dir = background_dir(meta, ws);
+
+    plain_dir(&dir)?;
+
+    fs::write(dir.join(marker_name(id)), description)
+}
+
+pub(crate) fn take_background(meta: &Path, ws: &str, id: &str) -> Option<String> {
+    let marker = background_dir(meta, ws).join(marker_name(id));
+    let description = fs::read_to_string(&marker).ok()?;
+
+    fs::remove_file(marker).ok()?;
+
+    Some(description)
+}
+
+pub(crate) fn clear_backgrounds(meta: &Path, ws: &str) {
     drop(fs::remove_dir_all(background_dir(meta, ws)));
 }
 

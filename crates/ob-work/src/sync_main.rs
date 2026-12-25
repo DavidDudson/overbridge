@@ -117,7 +117,7 @@ fn refusal(repo: &dyn Repo, branch: &str, default_branch: &str) -> Option<String
     }
 
     if branch == default_branch {
-        return Some(format!("on the default branch {default_branch}"));
+        return Some(format!("on the base branch {default_branch}"));
     }
 
     if repo.in_progress() {
@@ -311,6 +311,12 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         },
         None => "main".to_owned(),
     };
+    // a branch cut from another one syncs with that one
+    let base_branch = repo_name
+        .as_deref()
+        .zip(env.name.as_deref())
+        .and_then(|(repo, ws)| ob_cli::env::claim_base(&env.root, ws, repo))
+        .unwrap_or(default_branch);
     let branch = run_out(dir, &["branch", "--show-current"]).stdout;
     let layers: Vec<String> = repo_name
         .as_ref()
@@ -343,7 +349,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         Ok(rebase) => rebase,
         Err(error) => return refuse(io, &error.to_string()),
     };
-    let result = sync(&tree, &default_branch, rebase);
+    let result = sync(&tree, &base_branch, rebase);
 
     writeln!(io.out, "{}", result.json()).unwrap_or_default();
 
@@ -588,7 +594,7 @@ mod tests {
         assert_eq!(
             reasons,
             vec![
-                json(r#""on the default branch main""#),
+                json(r#""on the base branch main""#),
                 json(r#""HEAD is detached""#),
                 json(r#""the working tree has uncommitted changes""#),
                 json(

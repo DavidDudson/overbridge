@@ -51,19 +51,6 @@ fn read_tree(root: &Path) -> io::Result<Tree> {
     })
 }
 
-/// `version-get`: the source version, for the release workflow.
-pub(crate) fn get(root: &Path, out: &mut impl Write) -> io::Result<ExitCode> {
-    let text = std::fs::read_to_string(root.join("Cargo.toml"))?;
-
-    match version::source_version(&text) {
-        Some(found) => {
-            writeln!(out, "{found}")?;
-            Ok(ExitCode::SUCCESS)
-        }
-        None => Ok(ExitCode::from(2)),
-    }
-}
-
 /// `version-check [--root <dir>] [<binary>...]`: the declared versions agree and each binary reports the source
 /// version.
 pub(crate) fn check(
@@ -101,7 +88,33 @@ pub(crate) fn check(
     })
 }
 
-/// `version-set <X.Y.Z> [--root <dir>]`: writes the root manifest, lock file and any plugin JSON version.
+fn zero_padded(part: &str) -> bool {
+    part.len() > 1 && part.starts_with('0') && part.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn is_version(text: &str) -> bool {
+    let (core, pre) = text
+        .split_once('-')
+        .map_or((text, None), |(core, pre)| (core, Some(pre)));
+    let parts: Vec<&str> = core.split('.').collect();
+    let numbered = parts.len() == 3
+        && parts.iter().all(|part| {
+            !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()) && !zero_padded(part)
+        });
+
+    numbered
+        && pre.is_none_or(|pre| {
+            pre.split('.').all(|part| {
+                !part.is_empty()
+                    && !zero_padded(part)
+                    && part
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            })
+        })
+}
+
+/// `version-set <X.Y.Z[-pre]> [--root <dir>]`: writes the root manifest, lock file and any plugin JSON version.
 pub(crate) fn set(
     rest: &[String],
     default_root: &Path,
@@ -112,14 +125,8 @@ pub(crate) fn set(
         [new, flag, dir] if flag == "--root" => (new, PathBuf::from(dir)),
         _ => return Ok(ExitCode::from(2)),
     };
-    let parts: Vec<&str> = new.split('.').collect();
-
-    if parts.len() != 3
-        || parts
-            .iter()
-            .any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()))
-    {
-        writeln!(out, "xtask: {new} is not X.Y.Z")?;
+    if !is_version(new) {
+        writeln!(out, "xtask: {new} is not X.Y.Z[-pre]")?;
         return Ok(ExitCode::from(2));
     }
 

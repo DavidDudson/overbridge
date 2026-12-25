@@ -22,12 +22,16 @@ const KINDS: &[&str] = &[
     "deliver",
     "local-review",
     "blockers",
+    "armada",
     "reviews",
     "prs",
     "wake-deliver",
     "wake-icebox",
     "inbox-wake",
 ];
+
+/// Keeps the armada effect inside the watch's time limit.
+const ARMADA_STARTS_PER_BEAT: usize = 2;
 
 fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, EffectError> {
     input
@@ -76,6 +80,15 @@ fn effect(
     if kind == "blockers" {
         return crate::watch_blockers::tick(ctx)
             .map(|()| Value::Bool(true))
+            .map_err(said);
+    }
+    if kind == "armada" {
+        if !crate::block::watch_enabled(ctx).map_err(said)? {
+            return Ok(json!([]));
+        }
+
+        return crate::armada::tick::once(ctx, None, ARMADA_STARTS_PER_BEAT)
+            .map(Value::from)
             .map_err(said);
     }
     if kind == "prs" {

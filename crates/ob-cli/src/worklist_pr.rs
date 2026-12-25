@@ -1,17 +1,30 @@
 //! Who holds each work row and where its pull request stands, read after the boards. A row that cannot be read keeps
 //! what the board said.
 
+use std::collections::{BTreeSet, HashMap};
+
 use ob_prlist::{CheckFact, CheckOutcome, ci_ignoring_rabbit};
 use ob_proto::gui::{ReviewerState, WorkChecks, WorkComment, WorkPr, WorkPrState, WorkReviewer};
 use serde_json::{Value, json};
 
 use crate::worklist_board::Ctx;
+use crate::worklist_waits::{BLOCKING, Walk};
 
 /// Issues asked for in one query.
 const BATCH: usize = 25;
 
 /// Most characters kept of a review comment.
 const BODY_CHARS: usize = 300;
+
+const PAGE: usize = 100;
+
+const MAX_PAGES: usize = 50;
+
+const SEARCH_BATCH: usize = 10;
+
+const BAD_SHAPE: &str = "unexpected reply shape";
+
+const LIGHT_FIELDS: &str = "number state updatedAt title headRefName isCrossRepository";
 
 const PR_FIELDS: &str = "number url title state isDraft updatedAt mergeable headRefName isCrossRepository author{login} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}} reviewRequests(first:20){nodes{requestedReviewer{__typename ...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}} latestReviews(first:20){nodes{author{__typename login} state submittedAt}} reviewThreads(last:20){nodes{isResolved path line comments(first:1){nodes{author{login} body}}}}";
 
@@ -21,7 +34,12 @@ const PR_FIELDS: &str = "number url title state isDraft updatedAt mergeable head
 /// # Errors
 ///
 /// Returns why a query could not be read.
-pub(crate) fn add_issue_facts(ctx: &Ctx<'_>, slug: &str, rows: &mut [Value]) -> Result<(), String> {
+pub(crate) fn add_issue_facts(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    rows: &mut [Value],
+    walk: &mut Walk,
+) -> Result<(), String> {
     let mut failure = None;
 
     for batch in rows.chunks_mut(BATCH) {
@@ -38,8 +56,9 @@ pub(crate) fn add_issue_facts(ctx: &Ctx<'_>, slug: &str, rows: &mut [Value]) -> 
         let read = repository_of(
             ctx,
             slug,
+            "pull requests",
             &format!(
-                "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}} fragment I on Issue{{assignees(first:1){{nodes{{login}}}} blockedBy(first:20){{nodes{{number state}}}} closedByPullRequestsReferences(first:5,includeClosedPrs:true){{nodes{{{PR_FIELDS}}}}}}}"
+                "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}} fragment I on Issue{{assignees(first:1){{nodes{{login}}}} blockedBy(first:20){{nodes{{number state}}}} {BLOCKING} closedByPullRequestsReferences(first:5,includeClosedPrs:true){{nodes{{{PR_FIELDS}}}}}}}"
             ),
         );
         let repository = match read {
@@ -61,13 +80,14 @@ pub(crate) fn add_issue_facts(ctx: &Ctx<'_>, slug: &str, rows: &mut [Value]) -> 
 
             set(row, owner, pr);
             set_blockers(row, issue);
+            walk.take(&text(row, "/url").unwrap_or_default(), issue);
         }
     }
 
     failure.map_or(Ok(()), Err)
 }
 
-/// Sets `pr` on Jira rows from the open pull requests of `slugs` that name the ticket in their branch or title.
+/// Sets `pr` on Jira rows from the pull requests of `slugs` that name the ticket in their branch or title.
 ///
 /// # Errors
 ///
@@ -77,42 +97,226 @@ pub(crate) fn add_key_facts(
     slugs: &[String],
     rows: &mut [Value],
 ) -> Result<(), String> {
-    let mut open = Vec::new();
-    let mut failure = None;
-
     if rows.is_empty() {
         return Ok(());
     }
+    let mut found = Vec::new();
+    let mut listed = Vec::new();
+    let mut failure = None;
 
     for slug in slugs {
-        let query = format!(
-            "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{pullRequests(states:OPEN,first:50,orderBy:{{field:UPDATED_AT,direction:DESC}}){{nodes{{{PR_FIELDS}}}}}}}}}"
-        );
-
-        match repository_of(ctx, slug, &query) {
-            Ok(repository) => open.extend(nodes(&repository, "/pullRequests/nodes").cloned()),
+        match list_pulls(ctx, slug) {
+            Ok(pulls) => {
+                found.extend(pulls);
+                listed.push(slug.as_str());
+            }
+            Err(why) if rate_limited(&why) => return Err(why),
             Err(why) => failure = Some(why),
         }
     }
+    let repo_unread = failure.is_some();
+    let unmatched: Vec<&str> = rows
+        .iter()
+        .filter_map(|row| row.get("id").and_then(Value::as_str))
+        .filter(|key| picked(&found, key).is_none())
+        .collect();
 
-    for row in rows {
-        let Some(key) = row.get("id").and_then(Value::as_str).map(str::to_owned) else {
-            continue;
-        };
-        // a fork's PR can name any ticket, so it is not the ticket's work
-        let ours = open
+    let (pulls, unsearched) = search_merged(ctx, &listed, &unmatched);
+
+    found.extend(pulls);
+
+    match unsearched {
+        Some(why) if rate_limited(&why) => return Err(why),
+        Some(why) => failure = Some(why),
+        None => {}
+    }
+    let picks: Vec<Option<(String, u64)>> = rows
+        .iter()
+        .map(|row| picked(&found, row.get("id")?.as_str()?))
+        .collect();
+    let mut details = HashMap::new();
+
+    for slug in slugs {
+        let numbers: BTreeSet<u64> = picks
             .iter()
-            .filter(|pr| pr.get("isCrossRepository") != Some(&Value::Bool(true)));
-        let named = ours.filter(|pr| {
-            names(&text(pr, "/headRefName").unwrap_or_default(), &key)
-                || names(&text(pr, "/title").unwrap_or_default(), &key)
-        });
-        let pr = pick(named);
+            .flatten()
+            .filter(|(of, _)| of == slug)
+            .map(|(_, number)| *number)
+            .collect();
+
+        for batch in numbers.into_iter().collect::<Vec<_>>().chunks(BATCH) {
+            match read_pulls(ctx, slug, batch) {
+                Ok(pulls) => details.extend(
+                    pulls
+                        .into_iter()
+                        .map(|(number, pr)| ((slug.clone(), number), pr)),
+                ),
+                Err(why) if rate_limited(&why) => return Err(why),
+                Err(why) => failure = Some(why),
+            }
+        }
+    }
+
+    for (row, pick) in rows.iter_mut().zip(picks) {
+        let pr = pick
+            .and_then(|pick| details.get(&pick))
+            .and_then(pr_of)
+            .filter(|pr| !(repo_unread && pr.state == WorkPrState::Merged));
 
         set(row, None, pr);
     }
 
     failure.map_or(Ok(()), Err)
+}
+
+struct Found {
+    slug: String,
+    pr: Value,
+}
+
+fn picked(found: &[Found], key: &str) -> Option<(String, u64)> {
+    // a fork's PR can name any ticket, so it is not the ticket's work
+    let named = found.iter().filter(|found| {
+        found.pr.get("isCrossRepository") != Some(&Value::Bool(true))
+            && ["/headRefName", "/title"]
+                .iter()
+                .any(|path| names(&text(&found.pr, path).unwrap_or_default(), key))
+    });
+    let best = best_of(named, |found| &found.pr)?;
+
+    Some((best.slug.clone(), best.pr.get("number")?.as_u64()?))
+}
+
+fn list_pulls(ctx: &Ctx<'_>, slug: &str) -> Result<Vec<Found>, String> {
+    let mut found = Vec::new();
+    let mut after: Option<String> = None;
+
+    for page in 0..MAX_PAGES {
+        let cursor = after.map_or_else(String::new, |cursor| {
+            format!(",after:{}", Value::String(cursor))
+        });
+        let merged = if page == 0 {
+            format!(
+                " merged:pullRequests(states:MERGED,first:{PAGE},orderBy:{{field:UPDATED_AT,direction:DESC}}){{nodes{{{LIGHT_FIELDS}}}}}"
+            )
+        } else {
+            String::new()
+        };
+        let repository = repository_of(
+            ctx,
+            slug,
+            "pull requests",
+            &format!(
+                "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{open:pullRequests(states:OPEN,first:{PAGE},orderBy:{{field:CREATED_AT,direction:DESC}}{cursor}){{pageInfo{{hasNextPage endCursor}} nodes{{{LIGHT_FIELDS}}}}}{merged}}}}}"
+            ),
+        )?;
+        let pulls = nodes(&repository, "/open/nodes").chain(nodes(&repository, "/merged/nodes"));
+
+        found.extend(pulls.map(|pr| Found {
+            slug: slug.to_owned(),
+            pr: pr.clone(),
+        }));
+        let more = repository.pointer("/open/pageInfo/hasNextPage") == Some(&Value::Bool(true));
+
+        after = text(&repository, "/open/pageInfo/endCursor").filter(|_| more);
+
+        if after.is_none() {
+            break;
+        }
+    }
+
+    Ok(found)
+}
+
+fn search_merged(ctx: &Ctx<'_>, slugs: &[&str], keys: &[&str]) -> (Vec<Found>, Option<String>) {
+    let mut found = Vec::new();
+    let mut failure = None;
+
+    if slugs.is_empty() {
+        return (found, failure);
+    }
+    let repos = slugs
+        .iter()
+        .map(|slug| format!("repo:{slug}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    for batch in keys.chunks(SEARCH_BATCH) {
+        let asked = batch
+            .iter()
+            .flat_map(|key| [format!("head:{key}"), format!("\"{key}\" in:title,body")])
+            .enumerate()
+            .map(|(index, term)| {
+                let search = Value::String(format!(
+                    "{repos} is:pr is:merged sort:updated-desc {term}"
+                ));
+
+                format!(
+                    "s{index}:search(type:ISSUE,first:{PAGE},query:{search}){{nodes{{...on PullRequest{{{LIGHT_FIELDS} repository{{nameWithOwner}}}}}}}} "
+                )
+            })
+            .collect::<Vec<_>>()
+            .concat();
+        let data = match graphql(ctx, &format!("query{{{asked}}}"), &[]) {
+            Ok(data) => data,
+            Err(why) => {
+                let stop = rate_limited(&why);
+
+                failure = Some(format!(
+                    "searching the merged pull requests of {} failed: {why}",
+                    slugs.join(", ")
+                ));
+
+                if stop {
+                    break;
+                }
+
+                continue;
+            }
+        };
+
+        for search in data.as_object().into_iter().flat_map(|data| data.values()) {
+            found.extend(nodes(search, "/nodes").filter_map(|pr| {
+                Some(Found {
+                    slug: text(pr, "/repository/nameWithOwner")
+                        .and_then(|name| slugs.iter().find(|slug| slug.eq_ignore_ascii_case(&name)))
+                        .map(|slug| (*slug).to_owned())?,
+                    pr: pr.clone(),
+                })
+            }));
+        }
+    }
+
+    (found, failure)
+}
+
+fn read_pulls(ctx: &Ctx<'_>, slug: &str, numbers: &[u64]) -> Result<Vec<(u64, Value)>, String> {
+    let asked = numbers
+        .iter()
+        .map(|number| format!("p{number}:pullRequest(number:{number}){{{PR_FIELDS}}} "))
+        .collect::<Vec<_>>()
+        .concat();
+    let repository = repository_of(
+        ctx,
+        slug,
+        "pull requests",
+        &format!(
+            "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}}"
+        ),
+    )?;
+
+    Ok(numbers
+        .iter()
+        .filter_map(|number| Some((*number, repository.get(format!("p{number}"))?.clone())))
+        .collect())
+}
+
+fn rate_limited(why: &str) -> bool {
+    let why = why.to_ascii_lowercase();
+
+    ["rate limit", "rate_limited", "abuse detection"]
+        .iter()
+        .any(|mark| why.contains(mark))
 }
 
 /// The open issues blocking a row the board read none for: a project board reads no blockers.
@@ -135,40 +339,47 @@ fn set_blockers(row: &mut Value, issue: &Value) {
     }
 }
 
-fn repository_of(ctx: &Ctx<'_>, slug: &str, query: &str) -> Result<Value, String> {
+pub(crate) fn repository_of(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    what: &str,
+    query: &str,
+) -> Result<Value, String> {
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
-    let cmd = [
-        "gh",
-        "api",
-        "graphql",
-        "-f",
-        &format!("query={query}"),
-        "-F",
-        &format!("owner={owner}"),
-        "-F",
-        &format!("name={name}"),
-    ]
-    .map(str::to_owned);
+    let failed = |why: &str| format!("reading the {what} of {slug} failed: {why}");
+
+    graphql(ctx, query, &[("owner", owner), ("name", name)])
+        .map_err(|why| failed(&why))?
+        .get_mut("repository")
+        .map(Value::take)
+        .filter(Value::is_object)
+        .ok_or_else(|| failed(BAD_SHAPE))
+}
+
+fn graphql(ctx: &Ctx<'_>, query: &str, vars: &[(&str, &str)]) -> Result<Value, String> {
+    let mut cmd = ["gh", "api", "graphql", "-f", &format!("query={query}")]
+        .map(str::to_owned)
+        .to_vec();
+
+    for (name, value) in vars {
+        cmd.extend(["-F".to_owned(), format!("{name}={value}")]);
+    }
     let out = ctx.runner.run(&cmd);
-    let failed = |why: &str| {
-        format!(
-            "reading the pull requests of {slug} failed: {}",
-            why.lines().next().unwrap_or("")
-        )
-    };
 
     if !out.ok {
-        return Err(failed(if out.stderr.is_empty() {
+        let why = if out.stderr.is_empty() {
             &out.stdout
         } else {
             &out.stderr
-        }));
+        };
+
+        return Err(why.lines().next().unwrap_or("").to_owned());
     }
     serde_json::from_str::<Value>(&out.stdout)
         .ok()
-        .and_then(|mut reply| reply.pointer_mut("/data/repository").map(Value::take))
+        .and_then(|mut reply| reply.get_mut("data").map(Value::take))
         .filter(Value::is_object)
-        .ok_or_else(|| failed("unexpected reply shape"))
+        .ok_or_else(|| BAD_SHAPE.to_owned())
 }
 
 fn number_of(row: &Value) -> Option<u64> {
@@ -223,14 +434,18 @@ fn names(text: &str, key: &str) -> bool {
 
 /// The pull request to show: an open one over a merged one, then the latest updated. A closed unmerged one is none.
 fn pick<'a>(prs: impl Iterator<Item = &'a Value>) -> Option<WorkPr> {
-    prs.filter(|pr| matches!(text(pr, "/state").as_deref(), Some("OPEN" | "MERGED")))
-        .max_by_key(|pr| {
+    best_of(prs, |pr| pr).and_then(pr_of)
+}
+
+fn best_of<T>(items: impl Iterator<Item = T>, pr: impl Fn(&T) -> &Value) -> Option<T> {
+    items
+        .filter(|item| matches!(text(pr(item), "/state").as_deref(), Some("OPEN" | "MERGED")))
+        .max_by_key(|item| {
             (
-                text(pr, "/state").as_deref() == Some("OPEN"),
-                text(pr, "/updatedAt"),
+                text(pr(item), "/state").as_deref() == Some("OPEN"),
+                text(pr(item), "/updatedAt"),
             )
         })
-        .and_then(pr_of)
 }
 
 fn pr_of(pr: &Value) -> Option<WorkPr> {
@@ -391,7 +606,9 @@ mod tests {
 
     impl Runner for OneRepo {
         fn run(&self, cmd: &[String]) -> Out {
-            let ok = cmd.iter().any(|arg| arg == "name=app");
+            let ok = cmd
+                .iter()
+                .any(|arg| arg == "name=app" || arg.starts_with("query=query{s0:search"));
 
             Out {
                 ok,
@@ -405,12 +622,172 @@ mod tests {
         }
     }
 
+    struct Script {
+        replies: Vec<(&'static str, Result<String, &'static str>)>,
+        asked: std::cell::RefCell<Vec<String>>,
+    }
+
+    impl Script {
+        fn new(replies: Vec<(&'static str, Result<String, &'static str>)>) -> Self {
+            Self {
+                replies,
+                asked: std::cell::RefCell::default(),
+            }
+        }
+    }
+
+    impl Runner for Script {
+        fn run(&self, cmd: &[String]) -> Out {
+            let line = cmd.join(" ");
+            let reply = self
+                .replies
+                .iter()
+                .find(|(marker, _)| line.contains(marker))
+                .map_or_else(
+                    || Ok(r#"{"data":{"repository":{}}}"#.to_owned()),
+                    |(_, reply)| reply.clone(),
+                );
+
+            self.asked.borrow_mut().push(line);
+
+            match reply {
+                Ok(stdout) => Out {
+                    ok: true,
+                    stdout,
+                    stderr: String::new(),
+                },
+                Err(why) => Out {
+                    ok: false,
+                    stdout: String::new(),
+                    stderr: why.to_owned(),
+                },
+            }
+        }
+    }
+
+    fn light(number: u64, state: &str, branch: &str) -> Value {
+        json!({ "number": number, "url": "u", "state": state, "headRefName": branch,
+            "repository": { "nameWithOwner": "acme/app" } })
+    }
+
+    fn repository(body: &Value) -> String {
+        json!({ "data": { "repository": body } }).to_string()
+    }
+
+    fn linked(runner: &Script, keys: &[&str]) -> (Result<(), String>, Vec<Option<u64>>) {
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let vars = |_: &str| None;
+        let now = || 1_000;
+        let ctx = Ctx {
+            runner,
+            values: &values,
+            vars: &vars,
+            now: &now,
+        };
+        let mut rows: Vec<Value> = keys.iter().map(|key| json!({ "id": key })).collect();
+        let read = add_key_facts(&ctx, &["acme/app".to_owned()], &mut rows);
+        let numbers = rows
+            .iter()
+            .map(|row| row.pointer("/pr/number").and_then(Value::as_u64))
+            .collect();
+
+        (read, numbers)
+    }
+
+    #[test]
+    fn open_prs_are_paged_and_merged_ones_found_recent_or_old() {
+        let runner = Script::new(vec![
+            (
+                "p1:pullRequest",
+                Ok(repository(&json!({
+                    "p1": light(1, "OPEN", "ENG-1"),
+                    "p3": light(3, "MERGED", "ENG-2"),
+                    "p4": light(4, "MERGED", "ENG-3"),
+                }))),
+            ),
+            (
+                r#"after:"next""#,
+                Ok(repository(
+                    &json!({ "open": { "nodes": [light(1, "OPEN", "ENG-1-late")] } }),
+                )),
+            ),
+            (
+                "states:OPEN",
+                Ok(repository(&json!({
+                    "open": { "pageInfo": { "hasNextPage": true, "endCursor": "next" }, "nodes": [] },
+                    "merged": { "nodes": [light(2, "MERGED", "ENG-1"), light(3, "MERGED", "ENG-2")] },
+                }))),
+            ),
+            (
+                "search(",
+                Ok(
+                    json!({ "data": { "s0": { "nodes": [light(4, "MERGED", "ENG-3-old")] } } })
+                        .to_string(),
+                ),
+            ),
+        ]);
+        let found = linked(&runner, &["ENG-1", "ENG-2", "ENG-3"]);
+
+        assert_eq!(found, (Ok(()), vec![Some(1), Some(3), Some(4)]));
+
+        let searched = runner.asked.borrow().iter().any(|line| {
+            line.contains("head:ENG-3")
+                && !line.contains("head:ENG-1")
+                && !line.contains("head:ENG-2")
+        });
+
+        assert!(searched);
+    }
+
+    #[test]
+    fn a_failed_search_keeps_what_the_others_found() {
+        let runner = Script::new(vec![
+            (
+                "p1:pullRequest",
+                Ok(repository(&json!({ "p1": light(1, "MERGED", "ENG-1") }))),
+            ),
+            ("head:ENG-11", Err("HTTP 502")),
+            (
+                "search(",
+                Ok(
+                    json!({ "data": { "s0": { "nodes": [light(1, "MERGED", "ENG-1")] } } })
+                        .to_string(),
+                ),
+            ),
+        ]);
+        let keys = [
+            "ENG-1", "ENG-2", "ENG-3", "ENG-4", "ENG-5", "ENG-6", "ENG-7", "ENG-8", "ENG-9",
+            "ENG-10", "ENG-11",
+        ];
+        let (read, numbers) = linked(&runner, &keys);
+
+        assert_eq!(
+            read,
+            Err("searching the merged pull requests of acme/app failed: HTTP 502".to_owned())
+        );
+        assert_eq!(numbers.first(), Some(&Some(1)));
+    }
+
+    #[test]
+    fn a_rate_limit_ends_the_reads() {
+        let runner = Script::new(vec![("states:OPEN", Err("API rate limit exceeded"))]);
+        let (read, numbers) = linked(&runner, &["ENG-1"]);
+
+        assert_eq!(
+            read,
+            Err("reading the pull requests of acme/app failed: API rate limit exceeded".to_owned())
+        );
+        assert_eq!(numbers, [None]);
+        assert_eq!(runner.asked.borrow().len(), 1);
+    }
+
     #[test]
     fn a_ticket_takes_the_pr_naming_it_and_an_unread_repo_is_reported() {
         let dir = tempfile::tempdir().unwrap();
         let values = Values::new(dir.path());
         let runner = OneRepo(
-            r#"{"data":{"repository":{"pullRequests":{"nodes":[{"number":7,"url":"u","state":"OPEN","headRefName":"ENG-2-fix"},{"number":8,"url":"u","state":"OPEN","headRefName":"ENG-3-fork","isCrossRepository":true}]}}}}"#,
+            r#"{"data":{"repository":{"p7":{"number":7,"url":"u","state":"OPEN"},"p9":{"number":9,"url":"u","state":"MERGED"},"merged":{"nodes":[{"number":9,"state":"MERGED","headRefName":"ENG-4-done"}]},"open":{"nodes":[{"number":7,"state":"OPEN","headRefName":"ENG-2-fix"},{"number":8,"state":"OPEN","headRefName":"ENG-3-fork","isCrossRepository":true}]}}}}"#,
         );
         let vars = |_: &str| None;
         let now = || 1_000;
@@ -420,7 +797,7 @@ mod tests {
             vars: &vars,
             now: &now,
         };
-        let mut rows = [json!({ "id": "ENG-2" }), json!({ "id": "ENG-3" })];
+        let mut rows = ["ENG-2", "ENG-3", "ENG-4"].map(|key| json!({ "id": key }));
         let slugs = ["acme/gone".to_owned(), "acme/app".to_owned()];
         let found = add_key_facts(&ctx, &slugs, &mut rows);
 
@@ -430,7 +807,7 @@ mod tests {
         );
         assert_eq!(
             rows.map(|row| row.pointer("/pr/number").and_then(Value::as_u64)),
-            [Some(7), None]
+            [Some(7), None, None]
         );
     }
 

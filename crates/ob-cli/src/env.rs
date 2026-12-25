@@ -45,6 +45,22 @@ impl Env {
     }
 }
 
+/// The branch workspace `ws`'s claim of `repo` was cut from, when that is not the default.
+#[must_use]
+pub fn claim_base(root: &Path, ws: &str, repo: &str) -> Option<String> {
+    let text = std::fs::read_to_string(root.join(".overbridge").join("state.json")).ok()?;
+    let state: serde_json::Value = serde_json::from_str(&text).ok()?;
+
+    state
+        .get("workspaces")?
+        .get(ws)?
+        .get("repos")?
+        .get(repo)?
+        .get("base")?
+        .as_str()
+        .map(str::to_owned)
+}
+
 /// `part` made absolute against `cwd` and normalised without touching the disk.
 pub(crate) fn absolute(cwd: &Path, part: &Path) -> PathBuf {
     let mut out = PathBuf::new();
