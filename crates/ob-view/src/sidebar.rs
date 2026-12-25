@@ -3,8 +3,9 @@ use std::time::Duration;
 
 use ob_proto::agent::{AgentState, TurnSummary};
 use ob_proto::gui::{
-    Agent, AgentSettings, BrowserCard, ContextUse, Figure, LimitWindow, MainCi, Priority, RecentTool,
-    RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard, UsageLimits,
+    Agent, AgentSettings, BrowserCard, ContextUse, Figure, LimitWindow, MainCi, Priority,
+    RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard,
+    UsageLimits,
 };
 use ob_state::{
     Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
