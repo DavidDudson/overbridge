@@ -292,7 +292,6 @@ fn on_feature_branch(env: &Env, func: &Found) -> Result<bool, Fail> {
     Ok(current != default)
 }
 
-/// Run `app` with `args` (the words after the command name).
 fn starter_of(local_action: Option<&str>, under_agent: impl FnOnce() -> bool) -> Starter {
     if local_action.is_none_or(str::is_empty) && under_agent() {
         Starter::Agent
@@ -308,6 +307,7 @@ pub(crate) fn starter() -> Starter {
     )
 }
 
+/// Run `app` with `args` (the words after the command name).
 pub(crate) fn run(
     env: &Env,
     host: &dyn Host,
