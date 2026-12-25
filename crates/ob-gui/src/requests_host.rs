@@ -104,6 +104,10 @@ impl RequestsHost {
         self.pane.waiting_in(ws)
     }
 
+    pub(crate) const fn cursor(&self) -> usize {
+        self.pane.cursor()
+    }
+
     pub(crate) fn anchor(&self) -> usize {
         self.pane.anchor()
     }

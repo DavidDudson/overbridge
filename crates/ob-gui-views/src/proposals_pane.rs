@@ -115,6 +115,7 @@ impl ProposalsPane {
 
     fn land(&mut self) {
         if self.noting.is_some() {
+            self.wanted = None;
             return;
         }
         let Some(model) = self.slot.model() else {
@@ -145,6 +146,11 @@ impl ProposalsPane {
                 .filter(|row| row.ws == ws && row.status == "pending")
                 .count()
         })
+    }
+
+    #[must_use]
+    pub const fn cursor(&self) -> usize {
+        self.cursor
     }
 
     #[must_use]
@@ -642,6 +648,20 @@ mod tests {
         assert_eq!(pane.take_call(), []);
         assert_eq!(pane.lines().iter().position(|line| line.selected), Some(2));
         assert_eq!([pane.waiting_in("ws1"), pane.waiting_in("ws2")], [1, 1]);
+    }
+
+    #[test]
+    fn a_workspace_picked_while_a_note_is_open_never_moves_the_cursor_later() {
+        let rows = vec![row("ws1", 1, 1), row("ws2", 2, 1)];
+        let served = serde_json::to_string(&Proposals { rows: rows.clone() }).unwrap_or_default();
+        let mut pane = pane_with(rows, false);
+        press(&mut pane, &["enter", "c"]);
+
+        pane.select_workspace("ws2");
+        press(&mut pane, &["escape"]);
+        pane.refresh(&Served(served));
+
+        assert_eq!(pane.cursor(), 0);
     }
 
     fn approval(ws: &str, id: u64, rev: u64) -> ActionCall {

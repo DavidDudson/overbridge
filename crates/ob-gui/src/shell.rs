@@ -220,7 +220,7 @@ impl Overlay {
 #[derive(Default)]
 struct PanelScroll {
     handle: ScrollHandle,
-    anchor: Option<(&'static str, usize)>,
+    anchor: Option<(&'static str, usize, usize)>,
 }
 
 struct PaletteState {
@@ -2515,13 +2515,23 @@ impl Shell {
         keyboard: bool,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
-        let (title, rows, anchor) = match self.overlay {
-            Overlay::Requests => ("Requests", self.requests.lines(), self.requests.anchor()),
-            Overlay::Proposals => ("Proposals", self.proposals.lines(), self.proposals.anchor()),
+        let (title, rows, anchor, cursor) = match self.overlay {
+            Overlay::Requests => (
+                "Requests",
+                self.requests.lines(),
+                self.requests.anchor(),
+                self.requests.cursor(),
+            ),
+            Overlay::Proposals => (
+                "Proposals",
+                self.proposals.lines(),
+                self.proposals.anchor(),
+                self.proposals.cursor(),
+            ),
             Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => return None,
         };
-        if self.panel.anchor != Some((title, anchor)) {
-            self.panel.anchor = Some((title, anchor));
+        if self.panel.anchor != Some((title, anchor, cursor)) {
+            self.panel.anchor = Some((title, anchor, cursor));
             self.panel.handle.scroll_to_top_of_item(anchor);
         }
         let content = lines_view::wrapped(&rows, &self.theme, &self.panel.handle);
@@ -3366,7 +3376,7 @@ impl Shell {
     }
 
     fn on_log_escape(&mut self, event: &KeyDownEvent) -> bool {
-        self.overlay == Overlay::None
+        !self.overlay.covers()
             && self.cover == Cover::None
             && self.full_diff().is_none()
             && key_of(&event.keystroke).name == "escape"
@@ -3458,13 +3468,16 @@ impl Shell {
             cx.notify();
             return;
         }
+        let panel_left = self.overlay.is_panel() && (self.top_focused || self.turns_focused());
         if self.overlay == Overlay::Proposals
+            && !panel_left
             && self.proposals_key(&key, keystroke.key_char.as_deref(), window, cx)
         {
             cx.notify();
             return;
         }
         if let Some(tab) = self.open_tab()
+            && !panel_left
             && self.tab_key(tab, keystroke, window, cx)
         {
             cx.notify();
@@ -4568,10 +4581,17 @@ mod tests {
         cx.simulate_keystrokes("alt-r");
         shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
         let opened = shell.read_with(cx, |shell, _| shown(shell));
+        let press = |cx: &mut gpui::VisualTestContext, top_focused: bool| {
+            shell.update(cx, |shell, _| shell.top_focused = top_focused);
+            cx.simulate_keystrokes("k");
+            shell.read_with(cx, |shell, _| shell.requests.cursor())
+        };
+        let moved = [press(cx, true), press(cx, false)];
         cx.simulate_keystrokes("alt-r");
         let closed = shell.read_with(cx, |shell, _| shell.overlay.is_panel());
 
         assert_eq!((opened, closed), ((true, false, 1, 1), false));
+        assert_eq!(moved, [1, 0]);
     }
 
     #[gpui::test]

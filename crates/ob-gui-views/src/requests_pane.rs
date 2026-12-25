@@ -117,6 +117,7 @@ impl RequestsPane {
 
     fn land(&mut self) {
         if self.noting.is_some() {
+            self.wanted = None;
             return;
         }
         let Some(model) = self.slot.model() else {
@@ -146,6 +147,11 @@ impl RequestsPane {
                 .filter(|row| row.ws == ws && waits(row))
                 .count()
         })
+    }
+
+    #[must_use]
+    pub const fn cursor(&self) -> usize {
+        self.cursor
     }
 
     #[must_use]
