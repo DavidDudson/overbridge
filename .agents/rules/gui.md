@@ -42,6 +42,8 @@ paths:
 - Keep logic in no-window modules with the tests (`rows.rs`, `keys.rs`, `palette.rs`, `grid.rs`, `controller.rs`, `TopHost`). Keep the element builders (`pane.rs`, `view.rs`) thin.
 - Draw loading and an empty list in ink, never a status colour, which means a failure.
 - Send anything that needs the server through `Actions` or a `TopHost` command, so a down server refuses it. A new card-menu entry that needs it carries `actions::DOWN` as its reason. `server_link.rs` alone holds the connection state.
+- Show a sortable list with `ob_gui_views::TableState` and draw it with `table_view.rs`. Never sort or track a selection in a renderer, and select by row id so a read keeps it.
+- Add a Perf view's content in `perf_pane.rs` and its list entry in `GROUPS`.
 - Add a More menu entry as a `More` variant and a row in `more_menu.rs`, which the menu, the palette, the leader chord and the shortcuts sheet read. Take what the top pane offers (editor, buttons, cleanup eligibility) from `GET /view/menu/<ws>`; the GUI never decides it.
 - A notice is posted to `NoticeStack` and never takes focus; its timing lives in `ob_gui_api::Notices`. `changes.rs` alone picks which workspace changes post one, from sidebar reads; a first sight of a workspace posts nothing.
 - `overlays::command_palette` does its own filtering in `sections`, with the library's off; a caller passes groups and recent ids and takes `Chosen`.

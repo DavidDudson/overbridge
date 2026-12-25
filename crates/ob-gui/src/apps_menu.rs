@@ -182,6 +182,7 @@ impl AppsMenu {
             | ViewKey::Worklist
             | ViewKey::Prs(_)
             | ViewKey::Stats
+            | ViewKey::Perf(_)
             | ViewKey::Turns(_)
             | ViewKey::Requests
             | ViewKey::Proposals

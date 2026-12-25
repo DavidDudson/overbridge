@@ -9,13 +9,14 @@ mod fetch;
 mod key;
 mod lines;
 mod lists;
+mod perf_pane;
 mod proposals_pane;
 mod prs;
 mod requests;
 mod requests_pane;
 mod slot;
 mod stats;
-mod stats_pane;
+mod table;
 mod top;
 mod top_pane;
 mod turns;
@@ -29,9 +30,10 @@ pub use call::{
 };
 pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
-pub use key::{PrKind, ViewKey};
+pub use key::{PerfWindow, PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{PrsPane, WorklistPane};
+pub use perf_pane::{FINDINGS, GROUPS, PerfPane, PerfView, ViewRow};
 pub use proposals_pane::ProposalsPane;
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{
@@ -39,8 +41,8 @@ pub use requests::{
 };
 pub use requests_pane::RequestsPane;
 pub use slot::{Slot, compat_notice};
-pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
-pub use stats_pane::StatsPane;
+pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
+pub use table::{Cell, Column, Kind, Row as TableRow, Sort as TableSort, Table, TableState, Value};
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, header, lines, refresh_request,
     tone_of,

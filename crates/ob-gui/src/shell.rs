@@ -29,8 +29,8 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, GuiViewsSection, ViewLine, cleanup_call, start_call,
-    std_duration,
+    ActionCall, DiffTarget, FetchError, GuiViewsSection, PerfWindow, ViewLine, cleanup_call,
+    start_call, std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -73,6 +73,7 @@ use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice, HeaderEntry};
 use crate::pane_frame::PaneFrame;
+use crate::perf_view;
 use crate::pr_header::{self, HeaderAction};
 use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
 use crate::pr_log::{self, PrLog, Source};
@@ -103,6 +104,7 @@ use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
 
 const PAD: f32 = 8.0;
+const PERF_REFRESH: &str = "/refresh/perf?force=1&async=1";
 const RECENTS: usize = 5;
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
 const SHEET_STEP: f32 = 60.0;
@@ -244,6 +246,7 @@ pub(crate) struct Shell {
     list_scroll: ScrollHandle,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
+    perf_scroll: ScrollHandle,
     /// Opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
     shortcuts_by_key: bool,
     /// Dropping it stops the watch from reaching the window.
@@ -382,6 +385,7 @@ impl Shell {
             list_scroll: ScrollHandle::new(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
+            perf_scroll: ScrollHandle::new(),
             shortcuts_by_key: false,
             _theme_task: launch
                 .theme_changes
@@ -1063,7 +1067,7 @@ impl Shell {
     }
 
     fn read_tab(&self, tab: Tab, cx: &Context<'_, Self>) {
-        for view in tab.views() {
+        for view in self.tabs.views(tab) {
             self.read_view(view, cx);
         }
     }
@@ -1521,6 +1525,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = &key_of(keystroke);
+        let window_before = self.tabs.perf_shown().window();
         let outcome = if tab == Tab::Requests {
             let (outcome, job) = self.requests.key(key, keystroke.key_char.as_deref());
             if let Some(job) = job {
@@ -1534,6 +1539,9 @@ impl Shell {
             }
             outcome
         };
+        if tab == Tab::Perf && outcome == KeyOutcome::Consumed {
+            self.after_perf(window_before, cx);
+        }
         if tab == Tab::Work && self.tabs.work().take_filter_focus() {
             let field = self.work_filter.focus_handle(cx);
             window.focus(&field, cx);
@@ -1546,6 +1554,58 @@ impl Shell {
         outcome == KeyOutcome::Consumed
     }
 
+    fn pick_perf(&mut self, pick: &perf_view::Pick, cx: &mut Context<'_, Self>) {
+        let window_before = self.tabs.perf_shown().window();
+        pick.apply(self.tabs.perf());
+        self.after_perf(window_before, cx);
+        cx.notify();
+    }
+
+    fn after_perf(&mut self, window_before: PerfWindow, cx: &Context<'_, Self>) {
+        if let Some(at) = self
+            .tabs
+            .perf_shown()
+            .table()
+            .and_then(|table| table.selected)
+        {
+            self.perf_scroll.scroll_to_item(at);
+        }
+        if self.tabs.perf_shown().window() != window_before {
+            self.read_tab(Tab::Perf, cx);
+        }
+        if self.tabs.perf().take_reload() {
+            self.reload_perf(cx);
+        }
+    }
+
+    fn reload_perf(&mut self, cx: &Context<'_, Self>) {
+        let Some(daemon) = self.daemon.clone().filter(|daemon| !daemon.is_down()) else {
+            self.notice = Some(DOWN.to_owned());
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let posted = cx
+                .background_executor()
+                .spawn(async move { daemon.post(PERF_REFRESH) })
+                .await;
+            this.update(cx, |shell, cx| shell.reloaded_perf(posted.err(), cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn reloaded_perf(
+        &mut self,
+        failed: Option<impl std::fmt::Display>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(error) = failed {
+            self.notice = Some(format!("reload: {error}"));
+            cx.notify();
+        }
+        self.read_tab(Tab::Perf, cx);
+    }
+
     /// None when it took the read, else gives the event back.
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
@@ -1556,6 +1616,9 @@ impl Shell {
                 self.apps_read(&key, &body, cx)
             }
             Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
+                if key == ViewKey::Stats && self.open_tab() == Some(Tab::Perf) {
+                    self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
+                }
                 self.tab_read(&key, body, cx);
                 false
             }
@@ -2066,6 +2129,19 @@ impl Shell {
 
     /// Drawn whether or not a workspace is focused.
     fn overlay_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if self.overlay == Overlay::Tab(Tab::Perf) {
+            let shell = cx.entity().downgrade();
+            return Some(perf_view::screen(
+                self.tabs.perf_shown(),
+                &self.theme,
+                &self.perf_scroll,
+                move |pick, _, cx| {
+                    shell
+                        .update(cx, |shell, cx| shell.pick_perf(&pick, cx))
+                        .unwrap_or_default();
+                },
+            ));
+        }
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
             Overlay::Proposals => self.proposals.lines(),

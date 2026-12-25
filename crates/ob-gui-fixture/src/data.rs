@@ -32,6 +32,8 @@ const TURNS: &str = include_str!("../../../proto/fixtures/gui/gui-turns.full.jso
 const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
 const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
 const STATS: &str = include_str!("../../../proto/fixtures/gui/gui-stats.full.json");
+const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
+const PERF_WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
 const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
 const REQUEST_KINDS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.kinds.json");
 const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
@@ -351,6 +353,11 @@ fn serve(views: &Views) -> Table {
     set(&mut reviews, "kind", json!("reviews"));
     put("/view/prs/reviews".to_owned(), &reviews);
     put("/view/stats".to_owned(), &views.stats);
+    for window in PERF_WINDOWS {
+        let mut perf = load(PERF);
+        set(&mut perf, "window", json!(window));
+        put(format!("/view/perf/{window}"), &perf);
+    }
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
     put("/view/review".to_owned(), &views.review);
@@ -399,6 +406,10 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/prs/prs",
         "/view/prs/reviews",
         "/view/stats",
+        "/view/perf/1h",
+        "/view/perf/24h",
+        "/view/perf/7d",
+        "/view/perf/all",
         "/view/requests",
         "/view/proposals",
         "/view/review",
@@ -497,6 +508,10 @@ mod tests {
                 "/view/local/ws2",
                 "/view/menu/ws1",
                 "/view/menu/ws2",
+                "/view/perf/1h",
+                "/view/perf/24h",
+                "/view/perf/7d",
+                "/view/perf/all",
                 "/view/procs",
                 "/view/proposals",
                 "/view/prs/prs",
@@ -565,8 +580,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 16]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 16]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 20]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 20]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

@@ -1,0 +1,193 @@
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollHandle,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
+};
+use ob_gui_api::{
+    Theme, Token,
+    metrics::{size, space, text},
+};
+use ob_gui_views::{FINDINGS, GROUPS, PerfPane, PerfView, PerfWindow};
+
+use crate::controls::button::{Button, Variant};
+use crate::controls::segmented_control::SegmentedControl;
+use crate::fonts::Typeset as _;
+use crate::{lines_view, table_view};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Pick {
+    View(PerfView),
+    Window(PerfWindow),
+    Reload,
+    Findings(usize),
+    Column(usize),
+    Row(String),
+}
+
+impl Pick {
+    pub(crate) fn apply(&self, pane: &mut PerfPane) {
+        match self {
+            Self::View(view) => pane.show(*view),
+            Self::Window(window) => pane.set_window(*window),
+            Self::Reload => pane.reload(),
+            Self::Findings(tab) => pane.pick_findings(*tab),
+            Self::Column(column) => pane.sort_by(*column),
+            Self::Row(id) => pane.select(id),
+        }
+    }
+}
+
+type OnPick = Rc<dyn Fn(Pick, &mut Window, &mut App)>;
+
+fn nav(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    let hull = paint(Token::Hull);
+    let shown = pane.view_shown();
+
+    div()
+        .id("perf-views")
+        .w(px(f32::from(size::PERF_NAV)))
+        .flex_none()
+        .h_full()
+        .overflow_y_scroll()
+        .py(px(f32::from(space::S8)))
+        .border_r_1()
+        .border_color(paint(Token::Line))
+        .children(GROUPS.iter().map(|(group, views)| {
+            div()
+                .flex()
+                .flex_col()
+                .pb(px(f32::from(space::S12)))
+                .child(
+                    div()
+                        .px(px(f32::from(space::S12)))
+                        .text_color(paint(Token::InkMuted))
+                        .child(*group),
+                )
+                .children(views.iter().map(|row| {
+                    let pick = Rc::clone(pick);
+                    let view = row.view;
+                    let on = view == shown;
+                    let (fill, ink) = if on {
+                        (Token::Selected, Token::InkBright)
+                    } else {
+                        (Token::Deck, Token::Ink)
+                    };
+                    div()
+                        .id(row.label)
+                        .h(px(f32::from(size::ROW)))
+                        .flex()
+                        .items_center()
+                        .px(px(f32::from(space::S12)))
+                        .whitespace_nowrap()
+                        .bg(paint(fill))
+                        .text_color(paint(ink))
+                        .cursor_pointer()
+                        .hover(move |style| if on { style } else { style.bg(hull) })
+                        .on_click(move |_, window, cx| pick(Pick::View(view), window, cx))
+                        .child(row.label)
+                }))
+        }))
+        .into_any_element()
+}
+
+fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    let view = pane.view_shown();
+    let windows = view.windowed().then(|| {
+        let selected = PerfWindow::ALL
+            .iter()
+            .position(|window| *window == pane.window())
+            .unwrap_or_default();
+        let pick = Rc::clone(pick);
+        SegmentedControl::new(
+            "perf-window",
+            PerfWindow::ALL.map(PerfWindow::name),
+            selected,
+            theme,
+        )
+        .on_select(move |index, window, cx| {
+            if let Some(picked) = PerfWindow::ALL.get(index) {
+                pick(Pick::Window(*picked), window, cx);
+            }
+        })
+    });
+    let tabs = (view == PerfView::Findings).then(|| {
+        let pick = Rc::clone(pick);
+        SegmentedControl::new(
+            "perf-findings",
+            FINDINGS.map(|(_, name)| name),
+            pane.findings_tab(),
+            theme,
+        )
+        .on_select(move |index, window, cx| pick(Pick::Findings(index), window, cx))
+    });
+    let reload = {
+        let pick = Rc::clone(pick);
+        Button::new("perf-reload", "Reload", theme)
+            .variant(Variant::Ghost)
+            .hint("r")
+            .on_click(move |_, window, cx| pick(Pick::Reload, window, cx))
+    };
+
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .p(px(f32::from(space::S8)))
+        .border_b_1()
+        .border_color(paint(Token::Line))
+        .child(
+            div()
+                .flex_1()
+                .typeset(text::HEADING)
+                .text_color(paint(Token::InkBright))
+                .child(view.label()),
+        )
+        .children(tabs)
+        .children(windows)
+        .child(reload)
+        .into_any_element()
+}
+
+pub(crate) fn screen(
+    pane: &PerfPane,
+    theme: &Theme,
+    scroll: &ScrollHandle,
+    pick: impl Fn(Pick, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let pick: OnPick = Rc::new(pick);
+    let notes = pane.notes();
+    let footer = pane.footer();
+    let table = pane.table().map(|table| {
+        let column = Rc::clone(&pick);
+        let row = Rc::clone(&pick);
+        table_view::table(
+            &table,
+            theme,
+            scroll,
+            move |at, window, cx| column(Pick::Column(at), window, cx),
+            move |id, window, cx| row(Pick::Row(id.to_owned()), window, cx),
+        )
+    });
+
+    div()
+        .size_full()
+        .flex()
+        .child(nav(pane, theme, &pick))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .flex()
+                .flex_col()
+                .child(header(pane, theme, &pick))
+                .children((!notes.is_empty()).then(|| lines_view::listed(&notes, theme)))
+                .children(table)
+                .children((!footer.is_empty()).then(|| lines_view::listed(&footer, theme))),
+        )
+        .into_any_element()
+}
