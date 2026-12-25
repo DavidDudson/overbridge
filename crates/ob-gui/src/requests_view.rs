@@ -19,9 +19,7 @@ pub(crate) fn card_in_view(scroll: &ScrollHandle) -> bool {
     let view = scroll.bounds();
 
     scroll.bounds_for_item(CARD).is_some_and(|card| {
-        let moved = scroll.offset().y;
-
-        let moved = f32::from(moved);
+        let moved = f32::from(scroll.offset().y);
 
         f32::from(card.top()) + moved >= f32::from(view.top())
             && f32::from(card.bottom()) + moved <= f32::from(view.bottom())
