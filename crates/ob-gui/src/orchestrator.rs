@@ -8,7 +8,13 @@ use crate::pane_frame::PaneFrame;
 const HEADING: &str = "Orchestrator";
 const ROLE: &str = "Hands out work. It never edits code.";
 
-pub(crate) fn screen(theme: &Theme, content: AnyElement, keyboard: bool) -> AnyElement {
+pub(crate) fn screen(
+    theme: &Theme,
+    content: AnyElement,
+    agents: AnyElement,
+    agents_width: f32,
+    keyboard: bool,
+) -> AnyElement {
     let header = div()
         .flex()
         .items_center()
@@ -33,6 +39,13 @@ pub(crate) fn screen(theme: &Theme, content: AnyElement, keyboard: bool) -> AnyE
                 .flex_1()
                 .min_w_0()
                 .child(PaneFrame::new(theme, header, content).keyboard(keyboard)),
+        )
+        .child(
+            div()
+                .w(px(agents_width))
+                .flex_none()
+                .min_h_0()
+                .child(agents),
         )
         .into_any_element()
 }
