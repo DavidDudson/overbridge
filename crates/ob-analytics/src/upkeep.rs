@@ -9,7 +9,7 @@ use crate::{AnalyticsError, schema};
 
 const DAY: Duration = Duration::from_hours(24);
 const RAW_KEPT: Duration = Duration::from_hours(720);
-const LINES_KEPT_BYTES: i64 = 4 * 1024 * 1024;
+const LINES_KEPT_BYTES: i64 = 16 * 1024 * 1024;
 
 fn prune(db: &Connection, now: SystemTime) -> Result<(), AnalyticsError> {
     let since = now.duration_since(UNIX_EPOCH).unwrap_or_default();
@@ -86,7 +86,7 @@ mod tests {
              CREATE TABLE record (ts INTEGER, dir TEXT, ws TEXT, line TEXT);
              INSERT INTO record VALUES (1, 'history', 'small', 'old');
              INSERT INTO record VALUES (2, 'history', 'big', 'oldest');
-             INSERT INTO record VALUES (3, 'history', 'big', printf('%.*c', 4194304, 'x'));",
+             INSERT INTO record VALUES (3, 'history', 'big', printf('%.*c', 16777216, 'x'));",
         )
         .unwrap();
 
