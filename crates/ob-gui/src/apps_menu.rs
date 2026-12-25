@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use ob_gui_views::{ActionCall, FetchError, ViewKey};
 use ob_proto::gui::perf::{ProcKind, Procs};
 use ob_proto::gui::{AppRow, Apps, RunStatus};
@@ -38,6 +40,7 @@ pub(crate) struct Row {
     pub(crate) url: Option<String>,
     pub(crate) toggle: Toggle,
     pub(crate) blocked: bool,
+    pub(crate) log: PathBuf,
     workspace: String,
     repo: String,
     id: String,
@@ -97,6 +100,7 @@ fn row(app: &AppRow, many_repos: bool) -> Row {
         url: app.url.clone().filter(|_| on),
         toggle: if on { Toggle::Stop } else { Toggle::Start },
         blocked,
+        log: PathBuf::from(&app.log),
         workspace: app.workspace.clone(),
         repo: app.repo.clone(),
         id: app.id.clone(),

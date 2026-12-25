@@ -35,6 +35,7 @@ use ob_proto::gui::{LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{Actions, DOWN};
+use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::card_menu::{Choice as MenuChoice, more, pull_request};
 use crate::changes::Change;
@@ -70,7 +71,7 @@ use crate::palette_model::{self, Choice, HeaderEntry};
 use crate::pane_frame::PaneFrame;
 use crate::pr_header::{self, HeaderAction};
 use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
-use crate::pr_log::{self, PrLog};
+use crate::pr_log::{self, PrLog, Source};
 use crate::pr_merge::{self, Merges, Target as MergeTarget};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::rail;
@@ -2674,7 +2675,8 @@ impl Shell {
         };
         top.details_open = false;
         self.apps.close();
-        top.log = Some(PrLog::loading(target.clone()));
+        let source = Source::Checks(target.clone());
+        top.log = Some(PrLog::loading(source.clone()));
         let daemon = daemon.within(pr_log::LIMIT);
         cx.spawn(async move |this, cx| {
             let body = target.body();
@@ -2682,23 +2684,44 @@ impl Shell {
                 .background_executor()
                 .spawn(async move { pr_log::read(daemon.call_with("POST", pr_log::PATH, &body)) })
                 .await;
-            this.update(cx, |shell, cx| shell.log_read(&target, state, cx))
+            this.update(cx, |shell, cx| shell.log_read(&source, state, cx))
                 .unwrap_or_default();
         })
         .detach();
     }
 
-    fn log_read(
-        &mut self,
-        target: &pr_log::Target,
-        state: pr_log::State,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn log_read(&mut self, source: &Source, state: pr_log::State, cx: &mut Context<'_, Self>) {
         let shown = self.top.as_mut().and_then(|top| top.log.as_mut());
-        if let Some(log) = shown.filter(|log| log.target == *target) {
+        if let Some(log) = shown.filter(|log| log.source == *source) {
             log.state = state;
+            if matches!(source, Source::App { .. }) {
+                log.scroll.scroll_to_bottom();
+            }
             cx.notify();
         }
+    }
+
+    fn show_app_log(&mut self, row: &apps_menu::Row, cx: &Context<'_, Self>) {
+        let Some(top) = self.top.as_mut() else {
+            return;
+        };
+        let source = Source::App {
+            label: row.label.clone(),
+            path: row.log.clone(),
+        };
+        top.details_open = false;
+        top.log = Some(PrLog::loading(source.clone()));
+        self.apps.close();
+        let path = row.log.clone();
+        cx.spawn(async move |this, cx| {
+            let state = cx
+                .background_executor()
+                .spawn(async move { app_log::read(&path) })
+                .await;
+            this.update(cx, |shell, cx| shell.log_read(&source, state, cx))
+                .unwrap_or_default();
+        })
+        .detach();
     }
 
     fn close_log(&mut self) -> bool {
@@ -2774,6 +2797,7 @@ impl Shell {
                 return;
             }
             Press::App(row) => self.press_app(&row, cx),
+            Press::AppLog(row) => self.show_app_log(&row, cx),
         }
         cx.notify();
     }
