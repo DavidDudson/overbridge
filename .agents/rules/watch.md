@@ -24,6 +24,7 @@ paths:
 - Drop a `blocked:` cleanup mark only when its reason says nothing but the `#n`s it waits on (`cleanup_mark.rs`) and each was read as closed or merged.
 
 - Size every steady `gh` read for 20+ sessions on one 5,000-point GraphQL budget.
+- Read default-branch CI for the GUI only in the tick (`main_ci.rs`): claimed repos, one GraphQL query, at most once per 5 minutes, into `<meta>/main-ci.json`. Views read that file and never call `gh`.
 - Refresh the `@prs` lists through the server (`POST /refresh/prlist/<kind>`) so the rate-limit pause applies.
 - Run the one-point probe before a full list read. Read in full only when the probe count changed or the rows are `FULL_MAX_AGE_MS` old.
 - Poll CI with `overbridge pr checks`, never `gh pr checks`. Keep skills on it.

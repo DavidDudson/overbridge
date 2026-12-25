@@ -94,6 +94,20 @@
       "resetsAt": 4000300000000
     }
   },
+  "mains": [
+    {
+      "repo": "overbridge",
+      "state": "passing"
+    },
+    {
+      "repo": "nix-home",
+      "state": "failing"
+    },
+    {
+      "repo": "docs",
+      "state": "running"
+    }
+  ],
   "serverVersion": "1.2.3",
   "decorators": [
     {

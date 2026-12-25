@@ -12,7 +12,8 @@ use gpui_component::plot::shape::{Arc, ArcData};
 use gpui_component::status_bar::StatusBar as Bar;
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{ServerFacts, Theme, Token};
+use ob_gui_api::{MainState, ServerFacts, Theme, Token};
+use ob_proto::gui::{Apps, RunStatus};
 use ob_units::{Duration as Span, Millis};
 
 use crate::controls::paint;
@@ -21,13 +22,6 @@ use crate::lucide::Lucide;
 use crate::overlays::tooltip;
 
 type OnOpen = Rc<dyn Fn(StatusTarget, &mut Window, &mut App)>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum MainState {
-    Passing,
-    Failing,
-    Running,
-}
 
 /// So no state is told by colour alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +62,17 @@ pub(crate) struct StatusFacts {
     /// None while nothing counts the running apps, which leaves them out.
     pub(crate) apps: Option<u32>,
     pub(crate) limits: Vec<Limit>,
+}
+
+pub(crate) fn running_apps(body: &str) -> Option<u32> {
+    let apps: Apps = serde_json::from_str(body).ok()?;
+    let running = apps
+        .rows
+        .iter()
+        .filter(|app| app.status == RunStatus::Running)
+        .count();
+
+    u32::try_from(running).ok()
 }
 
 /// Windows not reset by `now` (epoch ms).
@@ -364,6 +369,14 @@ mod tests {
             .collect();
 
         assert_eq!(got, [("Week".to_owned(), 43, 7)]);
+    }
+
+    #[test]
+    fn only_running_apps_are_counted() {
+        let body = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
+
+        assert_eq!(running_apps(body), Some(2));
+        assert_eq!(running_apps("not json"), None);
     }
 
     #[test]

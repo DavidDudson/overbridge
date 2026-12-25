@@ -264,6 +264,7 @@ pub(crate) struct Shell {
     /// How the list's change stream stands, and when it last sent a frame.
     link: ServerLink,
     heard: Rc<Cell<Option<Instant>>>,
+    apps: Option<u32>,
     list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
@@ -295,6 +296,18 @@ pub(crate) struct Shell {
     title: String,
     /// Dropping a task stops its loop.
     follows: HashMap<String, Task<()>>,
+}
+
+fn first_list_state(sock: Option<&Path>) -> ListState {
+    sock.map_or_else(
+        || {
+            ListState::Failed(
+                "no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`"
+                    .to_owned(),
+            )
+        },
+        |_| ListState::Loading,
+    )
 }
 
 impl Shell {
@@ -343,16 +356,14 @@ impl Shell {
             work_filter: Self::work_filter_field(window, cx),
             palette: None,
             recents: Vec::new(),
-            list_state: launch.settings.sock.as_ref().map_or_else(
-                || ListState::Failed("no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`".to_owned()),
-                |_| ListState::Loading,
-            ),
+            list_state: first_list_state(launch.settings.sock.as_deref()),
             link: ServerLink::new(if launch.settings.sock.is_some() {
                 Server::Connecting
             } else {
                 Server::Disconnected
             }),
             heard: Rc::default(),
+            apps: None,
             list,
             started: launch.started,
             stub: launch.stub,
@@ -362,7 +373,9 @@ impl Shell {
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
             shortcuts_by_key: false,
-            _theme_task: launch.theme_changes.map(|changes| watch_themes(changes, cx)),
+            _theme_task: launch
+                .theme_changes
+                .map(|changes| watch_themes(changes, cx)),
             requests,
             proposals,
             review,
@@ -1436,6 +1449,10 @@ impl Shell {
             Event::Read(ViewKey::Review, body) => self.review.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
+            Event::Read(ViewKey::Apps, body) => {
+                let running = body.ok().and_then(|text| status_bar::running_apps(&text));
+                std::mem::replace(&mut self.apps, running) != running
+            }
             Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
                 self.tab_read(&key, body, cx);
                 false
@@ -1592,19 +1609,27 @@ impl Shell {
             },
         );
     }
-    /// `main` in each repo and running apps are left out until something reads them.
     fn status_bar(&self) -> StatusBar {
         let limits = status_bar::limits(
             self.controller.workspaces().server(),
             status_bar::epoch_ms(),
         );
 
+        let mains = self
+            .controller
+            .workspaces()
+            .server()
+            .mains
+            .iter()
+            .map(|main| (main.repo.clone().into(), main.state))
+            .collect();
+
         StatusBar::new(
             StatusFacts {
                 server: self.link.state(),
                 heard: Rc::clone(&self.heard),
-                mains: Vec::new(),
-                apps: None,
+                mains,
+                apps: self.apps,
                 limits,
             },
             &self.theme,
@@ -4015,7 +4040,9 @@ mod tests {
                 stub: None,
                 theme_changes: None,
             };
-            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            let reborrowed = &mut *window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
         });
