@@ -82,6 +82,8 @@ mod tests {
     #[case::newline_after_assigned_dollar("X=$\nrm x", Refused::Unparsed)]
     #[case::continued_word("tr\\\nuncate f", Refused::Unparsed)]
     #[case::spaced_dollar("X=$ rm x", Refused::Unparsed)]
+    #[case::equals_token("ls ==;rm x", Refused::Unparsed)]
+    #[case::named_descriptor("X=1 {v}>/dev/null rm x", Refused::Unparsed)]
     #[case::backtick_in_expansion("echo ${x:-`rm y`}", Refused::Unparsed)]
     #[case::process_in_expansion("echo ${x:-<(rm y)}", Refused::Unparsed)]
     #[case::arithmetic("echo $((x))", Refused::Complex)]

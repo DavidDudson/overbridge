@@ -329,12 +329,22 @@ const fn is_blank(ch: char) -> bool {
     matches!(ch, ' ' | '\t' | '\n')
 }
 
-fn continues_a_word(source: &str) -> bool {
+fn continues_a_word(root: Node<'_>, source: &str) -> bool {
     source.match_indices("\\\n").any(|(at, _)| {
-        source
-            .get(..at)
-            .and_then(|before| before.chars().next_back())
-            .is_some_and(|before| !is_blank(before))
+        let before = source.get(..at).unwrap_or_default();
+        let escapes = before
+            .len()
+            .saturating_sub(before.trim_end_matches('\\').len());
+        let literal = root
+            .descendant_for_byte_range(at, at)
+            .is_some_and(|node| node.kind() == "comment" || is_quoted(node.kind()));
+
+        !literal
+            && escapes % 2 == 0
+            && before
+                .chars()
+                .next_back()
+                .is_some_and(|last| !is_blank(last))
     })
 }
 
@@ -399,6 +409,28 @@ fn leads(node: Node<'_>, source: &str) -> bool {
         })
 }
 
+fn regex_in_command(node: Node<'_>, source: &str) -> bool {
+    node.kind() == "regex"
+        && node
+            .parent()
+            .is_some_and(|parent| parent.kind() != "binary_expression")
+        && text(node, source).contains([';', '&', '|', '`', '(', '<', '>'])
+}
+
+fn named_descriptor(node: Node<'_>, source: &str) -> bool {
+    let name = text(node, source)
+        .strip_prefix('{')
+        .and_then(|rest| rest.strip_suffix('}'));
+    let redirects = source
+        .get(node.end_byte()..)
+        .is_some_and(|rest| rest.starts_with(['<', '>']));
+
+    redirects
+        && name.is_some_and(|name| {
+            !name.is_empty() && name.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
+        })
+}
+
 fn spaced_expansion(node: Node<'_>) -> bool {
     node.kind() == "simple_expansion"
         && children(node).windows(2).any(|pair| {
@@ -444,7 +476,7 @@ fn line_swallowed(node: Node<'_>, source: &str) -> bool {
 }
 
 fn misjoined(root: Node<'_>, source: &str) -> bool {
-    if continues_a_word(source) {
+    if continues_a_word(root, source) {
         return true;
     }
 
@@ -452,6 +484,8 @@ fn misjoined(root: Node<'_>, source: &str) -> bool {
         hides_substitution(node, source)
             || comment_inside_word(node, source)
             || (!quoted && spaced_expansion(node))
+            || (!quoted && regex_in_command(node, source))
+            || (!quoted && named_descriptor(node, source))
             || (!quoted && line_swallowed(node, source))
     })
 }
