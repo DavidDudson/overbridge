@@ -884,6 +884,16 @@ mod tests {
     }
 
     #[test]
+    fn shift_x_asks_how_to_remove_the_selected_workspace() {
+        let mut controller = controller();
+
+        assert_eq!(
+            press(&mut controller, "x", Modifiers::SHIFT, None),
+            Outcome::Remove("a".to_owned())
+        );
+    }
+
+    #[test]
     fn z_freezes_or_thaws_and_d_kills_on_a_second_press() {
         let mut controller = controller();
         let first = press(&mut controller, "d", Modifiers::NONE, None);
