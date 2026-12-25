@@ -49,7 +49,7 @@ fn tail(path: &Path) -> io::Result<String> {
         if all || limit >= TAIL_MAX || text.lines().count() >= TAIL_LINES {
             return Ok(text);
         }
-        limit = limit.saturating_mul(4);
+        limit = limit.saturating_mul(4).min(TAIL_MAX);
     }
 }
 
