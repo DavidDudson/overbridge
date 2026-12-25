@@ -130,12 +130,14 @@ pub(crate) fn cleanable(subject: &Subject<'_>) -> Result<(), Kept> {
     if is_orchestration_tab(site.ws)
         || field_truthy(record, "review")
         || record.get("admin").is_some()
-        || count_proposals(&meta, site.ws, &["pending", "changed"]) > 0
     {
         return Err(Kept::Excluded);
     }
     let git = Git::default();
     let cache = claimed_cache(read_top_cache(&meta, site.ws), site.claims);
+    if !has_merged(&cache) && count_proposals(&meta, site.ws, &["pending", "changed"]) > 0 {
+        return Err(Kept::Excluded);
+    }
     let finished = has_merged(&cache)
         || has_open_pr(&cache)
         || live_state(&meta, site.ws, i128::from(subject.now_ms)) == Some("empty")

@@ -529,7 +529,12 @@ fn blockers_of(facts: &WorkspaceFacts) -> Vec<Blocker> {
         });
     }
 
-    if facts.open_proposals > 0 {
+    let merged = matches!(
+        finished_reason(facts),
+        Some(Reason::Merged | Reason::MergedByItem)
+    );
+
+    if facts.open_proposals > 0 && !merged {
         found.push(Blocker {
             kind: BlockerKind::OpenProposals,
             repo: None,
@@ -859,6 +864,18 @@ mod tests {
     )]
     fn explain_says_why_a_workspace_is_kept(#[case] input: WorkspaceFacts, #[case] want: &str) {
         assert_eq!(explain(&classify(&input)), want);
+    }
+
+    #[rstest]
+    #[case::merged(Some(PrState::Merged), "w1: remove (merged)")]
+    #[case::open(Some(PrState::Open), "proposals: 2 waiting for review")]
+    fn open_proposals_hold_only_unmerged_work(#[case] pr: Option<PrState>, #[case] want: &str) {
+        let input = WorkspaceFacts {
+            open_proposals: 2,
+            ..facts(vec![repo(StackState::Alone, pr)], true)
+        };
+
+        assert!(explain(&classify(&input)).contains(want));
     }
 
     #[rstest]

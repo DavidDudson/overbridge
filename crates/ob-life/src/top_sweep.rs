@@ -118,10 +118,6 @@ impl SweepFacts for World<'_> {
     fn rm_ok(&self, ws: &str) -> Result<bool, PortError> {
         Ok(ob_guard::rm_allow::verdict(&self.env.root, &self.env.meta(), ws).is_ok())
     }
-
-    fn open_proposals(&self, ws: &str) -> Result<u64, PortError> {
-        Ok(u64::try_from(obd::open_proposals(&self.env.meta(), ws)).unwrap_or(u64::MAX))
-    }
 }
 
 /// Refreshes in this process the caches obd did not take.

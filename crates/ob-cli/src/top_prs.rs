@@ -755,8 +755,10 @@ fn count_peers(
         })
         .collect();
 
-    if peers.iter().any(|(_, pr)| pr.is_none()) {
-        gathered.stack_unmerged = gathered.stack_unmerged.saturating_add(1);
+    for (branch, _) in peers.iter().filter(|(_, pr)| pr.is_none()) {
+        if !branch_landed(views.reader, views.dir, branch) {
+            gathered.stack_unmerged = gathered.stack_unmerged.saturating_add(1);
+        }
     }
 
     for number in peers.iter().filter_map(|(_, pr)| *pr) {
@@ -884,7 +886,9 @@ pub(crate) fn rest_merged(reader: &Reader<'_>) -> Option<Vec<(String, String)>> 
             })
             .collect();
 
-        if peers.iter().any(|(_, pr)| pr.is_none())
+        if peers
+            .iter()
+            .any(|(branch, pr)| pr.is_none() && !branch_landed(reader, &dir, branch))
             || peers
                 .iter()
                 .filter_map(|(_, pr)| *pr)
@@ -896,6 +900,32 @@ pub(crate) fn rest_merged(reader: &Reader<'_>) -> Option<Vec<(String, String)>> 
     }
 
     Some(heads)
+}
+
+fn branch_landed(reader: &Reader<'_>, dir: &Path, branch: &str) -> bool {
+    let run = |words: &[&str]| {
+        let cmd: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+
+        reader
+            .gh
+            .run_in(&cmd, dir, GH_LIMIT)
+            .filter(|done| done.ok)
+            .map(|done| done.stdout.trim().to_owned())
+    };
+    let pulls = run(&["gh", "api", &ob_stacks::head_pulls(branch)])
+        .and_then(|reply| serde_json::from_str::<Value>(&reply).ok());
+    let tip = run(&[
+        "git",
+        "for-each-ref",
+        "--format=%(objectname)",
+        &format!("refs/heads/{branch}"),
+    ]);
+
+    pulls.zip(tip).is_some_and(|(pulls, tip)| {
+        ob_stacks::landed(&pulls, &tip, |head| {
+            run(&["git", "merge-base", "--is-ancestor", &tip, head]).is_some()
+        })
+    })
 }
 
 /// The merged head in a REST PR reply.

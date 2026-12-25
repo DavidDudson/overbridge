@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use ob_stacks::{encode_component, head_pulls, landed};
 use serde_json::Value;
 
 use crate::cleanup_rounds::{Exec, ReadError};
@@ -74,18 +75,6 @@ pub(crate) struct Target {
 type Read<Found> = (Found, Vec<String>);
 
 /// Percent-encode as `encodeURIComponent` does.
-fn encode_component(text: &str) -> String {
-    text.bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-                char::from(byte).to_string()
-            } else {
-                format!("%{byte:02X}")
-            }
-        })
-        .collect()
-}
-
 fn parse(text: &str) -> Option<Value> {
     serde_json::from_str(text).ok()
 }
@@ -179,17 +168,7 @@ fn read_branch_pr(
     deps: &dyn Deps,
     tracker: Option<&Tracker>,
 ) -> Read<Option<PrFact>> {
-    let said = deps.exec().run(
-        &[
-            "gh",
-            "api",
-            &format!(
-                "{PULLS}?head={{owner}}:{}&state=all",
-                encode_component(branch)
-            ),
-        ],
-        wt,
-    );
+    let said = deps.exec().run(&["gh", "api", &head_pulls(branch)], wt);
     let listed = said.ok.then(|| parse(&said.stdout)).flatten();
     let Some(Value::Array(pulls)) = listed else {
         return (
@@ -385,6 +364,34 @@ fn commit_facts(repo: &str, wt: &Path, deps: &dyn Deps) -> Result<Read<Commits>,
     ))
 }
 
+fn branch_landed(branch: &str, wt: &Path, deps: &dyn Deps) -> Read<bool> {
+    let dir = wt.to_string_lossy();
+    let run = |words: &[&str]| deps.exec().run(words, wt);
+    let said = run(&["gh", "api", &head_pulls(branch)]);
+    let local = run(&[
+        "git",
+        "-C",
+        &dir,
+        "for-each-ref",
+        "--format=%(objectname)",
+        &format!("refs/heads/{branch}"),
+    ]);
+    let Some(pulls) = said.ok.then(|| parse(&said.stdout)).flatten() else {
+        return (
+            false,
+            vec![format!(
+                "PRs from {branch} could not be read: {}",
+                nothing_usable(&said.stderr)
+            )],
+        );
+    };
+    let tip = local.stdout.trim();
+    let contains =
+        |head: &str| run(&["git", "-C", &dir, "merge-base", "--is-ancestor", tip, head]).ok;
+
+    (local.ok && landed(&pulls, tip, contains), Vec::new())
+}
+
 /// Whether every other layer of the stack has a merged PR. A layer with no PR, an open one or one that cannot be read is not merged.
 fn stack_merged(
     layers: &[(String, Option<u64>)],
@@ -402,7 +409,10 @@ fn stack_merged(
             continue;
         }
         let Some(number) = pr else {
-            merged = false;
+            let (found, more) = branch_landed(layer, wt, deps);
+
+            problems.extend(more);
+            merged &= found;
             continue;
         };
         let (read, more) = read_pr_number(*number, wt, deps, tracker);
@@ -767,10 +777,5 @@ mod tests {
         #[case] want: bool,
     ) {
         assert_eq!(names_item(title, id), want);
-    }
-
-    #[test]
-    fn a_branch_is_encoded_as_a_uri_component() {
-        assert_eq!(encode_component("feat/x y"), "feat%2Fx%20y");
     }
 }

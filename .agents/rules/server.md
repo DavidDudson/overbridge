@@ -56,7 +56,7 @@ paths:
 - Answer `/session/*` in `session_route.rs` (pure) and `session_run.rs` (I/O); never proxy it.
 - Obd's idle exit waits for `SessionHandle::busy`.
 - A supervised session writes `<meta>/agent/<ws>.launcher.json` with the agent's pid in both fields, so `stop` and `relaunch` signal the agent, never obd.
-- Only read agent state files. A relaunch request file wins over the restart policy. On one, rebuild the argv and launch env from state and config (`ob_launch::supervised`), never from the request file; if that fails, start the last argv.
+- Never restart an agent whose workspace is being removed. Only read agent state files. A relaunch request file wins over the restart policy. On one, rebuild the argv and launch env from state and config (`ob_launch::supervised`), never from the request file; if that fails, start the last argv.
 - Hold a `whenIdle` relaunch request until `ob_ws::turn_over`, whatever its age, send no prompt for it, and never let it bring back an agent someone else ended.
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
 - Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child. Adopt the holders found in `<meta>/holders` on start (`SessionHandle::begin_restore`, then `restore_held`). A restart of obd must leave the agents running.
