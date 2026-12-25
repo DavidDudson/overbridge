@@ -361,3 +361,21 @@ pub async fn read_reviews<Gql: GraphQl>(
     }
     Ok(filter_orgs(merge_rows(lists), orgs))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_carries_the_items_and_dependencies_its_body_names() {
+        let node = serde_json::json!({
+            "number": 1, "repository": { "nameWithOwner": "acme/api" },
+            "body": "Closes #2\nDepends on acme/web#3"
+        });
+
+        let row = row_from_node(&node, "me");
+
+        assert_eq!(row["items"], serde_json::json!(["acme/api#2"]));
+        assert_eq!(row["after"], serde_json::json!(["acme/web#3"]));
+    }
+}

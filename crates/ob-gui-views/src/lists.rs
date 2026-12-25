@@ -936,6 +936,27 @@ mod tests {
     }
 
     #[test]
+    fn only_the_selected_review_lists_its_change() {
+        let change =
+            r#""change":[{"repo":"acme/api","number":1,"url":"u1","order":1,"listed":false}]"#;
+        let rows = format!(
+            r#"{{"kind":"reviews","at":1,"rows":[
+            {{"repo":"acme/app","number":7,"title":"a","url":"u7","author":"dev","draft":false,"updatedAt":"",{change}}},
+            {{"repo":"acme/app","number":8,"title":"b","url":"u8","author":"dev","draft":false,"updatedAt":"",{change}}}
+        ]}}"#
+        );
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(&rows), PrKind::Reviews);
+
+        let headings = texts(&pane.lines())
+            .iter()
+            .filter(|line| line.trim() == "merge order")
+            .count();
+
+        assert_eq!(headings, 1);
+    }
+
+    #[test]
     fn the_reviews_list_counts_what_waits_on_you_and_says_when_no_agent_reads() {
         let mut pane = PrsPane::new();
         pane.refresh(&served(REVIEWS), PrKind::Reviews);
