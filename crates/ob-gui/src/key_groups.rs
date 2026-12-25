@@ -53,6 +53,7 @@ const WORK: &[Row] = &[
     row(&["S"], "Reverse the sort"),
     row(&["r"], "Read the boards again"),
     row(&["x"], "Silence or un-silence"),
+    row(&["o"], "Open in browser"),
     row(&["/"], "Filter"),
     row(&["1"], "High and up"),
     row(&["2"], "Can start"),
