@@ -273,6 +273,8 @@ mod tests {
             ]
         );
         assert_eq!(got.running(), 2);
+        let openable: Vec<bool> = got.rows.iter().map(|row| row.url.is_some()).collect();
+        assert_eq!(openable, [true, true, false, false]);
         assert_eq!(
             got.problems,
             ["api: /ws/w1/api/overbridge.yml: apps: expected a list"]
