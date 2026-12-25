@@ -97,3 +97,58 @@ fn orchestrator_may_read_pr_checks_but_not_other_pr_actions() {
         );
     }
 }
+
+#[test]
+fn orchestrator_refuses_what_the_audit_let_through() {
+    let ctx = ctx_of(&serde_json::json!({ "root": "/w", "home": "/home/u" }));
+    let tool = |name: &str| {
+        serde_json::from_value::<hook::Input>(serde_json::json!({
+            "hook_event_name": "PreToolUse",
+            "cwd": "/w",
+            "tool_name": name,
+            "tool_input": {}
+        }))
+        .unwrap()
+    };
+    let refused = |input: &hook::Input| matches!(orchestrator::check(input, &ctx), Verdict::Block(_));
+
+    for command in [
+        "ls # it's\nrm -rf x\n# '",
+        "gh api -iXPOST repos/o/r/issues",
+        "gh api -ifbody=1 repos/o/r/issues",
+        "gh api --method=POST repos/o/r/issues",
+    ] {
+        assert!(refused(&bash(command).unwrap()), "{command}");
+    }
+
+    for command in [
+        "ls # it's fine",
+        "gh api -i repos/o/r/issues",
+        "gh api -iXGET repos/o/r/issues",
+        "gh api --jq .title repos/o/r/issues/1",
+    ] {
+        assert!(!refused(&bash(command).unwrap()), "{command}");
+    }
+
+    for name in [
+        "mcp__s__find_and_replace",
+        "mcp__s__get_or_create_page",
+        "mcp__s__list_and_delete",
+        "mcp__s__listAndDelete",
+        "mcp__s__delete__get_x",
+        "mcp__s__getaway",
+        "mcp__db__query",
+    ] {
+        assert!(refused(&tool(name)), "{name}");
+    }
+
+    for name in [
+        "mcp__s__get_issue",
+        "mcp__s__listIssues",
+        "mcp__s__search_code",
+        "mcp__s__get_workflow_run",
+        "mcp__plugin_a_b__get_doc",
+    ] {
+        assert!(!refused(&tool(name)), "{name}");
+    }
+}

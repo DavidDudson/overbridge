@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 
 use regress::Regex;
 
+use crate::comments::blank_comment_quotes;
 use crate::js::{self, group, is_match, re, replace_with, sub, trim, trim_end, words};
 
 /// Their heredoc body runs as commands, so it stays visible.
@@ -69,8 +70,13 @@ static PRINTED: LazyLock<Regex> = LazyLock::new(|| {
         "g",
     )
 });
-static CD: LazyLock<Regex> =
-    LazyLock::new(|| re(r#"^\s*cd\s+(?:--\s+)?("[^"]*"|'[^']*'|[^\s;&|]+)\s*$"#, ""));
+static CD: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r#"^\s*(?:[({]\s*)*(?:(?:builtin|command)\s+)?(?:cd|pushd)\s+(?:(?:-[LPe@n]+|--)\s+)*("[^"]*"|'[^']*'|[^\s;&|()<>]+)(?:\s*(?:\d*>>?|&>>?|<)&?\s*[^\s;&|()<>]+)*\s*[)}]*\s*$"#,
+        "",
+    )
+});
+static AFTER_REDIRECT: LazyLock<Regex> = LazyLock::new(|| re(r"[<>][&|]?\s*$", ""));
 static WRAPPED: LazyLock<Regex> = LazyLock::new(|| re(r#"^(["'])(.*)\1$"#, ""));
 static EXPANDS: LazyLock<Regex> = LazyLock::new(|| re(r"[$`*?{}]", ""));
 static SCRIPT_CARRIER: LazyLock<Regex> = LazyLock::new(|| {
@@ -245,7 +251,7 @@ pub fn backticked_data(cmd: &str) -> Option<String> {
 /// Removes data heredoc bodies, message flag values and `echo`/`printf` strings.
 #[must_use]
 pub fn shell_view(cmd: &str) -> String {
-    let stripped = strip_heredocs(cmd);
+    let stripped = blank_comment_quotes(&strip_heredocs(cmd));
 
     let flagged = replace_with(&FLAGGED, &stripped, true, |found| {
         let flag = group(found, &stripped, 1).unwrap_or("");
@@ -307,7 +313,11 @@ pub fn path_view(view: &str) -> String {
         let inner = sub(span, 1, span.len().saturating_sub(1));
         let first = words(trim(inner)).next().unwrap_or("");
 
-        if !is_match(&HAS_WS, inner) || is_match(&ROOTED, first) || is_match(&PARENT, first) {
+        if !is_match(&HAS_WS, inner)
+            || is_match(&ROOTED, first)
+            || is_match(&PARENT, first)
+            || is_match(&AFTER_REDIRECT, sub(view, 0, found.start()))
+        {
             return span.to_owned();
         }
 

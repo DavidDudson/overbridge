@@ -4,6 +4,7 @@
 mod bash_pattern;
 #[doc(hidden)]
 pub mod corpus;
+mod comments;
 mod invocations;
 pub mod js;
 mod quote;
@@ -17,6 +18,7 @@ pub use bash_pattern::{
     MAX_PATTERN, OutputSize, PatternResult, ScriptProfile, bash_pattern, collapse_word,
     failure_class, output_size, running_segment, script_profile, tokenize,
 };
+pub use comments::blank_comment_quotes;
 pub use invocations::{Invocation, command_invocations, invocations, runner_in};
 pub use quote::shell_quote;
 pub use redact::{holds_secret, redact_command, redact_message};
