@@ -698,14 +698,13 @@ impl Shell {
 
     /// Gives the keyboard back to what is on screen: the tab's terminal only when no overlay, diff or side pane has it.
     fn focus_pane(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        window.focus(&self.focus, cx);
         if self.overlay == Overlay::None
             && self.diff_workspace().is_none()
             && !self.top_focused
             && !self.turns_focused()
         {
             self.focus_tab(window, cx);
-        } else {
-            window.focus(&self.focus, cx);
         }
     }
 
@@ -2970,6 +2969,12 @@ mod tests {
                 shell.work_filter.read(cx).value().to_string(),
             )
         });
+
+        cx.simulate_keystrokes("/");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("f2");
+        cx.run_until_parked();
+        assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
 
         assert_eq!(
             (entered, after_enter, escaped),
