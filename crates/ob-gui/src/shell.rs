@@ -4764,6 +4764,7 @@ impl Shell {
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .h_full()
                     .flex()
                     .flex_col()
