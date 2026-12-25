@@ -1,4 +1,3 @@
-
 use ob_diff::{FileDiff, FileStatus, LineKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

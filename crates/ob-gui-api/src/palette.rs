@@ -1,4 +1,3 @@
-
 use crate::keys::Action;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

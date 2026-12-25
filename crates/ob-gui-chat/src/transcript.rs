@@ -1,4 +1,3 @@
-
 use crate::event::ChatEvent;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,21 +13,11 @@ pub struct Tool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
-    User {
-        text: String,
-    },
-    Assistant {
-        id: String,
-        text: String,
-    },
-    Thinking {
-        id: String,
-        text: String,
-    },
+    User { text: String },
+    Assistant { id: String, text: String },
+    Thinking { id: String, text: String },
     Tool(Tool),
-    Error {
-        text: String,
-    },
+    Error { text: String },
 }
 
 #[derive(Debug, Clone, Default)]

@@ -1,4 +1,3 @@
-
 use ob_diff::FileDiff;
 use ob_diffview::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of};
 

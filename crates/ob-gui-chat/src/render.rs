@@ -1,4 +1,3 @@
-
 use ob_gui_api::Token;
 use ob_gui_views::{Span, ViewLine};
 

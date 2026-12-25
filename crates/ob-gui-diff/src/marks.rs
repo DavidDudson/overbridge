@@ -1,4 +1,3 @@
-
 use ob_diffview::{Layout, Row};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

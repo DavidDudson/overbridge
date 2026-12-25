@@ -65,7 +65,9 @@ pub struct Cell {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowView {
-    Gap { lines: usize },
+    Gap {
+        lines: usize,
+    },
     File {
         /// With its slash, led by the old path for a rename; empty at the repo top.
         folder: String,

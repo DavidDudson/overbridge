@@ -32,9 +32,13 @@ const LOADING_WAIT: &str = "the branch diff is still loading";
 pub enum Effect {
     Refresh,
     /// Hand the chunks to [`ReviewPane::loaded`].
-    LoadDiff { ws: String },
+    LoadDiff {
+        ws: String,
+    },
     /// For an iceboxed workspace.
-    Thaw { ws: String },
+    Thaw {
+        ws: String,
+    },
     /// Report the result with [`ReviewPane::delivered`].
     Run(Outbound),
 }

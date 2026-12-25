@@ -1,4 +1,3 @@
-
 use std::collections::{BTreeSet, VecDeque};
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};

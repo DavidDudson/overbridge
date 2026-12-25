@@ -1,4 +1,3 @@
-
 use serde_json::Value;
 
 use crate::cards::{ToolCall, field, summary_of};

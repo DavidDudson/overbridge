@@ -215,13 +215,24 @@ impl std::error::Error for ThawError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outbound {
-    Type { ws: String, text: String },
+    Type {
+        ws: String,
+        text: String,
+    },
     /// `thaw <ws> --prompt <prompt>`: the workspace is iceboxed, so it wakes with the text.
-    Thaw { ws: String, prompt: String },
+    Thaw {
+        ws: String,
+        prompt: String,
+    },
     /// `local-review clear`.
-    Clear { ws: String },
+    Clear {
+        ws: String,
+    },
     /// `review-approve` to obd: the row leaves every frontend's list until its mark is made again.
-    Approve { ws: String, since: String },
+    Approve {
+        ws: String,
+        since: String,
+    },
 }
 
 fn deliver(row: &ReviewRow, text: String) -> Outbound {

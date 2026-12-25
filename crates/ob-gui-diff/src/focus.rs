@@ -1,4 +1,3 @@
-
 use ob_diff::{DiffLine, FileDiff, Hunk, LineKind};
 use ob_diffview::{HunkId, Shown};
 use ob_proto::gui::{FileNote, HunkNote};

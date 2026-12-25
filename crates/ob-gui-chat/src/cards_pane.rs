@@ -1,4 +1,3 @@
-
 use std::collections::BTreeSet;
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
