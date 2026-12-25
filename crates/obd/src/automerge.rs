@@ -229,6 +229,41 @@ mod tests {
     }
 
     #[test]
+    fn a_watched_pr_is_still_picked_once_its_workspace_is_gone() {
+        let state: State = serde_json::from_value(json!({
+            "version": 1,
+            "workspaces": {},
+            "watching": { "me/app#1": {
+                "repo": "app", "slug": "me/app", "branch": "feat/a", "pr": 1, "ws": "w1",
+                "since": "2026-01-01T00:00:00Z", "noticedAt": "2026-01-01T00:00:00Z"
+            } }
+        }))
+        .expect("state");
+
+        let found = candidates(Path::new("/ws"), &state, &[row("ci", json!("success"))]);
+
+        assert_eq!(
+            found,
+            vec![Candidate {
+                reference: "me/app#1".to_owned(),
+                head: "abc".to_owned(),
+                worktree: None,
+            }]
+        );
+    }
+
+    #[rstest]
+    #[case::unset("", true)]
+    #[case::automerge_off("watch:\n  automerge: false\n", false)]
+    #[case::watch_off("watch:\n  enabled: false\n", false)]
+    fn the_root_config_turns_it_off(#[case] yaml: &str, #[case] want: bool) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join(ob_config::ROOT_CONFIG_FILE), yaml).expect("config");
+
+        assert_eq!(enabled(dir.path()), want);
+    }
+
+    #[test]
     fn a_head_is_tried_once_until_the_retry_time() {
         let candidate = Candidate {
             reference: "me/app#1".to_owned(),
