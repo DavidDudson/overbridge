@@ -106,14 +106,17 @@ const fn urgency(state: ReviewerState) -> u8 {
     }
 }
 
-pub(crate) fn reviewer_span(work: &WorkRow, viewers: &[String]) -> Span {
-    let lead = reviewers(work).min_by_key(|reviewer| {
+pub(crate) fn lead_reviewer<'a>(work: &'a WorkRow, viewers: &[String]) -> Option<&'a WorkReviewer> {
+    reviewers(work).min_by_key(|reviewer| {
         (
             urgency(reviewer.state),
             !is_viewer(viewers, &reviewer.login),
         )
-    });
-    let Some(lead) = lead else {
+    })
+}
+
+pub(crate) fn reviewer_span(work: &WorkRow, viewers: &[String]) -> Span {
+    let Some(lead) = lead_reviewer(work, viewers) else {
         return Span::new("", Token::InkMuted);
     };
     let (label, token) = review_word(lead.state);

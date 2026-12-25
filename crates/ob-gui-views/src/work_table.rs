@@ -224,11 +224,7 @@ fn people_columns<'model>() -> [TicketColumn<'model>; 4] {
                 label: "Reviewer",
                 kind: Kind::Text,
                 starts_asc: true,
-                value: |row| {
-                    let lead = row.work.pr.as_ref()?.reviewers.first()?;
-
-                    text(&lead.login)
-                },
+                value: |row| text(&work_people::lead_reviewer(row.work, &[])?.login),
             },
             cell: |row, seen| work_people::reviewer_span(row.work, seen.viewers),
         },
