@@ -11,6 +11,7 @@ use crate::js::{
     self, group, is_match, is_ws, re, replace_with, sub, trim, utf16_len, utf16_prefix, words,
 };
 use crate::shell_view::shell_view;
+use crate::tokens::{command_pieces, tokens};
 
 pub const MAX_PATTERN: usize = 200;
 
@@ -247,6 +248,22 @@ impl Tokenizer {
 /// Splits into words and operators (`&&`, `||`, `;`, `|`, newline); quoted text stays inside its word.
 #[must_use]
 pub fn tokenize(text: &str) -> Vec<String> {
+    if let Some(found) = tokens(text) {
+        return found
+            .into_iter()
+            .map(|token| {
+                token.operator.map_or_else(
+                    || {
+                        text.get(token.start..token.end)
+                            .unwrap_or_default()
+                            .to_owned()
+                    },
+                    str::to_owned,
+                )
+            })
+            .collect();
+    }
+
     let mut state = Tokenizer {
         chars: text.chars().collect(),
         index: 0,
@@ -640,7 +657,7 @@ pub struct ScriptProfile {
 }
 
 /// The first segment that is not a setup word, or the first command of a loop body.
-pub fn running_segment(command: &str) -> String {
+fn cut_at_separators(command: &str) -> Vec<&str> {
     let mut segments: Vec<&str> = Vec::new();
     let mut last = 0;
 
@@ -651,6 +668,14 @@ pub fn running_segment(command: &str) -> String {
 
     segments.push(trim(js::from(command, last)));
     segments.retain(|text| !text.is_empty());
+
+    segments
+}
+
+/// The first segment that is not a setup word, or the first command of a loop body.
+#[must_use]
+pub fn running_segment(command: &str) -> String {
+    let segments = command_pieces(command, true).unwrap_or_else(|| cut_at_separators(command));
 
     let head = |text: &str| words(text).next().unwrap_or("").to_owned();
     let active: Vec<&str> = segments
