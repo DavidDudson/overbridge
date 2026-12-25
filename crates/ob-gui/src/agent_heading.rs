@@ -142,7 +142,12 @@ impl Heading {
             .min_w_0()
             .items_center()
             .gap(px(f32::from(space::S8)))
-            .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child(AGENT))
+            .child(
+                div()
+                    .flex_none()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(AGENT),
+            )
             .child(
                 div()
                     .flex_1()
@@ -185,9 +190,24 @@ mod tests {
         let one = r#"{"id":"a","kind":"x"}"#;
         let two = r#"{"id":"a","kind":"x"},{"id":"b","kind":"x"}"#;
         let cases = [
-            (procs(r#""at":1,"#, "15.4", 3_250_586, two), "w1", Some("2 subagents"), Some("cpu 15% \u{b7} 3.1G \u{b7} 3 procs")),
-            (procs(r#""at":1,"#, "2.25", 2048, one), "w1", Some("1 subagent"), Some("cpu 2.2% \u{b7} 2M \u{b7} 3 procs")),
-            (procs(r#""at":1,"#, "0", 512, ""), "w1", None, Some("cpu 0.0% \u{b7} 512K \u{b7} 3 procs")),
+            (
+                procs(r#""at":1,"#, "15.4", 3_250_586, two),
+                "w1",
+                Some("2 subagents"),
+                Some("cpu 15% \u{b7} 3.1G \u{b7} 3 procs"),
+            ),
+            (
+                procs(r#""at":1,"#, "2.25", 2048, one),
+                "w1",
+                Some("1 subagent"),
+                Some("cpu 2.2% \u{b7} 2M \u{b7} 3 procs"),
+            ),
+            (
+                procs(r#""at":1,"#, "0", 512, ""),
+                "w1",
+                None,
+                Some("cpu 0.0% \u{b7} 512K \u{b7} 3 procs"),
+            ),
             (procs("", "15", 512, one), "w1", None, None),
             (procs(r#""at":1,"#, "15", 512, one), "w2", None, None),
         ];
@@ -238,7 +258,10 @@ mod tests {
             (vec![], None),
             (vec![claim(None)], None),
             (vec![claim(Some("fix/a"))], Some("fix/a")),
-            (vec![claim(Some("fix/a")), claim(None), claim(Some("b"))], Some("fix/a +1")),
+            (
+                vec![claim(Some("fix/a")), claim(None), claim(Some("b"))],
+                Some("fix/a +1"),
+            ),
         ];
         for (claims, want) in cases {
             let heading = AgentHeading::default().of("w1", &claims, Some(context));
