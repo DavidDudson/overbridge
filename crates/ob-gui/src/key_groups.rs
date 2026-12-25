@@ -63,6 +63,11 @@ const WORK: &[Row] = &[
     row(&["1"], "High and up"),
     row(&["2"], "Can start"),
     row(&["3"], "Blocked"),
+    row(&["4"], "Needs you"),
+    row(&["5"], "Mine"),
+    row(&["6"], "Re-approve"),
+    row(&["7"], "Unresolved"),
+    row(&["8"], "No owner"),
     CLOSE,
 ];
 const REVIEWS: &[Row] = &[

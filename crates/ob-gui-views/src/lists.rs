@@ -222,7 +222,7 @@ impl WorklistPane {
     }
 
     fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<EpicHead>) {
-        let rows = ticket_rows(list, &self.query, &self.chips);
+        let rows = ticket_rows(list, &self.query, &self.chips, &self.needs_you);
         let rows = work_table::sorted(list, &rows, self.sort);
         if !self.by_epic {
             return (rows, Vec::new());
@@ -417,8 +417,8 @@ impl WorklistPane {
     }
 
     #[must_use]
-    pub fn chips(&self) -> [ChipState; 3] {
-        chip_states(self.slot.model(), &self.chips)
+    pub fn chips(&self) -> [ChipState; 8] {
+        chip_states(self.slot.model(), &self.chips, &self.needs_you)
     }
 
     #[must_use]
@@ -922,8 +922,8 @@ mod tests {
         assert_eq!(
             texts(&pane.lines()),
             [
-                "Can start  s1  1  first",
-                "Working  P0  s1  2  second  epic",
+                "Can start  s1  1  first  No one  1",
+                "Working  P0  s1  2  second  epic  dee  #12, conflict  You, re-approve · 1 open",
                 "lib: not readable"
             ]
         );
@@ -1037,12 +1037,16 @@ mod tests {
 
         assert_eq!(
             without,
-            ["Status", "Priority", "Stream", "Ticket", "Title", "Updated"]
+            [
+                "Status", "Priority", "Stream", "Ticket", "Title", "Owner", "PR", "Reviewer",
+                "Frees", "Updated"
+            ]
         );
         assert_eq!(
             with,
             [
-                "Status", "Priority", "Stream", "Ticket", "Title", "Epic", "Updated"
+                "Status", "Priority", "Stream", "Ticket", "Title", "Epic", "Owner", "PR",
+                "Reviewer", "Frees", "Updated"
             ]
         );
     }
@@ -1058,7 +1062,8 @@ mod tests {
         assert_eq!(
             labels,
             [
-                "Status", "Priority", "Stream", "Ticket", "ci", "Title", "Updated"
+                "Status", "Priority", "Stream", "Ticket", "ci", "Title", "Owner", "PR", "Reviewer",
+                "Frees", "Updated"
             ]
         );
         let decorated: Vec<_> = table
@@ -1145,7 +1150,10 @@ mod tests {
 
         press(&mut pane, &["2", "/"]);
 
-        assert_eq!(pane.chips().map(|state| state.on), [false, true, false]);
+        assert_eq!(
+            pane.chips().map(|state| state.on),
+            [false, false, true, false, false, false, false, false]
+        );
         assert_eq!(
             [pane.take_filter_focus(), pane.take_filter_focus()],
             [true, false]
@@ -1246,7 +1254,10 @@ mod tests {
         assert_eq!(texts(&pane.lines())[0], "! no obd socket");
 
         pane.posted(Ok(()));
-        assert_eq!(texts(&pane.lines())[0], "Can start  s1  1  first");
+        assert_eq!(
+            texts(&pane.lines())[0],
+            "Can start  s1  1  first  No one  1"
+        );
     }
 
     #[test]
@@ -1259,8 +1270,8 @@ mod tests {
         assert_eq!(
             texts(&pane.lines())[..2],
             [
-                "Working  P0  s1  2  second  epic",
-                "Can start  s1  1  first"
+                "Working  P0  s1  2  second  epic  dee  #12, conflict  You, re-approve · 1 open",
+                "Can start  s1  1  first  No one  1"
             ]
         );
         assert_eq!(selected(&pane.lines()), [1]);
