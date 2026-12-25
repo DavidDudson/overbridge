@@ -36,6 +36,7 @@ pub(crate) struct Layout {
     pub(crate) top: f32,
     pub(crate) turns: Turns,
     pub(crate) diff: Option<f32>,
+    pub(crate) panel: f32,
 }
 
 const DIFF_FILES: f32 = 372.0;
@@ -71,6 +72,7 @@ pub(crate) fn layout(
         top: f32::from(top_height).min(height * TOP_SHARE),
         turns,
         diff: (!narrow).then(|| f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0)),
+        panel: f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0),
     }
 }
 
@@ -85,27 +87,28 @@ mod tests {
         let cases = [
             (
                 (1280.0, 720.0, 360, 300),
-                (360.0, 300.0, Turns::Beside(420.0), Some(432.0)),
+                (360.0, 300.0, Turns::Beside(420.0), Some(432.0), 432.0),
             ),
             (
                 (1101.0, 800.0, 360, 300),
-                (360.0, 300.0, Turns::Beside(370.5), Some(370.5)),
+                (360.0, 300.0, Turns::Beside(370.5), Some(370.5), 370.5),
             ),
             (
                 (1100.0, 800.0, 360, 300),
-                (272.0, 300.0, Turns::InPlaceOfTop, None),
+                (272.0, 300.0, Turns::InPlaceOfTop, None, 414.0),
             ),
             (
                 (800.0, 500.0, 360, 300),
-                (272.0, 225.0, Turns::InPlaceOfTop, None),
+                (272.0, 225.0, Turns::InPlaceOfTop, None, 264.0),
             ),
             (
                 (900.0, 800.0, 240, 200),
-                (240.0, 200.0, Turns::InPlaceOfTop, None),
+                (240.0, 200.0, Turns::InPlaceOfTop, None, 330.0),
             ),
         ];
-        for ((width, height, list, top), (sidebar, height_of_top, turns, diff)) in cases {
+        for ((width, height, list, top), (sidebar, height_of_top, turns, diff, panel)) in cases {
             let expected = Layout {
+                panel,
                 sidebar,
                 top: height_of_top,
                 turns,
