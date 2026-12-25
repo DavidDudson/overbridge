@@ -3,7 +3,7 @@
 use std::convert::Infallible;
 
 use ob_fs::{LockPolicy, SystemPace, read_json, update_json};
-use ob_gh::{PrListKind, bundle_file, context_dir, iso_text, read_prlist, read_stored};
+use ob_gh::{PrListKind, bundle_file, context_dir, iso_text, read_stored};
 use ob_proto::state::{State, WatchEntry};
 use ob_watch::{
     DigestSource, PrFacts, TaskLayer, Trigger, digest_of, find_watch_key, holds_watched_branch,
@@ -15,6 +15,7 @@ use crate::block::watch_enabled;
 use crate::failure::Failure;
 use crate::order::{is_removing, pid_alive};
 use crate::watch_deliver::deliver;
+use crate::watch_review::held_list;
 
 /// `owner/name#number` as its parts.
 fn parse_ref(text: &str) -> Option<(&str, u64)> {
@@ -33,7 +34,7 @@ fn parse_ref(text: &str) -> Option<(&str, u64)> {
 
 /// `slug#pr`'s open row on the @prs list, matched without case.
 fn open_row(ctx: &Ctx<'_>, slug: &str, pr: u64) -> Option<PrFacts> {
-    read_prlist(&ctx.env.meta(), PrListKind::Prs)
+    held_list(ctx, PrListKind::Prs)?
         .rows
         .into_iter()
         .filter_map(|row| serde_json::from_value::<PrFacts>(row).ok())

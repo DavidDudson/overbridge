@@ -27,8 +27,18 @@ mod cases {
             .find(|(file, _)| *file == "worklist.json")
             .map(|(_, raw)| raw.clone());
 
+        let lists = files.clone();
+
         TabBadges::new(BadgeSources {
             worklist: Box::new(move || held.clone()),
+            list: Box::new(move |kind| {
+                let name = format!("prlist-{kind}.json");
+
+                lists
+                    .iter()
+                    .find(|(file, _)| *file == name)
+                    .map(|(_, raw)| raw.clone())
+            }),
             read: Box::new(move |name| {
                 files
                     .iter()

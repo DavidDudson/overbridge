@@ -367,6 +367,11 @@
           "type": "integer",
           "minimum": 0
         },
+        "heavy-memory-floor-mb": {
+          "description": "Beside a running check, hold a heavy check while the available memory less the highest peak of its last passing runs is under this many MB. A check with no recorded peak is not held, and an idle queue always starts one. Linux only. Read only from the root config. Default 0 (off).",
+          "type": "integer",
+          "minimum": 0
+        },
         "skip-queue-seconds": {
           "description": "A check starts at once, skipping the queue and the CPU and load gates, when the median of its last passing runs (at least 3 of the exact command) is under this long. 0 queues every check. Default 10.",
           "type": "integer",

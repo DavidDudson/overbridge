@@ -98,6 +98,7 @@ pub struct WaitsMs {
     pub heavy: f64,
     pub load: f64,
     pub cpu: f64,
+    pub memory: f64,
     pub overhead: f64,
     pub detached: f64,
 }
@@ -482,6 +483,7 @@ fn wait_cause_text(pressure: &CheckPressure) -> String {
         ("heavy slot (heavy-max-parallel)", waits.heavy),
         ("load", waits.load),
         ("CPU", waits.cpu),
+        ("memory floor", waits.memory),
         ("queue bookkeeping", waits.overhead),
         ("detached run's inherited wait", waits.detached),
     ]

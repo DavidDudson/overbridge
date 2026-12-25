@@ -83,7 +83,7 @@ pub use pr_batch::{
 pub use pr_green::{GREEN_FILE, record_greens};
 pub use prlist::{
     FullRead, PrListCache, PrListDeps, PrListKind, PrListService, Served, handle_refresh_prlist,
-    keep_rows, read_prlist, refresh_prlist, write_prlist,
+    keep_rows, refresh_prlist,
 };
 pub use prlist_read::{
     MERGED_WINDOW_MS, PR_FRAGMENT, Search, detail_graphql, merged_query, read_full_rows,

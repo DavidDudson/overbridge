@@ -41,8 +41,8 @@ fn rss_kib() -> u64 {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let meta = tempfile_dir()?;
     std::fs::write(
-        meta.join("prlist-prs.json"),
-        r#"{"at":1,"rows":[{"repo":"o/r"}]}"#,
+        meta.join("prlist-state.json"),
+        r#"{"prs":{"at":1,"rows":[{"repo":"o/r"}]}}"#,
     )?;
     let before = rss_kib();
     let cfg = WebhookConfig {
@@ -53,6 +53,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         events: std::collections::HashSet::from(["pull_request".to_owned()]),
     };
     let mut wiring = Wiring::live(meta.clone(), vec![], Arc::new(Quiet));
+    wiring.lists.open(&meta);
     wiring.env = Arc::new(|_| Some("s3cret".to_owned()));
     wiring.port = Some(0);
     let rx = Receiver::start(cfg, wiring)

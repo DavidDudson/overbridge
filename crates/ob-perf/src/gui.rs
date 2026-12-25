@@ -271,6 +271,7 @@ fn waits(found: &WaitsMs) -> PerfWaits {
         heavy: Figure::from(found.heavy),
         load: Figure::from(found.load),
         cpu: Figure::from(found.cpu),
+        memory: (found.memory > 0.0).then(|| Figure::from(found.memory)),
         overhead: Figure::from(found.overhead),
         detached: Figure::from(found.detached),
     }

@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 
 use crate::diff_notes::notes_of;
 use crate::handler::Reply;
+use crate::prlist_store::PrListStore;
 
 /// The prefix of the route.
 const PREFIX: &str = "/view/diff/";
@@ -51,6 +52,7 @@ pub fn diff_key(ws: &str) -> String {
 pub struct DiffHandle {
     root: PathBuf,
     host: Arc<DiffHost<SystemGit>>,
+    lists: PrListStore,
 }
 
 impl std::fmt::Debug for DiffHandle {
@@ -72,7 +74,14 @@ impl DiffHandle {
         Self {
             host: Arc::new(host),
             root,
+            lists: PrListStore::default(),
         }
+    }
+
+    #[must_use]
+    pub fn with_lists(mut self, lists: PrListStore) -> Self {
+        self.lists = lists;
+        self
     }
 
     /// The workspaces root the handle reads under.
@@ -101,7 +110,10 @@ impl DiffHandle {
 
     /// A review workspace's PR base; a branch scope compares with it instead of the default branch.
     fn pr_base(&self, ws: &str) -> Result<Option<String>, Failure> {
-        ob_view::read::review_base(&crate::files::meta_dir(self.host.root()), ws)
+        let reviews = self.lists.lists().reviews;
+        let meta = crate::files::meta_dir(self.host.root());
+
+        ob_view::read::review_base(&meta, ws, reviews.as_deref())
             .map_err(|error| Failure::new(error.to_string()))
     }
 
@@ -545,11 +557,15 @@ mod tests {
         }
         let state = json!({"version": 1, "workspaces": {"w": {"repos": {},
             "review": {"slug": "o/r", "pr": 3, "status": "ready", "since": "t"}}}});
-        let list = json!({"at": 1, "rows": [{"repo": "o/r", "number": 3, "base": "feat/a"}]});
+        let list =
+            json!({"reviews": {"at": 1, "rows": [{"repo": "o/r", "number": 3, "base": "feat/a"}]}});
         std::fs::write(meta.join("state.json"), state.to_string()).expect("state");
-        std::fs::write(meta.join("prlist-reviews.json"), list.to_string()).expect("list");
+        std::fs::write(meta.join("prlist-state.json"), list.to_string()).expect("list");
+        let lists = PrListStore::default();
+        lists.open(&meta);
 
         let view = DiffHandle::new(root.path().to_path_buf())
+            .with_lists(lists)
             .view("w", Scope::Branch, None)
             .expect("view");
         let diff: ob_proto::gui::Diff = serde_json::from_value(view).expect("wire");

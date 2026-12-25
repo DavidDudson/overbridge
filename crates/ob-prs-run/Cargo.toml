@@ -19,6 +19,7 @@ ob-inbox = { path = "../ob-inbox" }
 ob-mux = { path = "../ob-mux" }
 ob-pane = { path = "../ob-pane" }
 ob-proc = { path = "../ob-proc" }
+ob-prlist = { path = "../ob-prlist" }
 ob-prs-cmd = { path = "../ob-prs-cmd" }
 ob-proto = { path = "../ob-proto" }
 ob-sidebar = { path = "../ob-sidebar" }
