@@ -5594,6 +5594,9 @@ mod tests {
             )
         };
 
+        shell.update(cx, |shell, _| {
+            shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
+        });
         cx.simulate_keystrokes("alt-r");
         shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
         let opened = shell.read_with(cx, |shell, _| shown(shell));
