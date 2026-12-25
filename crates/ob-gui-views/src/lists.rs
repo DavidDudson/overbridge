@@ -1182,6 +1182,23 @@ mod tests {
     }
 
     #[test]
+    fn jumping_moves_to_a_shown_ticket_and_says_when_it_is_hidden() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+
+        pane.select_key("https://example.test/2");
+        assert_eq!(pane.cursor(), 1);
+
+        pane.set_filter("second");
+        pane.select_key("app#1");
+
+        assert_eq!(
+            texts(&pane.lines()).first().map(String::as_str),
+            Some("! that ticket is hidden by a filter or a fold")
+        );
+    }
+
+    #[test]
     fn chip_keys_toggle_and_the_slash_asks_for_the_filter_once() {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(WORKLIST));

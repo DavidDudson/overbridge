@@ -394,6 +394,51 @@ mod tests {
         );
     }
 
+    #[test]
+    fn done_work_waits_on_nothing_and_blocked_work_frees_nothing_yet() {
+        let row = |id: &str, status: &str, blocked: &[&str], total: usize| {
+            serde_json::json!({
+                "repo": "app", "id": id, "title": id, "url": "", "status": status,
+                "labels": [], "blockedBy": blocked, "updatedAt": "",
+                "frees": {"direct": total, "total": total},
+            })
+        };
+        let list: Worklist = serde_json::from_value(serde_json::json!({
+            "at": 0,
+            "notes": [],
+            "rows": [
+                row("1", "todo", &[], 1),
+                row("2", "done", &["app#1"], 9),
+                row("3", "blocked", &["app#1"], 8),
+                row("4", "todo", &[], 5),
+            ],
+        }))
+        .expect("a worklist");
+
+        let (lines, _) = shown(&list, 0);
+        let section = |head: &str, len: usize| {
+            let from = lines
+                .iter()
+                .position(|line| line.starts_with(head))
+                .expect("the section");
+
+            lines[from..from + len].to_vec()
+        };
+
+        assert_eq!(
+            section("waiting on it", 3),
+            ["waiting on it: 1", "  app#3 3", "blocked by: nothing"]
+        );
+        assert_eq!(
+            section("frees the most work", 3),
+            [
+                "frees the most work:",
+                "  app#4 4 frees 5",
+                "  app#1 1 frees 1",
+            ]
+        );
+    }
+
     #[rstest]
     #[case::unranked_with_no_link(
         0,
