@@ -94,24 +94,26 @@ impl Entry {
 
     pub(crate) fn facts(&self) -> Vec<(&'static str, String)> {
         let address = self.app.url.as_deref().map(printable);
-        let mut facts = vec![
+        let status = self.figures.as_ref().map_or_else(
+            || self.app.state.to_owned(),
+            |used| {
+                let cpu = match used.cpu.as_str() {
+                    "" => String::new(),
+                    cpu => format!("{cpu} CPU, "),
+                };
+
+                format!("{}, {cpu}{}, up {}", self.app.state, used.memory, used.up)
+            },
+        );
+
+        vec![
             (
                 "Address",
                 address.unwrap_or_else(|| "not serving".to_owned()),
             ),
             ("Runs in", printable(&self.app.dir)),
-            ("Status", self.app.state.to_owned()),
-        ];
-        if let Some(used) = &self.figures {
-            let uses = match used.cpu.as_str() {
-                "" => used.memory.clone(),
-                cpu => format!("{cpu} CPU, {}", used.memory),
-            };
-            facts.push(("Uses", uses));
-            facts.push(("Up for", used.up.clone()));
-        }
-
-        facts
+            ("Status", status),
+        ]
     }
 }
 
@@ -522,11 +524,11 @@ mod tests {
         );
         assert_eq!(running.total_memory(), Some("1.6 GB".to_owned()));
         assert_eq!(
-            running.selected().map(|entry| entry.facts().split_off(3)),
-            Some(vec![
-                ("Uses", "38% CPU, 150 MB".to_owned()),
-                ("Up for", "10m".to_owned()),
-            ])
+            running.selected().map(|entry| entry.facts().split_off(2)),
+            Some(vec![(
+                "Status",
+                "running, 38% CPU, 150 MB, up 10m".to_owned()
+            )])
         );
         assert!(running.apply_usage(&Err(FetchError::Unavailable("502".to_owned()))));
         assert_eq!(running.total_memory(), None);
