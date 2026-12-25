@@ -201,44 +201,23 @@ impl RunningScreen {
     }
 }
 
-pub(crate) fn screen(
-    shown: &RunningScreen,
-    down: bool,
-    place: PanelPlace,
-    theme: &Theme,
-    on_intent: &OnIntent,
-) -> impl IntoElement + use<> {
-    let running = &shown.model;
-    let scroll = &shown.scroll;
-    let selected = running.selected();
-    let panel = selected.as_ref().map(|entry| {
-        running_panel_view::panel(&Panel {
-            entry,
-            log: running.log_of(&entry.app.log),
-            scroll: &shown.log_scroll,
-            down,
-            place,
-            theme,
-            on_intent,
-        })
-    });
-    let cursor = running.cursor();
+fn table(running: &Running, scroll: &ScrollHandle, look: &Look<'_>) -> Div {
+    let &Look {
+        down,
+        theme,
+        on_intent,
+        ..
+    } = look;
     let count = running.count().map(|apps| match apps {
         1 => "1 app running".to_owned(),
         many => format!("{many} apps running"),
     });
     let head = |label: &str| ink(Token::InkMuted, label, theme);
     let entries = running.entries();
-    let look = Look {
-        cursor,
-        down,
-        theme,
-        on_intent,
-    };
     let rows: Vec<_> = entries
         .iter()
         .enumerate()
-        .map(|(index, entry)| entry_row(index, entry, &look))
+        .map(|(index, entry)| entry_row(index, entry, look))
         .collect();
     let said = |token: Token, value: String| ink(token, value, theme).px(px(f32::from(space::S8)));
 
@@ -257,7 +236,7 @@ pub(crate) fn screen(
         .disabled(down)
     });
 
-    let table = div()
+    div()
         .flex_1()
         .min_w_0()
         .min_h_0()
@@ -270,7 +249,7 @@ pub(crate) fn screen(
                 .child(div().flex_1())
                 .children(stop_left)
         }))
-        .children((!asking.is_empty()).then(|| confirm(&asking, &look)))
+        .children((!asking.is_empty()).then(|| confirm(&asking, look)))
         .children(running.failure().map(|failure| {
             said(Token::StatusFailed, failure.to_owned())
                 .id("running-failure")
@@ -310,7 +289,37 @@ pub(crate) fn screen(
                         .into_iter()
                         .map(|problem| said(Token::StatusFailed, problem)),
                 ),
-        );
+        )
+}
+
+pub(crate) fn screen(
+    shown: &RunningScreen,
+    down: bool,
+    place: PanelPlace,
+    theme: &Theme,
+    on_intent: &OnIntent,
+) -> impl IntoElement + use<> {
+    let running = &shown.model;
+    let selected = running.selected();
+    let panel = selected.as_ref().map(|entry| {
+        running_panel_view::panel(&Panel {
+            entry,
+            log: running.log_of(&entry.app.log),
+            scroll: &shown.log_scroll,
+            down,
+            place,
+            theme,
+            on_intent,
+        })
+    });
+    let cursor = running.cursor();
+    let look = Look {
+        cursor,
+        down,
+        theme,
+        on_intent,
+    };
+    let table = table(running, &shown.scroll, &look);
     let frame = div().size_full().flex();
     let frame = match place {
         PanelPlace::Beside => frame,
