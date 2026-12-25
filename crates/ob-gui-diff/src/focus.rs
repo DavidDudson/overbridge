@@ -200,6 +200,7 @@ mod tests {
 
     use super::*;
     use crate::findings::Findings;
+    use crate::list::{ListRow, RepoSection};
     use crate::state::{DiffState, Move};
 
     /// Import swap, five unchanged lines, then a real change.
@@ -237,6 +238,30 @@ mod tests {
             80,
         );
         state
+    }
+
+    #[test]
+    fn the_file_list_leaves_out_hidden_files_until_everything_is_shown() {
+        let repos = vec![RepoSection {
+            name: "app".to_owned(),
+            error: None,
+            files: 2,
+        }];
+        let files = |state: &DiffState| -> Vec<usize> {
+            state
+                .listed()
+                .iter()
+                .filter_map(|row| match row {
+                    ListRow::File { file, .. } => Some(*file),
+                    ListRow::Repo { .. } => None,
+                })
+                .collect()
+        };
+        let mut state = state();
+        state.set_repos(repos);
+        let before = files(&state);
+        state.toggle_everything(80);
+        assert_eq!((before, files(&state)), (vec![0], vec![0, 1]));
     }
 
     /// One word per row: `F` file, `H` hunk, `C` context, `-`, `+`, `Gn` a gap of n lines.

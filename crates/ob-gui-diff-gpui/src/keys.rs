@@ -33,6 +33,7 @@ pub enum Command {
     NewerTurn,
     Files,
     OpenHidden,
+    FullDiff,
     Comment(Side),
     RemoveComment,
     DropOutdated,
@@ -55,6 +56,7 @@ pub enum Effect {
     Turn(u64),
     /// The shell starts or stops reloading the diff.
     Follow,
+    FullDiff,
     Edit {
         file: usize,
         /// None on a file header.
@@ -115,6 +117,7 @@ pub fn command(key: &Key) -> Option<Command> {
         ("f", false, false) => Command::Follow,
         ("t", false, false) => Command::SwitchScope,
         ("l", false, false) => Command::Files,
+        ("d", false, true) => Command::FullDiff,
         ("enter", false, false) => Command::OpenHidden,
         ("enter", true, false) => Command::Send,
         ("i", false, false) => Command::Comment(Side::New),
@@ -187,6 +190,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
             };
         }
         Command::Follow => return Effect::Follow,
+        Command::FullDiff => return Effect::FullDiff,
         Command::Edit => {
             return state
                 .cursor_target()

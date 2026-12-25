@@ -113,6 +113,7 @@ const DIFF: &[Row] = &[
     row(&["]"], "Next file"),
     row(&["["], "Previous file"),
     row(&["l"], "File list; enter jumps, esc closes"),
+    row(&["D"], "Full diff; D, q or esc closes it"),
     row(&["z"], "Fold"),
     row(&["Z"], "Fold all"),
     row(&["e"], "Expand all"),
@@ -135,7 +136,6 @@ const DIFF: &[Row] = &[
     row(&["x"], "Remove the line's comment"),
     row(&["X"], "Remove outdated comments"),
     row(&["ctrl-enter"], "Send the comments to the agent"),
-    row(&["D"], "Full diff"),
 ];
 const LOCAL_REVIEW: &[Row] = &[
     DOWN,

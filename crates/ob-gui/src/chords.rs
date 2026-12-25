@@ -38,7 +38,11 @@ pub(crate) fn under_agent() -> bool {
 }
 
 pub(crate) fn is_toggle_diff(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "d"
+    event.keystroke.modifiers.alt && !event.keystroke.modifiers.shift && event.keystroke.key == "d"
+}
+
+pub(crate) fn is_full_diff(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.modifiers.shift && event.keystroke.key == "d"
 }
 
 pub(crate) fn is_toggle_shell(event: &KeyDownEvent) -> bool {
@@ -122,7 +126,7 @@ const fn chord(key: &'static str, does: &'static str, matches: fn(&KeyDownEvent)
 }
 
 /// Every chord the window takes before a terminal does.
-pub(crate) const CHORDS: [Chord; 19] = [
+pub(crate) const CHORDS: [Chord; 20] = [
     chord("alt-w", "Next waiting workspace", is_next_waiting),
     chord("alt-]", "Next tab", is_next_tab),
     chord("alt-[", "Previous tab", is_previous_tab),
@@ -139,6 +143,7 @@ pub(crate) const CHORDS: [Chord; 19] = [
     chord("alt-escape", "Back to the list", is_leave),
     chord("alt-s", "Agent or shell", is_toggle_shell),
     chord("alt-d", "Diff", is_toggle_diff),
+    chord("alt-shift-d", "Full diff", is_full_diff),
     chord("alt-e", "Editor", is_open_editor),
     chord("ctrl-alt-c", "Resume in the shell", is_resume),
     chord("alt-i", "Chat composer", is_toggle_composer),
