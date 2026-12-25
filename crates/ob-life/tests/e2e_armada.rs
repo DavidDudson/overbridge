@@ -259,3 +259,62 @@ fn the_watch_starts_nothing_while_it_is_off() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn a_retry_starts_again_and_one_bad_issue_stops_nothing() -> Res<()> {
+    let server = Server::start("armada-retry");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server, &["tick", "epic"])?;
+    let closed = r#"{"b0":{"nodes":[{"number":9,"state":"CLOSED","headRefOid":"abc","isCrossRepository":false}]},"s1":null}"#;
+    github(&world, closed)?;
+    // gh exits 1 on a missing issue while still answering for the rest
+    exe::write(
+        &world.root.join("bin/gh"),
+        format!(
+            "#!/bin/sh\ncat '{}'\nexit 1\n",
+            world.root.join("reply.json").display()
+        ),
+    )?;
+    run(&world, &server, &["tick", "epic"])?;
+
+    let retried = run(&world, &server, &["retry", "epic", "5"])?;
+    assert_eq!(retried.code, 0, "{}", retried.err);
+    run(&world, &server, &["tick", "epic"])?;
+
+    assert_eq!(started(&world), "app 5\napp 5\n");
+
+    Ok(())
+}
+
+#[test]
+fn removing_an_armada_thaws_what_it_blocked() -> Res<()> {
+    let server = Server::start("armada-rm");
+    let world = fixture()?;
+    std::fs::write(world.root.join("as-w1"), "")?;
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5},{"id":6}]}"#,
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server, &["tick", "epic"])?;
+    run_as(
+        &world,
+        &server,
+        Some("w1"),
+        &["blocked", "--on", "6", "--why", "needs the schema"],
+    )?;
+
+    let removed = run(&world, &server, &["rm", "epic"])?;
+
+    assert_eq!(removed.code, 0, "{}", removed.err);
+    let inbox = Command::new("grep")
+        .args(["-rl", "no longer tracks app#5"])
+        .arg(world.root.join(".overbridge"))
+        .output()?;
+    assert!(inbox.status.success(), "{}", removed.out);
+
+    Ok(())
+}
