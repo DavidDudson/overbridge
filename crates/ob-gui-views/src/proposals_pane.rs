@@ -28,6 +28,14 @@ struct PickedAll {
     picks: Vec<Picked>,
     names: Vec<String>,
 }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditTarget {
+    pub ws: String,
+    pub dir: Option<String>,
+    pub file: String,
+    pub diff: String,
+}
+
 #[derive(Debug)]
 pub struct ProposalsPane {
     slot: Slot<Proposals>,
@@ -40,6 +48,7 @@ pub struct ProposalsPane {
     noting: Option<(Picked, String)>,
     under_agent: bool,
     calls: Vec<ActionCall>,
+    edit: Option<EditTarget>,
     note: Option<String>,
     wanted: Option<String>,
 }
@@ -58,6 +67,7 @@ impl ProposalsPane {
             noting: None,
             under_agent,
             calls: Vec::new(),
+            edit: None,
             note: None,
             wanted: None,
         }
@@ -183,6 +193,10 @@ impl ProposalsPane {
     /// The decision the user confirmed since the last call, once.
     pub fn take_call(&mut self) -> Vec<ActionCall> {
         std::mem::take(&mut self.calls)
+    }
+
+    pub const fn take_edit(&mut self) -> Option<EditTarget> {
+        self.edit.take()
     }
 
     /// While true, the shell gives typed text to [`Self::insert`].
@@ -327,8 +341,20 @@ impl ProposalsPane {
             self.note = Some("the proposal changed or is gone: read it again".to_owned());
         } else {
             self.calls.push(call_for(picked));
+            self.edit = self.edit_target(picked);
             self.note = None;
         }
+    }
+
+    fn edit_target(&self, picked: &Picked) -> Option<EditTarget> {
+        let row = self.row().filter(|_| picked.verdict == Verdict::Edit)?;
+
+        Some(EditTarget {
+            ws: row.ws.clone(),
+            dir: row.dir.clone(),
+            file: row.file.clone(),
+            diff: row.diff.clone(),
+        })
     }
 
     fn send_all(&mut self, all: &PickedAll) {
@@ -398,9 +424,12 @@ impl ProposalsPane {
             all_prompt(all)
         } else {
             match self.picked.as_ref().map(|picked| &picked.verdict) {
-                None => "a approve  d deny  c ask for a change  Y approve all  [ ] previous, next  j k scroll".to_owned(),
+                None => "a approve  d deny  e edit  c ask for a change  Y approve all  [ ] previous, next  j k scroll".to_owned(),
                 Some(Verdict::Approve) => "approve? y confirms, esc cancels".to_owned(),
                 Some(Verdict::Deny) => "deny? y confirms, esc cancels".to_owned(),
+                Some(Verdict::Edit) => {
+                    "edit? y applies it and opens the editor, esc cancels".to_owned()
+                }
                 Some(Verdict::Change(_note)) => "ask for a change? y confirms".to_owned(),
             }
         }
@@ -502,6 +531,7 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
             "Y" => self.choose_all(),
             "d" => self.choose(Verdict::Deny),
             "c" => self.start_note(),
+            "e" => self.choose(Verdict::Edit),
             "y" => self.confirm(),
             "escape" => {
                 self.note = None;
@@ -693,7 +723,7 @@ mod tests {
                 " a",
                 "+b",
                 "",
-                "a approve  d deny  c ask for a change  Y approve all  [ ] previous, next  j k scroll",
+                "a approve  d deny  e edit  c ask for a change  Y approve all  [ ] previous, next  j k scroll",
             ]
         );
     }

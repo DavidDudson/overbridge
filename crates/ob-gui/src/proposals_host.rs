@@ -1,14 +1,15 @@
 //! No window types. A decision is a [`Job`] that the shell runs off the window's thread; its [`Done`] returns to
 //! [`ProposalsHost::finish`], which shows why obd refused it and takes in the proposals read afterwards.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Token};
-use ob_gui_views::{ActionCall, FetchError, ProposalsPane, ViewKey, ViewLine};
+use ob_gui_views::{ActionCall, EditTarget, FetchError, ProposalsPane, ViewKey, ViewLine};
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
+use crate::terminals::editor_ready;
 use crate::top_host::Prefetched;
 
 /// Blocking: run it on a background thread. Posts the decision, if any, before the read.
@@ -16,9 +17,46 @@ pub(crate) struct Job {
     calls: Vec<ActionCall>,
     actions: Arc<Mutex<Actions>>,
     daemon: Option<Daemon>,
+    edit: Option<Edit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Edit {
+    pub(crate) ws: String,
+    pub(crate) path: PathBuf,
+    pub(crate) line: u32,
+}
+
+impl Edit {
+    fn of(target: EditTarget) -> Result<Self, String> {
+        let dir = target
+            .dir
+            .ok_or("the server names no folder for this proposal")?;
+
+        Ok(Self {
+            ws: target.ws,
+            path: Path::new(&dir).join(target.file),
+            line: changed_line(&target.diff),
+        })
+    }
+}
+
+fn changed_line(diff: &str) -> u32 {
+    let mut lines = diff.lines().skip_while(|line| !line.starts_with("@@"));
+    let start = lines
+        .next()
+        .and_then(|header| header.split_once('+'))
+        .and_then(|(_, new)| new.split([',', ' ']).next()?.parse::<u32>().ok())
+        .unwrap_or(1);
+    let context = lines.take_while(|line| line.starts_with(' ')).count();
+
+    start
+        .saturating_add(u32::try_from(context).unwrap_or(0))
+        .max(1)
 }
 
 pub(crate) struct Done {
+    edit: Option<Edit>,
     decided: bool,
     note: Option<String>,
     body: Result<String, FetchError>,
@@ -34,6 +72,7 @@ impl Job {
         );
 
         Done {
+            edit: self.edit.filter(|_| note.is_none()),
             decided,
             note,
             body,
@@ -64,6 +103,7 @@ pub(crate) struct ProposalsHost {
     actions: Arc<Mutex<Actions>>,
     daemon: Option<Daemon>,
     note: Option<String>,
+    editor: fn() -> Result<(), String>,
 }
 
 impl ProposalsHost {
@@ -74,6 +114,7 @@ impl ProposalsHost {
             actions: Arc::new(Mutex::new(Actions::new(root, daemon.clone()))),
             daemon,
             note: None,
+            editor: editor_ready,
         }
     }
 
@@ -82,6 +123,7 @@ impl ProposalsHost {
             calls,
             actions: Arc::clone(&self.actions),
             daemon: self.daemon.clone(),
+            edit: None,
         }
     }
 
@@ -103,8 +145,18 @@ impl ProposalsHost {
             self.note = None;
         }
         let calls = self.pane.take_call();
-        let job = (!calls.is_empty()).then(|| self.job(calls));
-
+        let target = self.pane.take_edit();
+        let checked = target.map(|found| (self.editor)().and_then(|()| Edit::of(found)));
+        let job = match checked {
+            Some(Err(why)) => {
+                self.note = Some(why);
+                None
+            }
+            accepted => (!calls.is_empty()).then(|| Job {
+                edit: accepted.and_then(Result::ok),
+                ..self.job(calls)
+            }),
+        };
         (outcome, job)
     }
 
@@ -150,11 +202,13 @@ impl ProposalsHost {
         self.pane.refresh(&fetch)
     }
 
-    pub(crate) fn finish(&mut self, done: Done) {
+    pub(crate) fn finish(&mut self, done: Done) -> Option<Edit> {
         if done.decided {
             self.note = done.note;
         }
         self.apply(done.body);
+
+        done.edit
     }
 
     pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
@@ -176,8 +230,6 @@ pub(crate) fn is_text(key: &Key, text: Option<&str>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use ob_action::HUMAN_TOKEN_FILE;
     use ob_gui_api::Modifiers;
     use pretty_assertions::assert_eq;
@@ -296,6 +348,7 @@ mod tests {
                 calls: Vec::new(),
                 actions: Arc::clone(&host.actions),
                 daemon: None,
+                edit: None,
             }
             .run(),
         );
@@ -308,6 +361,69 @@ mod tests {
             shown.as_deref(),
             Some("! skipped #3: proposal changed; skipped #4: proposal changed")
         );
+    }
+
+    #[test]
+    fn an_edit_opens_the_changed_line_only_once_obd_accepts_it() {
+        type Case = (
+            &'static str,
+            &'static str,
+            fn() -> Result<(), String>,
+            usize,
+            Option<u32>,
+            Option<&'static str>,
+        );
+        let cases: [Case; 3] = [
+            ("accepted", OK, || Ok(()), 1, Some(12), None),
+            (
+                "refused",
+                r#"{"id":"act-1","status":"failed","error":"proposal is gone"}"#,
+                || Ok(()),
+                1,
+                None,
+                Some("! proposal is gone"),
+            ),
+            (
+                "no-editor",
+                OK,
+                || Err("no editor".to_owned()),
+                0,
+                None,
+                Some("! no editor"),
+            ),
+        ];
+
+        for (name, reply, editor, posts, line, note) in cases {
+            let dir =
+                PathBuf::from("/tmp").join(format!("obg-prop-edit-{}-{name}", std::process::id()));
+            let (mut host, posted) = host_in(&dir, reply);
+            host.editor = editor;
+            host.apply(Ok(PROPOSALS.replace(
+                r#""diff":"@@ -1 +1 @@\n+b""#,
+                r#""dir":"/w/repo","diff":"--- a/README.md\n+++ b/README.md\n@@ -11,2 +11,3 @@\n a\n+b\n c""#,
+            )));
+
+            let job = press(
+                &mut host,
+                &[("enter", None), ("e", Some("e")), ("y", Some("y"))],
+            );
+            let opened = job.and_then(|job| host.finish(job.run()));
+
+            let sent = posted.lock().expect("lock").clone();
+            let shown = host.lines().last().map(ViewLine::text);
+            std::fs::remove_dir_all(&dir).unwrap_or_default();
+            assert_eq!(sent.len(), posts, "{name}");
+            assert!(sent.iter().all(|body| body["args"]["verdict"] == "edit"));
+            let expected = line.map(|line| Edit {
+                ws: "ws1".to_owned(),
+                path: PathBuf::from("/w/repo/README.md"),
+                line,
+            });
+            assert_eq!(opened, expected, "{name}");
+            if let Some(note) = note {
+                assert_eq!(shown.as_deref(), Some(note), "{name}");
+            }
+        }
     }
 
     #[test]

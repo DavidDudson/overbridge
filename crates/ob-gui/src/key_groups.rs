@@ -117,6 +117,7 @@ const PROPOSALS: &[Row] = &[
     row(&["a"], "Approve"),
     row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),
+    row(&["e"], "Edit: apply and open the editor"),
     row(&["c"], "Ask for a change"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Back"),

@@ -42,7 +42,7 @@ pub use key::{PerfWindow, PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorklistPane};
 pub use perf_pane::{FINDINGS, GROUPS, PerfPane, PerfView, ViewRow};
-pub use proposals_pane::ProposalsPane;
+pub use proposals_pane::{EditTarget, ProposalsPane};
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
 pub use requests_pane::{RequestButton, RequestSections, RequestsPane};

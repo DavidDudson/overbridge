@@ -1128,7 +1128,7 @@ impl Shell {
                 self.focus_turns(false);
                 let path = Path::new(&target.repo).join(&target.path);
                 if self.terminals.has_file(&target.ws, &path) {
-                    self.edit_path(&target.ws, &path, window, cx);
+                    self.edit_path(&target.ws, (&path, None), window, cx);
                 } else {
                     self.notice = Some(format!("{} is no longer there", path.display()));
                     cx.notify();
@@ -1693,7 +1693,7 @@ impl Shell {
         if self.overlay == Overlay::Proposals {
             window.focus(&self.focus, cx);
             self.take_panel_keyboard();
-            Self::run_proposals_job(self.proposals.reader(), cx);
+            Self::run_proposals_job(self.proposals.reader(), window, cx);
         } else {
             self.focus_tab(window, cx);
         }
@@ -1714,19 +1714,30 @@ impl Shell {
         }
     }
 
-    fn run_proposals_job(job: proposals_host::Job, cx: &Context<'_, Self>) {
-        cx.spawn(async move |this, cx| {
+    fn run_proposals_job(job: proposals_host::Job, window: &Window, cx: &Context<'_, Self>) {
+        cx.spawn_in(window, async move |this, cx| {
             let done = cx
                 .background_executor()
                 .spawn(async move { job.run() })
                 .await;
-            this.update(cx, |shell, cx| {
-                shell.proposals.finish(done);
-                cx.notify();
+            this.update_in(cx, |shell, window, cx| {
+                shell.finish_proposals(done, window, cx);
             })
             .unwrap_or_default();
         })
         .detach();
+    }
+
+    fn finish_proposals(
+        &mut self,
+        done: proposals_host::Done,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(edit) = self.proposals.finish(done) {
+            self.edit_path(&edit.ws, (&edit.path, Some(edit.line)), window, cx);
+        }
+        cx.notify();
     }
 
     /// True when the pane used it.
@@ -1740,7 +1751,7 @@ impl Shell {
         self.proposals.seen_top(self.panel.handle.top_item());
         let (outcome, job) = self.proposals.key(key, text);
         if let Some(job) = job {
-            Self::run_proposals_job(job, cx);
+            Self::run_proposals_job(job, window, cx);
         }
         if outcome == KeyOutcome::Ignored && key.name == "q" {
             self.toggle_proposals(window, cx);
@@ -4795,13 +4806,13 @@ impl Shell {
     }
 
     fn edit_workspace(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.edit_path(ws, Path::new("."), window, cx);
+        self.edit_path(ws, (Path::new("."), None), window, cx);
     }
 
     fn edit_path(
         &mut self,
         ws: &str,
-        path: &Path,
+        (path, line): (&Path, Option<u32>),
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -4817,7 +4828,7 @@ impl Shell {
         if full {
             self.diff_column.close_full(ws);
         }
-        let started = self.start_editor(ws, (path, None), window, cx);
+        let started = self.start_editor(ws, (path, line), window, cx);
         if full && started {
             let back = DiffReturn {
                 pane: true,
