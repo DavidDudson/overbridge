@@ -141,17 +141,17 @@ pub(crate) fn removal(name: &str, title: Option<&str>, work: &LocalWork) -> Remo
         "{}This deletes the worktree and stops its agent.{}",
         about.unwrap_or_default(),
         if open {
-            " The pull request stays open."
+            " The pull request is left as it is."
         } else {
             ""
         },
     );
-    let destructive = !blocked.is_empty();
+    let destructive = !blocked.is_empty() || losses.is_empty();
     let lose = Answer {
         label: "Remove and lose these",
         call: kill_call(ws),
     };
-    let (confirm, lose) = if destructive {
+    let (confirm, lose) = if !blocked.is_empty() {
         (lose, None)
     } else if losses.is_empty() {
         let plain = Answer {
@@ -227,7 +227,7 @@ mod tests {
                 backable(),
                 (rm_backup_call("w1", &digest), false, Some(kill_call("w1"))),
             ),
-            (clean_tree(), (rm_call("w1"), false, None)),
+            (clean_tree(), (rm_call("w1"), true, None)),
             (full(), (kill_call("w1"), true, None)),
         ];
 
@@ -262,7 +262,7 @@ mod tests {
             ),
             (
                 "Remove #7?",
-                "Store preferences. This deletes the worktree and stops its agent. The pull request stays open.",
+                "Store preferences. This deletes the worktree and stops its agent. The pull request is left as it is.",
                 Some("Safe on GitHub: 4 pushed commits, pull request #214"),
                 vec![
                     loss(2, "commits not pushed", "3f9c1a7, b81d4e2"),

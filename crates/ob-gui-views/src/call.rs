@@ -164,13 +164,7 @@ pub fn kill_call(workspace: &str) -> ActionCall {
 
 #[must_use]
 pub fn rm_call(workspace: &str) -> ActionCall {
-    ActionCall::new(
-        RM,
-        [
-            ("workspace", workspace.into()),
-            ("begin", Value::Bool(true)),
-        ],
-    )
+    ActionCall::new(RM, [("workspace", workspace.into())])
 }
 
 #[must_use]

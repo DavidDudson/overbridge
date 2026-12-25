@@ -93,9 +93,9 @@ const NOTICES_RIGHT: f32 = 12.0;
 const NOTICES_BOTTOM: f32 = 68.0;
 /// The height of the strip over a diff that switches its scope.
 const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
-/// How long a bench run lets the window settle before its idle hold starts.
 const LOCAL_READ: Duration = Duration::from_secs(60);
 const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
+/// How long a bench run lets the window settle before its idle hold starts.
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
@@ -229,6 +229,7 @@ pub(crate) struct Shell {
     /// Where actions the list keys ask for are posted.
     actions: Actions,
     removing: Option<String>,
+    leaving: HashSet<String>,
     /// A line under the workspace list: a prompt for the next key, or why an action failed.
     notice: Option<String>,
     /// The notices of workspaces that changed, over the window.
@@ -384,6 +385,7 @@ impl Shell {
             section,
             actions: Actions::new(root_for_actions, actions_daemon),
             removing: None,
+            leaving: HashSet::new(),
             notice: None,
             focus,
             reported: false,
@@ -2054,12 +2056,15 @@ impl Shell {
         }
     }
 
-    /// Does what a key press asked of the window.
     fn ask_removal(&mut self, ws: String, window: &Window, cx: &Context<'_, Self>) {
         let Some(daemon) = self.daemon.clone() else {
             self.notice = Some(format!("no server to ask what {ws} holds"));
             return;
         };
+        if self.leaving.contains(&ws) {
+            self.notice = Some(format!("{ws} is already being removed"));
+            return;
+        }
         if self.removing.is_some() {
             return;
         }
@@ -2121,7 +2126,11 @@ impl Shell {
                 return;
             }
         };
+        if !self.leaving.insert(ws.to_owned()) {
+            return;
+        }
         let progress = format!("removing {ws}\u{2026}");
+        let ws = ws.to_owned();
         self.notice = Some(progress.clone());
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -2129,7 +2138,7 @@ impl Shell {
                 .background_executor()
                 .spawn(async move { pending.send() })
                 .await;
-            this.update(cx, |shell, cx| shell.removal_sent(sent, &progress, cx))
+            this.update(cx, |shell, cx| shell.removal_sent(&ws, sent, &progress, cx))
                 .unwrap_or_default();
         })
         .detach();
@@ -2137,10 +2146,12 @@ impl Shell {
 
     fn removal_sent(
         &mut self,
+        ws: &str,
         sent: Result<(), String>,
         progress: &str,
         cx: &mut Context<'_, Self>,
     ) {
+        self.leaving.remove(ws);
         if let Err(message) = sent {
             self.notice = Some(message);
         } else if self.notice.as_deref() == Some(progress) {
@@ -2149,6 +2160,7 @@ impl Shell {
         cx.notify();
     }
 
+    /// Does what a key press asked of the window.
     fn carry_out(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
         match outcome {
             Outcome::Idle | Outcome::Tab(_) => {}
