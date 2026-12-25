@@ -63,7 +63,7 @@ fn fixture() -> Res<World> {
         &world.root.join("fake-ob"),
         format!(
             r#"#!/bin/sh
-echo "$2 $3" >> '{root}/starts.log'
+echo "$2 $3${{7:+ on $7}}" >> '{root}/starts.log'
 ws="w-$3"
 [ -e '{root}/as-w1' ] && [ "$3" = 5 ] && ws=w1
 jq --arg ws "$ws" --arg branch "$3-work" '.workspaces[$ws] = {{repos: {{app: {{branch: $branch}}}}}}' \
@@ -150,6 +150,88 @@ fn a_blocked_workspace_is_frozen_until_its_blocker_merges() -> Res<()> {
         .arg(world.root.join(".overbridge"))
         .output()?;
     assert!(inbox.status.success(), "{}", ran.out);
+
+    Ok(())
+}
+
+fn git(dir: &std::path::Path, words: &[&str]) -> Res<()> {
+    let ran = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(words)
+        .output()?;
+
+    if ran.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&ran.stderr).into_owned().into())
+    }
+}
+
+#[test]
+fn pr_mode_stacks_on_an_open_blocker_then_retargets_once_it_merges() -> Res<()> {
+    let server = Server::start("armada-pr");
+    let world = fixture()?;
+    let source = world.root.with_file_name("root.src");
+    std::fs::write(
+        source.join("overbridge.yml"),
+        "project-management:\n  name: github\n  project: o/r\nstack:\n  style: gh-stack\n",
+    )?;
+    git(&source, &["commit", "-q", "-am", "stack"])?;
+    git(
+        &world.root.join(".bare/app.git"),
+        &["fetch", "-q", "origin"],
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    let log = world.root.join("gh.log");
+    let reply = world.root.join("reply.json");
+    let answer = |repository: &str| -> Res<()> {
+        github(&world, repository)?;
+        exe::write(
+            &world.root.join("bin/gh"),
+            format!(
+                "#!/bin/sh\necho \"$1 $2 $3 $4 $5\" >> '{}'\nexec cat '{}'\n",
+                log.display(),
+                reply.display()
+            ),
+        )?;
+
+        Ok(())
+    };
+    let tick = || run(&world, &server, &["tick", "epic"]);
+    let pr = |number: u32, state: &str| {
+        format!(
+            r#"{{"nodes":[{{"number":{number},"state":"{state}","headRefOid":"abc","isCrossRepository":false}}]}}"#
+        )
+    };
+    answer("{}")?;
+    run(
+        &world,
+        &server,
+        &["create", "epic", "--mode", "pr", "--file", &list],
+    )?;
+    tick()?;
+
+    answer(&format!(r#"{{"b0":{}}}"#, pr(9, "OPEN")))?;
+    tick()?;
+    assert_eq!(started(&world), "app 5\napp 6 on 5-work\n");
+
+    let both = |first: &str| {
+        format!(
+            r#"{{"p0":{{"number":9,"state":"{first}","headRefOid":"abc"}},"b1":{}}}"#,
+            pr(10, "OPEN")
+        )
+    };
+    answer(&both("OPEN"))?;
+    tick()?;
+    tick()?;
+    answer(&both("MERGED"))?;
+    let ran = tick()?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    let calls = std::fs::read_to_string(&log)?;
+    assert_eq!(calls.matches("stack link 9 10").count(), 1, "{calls}");
+    assert!(calls.contains("pr edit 10 --base main"), "{calls}");
 
     Ok(())
 }
