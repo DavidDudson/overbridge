@@ -207,7 +207,12 @@ fn a_second_run_replaces_the_first_block() {
 }
 
 #[test]
-fn nothing_inline_leaves_the_body_without_a_block() {
-    assert_eq!(spliced("top", ""), "top");
-    assert_eq!(spliced(&spliced("top", "one"), ""), "top\n\n");
+fn nothing_inline_keeps_the_place_for_a_later_run() {
+    let first = spliced("a\n<!-- receipts -->\nz", "");
+
+    assert_eq!(first, "a\n<!-- receipts:start -->\n<!-- receipts:end -->\nz");
+    assert_eq!(
+        spliced(&first, "one"),
+        "a\n<!-- receipts:start -->\none\n<!-- receipts:end -->\nz"
+    );
 }

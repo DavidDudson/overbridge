@@ -208,7 +208,7 @@ pub(super) fn inline_part(document: &str) -> Option<&str> {
 /// `body` with the receipts in it: over an earlier run's block, else at the template's marker, else at the end.
 pub(super) fn spliced(body: &str, inline: &str) -> String {
     let block = if inline.is_empty() {
-        String::new()
+        format!("{START}\n{END}")
     } else {
         format!("{START}\n{inline}\n{END}")
     };
@@ -221,8 +221,6 @@ pub(super) fn spliced(body: &str, inline: &str) -> String {
     earlier.unwrap_or_else(|| {
         if body.contains(MARKER) {
             body.replacen(MARKER, &block, 1)
-        } else if block.is_empty() {
-            body.to_owned()
         } else if body.is_empty() {
             block
         } else {
