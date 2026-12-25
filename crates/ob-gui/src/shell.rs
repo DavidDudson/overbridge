@@ -36,6 +36,7 @@ use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{Actions, DOWN};
+use crate::agent_heading::AgentHeading;
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::card_menu::pull_request;
@@ -99,6 +100,7 @@ use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::work_bar::work_bar;
+use crate::work_table::work_table;
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
@@ -287,12 +289,14 @@ pub(crate) struct Shell {
     review: ReviewHost,
     overlay: Overlay,
     apps: AppsMenu,
+    heading: AgentHeading,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
     root: std::path::PathBuf,
     daemon: Option<Daemon>,
     tabs: Tabs,
     work_filter: Entity<InputState>,
+    work_scroll: ScrollHandle,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
@@ -323,6 +327,13 @@ fn first_list_state(sock: Option<&Path>) -> ListState {
     )
 }
 
+fn chat_section(settings: &Settings) -> ChatSection {
+    settings
+        .sock
+        .as_deref()
+        .map_or_else(ChatSection::default, worker::load_chat)
+}
+
 impl Shell {
     pub(crate) fn new(
         launch: Launch,
@@ -350,11 +361,7 @@ impl Shell {
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
-        let chat = launch
-            .settings
-            .sock
-            .as_deref()
-            .map_or_else(ChatSection::default, worker::load_chat);
+        let chat = chat_section(&launch.settings);
         let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
@@ -367,6 +374,7 @@ impl Shell {
             notices,
             _chosen: chosen,
             work_filter: Self::work_filter_field(window, cx),
+            work_scroll: ScrollHandle::new(),
             palette: None,
             recents: Vec::new(),
             list_state: first_list_state(launch.settings.sock.as_deref()),
@@ -395,6 +403,7 @@ impl Shell {
             review,
             overlay: Overlay::None,
             apps: AppsMenu::default(),
+            heading: AgentHeading::default(),
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
@@ -1107,6 +1116,12 @@ impl Shell {
             self.running.follow();
         }
         let changed = self.apps.apply(key, body);
+        let focused = self.controller.workspaces().focused();
+        let headed = *key == ViewKey::Procs
+            && match body {
+                Ok(text) => self.heading.apply(text, focused),
+                Err(_) => self.heading.forget(focused),
+            };
         let open = self
             .controller
             .workspaces()
@@ -1116,7 +1131,7 @@ impl Shell {
             self.read_view(ViewKey::Procs, cx);
         }
 
-        changed || counted || listed
+        changed || counted || headed || listed
     }
 
     fn running_area(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -1560,6 +1575,23 @@ impl Shell {
         })
         .detach();
     }
+    fn refresh_worklist(&self, cx: &Context<'_, Self>) {
+        let daemon = self.daemon.clone().filter(|_| !self.link.down());
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { post_refresh(daemon.as_ref()) })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.tabs.posted(result);
+                shell.read_tab(Tab::Work, cx);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
     /// True when the pane used it.
     fn tab_key(
         &mut self,
@@ -1589,6 +1621,12 @@ impl Shell {
             }
             outcome
         };
+        if tab == Tab::Work && outcome == KeyOutcome::Consumed {
+            self.work_scroll.scroll_to_item(self.tabs.work().cursor());
+            if self.tabs.work().take_refresh() {
+                self.refresh_worklist(cx);
+            }
+        }
         if tab == Tab::Work && self.tabs.work().take_filter_focus() {
             let field = self.work_filter.focus_handle(cx);
             window.focus(&field, cx);
@@ -2133,7 +2171,24 @@ impl Shell {
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines.into_any_element());
         }
+        let now = i64::try_from(status_bar::epoch_ms()).unwrap_or_default();
+        self.tabs.work().set_now(now);
         let shell = cx.entity().downgrade();
+        let sorter = shell.clone();
+        let table = work_table(
+            &self.tabs.work().table(),
+            &self.theme,
+            &self.work_scroll,
+            move |column, _, cx| {
+                sorter
+                    .update(cx, |shell, cx| {
+                        shell.tabs.work().sort_by(column);
+                        shell.work_scroll.scroll_to_item(shell.tabs.work().cursor());
+                        cx.notify();
+                    })
+                    .unwrap_or_default();
+            },
+        );
         let bar = work_bar(
             self.tabs.work().chips(),
             &self.work_filter,
@@ -2153,7 +2208,7 @@ impl Shell {
                 .flex_col()
                 .size_full()
                 .child(bar)
-                .child(div().flex_1().min_h_0().overflow_hidden().child(lines))
+                .child(div().flex_1().min_h_0().overflow_hidden().child(table))
                 .into_any_element(),
         )
     }
@@ -2682,6 +2737,30 @@ impl Shell {
         dialog.open(&self.theme, window, cx);
     }
 
+    fn send_pr(&mut self, ws: &str, call: &ActionCall, cx: &Context<'_, Self>) {
+        let pending = match self.actions.prepare(call) {
+            Ok(pending) => pending.within(REMOVAL_LIMIT),
+            Err(message) => {
+                self.notice = Some(message);
+                return;
+            }
+        };
+        let ws = ws.to_owned();
+        cx.spawn(async move |this, cx| {
+            let sent = cx
+                .background_executor()
+                .spawn(async move { pending.send() })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.notice = sent.err();
+                shell.read_menu(&ws, cx);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
     fn send_removal(&mut self, ws: &str, call: &ActionCall, cx: &mut Context<'_, Self>) {
         let pending = match self.actions.prepare(call) {
             Ok(pending) => pending.within(REMOVAL_LIMIT),
@@ -2800,6 +2879,7 @@ impl Shell {
             header: &header,
             menu: menu.map(|(_, menu)| menu),
             armed: more_menu::armed(self.cleanup_armed.as_ref(), ws, Instant::now()),
+            under_agent: under_agent(),
         })
     }
 
@@ -2888,6 +2968,15 @@ impl Shell {
                 Ok(call) => self.notice = self.actions.post(&call).err(),
                 Err(reason) => self.notice = Some(reason.to_owned()),
             },
+            More::Pr(act) => {
+                let call = menu
+                    .ok_or_else(|| "still reading".to_owned())
+                    .and_then(|menu| more_menu::pr_call(&self.header(), &menu, *act));
+                match call {
+                    Ok(call) => self.send_pr(ws, &call, cx),
+                    Err(why) => self.notice = Some(why),
+                }
+            }
             More::Freeze => {
                 let outcome = self.controller.freeze_of(ws);
                 self.carry_out(outcome, window, cx);
@@ -2905,6 +2994,12 @@ impl Shell {
         self.cleanup_armed = Some((ws.to_owned(), Instant::now()));
         self.notice = Some(format!("press Clean up again to remove {ws}"));
         cx.defer_in(window, Self::open_more);
+    }
+
+    fn shows_agent(&self, ws: &str) -> bool {
+        self.placement(ws) != Placement::Full
+            && self.editors.get(ws).is_none_or(Vec::is_empty)
+            && matches!(self.kind_of(ws), PaneKind::Claude)
     }
 
     fn framed_pane(&mut self, ws: &str, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
@@ -2931,12 +3026,25 @@ impl Shell {
                 });
             })
             .child(button);
+        let heading = if self.shows_agent(ws) {
+            let cards = self.controller.workspaces().cards();
+            let card = cards.iter().find(|card| card.ws == ws);
+            self.heading
+                .of(
+                    ws,
+                    card.map_or(&[], |card| &card.claims),
+                    card.and_then(|card| card.face.context),
+                )
+                .element(&self.theme)
+        } else {
+            div().flex_1().child(ws.to_owned()).into_any_element()
+        };
         let header = div()
             .flex()
             .w_full()
             .items_center()
-            .justify_between()
-            .child(ws.to_owned())
+            .gap(px(f32::from(space::S8)))
+            .child(heading)
             .child(
                 div().flex().flex_col().items_end().child(button).children(
                     self.more
@@ -3994,6 +4102,17 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
         })
 }
 
+const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
+
+fn post_refresh(daemon: Option<&Daemon>) -> Result<(), String> {
+    let daemon = daemon.ok_or_else(|| DOWN.to_owned())?;
+
+    daemon
+        .within(BOARDS_READ_LIMIT)
+        .post("/refresh/worklist?force=1")
+        .map_err(|error| format!("refresh: {error}"))
+}
+
 pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     let modifiers = [
         (keystroke.modifiers.control, Modifiers::CTRL),
@@ -4164,6 +4283,38 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
+        use std::io::{BufRead as _, BufReader, Write as _};
+
+        let dir =
+            std::path::PathBuf::from("/tmp").join(format!("obg-refresh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let sock = dir.join("obd.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).expect("binds");
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accepts");
+            let head: Vec<String> = BufReader::new(&stream)
+                .lines()
+                .map(|line| line.expect("reads"))
+                .take_while(|line| !line.is_empty())
+                .collect();
+            stream
+                .write_all(b"HTTP/1.0 202 Accepted\r\n\r\n")
+                .expect("writes");
+            head
+        });
+        let daemon = Daemon::new(sock, Duration::from_secs(2));
+
+        assert_eq!(post_refresh(Some(&daemon)), Ok(()));
+        assert_eq!(
+            server.join().expect("server").first().map(String::as_str),
+            Some("POST /refresh/worklist?force=1 HTTP/1.0")
+        );
+        assert_eq!(post_refresh(None), Err(DOWN.to_owned()));
+        std::fs::remove_dir_all(&dir).expect("removes");
+    }
+
     #[gpui::test]
     fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
         let theme = Theme::darcula();
@@ -4274,6 +4425,14 @@ mod tests {
         });
         let shell = made.expect("a shell");
         cx.run_until_parked();
+        let headed = shell.update(cx, |shell, _| {
+            let agent = shell.shows_agent("work");
+            shell.toggle_shell();
+            let terminal = shell.shows_agent("work");
+            shell.toggle_shell();
+            (agent, terminal)
+        });
+        assert_eq!(headed, (true, false));
         let mut after = |keys: &str| {
             cx.simulate_keystrokes(keys);
             cx.run_until_parked();

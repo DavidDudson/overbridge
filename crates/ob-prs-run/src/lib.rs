@@ -18,8 +18,11 @@ mod bound;
 mod decor;
 mod facts;
 mod held;
+mod offers;
 mod overlay;
 mod task;
+
+pub use offers::menu_prs;
 
 use task::Task;
 
@@ -56,6 +59,14 @@ impl std::fmt::Debug for Machine<'_> {
             .field("own", &self.own)
             .finish_non_exhaustive()
     }
+}
+
+fn cached_rows(env: &Env, table: Table) -> Vec<PrRow> {
+    let path = env.meta().join(format!("prlist-{}.json", kind_of(table)));
+
+    read_cache(&std::fs::read_to_string(path).unwrap_or_default())
+        .0
+        .rows
 }
 
 const fn kind_of(table: Table) -> &'static str {

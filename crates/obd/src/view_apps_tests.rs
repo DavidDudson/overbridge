@@ -48,7 +48,7 @@ fn every_checkout_lists_its_apps_and_a_broken_config_says_why() {
             (
                 row.owner.as_str(),
                 row.id.as_str(),
-                row.status.clone(),
+                row.status,
                 row.url.as_deref(),
             )
         })

@@ -1,5 +1,5 @@
 use ob_proto::state::State;
-use ob_worklist::{FrozenView, age, frozen_rows, render_frozen};
+use ob_worklist::{FrozenView, age, epoch_ms, frozen_rows, render_frozen};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -90,4 +90,16 @@ fn the_view_draws_as_it_did() {
     );
 
     assert_eq!(empty, lines(&golden()["empty"]));
+}
+
+#[test]
+fn timestamps_with_an_offset_order_by_the_instant_they_name() {
+    assert_eq!(
+        [
+            epoch_ms("2026-01-01T10:00:00+1100"),
+            epoch_ms("2026-01-01T09:00:00Z"),
+            epoch_ms("soon"),
+        ],
+        [Some(1_767_222_000_000), Some(1_767_258_000_000), None]
+    );
 }

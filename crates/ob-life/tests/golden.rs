@@ -26,8 +26,9 @@ fn redact(text: &str, root: &str, package: &str) -> Res<String> {
     let stamps =
         regex::Regex::new("[0-9]{8}-[0-9]{4}-icebox")?.replace_all(&shas, "<stamp>-icebox");
     let shorts = regex::Regex::new(r"\| [0-9a-f]{7} \|")?.replace_all(&stamps, "| <short> |");
+    let ticked = regex::Regex::new(r#"\{"at":[0-9]{13},"#)?.replace_all(&shorts, r#"{"at":<ms>,"#);
     let dated =
-        regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?.replace_all(&shorts, "<at>");
+        regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?.replace_all(&ticked, "<at>");
 
     let events =
         regex::Regex::new("\"message-[0-9]+-[0-9]+\"")?.replace_all(&dated, "\"message-<at>\"");

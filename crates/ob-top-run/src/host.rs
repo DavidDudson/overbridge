@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
-use ob_ids::GithubRepo;
+use ob_ids::github_slug;
 use ob_mux::Mux;
 use ob_top_cmd::{Actions, App, Done, Due, Failure, Job, Refresher, Rows, Snapshot, Source};
 
@@ -162,11 +162,6 @@ fn run_own(
     ob_spawn::capture(&mut command, limit)
 }
 
-/// `owner/name` of a GitHub remote URL (ssh or https); none for any other host.
-pub(crate) fn owner_repo(url: &str) -> Option<String> {
-    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
-}
-
 fn slug_of_dir(dir: &str, limit: Duration) -> Option<String> {
     let mut command = Command::new("git");
 
@@ -174,7 +169,9 @@ fn slug_of_dir(dir: &str, limit: Duration) -> Option<String> {
 
     let got = ob_spawn::capture(&mut command, limit).ok()?;
 
-    got.success.then(|| owner_repo(got.stdout.trim())).flatten()
+    got.success
+        .then(|| github_slug(got.stdout.trim()))
+        .flatten()
 }
 
 /// The `ob` words that carry out `job` for `ws`; `slug` names the GitHub repo of a checkout.
@@ -556,21 +553,6 @@ mod tests {
                 ),
                 (ok, message.to_owned())
             );
-        }
-    }
-
-    #[test]
-    fn a_github_remote_names_owner_and_repo() {
-        let cases = [
-            ("git@github.com:acme/api.git", Some("acme/api")),
-            ("https://github.com/acme/api", Some("acme/api")),
-            ("https://github.com/acme/api.git/", Some("acme/api")),
-            ("https://gitlab.com/acme/api.git", None),
-            ("https://github.com/acme", None),
-        ];
-
-        for (url, want) in cases {
-            assert_eq!(owner_repo(url), want.map(str::to_owned), "{url}");
         }
     }
 
