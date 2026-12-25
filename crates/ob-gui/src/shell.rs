@@ -2044,7 +2044,7 @@ impl Shell {
     /// Does what a key press asked of the window.
     fn carry_out(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
         match outcome {
-            Outcome::Idle | Outcome::Tab(_) => {}
+            Outcome::Idle | Outcome::Opened | Outcome::Tab(_) => {}
             Outcome::Quit => cx.quit(),
             Outcome::Slot(action) => {
                 let shown = match action {
@@ -2168,6 +2168,7 @@ impl Shell {
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
         let outcome = self.controller.press(key, text);
+        let opened = outcome == Outcome::Opened;
         if let Outcome::Tab(name) = outcome {
             if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab)) {
                 self.toggle_tab(tab, window, cx);
@@ -2177,7 +2178,7 @@ impl Shell {
         }
         self.follow_cursor();
         self.sync_top(cx);
-        if self.controller.workspaces().focused().is_some()
+        if opened
             && !self.top_focused
             && !self.turns_focused()
             && self.diff_workspace().is_none()
