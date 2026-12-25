@@ -840,6 +840,52 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_history_page_is_where_the_next_read_resumes() {
+        let older = |cursor: &str| {
+            repository(&json!({ "older": {
+                "pageInfo": { "hasNextPage": true, "endCursor": cursor }, "nodes": []
+            } }))
+        };
+        let open = || {
+            Ok(repository(&json!({ "merged": {
+                "pageInfo": { "hasNextPage": true, "endCursor": "c1" }, "nodes": []
+            } })))
+        };
+        let search = || Ok(r#"{"data":{}}"#.to_owned());
+        let meta = tempfile::tempdir().unwrap();
+        let first = Script::new(vec![
+            (r#"after:"c1""#, Ok(older("c2"))),
+            (r#"after:"c2""#, Err("HTTP 502")),
+            ("states:OPEN", open()),
+            ("search(", search()),
+        ]);
+        let second = Script::new(vec![
+            (
+                "p7:pullRequest",
+                Ok(repository(&json!({ "p7": light(7, "MERGED", "x") }))),
+            ),
+            (
+                r#"after:"c2""#,
+                Ok(repository(&json!({ "older": { "nodes": [
+                    light(7, "MERGED", "feature/ENG-3-fix")
+                ] } }))),
+            ),
+            ("states:OPEN", open()),
+            ("search(", search()),
+        ]);
+
+        linked_in(meta.path(), &first, &["ENG-3"]).0.unwrap_err();
+
+        assert_eq!(
+            linked_in(meta.path(), &second, &["ENG-3"]),
+            (Ok(()), vec![Some(7)])
+        );
+        let asked = second.asked.borrow();
+
+        assert!(!asked.iter().any(|line| line.contains(r#"after:"c1""#)));
+    }
+
+    #[test]
     fn a_failed_search_keeps_what_the_others_found() {
         let runner = Script::new(vec![
             (
