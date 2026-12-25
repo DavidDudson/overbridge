@@ -5044,7 +5044,7 @@ dependencies = [
 
 [[package]]
 name = "ob-armada"
-version = "6.0.2"
+version = "6.1.0"
 dependencies = [
  "ob-section",
  "pretty_assertions",
