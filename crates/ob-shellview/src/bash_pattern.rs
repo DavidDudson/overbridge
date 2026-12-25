@@ -675,7 +675,15 @@ fn cut_at_separators(command: &str) -> Vec<&str> {
 /// The first segment that is not a setup word, or the first command of a loop body.
 #[must_use]
 pub fn running_segment(command: &str) -> String {
-    let segments = command_pieces(command, true).unwrap_or_else(|| cut_at_separators(command));
+    let segments = command_pieces(command, true).map_or_else(
+        || cut_at_separators(command),
+        |pieces| {
+            pieces
+                .into_iter()
+                .map(|piece| trim(piece.split('\n').next().unwrap_or_default()))
+                .collect()
+        },
+    );
 
     let head = |text: &str| words(text).next().unwrap_or("").to_owned();
     let active: Vec<&str> = segments
@@ -902,4 +910,18 @@ pub fn failure_class(error: &str, interrupted: bool) -> String {
         || format!("error: {class}"),
         |ch| format!("exit {ch}: {class}"),
     )
+}
+
+#[cfg(test)]
+mod running_tests {
+    use rstest::rstest;
+
+    use super::running_segment;
+
+    #[rstest]
+    #[case::quoted_lines("PASS='a\npw\nb' && ./run", "PASS='a")]
+    #[case::array_lines("x=(\n pw\n)\nls", "x=(")]
+    fn first_line_only(#[case] cmd: &str, #[case] want: &str) {
+        assert_eq!(running_segment(cmd), want);
+    }
 }

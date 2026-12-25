@@ -32,6 +32,7 @@ fn is_atom(node: Node<'_>, source: &str) -> bool {
         | "command_substitution"
         | "process_substitution"
         | "arithmetic_expansion"
+        | "brace_expression"
         | "variable_assignment" => true,
         "file_redirect" | "heredoc_redirect" => !text(node, source).contains(char::is_whitespace),
         _ => node.child_count() == 0,
@@ -74,6 +75,36 @@ fn fill_gap(out: &mut Vec<Token>, source: &str, to: usize) {
             });
         }
     }
+}
+
+fn only_escapes(gap: &str) -> bool {
+    let mut chars = gap.chars();
+
+    while let Some(ch) = chars.next() {
+        if ch != '\\' || chars.next().is_none() {
+            return false;
+        }
+    }
+
+    !gap.is_empty()
+}
+
+fn join_escaped(tokens: Vec<Token>, source: &str) -> Vec<Token> {
+    let mut out: Vec<Token> = Vec::new();
+
+    for token in tokens {
+        if let Some(last) = out.last_mut()
+            && last.operator.is_none()
+            && token.operator.is_none()
+            && source.get(last.end..token.start).is_some_and(only_escapes)
+        {
+            last.end = token.end;
+        } else {
+            out.push(token);
+        }
+    }
+
+    out
 }
 
 fn push(out: &mut Vec<Token>, source: &str, token: Token) {
@@ -149,7 +180,7 @@ pub(crate) fn tokens(source: &str) -> Option<Vec<Token>> {
     fill_gap(&mut out, source, source.len());
     out.retain(|token| !token.comment);
 
-    Some(out)
+    Some(join_escaped(out, source))
 }
 
 /// `cmd` cut at its operators, trimmed, empty pieces dropped. None when it does not parse.
@@ -185,6 +216,8 @@ mod tests {
     #[case::dash_the_grammar_drops("node - <<E\nE", &["node", "-", "<<E", ";", "E"])]
     #[case::comment("ls #9\nrm x", &["ls", ";", "rm", "x"])]
     #[case::operator_in_quotes("echo 'a | b' | sh", &["echo", "'a | b'", "|", "sh"])]
+    #[case::escaped_space_after_expansion("P=$X\\ pw cmd", &["P=$X\\ pw", "cmd"])]
+    #[case::brace_expression("echo {1..3}", &["echo", "{1..3}"])]
     #[case::unparsed("a | 'b", &["a", "|", "'b"])]
     fn splits(#[case] cmd: &str, #[case] want: &[&str]) {
         assert_eq!(tokenize(cmd), want);
