@@ -31,6 +31,7 @@ pub(crate) enum Press {
     Apps,
     CloseApps,
     OverApps(bool),
+    AppLog(Row),
     App(Row),
 }
 
@@ -291,7 +292,7 @@ fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement
                     div()
                         .flex_1()
                         .typeset(text::LABEL_STRONG)
-                        .child(format!("Failed log #{}", log.target.number)),
+                        .child(log.source.title()),
                 )
                 .children(copy)
                 .child(
@@ -319,7 +320,7 @@ pub(crate) fn header(
     theme: &Theme,
     on_press: &OnPress,
 ) -> Option<AnyElement> {
-    if !pr_header::drawn(header, bar.apps.present()) {
+    if !pr_header::drawn(header, bar.apps.present()) && bar.log.is_none() {
         return None;
     }
     let card = pr_header::card_line(header).map(|line| {

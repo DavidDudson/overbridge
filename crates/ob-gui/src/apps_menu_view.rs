@@ -33,6 +33,12 @@ fn app_row(
         Button::new(("app-open", index), "Open", theme)
             .on_click(move |_, window, cx| on_press(Press::Open(url.clone()), window, cx))
     });
+    let log = {
+        let on_press = Rc::clone(on_press);
+        let pressed = row.clone();
+        Button::new(("app-log", index), "Log", theme)
+            .on_click(move |_, window, cx| on_press(Press::AppLog(pressed.clone()), window, cx))
+    };
     let toggle = {
         let on_press = Rc::clone(on_press);
         let pressed = row.clone();
@@ -72,6 +78,7 @@ fn app_row(
                 .child(row.state),
         )
         .children(open)
+        .child(log)
         .child(toggle)
 }
 
@@ -96,7 +103,7 @@ pub(crate) fn panel(panel: &Panel<'_>, theme: &Theme, on_press: &OnPress) -> imp
     surface(div(), theme, radius::POPUP)
         .id("apps-menu")
         .occlude()
-        .w(px(440.0))
+        .w(px(480.0))
         .max_h(px(420.0))
         .overflow_y_scroll()
         .flex()

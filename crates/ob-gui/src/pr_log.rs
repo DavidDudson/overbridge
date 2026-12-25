@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::ScrollHandle;
@@ -31,17 +32,32 @@ pub(crate) enum State {
     Failed(String),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Source {
+    Checks(Target),
+    App { label: String, path: PathBuf },
+}
+
+impl Source {
+    pub(crate) fn title(&self) -> String {
+        match self {
+            Self::Checks(target) => format!("Failed log #{}", target.number),
+            Self::App { label, .. } => format!("Log: {label}"),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct PrLog {
-    pub(crate) target: Target,
+    pub(crate) source: Source,
     pub(crate) state: State,
     pub(crate) scroll: ScrollHandle,
 }
 
 impl PrLog {
-    pub(crate) fn loading(target: Target) -> Self {
+    pub(crate) fn loading(source: Source) -> Self {
         Self {
-            target,
+            source,
             state: State::Loading,
             scroll: ScrollHandle::new(),
         }
