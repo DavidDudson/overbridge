@@ -3704,9 +3704,7 @@ mod tests {
                 stub: None,
                 theme_changes: None,
             };
-            let reborrowed = &*window;
-            let shell =
-                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
         });
