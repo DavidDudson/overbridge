@@ -174,7 +174,7 @@ impl AppsMenu {
             ViewKey::Procs => serde_json::from_str::<Procs>(text).is_ok_and(|procs| {
                 let changed = self.procs.as_ref() != Some(&procs);
                 self.procs = Some(procs);
-                changed
+                changed && self.open_for.is_some()
             }),
             ViewKey::Sidebar
             | ViewKey::Agent(_)
@@ -332,7 +332,7 @@ mod tests {
         let mut menu = loaded();
         assert_eq!(menu.uses("w1"), None);
 
-        menu.apply(&ViewKey::Procs, &Ok(PROCS.to_owned()));
+        assert!(!menu.apply(&ViewKey::Procs, &Ok(PROCS.to_owned())));
 
         assert_eq!(
             menu.uses("w1").as_deref(),

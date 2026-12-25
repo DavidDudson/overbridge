@@ -36,6 +36,7 @@ use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{Actions, DOWN};
+use crate::agent_heading::AgentHeading;
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::card_menu::pull_request;
@@ -284,6 +285,7 @@ pub(crate) struct Shell {
     review: ReviewHost,
     overlay: Overlay,
     apps: AppsMenu,
+    heading: AgentHeading,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
     root: std::path::PathBuf,
@@ -391,6 +393,7 @@ impl Shell {
             review,
             overlay: Overlay::None,
             apps: AppsMenu::default(),
+            heading: AgentHeading::default(),
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
@@ -1098,6 +1101,11 @@ impl Shell {
     ) -> bool {
         let counted = *key == ViewKey::Apps && self.count_running(body);
         let changed = self.apps.apply(key, body);
+        let focused = self.controller.workspaces().focused();
+        let headed = *key == ViewKey::Procs
+            && body
+                .as_ref()
+                .is_ok_and(|text| self.heading.apply(text, focused));
         let open = self
             .controller
             .workspaces()
@@ -1107,7 +1115,7 @@ impl Shell {
             self.read_view(ViewKey::Procs, cx);
         }
 
-        changed || counted
+        changed || counted || headed
     }
 
     fn tab_read(
@@ -2875,12 +2883,19 @@ impl Shell {
                 });
             })
             .child(button);
+        let cards = self.controller.workspaces().cards();
+        let card = cards.iter().find(|card| card.ws == ws);
+        let heading = self.heading.of(
+            ws,
+            card.map_or(&[], |card| &card.claims),
+            card.and_then(|card| card.face.context),
+        );
         let header = div()
             .flex()
             .w_full()
             .items_center()
-            .justify_between()
-            .child(ws.to_owned())
+            .gap(px(f32::from(space::S8)))
+            .child(heading.element(&self.theme))
             .child(
                 div().flex().flex_col().items_end().child(button).children(
                     self.more
