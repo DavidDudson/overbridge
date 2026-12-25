@@ -250,7 +250,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         return finish(&mut ctx, done);
     }
     if let ["keep", rest @ ..] = words.as_slice() {
-        let done = keep::run(&ctx, session, rest);
+        let done = keep::run(&mut ctx, session, rest);
 
         return finish(&mut ctx, done);
     }

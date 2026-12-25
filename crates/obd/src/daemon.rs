@@ -173,6 +173,7 @@ impl Daemon {
         if let Some(file) = &cfg.worker_file {
             core = core.with_worker_file(file.clone());
         }
+        let machine = Arc::clone(core.machine());
         Ok(Some(Self {
             core: Arc::new(core),
             listener,
@@ -187,6 +188,7 @@ impl Daemon {
                         meta: meta_dir(&cfg.root),
                         pid: cfg.pid,
                         shim,
+                        machine,
                     },
                 ))
             }),
@@ -832,6 +834,9 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
 async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     let rest = crate::view_run::view_of(path)?;
 
+    if rest == "machine" {
+        return Some(Reply::json(200, &core.machine().view()));
+    }
     if let Some(found) = crate::perf_view::sample_reply(core.usage(), rest) {
         return Some(found);
     }

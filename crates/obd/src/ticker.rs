@@ -109,10 +109,15 @@ impl TickDeps for SystemDeps {
                 procs,
                 taken: self.taken.as_ref(),
                 previous: self.core.usage().last().as_deref(),
+                held: self.core.machine().pressure().as_ref(),
                 now: now_ms(),
                 dry_run: false,
             })
-            .map(|_report| ()),
+            .map(|report| {
+                if let Some(pressure) = report.pressure {
+                    self.core.machine().keep_pressure(pressure);
+                }
+            }),
             (pass::Name::Reap, Some(procs)) => {
                 reap_run::run(&self.root, &self.meta, &self.rt, procs)
             }
@@ -122,7 +127,8 @@ impl TickDeps for SystemDeps {
                 &self.rt,
                 &self.caches.env,
                 procs.map(Vec::as_slice),
-            ),
+            )
+            .map(|report| self.core.machine().keep_priority(report)),
             _ => Err(format!("the {} pass cannot run in the tick", pass.name()).into()),
         }
     }

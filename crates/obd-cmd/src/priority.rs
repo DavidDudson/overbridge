@@ -8,9 +8,10 @@ use obd::pass;
 use obd::priority::{self, WORKSPACE_ENV};
 use obd::priority_run;
 
-use crate::{Exit, Io};
+use crate::{Exit, Io, Machine};
 
 const NO_PASS: &str = "no pass has run yet (overbridge priority apply runs one)";
+const UNKNOWN: &str = "priority: unknown (the server is not answering)";
 
 /// The report as the table `overbridge priority` prints.
 #[must_use]
@@ -59,19 +60,23 @@ pub(crate) fn format_report(report: &priority::Report) -> String {
 }
 
 /// Run `args` (the words after `priority`).
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, machine: Machine<'_>) -> Exit {
     let json = args.contains(&"--json");
     let action = args.first().copied();
-    match action {
-        Some("apply") => {
-            if let Err(cause) = apply(env) {
+    let report = match action {
+        Some("apply") => match apply(env) {
+            Ok(report) => Some(report),
+            Err(cause) => {
                 return fail(
                     io,
                     &format!("overbridge priority apply: {cause} (nothing was changed)"),
                 );
             }
-        }
-        None | Some("--json") => {}
+        },
+        None | Some("--json") => machine().map(|view| {
+            serde_json::from_value(view.get("priority").cloned().unwrap_or_default())
+                .unwrap_or_default()
+        }),
         Some(other) => {
             return fail(
                 io,
@@ -80,8 +85,10 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
                 ),
             );
         }
-    }
-    let report = priority_run::read_report(&env.meta());
+    };
+    let Some(report) = report else {
+        return fail(io, UNKNOWN);
+    };
     let text = if json {
         match serde_json::to_string_pretty(&report) {
             Ok(text) => text,
@@ -107,7 +114,7 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
 }
 
 /// One pass in this process; the cause when it could not run (the process list could not be read, or no runtime).
-fn apply(env: &Env) -> Result<(), pass::Failure> {
+fn apply(env: &Env) -> Result<priority::Report, pass::Failure> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -126,7 +133,11 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
 
-    fn go(root: &std::path::Path, args: &[&str]) -> (Exit, String, String) {
+    fn go(
+        root: &std::path::Path,
+        args: &[&str],
+        view: Option<&serde_json::Value>,
+    ) -> (Exit, String, String) {
         let env = Env {
             root: root.to_path_buf(),
             cwd: root.to_path_buf(),
@@ -141,6 +152,7 @@ mod tests {
                 out: &mut out,
                 err: &mut err,
             },
+            &|| view.cloned(),
         );
         (
             exit,
@@ -154,8 +166,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
 
         assert_eq!(
-            go(dir.path(), &[]),
+            go(
+                dir.path(),
+                &[],
+                Some(&serde_json::json!({ "priority": null }))
+            ),
             (Exit::Code(0), format!("{NO_PASS}\n"), String::new())
+        );
+    }
+
+    #[test]
+    fn no_server_says_unknown() {
+        let dir = tempfile::tempdir().unwrap();
+
+        assert_eq!(
+            go(dir.path(), &[], None),
+            (Exit::Code(1), String::new(), format!("{UNKNOWN}\n"))
         );
     }
 
@@ -164,7 +190,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
 
         assert_eq!(
-            go(dir.path(), &["bogus"]),
+            go(dir.path(), &["bogus"], None),
             (
                 Exit::Code(1),
                 String::new(),

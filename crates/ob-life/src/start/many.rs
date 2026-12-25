@@ -19,6 +19,8 @@ use ob_work::ItemNames;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::{SessionApi as _, SocketApi};
+
 use super::stack::repeated;
 use super::{GIT_LIMIT, committed_config, project_management};
 use crate::Ctx;
@@ -116,26 +118,40 @@ fn default_jobs(max_jobs: u32) -> usize {
     (cpus / 2).clamp(1, cap.max(1))
 }
 
-/// The slice of `<meta>/pressure.json` `start --many` reads; a missing or malformed file is calm.
 #[derive(Deserialize, Default)]
 #[serde(default)]
-struct PressureFile {
+struct Measured {
     level: u32,
     hot: u32,
     asleep: Vec<Value>,
 }
 
-pub(crate) fn read_pressure(meta: &Path) -> Pressure {
-    let file: PressureFile = std::fs::read_to_string(meta.join("pressure.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
+fn pressure_of(view: Option<&str>) -> Pressure {
+    let measured: Option<Measured> = view
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .and_then(|view| serde_json::from_value(view.get("pressure")?.clone()).ok())
+        .flatten();
 
-    Pressure {
-        level: file.level,
-        hot: file.hot,
-        asleep: file.asleep.len(),
-    }
+    measured.map_or(
+        Pressure {
+            level: 1,
+            hot: 0,
+            asleep: 0,
+        },
+        |found| Pressure {
+            level: found.level,
+            hot: found.hot,
+            asleep: found.asleep.len(),
+        },
+    )
+}
+
+pub(crate) fn read_pressure(obd: Option<&SocketApi>) -> Pressure {
+    let reply = obd
+        .and_then(|api| api.call("GET", "/view/machine", None))
+        .filter(|reply| reply.status == 200);
+
+    pressure_of(reply.as_ref().map(|reply| reply.body.as_str()))
 }
 
 /// Checks waiting (not running) in the check queue whose owner is alive.
@@ -256,7 +272,7 @@ impl Launcher for Children<'_, '_> {
 
 impl Machine for Children<'_, '_> {
     fn pressure(&self) -> Pressure {
-        read_pressure(&self.ctx.env.meta())
+        read_pressure(self.ctx.obd)
     }
 
     fn now_ms(&self) -> u64 {
@@ -457,19 +473,18 @@ mod tests {
     }
 
     #[rstest]
-    #[case::missing(None, Pressure::default())]
-    #[case::malformed(Some("{"), Pressure::default())]
+    #[case::no_server(None, Pressure { level: 1, hot: 0, asleep: 0 })]
+    #[case::malformed(Some("{"), Pressure { level: 1, hot: 0, asleep: 0 })]
+    #[case::not_measured(Some(r#"{"pressure":null}"#), Pressure { level: 1, hot: 0, asleep: 0 })]
+    #[case::calm(Some(r#"{"pressure":{"level":0}}"#), Pressure::default())]
     #[case::stopped(
-        Some(r#"{"level":2,"hot":3,"asleep":[{"ws":"w1","pids":[5],"label":"x","since":1}],"at":1}"#),
+        Some(r#"{"pressure":{"level":2,"hot":3,"asleep":[{"ws":"w1","pids":[5],"label":"x","since":1}],"at":1}}"#),
         Pressure { level: 2, hot: 3, asleep: 1 }
     )]
-    fn the_pressure_file_is_read_leniently(#[case] body: Option<&str>, #[case] want: Pressure) {
-        let dir = tempfile::tempdir().expect("temp dir");
-
-        if let Some(text) = body {
-            std::fs::write(dir.path().join("pressure.json"), text).expect("write");
-        }
-
-        assert_eq!(read_pressure(dir.path()), want);
+    fn pressure_is_calm_only_when_the_server_says_so(
+        #[case] view: Option<&str>,
+        #[case] want: Pressure,
+    ) {
+        assert_eq!(pressure_of(view), want);
     }
 }

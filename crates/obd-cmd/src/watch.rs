@@ -11,7 +11,7 @@ use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
 use obd::reclaim_run::iso;
 use serde_json::{Map, Value, json};
 
-use crate::{Exit, Io};
+use crate::{Exit, Io, Machine};
 
 const USAGE: &str = "usage: overbridge watch [ls|tick|rm <owner/repo#number>|toggle <owner/repo#number>|wake <owner/repo#number>]";
 
@@ -188,16 +188,17 @@ fn list(state: &Value, gaps: &Value) -> String {
     lines.join("\n")
 }
 
-fn ls(env: &Env) -> Result<String, Refusal> {
+fn ls(env: &Env, machine: Machine<'_>) -> Result<String, Refusal> {
     let meta = env.meta();
     let state = read_json(&meta.join("state.json"))?.unwrap_or_else(|| json!({}));
-    // a status file that is missing or not JSON is no news, as in TypeScript
-    let gaps = read_json(&meta.join("watch-status.json"))
-        .ok()
-        .flatten()
-        .unwrap_or(Value::Null);
+    let Some(view) = machine() else {
+        return Ok(format!(
+            "{}\nWATCH UNKNOWN  the server is not answering",
+            list(&state, &Value::Null)
+        ));
+    };
 
-    Ok(list(&state, &gaps))
+    Ok(list(&state, view.get("watch").unwrap_or(&Value::Null)))
 }
 
 /// Run `change` on `state.json` under its lock; nothing is written when it fails.
@@ -317,9 +318,9 @@ fn toggle(env: &Env, text: &str, now_ms: u64) -> Result<String, Refusal> {
 }
 
 /// Run `args` (the words after `watch`).
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, machine: Machine<'_>) -> Exit {
     let answer = match args {
-        ["ls"] => ls(env),
+        ["ls"] => ls(env, machine),
         ["rm", key] => rm(env, key),
         ["toggle", text] => toggle(env, text, io.now_ms),
         _ => Err(say(USAGE)),

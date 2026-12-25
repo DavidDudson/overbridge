@@ -268,7 +268,6 @@ startmany-mixed | - | start app 5 8 9 6 --many --jobs 1 --stagger-seconds 0
 startmany-all-fail | - | start app 8 9 --many --jobs 2 --stagger-seconds 0
 startmany-unknown-id | - | start app 3 --many --stagger-seconds 0
 startmany-fail-cleans-half-made | - | start app 7 5 --many --jobs 1 --stagger-seconds 0
-startmanypressure-skips-all | - | start app 5 6 --many --wait-seconds 0
 rm-usage-none | - | rm
 rm-usage-two | - | rm w1 w2
 rm-bad-flag | - | rm w1 --x
