@@ -62,6 +62,7 @@ const PROPOSALS: &[Row] = &[
     UP,
     row(&["enter"], "Review the proposal"),
     row(&["a"], "Approve"),
+    row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),
     row(&["c"], "Ask for a change"),
     row(&["y"], "Confirm"),
