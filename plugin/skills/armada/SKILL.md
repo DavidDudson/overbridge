@@ -1,0 +1,44 @@
+---
+name: armada
+description: 'Run an epic or a set of tickets as dependency-ordered workspaces. Use for "start an armada", "run this epic", "work through these tickets in order".'
+---
+
+# Run an armada
+
+An armada is a list of work items with the items each one waits on. overbridge starts a workspace for every unblocked item, and the next ones as their blockers allow.
+
+Only the user or the orchestrator manages armadas. Inside a workspace, say that it must be started from the orchestrator tab, and stop.
+
+## 1. Gather the items
+
+- An epic: read its sub-issues and their blocked-by links from the tracker. On GitHub, ask `gh api graphql` for the issue's `subIssues` and each one's `blockedBy`; for Jira, use the Jira tools.
+- A list or goal: take the items the user names. File missing tickets only when the user asks.
+
+Note each item's repo, id, title and blockers.
+
+## 2. Propose what is missing
+
+Read the items. Where one plainly needs another's work and no link says so, propose the dependency with a one-line reason. Keep each dependency to a real need: every extra one slows the armada.
+
+## 3. Pick the mode
+
+- `merge`: a blocked item starts once its blockers merge. Every PR targets the default branch.
+- `pr`: it starts once a blocker's PR is up, and is based on that branch. How it stacks follows the repo's `stack.style`.
+
+## 4. Agree, then create
+
+Show the items, the dependencies (marking the ones you proposed) and the mode. Ask the user to approve or change them. Only then write the file and create:
+
+```json
+{"repo": "app", "items": [
+  {"id": "1", "title": "Add the schema"},
+  {"id": "2", "title": "Add the endpoint", "after": ["1"]},
+  {"id": "7", "title": "Show it", "repo": "web", "after": ["app#2"]}
+]}
+```
+
+Write it in your scratch folder, then run `overbridge armada create <name> --mode <mode> --file <path>` and pass on any warning it prints.
+
+## 5. Afterwards
+
+`overbridge armada status <name>` shows where each item is. `armada add|drop|dep` change the list, `armada retry` restarts a stalled item, `armada pause` holds new starts. The watch drives it; `overbridge armada tick <name>` runs one pass now.

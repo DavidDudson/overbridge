@@ -39,6 +39,7 @@ mod worklist_join;
 mod worklist_pr;
 pub mod worklist_refresh;
 pub mod worklist_values;
+mod worklist_waits;
 
 pub use env::Env;
 pub use git::{Cli as GitCli, Git};

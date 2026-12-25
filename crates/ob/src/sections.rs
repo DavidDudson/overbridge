@@ -1,6 +1,7 @@
 //! Every config section this build links: a crate that gains one adds a line here and blesses the generated files
 //! (`docs/config-sections.md`).
 
+use ob_armada::ArmadaSection;
 use ob_checkq::config::CheckqSection;
 use ob_cli::{Registry, SectionInfo};
 use ob_gui_chat::ChatSection;
@@ -27,6 +28,7 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<SandboxSection>(),
         SectionInfo::of::<MuxSection>(),
         SectionInfo::of::<SidebarRunSection>(),
+        SectionInfo::of::<ArmadaSection>(),
     ]
 }
 

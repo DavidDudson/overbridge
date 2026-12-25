@@ -52,6 +52,8 @@ const STATE_EVENTS: [&str; 8] = [
     "SessionEnd",
 ];
 
+const ARTIFACT_AUTO_OPEN_ENV: &str = "CLAUDE_CODE_ARTIFACT_AUTO_OPEN";
+
 /// Includes the commands the skills run that auto mode would otherwise block.
 fn allowed_commands() -> Vec<String> {
     let mut out = vec![
@@ -198,6 +200,7 @@ pub fn workspace_settings(settings: &WorkspaceSettings<'_>) -> String {
             "OVERBRIDGE_ROOT": settings.root.display().to_string(),
             "TMPDIR": scratch,
             "CLAUDE_CODE_TMPDIR": scratch,
+            ARTIFACT_AUTO_OPEN_ENV: "0",
         }),
     );
     settings.plugins.extend_into(&mut out);
@@ -245,6 +248,7 @@ pub fn orchestration_settings(settings: &OrchestrationSettings<'_>) -> String {
             "OVERBRIDGE_TAB": settings.tab,
             "OVERBRIDGE_ROOT": settings.root.display().to_string(),
             "OVERBRIDGE_NAME": "",
+            ARTIFACT_AUTO_OPEN_ENV: "0",
         }),
     );
     out.insert("hooks".to_owned(), settings.hooks.clone());
@@ -415,7 +419,8 @@ mod tests {
     "OVERBRIDGE_NAME": "w1",
     "OVERBRIDGE_ROOT": "/r",
     "TMPDIR": "/r/.overbridge/tmp/w1",
-    "CLAUDE_CODE_TMPDIR": "/r/.overbridge/tmp/w1"
+    "CLAUDE_CODE_TMPDIR": "/r/.overbridge/tmp/w1",
+    "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0"
   },
   "plansDirectory": ".overbridge-plans",
   "permissions": {
@@ -477,7 +482,8 @@ mod tests {
   "env": {
     "OVERBRIDGE_TAB": "tabx",
     "OVERBRIDGE_ROOT": "/r",
-    "OVERBRIDGE_NAME": ""
+    "OVERBRIDGE_NAME": "",
+    "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0"
   },
   "hooks": {},
   "plansDirectory": "/r/.overbridge/orchestration/plans"

@@ -44,6 +44,9 @@ pub enum Row {
     Loose {
         note: Option<usize>,
     },
+    Hidden {
+        file: Option<usize>,
+    },
     Hunk {
         id: HunkId,
         folded: bool,
@@ -84,6 +87,7 @@ pub struct Extras<'a> {
     pub shown: &'a [Shown],
     pub notes: &'a [Vec<usize>],
     pub loose: &'a [usize],
+    pub hidden: &'a [usize],
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -109,6 +113,7 @@ impl Layout {
             shown,
             notes,
             loose,
+            hidden,
         } = extras;
         let mut layout = Self::default();
         if !loose.is_empty() {
@@ -143,6 +148,12 @@ impl Layout {
                 let folded = folds.contains(&id);
                 push_hunk(&mut layout.rows, id, body, (mode, folded), mask);
             }
+        }
+        if !hidden.is_empty() {
+            layout.rows.push(Row::Hidden { file: None });
+            layout
+                .rows
+                .extend(hidden.iter().map(|&file| Row::Hidden { file: Some(file) }));
         }
         layout
     }
@@ -302,6 +313,7 @@ diff --git a/b.rs b/b.rs
                 format!("H{}.{}{}", id.file, id.hunk, if *folded { "!" } else { "" })
             }
             Row::Context { line, old, .. } => format!("C{line}/{old}"),
+            Row::Hidden { file } => file.map_or_else(|| "X".to_owned(), |file| format!("X{file}")),
             Row::Gap { lines, .. } => format!("G{lines}"),
             Row::Removed { line, .. } => format!("-{line}"),
             Row::Added { line, .. } => format!("+{line}"),
@@ -360,6 +372,21 @@ diff --git a/b.rs b/b.rs
         assert_eq!(tags(&layout)[..3], ["L", "L1", "F0"]);
         assert_eq!(tags(&layout)[12..16], ["F1", "N2", "N0", "H1.0"]);
         assert_eq!(layout.file_row(1), Some(12));
+    }
+
+    #[test]
+    fn hidden_files_are_listed_after_the_last_file() {
+        let layout = Layout::build_noted(
+            &files(),
+            Mode::Split,
+            &Folds::new(),
+            Extras {
+                shown: &[Shown::All, Shown::Hidden],
+                hidden: &[1],
+                ..Extras::default()
+            },
+        );
+        assert_eq!(tags(&layout)[10..], ["X", "X1"]);
     }
 
     #[test]

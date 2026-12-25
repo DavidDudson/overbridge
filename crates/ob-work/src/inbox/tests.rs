@@ -122,6 +122,32 @@ fn wait_returns_the_first_new_event_or_times_out(
 }
 
 #[test]
+fn a_deferred_wait_reports_the_unread_ids_and_takes_no_lock() {
+    let dir = tempfile::tempdir().expect("tmp");
+    say(dir.path(), "hello");
+    let id = read_events(dir.path(), "w1")[0].id.clone();
+    std::fs::create_dir_all(format!(
+        "{}.lock",
+        ob_fs::inbox::path(dir.path(), "w1").display()
+    ))
+    .expect("lock");
+    let pace = Fake::new(|| {});
+
+    let got = printed(|io| wait(dir.path(), "w1", &flags(&["--defer-read"]), &pace, io));
+
+    let receipt = json!({ "meta": dir.path(), "ws": "w1", "ids": [id] });
+    assert_eq!(
+        got,
+        (
+            Exit::Code(0),
+            format!("[info] a notice from overbridge\nhello\n{receipt}\n")
+        )
+    );
+    assert_eq!(unread(&read_events(dir.path(), "w1")).len(), 1);
+    assert_eq!(pace.pauses.get(), 0);
+}
+
+#[test]
 fn wait_refuses_a_limit_over_540_seconds() {
     let dir = tempfile::tempdir().expect("tmp");
     let pace = Fake::new(|| {});

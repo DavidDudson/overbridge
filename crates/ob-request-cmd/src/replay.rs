@@ -170,6 +170,20 @@ fn every_recorded_command_prints_what_typescript_printed() {
             ),
             "{name}"
         );
+        let then = &case["then"];
+        if !then.is_null() {
+            let next =
+                route(&words(&then["args"]), &facts).unwrap_or_else(|err| panic!("{name}: {err}"));
+
+            assert_eq!(
+                (i64::from(next.code), next.text.as_str()),
+                (
+                    then["code"].as_i64().expect("exit code"),
+                    then["text"].as_str().expect("text")
+                ),
+                "{name}: then"
+            );
+        }
         if !case["after"].is_null() {
             assert_eq!(
                 world_after(dir.path(), &golden.join("world")),

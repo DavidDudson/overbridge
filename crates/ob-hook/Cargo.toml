@@ -19,6 +19,7 @@ ob-comments = { path = "../ob-comments" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-guard = { path = "../ob-guard" }
+ob-inbox = { path = "../ob-inbox" }
 ob-proto = { path = "../ob-proto" }
 ob-proc = { path = "../ob-proc" }
 ob-request = { path = "../ob-request" }

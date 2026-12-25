@@ -10,6 +10,7 @@ pub(crate) enum Anchor {
     Note(usize, usize),
     /// A row of the findings section above the files.
     Loose(Option<usize>),
+    Hidden(Option<usize>),
     Hunk(HunkId),
     Line(HunkId, usize),
 }
@@ -18,7 +19,7 @@ pub(crate) enum Anchor {
 #[must_use]
 pub(crate) const fn hunk_of(row: &Row) -> Option<HunkId> {
     match row {
-        Row::File { .. } | Row::Note { .. } | Row::Loose { .. } => None,
+        Row::File { .. } | Row::Note { .. } | Row::Loose { .. } | Row::Hidden { .. } => None,
         Row::Hunk { id, .. }
         | Row::Context { id, .. }
         | Row::Removed { id, .. }
@@ -35,6 +36,7 @@ pub(crate) const fn anchor_of(row: &Row) -> Anchor {
         Row::File { file } => Anchor::File(*file),
         Row::Note { file, note } => Anchor::Note(*file, *note),
         Row::Loose { note } => Anchor::Loose(*note),
+        Row::Hidden { file } => Anchor::Hidden(*file),
         Row::Hunk { id, .. } | Row::Gap { id, .. } => Anchor::Hunk(*id),
         Row::Context { id, line, .. } | Row::Removed { id, line } | Row::Added { id, line } => {
             Anchor::Line(*id, *line)
@@ -57,6 +59,7 @@ fn holds(row: &Row, anchor: Anchor) -> bool {
             },
         ) => file == *in_file && note == *have,
         (Anchor::Loose(note), Row::Loose { note: have }) => note == *have,
+        (Anchor::Hidden(file), Row::Hidden { file: have }) => file == *have,
         (Anchor::Hunk(id), Row::Hunk { id: have, .. }) => id == *have,
         (
             Anchor::Line(id, line),
@@ -84,6 +87,7 @@ impl Anchor {
         match self {
             Self::Line(id, _) | Self::Hunk(id) => Some(id.file),
             Self::Note(file, _) | Self::File(file) => Some(file),
+            Self::Hidden(file) => file,
             Self::Loose(_) => None,
         }
     }
@@ -97,10 +101,10 @@ pub(crate) fn find(rows: &[Row], anchor: Anchor) -> Option<usize> {
         .or_else(|| match anchor {
             Anchor::Line(id, _) => position(Anchor::Hunk(id)),
             Anchor::Note(file, _) => position(Anchor::File(file)),
-            Anchor::File(_) | Anchor::Loose(_) | Anchor::Hunk(_) => None,
+            Anchor::File(_) | Anchor::Loose(_) | Anchor::Hidden(_) | Anchor::Hunk(_) => None,
         })
         .or_else(|| match anchor {
             Anchor::Line(id, _) | Anchor::Hunk(id) => position(Anchor::File(id.file)),
-            Anchor::File(_) | Anchor::Note(..) | Anchor::Loose(_) => None,
+            Anchor::File(_) | Anchor::Note(..) | Anchor::Loose(_) | Anchor::Hidden(_) => None,
         })
 }

@@ -4,8 +4,10 @@ use std::fs;
 use std::path::Path;
 
 use ob_fs::SystemPace;
+use ob_fs::inbox::Once;
 use serde_json::Value;
 
+use crate::agent_gate;
 use crate::approvals::approvals_advice;
 use crate::asks::{self, Ask};
 use crate::calls;
@@ -27,7 +29,8 @@ use crate::refresh::{cache_stale, claim};
 use crate::repl_chain::chain_advice_for;
 use crate::sandbox;
 use crate::session::{
-    clear_subagent, clear_subagents, continuing_end, mark_compact, mark_subagent, subagent_record,
+    clear_backgrounds, clear_subagent, clear_subagents, continuing_end, mark_background,
+    mark_compact, mark_subagent, subagent_record, take_background,
 };
 use crate::state::{
     Activity, Goal, State, activity_action, next_state, open_question, read_state, record_state,
@@ -473,21 +476,64 @@ fn track_subagents(meta: &Path, ws: &str, event: &str, input: &Value) {
     let agent = str_field(input, "agent_id").filter(|agent| !agent.is_empty());
 
     match (event, agent) {
-        ("SubagentStart", Some(id)) => drop(mark_subagent(
-            meta,
-            ws,
-            id,
-            str_field(input, "agent_type").unwrap_or(""),
-        )),
-        ("SubagentStop", Some(id)) => clear_subagent(meta, ws, id),
+        ("SubagentStart", Some(id)) => {
+            let agent_type = str_field(input, "agent_type").unwrap_or("");
+
+            // the marker goes first, so the start never counts zero times
+            if mark_subagent(meta, ws, id, agent_type).is_ok() {
+                agent_gate::release_start(meta, ws, agent_type);
+            }
+        }
+        ("SubagentStop", Some(id)) => {
+            clear_subagent(meta, ws, id);
+            report_background(meta, ws, id);
+        }
+        ("PostToolUse", None) => launched_background(meta, ws, input),
         ("SessionStart", _) if !matches!(source, Some("resume" | "compact")) => {
             clear_subagents(meta, ws);
+            clear_backgrounds(meta, ws);
         }
         ("SessionEnd", _) if !continuing_end(str_field(input, "reason")) => {
             clear_subagents(meta, ws);
+            clear_backgrounds(meta, ws);
         }
         _ => {}
     }
+}
+
+fn launched_background(meta: &Path, ws: &str, input: &Value) {
+    let Some(response) = input
+        .get("tool_response")
+        .filter(|response| str_field(response, "status") == Some("async_launched"))
+    else {
+        return;
+    };
+
+    if let Some(id) = str_field(response, "agentId").filter(|id| !id.is_empty()) {
+        let description = str_field(response, "description").unwrap_or("");
+
+        drop(mark_background(meta, ws, id, description));
+    }
+}
+
+fn report_background(meta: &Path, ws: &str, id: &str) {
+    const CATEGORY: &str = "agent-done";
+
+    let Some(priority) = ob_fs::inbox::priority_of(CATEGORY) else {
+        return;
+    };
+    let Some(description) = take_background(meta, ws, id) else {
+        return;
+    };
+    let once = Once {
+        id: &format!("{CATEGORY}:{id}"),
+        category: CATEGORY,
+        priority,
+        summary: &format!("background agent finished: {description}"),
+        body: "",
+    };
+
+    let _stored = ob_inbox::push_once(meta, ws, &once, &SystemPace);
 }
 
 /// What a prompt starts: the turn's start trees, the approval-nudge memory, the watch marker and the typed text.

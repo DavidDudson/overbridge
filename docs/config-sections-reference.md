@@ -174,3 +174,14 @@ Reload: restart. Set from: the root config.yml only.
 |---|---|---|---|
 | `sidebar-run.presence.every` | string (such as 30s) | `"10s"` | Least time between two pings. A pane pings on its first poll, then at most this often. |
 | `sidebar-run.presence.timeout` | string (such as 30s) | `"5s"` | A ping unanswered for this long triggers a server start. |
+
+## armada
+
+The `armada:` section.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `armada.mode` | mapping | `"merge"` | What unblocks an item when `armada create` names no `--mode`. |
+| `armada.max-parallel` | integer | `4` | The most items of one armada with an agent working at once; an open PR and a blocked item do not count. |

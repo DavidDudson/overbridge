@@ -125,7 +125,7 @@ struct PressureFile {
     asleep: Vec<Value>,
 }
 
-fn read_pressure(meta: &Path) -> Pressure {
+pub(crate) fn read_pressure(meta: &Path) -> Pressure {
     let file: PressureFile = std::fs::read_to_string(meta.join("pressure.json"))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
