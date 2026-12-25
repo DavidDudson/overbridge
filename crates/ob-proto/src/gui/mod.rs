@@ -473,6 +473,20 @@ pub struct UsageLimits {
     pub weekly: Option<LimitWindow>,
 }
 
+open_enum! {
+    MainCiState {
+        Passing => "passing",
+        Failing => "failing",
+        Running => "running",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MainCi {
+    pub repo: String,
+    pub state: MainCiState,
+}
+
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -481,6 +495,8 @@ pub struct Sidebar {
     /// Absent when neither window is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<UsageLimits>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mains: Vec<MainCi>,
     /// The server's version; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_version: Option<String>,
