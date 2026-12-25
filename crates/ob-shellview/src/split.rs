@@ -1,15 +1,8 @@
 //! Splits a command into simple commands with quotes removed; refuses what a word list cannot show safely.
 
-use std::sync::LazyLock;
-
-use regress::Regex;
 use thiserror::Error;
 
-use crate::js::{is_ws, re};
-
-/// Cannot write a file: to a descriptor or /dev/null.
-static SAFE_REDIRECT: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^>>?\s*(?:&\d|/dev/null(?![^\s;&|]))", ""));
+use crate::ast;
 
 /// The `error` text is the phrase the orchestrator's refusal names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -23,176 +16,18 @@ pub enum Refused {
     /// Not to a descriptor or /dev/null.
     #[error("redirection to a file")]
     FileRedirection,
-    #[error("an unterminated quote")]
-    UnterminatedQuote,
+    #[error("syntax that does not parse")]
+    Unparsed,
 }
 
-#[derive(Default)]
-struct Parts {
-    segments: Vec<Vec<String>>,
-    words: Vec<String>,
-    word: String,
-    in_word: bool,
-}
-
-impl Parts {
-    fn end_word(&mut self) {
-        if self.in_word {
-            self.words.push(std::mem::take(&mut self.word));
-        }
-
-        self.word.clear();
-        self.in_word = false;
-    }
-
-    fn end_segment(&mut self) {
-        self.end_word();
-
-        if !self.words.is_empty() {
-            self.segments.push(std::mem::take(&mut self.words));
-        }
-    }
-}
-
-struct Splitter {
-    chars: Vec<char>,
-    index: usize,
-    parts: Parts,
-    quote: Option<char>,
-}
-
-impl Splitter {
-    fn push_escaped(&mut self) {
-        self.index = self.index.saturating_add(1);
-        self.parts.word.extend(self.chars.get(self.index));
-    }
-
-    fn double_quoted(&mut self, ch: char, next: Option<char>) {
-        if ch == '"' {
-            self.quote = None;
-        } else if ch == '\\' && next.is_some() {
-            self.push_escaped();
-        } else {
-            self.parts.word.push(ch);
-        }
-    }
-
-    fn redirect_in(&mut self, next: Option<char>) -> Result<(), Refused> {
-        if next == Some('>') {
-            return Err(Refused::Redirection);
-        }
-
-        self.parts.end_word();
-
-        Ok(())
-    }
-
-    fn redirect_out(&mut self) -> Result<(), Refused> {
-        let rest: String = self.chars.iter().skip(self.index).collect();
-        let safe = SAFE_REDIRECT
-            .find(&rest)
-            .and_then(|found| rest.get(found.range()))
-            .ok_or(Refused::FileRedirection)?;
-        let parts = &mut self.parts;
-
-        // the `2` of `2>&1` names a descriptor, not an argument
-        if parts.in_word
-            && parts.word.len() == 1
-            && parts.word.chars().all(|digit| digit.is_ascii_digit())
-        {
-            parts.word.clear();
-            parts.in_word = false;
-        }
-
-        parts.end_word();
-        self.index = self
-            .index
-            .saturating_add(safe.chars().count().saturating_sub(1));
-
-        Ok(())
-    }
-
-    fn unquoted(&mut self, ch: char, next: Option<char>) -> Result<(), Refused> {
-        match ch {
-            '\'' | '"' => {
-                self.quote = Some(ch);
-                self.parts.in_word = true;
-            }
-            '\\' if next.is_some() => {
-                self.push_escaped();
-                self.parts.in_word = true;
-            }
-            '<' | '>' if next == Some('(') => return Err(Refused::ProcessSubstitution),
-            '<' => return self.redirect_in(next),
-            '>' => return self.redirect_out(),
-            ';' | '|' | '&' | '\n' => {
-                self.parts.end_segment();
-
-                if (ch == '|' || ch == '&') && next == Some(ch) {
-                    self.index = self.index.saturating_add(1);
-                }
-            }
-            _ if is_ws(ch) => self.parts.end_word(),
-            _ => {
-                self.parts.word.push(ch);
-                self.parts.in_word = true;
-            }
-        }
-
-        Ok(())
-    }
-
-    fn step(&mut self, ch: char) -> Result<(), Refused> {
-        let next = self.chars.get(self.index.saturating_add(1)).copied();
-
-        if self.quote == Some('\'') {
-            if ch == '\'' {
-                self.quote = None;
-            } else {
-                self.parts.word.push(ch);
-            }
-
-            return Ok(());
-        }
-
-        if ch == '`' || (ch == '$' && next == Some('(')) {
-            return Err(Refused::CommandSubstitution);
-        }
-
-        if self.quote == Some('"') {
-            self.double_quoted(ch, next);
-
-            return Ok(());
-        }
-
-        self.unquoted(ch, next)
-    }
-}
-
-/// Splits on `;`, `&&`, `||`, `|`, `&` and newlines.
+/// Splits on `;`, `&&`, `||`, `|`, `&` and newlines, nested commands included.
 ///
 /// # Errors
-/// [`Refused`]: substitution, an unterminated quote, or redirection that could write a file.
+/// [`Refused`]: substitution, a line that does not parse, a heredoc, or redirection that could write a file.
 pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
-    let mut state = Splitter {
-        chars: cmd.chars().collect(),
-        index: 0,
-        parts: Parts::default(),
-        quote: None,
-    };
+    let script = ast::parse(cmd);
 
-    while let Some(&ch) = state.chars.get(state.index) {
-        state.step(ch)?;
-        state.index = state.index.saturating_add(1);
-    }
-
-    if state.quote.is_some() {
-        return Err(Refused::UnterminatedQuote);
-    }
-
-    state.parts.end_segment();
-
-    Ok(state.parts.segments)
+    script.refused.map_or(Ok(script.commands), Err)
 }
 
 #[cfg(test)]
@@ -224,10 +59,11 @@ mod tests {
     #[case::backtick("echo `x`", Refused::CommandSubstitution)]
     #[case::dollar("echo $(x)", Refused::CommandSubstitution)]
     #[case::process("diff <(a) b", Refused::ProcessSubstitution)]
-    #[case::read_write("a <> b", Refused::Redirection)]
+    #[case::read_write("a <> b", Refused::Unparsed)]
     #[case::file("echo x > out", Refused::FileRedirection)]
     #[case::append("echo x >> out", Refused::FileRedirection)]
-    #[case::open_quote("echo 'x", Refused::UnterminatedQuote)]
+    #[case::open_quote("echo 'x", Refused::Unparsed)]
+    #[case::heredoc("cat <<E\nx\nE", Refused::Redirection)]
     fn refuses(#[case] cmd: &str, #[case] want: Refused) {
         assert_eq!(split_command(cmd), Err(want));
     }

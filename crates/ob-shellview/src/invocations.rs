@@ -6,9 +6,9 @@ use std::sync::LazyLock;
 
 use regress::Regex;
 
-use crate::comments::blank_comment_quotes;
+use crate::ast;
 use crate::js::{is_match, is_ws, re, replace_with, trim};
-use crate::split::split_command;
+use crate::split::Refused;
 
 const SHELLS: [&str; 5] = ["sh", "bash", "zsh", "dash", "ksh"];
 const RUNNERS: [&str; 3] = ["npx", "pnpx", "bunx"];
@@ -135,49 +135,42 @@ fn joined(first: &[String], then: &[String]) -> Vec<String> {
     first.iter().chain(then).cloned().collect()
 }
 
-/// `text.split(re)` for a global `re`.
-fn split_on(re: &Regex, text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut last = 0;
-
-    for found in re.find_iter(text) {
-        out.push(text.get(last..found.start()).unwrap_or_default().to_owned());
-        last = found.end();
-    }
-
-    out.push(text.get(last..).unwrap_or_default().to_owned());
-    out
-}
-
 /// One word list per simple command.
 ///
-/// A command the splitter refuses (substitutions, redirects) is retried with redirects dropped and substitutions split
-/// out,
-/// and split on spaces as a last resort.
+/// A line that does not parse is also cut at every operator, so nothing in it hides.
 fn segments_of(cmd: &str) -> Vec<Vec<String>> {
-    if let Ok(segments) = split_command(cmd) {
-        return segments;
+    let script = ast::parse(cmd);
+
+    if script.refused != Some(Refused::Unparsed) {
+        return script.commands;
     }
 
     let spaced = replace_with(&SUBSTITUTIONS, cmd, true, |_| " ; ".to_owned());
     let flattened = replace_with(&REDIRECTS, &spaced, true, |_| " ".to_owned());
+    let pieces =
+        OPERATORS
+            .find_iter(&flattened)
+            .fold((Vec::new(), 0), |(mut pieces, last), found| {
+                pieces.push(flattened.get(last..found.start()).unwrap_or_default());
 
-    if let Ok(segments) = split_command(&flattened) {
-        return segments;
-    }
+                (pieces, found.end())
+            });
+    let (mut parts, last) = pieces;
 
-    split_on(&OPERATORS, &flattened)
+    parts.push(flattened.get(last..).unwrap_or_default());
+
+    let cut = parts
         .iter()
         .map(|part| {
             trim(part)
                 .split(is_ws)
-                .filter(|word| !word.is_empty())
                 .map(|word| replace_with(&EDGE_QUOTE, word, true, |_| String::new()))
                 .filter(|word| !word.is_empty())
                 .collect::<Vec<_>>()
         })
-        .filter(|words| !words.is_empty())
-        .collect()
+        .filter(|words| !words.is_empty());
+
+    script.commands.into_iter().chain(cut).collect()
 }
 
 /// Returns (assignments, rest).
@@ -303,7 +296,7 @@ fn shell_script(rest: &[String]) -> Option<&str> {
 /// Every command a shell command line runs, quote-aware and unwrapped as [`invocations`] does.
 #[must_use]
 pub fn command_invocations(cmd: &str) -> Vec<Invocation> {
-    segments_of(&blank_comment_quotes(cmd))
+    segments_of(cmd)
         .iter()
         .flat_map(|words| invocations(words, 0))
         .collect()
@@ -548,6 +541,12 @@ mod tests {
     #[case::pnpm_exec("pnpm exec vitest run", &[("vitest", &["run"][..])])]
     #[case::bun_test("bun test a.ts", &[("bun test", &["a.ts"][..])])]
     #[case::substitution("echo $(nx test)", &[("echo", &[][..]), ("nx", &["test"][..])])]
+    #[case::comment_quotes("ls # '\nrm -rf x # '", &[("ls", &[][..]), ("rm", &["-rf", "x"][..])])]
+    #[case::shell_heredoc("bash <<E\nrm x\nE", &[("rm", &["x"][..])])]
+    #[case::nested_substitution(
+        "echo \"$(rm x; echo $(a))\"",
+        &[("echo", &["$(rm x; echo $(a))"][..]), ("rm", &["x"][..]), ("echo", &[][..]), ("a", &[][..])]
+    )]
     fn unwraps(#[case] cmd: &str, #[case] want: &[(&str, &[&str])]) {
         let want: Vec<_> = want.iter().map(|(prog, arg)| call(prog, arg)).collect();
 
