@@ -104,8 +104,8 @@ head_of() { # title weight source
 # Changelog: the latest GitHub releases. Offline or unauthenticated builds get a link instead, so the build never fails on the network.
 {
   printf '+++\ntitle = "Changelog"\ntemplate = "page.html"\n+++\n\n'
-  if releases=$(gh api "repos/DavidDudson/overbridge/releases?per_page=30" 2>/dev/null); then
-    jq -r '.[] | select(.draft | not) | "## \(.tag_name)\n\n*\(.published_at[:10])*\n\n" + ((.body // "") | gsub("\\r"; "") | gsub("\\{\\{"; "{ {") | gsub("\\{%"; "{ %") | gsub("^#+ "; "### ")) + "\n"' <<<"$releases"
+  if releases=$(gh api "repos/DavidDudson/overbridge/releases?per_page=100" 2>/dev/null); then
+    jq -r '[.[] | select((.draft or .prerelease) | not)][:30][] | "## \(.tag_name)\n\n*\(.published_at[:10])*\n\n" + ((.body // "") | gsub("\\r"; "") | gsub("\\{\\{"; "{ {") | gsub("\\{%"; "{ %") | gsub("^#+ "; "### ")) + "\n"' <<<"$releases"
   else
     printf 'Release notes are on the [releases page](https://github.com/DavidDudson/overbridge/releases).\n'
   fi

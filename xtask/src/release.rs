@@ -16,6 +16,7 @@ enum Mode {
     Any,
 }
 
+/// The subject's type and whether it carries a `!`: `feat(scope)!: x` gives `feat` and true.
 fn parse_subject(subject: &str) -> Option<(&str, bool)> {
     let (head, _) = subject.split_once(':')?;
     let (head, bang) = head

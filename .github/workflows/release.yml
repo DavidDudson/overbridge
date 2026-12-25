@@ -3,13 +3,15 @@ name: release
 on:
   push:
     branches: [main]
+    # A docs-only push can't change the version. Other Markdown is code (embedded prompts, skills, the
+    # rust-style guide the xtask test compiles), so it still runs.
     paths-ignore: ["README.md", "docs/**", "!docs/rust-style.md", "!docs/manual.md"]
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
 
 concurrency:
-  group: release-${{ github.event_name }}
+  group: release-${{ github.event_name == 'schedule' && 'nightly' || 'stable' }}
   cancel-in-progress: false
 
 permissions:
@@ -24,6 +26,7 @@ jobs:
     outputs:
       version: ${{ steps.next.outputs.version }}
       last: ${{ steps.next.outputs.last }}
+      built: ${{ steps.next.outputs.built }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,6 +52,7 @@ jobs:
           echo "last=$last version=${version:-none}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "last=$last" >> "$GITHUB_OUTPUT"
+          echo "built=$(date +%s)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -81,7 +85,7 @@ jobs:
       - name: Build
         shell: bash
         run: |
-          OVERBRIDGE_VERSION="$VERSION" OVERBRIDGE_BUILD_TIME="$(git show -s --format=%ct HEAD)" \
+          OVERBRIDGE_VERSION="$VERSION" OVERBRIDGE_BUILD_TIME="${{ needs.version.outputs.built }}" \
             cargo build --release --locked -p ob -p obd -p ob-hook
       - name: Check the binaries report the version
         shell: bash
@@ -134,15 +138,15 @@ jobs:
           ASSETS: ${{ runner.temp }}/assets
         run: |
           tag="v$VERSION"
-          breaking=$(git log --format=%s "$LAST"..HEAD | sed -nE 's/^[a-z]+(\([^)]*\))?!:.*/- &/p')
+          breaking=$(git log -E --format='- %s' --grep='^[a-z]+(\([^)]*\))?!:' --grep='^[*[:space:]-]*BREAKING[ -]CHANGE:' "$LAST"..HEAD)
           flags=()
-          if [ -n "$breaking" ]; then flags+=(--notes "$(printf '## Breaking changes\n\n%s' "$breaking")"); fi
+          if [ -n "$breaking" ]; then flags+=(--notes "$(printf '## Breaking changes\n\nGated changes stay off outside nightlies and OVERBRIDGE_NEXT=1.\n\n%s' "$breaking")"); fi
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then flags+=(--prerelease --latest=false); fi
           cargo run --locked -q -p xtask -- version-set "$VERSION"
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -qam "chore(release): $tag"
           sha=$(git rev-parse HEAD)
-          git push -q origin "HEAD:refs/heads/release-tmp/$tag"
+          git push -qf origin "HEAD:refs/heads/release-tmp/$tag"
           trap 'git push -q origin ":refs/heads/release-tmp/$tag"' EXIT
           # A draft has no tag: it goes public, and the tag appears, only once every asset is attached.
           gh release create "$tag" "$ASSETS"/*.tar.gz "$ASSETS"/*.sha256 --repo "$GITHUB_REPOSITORY" \
