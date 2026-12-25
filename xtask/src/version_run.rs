@@ -88,20 +88,25 @@ pub(crate) fn check(
     })
 }
 
+fn zero_padded(part: &str) -> bool {
+    part.len() > 1 && part.starts_with('0') && part.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 fn is_version(text: &str) -> bool {
     let (core, pre) = text
         .split_once('-')
         .map_or((text, None), |(core, pre)| (core, Some(pre)));
     let parts: Vec<&str> = core.split('.').collect();
     let numbered = parts.len() == 3
-        && parts
-            .iter()
-            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()));
+        && parts.iter().all(|part| {
+            !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()) && !zero_padded(part)
+        });
 
     numbered
         && pre.is_none_or(|pre| {
             pre.split('.').all(|part| {
                 !part.is_empty()
+                    && !zero_padded(part)
                     && part
                         .bytes()
                         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')

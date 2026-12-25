@@ -11,11 +11,8 @@ fn the_flag_prints_the_name_and_a_release_version() -> Result<(), std::io::Error
             .strip_prefix("overbridge ")
             .and_then(|rest| rest.strip_suffix('\n'));
         let full = version.unwrap_or_default();
-        let parts: Vec<&str> = full
-            .strip_suffix("-dev")
-            .unwrap_or(full)
-            .split('.')
-            .collect();
+        let core = full.split('-').next().unwrap_or_default();
+        let parts: Vec<&str> = core.split('.').collect();
 
         assert_eq!(out.status.code(), Some(0), "{flag}: {text:?}");
         assert!(

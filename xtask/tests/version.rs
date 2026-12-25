@@ -175,6 +175,8 @@ fn set_takes_a_prerelease(#[case] version: &str) -> Result<(), std::io::Error> {
 #[case("2.1.0-")]
 #[case("2.1.0-a..b")]
 #[case("2.1.0-a b")]
+#[case("2.1.0-01")]
+#[case("2.01.0")]
 fn set_refuses_a_malformed_version(#[case] version: &str) -> Result<(), std::io::Error> {
     let root = tree(&format!("set-bad-{version}"), good())?;
 

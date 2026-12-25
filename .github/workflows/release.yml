@@ -40,14 +40,14 @@ jobs:
           today=$(date -u +%Y%m%d)
           mode=any
           if [ "$GITHUB_EVENT_NAME" = push ]; then mode=auto; fi
-          version=$(git log --format=%B%x00 "$last"..HEAD | cargo run --locked -q -p xtask -- release-next "$mode" "$last" "$today")
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ -n "$version" ]; then
+          since=$last
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             newest=$(git tag --list 'v*-nightly.*' --sort=-creatordate | sed -n 1p)
-            if [ -n "$newest" ] && [ "$(git rev-parse "$newest^")" = "$(git rev-parse HEAD)" ]; then
-              version=""
-            else
-              version="$version-nightly.$today"
-            fi
+            since="${newest:-$last}^"
+          fi
+          version=$(git log --format=%B%x00 "$since"..HEAD | cargo run --locked -q -p xtask -- release-next "$mode" "$last" "$today")
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ -n "$version" ]; then
+            version="$version-nightly.$today"
           fi
           echo "last=$last version=${version:-none}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
