@@ -54,6 +54,7 @@ mod layout_choice;
 mod layout_fit;
 mod layout_pane;
 mod lsp_optin;
+mod merge_cancel;
 mod model;
 mod names;
 mod new;

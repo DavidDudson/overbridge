@@ -614,10 +614,15 @@ fn stopped(item: &Ticket, dir: &Path) -> bool {
 /// # Errors
 ///
 /// Returns a `StopError` naming the commands whose process group would not die.
-pub fn stop_checks_for(ws: &str, dir: &Path, kill_grace_ms: u64) -> Result<usize, StopError> {
+pub fn stop_checks_for(
+    ws: &str,
+    dir: &Path,
+    kill_grace_ms: u64,
+    before_ms: i64,
+) -> Result<usize, StopError> {
     let mine: Vec<Ticket> = read_tickets(dir, &QueueOverrides::new())
         .into_iter()
-        .filter(|item| item.ws == ws)
+        .filter(|item| item.ws == ws && item.queued_at_ms < before_ms)
         .collect();
     for item in &mine {
         stop_ticket(item, dir);
@@ -1047,7 +1052,7 @@ mod tests {
         };
         write_ticket(dir.path(), &mine);
         let kept = write_ticket(dir.path(), &other);
-        assert_eq!(stop_checks_for("ghost", dir.path(), 100), Ok(1));
+        assert_eq!(stop_checks_for("ghost", dir.path(), 100, i64::MAX), Ok(1));
         assert_eq!(run.wait().expect("wait").signal(), Some(9));
         assert!(kept.exists());
     }
