@@ -5,6 +5,7 @@
 
 use std::sync::LazyLock;
 
+use ob_shellview::{JSON_SECRET, KEY_SHAPES, SECRET_ARG, USER_PASS};
 use regex::Regex;
 
 /// JavaScript's space class, as the inside of a character class.
@@ -105,6 +106,10 @@ fn build_patterns() -> Option<Patterns> {
             (compile(&scheme)?, "$1***@"),
             (compile(&authorization)?, "$1***"),
             (compile(&bearer)?, "$1 ***"),
+            (plain(KEY_SHAPES)?, "***"),
+            (compile(&format!("(?i){JSON_SECRET}"))?, "$1***"),
+            (compile(USER_PASS)?, "$1***"),
+            (compile(&format!("(?i){SECRET_ARG}"))?, "$1***"),
             (named_secret()?, "$1$2***"),
         ],
     })
@@ -136,9 +141,39 @@ pub(crate) fn redact_output(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
     use serde_json::Value;
 
     use super::redact_output;
+
+    #[rstest]
+    #[case::json(r#"sent {"token": "hunter2"}"#)]
+    #[case::user("curl -u bob:hunter2 x")]
+    #[case::quoted_user("curl --user 'bob:hunter2' x")]
+    #[case::flag("run --token hunter2")]
+    #[case::stripe("sk_live_hunter2hunter2hunter2")]
+    #[case::npm("npm_hunter2hunter2hunter2")]
+    #[case::google("AIzahunter2hunter2hunter2")]
+    #[case::escaped_key(r#"curl -d "{\"password\":\"hunter2\"}""#)]
+    #[case::escaped_inner_quote(r#"-d "{\"token\":\"ab\\\"hunter2\"}""#)]
+    #[case::escaped_twice(r#"-d "{\\\"token\\\":\\\"hunter2\\\"}""#)]
+    #[case::array(r#"sent {"tokens": ["hunter2"]}"#)]
+    #[case::array_second(r#"sent {"tokens": ["a", "hunter2"]}"#)]
+    #[case::escaped_array(r#"-d "{\"tokens\":[\"a\",\"hunter2\"]}""#)]
+    #[case::unterminated_json(r#"sent {"token": "hunter2"#)]
+    #[case::unterminated_flag(r#"run --token "ab hunter2"#)]
+    #[case::spaced_user(r#"curl -u "John Doe:hunter2" x"#)]
+    #[case::user_escaped_quote(r#"curl -u "bob:ab\"hunter2" x"#)]
+    #[case::private_key_flag("run --private-key hunter2 x")]
+    #[case::domain_user(r#"curl -u "CORP\bob:hunter2" x"#)]
+    #[case::unterminated_user(r#"curl -u "bob:ab hunter2"#)]
+    fn leaks_nothing(#[case] text: &str) {
+        assert!(
+            !redact_output(text).contains("hunter2"),
+            "{}",
+            redact_output(text)
+        );
+    }
 
     /// Includes non-ASCII letters that JavaScript's patterns never fold or count.
     #[test]

@@ -32,7 +32,7 @@ pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
 pub use close_fully::{CloseFully, CloseSource, close_fully, explicit_close_fully};
 pub use error::ConfigError;
-pub use gates::{gate_lookup, registry};
+pub use gates::{gate_flags, gate_lookup, registry};
 pub use js::Json;
 pub use layering::{get_config_value, overlay, resolve_config};
 pub use ob_section::SectionInfo;

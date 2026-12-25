@@ -6,11 +6,12 @@ enum Frame {
     Ansi,
     Backtick,
     Brace,
+    Sub,
 }
 
 const fn opened_by(ch: char) -> Option<Frame> {
     match ch {
-        '(' => Some(Frame::Paren),
+        '(' => Some(Frame::Sub),
         '{' => Some(Frame::Brace),
         _ => None,
     }
@@ -44,9 +45,12 @@ pub fn blank_comment_quotes(cmd: &str) -> String {
         let mut last = Some(ch);
 
         match (top, ch) {
+            (Some(Frame::Backtick), '`') | (Some(Frame::Sub), ')') => {
+                frames.pop();
+                last = Some('_');
+            }
             (Some(Frame::Single | Frame::Ansi), '\'')
             | (Some(Frame::Double), '"')
-            | (Some(Frame::Backtick), '`')
             | (Some(Frame::Paren), ')')
             | (Some(Frame::Brace), '}') => {
                 frames.pop();
@@ -104,6 +108,9 @@ mod tests {
     #[case::in_substitution("echo \"$(echo \"a # b\")\"", "echo \"$(echo \"a # b\")\"")]
     #[case::in_word("echo a#'b'", "echo a#'b'")]
     #[case::escaped("echo \\#'b'", "echo \\#'b'")]
+    #[case::after_substitution("echo $((1))#'b'", "echo $((1))#'b'")]
+    #[case::after_backticks("echo `x`#'b'", "echo `x`#'b'")]
+    #[case::after_subshell("(x)#'b'", "(x)# b ")]
     #[case::ansi("echo $'a\\' # b' 'c'", "echo $'a\\' # b' 'c'")]
     fn blanks(#[case] cmd: &str, #[case] want: &str) {
         assert_eq!(blank_comment_quotes(cmd), want);

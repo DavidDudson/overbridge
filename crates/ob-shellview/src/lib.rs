@@ -22,7 +22,9 @@ pub use bash_pattern::{
 pub use comments::blank_comment_quotes;
 pub use invocations::{Invocation, command_invocations, invocations, runner_in};
 pub use quote::shell_quote;
-pub use redact::{holds_secret, redact_command, redact_message};
+pub use redact::{
+    JSON_SECRET, KEY_SHAPES, SECRET_ARG, USER_PASS, holds_secret, redact_command, redact_message,
+};
 pub use shell_view::{
     backticked_data, cd_target, cd_unresolved, path_view, shell_view, strip_heredocs,
 };
