@@ -17,6 +17,7 @@ pub struct RunIo<'a> {
     pub cleanable: &'a dyn Fn(&str) -> bool,
     pub sample: &'a dyn Fn() -> Option<serde_json::Value>,
     pub kept: &'a dyn Fn(&str) -> Option<String>,
+    pub prs: &'a dyn Fn(&[String]) -> Vec<ob_proto::gui::TopMenuPr>,
     /// Stdin and stdout are a terminal.
     pub terminal: bool,
     pub out: &'a mut dyn Write,

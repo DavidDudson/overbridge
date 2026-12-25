@@ -45,6 +45,7 @@ paths:
 - Draw loading and an empty list in ink, never a status colour, which means a failure.
 - Send anything that needs the server through `Actions` or a `TopHost` command, so a down server refuses it. A new card-menu entry that needs it carries `actions::DOWN` as its reason. `server_link.rs` alone holds the connection state.
 - Add a More menu entry as a `More` variant and a row in `more_menu.rs`, which the menu, the palette, the leader chord and the shortcuts sheet read. Take what the top pane offers (editor, buttons, cleanup eligibility) from `GET /view/menu/<ws>`; the GUI never decides it.
+- Add a fact to the agent pane heading in `agent_heading.rs`, from the focused card or the `procs` view. A `procs` read redraws only when the words shown change.
 - A notice is posted to `NoticeStack` and never takes focus; its timing lives in `ob_gui_api::Notices`. `changes.rs` alone picks which workspace changes post one, from sidebar reads; a first sight of a workspace posts nothing.
 - `overlays::command_palette` does its own filtering in `sections`, with the library's off; a caller passes groups and recent ids and takes `Chosen`.
 - Give the GUI no timer or idle poll, except the one shot that drops the next notice while one is leaving. Redraw only on input, resize, a server event whose read changed what is shown, or an opt-in follow mode that defaults off. A hidden terminal pane must not send frames to the window.
