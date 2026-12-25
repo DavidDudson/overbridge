@@ -804,10 +804,11 @@ mod tests {
         }
         let spec = Launch {
             env: vec![("out".into(), "kept".into()), ("a//b".into(), "odd".into())],
-            ..measured("echo $out; env | grep a//b", &report)
+            cmd: vec!["printenv".into(), "out".into(), "a//b".into()],
+            ..measured("", &report)
         };
         let (res, _) = run(&spec, ROOMY);
-        assert_eq!(res.tail, "kept\na//b=odd");
+        assert_eq!(res.tail, "kept\nodd");
         assert!(res.usage.is_some());
     }
 
