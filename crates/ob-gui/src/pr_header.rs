@@ -1,7 +1,6 @@
 use ob_gui_api::{Header, HeaderPr, PrState, Token};
 
 use crate::pr_merge;
-use crate::status_bar::Server;
 
 pub(crate) const ROW: u16 = 32;
 pub(crate) const CARD_ROW: u16 = 24;
@@ -52,13 +51,14 @@ impl HeaderAction {
             .find(|action| action.leader_key() == Some(name))
     }
 
-    pub(crate) fn blocked(self, header: &Header, server: Server) -> Option<&'static str> {
+    pub(crate) fn blocked(
+        self,
+        header: &Header,
+        refusal: Option<&'static str>,
+    ) -> Option<&'static str> {
         let lead = lead(header);
         let has = match self {
-            Self::Merge if server == Server::Disconnected => {
-                return Some("server disconnected");
-            }
-            Self::Merge => return pr_merge::target(header).err(),
+            Self::Merge => return refusal.or_else(|| pr_merge::target(header).err()),
             Self::Details => lead.is_some(),
             Self::CopyLink | Self::Open => lead.is_some_and(|pr| !pr.url.is_empty()),
         };
@@ -198,17 +198,14 @@ mod tests {
         let header = read(BARE);
 
         for action in HeaderAction::ALL {
-            assert_eq!(
-                action.blocked(&header, Server::Connected),
-                Some("no pull request")
-            );
+            assert_eq!(action.blocked(&header, None), Some("no pull request"));
         }
     }
 
     #[test]
-    fn a_disconnected_server_blocks_the_merge() {
+    fn a_refused_merge_says_why_before_the_pr_does() {
         assert_eq!(
-            HeaderAction::Merge.blocked(&read(STACKED), Server::Disconnected),
+            HeaderAction::Merge.blocked(&read(STACKED), Some("server disconnected")),
             Some("server disconnected")
         );
     }

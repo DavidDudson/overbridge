@@ -1,7 +1,6 @@
 use gpui::{ScrollHandle, Task};
 use ob_gui_views::TopView;
 
-use crate::pr_merge::Merge;
 use crate::top_host::TopHost;
 use crate::turns_host::TurnsHost;
 use crate::worker::Link;
@@ -16,7 +15,6 @@ pub(crate) struct TopState {
     pub(crate) shown: Option<usize>,
     pub(crate) details_open: bool,
     pub(crate) over_details: bool,
-    pub(crate) merge: Merge,
     pub(crate) link: Option<Link>,
     pub(crate) _listen: Option<Task<()>>,
 }

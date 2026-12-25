@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use ob_gui_api::{Header, PrState};
@@ -5,6 +6,7 @@ use ob_gui_views::ActionCall;
 use serde_json::Value;
 
 use crate::pr_header::lead;
+use crate::status_bar::Server;
 
 pub(crate) const ARM: Duration = Duration::from_secs(5);
 
@@ -56,58 +58,85 @@ pub(crate) fn target(header: &Header) -> Result<Target, &'static str> {
         .ok_or("the server named no head commit")
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) enum Merge {
-    #[default]
-    Idle,
-    Armed(Target, Instant),
-    Sent(Target),
-    Merged(Target),
+pub(crate) const fn refusal(server: Server, under_agent: bool) -> Option<&'static str> {
+    match server {
+        _ if under_agent => Some("only a person can merge"),
+        Server::Disconnected => Some("server disconnected"),
+        Server::Connecting | Server::Connected => None,
+    }
 }
 
-impl Merge {
-    pub(crate) fn press(&mut self, target: Target, now: Instant) -> Option<Target> {
-        let confirmed = match self {
-            Self::Armed(armed, at) => *armed == target && now.duration_since(*at) <= ARM,
-            Self::Sent(sent) | Self::Merged(sent) if sent.reference == target.reference => {
-                return None;
-            }
-            Self::Idle | Self::Sent(_) | Self::Merged(_) => false,
-        };
-        if confirmed {
-            *self = Self::Sent(target.clone());
-            return Some(target);
-        }
-        *self = Self::Armed(target, now);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Button {
+    pub(crate) label: &'static str,
+    pub(crate) disabled: bool,
+}
 
-        None
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stage {
+    Armed(String, Instant),
+    Sent,
+    Merged,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Merges(HashMap<String, Stage>);
+
+impl Merges {
+    pub(crate) fn press(&mut self, target: Target, now: Instant) -> Option<Target> {
+        let confirmed = match self.0.get(&target.reference) {
+            Some(Stage::Sent | Stage::Merged) => return None,
+            Some(Stage::Armed(head, at)) => *head == target.head && now.duration_since(*at) <= ARM,
+            None => false,
+        };
+        let stage = if confirmed {
+            Stage::Sent
+        } else {
+            Stage::Armed(target.head.clone(), now)
+        };
+        self.0.insert(target.reference.clone(), stage);
+
+        confirmed.then_some(target)
     }
 
     pub(crate) fn finished(&mut self, target: &Target, merged: bool) {
-        if matches!(self, Self::Sent(sent) if sent == target) {
-            *self = if merged {
-                Self::Merged(target.clone())
-            } else {
-                Self::Idle
-            };
+        if merged {
+            self.0.insert(target.reference.clone(), Stage::Merged);
+        } else {
+            self.0.remove(&target.reference);
         }
     }
 
-    pub(crate) fn label(&self, header: &Header, now: Instant) -> Option<&'static str> {
-        let url = lead(header).and_then(|pr| reference(&pr.url));
+    pub(crate) fn button(
+        &self,
+        header: &Header,
+        now: Instant,
+        refusal: Option<&str>,
+    ) -> Option<Button> {
+        let reference = lead(header).and_then(|pr| reference(&pr.url))?;
         let shown = target(header).ok();
-        match self {
-            Self::Merged(done) if url.as_ref() == Some(&done.reference) => Some("Merged"),
-            Self::Sent(sent) if url.as_ref() == Some(&sent.reference) => Some("Merging…"),
-            Self::Armed(armed, at)
-                if shown.as_ref() == Some(armed) && now.duration_since(*at) <= ARM =>
+        let busy = |label| {
+            Some(Button {
+                label,
+                disabled: true,
+            })
+        };
+        let label = match self.0.get(&reference) {
+            Some(Stage::Merged) => return busy("Merged"),
+            Some(Stage::Sent) => return busy("Merging…"),
+            Some(Stage::Armed(head, at))
+                if shown.as_ref().is_some_and(|shown| shown.head == *head)
+                    && now.duration_since(*at) <= ARM =>
             {
-                Some("Press again to merge")
+                "Press again to merge"
             }
-            Self::Idle | Self::Armed(..) | Self::Sent(_) | Self::Merged(_) => {
-                shown.map(|_| "Merge")
-            }
-        }
+            Some(Stage::Armed(..)) | None => "Merge",
+        };
+
+        shown.map(|_| Button {
+            label,
+            disabled: refusal.is_some(),
+        })
     }
 }
 
@@ -203,11 +232,11 @@ mod tests {
             (moved, 1, None),
         ];
         for (second, after, sent) in cases {
-            let mut merge = Merge::default();
+            let mut merges = Merges::default();
 
-            assert_eq!(merge.press(wanted(), start), None);
+            assert_eq!(merges.press(wanted(), start), None);
             assert_eq!(
-                merge.press(second, start + Duration::from_secs(after)),
+                merges.press(second, start + Duration::from_secs(after)),
                 sent
             );
         }
@@ -217,18 +246,37 @@ mod tests {
     fn a_merge_is_sent_once_and_a_refused_one_can_be_tried_again() {
         let start = Instant::now();
         let header = of(pr());
-        let mut merge = Merge::default();
-        merge.press(wanted(), start);
-        merge.press(wanted(), start);
+        let other = Target {
+            reference: "acme/lib#3".to_owned(),
+            ..wanted()
+        };
+        let shown = |merges: &Merges| merges.button(&header, start, None);
+        let button = |label, disabled| Some(Button { label, disabled });
+        let mut merges = Merges::default();
+        merges.press(wanted(), start);
+        merges.press(wanted(), start);
+        merges.press(other, start);
 
-        assert_eq!(merge.press(wanted(), start), None);
-        assert_eq!(merge.label(&header, start), Some("Merging…"));
-        merge.finished(&wanted(), false);
-        assert_eq!(merge.label(&header, start), Some("Merge"));
-        merge.press(wanted(), start);
-        merge.press(wanted(), start);
-        merge.finished(&wanted(), true);
-        assert_eq!(merge.label(&header, start), Some("Merged"));
+        assert_eq!(merges.press(wanted(), start), None);
+        assert_eq!(shown(&merges), button("Merging…", true));
+        merges.finished(&wanted(), false);
+        assert_eq!(shown(&merges), button("Merge", false));
+        merges.press(wanted(), start);
+        merges.press(wanted(), start);
+        merges.finished(&wanted(), true);
+        assert_eq!(shown(&merges), button("Merged", true));
+    }
+
+    #[test]
+    fn a_disconnected_server_or_an_agent_cannot_merge() {
+        let cases = [
+            (Server::Connected, false, None),
+            (Server::Disconnected, false, Some("server disconnected")),
+            (Server::Connected, true, Some("only a person can merge")),
+        ];
+        for (server, under_agent, expected) in cases {
+            assert_eq!(refusal(server, under_agent), expected);
+        }
     }
 
     #[test]
