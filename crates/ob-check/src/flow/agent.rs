@@ -75,6 +75,7 @@ pub(super) fn plan_of<'a>(
         vars,
         stdout_file,
         wake: run,
+        ..
     } = io;
     let to_file = stdout_file.is_some();
     let asked = text(vars, "CLAUDECODE").is_some();

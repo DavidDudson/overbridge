@@ -274,6 +274,7 @@ fn remove_listed(
                 ws,
                 claims: &claims,
             },
+            io.obd,
             &mut *io.err,
         )?;
     }

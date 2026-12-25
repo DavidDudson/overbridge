@@ -6,6 +6,7 @@ use crate::tabs::Tab;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
+    Orchestrator,
     Fleet,
     Reviews,
     Work,
@@ -24,7 +25,13 @@ pub(crate) struct Row {
     pub(crate) tab: Option<Tab>,
 }
 
-pub(crate) const SCREENS: [Row; 6] = [
+pub(crate) const SCREENS: [Row; 7] = [
+    Row {
+        screen: Screen::Orchestrator,
+        label: "Orchestrator",
+        key: "f1",
+        tab: Some(Tab::Orchestrator),
+    },
     Row {
         screen: Screen::Fleet,
         label: "Fleet",
@@ -110,6 +117,7 @@ mod tests {
         assert_eq!(
             bar,
             [
+                ("Orchestrator", "F1".to_owned()),
                 ("Fleet", "F2".to_owned()),
                 ("Reviews", "F3".to_owned()),
                 ("Work", "F4".to_owned()),
@@ -127,7 +135,7 @@ mod tests {
             ("f3", Some(Screen::Reviews)),
             ("f4", Some(Screen::Work)),
             ("f9", Some(Screen::Perf)),
-            ("f1", None),
+            ("f1", Some(Screen::Orchestrator)),
             ("f5", None),
             ("f6", Some(Screen::Running)),
             ("shift-f4", None),
@@ -146,12 +154,13 @@ mod tests {
     #[test]
     fn the_active_screen_follows_the_tab_over_the_pane() {
         let cases = [
-            (None, 0),
-            (Some(Tab::Prs), 1),
-            (Some(Tab::Work), 2),
-            (Some(Tab::Running), 3),
-            (Some(Tab::Requests), 4),
-            (Some(Tab::Perf), 5),
+            (Some(Tab::Orchestrator), 0),
+            (None, 1),
+            (Some(Tab::Prs), 2),
+            (Some(Tab::Work), 3),
+            (Some(Tab::Running), 4),
+            (Some(Tab::Requests), 5),
+            (Some(Tab::Perf), 6),
         ];
 
         for (open, expect) in cases {

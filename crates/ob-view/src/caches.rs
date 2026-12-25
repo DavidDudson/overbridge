@@ -52,8 +52,8 @@ pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
 }
 
 /// Bad rows and non-text notes are dropped.
-pub(crate) fn worklist(meta: &Path) -> worklist::Input {
-    let raw = read_json(&meta.join("worklist.json"));
+pub(crate) fn worklist(held: Option<&Value>) -> worklist::Input {
+    let raw = held.cloned();
     let waits = raw
         .as_ref()
         .and_then(|raw| raw.get("waits")?.as_array())

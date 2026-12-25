@@ -8,6 +8,7 @@ use ob_gui_views::{
 };
 
 use crate::daemon::Daemon;
+use crate::terminals::ORCHESTRATOR;
 use crate::top_host::Prefetched;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,15 +22,17 @@ pub(crate) enum Tab {
     Running,
     /// `@perf`: the review statistics.
     Perf,
+    Orchestrator,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Work,
         Self::Prs,
         Self::Requests,
         Self::Running,
         Self::Perf,
+        Self::Orchestrator,
     ];
 
     /// The tmux tab's name.
@@ -40,6 +43,7 @@ impl Tab {
             Self::Requests => "@requests",
             Self::Running => "@running",
             Self::Perf => "@perf",
+            Self::Orchestrator => ORCHESTRATOR,
         }
     }
 
@@ -50,6 +54,7 @@ impl Tab {
             Self::Requests => "Requests",
             Self::Running => "Running",
             Self::Perf => "Stats",
+            Self::Orchestrator => "Orchestrator",
         }
     }
 
@@ -64,6 +69,7 @@ impl Tab {
             Self::Requests => vec![ViewKey::Requests],
             Self::Running => vec![ViewKey::Apps],
             Self::Perf => vec![ViewKey::Stats],
+            Self::Orchestrator => Vec::new(),
         }
     }
 }
@@ -154,7 +160,7 @@ impl Tabs {
             Tab::Work => self.work.key(key),
             Tab::Prs => self.prs.key(key),
             Tab::Perf => self.stats.key(key),
-            Tab::Requests | Tab::Running => KeyOutcome::Ignored,
+            Tab::Requests | Tab::Running | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
 
@@ -163,7 +169,7 @@ impl Tabs {
             Tab::Work => self.work.view(),
             Tab::Prs => self.prs.view(),
             Tab::Perf => self.stats.view(),
-            Tab::Requests | Tab::Running => Vec::new(),
+            Tab::Requests | Tab::Running | Tab::Orchestrator => Vec::new(),
         }
     }
 }
@@ -192,6 +198,7 @@ mod tests {
                 "Tab: @requests Requests",
                 "Tab: @running Running",
                 "Tab: @perf Stats",
+                "Tab: @root Orchestrator",
             ]
         );
         assert_eq!(

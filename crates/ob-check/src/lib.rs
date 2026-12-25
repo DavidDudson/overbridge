@@ -17,5 +17,5 @@ mod progress_facts;
 mod shell_cmd;
 mod worklist_facts;
 
-pub use flow::{Exit, run};
+pub use flow::{Exit, Sources, run};
 pub use shell_cmd::{run_explore_shell, run_shell};

@@ -182,7 +182,7 @@ pub(crate) fn workspaces_of(
 
 pub(crate) fn facts(env: &Env, rows: &[PrRow], now_ms: u64) -> Facts {
     let urls: Vec<String> = rows.iter().map(|row| row.url.clone()).collect();
-    let silenced = ob_work::silenced_among(&env.meta(), &urls);
+    let silenced = ob_work::silenced_among(&env.meta(), None, &urls);
 
     let Some(state) = read_state(env) else {
         return Facts {
