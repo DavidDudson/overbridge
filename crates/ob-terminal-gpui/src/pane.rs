@@ -451,7 +451,9 @@ impl TerminalPane {
     }
 
     pub fn type_keys(&self, keys: &str) {
-        self.writer.send(keys.as_bytes().to_vec()).unwrap_or_default();
+        self.writer
+            .send(keys.as_bytes().to_vec())
+            .unwrap_or_default();
     }
 
     #[must_use]
