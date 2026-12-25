@@ -19,6 +19,7 @@ ob-feed = { path = "../ob-feed" }
 ob-git = { path = "../ob-git" }
 ob-mux = { path = "../ob-mux" }
 ob-pane = { path = "../ob-pane" }
+ob-proto = { path = "../ob-proto" }
 ob-sidebar = { path = "../ob-sidebar" }
 ob-spawn = { path = "../ob-spawn" }
 ob-top-cmd = { path = "../ob-top-cmd" }

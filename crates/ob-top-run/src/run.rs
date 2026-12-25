@@ -1,9 +1,10 @@
 use std::io::Write;
 
 use ob_cli::Env;
-use ob_top_cmd::TopPane;
+use ob_proto::gui::{TopEditor, TopMenu, TopMenuButton};
+use ob_top_cmd::{Action, Snapshot, TopPane, buttons};
 
-use crate::host::{Machine, Parts};
+use crate::host::{Machine, Parts, on_path, resolved};
 use crate::io::{RunIo, drive};
 use crate::read::{System, workspace_scope};
 use crate::top_run::{Detached, run_button};
@@ -17,6 +18,9 @@ enum Command {
     Button {
         id: String,
         repo: String,
+        ws: Option<String>,
+    },
+    Menu {
         ws: Option<String>,
     },
     Explore {
@@ -84,6 +88,13 @@ fn parse(args: &[String]) -> Option<Command> {
                 _ => Command::Usage,
             })
         }
+        ["top", "menu", ..] => {
+            let found = options(args.get(2..)?, &["--ws"])?;
+
+            Some(Command::Menu {
+                ws: pick(&found, "--ws"),
+            })
+        }
         ["explore", "panel", repo] if !repo.starts_with('-') => Some(Command::Explore {
             repo: (*repo).to_owned(),
         }),
@@ -100,6 +111,36 @@ fn workspace(env: &Env, named: Option<String>) -> Option<String> {
     named.or_else(|| env.name.clone())
 }
 
+fn menu(snap: &Snapshot, kept: Option<String>, installed: &dyn Fn(&str) -> bool) -> TopMenu {
+    let editor = buttons(snap).into_iter().find_map(|button| {
+        let Action::Editor { cmd, .. } = button.action else {
+            return None;
+        };
+
+        Some(TopEditor {
+            name: cmd
+                .first()
+                .map_or_default(|program| program.rsplit('/').next().unwrap_or(program).to_owned()),
+            argv: resolved(&cmd, installed),
+        })
+    });
+
+    TopMenu {
+        ws: snap.ws.clone(),
+        dir: snap.dir.clone(),
+        editor,
+        kept,
+        buttons: snap
+            .custom
+            .iter()
+            .map(|custom| TopMenuButton {
+                key: format!("{}/{}", custom.repo, custom.id),
+                label: custom.text.clone().unwrap_or_else(|| custom.label.clone()),
+            })
+            .collect(),
+    }
+}
+
 /// The exit code; none for another command.
 pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
     let command = parse(args)?;
@@ -114,6 +155,31 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
             1
         }
         Command::Explore { repo } => explore_panel::run(env, &repo, io),
+        Command::Menu { ws } => {
+            let Some(ws) = workspace(env, ws) else {
+                say(
+                    io.err,
+                    "overbridge: not inside a workspace. cd into one or pass --ws <name>",
+                );
+
+                return Some(1);
+            };
+            let never = |_: &str| false;
+            let snap = System::new(env, &never, &|| None).snapshot(&ws, &workspace_scope(env, &ws));
+
+            match serde_json::to_string(&menu(&snap, (io.kept)(&ws), &on_path)) {
+                Ok(text) => {
+                    say(io.out, &text);
+
+                    0
+                }
+                Err(fault) => {
+                    say(io.err, &format!("overbridge: {fault}"));
+
+                    1
+                }
+            }
+        }
         Command::Button { id, repo, ws } => {
             let Some(ws) = workspace(env, ws) else {
                 say(
@@ -185,6 +251,30 @@ mod tests {
     }
 
     #[test]
+    fn the_menu_is_what_the_pane_offers() -> Result<(), serde_json::Error> {
+        let snap: Snapshot = serde_json::from_str(
+            r#"{"ws":"w1","dir":"/w/w1","links":[],"apps":[],"headline":null,"title":null,"usage":null,"ide":null,"editor":"zed","panes":null,"back":null,"cleanup":false,"message":null,
+            "custom":[{"repo":"api","id":"check","label":"Run the check","side":"left","run":true,"env":{},"url":null,"text":null,"color":null}]}"#,
+        )?;
+
+        let got = menu(&snap, Some("w1 is not finished".to_owned()), &|name| {
+            name == "zeditor"
+        });
+
+        assert_eq!(
+            serde_json::to_value(got)?,
+            serde_json::json!({
+                "ws": "w1",
+                "dir": "/w/w1",
+                "editor": {"name": "zed", "argv": ["zeditor"]},
+                "kept": "w1 is not finished",
+                "buttons": [{"key": "api/check", "label": "Run the check"}],
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
     fn the_three_commands_are_told_from_their_neighbours() {
         let button = |ws: Option<&str>| Command::Button {
             id: "deploy".to_owned(),
@@ -205,6 +295,13 @@ mod tests {
                     ws: Some("w1".to_owned()),
                 }),
             ),
+            (
+                vec!["top", "menu", "--ws", "w1"],
+                Some(Command::Menu {
+                    ws: Some("w1".to_owned()),
+                }),
+            ),
+            (vec!["top", "menu", "--force"], None),
             (vec!["top", "refresh", "--ws", "w1"], None),
             (vec!["top", "press", "b"], None),
             (vec!["top", "sweep"], None),

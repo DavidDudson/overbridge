@@ -118,7 +118,7 @@ pub use hosted_net::SocketApi;
 pub use rm::{RemoveError, RemoveIo, remove_workspace};
 pub use rm_apps::stop_apps;
 pub use rm_begin::{Begin, BeginIo, Landing, SpawnError, begin_removal, leave_tab, worker_spawner};
-pub use rm_recheck::workspace_cleanable;
+pub use rm_recheck::{cleanup_refusal, workspace_cleanable};
 
 use failure::Failure;
 

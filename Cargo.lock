@@ -6239,6 +6239,7 @@ dependencies = [
  "ob-ids",
  "ob-mux",
  "ob-pane",
+ "ob-proto",
  "ob-sidebar",
  "ob-spawn",
  "ob-top-cmd",

@@ -707,10 +707,13 @@ async fn local_view(
 async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Response<Body> {
     let diff = core.diffs().zip(crate::diff_run::diff_of(path));
     let local = core.diffs().zip(crate::local_run::local_of(path));
+    let menu = core.diffs().zip(crate::menu_run::menu_of(path));
     let answered = if let Some((handle, ws)) = diff {
         crate::diff_run::answer(handle, ws, query).await
     } else if let Some((handle, ws)) = local {
         local_view(handle, core.gh(), ws).await
+    } else if let Some((handle, ws)) = menu {
+        crate::menu_run::answer(handle.root().to_path_buf(), ws).await
     } else {
         Reply::json(404, &serde_json::json!({ "error": "not found" }))
     };

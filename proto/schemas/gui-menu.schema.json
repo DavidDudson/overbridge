@@ -1,0 +1,75 @@
+{
+  "$defs": {
+    "TopEditor": {
+      "properties": {
+        "argv": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "argv"
+      ],
+      "type": "object"
+    },
+    "TopMenuButton": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "label"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "buttons": {
+      "items": {
+        "$ref": "#/$defs/TopMenuButton"
+      },
+      "type": "array"
+    },
+    "dir": {
+      "type": "string"
+    },
+    "editor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TopEditor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kept": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ws": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ws",
+    "dir",
+    "buttons"
+  ],
+  "title": "TopMenu",
+  "type": "object"
+}
