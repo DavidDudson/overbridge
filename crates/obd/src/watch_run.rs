@@ -5,6 +5,7 @@
 //! <kind>`, which prints JSON. One snapshot per tick, one process per effect, each with a time
 //! limit.
 
+use crate::live::MachineStore;
 use crate::pass;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ob_fs::{LockPolicy, SystemPace, UpdateError, read_json, update_json, write_atomic};
+use ob_fs::{LockPolicy, SystemPace, UpdateError, read_json, update_json};
 use ob_gh::{
     MAX_PAGE_SIZE, PrListKind, bundle_file, context_dir, parse_utc, read_prlist, read_stored,
 };
@@ -50,12 +51,6 @@ const EXTRA_MS: u64 = 300_000;
 const MAIN_RED_MS: u64 = 30_000;
 /// How long a removal mark hides the workspace before its worker has written its pid.
 const REMOVING_GRACE_MS: u64 = 30_000;
-
-/// `<meta>/watch-status.json`: what the last tick left unwatched, for `overbridge watch ls`.
-#[must_use]
-pub(crate) fn status_path(meta: &Path) -> PathBuf {
-    meta.join("watch-status.json")
-}
 
 fn epoch_ms() -> u64 {
     SystemTime::now()
@@ -216,6 +211,7 @@ pub(crate) struct WatchRunner {
     pub pid: u32,
     /// The command that starts `overbridge`.
     pub shim: Vec<String>,
+    pub machine: Arc<MachineStore>,
 }
 
 struct Port<'a> {
@@ -518,8 +514,7 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
     })
 }
 
-/// Write `watch-status.json`.
-fn write_status(meta: &Path, state: &State, report: &WatchReport, now: u64) {
+fn status_of(state: &State, report: &WatchReport, now: u64) -> Value {
     let mut status = json!({
         "at": iso(ob_history::num::to_f64(now)),
         "watched": state.watching.as_ref().map_or(0, BTreeMap::len),
@@ -539,10 +534,7 @@ fn write_status(meta: &Path, state: &State, report: &WatchReport, now: u64) {
             fields.insert("duplicates".into(), Value::Array(dupes));
         }
     }
-    let text = serde_json::to_string_pretty(&status).unwrap_or_default();
-    if let Err(err) = write_atomic(&status_path(meta), format!("{text}\n").as_bytes()) {
-        tracing::warn!(error = %err, "watch: could not write the status");
-    }
+    status
 }
 
 /// Whether a tick is due, and if so, take it: one state edit under the lock, so a sidebar's tick
@@ -711,7 +703,8 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     }
     let report = enabled.then(|| {
         let report = watch_tick(&mut port);
-        write_status(&run.meta, &port.state(), &report, epoch_ms());
+        run.machine
+            .keep_watch(status_of(&port.state(), &report, epoch_ms()));
         port.refresh_main_ci();
         report
     });
@@ -809,6 +802,7 @@ mod tests {
             meta: dir.path().to_path_buf(),
             pid: std::process::id().saturating_add(1),
             shim: recording_shim(dir.path()),
+            machine: Arc::default(),
         };
         (dir, run)
     }

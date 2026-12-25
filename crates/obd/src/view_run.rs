@@ -45,6 +45,7 @@ const BUILT: [&str; 18] = [
     "perf",
     "procs",
     "usage",
+    "machine",
 ];
 
 /// The config sections a frontend may read from `GET /view/config/<section>`: the tunables of its

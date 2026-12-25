@@ -753,6 +753,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             ping: presence_ping(&own),
             next: next_tab(),
             remove: &remove,
+            machine: &top_cmd::machine_view,
             err: &mut stderr,
         },
     )
@@ -1435,6 +1436,7 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
             err: &mut stderr,
         },
         &stored_usage,
+        &top_cmd::machine_view,
     );
     std::io::stdout().flush().unwrap_or_default();
 

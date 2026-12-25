@@ -38,6 +38,7 @@ use crate::facts::{Claim, GitFacts};
 use crate::git_reads::{base_branch, head_time, registered_branch, stack_layers};
 use crate::judge::{Reads as JudgeReads, RootJudge};
 use crate::listing::{Inputs as ListingInputs, Listing};
+use crate::machine_view;
 use crate::polling::Polling;
 use crate::presence::{Ping, Presence, in_background};
 use crate::queue::QueueRead;
@@ -74,6 +75,7 @@ pub struct Io<'a> {
     pub next: Arc<dyn Fn() + Send + Sync>,
     /// Kills a workspace, unsaved work and all; returns why it was refused.
     pub remove: &'a dyn Fn(&str) -> Option<String>,
+    pub machine: &'a dyn Fn() -> Option<Value>,
     pub err: &'a mut dyn Write,
 }
 
@@ -260,7 +262,9 @@ fn polling<'a>(
     mux: &'a dyn Mux,
     program: &[String],
     meta: &Path,
+    fetch: &'a dyn Fn() -> Option<Value>,
 ) -> Polling<'a, Source<'a>, RootJudge<'a>, RootExtras<'a>> {
+    let machine = machine_view::shared(fetch, now_ms);
     let state_file = meta.join("state.json");
     let meta = meta.to_path_buf();
     let config = Rc::new(RefCell::new(RootConfig::new(
@@ -292,6 +296,7 @@ fn polling<'a>(
         meta.clone(),
         env.root.clone(),
         CardFactsInputs {
+            machine: Box::new(machine_view::handle(&machine)),
             now_ms: Box::new(now_ms),
             head_time: Box::new(|tree| head_time(|wt| CliGit::default().head_time_ms(wt), tree)),
             idle_days: Box::new({
@@ -326,11 +331,7 @@ fn polling<'a>(
         }),
     );
     let judge = RootJudge::new(JudgeReads {
-        reaped: Box::new({
-            let meta = meta.clone();
-
-            move || read_reap_marks(&meta, now_ms())
-        }),
+        reaped: Box::new(move || read_reap_marks(machine().as_deref(), now_ms())),
         cards: Box::new(move || {
             feed.refresh(Box::new(|_change| {}));
 
@@ -463,7 +464,8 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     let meta = env.meta();
     let program = io.self_command.to_vec();
     let mux = io.mux;
-    let polling = polling(env, mux, &program, &meta).with_presence(presence(env, &io.ping));
+    let polling =
+        polling(env, mux, &program, &meta, io.machine).with_presence(presence(env, &io.ping));
     let own_tab = own.to_owned();
     let next = {
         let next = Arc::clone(&io.next);
