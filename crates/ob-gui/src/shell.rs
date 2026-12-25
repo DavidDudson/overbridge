@@ -68,8 +68,8 @@ use crate::full_diff::{self, read_label};
 use crate::key_groups::Place;
 use crate::launch;
 use crate::layout::{
-    Layout, agents_width, diff_files, drawer_budget, drawer_height, layout, running_panel,
-    top_beside_drawer,
+    Layout, agents_width, diff_files, drawer_budget, drawer_height, layout, review_list,
+    running_panel, top_beside_drawer,
 };
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -95,6 +95,7 @@ use crate::removal;
 use crate::removal_view;
 use crate::requests_host::{Job, RequestsHost};
 use crate::requests_view;
+use crate::review_diff::{DiffJob, ReadDiffs, ReviewDiff};
 use crate::review_host::{self, ReviewHost};
 use crate::running;
 use crate::running_view::{self, RunningScreen};
@@ -118,7 +119,7 @@ use crate::work_table::{Clicks, work_table};
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
-use ob_gui_views::ViewKey;
+use ob_gui_views::{PrKind, ViewKey};
 
 const PAD: f32 = 8.0;
 const PERF_REFRESH: &str = "/refresh/perf?force=1&async=1";
@@ -278,6 +279,7 @@ pub(crate) struct Shell {
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
     reviews_scroll: ScrollHandle,
+    review_diff: ReviewDiff,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
     perf_scroll: ScrollHandle,
@@ -426,6 +428,7 @@ impl Shell {
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
             reviews_scroll: ScrollHandle::new(),
+            review_diff: ReviewDiff::default(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
             perf_scroll: ScrollHandle::new(),
@@ -1366,6 +1369,9 @@ impl Shell {
         body: Result<String, FetchError>,
         cx: &mut Context<'_, Self>,
     ) {
+        if *key == ViewKey::Prs(PrKind::Reviews) {
+            self.review_diff.stale();
+        }
         let suggested = match (key, &body) {
             (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
             _ => false,
@@ -1983,6 +1989,9 @@ impl Shell {
         if self.binding_prompt_key(tab, keystroke, cx) {
             return true;
         }
+        if tab == Tab::Prs && self.review_diff_key(key, cx) {
+            return true;
+        }
         let window_before = self.tabs.perf_shown().window();
         let outcome = if tab == Tab::Running {
             self.running_key(key, window, cx)
@@ -2587,6 +2596,7 @@ impl Shell {
     /// Shell colours and open diff panes change at once; terminal panes only when started from now on.
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
+        self.review_diff.set_theme(theme.clone());
         kit::apply(&theme, cx);
         self.terminals.set_theme(theme.clone());
         self.notices
@@ -2687,6 +2697,128 @@ impl Shell {
         )
     }
 
+    fn review_diff_key(&mut self, key: &Key, cx: &Context<'_, Self>) -> bool {
+        let (used, copied) = self.review_diff.key(key);
+        if let Some(text) = copied {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+        used
+    }
+
+    fn reviews_area(
+        &mut self,
+        rows: &[ViewLine],
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        if let Some(job) = self.review_diff.want(self.tabs.review_targets()) {
+            self.load_review_diff(job, cx);
+        }
+        let width = f32::from(window.viewport_size().width);
+        let lines = || lines_view::scrolled(rows, &self.theme, &self.reviews_scroll);
+        let beside = review_list(width);
+        if self.review_diff.full() {
+            return self.review_diff_area(window, "Close (D)", cx);
+        }
+        let Some(list) = beside.filter(|_| !self.tabs.review_targets().is_empty()) else {
+            return lines().into_any_element();
+        };
+        let lines = div()
+            .id("review-list")
+            .w(px(list))
+            .flex_none()
+            .h_full()
+            .overflow_hidden()
+            .child(lines())
+            .into_any_element();
+        let diff = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .child(self.review_diff_area(window, "Full diff (D)", cx));
+        div()
+            .size_full()
+            .flex()
+            .flex_row()
+            .child(lines)
+            .child(diff)
+            .into_any_element()
+    }
+
+    fn review_diff_area(
+        &mut self,
+        window: &Window,
+        hint: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let picker = cx.weak_entity();
+        let on_pick: OnPick = Rc::new(move |pick, _, cx| {
+            picker
+                .update(cx, |shell, cx| shell.pick_in_review_diff(pick, cx))
+                .unwrap_or_default();
+        });
+        let status = self.review_diff.status();
+        let viewport = window.viewport_size();
+        let width = f32::from(viewport.width);
+        let Some(pane) = self.review_diff.pane() else {
+            return div()
+                .p(px(f32::from(space::S8)))
+                .child(status)
+                .into_any_element();
+        };
+        pane.resized(Size {
+            width: u32::from(viewport.width),
+            height: u32::from(viewport.height)
+                .saturating_sub(u32::from(size::TITLE_BAR))
+                .saturating_sub(u32::from(size::PANE_HEADER)),
+        });
+        let count = read_label(
+            pane.state().files().len(),
+            pane.hidden().0,
+            pane.state().everything(),
+        );
+        let files = pane.file_column(&on_pick);
+        let body = pane.view_picking(&on_pick);
+        full_diff::frame(
+            &self.theme,
+            div().px(px(f32::from(space::S8))).child(hint),
+            full_diff::Column {
+                width: diff_files(width),
+                count,
+                files,
+            },
+            body,
+        )
+    }
+
+    fn pick_in_review_diff(&mut self, pick: Pick, cx: &mut Context<'_, Self>) {
+        if let Some(text) = self.review_diff.pick(pick) {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+        cx.notify();
+    }
+
+    fn load_review_diff(&self, job: DiffJob, cx: &Context<'_, Self>) {
+        let daemon = self.daemon.clone();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move { job.load(daemon.as_ref()) })
+                .await;
+            this.update(cx, |shell, cx| shell.show_review_diff(loaded, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn show_review_diff(&mut self, loaded: ReadDiffs, cx: &mut Context<'_, Self>) {
+        if self.review_diff.install(loaded, self.theme.clone()) {
+            cx.notify();
+        }
+    }
+
     fn overlay_area(
         &mut self,
         window: &Window,
@@ -2706,8 +2838,7 @@ impl Shell {
             }
         };
         if self.overlay == Overlay::Tab(Tab::Prs) {
-            let lines = lines_view::scrolled(&rows, &self.theme, &self.reviews_scroll);
-            return Some(lines.into_any_element());
+            return Some(self.reviews_area(&rows, window, cx));
         }
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
@@ -6151,6 +6282,55 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap_or_default();
 
         assert_eq!((loaded, reloaded), (Some(1), Some(1)));
+    }
+
+    #[gpui::test]
+    fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
+        cx: &mut TestAppContext,
+    ) {
+        let sock = PathBuf::from("/tmp").join(format!("obg-rd-{}.sock", std::process::id()));
+        let _server =
+            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Full).expect("binds");
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme: theme.clone(),
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let reborrowed = &mut *window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+                shell.toggle_tab(Tab::Prs, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        let read = shell.update(cx, |shell, _| {
+            shell.review_diff.pane().is_some_and(|pane| pane.rows() > 1)
+        });
+        cx.simulate_keystrokes("shift-d");
+        cx.run_until_parked();
+        let full = shell.update(cx, |shell, _| shell.review_diff.full());
+
+        assert_eq!((read, full), (true, true));
     }
 
     #[gpui::test]

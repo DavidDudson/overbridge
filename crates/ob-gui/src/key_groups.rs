@@ -70,6 +70,7 @@ const REVIEWS: &[Row] = &[
     row(&["s"], "Sort"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open on GitHub"),
+    row(&["D"], "Full diff of the review"),
     row(&["enter"], "Open the review workspace"),
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
@@ -487,7 +488,10 @@ mod tests {
             ),
             (
                 Place::Reviews,
-                taken(true, consumes(|| Box::new(PrsPane::default()))),
+                taken(true, |key| {
+                    PrsPane::default().key(key) == KeyOutcome::Consumed
+                        || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
+                }),
             ),
             (
                 Place::Requests,

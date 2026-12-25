@@ -19,6 +19,10 @@ pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
 }
 
+pub(crate) fn review_list(width: f32) -> Option<f32> {
+    (width > f32::from(size::NARROW)).then(|| agents_width(width))
+}
+
 pub(crate) fn agents_width(width: f32) -> f32 {
     f32::from(size::AGENT_LIST).min(width * 0.4)
 }
@@ -102,6 +106,12 @@ mod tests {
     fn the_app_panel_sits_beside_the_table_only_when_both_fit() {
         assert_eq!(running_panel(1280.0, 260.0), PanelPlace::Beside);
         assert_eq!(running_panel(1279.0, 260.0), PanelPlace::Below);
+    }
+
+    #[test]
+    fn the_review_diff_sits_beside_the_list_only_in_a_wide_window() {
+        assert_eq!(review_list(1100.0), None);
+        assert!(review_list(1101.0).is_some());
     }
 
     #[test]
