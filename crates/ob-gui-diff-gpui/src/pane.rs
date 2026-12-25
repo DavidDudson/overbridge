@@ -481,13 +481,16 @@ impl DiffPane {
             .and_then(|index| self.state.files().get(index))
             .map(|file| file.path.clone());
         let current = self.state.current_file();
+        let listed = self.state.on_hidden_file();
         let kept = path.and_then(|path| {
             let stays = current.filter(|at| files.get(*at).is_some_and(|file| file.path == path));
             stays.or_else(|| files.iter().position(|file| file.path == path))
         });
         self.set_files(files, focus);
         let moved = changed.is_some_and(|index| self.state.goto_file(index, self.rows));
-        if let Some(index) = kept.filter(|_| !moved) {
+        if let Some(index) = kept.filter(|_| !moved)
+            && !(listed && self.state.goto_hidden(index, self.rows))
+        {
             self.state.goto_file(index, self.rows);
         }
         true
@@ -937,6 +940,9 @@ impl Pane<AnyElement> for DiffPane {
             self.open_list();
             return KeyOutcome::Consumed;
         }
+        if command == Command::OpenHidden && !self.state.on_hidden_file() {
+            return KeyOutcome::Ignored;
+        }
         self.refused = self.refusal(command);
         if self.refused.is_some() {
             return KeyOutcome::Consumed;
@@ -1090,6 +1096,38 @@ mod tests {
                 true,
                 true
             )
+        );
+    }
+
+    #[test]
+    fn enter_is_left_to_the_shell_off_a_hidden_row_and_a_reload_keeps_the_hidden_row() {
+        let hidden = FileFocus {
+            note: FileNote {
+                path: "b.rs".to_owned(),
+                hidden: true,
+                reason: Some(HideReason::Docs),
+                same_as: None,
+                hunks: Vec::new(),
+            },
+            context: 1,
+            relaxed_context: 3,
+        };
+        let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+        pane.refresh(
+            vec![file("a.rs", "one"), file("b.rs", "two")],
+            vec![None, Some(hidden.clone())],
+        );
+        let off = key(&mut pane, "enter");
+
+        pane.state.pick_row(usize::MAX, 20);
+        pane.refresh(
+            vec![file("a.rs", "changed"), file("b.rs", "two")],
+            vec![None, Some(hidden)],
+        );
+
+        assert_eq!(
+            (off, pane.state().on_hidden_file()),
+            (KeyOutcome::Ignored, true)
         );
     }
 

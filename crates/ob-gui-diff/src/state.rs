@@ -135,6 +135,27 @@ impl DiffState {
         self.reveal(height);
     }
 
+    #[must_use]
+    pub fn on_hidden_file(&self) -> bool {
+        matches!(
+            self.layout.row(self.cursor),
+            Some(Row::Hidden { file: Some(_) })
+        )
+    }
+
+    fn in_hidden_section(&self) -> bool {
+        matches!(self.layout.row(self.cursor), Some(Row::Hidden { .. }))
+    }
+
+    pub fn goto_hidden(&mut self, file: usize, height: usize) -> bool {
+        let row = self
+            .layout
+            .window(0, self.layout.len())
+            .iter()
+            .position(|row| matches!(row, Row::Hidden { file: Some(at) } if *at == file));
+        self.jump(row, height)
+    }
+
     pub fn toggle_hidden(&mut self, height: usize) -> bool {
         let Some(&Row::Hidden { file: Some(file) }) = self.layout.row(self.cursor) else {
             return false;
@@ -317,6 +338,9 @@ impl DiffState {
 
     /// Puts the cursor on the next drawn file's header. False on the last one.
     pub fn next_file(&mut self, height: usize) -> bool {
+        if self.in_hidden_section() {
+            return false;
+        }
         let from = self.current_file().map_or(0, |file| file.saturating_add(1));
         let next = (from..self.files.len()).find(|&next| self.layout.file_row(next).is_some());
         next.is_some_and(|file| self.goto_file(file, height))
@@ -324,6 +348,12 @@ impl DiffState {
 
     /// Puts the cursor on the header of the file it is in, or of the one before when it is already there.
     pub fn prev_file(&mut self, height: usize) -> bool {
+        if self.in_hidden_section() {
+            let last = (0..self.files.len())
+                .rev()
+                .find(|&file| self.layout.file_row(file).is_some());
+            return last.is_some_and(|file| self.goto_file(file, height));
+        }
         let Some(file) = self.current_file() else {
             return false;
         };

@@ -324,6 +324,21 @@ mod tests {
     }
 
     #[test]
+    fn file_steps_from_the_hidden_section_go_back_to_the_last_drawn_file_only() {
+        let mut state = state();
+        state.move_cursor(Move::Down(usize::MAX), 80);
+        let listed = state.cursor();
+
+        let onward = (state.next_file(80), state.cursor());
+        let back = state.prev_file(80);
+
+        assert_eq!(
+            (onward, back, state.current_file()),
+            ((false, listed), true, Some(0))
+        );
+    }
+
+    #[test]
     fn enter_opens_nothing_off_a_hidden_row() {
         let mut state = state();
 
