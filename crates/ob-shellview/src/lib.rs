@@ -14,6 +14,7 @@ mod redact;
 mod redact_tests;
 mod shell_view;
 mod split;
+mod tokens;
 
 pub use bash_pattern::{
     MAX_PATTERN, OutputSize, PatternResult, ScriptProfile, bash_pattern, collapse_word,
@@ -29,3 +30,4 @@ pub use shell_view::{
     backticked_data, cd_target, cd_unresolved, path_view, shell_view, strip_heredocs,
 };
 pub use split::{Refused, split_command};
+pub use tokens::command_pieces;

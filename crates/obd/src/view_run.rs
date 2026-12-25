@@ -26,8 +26,9 @@ use crate::view_extra;
 
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-const BUILT: [&str; 17] = [
+const BUILT: [&str; 18] = [
     "apps",
+    "find",
     "sidebar",
     "agent",
     "turns",
@@ -266,6 +267,7 @@ mod tests {
                 view_of("/view/stats"),
                 view_of("/view/review"),
                 view_of("/view/proposals"),
+                view_of("/view/find/feat%2F7"),
                 view_of("/view/other"),
                 view_of("/status"),
             ],
@@ -278,6 +280,7 @@ mod tests {
                 Some("stats"),
                 Some("review"),
                 Some("proposals"),
+                Some("find/feat%2F7"),
                 None,
                 None
             ]

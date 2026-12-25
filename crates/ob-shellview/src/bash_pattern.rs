@@ -11,6 +11,7 @@ use crate::js::{
     self, group, is_match, is_ws, re, replace_with, sub, trim, utf16_len, utf16_prefix, words,
 };
 use crate::shell_view::shell_view;
+use crate::tokens::{command_pieces, tokens};
 
 pub const MAX_PATTERN: usize = 200;
 
@@ -247,6 +248,22 @@ impl Tokenizer {
 /// Splits into words and operators (`&&`, `||`, `;`, `|`, newline); quoted text stays inside its word.
 #[must_use]
 pub fn tokenize(text: &str) -> Vec<String> {
+    if let Some(found) = tokens(text) {
+        return found
+            .into_iter()
+            .map(|token| {
+                token.operator.map_or_else(
+                    || {
+                        text.get(token.start..token.end)
+                            .unwrap_or_default()
+                            .to_owned()
+                    },
+                    str::to_owned,
+                )
+            })
+            .collect();
+    }
+
     let mut state = Tokenizer {
         chars: text.chars().collect(),
         index: 0,
@@ -639,8 +656,7 @@ pub struct ScriptProfile {
     pub json: bool,
 }
 
-/// The first segment that is not a setup word, or the first command of a loop body.
-pub fn running_segment(command: &str) -> String {
+fn cut_at_separators(command: &str) -> Vec<&str> {
     let mut segments: Vec<&str> = Vec::new();
     let mut last = 0;
 
@@ -651,6 +667,22 @@ pub fn running_segment(command: &str) -> String {
 
     segments.push(trim(js::from(command, last)));
     segments.retain(|text| !text.is_empty());
+
+    segments
+}
+
+/// The first segment that is not a setup word, or the first command of a loop body.
+#[must_use]
+pub fn running_segment(command: &str) -> String {
+    let segments = command_pieces(command, true).map_or_else(
+        || cut_at_separators(command),
+        |pieces| {
+            pieces
+                .into_iter()
+                .map(|piece| trim(piece.split('\n').next().unwrap_or_default()))
+                .collect()
+        },
+    );
 
     let head = |text: &str| words(text).next().unwrap_or("").to_owned();
     let active: Vec<&str> = segments
@@ -877,4 +909,18 @@ pub fn failure_class(error: &str, interrupted: bool) -> String {
         || format!("error: {class}"),
         |ch| format!("exit {ch}: {class}"),
     )
+}
+
+#[cfg(test)]
+mod running_tests {
+    use rstest::rstest;
+
+    use super::running_segment;
+
+    #[rstest]
+    #[case::quoted_lines("PASS='a\npw\nb' && ./run", "PASS='a")]
+    #[case::array_lines("x=(\n pw\n)\nls", "x=(")]
+    fn first_line_only(#[case] cmd: &str, #[case] want: &str) {
+        assert_eq!(running_segment(cmd), want);
+    }
 }

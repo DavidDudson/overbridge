@@ -15,15 +15,6 @@ pub(crate) struct Choice {
 
 const RESTART: &str = "Restart the agent";
 
-pub(crate) fn more(card: &Card, server: Server) -> [Choice; 1] {
-    [Choice {
-        label: RESTART,
-        action: Action::Restart,
-        reason: (server == Server::Disconnected)
-            .then_some(DOWN)
-            .or_else(|| card.iceboxed.then_some("frozen")),
-    }]
-}
 /// From the first claim that has one.
 pub(crate) fn pull_request(card: &Card) -> Option<(&str, u64)> {
     card.claims
@@ -59,10 +50,10 @@ pub(crate) fn choices(card: &Card, listed: bool, server: Server) -> [Choice; 6] 
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Action, Activity, Card, Claim, Face};
+    use ob_gui_api::{Activity, Card, Claim, Face};
     use pretty_assertions::assert_eq;
 
-    use super::{choices, more};
+    use super::choices;
     use crate::status_bar::Server;
 
     fn card(pr: Option<u64>, iceboxed: bool) -> Card {
@@ -101,20 +92,6 @@ mod tests {
                 Some("server disconnected"),
             ]
         );
-        assert_eq!(
-            more(&card(Some(7), false), Server::Disconnected).map(|choice| choice.reason),
-            [Some("server disconnected")]
-        );
-    }
-
-    #[test]
-    fn the_more_menu_restarts_any_workspace_but_a_frozen_one() {
-        for (iceboxed, reason) in [(false, None), (true, Some("frozen"))] {
-            let entries = more(&card(None, iceboxed), Server::Connected)
-                .map(|choice| (choice.label, choice.action, choice.reason));
-
-            assert_eq!(entries, [("Restart the agent", Action::Restart, reason)]);
-        }
     }
 
     #[test]

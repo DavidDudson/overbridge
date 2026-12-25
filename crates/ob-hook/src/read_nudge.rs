@@ -506,6 +506,10 @@ fn quoted_step(chars: &[char], index: &mut usize, open: char, cur: &mut String) 
 
 /// `cmd` cut at the separators (`&&`, `||`, `;`, newline) that sit outside quotes; a single `|` stays, so a pipeline is one segment.
 pub(crate) fn segments(cmd: &str) -> Vec<String> {
+    if let Some(pieces) = ob_shellview::command_pieces(cmd, false) {
+        return pieces.into_iter().map(str::to_owned).collect();
+    }
+
     let chars: Vec<char> = cmd.chars().collect();
     let mut out: Vec<String> = Vec::new();
     let mut quote: Option<char> = None;

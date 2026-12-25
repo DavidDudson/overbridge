@@ -9,6 +9,7 @@ use ob_gui_api::{Command, Target};
 use crate::actions::DOWN;
 use crate::controller::{MORE_COMMAND, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND};
 use crate::key_groups::{self, Binding, Place};
+use crate::more_menu::{More, Row as MoreRow};
 use crate::overlays::command_palette::{Entry, Group};
 use crate::pr_header::HeaderAction;
 use crate::screens::{SCREENS, key_label};
@@ -28,6 +29,7 @@ pub(crate) enum Choice {
     Command(Target),
     Workspace(String),
     Header(HeaderAction),
+    More(More),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +74,7 @@ pub(crate) struct State<'a> {
     pub(crate) commands: &'a [Command],
     pub(crate) buttons: &'a [Command],
     pub(crate) header: &'a [HeaderEntry],
+    pub(crate) more: &'a [MoreRow],
 }
 
 #[derive(Debug)]
@@ -224,6 +227,29 @@ impl Builder {
         }
     }
 
+    fn more(&mut self, rows: &[MoreRow], leader: Option<&str>, listed: &[Command]) {
+        for row in rows {
+            if let More::Button(button) = &row.what
+                && listed
+                    .iter()
+                    .any(|command| matches!(&command.target, Target::Button(key) if key == button))
+            {
+                continue;
+            }
+            let key = leader
+                .zip(row.what.leader_key())
+                .map(|(leader, key)| format!("{} {key}", key_label(leader)));
+            let id = if let More::Button(button) = &row.what {
+                format!("command:{button}")
+            } else {
+                format!("key:{}", row.what.id())
+            };
+            self.actions
+                .push(entry(&id, &row.label, key, row.reason.clone()));
+            self.choices.insert(id, Choice::More(row.what.clone()));
+        }
+    }
+
     fn commands(&mut self, commands: &[Command], reason: Option<&str>) {
         for command in commands {
             let Target::Button(button) = &command.target else {
@@ -260,6 +286,7 @@ pub(crate) fn model(state: &State<'_>) -> Model {
         builder.sidebar_without_chord();
     }
     builder.header(state.header, state.leader);
+    builder.more(state.more, state.leader, state.buttons);
     builder.commands(state.commands, None);
     let refused = if state.server == Server::Disconnected {
         Some(DOWN)
@@ -329,6 +356,7 @@ pub(crate) fn keystroke(key: &str) -> Option<Keystroke> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::sync::LazyLock;
 
     use ob_gui_api::key_name;
     use pretty_assertions::assert_eq;
@@ -364,6 +392,18 @@ mod tests {
         },
     ];
 
+    static MORE: LazyLock<Vec<MoreRow>> = LazyLock::new(|| {
+        More::KEYED
+            .into_iter()
+            .map(|what| MoreRow {
+                label: what.title().to_owned(),
+                what,
+                reason: None,
+                note: None,
+            })
+            .collect()
+    });
+
     fn state<'a>(here: Place, workspaces: &'a [(&'a str, bool)]) -> State<'a> {
         State {
             here,
@@ -380,6 +420,7 @@ mod tests {
             commands: &[],
             buttons: &[],
             header: &HEADER,
+            more: &MORE,
         }
     }
 
@@ -391,6 +432,42 @@ mod tests {
             .find(|entry| entry.id.as_ref() == id)
             .cloned()
             .expect(id)
+    }
+
+    #[test]
+    fn a_configured_button_the_top_view_does_not_list_still_has_an_entry() {
+        let rows = [MoreRow {
+            what: More::Button("api/deploy".to_owned()),
+            label: "Deploy".to_owned(),
+            reason: None,
+            note: None,
+        }];
+
+        let model = model(&State {
+            more: &rows,
+            ..state(Place::Window, &[])
+        });
+
+        assert_eq!(found(&model, "command:api/deploy").label.as_ref(), "Deploy");
+
+        let listed = [Command {
+            title: "Deploy".to_owned(),
+            target: Target::Button("api/deploy".to_owned()),
+        }];
+        let once = super::model(&State {
+            more: &rows,
+            buttons: &listed,
+            focused: true,
+            ..state(Place::Window, &[])
+        });
+        let entries = once
+            .groups
+            .iter()
+            .flat_map(|group| &group.entries)
+            .filter(|entry| entry.id.as_ref() == "command:api/deploy")
+            .count();
+
+        assert_eq!(entries, 1);
     }
 
     #[test]
@@ -536,7 +613,8 @@ mod tests {
                 | Choice::List(_)
                 | Choice::Command(_)
                 | Choice::Workspace(_)
-                | Choice::Header(_) => None,
+                | Choice::Header(_)
+                | Choice::More(_) => None,
             })
             .filter(|key| {
                 keystroke(key).map(|stroke| key_name(&key_of(&stroke))) != Some((*key).clone())

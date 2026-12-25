@@ -1,0 +1,17 @@
+{
+  "ws": "ws1",
+  "dir": "/home/u/workspaces/ws1",
+  "editor": {
+    "name": "zed",
+    "argv": [
+      "zed"
+    ]
+  },
+  "kept": "ws1 is no longer clean (uncommitted or unpushed work)",
+  "buttons": [
+    {
+      "key": "app/check",
+      "label": "Run the check"
+    }
+  ]
+}

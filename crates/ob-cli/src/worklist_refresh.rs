@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
-use ob_ids::GithubRepo;
+use ob_ids::github_slug;
 use serde_json::{Value, json};
 
 use crate::env::Env;
@@ -74,10 +74,6 @@ impl Source {
     }
 }
 
-fn slug_from_url(url: &str) -> Option<String> {
-    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
-}
-
 /// `/^[\w.-]+\/[\w.-]+$/`.
 fn is_slug(text: &str) -> bool {
     text.split_once('/').is_some_and(|(arg, second)| {
@@ -103,7 +99,7 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
         .iter()
         .filter(|(_, pm)| pm.name == "github")
         .map(|(result, pm)| {
-            let slug = slug_from_url(&result.url)
+            let slug = github_slug(&result.url)
                 .or_else(|| is_slug(&pm.project).then(|| pm.project.clone()));
 
             (*result, *pm, slug)
@@ -173,7 +169,7 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
             slugs: group
                 .iter()
                 .filter_map(|(result, _)| {
-                    slug_from_url(&result.url).map(|slug| (result.repo.clone(), slug))
+                    github_slug(&result.url).map(|slug| (result.repo.clone(), slug))
                 })
                 .collect(),
             project,
@@ -978,24 +974,6 @@ mod tests {
             pm: Some(pm),
             columns: Columns::new(),
         }
-    }
-
-    #[test]
-    fn slugs_come_from_ssh_and_https_remotes() {
-        assert_eq!(
-            [
-                slug_from_url("git@github.com:acme/app.git"),
-                slug_from_url("https://github.com/acme/app/"),
-                slug_from_url("https://github.com/acme/app.git.git"),
-                slug_from_url("https://gitlab.com/acme/app"),
-            ],
-            [
-                Some("acme/app".to_owned()),
-                Some("acme/app".to_owned()),
-                Some("acme/app.git".to_owned()),
-                None
-            ]
-        );
     }
 
     #[test]

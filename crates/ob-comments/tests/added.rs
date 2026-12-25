@@ -263,6 +263,46 @@ fn a_removed_marker_exempts_only_when_a_new_one_replaces_it() {
 }
 
 #[test]
+fn path_kinds_match_whole_names_and_folders_only() {
+    type Check = fn(&str) -> bool;
+    let table: [(Check, &str, bool); 30] = [
+        (is_agent_file, "claude.md", true),
+        (is_agent_file, "a/AGENTS.md", true),
+        (is_agent_file, "a/myagents.md", false),
+        (is_agent_file, "a/.cursor/x", true),
+        (is_agent_file, "a/.cursor", false),
+        (is_agent_file, ".cursorrules", true),
+        (is_agent_file, ".github/copilot-instructions.md", true),
+        (is_agent_file, ".github/instructions/a.txt", true),
+        (is_agent_file, ".github/instructions", false),
+        (is_agent_file, "x/skills/a/b/c.MD", true),
+        (is_agent_file, "skills/a.md", false),
+        (is_agent_file, "skills/a/.md", false),
+        (is_docs_path, "Doc/a", true),
+        (is_docs_path, "a/docs", false),
+        (is_docs_path, "mydocs/a", false),
+        (is_docs_path, "a/changelog", true),
+        (is_docs_path, "a/README.zh_CN", true),
+        (is_docs_path, "a/readme.tar.gz", false),
+        (is_docs_path, "a/readme.", false),
+        (is_generated_path, "node_modules/a.js", true),
+        (is_generated_path, "a/__generated__/b.ts", true),
+        (is_generated_path, "a/dist", false),
+        (is_generated_path, "a/Dist/b", false),
+        (is_generated_path, "a.min.js", true),
+        (is_generated_path, "a.generated.ts", true),
+        (is_generated_path, "a.generated.d.ts", false),
+        (is_generated_path, "a.generated.", false),
+        (is_generated_path, "a/bun.lockb", true),
+        (is_generated_path, "a/package-lock.json", true),
+        (is_generated_path, "a/my-pnpm-lock.yaml", false),
+    ];
+
+    for (check, path, want) in table {
+        assert_eq!(check(path), want, "{path}");
+    }
+}
+#[test]
 fn generated_and_agent_paths_are_told_apart() {
     let cases = [
         ("a/node_modules/b.js", true, false),

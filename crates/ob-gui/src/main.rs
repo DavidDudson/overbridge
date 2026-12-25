@@ -32,9 +32,11 @@ mod hatch;
 mod icon;
 mod key_groups;
 mod kit;
+mod launch;
 mod layout;
 mod lines_view;
 mod lucide;
+mod more_menu;
 mod options;
 mod overlays;
 mod palette_model;
@@ -144,6 +146,7 @@ fn report_palette_open(controller: &Controller) {
         commands,
         buttons,
         header: &[],
+        more: &[],
     });
     let elapsed = started.elapsed().as_secs_f64() * 1000.0;
     writeln!(std::io::stderr(), "palette_open_ms={elapsed:.3}").unwrap_or_default();
