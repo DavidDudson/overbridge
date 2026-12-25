@@ -523,8 +523,18 @@ impl DiffState {
         self.comments.drop_outdated(&self.files, &self.repos);
     }
 
-    pub fn clear_comments(&mut self) {
-        self.comments.clear();
+    pub fn remove_sent_comments(&mut self, sent: &[Comment]) {
+        self.comments.remove_sent(sent);
+    }
+
+    #[must_use]
+    pub fn comment_request(&self) -> Option<String> {
+        self.comments.request(&self.files, &self.repos)
+    }
+
+    #[must_use]
+    pub fn repos(&self) -> &[RepoSection] {
+        &self.repos
     }
 
     pub fn keep_cursor_in_view(&mut self, height: usize) {

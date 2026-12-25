@@ -684,15 +684,37 @@ impl Shell {
                         .map(|message| (workspace.to_owned(), message));
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
-                Effect::Send(text) => {
-                    self.diff_error = self
-                        .diffs
-                        .send(workspace, &text)
-                        .err()
-                        .map(|message| (workspace.to_owned(), message));
-                }
+                Effect::Send(text) => self.send_comments(workspace, &text, cx),
                 Effect::None => {}
             }
+        }
+    }
+
+    fn send_comments(&mut self, workspace: &str, text: &str, cx: &Context<'_, Self>) {
+        self.switch_error = None;
+        let pending = match self.diffs.prepare_send(workspace, text) {
+            Ok(pending) => pending,
+            Err(message) => return self.comments_sent(workspace, Err(message)),
+        };
+        let workspace = workspace.to_owned();
+        cx.spawn(async move |this, cx| {
+            let reply = cx
+                .background_executor()
+                .spawn(async move { pending.send() })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.comments_sent(&workspace, reply);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn comments_sent(&mut self, workspace: &str, reply: Result<(), String>) {
+        self.diffs.sent(workspace, reply.is_ok());
+        if let Err(message) = reply {
+            self.switch_error = Some((workspace.to_owned(), message));
         }
     }
 
@@ -1010,10 +1032,14 @@ impl Shell {
         self.shortcuts_scroll.set_offset(gpui::Point::default());
     }
 
-    /// True when a text field has the keyboard, so `?` is typed into it.
     fn comment_workspace(&self) -> Option<String> {
-        let open = self.overlay == Overlay::None && self.open_tab().is_none();
-        self.diff_on_screen()
+        let open = self.overlay == Overlay::None
+            && self.cover == Cover::None
+            && self.open_tab().is_none()
+            && self.controller.prompt().is_none()
+            && !self.top_focused
+            && !self.turns_focused();
+        self.diff_workspace()
             .filter(|workspace| open && self.diffs.writing(workspace))
     }
 
@@ -1029,6 +1055,7 @@ impl Shell {
         true
     }
 
+    /// True when a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
         let popup = self.controller.prompt().is_some();

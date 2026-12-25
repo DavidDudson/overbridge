@@ -172,17 +172,12 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         | Command::OlderTurn
         | Command::NewerTurn
         | Command::Files
-        | Command::Comment(_) => {}
+        | Command::Comment(_)
+        | Command::Send => {}
         Command::RemoveComment => {
             state.remove_comment();
         }
         Command::DropOutdated => state.drop_outdated_comments(),
-        Command::Send => {
-            return state
-                .comments()
-                .request()
-                .map_or(Effect::None, Effect::Send);
-        }
         Command::Copy => {
             let text = state.selected_text();
             return if text.is_empty() {

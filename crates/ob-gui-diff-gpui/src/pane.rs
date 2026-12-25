@@ -22,6 +22,7 @@ use crate::syntax::Syntax;
 
 const TAB_COLUMNS: usize = 4;
 const DRAFT_COLUMNS: usize = 48;
+const COMMENT_LINES: usize = 3;
 const COMMENT_GLYPH: &str = "\u{25c6}";
 
 #[derive(Debug, Clone)]
@@ -197,7 +198,6 @@ pub struct DiffPane {
     rows: usize,
     /// Includes the bar's row.
     fit: usize,
-    repos: Vec<RepoSection>,
     listing: Option<usize>,
     effects: Vec<Effect>,
     follow: bool,
@@ -206,6 +206,7 @@ pub struct DiffPane {
     turn: Option<TurnSpan>,
     note: Option<String>,
     draft: Option<Comment>,
+    sending: Vec<Comment>,
 }
 
 impl DiffPane {
@@ -222,7 +223,6 @@ impl DiffPane {
             syntax,
             rows: 1,
             fit: 1,
-            repos: Vec::new(),
             listing: None,
             effects: Vec::new(),
             follow: false,
@@ -231,6 +231,7 @@ impl DiffPane {
             turn: None,
             note: None,
             draft: None,
+            sending: Vec::new(),
         }
     }
 
@@ -287,11 +288,10 @@ impl DiffPane {
 
     /// In file order. True when they changed.
     pub fn set_repos(&mut self, repos: Vec<RepoSection>) -> bool {
-        if self.repos == repos {
+        if self.state.repos() == repos {
             return false;
         }
-        self.state.set_repos(repos.clone());
-        self.repos = repos;
+        self.state.set_repos(repos);
         self.listing = None;
         self.fit_rows();
         true
@@ -299,7 +299,7 @@ impl DiffPane {
 
     #[must_use]
     pub fn list(&self) -> Vec<ListRow> {
-        list_rows(self.state.files(), &self.repos)
+        list_rows(self.state.files(), self.state.repos())
     }
 
     #[must_use]
@@ -329,8 +329,38 @@ impl DiffPane {
         self.keep_in_view();
     }
 
-    pub fn sent(&mut self) {
-        self.state.clear_comments();
+    pub fn sent(&mut self, accepted: bool) {
+        let sent = std::mem::take(&mut self.sending);
+        if accepted {
+            self.state.remove_sent_comments(&sent);
+        }
+        self.keep_in_view();
+    }
+
+    fn draft_key(&mut self, key: &Key) -> KeyOutcome {
+        if command(key) == Some(Command::Send) {
+            self.send();
+        } else {
+            self.write(&key.name, None);
+        }
+        KeyOutcome::Consumed
+    }
+
+    fn commit_draft(&mut self) {
+        if let Some(draft) = self.draft.take() {
+            self.state.save_comment(draft);
+        }
+    }
+
+    fn send(&mut self) {
+        if !self.sending.is_empty() {
+            return;
+        }
+        self.commit_draft();
+        if let Some(text) = self.state.comment_request() {
+            self.sending = self.state.comments().items().to_vec();
+            self.effects.push(Effect::Send(text));
+        }
         self.keep_in_view();
     }
 
@@ -365,23 +395,42 @@ impl DiffPane {
             ));
         } else {
             let here = self.state.comments_at_cursor();
-            lines.extend(here.into_iter().filter_map(|index| {
-                let body = &items.get(index)?.body;
-                let text = format!("{COMMENT_GLYPH} {body}   i: edit \u{b7} x: remove");
+            let editable = [Side::New, Side::Old]
+                .into_iter()
+                .any(|side| self.state.draft_comment(side).is_some());
+            let hint = if editable {
+                "i: edit \u{b7} x: remove"
+            } else {
+                "x: remove"
+            };
+            lines.extend(here.iter().take(COMMENT_LINES).filter_map(|index| {
+                let body = &items.get(*index)?.body;
+                let text = format!("{COMMENT_GLYPH} {body}   {hint}");
                 Some(line(Token::InkBright, text))
             }));
+            let more = here.len().saturating_sub(COMMENT_LINES);
+            if more > 0 {
+                lines.push(line(Token::InkMuted, format!("+{more} more here")));
+            }
         }
         if !items.is_empty() {
             let outdated = self.state.outdated_comments();
             let gone = if outdated == 0 {
                 String::new()
-            } else {
+            } else if self.scope == Scope::Branch {
                 format!(" \u{b7} {outdated} outdated, X: remove")
+            } else {
+                format!(" \u{b7} {outdated} not in this view")
+            };
+            let action = if self.sending.is_empty() {
+                "ctrl-enter: send to the agent"
+            } else {
+                "sending"
             };
             lines.push(StripLine {
                 token: Token::InkMuted,
                 text: format!(
-                    "{} comment{} \u{b7} ctrl-enter: send to the agent{gone}",
+                    "{} comment{} \u{b7} {action}{gone}",
                     items.len(),
                     plural(items.len())
                 ),
@@ -394,16 +443,12 @@ impl DiffPane {
     pub fn pick(&mut self, pick: Pick) {
         match pick {
             Pick::Comment(row, side) => {
+                self.commit_draft();
                 self.state.pick_row(row, self.rows);
                 self.draft = self.state.draft_comment(side);
                 self.keep_in_view();
             }
-            Pick::Send => {
-                let effect = apply(&mut self.state, Command::Send, self.rows);
-                if effect != Effect::None {
-                    self.effects.push(effect);
-                }
-            }
+            Pick::Send => self.send(),
             Pick::List if self.listing.is_some() => self.listing = None,
             Pick::List => self.open_list(),
             Pick::Row(row) => self.jump_to(row),
@@ -415,6 +460,7 @@ impl DiffPane {
     }
 
     fn open_list(&mut self) {
+        self.commit_draft();
         let current = self.state.current_file();
         let row = self
             .list()
@@ -469,7 +515,7 @@ impl DiffPane {
     }
 
     fn fit_rows(&mut self) {
-        let bar = usize::from(!self.repos.is_empty());
+        let bar = usize::from(!self.state.repos().is_empty());
         let strip = self.strip().len();
         self.rows = self.fit.saturating_sub(bar).saturating_sub(strip).max(1);
     }
@@ -512,6 +558,9 @@ impl DiffPane {
     }
 
     fn refusal(&self, command: Command) -> Option<&'static str> {
+        if command == Command::DropOutdated && self.scope != Scope::Branch {
+            return Some("switch to the branch scope to remove outdated comments");
+        }
         let Command::Patch(action) = command else {
             return None;
         };
@@ -883,11 +932,11 @@ impl DiffPane {
     }
 
     fn bar(&self, on_pick: Option<&OnPick>) -> Option<Div> {
-        if self.repos.is_empty() {
+        if self.state.repos().is_empty() {
             return None;
         }
         let (place, failure) = bar_text(
-            &self.repos,
+            self.state.repos(),
             self.state.current_file(),
             self.state.files().len(),
         );
@@ -1087,8 +1136,7 @@ impl Pane<AnyElement> for DiffPane {
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
         if self.writing() {
-            self.write(&key.name, None);
-            return KeyOutcome::Consumed;
+            return self.draft_key(key);
         }
         if let Some(at) = self.listing() {
             return self.list_key(at, key);
@@ -1119,6 +1167,10 @@ impl Pane<AnyElement> for DiffPane {
         };
         if let Some(effect) = asked {
             self.effects.push(effect);
+            return KeyOutcome::Consumed;
+        }
+        if command == Command::Send {
+            self.send();
             return KeyOutcome::Consumed;
         }
         if let Command::Comment(side) = command {
@@ -1219,8 +1271,10 @@ mod tests {
         typed(&mut pane, "w");
         let editing = texts(&pane);
         press(&mut pane, "enter", none);
+        press(&mut pane, "i", none);
+        typed(&mut pane, "!");
         let sent = press(&mut pane, "enter", ctrl);
-        pane.sent();
+        pane.sent(true);
 
         assert_eq!(
             editing,
@@ -1233,7 +1287,7 @@ mod tests {
         assert_eq!(
             sent,
             vec![Effect::Send(
-                "The user's comments on the diff. (1) a.rs line 1 [one]: now".to_owned()
+                "The user's comments on the diff. (1) a.rs line 1 [one]: now!".to_owned()
             )]
         );
         assert_eq!(

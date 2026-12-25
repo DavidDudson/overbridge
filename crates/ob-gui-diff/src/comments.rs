@@ -145,12 +145,12 @@ impl Comments {
             .retain(|item| locate(files, repos, item).is_some());
     }
 
-    pub fn clear(&mut self) {
-        self.items.clear();
+    pub fn remove_sent(&mut self, sent: &[Comment]) {
+        self.items.retain(|item| !sent.contains(item));
     }
 
     #[must_use]
-    pub fn request(&self) -> Option<String> {
+    pub fn request(&self, files: &[FileDiff], repos: &[RepoSection]) -> Option<String> {
         if self.items.is_empty() {
             return None;
         }
@@ -169,11 +169,20 @@ impl Comments {
                     Side::New => "",
                 };
                 let quoted: String = item.text.trim().chars().take(QUOTED_CHARS).collect();
+                let found = locate(files, repos, item).and_then(|(id, line)| {
+                    let hunk = files.get(id.file)?.hunks.get(id.hunk)?;
+                    Some(hunk.lines.get(line)?.no)
+                });
+                let gone = if found.is_none() {
+                    " (not in the diff shown)"
+                } else {
+                    ""
+                };
                 format!(
-                    "({}) {repo}{} {removed}line {} [{quoted}]: {}",
+                    "({}) {repo}{} {removed}line {}{gone} [{quoted}]: {}",
                     index.saturating_add(1),
                     item.path,
-                    item.no,
+                    found.unwrap_or(item.no),
                     item.body
                 )
             })
@@ -367,7 +376,7 @@ mod tests {
         comments.save(draft);
         assert_eq!(comments.locate_all(&both, &repos), vec![Some((at, 2))]);
         assert_eq!(
-            comments.request().as_deref(),
+            comments.request(&both, &repos).as_deref(),
             Some("The user's comments on the diff. (1) lib/a.rs line 2 [TWO]: why caps?")
         );
     }
@@ -375,12 +384,12 @@ mod tests {
     #[test]
     fn the_request_is_one_line_and_names_a_removed_line() {
         let mut comments = Comments::default();
-        assert_eq!(comments.request(), None);
+        assert_eq!(comments.request(&[], &[]), None);
         let at = HunkId { file: 0, hunk: 0 };
         add(&mut comments, &files(BEFORE), at, 1, "keep\nthis\u{1b}[2J");
         add(&mut comments, &files(BEFORE), at, 2, "why");
         assert_eq!(
-            comments.request().as_deref(),
+            comments.request(&files(BEFORE), &[]).as_deref(),
             Some(
                 "The user's comments on the diff. (1) a.rs removed line 2 [two]: keep this [2J (2) a.rs line 2 [TWO]: why"
             )
@@ -401,6 +410,21 @@ mod tests {
         assert_eq!((typed, body.as_str()), ([Typed::Writing; 5], "Hi"));
         assert_eq!(type_into(&mut body, "enter", None), Typed::Save);
         assert_eq!(type_into(&mut body, "escape", None), Typed::Cancel);
+    }
+
+    #[test]
+    fn the_request_names_where_a_line_is_now() {
+        let comments = comment_on_added_line();
+        assert_eq!(
+            comments.request(&files(SHIFTED), &[]).as_deref(),
+            Some("The user's comments on the diff. (1) a.rs line 12 [TWO]: why caps?")
+        );
+        assert_eq!(
+            comments.request(&files(REWRITTEN), &[]).as_deref(),
+            Some(
+                "The user's comments on the diff. (1) a.rs line 2 (not in the diff shown) [TWO]: why caps?"
+            )
+        );
     }
 
     #[test]
