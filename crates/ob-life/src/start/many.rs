@@ -132,6 +132,7 @@ fn pressure_of(view: Option<&str>) -> Pressure {
         .and_then(|view| serde_json::from_value(view.get("pressure")?.clone()).ok())
         .flatten();
 
+    // no answer counts as a loaded machine, so starts run one at a time
     measured.map_or(
         Pressure {
             level: 1,

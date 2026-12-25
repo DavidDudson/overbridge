@@ -1,7 +1,7 @@
 //! The shell of the priority pass.
 //!
 //! The process list with each process's `OVERBRIDGE_NAME`, renice per thread, macOS `taskpolicy`,
-//! the workspaces' classes from state and their top caches, and `cpu-priority.json`. The decisions
+//! the workspaces' classes from state and their top caches. The decisions
 //! are in `priority`.
 
 use crate::pass;
