@@ -14,6 +14,38 @@ use crate::requests::{Choice, Inbox, Refusal, detail, lines};
 use crate::slot::Slot;
 
 const DENY_NOTE_MAX_CHARS: usize = 1000;
+const DENY_NOTE_ROW_CHARS: usize = 60;
+
+fn note_rows(text: &str) -> Vec<ViewLine> {
+    let typed: Vec<char> = text.chars().chain(['█']).collect();
+    let mut rows: Vec<ViewLine> = typed
+        .chunks(DENY_NOTE_ROW_CHARS)
+        .enumerate()
+        .map(|(row, chars)| {
+            let lead = if row == 0 { "deny> " } else { "      " };
+            let part: String = chars.iter().collect();
+
+            ViewLine::plain(format!("{lead}{part}"), Token::InkBright)
+        })
+        .collect();
+
+    rows.push(ViewLine::plain(
+        "enter denies with this note, esc goes back",
+        Token::InkMuted,
+    ));
+    rows
+}
+
+const fn prompt_text(pending: Option<Choice>) -> &'static str {
+    match pending {
+        None => "a approve  w approve for the workspace  d deny  N deny with a note  esc cancel",
+        Some(Choice::Approve { workspace: false }) => "approve? y confirms, esc cancels",
+        Some(Choice::Approve { workspace: true }) => {
+            "approve and let the workspace run it again? y confirms, esc cancels"
+        }
+        Some(Choice::Deny) => "deny? y confirms, esc cancels",
+    }
+}
 
 /// The requests that wait on the user.
 #[derive(Debug)]
@@ -213,23 +245,14 @@ impl RequestsPane {
                     .iter()
                     .map(|text| ViewLine::plain(format!("taint {text}"), Token::StatusAttention)),
             );
-            let prompt = match self.inbox.pending() {
-                None if let Some(text) = &self.noting => {
-                    format!("deny> {text}█   enter denies with this note, esc goes back")
-                }
-                None => {
-                    "a approve  w approve for the workspace  d deny  N deny with a note  esc cancel"
-                        .to_owned()
-                }
-                Some(Choice::Approve { workspace: false }) => {
-                    "approve? y confirms, esc cancels".to_owned()
-                }
-                Some(Choice::Approve { workspace: true }) => {
-                    "approve and let the workspace run it again? y confirms, esc cancels".to_owned()
-                }
-                Some(Choice::Deny) => "deny? y confirms, esc cancels".to_owned(),
-            };
-            out.push(ViewLine::plain(prompt, Token::InkBright));
+            if let Some(text) = &self.noting {
+                out.extend(note_rows(text));
+            } else {
+                out.push(ViewLine::plain(
+                    prompt_text(self.inbox.pending()),
+                    Token::InkBright,
+                ));
+            }
         }
         if let Some(note) = self.note {
             out.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
@@ -381,6 +404,25 @@ mod tests {
         expected.args.insert("note".to_owned(), "use rg".into());
         assert_eq!(pane.take_call(), Some(expected));
         assert!(!pane.writing());
+    }
+
+    #[test]
+    fn a_long_note_wraps_so_its_end_stays_on_screen() {
+        let mut pane = pane_with(vec![row("abc", "d1")], false);
+
+        press(&mut pane, &["enter", "N"]);
+        pane.insert(&"a".repeat(60));
+        pane.insert("end");
+
+        let shown = texts(&pane);
+        assert_eq!(
+            shown[shown.len() - 3..],
+            [
+                format!("deny> {}", "a".repeat(60)),
+                "      end█".to_owned(),
+                "enter denies with this note, esc goes back".to_owned(),
+            ]
+        );
     }
 
     #[test]
