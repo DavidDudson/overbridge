@@ -6514,6 +6514,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-guard",
  "ob-gui-chat",
  "ob-gui-views",
  "ob-history",

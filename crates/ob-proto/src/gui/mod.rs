@@ -1149,6 +1149,13 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    LeftOver {
+        Gone => "gone",
+        Finished => "finished",
+    }
+}
+
 /// An app a checkout declares, with what its record and probes say now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1169,6 +1176,8 @@ pub struct AppRow {
     pub url: Option<String>,
     pub dir: String,
     pub log: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_over: Option<LeftOver>,
 }
 
 /// A checkout whose apps cannot be read, and why.
