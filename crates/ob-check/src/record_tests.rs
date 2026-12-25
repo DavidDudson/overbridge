@@ -42,6 +42,17 @@ const LOW: &str = "\u{f072e}";
     "build",
     CommandClass::Build
 )]
+#[case("rg build src", "rg build src", "rg build src", CommandClass::Other)]
+#[case(
+    "fd x | xargs make build",
+    "fd x | xargs",
+    "build",
+    CommandClass::Build
+)]
+#[case("find . -execdir make build", "find .", "build", CommandClass::Build)]
+#[case("rg -l x $(cargo build)", "rg", "rg", CommandClass::Build)]
+#[case("fd -Hx make build", "fd", "build", CommandClass::Build)]
+#[case("rg --pre=./build.sh x", "rg", "rg", CommandClass::Build)]
 #[case("A_1=2 npm run build", "npm run build", "build", CommandClass::Build)]
 #[case("a-b=1 ls", "", "a-b=1", CommandClass::Other)]
 #[case("echo a:b", "echo", "echo", CommandClass::Other)]
@@ -107,6 +118,10 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
                 nx: None,
                 limit_seconds: Some(120),
             },
+            usage: Some(Usage {
+                peak_bytes: 2048,
+                cpu_ms: 15,
+            }),
         },
         Run {
             ticket: &held,
@@ -115,6 +130,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             exit: 143,
             waits_ms: &cpu,
             ended: Ended::Killed,
+            usage: None,
         },
         Run {
             ticket: &plain,
@@ -126,6 +142,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
                 nx: None,
                 limit_seconds: None,
             },
+            usage: None,
         },
     ];
 
@@ -134,7 +151,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
     }
 
     let want = concat!(
-        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"heavy":true}"#,
+        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"heavy":true,"peakBytes":2048,"cpuMs":15}"#,
         "\n",
         r#"{"kind":"check","at":5000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":0,"exit":143,"killed":true,"waitsMs":{"cpu":7,"detached":3993}}"#,
         "\n",

@@ -1302,7 +1302,7 @@ starts the command in its own process group, so `timeout-seconds` stops everythi
 it leaves are not waited for. The run writes `<meta>/decorators/<id>.json`, read by every
 sidebar. With no `decorators`, nothing is read or run.
 
-Sidebars, not the server, start decorators because a decorator's input is the cards the sidebar gathered; of
+For the cards, sidebars, not the server, start decorators because a decorator's input is the cards the sidebar gathered; of
 what a card shows, the server's readers lack only the lane. Running them from the server, as a button's `status` runs,
 is a possible follow-up.
 
@@ -1316,7 +1316,9 @@ decorators run <id> [--list tickets|prs]` runs one by hand, unless another run h
 
 A decorator whose `lists` names `tickets` or `prs` runs once per list it names, each run on that list's rows, with its own
 record (`<meta>/decorators/<id>@<list>.json`; the cards keep `<id>.json`) and lock. The pane that shows the list starts it,
-as sidebars do for cards, so unshown lists run nothing. One command can serve several lists:
+as sidebars do for cards, so unshown lists run nothing. For the GUI work list the server starts the `tickets`
+decorators, in its own environment, when it reads the list; the GUI draws their columns before the title and their
+badges after it. One command can serve several lists:
 `OVERBRIDGE_DECORATOR_LIST` and the stdin's top key say which list's rows it was given.
 
 - **`tickets`**: stdin `{ "tickets": [ { "key", "id", "title", "status", "ready", "repo", "url", "type", "labels", "epic",

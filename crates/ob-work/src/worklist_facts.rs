@@ -33,6 +33,7 @@ pub fn worklist_facts(env: &Env, git: &dyn Git, rows: &[WorkRow]) -> Facts {
     let held = serde_json::json!({ "at": 1, "rows": rows, "notes": [] });
 
     Facts {
+        decor: None,
         classes: classes(env, git, &loaded)
             .into_iter()
             .map(|class| {
@@ -103,6 +104,7 @@ mod tests {
             owner: None,
             pr: None,
             frees: None,
+            decor: None,
             ranking: None,
         };
         let meta = root.join(".overbridge");

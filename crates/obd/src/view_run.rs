@@ -15,7 +15,7 @@ use ob_cli::{Env, GitCli};
 use ob_proto::gui::{BindingRow, Bindings, Restore, WorkRow};
 use ob_view::read::{Probe, Settings, ViewError, pid_alive, view_with};
 use ob_view::worklist::Facts;
-use ob_work::worklist_facts;
+use ob_work::{worklist_decor, worklist_facts};
 use serde_json::{Value, json};
 
 use crate::files::meta_dir;
@@ -155,7 +155,14 @@ fn facts_of(root: &Path, rows: &[WorkRow]) -> Facts {
         name: None,
     };
 
-    worklist_facts(&env, &GitCli, rows)
+    let mut facts = worklist_facts(&env, &GitCli, rows);
+    let own = [crate::export_run::ob_program()
+        .to_string_lossy()
+        .into_owned()];
+
+    facts.decor = worklist_decor(&env, &own, rows, &facts.classes);
+
+    facts
 }
 
 /// Add what the agent starts on to an `agent/<ws>` view; a workspace or config that cannot be read

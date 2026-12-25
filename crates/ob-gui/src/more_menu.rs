@@ -3,10 +3,11 @@ use std::time::{Duration, Instant};
 use ob_gui_api::{Card, Header, HeaderPr};
 use ob_gui_views::ActionCall;
 use ob_gui_views::Fetch;
-use ob_proto::gui::{TopMenu, TopMenuPr, TopMenuPrAct, TopMenuPrEntry};
+use ob_proto::gui::{AgentSettings, TopMenu, TopMenuPr, TopMenuPrAct, TopMenuPrEntry};
 use serde_json::Value;
 
 use crate::actions::DOWN;
+use crate::agent_picker;
 use crate::pr_merge;
 use crate::status_bar::Server;
 
@@ -19,6 +20,7 @@ pub(crate) enum More {
     Terminal,
     Item,
     Button(String),
+    Model,
     Restart,
     Ready,
     Pr(TopMenuPrAct),
@@ -27,9 +29,10 @@ pub(crate) enum More {
 }
 
 impl More {
-    pub(crate) const KEYED: [Self; 5] = [
+    pub(crate) const KEYED: [Self; 6] = [
         Self::Editor,
         Self::Item,
+        Self::Model,
         Self::Restart,
         Self::Freeze,
         Self::CleanUp,
@@ -41,6 +44,7 @@ impl More {
             Self::Terminal => "more:terminal",
             Self::Item => "more:item",
             Self::Button(key) => key.as_str(),
+            Self::Model => "more:model",
             Self::Restart => "more:restart",
             Self::Ready => "more:ready",
             Self::Pr(TopMenuPrAct::Update) => "more:pr-update",
@@ -60,6 +64,7 @@ impl More {
             Self::Terminal => "Open in your terminal",
             Self::Item => "Open the work item",
             Self::Button(_) => "Button",
+            Self::Model => "Model and effort",
             Self::Restart => "Restart the agent",
             Self::Ready => "Ready for review or back to draft",
             Self::Pr(_) => "Pull request",
@@ -72,6 +77,7 @@ impl More {
         match self {
             Self::Editor => Some("e"),
             Self::Item => Some("w"),
+            Self::Model => Some("M"),
             Self::Restart => Some("R"),
             Self::Freeze => Some("f"),
             Self::CleanUp => Some("X"),
@@ -99,6 +105,7 @@ pub(crate) struct Facts<'a> {
     pub(crate) card: &'a Card,
     pub(crate) server: Server,
     pub(crate) header: &'a Header,
+    pub(crate) settings: Option<&'a AgentSettings>,
     pub(crate) menu: Option<&'a Result<TopMenu, String>>,
     pub(crate) armed: bool,
     pub(crate) under_agent: bool,
@@ -253,6 +260,17 @@ pub(crate) fn pr_call(
     Ok(ActionCall { action, args })
 }
 
+fn model(settings: Option<&AgentSettings>, held: Option<String>) -> Row {
+    let words = settings.map(|settings| agent_picker::picker(settings, None).words());
+    let label = words.map_or_else(
+        || More::Model.title().to_owned(),
+        |words| format!("{} \u{b7} {words}", More::Model.title()),
+    );
+    let reason = held.or_else(|| settings.is_none().then(|| "no model to pick".to_owned()));
+
+    row(More::Model, label, reason)
+}
+
 pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
     let card = facts.card;
     let down = (facts.server == Server::Disconnected).then(|| DOWN.to_owned());
@@ -291,6 +309,10 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
         )
     }));
     let frozen = card.iceboxed.then(|| "frozen".to_owned());
+    rows.push(model(
+        facts.settings,
+        down.clone().or_else(|| frozen.clone()),
+    ));
     rows.push(row(
         More::Restart,
         More::Restart.title(),
@@ -316,7 +338,8 @@ mod tests {
 
     use ob_gui_api::{Activity, Card, Face, Header, HeaderPr, HeaderRepo};
     use ob_proto::gui::{
-        TopEditor, TopMenu, TopMenuButton, TopMenuPr, TopMenuPrAct, TopMenuPrEntry,
+        AgentSettings, Setting, SettingSource, TopEditor, TopMenu, TopMenuButton, TopMenuPr,
+        TopMenuPrAct, TopMenuPrEntry,
     };
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
@@ -370,6 +393,7 @@ mod tests {
             card,
             server,
             header: &Header::default(),
+            settings: None,
             menu,
             armed: false,
             under_agent: false,
@@ -394,6 +418,7 @@ mod tests {
                 ("Open in your terminal", None),
                 ("Open #7", None),
                 ("Run the check", None),
+                ("Model and effort", Some("no model to pick")),
                 ("Restart the agent", None),
                 ("Back to draft", Some("no pull request")),
                 ("Freeze", None),
@@ -451,6 +476,7 @@ mod tests {
             card: &card(false),
             server: Server::Connected,
             header: &headed(),
+            settings: None,
             menu: Some(&read),
             armed: false,
             under_agent: true,
@@ -535,12 +561,42 @@ mod tests {
             refused,
             [
                 &More::Button("app/check".to_owned()),
+                &More::Model,
                 &More::Restart,
                 &More::Ready,
                 &More::Freeze,
                 &More::CleanUp,
             ]
         );
+    }
+
+    #[test]
+    fn the_model_entry_names_what_the_agent_starts_on() {
+        let setting = |value: &str| Setting {
+            value: Some(value.to_owned()),
+            source: SettingSource::Role,
+            base: None,
+        };
+        let settings = AgentSettings {
+            model: setting("opus"),
+            effort: setting("high"),
+            pending: false,
+        };
+        let entries = rows(&Facts {
+            card: &card(false),
+            server: Server::Connected,
+            header: &Header::default(),
+            settings: Some(&settings),
+            menu: None,
+            armed: false,
+            under_agent: false,
+        });
+        let model = entries
+            .iter()
+            .find(|row| row.what == More::Model)
+            .map(|row| (row.label.as_str(), row.reason.as_deref()));
+
+        assert_eq!(model, Some(("Model and effort \u{b7} Opus, High", None)));
     }
 
     #[test]

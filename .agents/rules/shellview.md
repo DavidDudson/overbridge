@@ -4,7 +4,8 @@ paths:
   - "proto/fixtures/shellview/**"
 ---
 
-- Read a command's structure from `src/ast.rs` (tree-sitter-bash). Never add a hand-written command lexer. A line that does not parse is refused, or over-detected, never passed.
+- Read a command's structure from `src/ast.rs` (tree-sitter-bash). Never add a hand-written command lexer. A line that does not parse, or that the grammar is known to misread (`misjoined`, `drops_text`), is refused or over-detected, never passed. `split_command` accepts only the node kinds in `SIMPLE_KINDS`; add a case to its table before adding a kind.
+- The JS tokenizers in `mods/compact-work/hooks` (`poll-gate.mjs`, `register.jsx`) stay hand-written: a mod loads no native parser, and they only meter polling and label removed files. Never gate a guard or history decision on them.
 - Drop a heredoc body only when its closing line is exactly the delimiter; otherwise keep the whole command visible.
 - Keep `ob-shellview` free of overbridge dependencies. Use `regress` for patterns with ECMAScript semantics.
 - Pass a command through `blank_comment_quotes` before a new lexer or rule reads it, so a quote in a comment opens nothing.

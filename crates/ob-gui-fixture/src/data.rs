@@ -373,7 +373,11 @@ fn serve(views: &Views) -> Table {
         set(&mut top, "headline", json!(format!("{ws}: {headline}")));
         let mut turns = views.turns.clone();
         set(&mut turns, "ws", json!(ws));
-        let agent = json!({"ws": ws, "agent": item.get("agent"), "turn": item.get("turn")});
+        let settings = json!({
+            "model": {"value": "opus", "source": "workspace", "base": "sonnet"},
+            "effort": {"value": "high", "source": "role"},
+        });
+        let agent = json!({"ws": ws, "agent": item.get("agent"), "turn": item.get("turn"), "settings": settings});
         put(format!("/view/top/{ws}"), &top);
         put(format!("/view/turns/{ws}"), &turns);
         put(format!("/view/agent/{ws}"), &agent);

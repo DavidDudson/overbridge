@@ -361,18 +361,25 @@ pub fn resolve_settings(
         (role, SettingSource::Role),
     ];
     let setting = |arg: &str| {
-        layers
-            .iter()
-            .find_map(|(launch, source)| {
-                flag_value((*launch)?, arg).map(|value| Setting {
-                    value: Some(value),
-                    source: *source,
-                })
-            })
-            .unwrap_or(Setting {
+        let mut set = layers.iter().filter_map(|(launch, source)| {
+            flag_value((*launch)?, arg).map(|value| (value, *source))
+        });
+        let Some((value, source)) = set.next() else {
+            return Setting {
                 value: None,
                 source: SettingSource::Default,
-            })
+                base: None,
+            };
+        };
+        let base = (source == SettingSource::Workspace)
+            .then(|| set.next().map(|(value, _)| value))
+            .flatten();
+
+        Setting {
+            value: Some(value),
+            source,
+            base,
+        }
     };
 
     AgentSettings {
@@ -496,12 +503,26 @@ mod tests {
         let got = resolve_settings(&launch(ws), Some(&launch(root)), Some(&launch(role)));
 
         assert_eq!(
-            got.model,
-            Setting {
-                value: value.map(str::to_owned),
-                source
-            }
+            (got.model.value.as_deref(), got.model.source),
+            (value, source)
         );
+    }
+
+    #[rstest]
+    #[case::the_next_layer(&["--model", "w"], &["--model", "c"], &["--model", "r"], Some("c"))]
+    #[case::past_an_unset_one(&["--model", "w"], &[], &["--model", "r"], Some("r"))]
+    #[case::nothing_below(&["--model", "w"], &[], &[], None)]
+    #[case::not_overridden(&[], &["--model", "c"], &["--model", "r"], None)]
+    fn the_base_is_what_the_workspace_overrides(
+        #[case] ws: &[&str],
+        #[case] root: &[&str],
+        #[case] role: &[&str],
+        #[case] want: Option<&str>,
+    ) {
+        let launch = |args: &[&str]| launch_of(BTreeMap::new(), strings(args));
+        let got = resolve_settings(&launch(ws), Some(&launch(root)), Some(&launch(role)));
+
+        assert_eq!(got.model.base.as_deref(), want);
     }
 
     #[test]

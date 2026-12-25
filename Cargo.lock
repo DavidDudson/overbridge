@@ -6426,7 +6426,6 @@ dependencies = [
  "ob-bindings",
  "ob-bindings-run",
  "ob-cli",
- "ob-decor",
  "ob-fs",
  "ob-pane",
  "ob-proto",
@@ -6436,7 +6435,6 @@ dependencies = [
  "ob-worklist-cmd",
  "pretty_assertions",
  "serde_json",
- "sha1",
  "tempfile",
 ]
 

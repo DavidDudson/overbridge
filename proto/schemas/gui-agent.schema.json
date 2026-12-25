@@ -178,6 +178,12 @@
     "Setting": {
       "description": "One launch setting; no value when the agent picks its own.",
       "properties": {
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "source": {
           "$ref": "#/$defs/SettingSource"
         },

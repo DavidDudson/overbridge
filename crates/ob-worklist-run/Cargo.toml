@@ -13,7 +13,6 @@ publish.workspace = true
 ob-bindings = { path = "../ob-bindings" }
 ob-bindings-run = { path = "../ob-bindings-run" }
 ob-cli = { path = "../ob-cli" }
-ob-decor = { path = "../ob-decor" }
 ob-fs = { path = "../ob-fs" }
 ob-pane = { path = "../ob-pane" }
 ob-proto = { path = "../ob-proto" }
@@ -22,7 +21,6 @@ ob-work = { path = "../ob-work" }
 ob-worklist = { path = "../ob-worklist" }
 ob-worklist-cmd = { path = "../ob-worklist-cmd" }
 serde_json.workspace = true
-sha1.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
