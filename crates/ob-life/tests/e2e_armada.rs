@@ -7,9 +7,14 @@ mod tmux;
 
 use common::{Ran, Res, World, drive, world};
 use pretty_assertions::assert_eq;
+use std::process::Command;
 use tmux::{Server, args};
 
 fn run(world: &World, server: &Server, words: &[&str]) -> Res<Ran> {
+    run_as(world, server, None, words)
+}
+
+fn run_as(world: &World, server: &Server, bound: Option<&str>, words: &[&str]) -> Res<Ran> {
     let root = world.root.to_string_lossy().into_owned();
     let own = format!("{root}/fake-ob");
     let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
@@ -18,7 +23,7 @@ fn run(world: &World, server: &Server, words: &[&str]) -> Res<Ran> {
 
     drive(
         world,
-        None,
+        bound,
         &args(&all),
         &server.client("ob"),
         &[("OVERBRIDGE_SELF", own.as_str()), ("PATH", path.as_str())],
@@ -59,10 +64,12 @@ fn fixture() -> Res<World> {
         format!(
             r#"#!/bin/sh
 echo "$2 $3" >> '{root}/starts.log'
-jq --arg ws "w-$3" --arg branch "$3-work" '.workspaces[$ws] = {{repos: {{app: {{branch: $branch}}}}}}' \
+ws="w-$3"
+[ -e '{root}/as-w1' ] && [ "$3" = 5 ] && ws=w1
+jq --arg ws "$ws" --arg branch "$3-work" '.workspaces[$ws] = {{repos: {{app: {{branch: $branch}}}}}}' \
   '{root}/.overbridge/state.json' > '{root}/.overbridge/state.tmp'
 mv '{root}/.overbridge/state.tmp' '{root}/.overbridge/state.json'
-echo "w-$3"
+echo "$ws"
 "#
         ),
     )?;
@@ -103,6 +110,46 @@ fn a_dependent_starts_only_once_its_blocker_merged() -> Res<()> {
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(started(&world), "app 5\napp 6\n");
+
+    Ok(())
+}
+
+#[test]
+fn a_blocked_workspace_is_frozen_until_its_blocker_merges() -> Res<()> {
+    let server = Server::start("armada-blocked");
+    let world = fixture()?;
+    std::fs::write(world.root.join("as-w1"), "")?;
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5},{"id":6}]}"#,
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    run(&world, &server, &["tick", "epic"])?;
+
+    let blocked = run_as(
+        &world,
+        &server,
+        Some("w1"),
+        &["blocked", "--on", "6", "--why", "needs the schema"],
+    )?;
+    assert_eq!(blocked.code, 0, "{}", blocked.err);
+    let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
+    assert!(state.contains(r#""armada": "epic""#), "{state}");
+
+    github(
+        &world,
+        r#"{"b1":{"nodes":[{"number":9,"state":"MERGED","headRefOid":"abc","isCrossRepository":false}]}}"#,
+    )?;
+    let ran = run(&world, &server, &["tick", "epic"])?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    // the message in its inbox is what thaws it
+    let inbox = Command::new("grep")
+        .args(["-rl", "next-stack"])
+        .arg(world.root.join(".overbridge"))
+        .output()?;
+    assert!(inbox.status.success(), "{}", ran.out);
 
     Ok(())
 }
