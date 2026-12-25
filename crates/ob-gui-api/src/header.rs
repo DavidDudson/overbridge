@@ -32,14 +32,14 @@ pub enum PrState {
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HeaderRepo {
     pub repo: String,
     /// In the server's order: bottom first in a stack.
     pub prs: Vec<HeaderPr>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HeaderPr {
     pub number: u64,
     pub title: String,

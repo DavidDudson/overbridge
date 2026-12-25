@@ -20,6 +20,7 @@ pub(crate) enum Press {
     Toggle,
     Close,
     OverDetails(bool),
+    Merge,
     Open(String),
     Copy(String),
 }
@@ -33,7 +34,27 @@ fn words(text: impl Into<String>, token: Token, theme: &Theme) -> impl IntoEleme
         .child(text.into())
 }
 
-fn title_row(header: &Header, open: bool, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MergeButton<'a> {
+    pub(crate) label: &'static str,
+    pub(crate) hint: &'a str,
+    pub(crate) disabled: bool,
+}
+
+fn title_row(
+    header: &Header,
+    open: bool,
+    merge: Option<MergeButton<'_>>,
+    theme: &Theme,
+    on_press: &OnPress,
+) -> impl IntoElement {
+    let merge = merge.map(|merge| {
+        let on_press = Rc::clone(on_press);
+        Button::new("pr-merge", merge.label, theme)
+            .hint(merge.hint.to_owned())
+            .disabled(merge.disabled)
+            .on_click(move |_, window, cx| on_press(Press::Merge, window, cx))
+    });
     let lead = pr_header::lead(header);
     let details = lead.map(|_| {
         let on_press = Rc::clone(on_press);
@@ -95,6 +116,7 @@ fn title_row(header: &Header, open: bool, theme: &Theme, on_press: &OnPress) -> 
                         .child(checks)
                 }),
         )
+        .children(merge)
         .children(details)
 }
 
@@ -173,6 +195,7 @@ fn details(header: &Header, theme: &Theme, on_press: &OnPress) -> impl IntoEleme
 pub(crate) fn header(
     header: &Header,
     open: bool,
+    merge: Option<MergeButton<'_>>,
     theme: &Theme,
     on_press: &OnPress,
 ) -> Option<AnyElement> {
@@ -206,7 +229,7 @@ pub(crate) fn header(
             .flex_col()
             .border_b_1()
             .border_color(paint(theme, Some(Token::Line)))
-            .child(title_row(header, open, theme, on_press))
+            .child(title_row(header, open, merge, theme, on_press))
             .children(card)
             .children(popover)
             .into_any_element(),
