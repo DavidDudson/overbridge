@@ -1,6 +1,6 @@
 //! What a unified diff adds as comments, by comment family, and which paths count as docs.
 
-use ob_comments::{added_comments, is_docs_path, prose_kind};
+use ob_comments::{added_comments, is_agent_file, is_docs_path, is_generated_path, prose_kind};
 
 fn patch(lines: &[&str]) -> String {
     let body: Vec<String> = lines.iter().map(|line| format!("+{line}")).collect();
@@ -260,4 +260,29 @@ fn a_removed_marker_exempts_only_when_a_new_one_replaces_it() {
 
     assert_eq!(count("a.ts", dropped), 1);
     assert_eq!(count("a.sql", replaced), 0);
+}
+
+#[test]
+fn generated_and_agent_paths_are_told_apart() {
+    let cases = [
+        ("a/node_modules/b.js", true, false),
+        ("dist/a.js", true, false),
+        ("yarn.lock", true, false),
+        ("a.min.js", true, false),
+        ("a.generated.ts", true, false),
+        ("a.generated", false, false),
+        ("dist", false, false),
+        ("CLAUDE.md", false, true),
+        ("a/agents.MD", false, true),
+        (".claude/x/y", false, true),
+        (".github/instructions/a", false, true),
+        ("plugin/skills/x/SKILL.md", false, true),
+        ("skills/SKILL.md", false, false),
+        ("docs/claude.txt", false, false),
+    ];
+
+    for (path, generated, agent) in cases {
+        assert_eq!(is_generated_path(path), generated, "{path}");
+        assert_eq!(is_agent_file(path), agent, "{path}");
+    }
 }
