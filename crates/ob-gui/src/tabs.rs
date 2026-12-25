@@ -18,12 +18,19 @@ pub(crate) enum Tab {
     Prs,
     /// `@requests`: what waits on the user's decision.
     Requests,
+    Running,
     /// `@perf`: the review statistics.
     Perf,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 4] = [Self::Work, Self::Prs, Self::Requests, Self::Perf];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Work,
+        Self::Prs,
+        Self::Requests,
+        Self::Running,
+        Self::Perf,
+    ];
 
     /// The tmux tab's name.
     pub(crate) const fn name(self) -> &'static str {
@@ -31,6 +38,7 @@ impl Tab {
             Self::Work => "@work",
             Self::Prs => "@prs",
             Self::Requests => "@requests",
+            Self::Running => "@running",
             Self::Perf => "@perf",
         }
     }
@@ -40,6 +48,7 @@ impl Tab {
             Self::Work => "Tickets",
             Self::Prs => "Pull Requests",
             Self::Requests => "Requests",
+            Self::Running => "Running",
             Self::Perf => "Stats",
         }
     }
@@ -53,6 +62,7 @@ impl Tab {
             Self::Work => vec![ViewKey::Worklist],
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
             Self::Requests => vec![ViewKey::Requests],
+            Self::Running => vec![ViewKey::Apps],
             Self::Perf => vec![ViewKey::Stats],
         }
     }
@@ -144,7 +154,7 @@ impl Tabs {
             Tab::Work => self.work.key(key),
             Tab::Prs => self.prs.key(key),
             Tab::Perf => self.stats.key(key),
-            Tab::Requests => KeyOutcome::Ignored,
+            Tab::Requests | Tab::Running => KeyOutcome::Ignored,
         }
     }
 
@@ -153,7 +163,7 @@ impl Tabs {
             Tab::Work => self.work.view(),
             Tab::Prs => self.prs.view(),
             Tab::Perf => self.stats.view(),
-            Tab::Requests => Vec::new(),
+            Tab::Requests | Tab::Running => Vec::new(),
         }
     }
 }
@@ -180,6 +190,7 @@ mod tests {
                 "Tab: @work Tickets",
                 "Tab: @prs Pull Requests",
                 "Tab: @requests Requests",
+                "Tab: @running Running",
                 "Tab: @perf Stats",
             ]
         );

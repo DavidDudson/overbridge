@@ -47,6 +47,10 @@ pub(crate) struct Row {
 }
 
 impl Row {
+    pub(crate) fn key(&self) -> (&str, &str, &str) {
+        (&self.workspace, &self.repo, &self.id)
+    }
+
     pub(crate) fn call(&self) -> ActionCall {
         ActionCall {
             action: self.toggle.action(),
@@ -74,7 +78,7 @@ impl Menu {
     }
 }
 
-fn row(app: &AppRow, many_repos: bool) -> Row {
+pub(crate) fn row(app: &AppRow, many_repos: bool) -> Row {
     let (state, on) = match app.status {
         RunStatus::Running => ("running", true),
         RunStatus::Starting => ("starting", true),

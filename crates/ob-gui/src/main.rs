@@ -51,6 +51,8 @@ mod removal;
 mod removal_view;
 mod requests_host;
 mod review_host;
+mod running;
+mod running_view;
 mod screens;
 mod server_link;
 mod server_log;

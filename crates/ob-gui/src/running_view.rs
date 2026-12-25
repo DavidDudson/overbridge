@@ -1,0 +1,202 @@
+use std::rc::Rc;
+
+use gpui::{
+    App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
+use ob_gui_api::metrics::{space, text};
+use ob_gui_api::{Theme, Token};
+
+use crate::controls::button::Button;
+use crate::controls::paint;
+use crate::fonts::Typeset as _;
+use crate::running::{Entry, Intent, Running};
+
+const PORT: f32 = 64.0;
+const OWNER: f32 = 220.0;
+const STATUS: f32 = 170.0;
+const ACTIONS: f32 = 240.0;
+
+pub(crate) type OnIntent = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
+
+fn line() -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .px(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S6)))
+}
+
+fn cells(app: Div, port: Div, owner: Div, status: Div, actions: Div) -> Div {
+    line()
+        .child(app.flex_1().min_w_0().truncate())
+        .child(port.w(px(PORT)))
+        .child(owner.w(px(OWNER)).truncate())
+        .child(status.w(px(STATUS)).truncate())
+        .child(
+            actions
+                .w(px(ACTIONS))
+                .flex()
+                .justify_end()
+                .gap(px(f32::from(space::S6))),
+        )
+}
+
+fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
+    div()
+        .text_color(paint(theme, Some(token)))
+        .child(value.into())
+}
+
+fn button(
+    id: (&'static str, usize),
+    label: &'static str,
+    intent: Intent,
+    theme: &Theme,
+    on_intent: &OnIntent,
+) -> Button {
+    let on_intent = Rc::clone(on_intent);
+
+    Button::new(id, label, theme)
+        .on_click(move |_, window, cx| on_intent(intent.clone(), window, cx))
+}
+
+struct Look<'a> {
+    cursor: usize,
+    down: bool,
+    theme: &'a Theme,
+    on_intent: &'a OnIntent,
+}
+
+fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement + use<> {
+    let &Look {
+        cursor,
+        down,
+        theme,
+        on_intent,
+    } = look;
+    let app = &entry.app;
+    let open = app.url.clone().map(|url| {
+        button(
+            ("running-open", index),
+            "Open",
+            Intent::Open(url),
+            theme,
+            on_intent,
+        )
+    });
+    let toggle = button(
+        ("running-toggle", index),
+        app.toggle.label(),
+        Intent::Toggle(Box::new(app.clone())),
+        theme,
+        on_intent,
+    )
+    .disabled(down || app.blocked);
+    let go = entry.goes_to.clone().map(|ws| {
+        button(
+            ("running-go", index),
+            "Go to",
+            Intent::GoTo(ws),
+            theme,
+            on_intent,
+        )
+    });
+    let state = if app.on { Token::Ink } else { Token::InkMuted };
+
+    cells(
+        ink(Token::InkBright, app.label.clone(), theme).typeset(text::LABEL_STRONG),
+        ink(
+            Token::InkMuted,
+            app.port.map_or_else(String::new, |port| format!(":{port}")),
+            theme,
+        ),
+        ink(Token::Ink, entry.owner.clone(), theme),
+        ink(state, app.state, theme),
+        div().children(open).child(toggle).children(go),
+    )
+    .bg(paint(
+        theme,
+        Some(if index == cursor {
+            Token::Selected
+        } else {
+            Token::Deck
+        }),
+    ))
+}
+
+#[derive(Default)]
+pub(crate) struct RunningScreen {
+    pub(crate) model: Running,
+    pub(crate) scroll: ScrollHandle,
+}
+
+pub(crate) fn screen(
+    running: &Running,
+    down: bool,
+    theme: &Theme,
+    scroll: &ScrollHandle,
+    on_intent: &OnIntent,
+) -> impl IntoElement + use<> {
+    let cursor = running.cursor();
+    let count = running.count().map(|apps| match apps {
+        1 => "1 app running".to_owned(),
+        many => format!("{many} apps running"),
+    });
+    let head = |label: &str| ink(Token::InkMuted, label, theme);
+    let entries = running.entries();
+    let look = Look {
+        cursor,
+        down,
+        theme,
+        on_intent,
+    };
+    let rows: Vec<_> = entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| entry_row(index, entry, &look))
+        .collect();
+    let said = |token: Token, value: String| ink(token, value, theme).px(px(f32::from(space::S8)));
+
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .p(px(f32::from(space::S8)))
+        .children(count.map(|count| {
+            line().child(ink(Token::InkBright, count, theme).typeset(text::LABEL_STRONG))
+        }))
+        .children(
+            running
+                .failure()
+                .map(|failure| said(Token::StatusFailed, failure.to_owned())),
+        )
+        .child(cells(
+            head("App"),
+            head("Port"),
+            head("Owner"),
+            head("Status"),
+            div(),
+        ))
+        .child(
+            div()
+                .id("running-rows")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(scroll)
+                .children(rows),
+        )
+        .children(
+            running
+                .note()
+                .map(|note| said(Token::InkMuted, note.to_owned())),
+        )
+        .children(
+            running
+                .problems()
+                .into_iter()
+                .map(|problem| said(Token::StatusFailed, problem)),
+        )
+}
