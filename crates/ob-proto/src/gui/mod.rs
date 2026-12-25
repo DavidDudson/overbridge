@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::agent::{self, TurnSummary};
+use crate::agent::{AgentState, TurnSummary};
 use crate::state::{EnvStatus, TaskKind};
 
 pub mod perf;
@@ -378,13 +378,70 @@ pub struct RecentTool {
     pub label: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RowAgent {
+    pub state: AgentState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_since: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bg: Option<Vec<u64>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RowTurn {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edits: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub errors: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compacted_at: Option<u64>,
+}
+
+impl From<TurnSummary> for RowTurn {
+    fn from(stored: TurnSummary) -> Self {
+        let TurnSummary {
+            started_at,
+            ended_at,
+            edits,
+            errors,
+            compacted_at,
+            extra: _unserved,
+        } = stored;
+        Self {
+            started_at,
+            ended_at,
+            edits,
+            errors,
+            compacted_at,
+        }
+    }
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
     pub ws: String,
-    pub agent: agent::File,
+    pub agent: RowAgent,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turn: Option<TurnSummary>,
+    pub turn: Option<RowTurn>,
     pub repos: Vec<RepoClaim>,
     pub iceboxed: bool,
     pub blocked: bool,
@@ -553,9 +610,9 @@ pub struct AgentSettings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Agent {
     pub ws: String,
-    pub agent: agent::File,
+    pub agent: RowAgent,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turn: Option<TurnSummary>,
+    pub turn: Option<RowTurn>,
     /// The workspace's state machine card; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<StateCard>,

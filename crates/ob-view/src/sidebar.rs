@@ -1,11 +1,10 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use ob_proto::agent::{self, AgentState, TurnSummary};
-use ob_proto::extra::Extra;
+use ob_proto::agent::{AgentState, TurnSummary};
 use ob_proto::gui::{
     Agent, AgentSettings, BrowserCard, ContextUse, LimitWindow, MainCi, Priority, RecentTool,
-    RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard, UsageLimits,
+    RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard, UsageLimits,
 };
 use ob_state::{
     Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
@@ -221,12 +220,12 @@ pub struct AgentInput {
 }
 
 /// None reads as `empty`.
-fn agent_file(agent: Option<&AgentIn>) -> agent::File {
+fn row_agent(agent: Option<&AgentIn>) -> RowAgent {
     let (state, rest) = agent.map_or((AgentState::Empty, None), |arg| {
         (arg.state.clone(), Some(arg))
     });
 
-    agent::File {
+    RowAgent {
         state,
         at: None,
         since: rest.and_then(|arg| arg.since),
@@ -236,14 +235,13 @@ fn agent_file(agent: Option<&AgentIn>) -> agent::File {
         action: rest.and_then(|arg| arg.action.clone()),
         action_since: rest.and_then(|arg| arg.action_since),
         bg: None,
-        extra: Extra::new(),
     }
 }
 
 /// Group key and wait start, ranked by `ob_state::rank_of`.
 fn grouping(
     card: Option<&StateCard>,
-    agent: &agent::File,
+    agent: &RowAgent,
     iceboxed: bool,
 ) -> (String, Option<u64>) {
     let mut pending: Vec<(&str, u64)> = card.map_or_default(|card| {
@@ -369,7 +367,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
             .workspaces
             .iter()
             .map(|(ws, work)| {
-                let agent = agent_file(input.agents.get(ws));
+                let agent = row_agent(input.agents.get(ws));
                 let card = input.cards.get(ws);
                 let (group, waiting_since) = grouping(card, &agent, work.iceboxed.is_some());
 
@@ -391,7 +389,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     }),
                     ws: ws.to_owned(),
                     agent,
-                    turn: input.turns.get(ws).cloned(),
+                    turn: input.turns.get(ws).cloned().map(Into::into),
                     inbox_unread: input.inbox.get(ws).copied(),
                     recent_tools: input.tools.get(ws).cloned().unwrap_or_default(),
                     repos: work
@@ -419,9 +417,9 @@ pub fn sidebar(input: &Input) -> Sidebar {
 #[must_use]
 pub fn agent(input: AgentInput) -> Agent {
     Agent {
-        agent: agent_file(input.agent.as_ref()),
+        agent: row_agent(input.agent.as_ref()),
         ws: input.ws,
-        turn: input.turn,
+        turn: input.turn.map(Into::into),
         state: input.state,
         browser: input.browser,
         settings: input.settings,
