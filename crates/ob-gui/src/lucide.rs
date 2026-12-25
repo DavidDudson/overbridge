@@ -30,6 +30,7 @@ macro_rules! lucide {
 lucide! {
     ArrowUp => "arrow-up",
     Asterisk => "asterisk",
+    BellOff => "bell-off",
     Check => "check",
     ChevronDown => "chevron-down",
     ChevronRight => "chevron-right",

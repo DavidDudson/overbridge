@@ -8,7 +8,7 @@
 set -euo pipefail
 
 full="${CI_FULL:-false}"
-rust=false nix=false gui=false site=false n=0
+rust=false nix=false gui=false site=false budget=false n=0
 
 while IFS= read -r p || [ -n "$p" ]; do
   [ -n "$p" ] || continue
@@ -17,7 +17,7 @@ while IFS= read -r p || [ -n "$p" ]; do
     # A Rust test reads it for the generated pages' sources.
     site/scripts/gen-reference.sh) rust=true site=true ;;
     site/*) site=true ;;
-    .github/*|justfile) rust=true nix=true gui=true site=true ;;
+    .github/*|justfile) rust=true nix=true gui=true site=true budget=true ;;
     # Read by xtask/tests/guide.rs, so it is Rust input, not prose.
     docs/rust-style.md) rust=true ;;
     # The config contract test reads the manual, and the docs site renders it and the other generated docs.
@@ -28,11 +28,13 @@ while IFS= read -r p || [ -n "$p" ]; do
     # proto/ (fixtures) and the config schemas are Rust input.
     proto/*|config.schema.json|overbridge.schema.json|overbridge.example.yml|overbridge.yml) rust=true ;;
     # What the window builds from: its crates and the shared crates they link (a manifest there reaches nix too) and the deny policy.
-    crates/ob-gui*/Cargo.toml|crates/ob-terminal*/Cargo.toml|crates/ob-diff*/Cargo.toml|crates/ob-proto/Cargo.toml|crates/ob-section/Cargo.toml|crates/ob-units/Cargo.toml) rust=true nix=true gui=true ;;
+    crates/ob-gui*/Cargo.toml|crates/ob-terminal*/Cargo.toml|crates/ob-diff*/Cargo.toml|crates/ob-proto/Cargo.toml|crates/ob-section/Cargo.toml|crates/ob-units/Cargo.toml) rust=true nix=true gui=true budget=true ;;
     flake.nix|flake.lock) rust=true nix=true gui=true site=true ;;
-    Cargo.lock|Cargo.toml|rust-toolchain.toml) rust=true nix=true gui=true ;;
-    crates/*/Cargo.toml|xtask/Cargo.toml) rust=true nix=true ;;
+    Cargo.lock|Cargo.toml|rust-toolchain.toml) rust=true nix=true gui=true budget=true ;;
+    crates/*/Cargo.toml|xtask/Cargo.toml) rust=true nix=true budget=true ;;
+    arch/budget.toml) rust=true budget=true ;;
     crates/ob-gui*|crates/ob-terminal*|crates/ob-diff*|crates/ob-proto/*|crates/ob-section/*|crates/ob-units/*|deny.gui.toml) rust=true gui=true ;;
+    xtask/src/budget*|.cargo/*) rust=true budget=true ;;
     crates/*|xtask/*|arch/*|.cargo/*|.config/*|clippy.toml|clippy.core.toml|rustfmt.toml|taplo.toml|deny.toml) rust=true ;;
     plugin/*|plugin-review/*|.claude-plugin/*|mods/*|.releaserc.json) rust=true ;;
     # Prose only. Matched after the source rules, since a * in a case pattern also matches a /.
@@ -40,10 +42,10 @@ while IFS= read -r p || [ -n "$p" ]; do
     # The formula template: checked by .github/workflows/homebrew.yml, not by a Rust gate.
     packaging/homebrew/*) ;;
     # Anything unrecognised runs every gate.
-    *) rust=true nix=true gui=true site=true ;;
+    *) rust=true nix=true gui=true site=true budget=true ;;
   esac
 done
 
-if [ "$full" = true ] || [ "$n" -eq 0 ]; then rust=true nix=true gui=true site=true; fi
+if [ "$full" = true ] || [ "$n" -eq 0 ]; then rust=true nix=true gui=true site=true budget=true; fi
 
-printf 'rust=%s\nnix=%s\ngui=%s\nsite=%s\n' "$rust" "$nix" "$gui" "$site"
+printf 'rust=%s\nnix=%s\ngui=%s\nsite=%s\nbudget=%s\n' "$rust" "$nix" "$gui" "$site" "$budget"

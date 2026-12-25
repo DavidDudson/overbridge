@@ -39,6 +39,10 @@ impl Exec for Recorded {
     fn run_until(&self, argv: &[String], stop: &AtomicBool) -> Ran {
         self.note(argv, || self.inner.run_until(argv, stop))
     }
+
+    fn delivered(&self, receipt: &str) {
+        self.inner.delivered(receipt);
+    }
 }
 
 #[cfg(test)]

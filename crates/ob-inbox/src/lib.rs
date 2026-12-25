@@ -36,7 +36,7 @@ pub fn kind_of(category: &str) -> Option<TaskKind> {
     match category {
         "conflict" => Some(TaskKind::Conflict),
         "ci-failure" => Some(TaskKind::Ci),
-        "review-feedback" | "message" => Some(TaskKind::Ack),
+        "review-feedback" | "message" | "agent-done" => Some(TaskKind::Ack),
         "next-stack" => Some(TaskKind::Impl),
         _ => None,
     }

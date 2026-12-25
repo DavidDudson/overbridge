@@ -45,6 +45,8 @@ pub trait Exec: Send + Sync + fmt::Debug {
     fn run_until(&self, argv: &[String], _stop: &AtomicBool) -> Ran {
         self.run(argv)
     }
+
+    fn delivered(&self, _receipt: &str) {}
 }
 
 /// Saves a reply too long to send whole, and says where.
@@ -240,6 +242,12 @@ pub fn definition(table: &Table, string: &Spec) -> Json {
     ])
 }
 
+#[derive(Debug, Default)]
+pub struct Until<'call> {
+    pub stop: Option<&'call AtomicBool>,
+    pub receipt: Option<String>,
+}
+
 #[derive(Debug)]
 pub struct Server {
     table: Table,
@@ -263,10 +271,14 @@ impl Server {
     /// A bad argument or failing command is a tool error, never a protocol error.
     #[must_use]
     pub fn call(&self, who: Who, name: &str, given: &Json) -> Json {
-        self.call_until(who, name, given, None)
+        self.call_until(who, name, given, &mut Until::default())
     }
 
-    fn call_until(&self, who: Who, name: &str, given: &Json, stop: Option<&AtomicBool>) -> Json {
+    pub fn delivered(&self, receipt: &str) {
+        self.exec.delivered(receipt);
+    }
+
+    fn call_until(&self, who: Who, name: &str, given: &Json, until: &mut Until<'_>) -> Json {
         let Some(spec) = self.tools_for(who).find(|item| item.tool == name) else {
             let names: Vec<&str> = self.tools_for(who).map(|item| item.tool.as_str()).collect();
 
@@ -276,12 +288,16 @@ impl Server {
             );
         };
 
-        let argv = match to_argv(&self.table, spec, given) {
+        let mut argv = match to_argv(&self.table, spec, given) {
             Ok(argv) => argv,
             Err(why) => return text_result(format!("{name}: {why}"), true),
         };
 
-        let ran = stop.map_or_else(
+        if spec.defers_read {
+            argv.push(String::from("--defer-read"));
+        }
+
+        let ran = until.stop.map_or_else(
             || self.exec.run(&argv),
             |stop| self.exec.run_until(&argv, stop),
         );
@@ -299,6 +315,10 @@ impl Server {
                 || text_result(failure_text(&self.table, spec, &text), true),
                 |soft| text_result(soft, false),
             );
+        }
+
+        if spec.defers_read {
+            until.receipt = js::trim(&ran.stderr).lines().last().map(String::from);
         }
 
         let out = cut(&normalize(&ran.stdout), || {
@@ -333,12 +353,12 @@ impl Server {
     #[must_use]
     /// None for a notification.
     pub fn handle(&self, who: Who, req: &Request) -> Option<Json> {
-        self.handle_until(who, req, None)
+        self.handle_until(who, req, &mut Until::default())
     }
 
     /// `handle`, with the call given up once `stop` is set.
     #[must_use]
-    pub fn handle_until(&self, who: Who, req: &Request, stop: Option<&AtomicBool>) -> Option<Json> {
+    pub fn handle_until(&self, who: Who, req: &Request, until: &mut Until<'_>) -> Option<Json> {
         let id = req.id.clone()?;
 
         Some(match req.method.as_deref() {
@@ -390,7 +410,7 @@ impl Server {
 
                 match (name, args) {
                     (Some(name), Some(args)) => {
-                        reply(id, "result", self.call_until(who, name, &args, stop))
+                        reply(id, "result", self.call_until(who, name, &args, until))
                     }
                     _ => failure(
                         id,

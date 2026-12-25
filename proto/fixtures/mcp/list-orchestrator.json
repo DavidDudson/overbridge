@@ -307,6 +307,263 @@
             }
           },
           {
+            "name": "armada_create",
+            "description": "Record an armada: items and what each waits on. Refuses cycles, unknown ids and items another armada holds. Call only after the user agreed the list. Workspaces start on the next watch beat or armada_tick.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name [string, e.g. \"app\"]"
+                },
+                "file": {
+                  "type": "string",
+                  "description": "JSON file: {\"repo\": \"app\", \"items\": [{\"id\": \"1\", \"title\": \"...\", \"after\": [\"2\"]}]} [string]"
+                },
+                "mode": {
+                  "type": "string",
+                  "description": "merge: a blocker must merge. pr: an open PR is enough, and work is based on its branch [string, e.g. \"pr\"]"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "armada_ls",
+            "description": "List armadas and how many items of each landed.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "armada_status",
+            "description": "Each item of an armada: state, workspace, PR and what it waits on.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name; all without it [string, e.g. \"app\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "The stored records [boolean, e.g. true]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "armada_add",
+            "description": "Add an item to an armada.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name [string, e.g. \"app\"]"
+                },
+                "id": {
+                  "type": "string",
+                  "description": "Work item id [string, e.g. \"123\"]"
+                },
+                "repo": {
+                  "type": "string",
+                  "description": "Its repo [string, e.g. \"app\"]"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Its title [string, e.g. \"A title\"]"
+                },
+                "after": {
+                  "type": "string",
+                  "description": "Comma-separated items it waits on [string]"
+                }
+              },
+              "required": [
+                "name",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "armada_drop",
+            "description": "Take an item out of an armada; its workspace stays.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name [string, e.g. \"app\"]"
+                },
+                "item": {
+                  "type": "string",
+                  "description": "Item: repo#id, or the id when only one repo has it [string]"
+                }
+              },
+              "required": [
+                "name",
+                "item"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "armada_dep",
+            "description": "Make an item of an armada wait on another.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name [string, e.g. \"app\"]"
+                },
+                "item": {
+                  "type": "string",
+                  "description": "Item: repo#id, or the id when only one repo has it [string]"
+                },
+                "on": {
+                  "type": "string",
+                  "description": "Item it waits on [string]"
+                }
+              },
+              "required": [
+                "name",
+                "item"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "armada_retry",
+            "description": "Put a stalled item back to pending.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name [string, e.g. \"app\"]"
+                },
+                "item": {
+                  "type": "string",
+                  "description": "Item: repo#id, or the id when only one repo has it [string]"
+                }
+              },
+              "required": [
+                "name",
+                "item"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "armada_pause",
+            "description": "Start and thaw nothing more for an armada.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name [string, e.g. \"app\"]"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "armada_resume",
+            "description": "Let a paused armada start again.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name [string, e.g. \"app\"]"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "armada_rm",
+            "description": "Forget an armada; its workspaces stay.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name [string, e.g. \"app\"]"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "armada_tick",
+            "description": "Run one scheduling pass now: read PRs, then start, thaw, link and retarget.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Armada name; all without it [string, e.g. \"app\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "tab",
             "description": "Open a workspace's tab when it has none, else focus it.",
             "inputSchema": {

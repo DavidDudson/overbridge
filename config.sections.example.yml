@@ -220,3 +220,10 @@ sidebar-run:
     every: "10s"
     # A ping unanswered for this long triggers a server start.
     timeout: "5s"
+
+# The `armada:` section.
+armada:
+  # What unblocks an item when `armada create` names no `--mode`.
+  mode: "merge"
+  # The most items of one armada with an agent working at once; an open PR and a blocked item do not count.
+  max-parallel: 4

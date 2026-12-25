@@ -570,6 +570,7 @@ mod tests {
             branch: Some("feat".into()),
             pr: Some(7),
             rebound_from: None,
+            base: None,
             extra: ob_proto::Extra::new(),
         };
         let no_pr = Claim {
@@ -613,6 +614,7 @@ mod tests {
             branch: Some(branch.into()),
             pr: None,
             rebound_from: None,
+            base: None,
             extra: ob_proto::Extra::new(),
         };
         let watching = Workspace {

@@ -189,7 +189,7 @@ fn claim_target(
     ctx: &mut Ctx<'_>,
     (ws, repo): (&str, &str),
     target: &Target,
-    rebound_from: Option<&ReboundFrom>,
+    (rebound_from, base): (Option<&ReboundFrom>, Option<&str>),
 ) -> Result<(), Failure> {
     let tree = worktree_path(&ctx.env.root, ws, repo);
 
@@ -237,6 +237,11 @@ fn claim_target(
 
         if let Some(number) = target.pr.or_else(|| gh.pr_for_branch(&target.branch)) {
             claim.insert("pr".to_owned(), Value::from(number));
+        }
+
+        // a rebind's base is `HEAD`, which is no branch to target
+        if let Some(branch) = base.and_then(|base| base.strip_prefix("origin/")) {
+            claim.insert("base".to_owned(), Value::String(branch.to_owned()));
         }
 
         if let Some(from) = rebound_from {
@@ -340,7 +345,9 @@ pub(crate) fn checkout(
         .map_or_else(|| format!("origin/{default}"), str::to_owned);
     let target = resolve_target(ctx, &tree, reference, base)?;
 
-    claim_target(ctx, (ws, repo), &target, options.rebound_from.as_ref())?;
+    let origin = (options.rebound_from.as_ref(), options.base);
+
+    claim_target(ctx, (ws, repo), &target, origin)?;
     let stacks =
         display_stacks(&ctx.env.root, repo).map_err(|fault| Failure::say(fault.to_string()))?;
     let pr_note = target
