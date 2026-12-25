@@ -100,7 +100,7 @@ Below them, the detail:
 - **Scope**: the scope verdict and its reason, so approving the plan approves the scope.
 - **Mode**: full, or stop before the PR.
 - **Acceptance criteria**: the lettered list, copied from the item.
-- **Assumptions**: every guess the plan rests on, one line each. Tag it `verified` (name the file or command), `asked` (the user's answer) or `assumed` (say what breaks if it is wrong). An `assumed` line a cheap look-up could settle is a defect: look it up. Ask about any `assumed` line that changes behaviour or scope, as the `plan` skill says.
+- **Assumptions**: every guess the plan rests on, one line each. Tag it `verified` (name the file or command), `asked` (the user's answer) or `assumed` (say what breaks if it is wrong). An `assumed` line a cheap look-up could settle is a defect: look it up. Ask about any `assumed` line that changes behaviour or scope, as the `plan` skill says; with `loop.plan` `false`, list it under **Open questions** instead.
 - **Design**: the data shape and the one owner of each piece of state. When the change crosses a module or crate boundary, give two shapes and say why this one.
 - **Extension points**: what will vary next (languages, tools, keys, platforms). Say where a new case is added, and whether that is a data entry or a code edit. Prefer the data entry. `none: <reason>` is valid. Never add a table for a single case.
 - **Approach**: ordered steps, riskiest first. Name the files and modules touched.
