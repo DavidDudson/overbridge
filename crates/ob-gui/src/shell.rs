@@ -61,7 +61,7 @@ use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
 use crate::key_groups::Place;
 use crate::launch;
-use crate::layout::{Layout, diff_files, layout};
+use crate::layout::{Layout, diff_files, drawer_budget, drawer_height, layout};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
@@ -987,11 +987,7 @@ impl Shell {
             self.diff_column.blur();
         }
         if let Some(top) = self.top.as_mut() {
-            if focused {
-                top.drawer = Drawer::Focused;
-            } else if top.drawer == Drawer::Focused {
-                top.drawer = Drawer::Open;
-            }
+            top.drawer = top.drawer.with_focus(focused);
         }
     }
 
@@ -1000,14 +996,30 @@ impl Shell {
             return;
         }
         self.focus_top(false);
-        let shut = self.turns_focused();
+        let Some(next) = self.top.as_ref().map(|top| top.drawer.toggled()) else {
+            return;
+        };
+        let shut = next == Drawer::Shut;
+        if !shut {
+            self.focus_turns(true);
+        }
         if let Some(top) = self.top.as_mut() {
-            top.drawer = if shut { Drawer::Shut } else { Drawer::Focused };
+            top.drawer = next;
         }
         if shut {
             self.focus_tab(window, cx);
         } else {
             window.focus(&self.focus, cx);
+        }
+        cx.notify();
+    }
+
+    fn click_turns(&mut self, line: usize, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(top) = self.top.as_mut() else {
+            return;
+        };
+        if let Some(intent) = top.turns.click(line) {
+            self.run_turns_intent(intent, window, cx);
         }
         cx.notify();
     }
@@ -1048,7 +1060,12 @@ impl Shell {
             TurnsIntent::Edit(target) => {
                 self.focus_turns(false);
                 let path = Path::new(&target.repo).join(&target.path);
-                self.edit_path(&target.ws, &path, window, cx);
+                if self.terminals.has_file(&target.ws, &path) {
+                    self.edit_path(&target.ws, &path, window, cx);
+                } else {
+                    self.notice = Some(format!("{} is no longer there", path.display()));
+                    cx.notify();
+                }
             }
             TurnsIntent::ToggleEverything => {
                 if let Some(ws) = self.diff_on_screen() {
@@ -3494,13 +3511,6 @@ impl Shell {
             window.set_window_title(&title);
             self.title = title;
         }
-        let above = if self.top.is_some() && self.full_diff().is_none() {
-            self.section
-                .top_height
-                .saturating_add(pr_header::height(&self.header(), self.apps_present()))
-        } else {
-            0
-        };
         let viewport = window.viewport_size();
         let sizes = layout(
             f32::from(viewport.width),
@@ -3509,6 +3519,7 @@ impl Shell {
             self.section.top_height,
             self.controller.collapsed(),
         );
+        let above = self.above_pane(sizes, f32::from(viewport.height));
         self.diff_column.fit(sizes.diff);
         self.load_column(cx);
         if let Some(workspace) = self.diff_on_screen()
@@ -3530,9 +3541,20 @@ impl Shell {
                     .saturating_sub(u32::from(size::TITLE_BAR))
                     .saturating_sub(u32::from(size::PANE_HEADER))
                     .saturating_sub(u32::from(header_height(shown)))
-                    .saturating_sub(u32::from(above)),
+                    .saturating_sub(u32::from(px(above))),
             });
         }
+    }
+
+    fn above_pane(&self, sizes: Layout, height: f32) -> f32 {
+        let Some(top) = self.top.as_ref().filter(|_| self.full_diff().is_none()) else {
+            return 0.0;
+        };
+        let header = pr_header::height(&self.header(), self.apps_present());
+        let budget = drawer_budget(height, sizes.top, header);
+        let rows = (top.drawer != Drawer::Shut).then(|| top.turns.lines().len());
+
+        sizes.top + f32::from(header) + drawer_height(rows, budget)
     }
 
     fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
@@ -3825,14 +3847,21 @@ impl Shell {
         });
         let turns = turns.map(|parts| {
             let edge = edge_of(self.turns_focused());
-            turns_drawer(&self.theme, sizes.top, &parts, edge).child(
+            let budget = drawer_budget(
+                f32::from(viewport.height),
+                sizes.top,
+                pr_header::height(&self.header(), self.apps_present()),
+            );
+            let shell = cx.entity().downgrade();
+            let row = move |index: usize, line: Div| turn_row(shell.clone(), index, line);
+            turns_drawer(&self.theme, budget, &parts, edge, &row).child(
                 div()
                     .id("turns-summary")
                     .absolute()
                     .top_0()
                     .left_0()
                     .right_0()
-                    .h(px(f32::from(size::ROW)))
+                    .h(px(drawer_height(None, 0.0)))
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
             )
@@ -4090,14 +4119,30 @@ fn list_pointer(
     }
 }
 
-/// `edge` colours whatever border the caller adds.
+fn turn_row(shell: WeakEntity<Shell>, index: usize, line: Div) -> AnyElement {
+    line.id(("turn-row", index))
+        .cursor_pointer()
+        .on_click(move |_, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.click_turns(index, window, cx))
+                .unwrap_or_default();
+        })
+        .into_any_element()
+}
+
 struct DrawerParts {
     summary: ViewLine,
     rows: Option<Vec<ViewLine>>,
     scroll: ScrollHandle,
 }
 
-fn turns_drawer(theme: &Theme, max_height: f32, parts: &DrawerParts, edge: Token) -> Div {
+fn turns_drawer(
+    theme: &Theme,
+    max_height: f32,
+    parts: &DrawerParts,
+    edge: Token,
+    row: &dyn Fn(usize, Div) -> AnyElement,
+) -> Div {
     div()
         .relative()
         .w_full()
@@ -4107,9 +4152,10 @@ fn turns_drawer(theme: &Theme, max_height: f32, parts: &DrawerParts, edge: Token
         .overflow_hidden()
         .border_b_1()
         .border_color(rgb(theme.color(edge).hex()))
-        .child(lines_view::listed(
+        .child(lines_view::grid(
             std::slice::from_ref(&parts.summary),
             theme,
+            &|_, line| line.into_any_element(),
         ))
         .children(parts.rows.as_deref().map(|rows| {
             div()
@@ -4117,7 +4163,13 @@ fn turns_drawer(theme: &Theme, max_height: f32, parts: &DrawerParts, edge: Token
                 .flex()
                 .flex_col()
                 .overflow_hidden()
-                .child(lines_view::scrolled(rows, theme, &parts.scroll))
+                .child(
+                    lines_view::grid(rows, theme, row)
+                        .h_full()
+                        .id("turns-rows")
+                        .overflow_y_scroll()
+                        .track_scroll(&parts.scroll),
+                )
         }))
 }
 

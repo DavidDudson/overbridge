@@ -184,6 +184,10 @@ impl Terminals {
         self.slots.insert(slot, made);
     }
 
+    pub(crate) fn has_file(&self, workspace: &str, file: &Path) -> bool {
+        self.root.join(workspace).join(file).is_file()
+    }
+
     /// Returns the session id. One editor runs per file: asking again for the same file returns the one still running.
     pub(crate) fn open_editor(
         &mut self,

@@ -33,8 +33,13 @@ impl TurnsHost {
         (outcome, self.pane.take_intent())
     }
 
-    pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
-        self.pane.view()
+    pub(crate) fn click(&mut self, line: usize) -> Option<TurnsIntent> {
+        self.pane.click(line);
+        self.pane.take_intent()
+    }
+
+    pub(crate) fn lines(&self) -> Vec<ViewLine> {
+        self.pane.lines()
     }
 
     pub(crate) fn summary(&self, open: bool) -> ViewLine {

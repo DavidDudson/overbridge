@@ -46,6 +46,13 @@ pub enum TurnsIntent {
 const LATEST: usize = 3;
 const PROMPT: usize = 44;
 
+#[derive(Debug, Clone, Copy)]
+enum Hit {
+    Row(usize),
+    ShowAll,
+    Nothing,
+}
+
 #[derive(Debug)]
 pub struct TurnsPane {
     ws: String,
@@ -199,44 +206,78 @@ impl TurnsPane {
 
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
-        let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
+        self.drawn().into_iter().map(|(line, _)| line).collect()
+    }
+
+    pub fn click(&mut self, line: usize) {
+        match self.drawn().get(line).map(|(_, hit)| *hit) {
+            Some(Hit::Row(index)) => {
+                self.cursor = index;
+                match self.rows().get(index) {
+                    Some(Row::Turn { .. }) => {
+                        self.toggle_open();
+                        self.ask(TurnsIntent::Diff);
+                    }
+                    Some(Row::File { .. }) => self.ask(TurnsIntent::Edit),
+                    Some(Row::Repo { .. }) | None => {}
+                }
+            }
+            Some(Hit::ShowAll) => self.toggle_all(),
+            Some(Hit::Nothing) | None => {}
+        }
+    }
+
+    fn toggle_all(&mut self) {
+        self.all = !self.all;
+        self.move_cursor(0);
+    }
+
+    fn drawn(&self) -> Vec<(ViewLine, Hit)> {
+        let plain = |line: ViewLine| (line, Hit::Nothing);
+        let mut out: Vec<(ViewLine, Hit)> = self
+            .slot
+            .error()
+            .map(error_line)
+            .map(plain)
+            .into_iter()
+            .collect();
         let rows = self.rows();
         if rows.is_empty() {
             if self.slot.error().is_none() {
-                out.push(ViewLine::plain("no turns yet", Token::InkMuted));
+                out.push(plain(ViewLine::plain("no turns yet", Token::InkMuted)));
             }
 
             return out;
         }
-        out.push(ViewLine::plain(
+        out.push(plain(ViewLine::plain(
             format!(
                 "  {:<PROMPT$}{:>8}{:>8}{:>6}     Diff",
                 "Prompt", "Time", "Context", "Tools"
             ),
             Token::InkMuted,
-        ));
+        )));
         let cursor = self.cursor.min(rows.len().saturating_sub(1));
         let mut shown = None;
         for (index, row) in rows.iter().enumerate() {
             if let Row::Turn { turn, open, .. } = row {
-                out.extend(shown.take().map(detail_line));
+                out.extend(shown.take().map(detail_line).map(plain));
                 shown = open.then_some(*turn);
             }
             let mut line = row_line(row);
             line.selected = index == cursor;
-            out.push(line);
+            out.push((line, Hit::Row(index)));
         }
-        out.extend(shown.map(detail_line));
+        out.extend(shown.map(detail_line).map(plain));
         if self.count() > LATEST {
             let words = if self.all {
                 format!("a: show latest {LATEST}")
             } else {
                 format!("a: show all {}", self.count())
             };
-            out.push(ViewLine::plain(words, Token::InkMuted));
+            out.push((ViewLine::plain(words, Token::InkMuted), Hit::ShowAll));
         }
         if self.totals {
-            out.extend(self.total_lines());
+            out.extend(self.total_lines().into_iter().map(plain));
         }
 
         out
@@ -410,10 +451,7 @@ impl Pane<Vec<ViewLine>> for TurnsPane {
             " " => self.toggle_open(),
             "enter" => self.ask(TurnsIntent::Diff),
             "e" => self.ask(TurnsIntent::Edit),
-            "a" => {
-                self.all = !self.all;
-                self.move_cursor(0);
-            }
+            "a" => self.toggle_all(),
             "t" => self.totals = !self.totals,
             "m" => self.wanted = Some(TurnsIntent::ToggleEverything),
             "c" => self.wanted = Some(TurnsIntent::ToggleContext),
@@ -582,6 +620,19 @@ mod tests {
                 "  implementing     4 turns   12m05s    1.2M tokens",
             ]
         );
+    }
+
+    #[test]
+    fn a_click_opens_a_turn_then_asks_to_edit_a_clicked_file() {
+        let mut pane = loaded();
+        let shut = texts(&mut pane).len();
+        pane.click(2);
+        assert!(matches!(pane.take_intent(), Some(TurnsIntent::Diff(_))));
+        assert!(texts(&mut pane).len() > shut, "{:?}", texts(&mut pane));
+        pane.click(4);
+        assert!(matches!(pane.take_intent(), Some(TurnsIntent::Edit(_))));
+        pane.click(0);
+        assert_eq!(pane.take_intent(), None);
     }
 
     #[test]

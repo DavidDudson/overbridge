@@ -30,7 +30,7 @@ Multi-repo tmux workspaces for parallel Claude Code sessions.
 - **tmux tabs.** `overbridge up` opens a session whose first tab is the orchestration tab. It runs
   Claude in the overbridge root without the workspace guard, for work that spans workspaces, such as
   filing issues or starting workspaces. Then one tab per workspace: sidebar on the left,
-  top panel across the top, then the agent with a turns summary line above it. The diff opens to the agent's right; a terminal
+  top panel across the top, then the agent with the turns panel above it. The diff opens to the agent's right; a terminal
   opens from its top panel button. Each agent resumes with `--continue` when Claude has a
   transcript for its folder.
   `overbridge layout` prints the generated tmux command script.

@@ -13,6 +13,23 @@ pub(crate) enum Drawer {
     Focused,
 }
 
+impl Drawer {
+    pub(crate) const fn toggled(self) -> Self {
+        match self {
+            Self::Focused => Self::Shut,
+            Self::Shut | Self::Open => Self::Focused,
+        }
+    }
+
+    pub(crate) const fn with_focus(self, focused: bool) -> Self {
+        match (self, focused) {
+            (_, true) => Self::Focused,
+            (Self::Focused, false) => Self::Open,
+            (kept, false) => kept,
+        }
+    }
+}
+
 /// Dropping it stops the threads.
 pub(crate) struct TopState {
     pub(crate) host: TopHost,
@@ -41,5 +58,22 @@ impl TopState {
         }
 
         (view, note, self.scroll.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Drawer::{self, Focused, Open, Shut};
+
+    #[test]
+    fn the_drawer_opens_focused_and_blurs_without_shutting() {
+        let toggled = [(Shut, Focused), (Open, Focused), (Focused, Shut)];
+        for (from, want) in toggled {
+            assert_eq!(Drawer::toggled(from), want, "{from:?}");
+        }
+        let blurred = [(Shut, Shut), (Open, Open), (Focused, Open)];
+        for (from, want) in blurred {
+            assert_eq!(from.with_focus(false), want, "{from:?}");
+        }
     }
 }
