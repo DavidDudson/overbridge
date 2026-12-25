@@ -88,6 +88,28 @@
       ],
       "type": "object"
     },
+    "RequestScript": {
+      "properties": {
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/ScriptLine"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": "string"
+        },
+        "warning": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "warning",
+        "lines"
+      ],
+      "type": "object"
+    },
     "RequestShown": {
       "properties": {
         "argv": {
@@ -110,6 +132,16 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "script": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RequestScript"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "why": {
           "type": [
@@ -144,6 +176,21 @@
         "unknown"
       ],
       "type": "string"
+    },
+    "ScriptLine": {
+      "properties": {
+        "outside": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "outside"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

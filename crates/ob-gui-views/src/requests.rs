@@ -188,6 +188,7 @@ mod tests {
                 ws: "ws1".to_owned(),
                 origin: Vec::new(),
                 why: None,
+                script: None,
             }),
         }
     }

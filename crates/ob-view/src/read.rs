@@ -3,21 +3,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::path::Path;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use ob_proto::agent::TurnSummary;
-use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, SidebarDecorator};
-use ob_request::{Kind, Status, Store, shown};
+use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, RequestScript, SidebarDecorator};
+use ob_request::{Kind, Record, Status, Store, shown};
 use ob_state::{Registry, StateSection};
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    caches, facts, find, held, progress, proposals, prs, requests, state as card, tasks, top,
-    turns, worklist,
+    caches, facts, find, held, progress, proposals, prs, requests, script, state as card, tasks,
+    top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
+
+const SCRIPT_MAX_BYTES: u64 = 64 * 1024;
 
 /// A subagent marker older than this is a leak.
 const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
@@ -409,6 +412,47 @@ fn waiting_requests(meta: &Path, now: u64) -> BTreeMap<String, u32> {
     counts
 }
 
+fn script_text(path: &Path) -> Option<script::Text> {
+    let found = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(SCRIPT_MAX_BYTES)
+        .read_to_end(&mut bytes)
+        .ok()?;
+
+    (!bytes.contains(&0)).then(|| script::Text {
+        body: String::from_utf8_lossy(&bytes).into_owned(),
+        cut: found.len() > SCRIPT_MAX_BYTES,
+    })
+}
+
+fn request_script(meta: &Path, record: &Record) -> Option<RequestScript> {
+    let root = meta.parent();
+    let path: Vec<PathBuf> = std::env::var_os("PATH")
+        .iter()
+        .flat_map(std::env::split_paths)
+        .filter(|dir| dir.is_absolute() && root.is_none_or(|root| !dir.starts_with(root)))
+        .collect();
+
+    script::script(
+        &script::Call {
+            argv: &record.argv,
+            permission: record.kind == Some(Kind::Permission),
+            cwd: &record.cwd,
+        },
+        &script::Files {
+            read: &script_text,
+            runs: &|path| {
+                fs::metadata(path)
+                    .is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
+            },
+            exists: &|path| path.exists(),
+            path: &path,
+        },
+    )
+}
+
 fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
     let mut waiting: Vec<_> = Store::new(meta)
         .list()
@@ -426,6 +470,7 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
     let rows = waiting
         .iter()
         .map(|record| {
+            let script = request_script(meta, record);
             let mut row = json!({
                 "id": record.id, "ws": record.ws, "argv": record.argv, "cwd": record.cwd, "why": record.why,
                 "tainted": record.tainted, "taint": record.taint, "createdAt": record.created_at,
@@ -439,6 +484,7 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
                     "ws": shown::escape_arg(&record.ws),
                     "origin": shown::origin_lines(record.tainted, &record.taint),
                     "why": (record.kind != Some(Kind::Permission)).then(|| shown::reason(&record.why)),
+                    "script": script,
                 },
             });
 
