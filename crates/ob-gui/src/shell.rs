@@ -2152,7 +2152,7 @@ impl Shell {
         self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
     }
 
-    /// Gives `key` to the workspace list, and the keyboard to the tab it leaves open.
+    /// Gives `key` to the workspace list, and the keyboard to the tab it opens.
     fn press_list(
         &mut self,
         key: &Key,
