@@ -1,8 +1,8 @@
 //! Replays `proto/fixtures/hook/*.json` (edited by hand): the files left under `.overbridge` must
 //! match byte for byte, with times and ids masked. Every other event must route to `Route::Exec`.
 
-use std::collections::BTreeMap;
 use rstest::rstest;
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::io;
