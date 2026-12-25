@@ -313,6 +313,10 @@ pub(crate) struct Shell {
     follows: HashMap<String, Task<()>>,
 }
 
+fn first_link(sock: Option<&Path>) -> ServerLink {
+    ServerLink::new(sock.map_or(Server::Disconnected, |_| Server::Connecting))
+}
+
 fn first_list_state(sock: Option<&Path>) -> ListState {
     sock.map_or_else(
         || {
@@ -373,11 +377,7 @@ impl Shell {
             palette: None,
             recents: Vec::new(),
             list_state: first_list_state(launch.settings.sock.as_deref()),
-            link: ServerLink::new(if launch.settings.sock.is_some() {
-                Server::Connecting
-            } else {
-                Server::Disconnected
-            }),
+            link: first_link(launch.settings.sock.as_deref()),
             heard: Rc::default(),
             running_apps: None,
             list,
