@@ -17,9 +17,9 @@ mod tests;
 
 pub(crate) use ob_apps::System;
 use ob_apps::{
-    Found, Host, Ready, Record, Spec, Status, StopError, apps_dir, describe, kill_recorded,
-    log_path, read_record, record_path, runs_under, specs_of, status_of, stop_app, with_port,
-    write_record,
+    Found, Host, Ready, Record, Spec, Starter, Status, StopError, apps_dir, describe,
+    kill_recorded, log_path, read_record, record_path, runs_under, specs_of, status_of, stop_app,
+    with_port, write_record,
 };
 
 /// The workspace that holds the explore tab's apps too, besides every workspace in the state.
@@ -95,6 +95,7 @@ struct Ctx<'a> {
     host: &'a dyn Host,
     workspaces: &'a [String],
     ws: &'a str,
+    starter: Starter,
     no_wait: bool,
     /// Whether a `when: feature-branch` app may run now (any other app always may).
     available: &'a dyn Fn(&Found) -> Result<bool, Fail>,
@@ -150,6 +151,8 @@ fn start(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
         pid,
         port,
         started_at_ms: host.now_ms(),
+        by: Some(ch.starter),
+        preferred: spec.ports.first().copied(),
     };
 
     if !write_record(&env.root, ws, &func.repo, &spec.id, &record) {
@@ -290,10 +293,31 @@ fn on_feature_branch(env: &Env, func: &Found) -> Result<bool, Fail> {
 }
 
 /// Run `app` with `args` (the words after the command name).
-pub(crate) fn run(env: &Env, host: &dyn Host, args: &[&str], io: &mut Io<'_>) -> Exit {
+fn starter_of(local_action: Option<&str>, under_agent: impl FnOnce() -> bool) -> Starter {
+    if local_action.is_none_or(str::is_empty) && under_agent() {
+        Starter::Agent
+    } else {
+        Starter::User
+    }
+}
+
+pub(crate) fn starter() -> Starter {
+    starter_of(
+        std::env::var(ob_action::LOCAL_VAR).ok().as_deref(),
+        ob_proc::under_agent,
+    )
+}
+
+pub(crate) fn run(
+    env: &Env,
+    host: &dyn Host,
+    starter: Starter,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
 
-    match run_words(env, host, &words, io) {
+    match run_words(env, host, starter, &words, io) {
         Ok(()) => Exit::Code(0),
         Err(Fail(msg)) => {
             // a closed stderr cannot be reported anywhere
@@ -304,7 +328,13 @@ pub(crate) fn run(env: &Env, host: &dyn Host, args: &[&str], io: &mut Io<'_>) ->
     }
 }
 
-fn run_words(env: &Env, host: &dyn Host, words: &[String], io: &mut Io<'_>) -> Done {
+fn run_words(
+    env: &Env,
+    host: &dyn Host,
+    starter: Starter,
+    words: &[String],
+    io: &mut Io<'_>,
+) -> Done {
     let parsed = parse(words, &OPTIONS).or_else(|err| fail(err.to_string()))?;
     let ws = parsed
         .value("--ws")
@@ -349,6 +379,7 @@ fn run_words(env: &Env, host: &dyn Host, words: &[String], io: &mut Io<'_>) -> D
         host,
         workspaces: &workspaces,
         ws: &ws,
+        starter,
         no_wait: parsed.flag("--no-wait"),
         available: &available,
     };
