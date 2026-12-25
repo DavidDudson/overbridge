@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use ob_proto::gui::LocalWork;
 use ob_ws::{SystemLocalGit, local_claims, local_work, snapshots};
 use serde_json::json;
+use tokio::task::JoinSet;
 
 use crate::gh_run::GhHandle;
 use crate::handler::Reply;
@@ -18,6 +19,8 @@ pub fn local_of(path: &str) -> Option<&str> {
     path.strip_prefix(PREFIX)
         .filter(|name| !name.is_empty() && !name.starts_with('.') && !name.contains('/'))
 }
+
+type Claimed = Vec<(usize, String, u64)>;
 
 fn read(root: &std::path::Path, ws: &str) -> Result<LocalWork, Reply> {
     local_claims(&crate::files::meta_dir(root), ws).map_or_else(
@@ -35,28 +38,52 @@ fn read(root: &std::path::Path, ws: &str) -> Result<LocalWork, Reply> {
     )
 }
 
-async fn count_comments(root: &std::path::Path, work: &mut LocalWork, gh: &GhHandle) {
+fn claimed(root: &std::path::Path, work: &LocalWork) -> Claimed {
     let Ok(slugs) = repo_slugs(root) else {
-        return;
+        return Claimed::new();
     };
-    for repo in &mut work.repos {
-        if let Some((Some(slug), number)) = slugs.get(&repo.repo).zip(repo.safe.pr) {
-            repo.safe.review_comments = gh.review_comments(slug.clone(), number).await;
+    work.repos
+        .iter()
+        .enumerate()
+        .filter_map(|(at, repo)| {
+            let slug = slugs.get(&repo.repo)?.clone()?;
+            Some((at, slug, repo.safe.pr?))
+        })
+        .collect()
+}
+
+async fn count_comments(work: &mut LocalWork, claimed: Claimed, gh: &GhHandle) {
+    let mut reads = JoinSet::new();
+    for (at, slug, number) in claimed {
+        let gh = gh.clone();
+        reads.spawn(async move { (at, gh.review_comments(slug, number).await) });
+    }
+    while let Some(read) = reads.join_next().await {
+        if let Ok((at, count)) = read
+            && let Some(repo) = work.repos.get_mut(at)
+        {
+            repo.safe.review_comments = count;
         }
     }
 }
 
 /// Answers one `GET /view/local/<ws>` over the workspaces in `root`.
 pub async fn answer(root: PathBuf, ws: &str, gh: Option<&GhHandle>) -> Reply {
-    let (name, dir) = (ws.to_owned(), root.clone());
-    let aborted = || Reply::json(500, &json!({ "error": "local work read aborted" }));
-    let mut work = match tokio::task::spawn_blocking(move || read(&dir, &name)).await {
-        Ok(Ok(work)) => work,
+    let name = ws.to_owned();
+    let read = tokio::task::spawn_blocking(move || {
+        let work = read(&root, &name)?;
+        let claimed = claimed(&root, &work);
+        Ok::<_, Reply>((work, claimed))
+    });
+    let (mut work, claimed) = match read.await {
+        Ok(Ok(read)) => read,
         Ok(Err(refused)) => return refused,
-        Err(_) => return aborted(),
+        Err(_) => {
+            return Reply::json(500, &json!({ "error": "local work read aborted" }));
+        }
     };
     if let Some(gh) = gh {
-        count_comments(&root, &mut work, gh).await;
+        count_comments(&mut work, claimed, gh).await;
     }
 
     serde_json::to_value(work).map_or_else(
