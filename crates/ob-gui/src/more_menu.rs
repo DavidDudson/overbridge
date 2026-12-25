@@ -418,7 +418,7 @@ mod tests {
     fn the_lead_prs_entries_carry_the_servers_refusal_and_auto_merge_needs_a_person() {
         let read = Ok(with_pr(&[
             (TopMenuPrAct::Update, None),
-            (TopMenuPrAct::Rerun, Some("not now: behind base")),
+            (TopMenuPrAct::Rerun, Some("behind base")),
             (TopMenuPrAct::Auto, None),
         ]));
         let entries = rows(&Facts {
@@ -440,7 +440,7 @@ mod tests {
             prs,
             [
                 ("Update", None),
-                ("Rerun", Some("not now: behind base")),
+                ("Rerun", Some("behind base")),
                 ("Auto", Some("only a person can turn on auto-merge")),
             ]
         );

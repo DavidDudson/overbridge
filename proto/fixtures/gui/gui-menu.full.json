@@ -23,12 +23,12 @@
         {
           "act": "update",
           "label": "Update branch",
-          "refused": "not now: checks running"
+          "refused": "checks running"
         },
         {
           "act": "rerun",
           "label": "Rerun failed checks",
-          "refused": "not now: checks running"
+          "refused": "checks running"
         },
         {
           "act": "auto",
@@ -52,7 +52,7 @@
         {
           "act": "update",
           "label": "Update branch",
-          "refused": "not now: checks failing"
+          "refused": "checks failing"
         },
         {
           "act": "rerun",
@@ -61,7 +61,7 @@
         {
           "act": "auto",
           "label": "Turn on auto-merge",
-          "refused": "not now: checks failing"
+          "refused": "checks failing"
         },
         {
           "act": "watch",

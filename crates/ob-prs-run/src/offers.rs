@@ -21,10 +21,7 @@ fn entries(row: Option<&PrRow>, mark: Option<WatchMark>) -> Vec<TopMenuPrEntry> 
         None => Some(UNLISTED.to_owned()),
         Some(_) if offered.contains(&action) => None,
         Some(row) if row.merged == Some(true) => Some(MERGED.to_owned()),
-        Some(row) => Some(format!(
-            "not now: {}",
-            stage_of(row).look().title.to_lowercase()
-        )),
+        Some(row) => Some(stage_of(row).look().title.to_lowercase()),
     };
     let watch = |key: &str| match watch_key_step(key, row, mark) {
         Some(WatchStep::Run { .. }) => None,
