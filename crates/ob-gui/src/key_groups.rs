@@ -125,6 +125,8 @@ const DIFF: &[Row] = &[
     row(&["y"], "Copy"),
     row(&["o"], "Edit the file"),
     row(&["f"], "Follow the agent"),
+    row(&[","], "Older edit"),
+    row(&["."], "Newer edit"),
     row(&["t"], "Change what is compared"),
     row(&["{"], "Older turn"),
     row(&["}"], "Newer turn"),

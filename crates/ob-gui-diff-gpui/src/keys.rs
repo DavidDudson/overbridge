@@ -31,6 +31,8 @@ pub enum Command {
     SwitchScope,
     OlderTurn,
     NewerTurn,
+    OlderEdit,
+    NewerEdit,
     Files,
     OpenHidden,
     FullDiff,
@@ -116,6 +118,8 @@ pub fn command(key: &Key) -> Option<Command> {
         ("o", false, false) => Command::Edit,
         ("f", false, false) => Command::Follow,
         ("t", false, false) => Command::SwitchScope,
+        (",", false, false) => Command::OlderEdit,
+        (".", false, false) => Command::NewerEdit,
         ("l", false, false) => Command::Files,
         ("d", false, true) => Command::FullDiff,
         ("enter", false, false) => Command::OpenHidden,
@@ -174,6 +178,8 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         Command::SwitchScope
         | Command::OlderTurn
         | Command::NewerTurn
+        | Command::OlderEdit
+        | Command::NewerEdit
         | Command::Files
         | Command::Comment(_)
         | Command::Send => {}
