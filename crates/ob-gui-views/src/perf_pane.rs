@@ -264,7 +264,7 @@ impl PerfPane {
         } else if self.view == PerfView::Usage {
             self.perf
                 .model()
-                .is_none_or(|perf| perf.usage.is_empty())
+                .is_some_and(|perf| perf.usage.is_empty())
                 .then_some("no samples yet. The server records every perf.usage-interval-seconds")
         } else {
             Some("not in the window yet: see ob perf")
@@ -567,6 +567,15 @@ mod tests {
                 Vec::new()
             )
         );
+    }
+
+    #[test]
+    fn the_usage_view_claims_no_samples_only_after_a_read() {
+        let mut pane = PerfPane::default();
+
+        pane.show(PerfView::Usage);
+
+        assert_eq!(pane.notes(), []);
     }
 
     #[test]
