@@ -74,10 +74,10 @@ fn limit(label: &'static str, found: Option<PerfLimit>) -> LimitRow {
 }
 
 fn row(found: &PerfUsage) -> Row {
-    let ws: String = found.ws.chars().filter(|ch| !ch.is_control()).collect();
+    let shown: String = found.ws.chars().filter(|ch| !ch.is_control()).collect();
     let name = Cell {
-        value: Some(Value::Text(ws.clone())),
-        text: ws.clone(),
+        value: Some(Value::Text(shown.clone())),
+        text: shown,
         token: Token::Ink,
     };
     let (mem, cpu) = (found.mem_kb, found.cpu);
@@ -87,7 +87,7 @@ fn row(found: &PerfUsage) -> Row {
         .map(|share| figure(share.get(), percent(share.get())));
 
     Row {
-        id: ws,
+        id: found.ws.clone(),
         cells: std::iter::once(name)
             .chain(memory)
             .chain(processor)
@@ -158,6 +158,17 @@ mod tests {
                 "heavy", "900K", "10K", "20K", "30K", "1.5%", "1.0%", "2.0%", "3.0%"
             ]
         );
+    }
+
+    #[test]
+    fn names_that_differ_only_by_control_bytes_keep_their_own_row() {
+        let mut perf = perf();
+        perf.usage[0].ws = "a\u{1}".to_owned();
+        perf.usage[1].ws = "a".to_owned();
+
+        let ids: Vec<String> = rows(&perf).into_iter().map(|row| row.id).collect();
+
+        assert_eq!(ids, ["a\u{1}", "a"]);
     }
 
     #[test]

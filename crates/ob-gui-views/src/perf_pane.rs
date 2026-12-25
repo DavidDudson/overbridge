@@ -264,7 +264,7 @@ impl PerfPane {
         } else if self.view == PerfView::Usage {
             self.perf
                 .model()
-                .is_some_and(|perf| perf.usage.is_empty())
+                .is_some_and(|perf| perf.usage.is_empty() && out.is_empty())
                 .then_some("no samples yet. The server records every perf.usage-interval-seconds")
         } else {
             Some("not in the window yet: see ob perf")
@@ -576,6 +576,29 @@ mod tests {
         pane.show(PerfView::Usage);
 
         assert_eq!(pane.notes(), []);
+    }
+
+    #[test]
+    fn the_usage_view_shows_a_read_problem_without_claiming_no_samples() {
+        struct Failed(String);
+        impl Fetch for Failed {
+            fn get(&self, _: &str) -> Result<String, FetchError> {
+                Ok(self.0.clone())
+            }
+        }
+        let mut perf: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-perf.full.json"
+        ))
+        .unwrap();
+        perf["usage"] = serde_json::json!([]);
+        perf["problem"] = serde_json::json!("usage.json is unreadable");
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Usage);
+
+        pane.refresh(&Failed(perf.to_string()), &ViewKey::Perf(pane.window()));
+
+        let notes: Vec<String> = pane.notes().iter().map(ViewLine::text).collect();
+        assert_eq!(notes, ["! usage.json is unreadable"]);
     }
 
     #[test]
