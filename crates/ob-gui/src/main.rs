@@ -38,6 +38,7 @@ mod lines_view;
 mod lucide;
 mod more_menu;
 mod options;
+mod orchestrator;
 mod overlays;
 mod palette_model;
 mod pane_frame;

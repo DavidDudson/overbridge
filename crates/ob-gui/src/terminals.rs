@@ -16,6 +16,8 @@ use ob_terminal_gpui::{
 use crate::agent_attach;
 use crate::daemon::Daemon;
 
+pub(crate) const ORCHESTRATOR: &str = "@root";
+
 const COLUMNS: u16 = 80;
 const ROWS: u16 = 24;
 
@@ -139,6 +141,24 @@ impl Terminals {
         }
         let cwd = self.root.join(workspace);
         self.start(id, kind, &request(kind, cwd), cx);
+    }
+
+    pub(crate) fn orchestrator_id() -> String {
+        session_id(ORCHESTRATOR, PaneKind::Claude)
+    }
+
+    pub(crate) fn ensure_orchestrator(&mut self, daemon: Option<&Daemon>, cx: &mut App) {
+        let id = Self::orchestrator_id();
+        if self.is_over(&id) || matches!(self.slots.get(&id), Some(Slot::Failed(_))) {
+            self.slots.remove(&id);
+        }
+        match self.agents.clone().or_else(|| daemon.cloned()) {
+            Some(daemon) => self.attach_agent(&daemon, (ORCHESTRATOR, id), cx),
+            None => {
+                self.slots
+                    .insert(id, Slot::Failed("no obd socket".to_owned()));
+            }
+        }
     }
 
     /// Never starts a session: one made here would carry none of the workspace's launch arguments, environment or supervisor.
