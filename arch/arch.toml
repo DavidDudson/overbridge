@@ -15,6 +15,7 @@
 [layers]
 ob = 7
 ob-action = 2
+ob-analytics = 2
 ob-apps = 2
 ob-browser = 2
 ob-cache = 2

@@ -1,0 +1,95 @@
+#[expect(
+    clippy::result_large_err,
+    reason = "rusqlite's row closures return its error"
+)]
+mod ingest;
+#[expect(
+    clippy::result_large_err,
+    reason = "rusqlite's row closures return its error"
+)]
+mod schema;
+#[expect(
+    clippy::result_large_err,
+    reason = "rusqlite's row closures return its error"
+)]
+mod summary;
+
+use std::path::{Path, PathBuf};
+
+pub use summary::{Summary, Total};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    Jobs,
+    Calls,
+}
+
+impl Source {
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Jobs => "jobs",
+            Self::Calls => "calls",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum AnalyticsError {
+    Sql(Box<rusqlite::Error>),
+    Io(std::io::Error),
+    Newer { found: i64, known: i64 },
+}
+
+impl std::fmt::Display for AnalyticsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Sql(err) => write!(f, "analytics database: {err}"),
+            Self::Io(err) => write!(f, "analytics log: {err}"),
+            Self::Newer { found, known } => write!(
+                f,
+                "analytics database is at version {found}, this build knows {known}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for AnalyticsError {}
+
+impl From<rusqlite::Error> for AnalyticsError {
+    fn from(err: rusqlite::Error) -> Self {
+        Self::Sql(Box::new(err))
+    }
+}
+
+impl From<std::io::Error> for AnalyticsError {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io(err)
+    }
+}
+
+#[must_use]
+pub fn path(meta: &Path) -> PathBuf {
+    meta.join("analytics.db")
+}
+
+#[derive(Debug)]
+pub struct Store {
+    db: rusqlite::Connection,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self, AnalyticsError> {
+        schema::create_private(path)?;
+        let mut db = rusqlite::Connection::open(path)?;
+        schema::migrate(&mut db)?;
+        Ok(Self { db })
+    }
+
+    pub fn ingest(&mut self, source: Source, log: &Path) -> Result<u64, AnalyticsError> {
+        ingest::ingest(&mut self.db, source, log)
+    }
+
+    pub fn summary(&self) -> Result<Summary, AnalyticsError> {
+        summary::summary(&self.db)
+    }
+}
