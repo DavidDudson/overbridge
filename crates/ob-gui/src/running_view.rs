@@ -30,7 +30,7 @@ fn cells([app, port, owner, started, status, problem, actions]: [Div; 7]) -> Div
         .child(app.flex_1().min_w(px(running::APP_MIN)).truncate())
         .child(port.w(px(running::PORT)))
         .child(owner.w(px(running::OWNER)).min_w_0().truncate())
-        .child(started.w(px(running::STARTED)).min_w_0().truncate())
+        .child(started.w(px(running::STARTED)).flex_none().truncate())
         .child(status.w(px(running::STATUS)).min_w_0().truncate())
         .child(problem.w(px(running::PROBLEM)).min_w_0().truncate())
         .child(
