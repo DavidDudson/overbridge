@@ -13,8 +13,10 @@ mod schema;
     reason = "rusqlite's row closures return its error"
 )]
 mod summary;
+mod upkeep;
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 pub use summary::{Summary, Total};
 
@@ -80,6 +82,11 @@ pub fn path(meta: &Path) -> PathBuf {
     meta.join("analytics.db")
 }
 
+#[must_use]
+pub fn backup_path(meta: &Path) -> PathBuf {
+    meta.join("analytics.db.bak")
+}
+
 #[derive(Debug)]
 pub struct Store {
     db: rusqlite::Connection,
@@ -99,6 +106,12 @@ impl Store {
     /// The log cannot be read or its rows cannot be stored.
     pub fn ingest(&mut self, source: Source, log: &Path) -> Result<u64, AnalyticsError> {
         ingest::ingest(&mut self.db, source, log)
+    }
+
+    /// # Errors
+    /// Old rows cannot be dropped or the backup cannot be written.
+    pub fn upkeep(&self, backup: &Path, now: SystemTime) -> Result<bool, AnalyticsError> {
+        upkeep::upkeep(&self.db, backup, now)
     }
 
     /// # Errors
