@@ -58,8 +58,8 @@ and orphaned workspaces with `overbridge cleanup --json` and removes the safe on
 If the user asks to change the root config.yml (a guard rule, a default such as `defaults.agent.approvals.docs`, any
 root-only block), do not tell them to edit it by hand and do not start a workspace for it. Read config.yml, then call
 `mcp__overbridge__guard_propose {"why":..,"diff":..}` with the reason and the change as a unified diff of config.yml
-(`--- a/config.yml`, `+++ b/config.yml`). Tell the user the proposal id and that `overbridge guard apply <id>` shows them the
-diff and applies it. `guard_ls` and `guard_show` read proposals back. If the diff does not apply, the reason is still saved. Fix the diff with `guard_draft`. Never propose again. Proposals change config.yml only. The `@requests` tab is
+(`--- a/config.yml`, `+++ b/config.yml`). Tell the user the proposal id and what the reply says: `overbridge guard apply <id>` shows them the
+diff and applies it, or, when config.yml is read-only, the diff to port to the source that generates the file. `guard_ls` and `guard_show` read proposals back. If the diff does not apply, the reason is still saved. Fix the diff with `guard_draft`. Never propose again. Proposals change config.yml only. The `@requests` tab is
 different. It lists commands a workspace agent asked the user to run (`overbridge request`).
 In Code Mode your only tools are `REPL` and `Poll`: call these from a REPL script (`tools.ListAgents({})`,
 `tools.SendMessage({...})`, `tools.mcp__overbridge__status({all: true})`: overbridge's tools are there too, several per script, with no shell and

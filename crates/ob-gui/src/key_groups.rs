@@ -131,6 +131,7 @@ const DIFF: &[Row] = &[
     row(&["s"], "Stage"),
     row(&["u"], "Unstage"),
     row(&["R"], "Revert"),
+    row(&["D"], "Full diff"),
 ];
 const LOCAL_REVIEW: &[Row] = &[
     DOWN,
@@ -428,7 +429,12 @@ mod tests {
                 Place::Turns,
                 taken(false, consumes(|| Box::new(TurnsPane::new("ws")))),
             ),
-            (Place::Diff, taken(false, |key| command(key).is_some())),
+            (
+                Place::Diff,
+                taken(false, |key| {
+                    command(key).is_some() || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
+                }),
+            ),
             (
                 Place::LocalReview,
                 taken(true, consumes(|| Box::new(ReviewPane::new()))),

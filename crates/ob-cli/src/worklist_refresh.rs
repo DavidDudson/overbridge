@@ -15,7 +15,7 @@ use crate::worklist_board::{
     Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_rows,
     is_word_char, key_of, parse_project, project_rows, pull_rows,
 };
-use crate::worklist_jira::jira_rows;
+use crate::worklist_jira::{follow_blocked, jira_rows};
 use crate::worklist_join::{carry_joined, join_rows};
 use crate::worklist_pr::{add_issue_facts, add_key_facts};
 use crate::worklist_values::Values;
@@ -429,15 +429,24 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
             filter,
             site,
             ..
-        } => jira_rows(ctx, project, repos, filter.as_deref(), site.as_deref()).map(|mut rows| {
-            if facts {
-                let names: Vec<String> = slugs.iter().map(|(_, slug)| slug.clone()).collect();
+        } => jira_rows(ctx, project, repos, filter.as_deref(), site.as_deref()).map(
+            |(mut rows, mut walk)| {
+                uncounted = follow_blocked(ctx, &mut walk)
+                    .err()
+                    .map(|fail| why(&fail).to_owned());
+                limits = walk.limits();
+                reread = walk.reread();
+                waits = walk.waits(project);
 
-                unread = add_key_facts(ctx, &names, &mut rows).err();
-            }
+                if facts {
+                    let names: Vec<String> = slugs.iter().map(|(_, slug)| slug.clone()).collect();
 
-            rows
-        }),
+                    unread = add_key_facts(ctx, &names, &mut rows).err();
+                }
+
+                rows
+            },
+        ),
     };
 
     match rows {
@@ -448,9 +457,7 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
                 read.stale_facts = repos_of(state);
             }
 
-            if !facts || unread.is_some() || uncounted.is_some() {
-                read.stale_waits = repos_of(state);
-            }
+            read.stale_waits = stale_waits(state, facts && unread.is_none(), uncounted.as_deref());
 
             if let Some(why) = uncounted {
                 let note = format!("{}: {why}", state.name());
@@ -475,6 +482,14 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
             failed: failed_of(state),
             ..Read::default()
         },
+    }
+}
+
+fn stale_waits(source: &Source, read_facts: bool, uncounted: Option<&str>) -> Vec<String> {
+    match source {
+        Source::Github { .. } if !read_facts || uncounted.is_some() => repos_of(source),
+        Source::Jira { project, .. } if uncounted.is_some() => vec![project.clone()],
+        Source::Github { .. } | Source::Jira { .. } => Vec::new(),
     }
 }
 
@@ -1314,6 +1329,77 @@ mod tests {
             (read.waits, read.stale_waits, read.partial),
             (
                 waits,
+                stale.into_iter().map(str::to_owned).collect::<Vec<_>>(),
+                partial
+            )
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::github_reads_paused(false, false, vec![], vec![])]
+    #[case::walk_failed(
+        true,
+        true,
+        vec!["ENG"],
+        vec!["ENG: jira: reading the blocked tickets failed: HTTP 502. Check `jira me` works and project-management.worklist-jql is valid JQL".to_owned()]
+    )]
+    fn jira_edges_go_stale_only_when_the_walk_fails(
+        #[case] walk_fails: bool,
+        #[case] facts: bool,
+        #[case] stale: Vec<&str>,
+        #[case] partial: Vec<String>,
+    ) {
+        use crate::worklist_board::Out;
+
+        struct Jira {
+            walk_fails: bool,
+        }
+
+        impl Runner for Jira {
+            fn run(&self, cmd: &[String]) -> Out {
+                let walking = cmd.join(" ").contains("key in (");
+                let listed = json!([{"key":"ENG-1","fields":{"issueLinks":[{"type":{"name":"Blocks"},"outwardIssue":{"key":"OPS-2"}}]}}]);
+                let ok = !(walking && self.walk_fails);
+                let found = json!([{"key":"OPS-2","fields":{}}]);
+
+                Out {
+                    ok,
+                    stdout: if walking {
+                        found.to_string()
+                    } else {
+                        listed.to_string()
+                    },
+                    stderr: if ok {
+                        String::new()
+                    } else {
+                        "HTTP 502".to_owned()
+                    },
+                }
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let runner = Jira { walk_fails };
+        let ctx = Ctx {
+            runner: &runner,
+            values: &values,
+            vars: &|_| None,
+            now: &|| 0,
+        };
+        let source = Source::Jira {
+            project: "ENG".to_owned(),
+            repos: vec!["app".to_owned()],
+            slugs: vec![],
+            filter: None,
+            site: None,
+        };
+
+        let read = read_source(&ctx, &source, facts);
+
+        assert_eq!(
+            (read.waits, read.stale_waits, read.partial),
+            (
+                vec![json!({"repo":"ENG","blocker":"ENG-1","blocked":"OPS-2"})],
                 stale.into_iter().map(str::to_owned).collect::<Vec<_>>(),
                 partial
             )

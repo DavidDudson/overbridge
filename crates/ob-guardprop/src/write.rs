@@ -6,6 +6,7 @@ use crate::args::{Parsed, parse};
 use crate::env::{Env, Reply, USAGE, find};
 use crate::failure::Failure;
 use crate::patch::try_patch;
+use crate::source::advice;
 use crate::store::{Proposal, Status, create, read, read_config, read_text, write};
 
 const REFUSED: i32 = 77;
@@ -28,10 +29,9 @@ fn patch_text(parsed: &Parsed) -> Result<String, Failure> {
 }
 
 /// Checks it against the current config first.
-fn attach(env: &Env<'_>, found: &Proposal, patch: &str) -> Result<(), Failure> {
+fn attach(env: &Env<'_>, found: &Proposal, patch: &str) -> Result<String, Failure> {
     let current = read_config(env.config_file)?;
-
-    try_patch(&current, patch)?;
+    let diff = try_patch(&current, patch)?.diff;
     let latest = read(env.meta, &found.id).unwrap_or_else(|| found.clone());
 
     if !latest.status.is_open() {
@@ -51,6 +51,7 @@ fn attach(env: &Env<'_>, found: &Proposal, patch: &str) -> Result<(), Failure> {
             ..latest
         },
     )
+    .map(|()| diff)
 }
 
 fn short(id: &str) -> &str {
@@ -84,27 +85,33 @@ pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
         Err(failure) => return refused(1, "propose", &failure.0),
     };
 
-    if parsed.patch.is_some() || parsed.diff.is_some() {
-        let saved = patch_text(&parsed).and_then(|patch| attach(env, &made, &patch));
+    let mut diff = None;
 
-        if let Err(problem) = saved {
-            return Reply::said(
+    if parsed.patch.is_some() || parsed.diff.is_some() {
+        match patch_text(&parsed).and_then(|patch| attach(env, &made, &patch)) {
+            Ok(saved) => diff = Some(saved),
+            Err(problem) => return Reply::said(
                 1,
                 &format!(
                     "proposal {} is saved without a patch: {problem}. Read the root config.yml again and attach a fixed diff with `overbridge guard draft {} --diff <text>` (tool guard_draft). Do not propose again",
                     made.id,
                     short(&made.id)
                 ),
-            );
+            ),
         }
     }
 
     Reply::said(
         0,
-        &format!(
-            "proposal {}: the user decides with `overbridge guard apply {}`",
-            made.id,
-            short(&made.id)
+        &advice(env.config_file, &made.id, diff.as_deref()).map_or_else(
+            || {
+                format!(
+                    "proposal {}: the user decides with `overbridge guard apply {}`",
+                    made.id,
+                    short(&made.id)
+                )
+            },
+            |advice| format!("proposal {}: {advice}", made.id),
         ),
     )
 }
@@ -145,11 +152,16 @@ pub(crate) fn draft(env: &Env<'_>, rest: &[String]) -> Reply {
     }
 
     match patch_text(&parsed).and_then(|patch| attach(env, &found, &patch)) {
-        Ok(()) => Reply::said(
+        Ok(diff) => Reply::said(
             0,
-            &format!(
-                "patch saved on {}: the user reviews it with `overbridge guard show` and applies it",
-                short(&found.id)
+            &advice(env.config_file, &found.id, Some(&diff)).map_or_else(
+                || {
+                    format!(
+                        "patch saved on {}: the user reviews it with `overbridge guard show` and applies it",
+                        short(&found.id)
+                    )
+                },
+                |advice| format!("patch saved on {}: {advice}", short(&found.id)),
             ),
         ),
         Err(problem) => refused(1, "draft", &problem.0),

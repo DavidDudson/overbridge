@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use crate::code::DIFF_PATCH;
 use crate::reply::{Reply, Table};
 use crate::scenario::Scenario;
 
@@ -362,6 +363,10 @@ fn serve(views: &Views) -> Table {
         let mut local = views.local.clone();
         set(&mut local, "ws", json!(ws));
         put(format!("/view/local/{ws}"), &local);
+        put(
+            format!("/view/diff/{ws}"),
+            &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH}]}),
+        );
     }
     table
 }
@@ -383,6 +388,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/turns/ws1",
         "/view/agent/ws1",
         "/view/local/ws1",
+        "/view/diff/ws1",
     ] {
         table.insert(
             path.to_owned(),
@@ -459,6 +465,8 @@ mod tests {
                 "/v1/action",
                 "/view/agent/ws1",
                 "/view/agent/ws2",
+                "/view/diff/ws1",
+                "/view/diff/ws2",
                 "/view/local/ws1",
                 "/view/local/ws2",
                 "/view/proposals",
@@ -528,8 +536,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 12]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 12]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 13]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 13]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

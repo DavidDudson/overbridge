@@ -38,4 +38,5 @@ Then:
 - A diff that fails still saves the reason, and the error says why. Re-read `config.yml` and attach a fixed diff to that proposal with the `guard_draft` tool (`proposal`, `diff`). Do not propose again.
 - `overbridge guard ls` and `guard show <id>` read proposals back.
 - Draft only your own workspace's proposals. You cannot apply or reject one: `overbridge guard apply|reject` are the user's, and show them the diff first.
+- When the reply says `config.yml` is read-only, do not mention `guard apply`: ask the user to make the change in the source that generates the file, and show them the diff.
 - Proposals change `config.yml` only. For a command you need run, use a request (above).

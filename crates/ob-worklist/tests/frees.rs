@@ -113,3 +113,27 @@ fn frees_counts_edges_of_an_issue_joined_into_another_row() {
         ])
     );
 }
+
+#[test]
+fn frees_names_jira_tickets_by_key() {
+    let mut listed = row("ENG-1", "todo", &[]);
+    listed["url"] = json!("");
+    let rows: Vec<WorkRow> = serde_json::from_value(json!([listed])).unwrap();
+    let outside = [("ENG-1", "OPS-2"), ("OPS-2", "OPS-3")].map(|(blocker, blocked)| Wait {
+        blocker: blocker.to_owned(),
+        blocked: blocked.to_owned(),
+    });
+
+    let found = frees(&rows, &outside);
+
+    assert_eq!(
+        found,
+        HashMap::from([(
+            "ENG-1".to_owned(),
+            Frees {
+                direct: 1,
+                total: 2
+            }
+        )])
+    );
+}

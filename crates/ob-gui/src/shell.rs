@@ -49,6 +49,7 @@ use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::Daemon;
+use crate::diff_column::{DiffColumn, Placement};
 use crate::diffs::{Diffs, Loaded, Loader};
 use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
@@ -103,6 +104,13 @@ const SHEET_STEP: f32 = 60.0;
 const NOTICES_RIGHT: f32 = 12.0;
 const NOTICES_BOTTOM: f32 = 68.0;
 const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
+
+const fn header_height(placement: Placement) -> u16 {
+    match placement {
+        Placement::Column => 2 * DIFF_HEADER,
+        Placement::Full | Placement::Hidden => DIFF_HEADER,
+    }
+}
 const LOCAL_READ: Duration = Duration::from_secs(60);
 const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
 const SETTLE: Duration = Duration::from_secs(3);
@@ -274,12 +282,12 @@ pub(crate) struct Shell {
     work_filter: Entity<InputState>,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
-    diff_open: HashSet<String>,
+    diff_column: DiffColumn,
     more: MoreMenu,
     over: DiffOver,
     /// The key handler opens it.
     edit_request: Option<(usize, Option<usize>)>,
-    diff_error: Option<String>,
+    diff_error: Option<(String, String)>,
     /// The diff it showed stays up.
     switch_error: Option<(String, String)>,
     /// The window title last set, so the platform is told only when it changes.
@@ -366,7 +374,7 @@ impl Shell {
             daemon,
             tabs: Tabs::default(),
             tab_actions,
-            diff_open: HashSet::new(),
+            diff_column: DiffColumn::default(),
             more: MoreMenu::default(),
             over: DiffOver::default(),
             edit_request: None,
@@ -460,20 +468,25 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
+        if self.over.back.contains_key(&workspace) {
+            self.notice = Some("close the open editor first".to_owned());
+            return;
+        }
         let Some(path) = self.diffs.file_path(&workspace, file) else {
             return;
         };
         let line = line.and_then(|number| u32::try_from(number).ok());
         let back = DiffReturn {
-            column: self.diff_open.remove(&workspace),
+            pane: self.placement(&workspace) == Placement::Full,
             full: self.over.full.take().is_some(),
         };
+        self.diff_column.close_full(&workspace);
         if self.start_editor(&workspace, (&path, line), window, cx) {
             self.overlay = Overlay::None;
             self.over.back.insert(workspace, back);
         } else {
-            if back.column {
-                self.diff_open.insert(workspace.clone());
+            if back.pane {
+                self.diff_column.open_full(&workspace);
             }
             if back.full {
                 self.over.full = Some(workspace);
@@ -498,8 +511,9 @@ impl Shell {
             if let Some(stack) = self.editors.get_mut(&workspace) {
                 stack.pop();
             }
+            self.diff_column.read = None;
             let back = self.over.back.remove(&workspace);
-            if back.is_some_and(|back| back.column) {
+            if back.is_some_and(|back| back.pane) {
                 self.reopen_diff(&workspace, window, cx);
             } else {
                 self.focus_tab(window, cx);
@@ -516,11 +530,11 @@ impl Shell {
         self.switch_error = None;
         match self.diffs.open(workspace) {
             Ok(_) => {
-                self.diff_open.insert(workspace.to_owned());
+                self.diff_column.open_full(workspace);
                 window.focus(&self.focus, cx);
             }
             Err(message) => {
-                self.diff_error = Some(message);
+                self.diff_error = Some((workspace.to_owned(), message));
                 self.focus_tab(window, cx);
             }
         }
@@ -572,20 +586,30 @@ impl Shell {
         };
         self.diff_error = None;
         self.switch_error = None;
-        if self.diff_open.remove(&workspace) {
-            return;
+        let before = self.placement(&workspace);
+        self.diff_column
+            .toggle(&workspace, self.diff_column.width());
+        let after = self.placement(&workspace);
+        if before != after && after == Placement::Full {
+            self.open_diff(&workspace);
         }
-        match self.diffs.open(&workspace) {
-            Ok(_) => {
-                self.diff_open.insert(workspace);
-            }
-            Err(message) => self.diff_error = Some(message),
+    }
+
+    fn open_diff(&mut self, workspace: &str) {
+        if let Err(message) = self.diffs.open(workspace) {
+            self.diff_error = Some((workspace.to_owned(), message));
         }
+    }
+
+    fn placement(&self, workspace: &str) -> Placement {
+        self.diff_column.shown(workspace, self.diff_column.width())
     }
 
     fn diff_workspace(&self) -> Option<String> {
         let workspace = self.controller.workspaces().focused()?;
-        (self.diff_open.contains(workspace) || self.full_diff() == Some(workspace))
+        (self.diff_column
+            .has_keyboard(workspace, self.diff_column.width())
+            || self.full_diff() == Some(workspace))
             .then(|| workspace.to_owned())
     }
 
@@ -617,7 +641,7 @@ impl Shell {
         if self.over.back.contains_key(&workspace) {
             return;
         }
-        if !self.diff_open.contains(&workspace)
+        if self.placement(&workspace) == Placement::Hidden
             && let Err(message) = self.diffs.open(&workspace)
         {
             self.notice = Some(format!("{workspace}: {message}"));
@@ -657,6 +681,47 @@ impl Shell {
         }
     }
 
+    fn diff_on_screen(&self) -> Option<String> {
+        let workspace = self.controller.workspaces().focused()?;
+        (self.placement(workspace) != Placement::Hidden || self.full_diff() == Some(workspace))
+            .then(|| workspace.to_owned())
+    }
+
+    fn load_column(&mut self, cx: &Context<'_, Self>) {
+        let Some(workspace) = self
+            .diff_on_screen()
+            .filter(|ws| self.placement(ws) == Placement::Column)
+        else {
+            self.diff_column.read = None;
+            return;
+        };
+        if self.diff_column.read.as_ref() == Some(&workspace) {
+            return;
+        }
+        self.diff_column.read = Some(workspace.clone());
+        self.diffs.ensure(&workspace);
+        self.reload_diff(workspace, cx);
+    }
+
+    fn reload_diff(&mut self, workspace: String, cx: &Context<'_, Self>) {
+        if !self.diff_column.begin_load(&workspace) {
+            return;
+        }
+        let source = self.diffs.loader(&workspace);
+        self.diff_column.run(cx.spawn(async move |this, cx| {
+            let loaded = load_task(Some(source), cx).await;
+            show_loaded(&this, &workspace, loaded, cx);
+            this.update(cx, |shell, cx| shell.finish_load(workspace, cx))
+                .unwrap_or_default();
+        }));
+    }
+
+    fn finish_load(&mut self, workspace: String, cx: &Context<'_, Self>) {
+        if self.diff_column.end_load() {
+            self.reload_diff(workspace, cx);
+        }
+    }
+
     fn diff_key(&mut self, workspace: &str, key: &Key, cx: &Context<'_, Self>) -> DiffKey {
         let Some(pane) = self.diffs.get(workspace) else {
             return DiffKey::Ignored;
@@ -670,7 +735,12 @@ impl Shell {
                 Effect::Edit { file, line } => self.edit_request = Some((file, line)),
                 Effect::Patch { action, patch } => {
                     self.switch_error = None;
-                    self.diff_error = self.diffs.apply(workspace, action, &patch).err();
+                    self.diff_column.cancel_load();
+                    self.diff_error = self
+                        .diffs
+                        .apply(workspace, action, &patch)
+                        .err()
+                        .map(|message| (workspace.to_owned(), message));
                 }
                 Effect::Scope(scope) => self.switch_scope(workspace, scope),
                 Effect::Turn(at) => {
@@ -707,20 +777,24 @@ impl Shell {
         loaded: Result<Loaded, String>,
         cx: &mut Context<'_, Self>,
     ) {
-        if !self.diff_open.contains(workspace) && self.full_diff() != Some(workspace) {
+        if self.placement(workspace) == Placement::Hidden && self.full_diff() != Some(workspace) {
             return;
         }
         let changed = match loaded {
             Ok(loaded) => {
-                self.diff_error = None;
+                let recovered = self
+                    .diff_error
+                    .take_if(|(failed, _)| failed == workspace)
+                    .is_some();
                 let cleared = self
                     .switch_error
                     .take_if(|(failed, _)| failed == workspace)
                     .is_some();
-                self.diffs.install(workspace, loaded) || cleared
+                self.diffs.install(workspace, loaded) || cleared || recovered
             }
             Err(message) => {
-                self.diff_error = Some(message);
+                self.diff_column.load_failed(workspace);
+                self.diff_error = Some((workspace.to_owned(), message));
                 true
             }
         };
@@ -817,6 +891,7 @@ impl Shell {
         self.top_focused = focused;
         if focused {
             self.focus_turns(false);
+            self.diff_column.blur();
         }
         if let Some(top) = self.top.as_mut() {
             top.host.focus_changed(focused);
@@ -840,7 +915,10 @@ impl Shell {
         self.top.as_ref().is_some_and(|top| top.turns_focused)
     }
 
-    const fn focus_turns(&mut self, focused: bool) {
+    fn focus_turns(&mut self, focused: bool) {
+        if focused {
+            self.diff_column.blur();
+        }
         if let Some(top) = self.top.as_mut() {
             top.turns_focused = focused;
         }
@@ -884,10 +962,12 @@ impl Shell {
 
     /// Only when the focused tab is that workspace's.
     fn show_turn_diff(&mut self, target: &DiffTarget) {
-        if self.diff_workspace().is_none() {
+        if self.diff_on_screen().is_none() {
             self.flip_diff();
         }
-        if self.diff_workspace().as_deref() == Some(target.ws.as_str()) {
+        if self.diff_on_screen().as_deref() == Some(target.ws.as_str()) {
+            self.diff_column.focus(&target.ws);
+            self.diffs.ensure(&target.ws);
             let file = (target.repo.as_str(), target.path.as_str());
             self.switch_error = self
                 .diffs
@@ -1370,6 +1450,37 @@ impl Shell {
         None
     }
 
+    fn on_column_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
+        if let Event::Read(ViewKey::Turns(ws), body) = event {
+            let shown = self.top.as_mut().filter(|top| top.host.ws() == ws);
+            if shown.is_some_and(|top| top.turns.apply(body)) {
+                cx.notify();
+                self.reload_after_turn(ws, cx);
+            }
+            return None;
+        }
+        if let Event::Read(ViewKey::Agent(ws), body) = event {
+            if let Ok(text) = body {
+                self.reload_after_agent(ws, text, cx);
+            }
+            return None;
+        }
+
+        Some(event)
+    }
+
+    fn reload_after_turn(&mut self, ws: String, cx: &Context<'_, Self>) {
+        if self.diff_column.stale_after_turn(&ws) {
+            self.reload_diff(ws, cx);
+        }
+    }
+
+    fn reload_after_agent(&mut self, ws: String, view: String, cx: &Context<'_, Self>) {
+        if self.diff_column.stale_after_agent(&ws, view) {
+            self.reload_diff(ws, cx);
+        }
+    }
+
     /// Redraws only on a change.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
         let Some(event) = self.on_overlay_read(event, cx) else {
@@ -1379,13 +1490,9 @@ impl Shell {
             self.on_stream(signal, cx);
             return;
         }
-        if let Event::Read(ViewKey::Turns(ws), body) = event {
-            let shown = self.top.as_mut().filter(|top| top.host.ws() == ws);
-            if shown.is_some_and(|top| top.turns.apply(body)) {
-                cx.notify();
-            }
+        let Some(event) = self.on_column_read(event, cx) else {
             return;
-        }
+        };
         if let Event::Read(ViewKey::Sidebar, body) = &event {
             let failure = match body {
                 Ok(text) => self.take_sidebar(text, cx).err(),
@@ -1522,7 +1629,7 @@ impl Shell {
         // Whatever covers the tab would hide the pane the keyboard goes to.
         self.overlay = Overlay::None;
         self.over.full = None;
-        self.diff_open.remove(ws);
+        self.diff_column.close_full(ws);
         self.diff_error = None;
         self.focus_top(false);
         self.focus_turns(false);
@@ -2067,7 +2174,8 @@ impl Shell {
         let hint = self
             .diff_error
             .as_ref()
-            .map(|message| format!("{workspace}: {message}"))
+            .filter(|(failed, _)| failed == workspace)
+            .map(|(_, message)| format!("{workspace}: {message}"))
             .or(hint);
         let everything = pane.state().everything();
         let (hidden_files, hidden_lines) = pane.hidden();
@@ -2122,13 +2230,16 @@ impl Shell {
                         .unwrap_or_default();
                 });
         let context = context.map(|label| self.context_button(workspace, label, cx));
+        let height = header_height(self.placement(workspace));
         let header = div()
             .flex()
             .flex_row()
+            .flex_wrap()
+            .overflow_hidden()
             .flex_none()
             .items_center()
             .gap(px(f32::from(space::S8)))
-            .h(px(f32::from(DIFF_HEADER)))
+            .h(px(f32::from(height)))
             .px(px(f32::from(space::S8)))
             .child(switch)
             .child(view_switch)
@@ -2155,20 +2266,63 @@ impl Shell {
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
         let content = self.tab_content(&workspace, cx);
+        let pane = self.framed_pane(&workspace, content, cx);
+        if self.placement(&workspace) != Placement::Column {
+            return Some(pane);
+        }
+        let column = self.column_pane(&workspace, cx);
 
-        Some(self.framed_pane(&workspace, content, cx))
+        Some(
+            div()
+                .size_full()
+                .flex()
+                .child(div().flex_1().min_w_0().child(pane))
+                .child(column)
+                .into_any_element(),
+        )
+    }
+
+    fn column_pane(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
+        let content = self
+            .diff_content(workspace, cx)
+            .unwrap_or_else(|| div().into_any_element());
+        let keyboard = self
+            .diff_column
+            .has_keyboard(workspace, self.diff_column.width());
+        let ws = workspace.to_owned();
+        div()
+            .w(px(self.diff_column.px))
+            .flex_none()
+            .min_h_0()
+            .border_l_1()
+            .border_color(rgb(self.theme.color(Token::Line).hex()))
+            .capture_any_mouse_down(cx.listener(move |shell, _, window, cx| {
+                shell.focus_top(false);
+                shell.focus_turns(false);
+                shell.diff_column.focus(&ws);
+                window.focus(&shell.focus, cx);
+                cx.notify();
+            }))
+            .child(PaneFrame::new(&self.theme, "Diff".to_owned(), content).keyboard(keyboard))
+            .into_any_element()
+    }
+
+    fn diff_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if let Some((_, message)) = self.diff_error.as_ref().filter(|(ws, _)| ws == workspace) {
+            return Some(
+                div()
+                    .p(px(PAD))
+                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                    .child(format!("{workspace}: {message}"))
+                    .into_any_element(),
+            );
+        }
+        self.diff_area(workspace, cx)
     }
 
     fn tab_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
-        if let Some(message) = &self.diff_error {
-            return div()
-                .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                .child(format!("{workspace}: {message}"))
-                .into_any_element();
-        }
-        if self.diff_open.contains(workspace)
-            && let Some(area) = self.diff_area(workspace, cx)
+        if self.placement(workspace) == Placement::Full
+            && let Some(area) = self.diff_content(workspace, cx)
         {
             return area;
         }
@@ -2200,6 +2354,7 @@ impl Shell {
         } else if is_leave(event) {
             self.focus_top(false);
             self.focus_turns(false);
+            self.diff_column.blur();
             window.focus(&self.focus, cx);
         } else if is_toggle_top(event) {
             self.toggle_top(window, cx);
@@ -2856,6 +3011,7 @@ impl Shell {
             window.focus(&self.focus, cx);
             cx.on_blur(&self.focus, window, |shell, _, cx| {
                 shell.focus_turns(false);
+                shell.diff_column.blur();
                 cx.notify();
             })
             .detach();
@@ -2876,15 +3032,35 @@ impl Shell {
         } else {
             0
         };
-        if let Some(workspace) = self.diff_workspace()
+        let viewport = window.viewport_size();
+        let sizes = layout(
+            f32::from(viewport.width),
+            f32::from(viewport.height),
+            self.section.list_width,
+            self.section.top_height,
+            self.controller.collapsed(),
+        );
+        self.diff_column.fit(sizes.diff);
+        self.load_column(cx);
+        if let Some(workspace) = self.diff_on_screen()
+            && let shown = if self.full_diff() == Some(workspace.as_str()) {
+                Placement::Full
+            } else {
+                self.placement(&workspace)
+            }
             && let Some(pane) = self.diffs.get(&workspace)
         {
+            let width = if shown == Placement::Column {
+                px(self.diff_column.px)
+            } else {
+                window.viewport_size().width
+            };
             pane.resized(Size {
-                width: u32::from(window.viewport_size().width),
+                width: u32::from(width),
                 height: u32::from(window.viewport_size().height)
                     .saturating_sub(u32::from(size::TITLE_BAR))
                     .saturating_sub(u32::from(size::PANE_HEADER))
-                    .saturating_sub(u32::from(DIFF_HEADER))
+                    .saturating_sub(u32::from(header_height(shown)))
                     .saturating_sub(u32::from(above)),
             });
         }
@@ -3008,9 +3184,10 @@ impl Shell {
             return;
         }
         self.overlay = Overlay::None;
-        if self.diff_open.remove(ws) {
+        if self.placement(ws) == Placement::Full {
+            self.diff_column.close_full(ws);
             let back = DiffReturn {
-                column: true,
+                pane: true,
                 full: false,
             };
             self.over.back.insert(ws.to_owned(), back);
@@ -3249,7 +3426,7 @@ struct DiffOver {
 
 #[derive(Debug, Clone, Copy)]
 struct DiffReturn {
-    column: bool,
+    pane: bool,
     full: bool,
 }
 
@@ -3580,7 +3757,7 @@ mod tests {
             shell.update(cx, |shell, _| {
                 (
                     shell.full_diff().is_some(),
-                    shell.diff_open.contains("work"),
+                    shell.placement("work") != Placement::Hidden,
                     shell.diffs.get("work").map(|pane| pane.scope()),
                 )
             })
@@ -3601,7 +3778,7 @@ mod tests {
         let followed = shell.update(cx, |shell, cx| {
             shell.over.full = Some("work".to_owned());
             shell.follow_loaded("work", Err("gone".to_owned()), cx);
-            shell.diff_error.take()
+            shell.diff_error.take().map(|(_, message)| message)
         });
         let left = cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
@@ -3728,5 +3905,65 @@ mod tests {
         for (overlay, open, expect) in cases {
             assert_eq!(is_typing(overlay, open), expect, "{open:?}");
         }
+    }
+
+    #[gpui::test]
+    fn a_workspace_tab_loads_its_column_and_a_new_agent_view_reloads_it(cx: &mut TestAppContext) {
+        const DIFF: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}]}"#;
+        let dir =
+            std::path::PathBuf::from("/tmp").join(format!("obg-column-{}", std::process::id()));
+        let (daemon, _) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        controller
+            .apply_sidebar(include_str!(
+                "../../../proto/fixtures/gui/gui-sidebar.full.json"
+            ))
+            .expect("reads the fixture");
+        let ws = controller.workspaces().cards()[0].ws.clone();
+        controller.open_workspace(&ws);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme: theme.clone(),
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        let files = |shell: &mut Shell| shell.diffs.get(&ws).map(|pane| pane.state().files().len());
+
+        shell.update(cx, |shell, cx| {
+            shell.diffs = Diffs::new(dir.clone(), theme.clone(), Some(daemon));
+            shell.diff_column.read = None;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let loaded = shell.update(cx, |shell, _| files(shell));
+
+        shell.update(cx, |shell, cx| {
+            if let Some(pane) = shell.diffs.get(&ws) {
+                pane.set_files(Vec::new(), Vec::new());
+            }
+            let changed = Event::Read(ViewKey::Agent(ws.clone()), Ok("busy".to_owned()));
+            shell.on_event(changed, cx);
+        });
+        cx.run_until_parked();
+        let reloaded = shell.update(cx, |shell, _| files(shell));
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!((loaded, reloaded), (Some(1), Some(1)));
     }
 }
