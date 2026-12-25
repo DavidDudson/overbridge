@@ -124,6 +124,7 @@ pub struct DiffView {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Edits {
     pub seq: u64,
+    pub latest: Option<EditedFile>,
     pub recent: Vec<EditedFile>,
 }
 

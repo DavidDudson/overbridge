@@ -82,6 +82,7 @@ impl DiffHandle {
     }
 
     fn view(&self, ws: &str, scope: Scope, at: Option<u64>) -> Result<Value, Failure> {
+        let edits = edits_marks(self.host.root(), ws);
         let mut view = if scope == Scope::Turn {
             let meta = crate::files::meta_dir(self.host.root());
             crate::diff_turn::view(&self.host, &meta, ws, at)?
@@ -94,7 +95,7 @@ impl DiffHandle {
                 .view_against(ws, scope, pr_base.as_deref(), Instant::now())?
         };
         self.annotate(ws, &mut view);
-        view.edits = edits_marks(self.host.root(), ws);
+        view.edits = edits;
         serde_json::to_value(view).map_err(|error| Failure::new(error.to_string()))
     }
 
@@ -150,24 +151,21 @@ fn edits_marks(root: &Path, ws: &str) -> Option<Edits> {
 
 fn edits_in(text: &str, ws_dir: &Path) -> Option<Edits> {
     let signal = serde_json::from_str::<Value>(text).ok()?;
-    let recent = signal
-        .get("recent")?
-        .as_array()?
-        .iter()
-        .filter_map(|path| {
-            let inside = Path::new(path.as_str()?).strip_prefix(ws_dir).ok()?;
-            let mut parts = inside.components();
-            let repo = parts.next()?.as_os_str().to_str()?.to_owned();
-            let path = parts.as_path().to_str().filter(|path| !path.is_empty())?;
-            Some(EditedFile {
-                repo,
-                path: path.to_owned(),
-            })
+    let paths = signal.get("recent")?.as_array()?;
+    let in_repo = |path: &Value| {
+        let inside = Path::new(path.as_str()?).strip_prefix(ws_dir).ok()?;
+        let mut parts = inside.components();
+        let repo = parts.next()?.as_os_str().to_str()?.to_owned();
+        let path = parts.as_path().to_str().filter(|path| !path.is_empty())?;
+        Some(EditedFile {
+            repo,
+            path: path.to_owned(),
         })
-        .collect();
+    };
     Some(Edits {
         seq: signal.get("seq")?.as_u64()?,
-        recent,
+        latest: paths.first().and_then(in_repo),
+        recent: paths.iter().filter_map(in_repo).collect(),
     })
 }
 
@@ -349,18 +347,23 @@ mod tests {
             path: path.to_owned(),
         };
 
+        let outside_newest = r#"{"seq":4,"recent":["/tmp/x","/r/w/lib/c.rs"]}"#;
+
         assert_eq!(
-            (
-                edits_in(signal, Path::new("/r/w")),
-                edits_in("[", Path::new("/r/w"))
-            ),
-            (
+            [signal, outside_newest, "["].map(|text| edits_in(text, Path::new("/r/w"))),
+            [
                 Some(Edits {
                     seq: 3,
+                    latest: Some(file("app", "src/a.rs")),
                     recent: vec![file("app", "src/a.rs"), file("lib", "c.rs")],
                 }),
+                Some(Edits {
+                    seq: 4,
+                    latest: None,
+                    recent: vec![file("lib", "c.rs")],
+                }),
                 None
-            )
+            ]
         );
     }
 

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ob_action::{Action, DiffView, Edits, HeldMark, Scope, TurnSpan};
+use ob_action::{Action, DiffView, EditedFile, Edits, HeldMark, Scope, TurnSpan};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
@@ -56,22 +56,18 @@ fn trail_of(edits: Option<Edits>, files: &[(PathBuf, FileDiff)]) -> Trail {
     let Some(edits) = edits else {
         return Trail::default();
     };
-    let places: Vec<Option<usize>> = edits
-        .recent
-        .iter()
-        .map(|edited| {
-            files.iter().position(|(dir, file)| {
-                file.path == edited.path
-                    && dir
-                        .file_name()
-                        .is_some_and(|name| name == edited.repo.as_str())
-            })
+    let place = |edited: &EditedFile| {
+        files.iter().position(|(dir, file)| {
+            file.path == edited.path
+                && dir
+                    .file_name()
+                    .is_some_and(|name| name == edited.repo.as_str())
         })
-        .collect();
+    };
     Trail {
         seq: Some(edits.seq),
-        latest: places.first().copied().flatten(),
-        recent: places.into_iter().flatten().collect(),
+        latest: edits.latest.as_ref().and_then(place),
+        recent: edits.recent.iter().filter_map(place).collect(),
     }
 }
 
@@ -269,11 +265,11 @@ impl Diffs {
         let shown = self.keep_folders(workspace, loader.load()?);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.show(scope, shown.files, shown.focus);
+        pane.keep_trail(shown.trail);
         pane.set_repos(shown.repos);
         pane.set_findings(shown.findings);
         pane.set_risks(shown.risks);
         pane.describe(shown.turn, shown.note);
-        pane.set_trail(shown.trail);
         Ok(())
     }
 
@@ -300,7 +296,7 @@ impl Diffs {
         Ok(())
     }
 
-    /// A pane that follows moves to the first changed file. Returns whether what it shows changed. A read for a scope or turn
+    /// Returns whether what it shows changed. A read for a scope or turn
     /// the pane has left is dropped.
     pub(crate) fn install(&mut self, workspace: &str, loaded: Loaded) -> bool {
         let pinned = self.panes.get(workspace).and_then(DiffPane::pinned);
@@ -367,7 +363,7 @@ impl Diffs {
         pane.refresh_in_place(shown.files, shown.focus);
         pane.set_findings(shown.findings);
         pane.set_risks(shown.risks);
-        pane.set_trail(shown.trail);
+        pane.keep_trail(shown.trail);
         Ok(())
     }
 
@@ -514,13 +510,14 @@ mod tests {
             .into_iter()
             .map(|file| (PathBuf::from("/w/repo"), file))
             .collect();
-        let edited = |repo: &str, path: &str| ob_action::EditedFile {
+        let edited = |repo: &str, path: &str| EditedFile {
             repo: repo.to_owned(),
             path: path.to_owned(),
         };
         let trail = trail_of(
             Some(Edits {
                 seq: 4,
+                latest: Some(edited("other", "a.txt")),
                 recent: vec![edited("other", "a.txt"), edited("repo", "a.txt")],
             }),
             &files,

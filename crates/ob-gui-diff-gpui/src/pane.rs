@@ -413,6 +413,13 @@ impl DiffPane {
         fresh && self.goto_latest()
     }
 
+    pub fn keep_trail(&mut self, trail: Trail) {
+        self.trail = Trail {
+            seq: self.trail.seq,
+            ..trail
+        };
+    }
+
     fn step_edit(&mut self, older: bool) {
         match self.trail.step(self.state.current_file(), older) {
             Some(file) => self.goto_file(file),
