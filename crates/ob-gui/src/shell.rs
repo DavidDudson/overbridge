@@ -667,8 +667,15 @@ impl Shell {
             return false;
         };
         let used = pane.key(key) == KeyOutcome::Consumed;
-        let effects = pane.take_effects();
-        for effect in effects {
+        self.run_diff_effects(workspace, cx);
+        used
+    }
+
+    fn run_diff_effects(&mut self, workspace: &str, cx: &Context<'_, Self>) {
+        let Some(pane) = self.diffs.get(workspace) else {
+            return;
+        };
+        for effect in pane.take_effects() {
             match effect {
                 Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                 Effect::Edit { file, line } => self.edit_request = Some((file, line)),
@@ -690,10 +697,38 @@ impl Shell {
                         .map(|message| (workspace.to_owned(), message));
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
+                Effect::Send(text) => self.send_comments(workspace, &text, cx),
                 Effect::None => {}
             }
         }
-        used
+    }
+
+    fn send_comments(&mut self, workspace: &str, text: &str, cx: &Context<'_, Self>) {
+        self.switch_error = None;
+        let pending = match self.diffs.prepare_send(workspace, text) {
+            Ok(pending) => pending,
+            Err(message) => return self.comments_sent(workspace, Err(message)),
+        };
+        let workspace = workspace.to_owned();
+        cx.spawn(async move |this, cx| {
+            let reply = cx
+                .background_executor()
+                .spawn(async move { pending.send() })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.comments_sent(&workspace, reply);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn comments_sent(&mut self, workspace: &str, reply: Result<(), String>) {
+        self.diffs.sent(workspace, reply.is_ok());
+        if let Err(message) = reply {
+            self.switch_error = Some((workspace.to_owned(), message));
+        }
     }
 
     fn switch_scope(&mut self, workspace: &str, scope: Scope) {
@@ -1010,6 +1045,29 @@ impl Shell {
         self.shortcuts_scroll.set_offset(gpui::Point::default());
     }
 
+    fn comment_workspace(&self) -> Option<String> {
+        let open = self.overlay == Overlay::None
+            && self.cover == Cover::None
+            && self.open_tab().is_none()
+            && self.controller.prompt().is_none()
+            && !self.top_focused
+            && !self.turns_focused();
+        self.diff_workspace()
+            .filter(|workspace| open && self.diffs.writing(workspace))
+    }
+
+    fn write_comment(&mut self, key: &Key, text: Option<&str>) -> bool {
+        let chord =
+            key.modifiers.contains(Modifiers::ALT) || key.modifiers.contains(Modifiers::CTRL);
+        let Some(workspace) = self.comment_workspace().filter(|_| !chord) else {
+            return false;
+        };
+        if let Some(pane) = self.diffs.get(&workspace) {
+            pane.write(&key.name, text);
+        }
+        true
+    }
+
     /// True when a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
@@ -1020,6 +1078,7 @@ impl Shell {
             (self.proposals.writing(), Field::Change),
             (self.requests.writing(), Field::Denial),
             (filtering, Field::Filter),
+            (self.comment_workspace().is_some(), Field::Comment),
         ]
         .into_iter()
         .filter_map(|(is_open, field)| is_open.then_some(field))
@@ -1989,6 +2048,7 @@ impl Shell {
         if let Some(pane) = self.diffs.get(workspace) {
             pane.pick(pick);
         }
+        self.run_diff_effects(workspace, cx);
         self.focus_top(false);
         self.focus_turns(false);
         window.focus(&self.focus, cx);
@@ -2798,6 +2858,10 @@ impl Shell {
         }
         let keystroke = &event.keystroke;
         let key = key_of(keystroke);
+        if self.write_comment(&key, keystroke.key_char.as_deref()) {
+            cx.notify();
+            return;
+        }
         if is_help(keystroke) && !self.typing() {
             self.show_shortcuts();
             self.shortcuts_by_key = true;
@@ -3364,13 +3428,14 @@ enum Field {
     Denial,
     /// With the top pane focused.
     Filter,
+    Comment,
 }
 
 /// A note left open in an overlay that is not showing does not count.
 fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
     overlay == Overlay::Composer
         || open.iter().any(|field| match field {
-            Field::Popup | Field::Filter => true,
+            Field::Popup | Field::Filter | Field::Comment => true,
             Field::Note => overlay == Overlay::Review,
             Field::Change => overlay == Overlay::Proposals,
             Field::Denial => matches!(overlay, Overlay::Requests | Overlay::Tab(Tab::Requests)),

@@ -74,7 +74,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     cursor_in_the_middle(&mut state);
     for index in 0..50 {
         state.move_cursor(Move::Down(7), VIEWPORT);
-        state.add_comment(Side::New, &format!("comment {index}"));
+        if let Some(mut draft) = state.draft_comment(Side::New) {
+            draft.body = format!("comment {index}");
+            state.save_comment(draft);
+        }
     }
     rows.push(("build state (clone of files + split layout)", build));
     rows.push((
