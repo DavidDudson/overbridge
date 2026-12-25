@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use super::{BaseError, base_of};
 use crate::args::{self, ModeRun, Parsed};
-use crate::flow::{Exit, record_reuse, refused, run_plain, stopped};
+use crate::flow::{Exit, Sources, record_reuse, refused, run_plain, stopped};
 use crate::flow_git::{git_in, run_bounded};
 
 /// How long one `git` call of this mode may run.
@@ -85,7 +85,7 @@ fn branch_base(env: &Env, (ws, repo): (&str, &str), dir: &Path) -> Result<String
 pub(super) fn run(
     env: &Env,
     args: &ModeRun,
-    vars: &dyn Fn(&str) -> Option<String>,
+    sources: Sources<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
     let target = args::locate(env, &args.at).and_then(|located| args::load(env, &located));
@@ -166,7 +166,7 @@ pub(super) fn run(
         command: words,
         ..args.at.clone()
     };
-    let Exit::Code(code) = run_plain(env, &parsed, None, vars, log);
+    let Exit::Code(code) = run_plain(env, &parsed, None, sources, log);
     let settled = clean();
 
     if code == 0 && !settled {

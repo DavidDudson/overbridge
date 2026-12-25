@@ -790,6 +790,22 @@ fn silence_world() -> Res<(tempfile::TempDir, Env)> {
     Ok((dir, env))
 }
 
+struct Holding<'a>(&'a dyn ob_work::Server, PathBuf);
+
+impl ob_work::Server for Holding<'_> {
+    fn post(&self, path: &str, body: &str) -> Option<(u16, String)> {
+        self.0.post(path, body)
+    }
+
+    fn get(&self, path: &str) -> Option<(u16, String)> {
+        assert_eq!(path, "/view/worklist/rows", "the only read");
+
+        std::fs::read_to_string(&self.1)
+            .ok()
+            .map(|text| (200, text))
+    }
+}
+
 /// Run `silence <args>` at a fixed clock: the exit, stdout and stderr.
 fn silence(env: &Env, server: &dyn ob_work::Server, args: &[&str]) -> Res<(Exit, String, String)> {
     let words: Vec<String> = std::iter::once("silence")
@@ -797,10 +813,11 @@ fn silence(env: &Env, server: &dyn ob_work::Server, args: &[&str]) -> Res<(Exit,
         .map(str::to_owned)
         .collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
+    let server = Holding(server, env.meta().join("worklist.json"));
     let exit = ob_work::run_with(
         env,
         &words,
-        server,
+        &server,
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,
@@ -848,6 +865,112 @@ fn silence_toggle_writes_what_typescript_writes() -> Res<()> {
         .replace("@AT2@", "2026-12-16T12:48:24.901Z");
 
     assert_eq!(saved, want_saved);
+
+    Ok(())
+}
+
+#[test]
+fn silence_toggle_refuses_an_unlisted_url_while_the_work_list_is_unknown() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    let env = Env {
+        cwd: dir.path().to_path_buf(),
+        root: dir.path().to_path_buf(),
+        name: None,
+    };
+    let url = "https://github.com/acme/app/issues/9";
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = ob_work::run_with(
+        &env,
+        &["silence".to_owned(), "toggle".to_owned(), url.to_owned()],
+        &ob_work::NoServer,
+        &mut Io {
+            now_ms: 1_797_425_304_901,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+
+    assert_eq!(
+        (
+            exit,
+            String::from_utf8(err)?,
+            env.meta().join("silenced.json").exists()
+        ),
+        (
+            Exit::Code(1),
+            format!(
+                "overbridge: could not save the silence for {url}: the work list is unavailable\n"
+            ),
+            false
+        )
+    );
+
+    Ok(())
+}
+
+fn silenced_world(list: Option<&str>) -> Res<(tempfile::TempDir, Env)> {
+    let (dir, env) = silence_world()?;
+
+    std::fs::write(
+        env.meta().join("silenced.json"),
+        r#"{"items":{"https://github.com/acme/app/issues/99":{"state":"silenced","at":"2026-12-01T00:00:00.000Z"}}}"#,
+    )?;
+    match list {
+        Some(body) => std::fs::write(env.meta().join("worklist.json"), body)?,
+        None => std::fs::remove_file(env.meta().join("worklist.json"))?,
+    }
+
+    Ok((dir, env))
+}
+
+#[test]
+fn silence_toggle_prunes_nothing_from_a_partial_work_list() -> Res<()> {
+    let (_dir, env) = silenced_world(Some(r#"{"at":5,"rows":[],"notes":[],"partial":true}"#))?;
+
+    silence(
+        &env,
+        &ob_work::NoServer,
+        &["toggle", "https://github.com/acme/app/pull/3"],
+    )?;
+
+    assert!(std::fs::read_to_string(env.meta().join("silenced.json"))?.contains("issues/99"));
+
+    Ok(())
+}
+
+#[test]
+fn silence_ls_lists_the_stored_items_while_the_work_list_is_unknown() -> Res<()> {
+    let (_dir, env) = silenced_world(None)?;
+    let (_, out, _) = silence(&env, &ob_work::NoServer, &["ls"])?;
+
+    assert!(
+        out.contains("https://github.com/acme/app/issues/99\t2026-12-01T00:00:00.000Z"),
+        "{out}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn silence_refresh_does_not_rescan_work_items_while_the_work_list_is_unknown() -> Res<()> {
+    let (_dir, env) = silenced_world(None)?;
+    std::fs::write(
+        env.meta().join("prlist-reviews.json"),
+        r#"{"at":1000,"rows":[]}"#,
+    )?;
+    let server = Scan(std::sync::Mutex::new(Vec::new()));
+
+    silence(&env, &server, &["refresh"])?;
+    silence(&env, &server, &["refresh"])?;
+
+    assert_eq!(
+        server
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len(),
+        1
+    );
 
     Ok(())
 }
