@@ -7,6 +7,7 @@
 
 pub mod action_run;
 mod agent_run;
+mod analytics_run;
 pub mod apps_watch;
 mod automerge;
 mod batch_run;
@@ -49,6 +50,7 @@ pub mod priority;
 pub mod priority_run;
 mod prlist_files;
 pub mod prlist_run;
+pub mod prlist_store;
 pub mod reap;
 pub mod reap_run;
 pub mod reclaim;
@@ -60,6 +62,7 @@ pub mod silence_run;
 mod spawn_run;
 pub use spawn_run::rebuilder;
 mod sweep_run;
+pub mod thread_run;
 pub mod ticker;
 mod top_run;
 pub mod upstream;

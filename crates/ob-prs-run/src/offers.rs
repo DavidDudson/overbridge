@@ -4,7 +4,7 @@ use ob_prs_cmd::{
     PrAction, PrRow, Stage, WatchMark, WatchStep, actions_of, stage_of, watch_key_step,
 };
 
-use crate::{Table, cached_rows, facts};
+use crate::{ListFetch, Table, cached_rows, facts};
 
 const UNLISTED: &str = "not in your PR list yet";
 const MERGED: &str = "already merged";
@@ -83,8 +83,8 @@ fn offer(url: &str, row: Option<&PrRow>, mark: Option<WatchMark>, opted_out: boo
 }
 
 #[must_use]
-pub fn menu_prs(env: &Env, urls: &[String]) -> Vec<TopMenuPr> {
-    let rows = cached_rows(env, Table::Prs);
+pub fn menu_prs(env: &Env, list: ListFetch, urls: &[String]) -> Vec<TopMenuPr> {
+    let rows = cached_rows(list, Table::Prs);
     let state = facts::read_state(env);
     let marks = state
         .as_ref()

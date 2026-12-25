@@ -2,7 +2,7 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -17,6 +17,7 @@ pub enum Ready {
 pub trait Procs {
     /// A zombie does not count.
     fn alive(&self, pid: u32) -> bool;
+    fn cwd(&self, pid: u32) -> Option<PathBuf>;
     fn group_alive(&self, pgid: u32) -> bool;
     /// `SIGKILL` when `kill`, else `SIGTERM`.
     fn signal_group(&self, pgid: u32, kill: bool);
@@ -71,6 +72,22 @@ fn proc_state(pid: u32) -> Option<char> {
 }
 
 impl Procs for System {
+    fn cwd(&self, pid: u32) -> Option<PathBuf> {
+        if Path::new("/proc/self").exists() {
+            return std::fs::read_link(format!("/proc/{pid}/cwd")).ok();
+        }
+        let out = Command::new("lsof")
+            .args(["-a", "-d", "cwd", "-Fn", "-p", &pid.to_string()])
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .find_map(|line| line.strip_prefix('n'))
+            .map(PathBuf::from)
+    }
+
     fn alive(&self, pid: u32) -> bool {
         proc_state(pid).is_some_and(|item| item != 'Z')
     }

@@ -191,6 +191,31 @@ async fn published(changes: &mut crate::events::EventStream, key: &str) -> bool 
 }
 
 #[tokio::test]
+async fn the_thread_view_answers_over_the_socket() {
+    let dir = short_tmp();
+    let item = cfg(dir.path(), std::process::id(), "v1", None);
+    fs::write(
+        dir.path().join("config.yml"),
+        "gui-chat:\n  enabled: true\n",
+    )
+    .unwrap();
+    let entry = start(&item, true).unwrap();
+    entry
+        .core()
+        .set_diffs(crate::diff_run::DiffHandle::new(dir.path().to_path_buf()));
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let run = tokio::spawn(entry.run(async move {
+        drop(stopped.await);
+    }));
+
+    let answer = call(&item.sock(), "GET", "/view/thread", "", "").await;
+    stop.send(()).unwrap();
+    run.await.unwrap();
+
+    assert_eq!(answer, (200, r#"{"events":[]}"#.to_owned()));
+}
+
+#[tokio::test]
 async fn an_owning_daemon_samples_usage() {
     let dir = short_tmp();
     let mut item = cfg(dir.path(), std::process::id(), "v1", None);

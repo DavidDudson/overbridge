@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use ob_gh::PrListKind;
 use ob_proto::state::{State, Workspace};
 use serde_json::Value;
 
 use crate::files::meta_dir;
+use crate::prlist_store::PrListStore;
 use crate::watch_stacks::repo_slugs;
 
 type Slugs = BTreeMap<String, Option<String>>;
@@ -158,7 +160,7 @@ fn enabled(root: &Path) -> bool {
     })
 }
 
-fn current(root: &Path) -> Vec<Candidate> {
+fn current(root: &Path, lists: &PrListStore) -> Vec<Candidate> {
     if !enabled(root) {
         return Vec::new();
     }
@@ -169,11 +171,11 @@ fn current(root: &Path) -> Vec<Candidate> {
         return Vec::new();
     };
 
-    candidates(root, &state, &slugs, &crate::landed::cached_rows(root))
+    candidates(root, &state, &slugs, &lists.rows(PrListKind::Prs))
 }
 
-fn due(root: &Path) -> Vec<Candidate> {
-    let found = current(root);
+fn due(root: &Path, lists: &PrListStore) -> Vec<Candidate> {
+    let found = current(root, lists);
     let mut tried = TRIED.lock().unwrap_or_else(PoisonError::into_inner);
     let now = Instant::now();
 
@@ -208,20 +210,27 @@ async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
     tracing::info!("automerge {}: {said}", candidate.reference);
 }
 
-async fn off_thread(root: &Path, read: fn(&Path) -> Vec<Candidate>) -> Vec<Candidate> {
-    let root = root.to_path_buf();
+async fn off_thread(
+    root: &Path,
+    lists: &PrListStore,
+    read: fn(&Path, &PrListStore) -> Vec<Candidate>,
+) -> Vec<Candidate> {
+    let (root, lists) = (root.to_path_buf(), lists.clone());
 
-    tokio::task::spawn_blocking(move || read(&root))
+    tokio::task::spawn_blocking(move || read(&root, &lists))
         .await
         .unwrap_or_default()
 }
 
-pub(crate) fn kick(root: PathBuf) {
+pub(crate) fn kick(root: PathBuf, lists: PrListStore) {
     tokio::spawn(async move {
         let program = crate::export_run::ob_program();
 
-        for candidate in off_thread(&root, due).await {
-            if off_thread(&root, current).await.contains(&candidate) {
+        for candidate in off_thread(&root, &lists, due).await {
+            if off_thread(&root, &lists, current)
+                .await
+                .contains(&candidate)
+            {
                 merge(&program, &root, &candidate).await;
             }
         }

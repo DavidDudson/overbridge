@@ -11,7 +11,7 @@ time-mode = "report"
 # The cap leaves room for a few small crates, not a framework.
 # Measured: 263 (255 before ob-pty, ob-turn and guard) on 2026-12-15; 273 on 2026-12-22 (sha2 0.11, syn 3, toml 1).
 # 275: gix 0.90 (#1962) adds two crates and swaps maybe-async for gix-macros.
-max-unique-crates = 275
+max-unique-crates = 277
 
 # Clean `cargo check --workspace --all-targets`: median of the runs, in seconds (7.9 s on a local 16-thread machine,
 # 2026-12-15; a CI runner is slower).

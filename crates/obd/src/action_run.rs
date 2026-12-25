@@ -178,6 +178,81 @@ pub fn with_ship_requests(meta: PathBuf, inner: Runner) -> Runner {
     })
 }
 
+#[must_use]
+pub fn with_binding_runs(root: PathBuf, own: Vec<String>, inner: Runner) -> Runner {
+    Arc::new(move |words, scene| {
+        let [name, key, digest, id, url, repo, repos, typed @ ..] = words else {
+            return inner(words, scene);
+        };
+        if name != ob_action::Action::BindingRun.name() {
+            return inner(words, scene);
+        }
+        let host = ob_bindings_run::Host {
+            root: &root,
+            own: &own,
+        };
+        let row = Row {
+            id,
+            url,
+            repo,
+            repos,
+        };
+        let done = binding_run(host, key, digest, &row, typed.first().map(String::as_str));
+
+        Ran {
+            ok: done.ok,
+            output: if done.ok {
+                done.message.clone()
+            } else {
+                String::new()
+            },
+            error: if done.ok { String::new() } else { done.message },
+        }
+    })
+}
+
+struct Row<'a> {
+    id: &'a str,
+    url: &'a str,
+    repo: &'a str,
+    repos: &'a str,
+}
+
+// obd runs the binding itself: a CLI path would let an agent run it without the human token
+fn binding_run(
+    host: ob_bindings_run::Host<'_>,
+    key: &str,
+    digest: &str,
+    row: &Row<'_>,
+    typed: Option<&str>,
+) -> ob_bindings::Outcome {
+    let (list, fault) = ob_bindings_run::load(host.root, ob_bindings::BindingPane::Tickets);
+    let found = ob_bindings::binding_for(&list, key)
+        .filter(|binding| ob_bindings_run::digest(binding) == digest);
+    let Some(binding) = found else {
+        return ob_bindings::Outcome {
+            ok: false,
+            message: fault.unwrap_or_else(|| {
+                format!(
+                    "the binding on '{key}' changed since it was shown. Press r to read it again"
+                )
+            }),
+        };
+    };
+    let named = if row.repos.is_empty() {
+        row.repo
+    } else {
+        row.repos
+    };
+    let repos: Vec<String> = named.split(',').map(str::to_owned).collect();
+    let target = ob_bindings_run::row_target(host.root, row.id, row.url, row.repo, &repos);
+
+    match ob_bindings_run::start(host, binding, &target, typed) {
+        ob_bindings_run::Started::Done(done) => done,
+        ob_bindings_run::Started::Running(run) => run.wait(),
+    }
+}
+
 fn ship_request(meta: &Path, ws: &str) -> Result<(), String> {
     let bytes =
         std::fs::read(meta.join("state.json")).map_err(|error| format!("state.json: {error}"))?;
@@ -384,6 +459,41 @@ mod tests {
 
     fn parsed(reply: &Reply) -> Value {
         serde_json::from_str(&reply.body).unwrap()
+    }
+
+    #[test]
+    fn a_binding_runs_only_as_the_root_config_named_it_when_it_was_shown() {
+        let root = tempfile::tempdir().unwrap();
+        let config = |command: &str| {
+            std::fs::write(
+                root.path().join("config.yml"),
+                format!("bindings:\n  tickets:\n    N:\n      label: note\n      run: {command}\n"),
+            )
+            .unwrap();
+        };
+        config("touch ran");
+        let (list, _) = ob_bindings_run::load(root.path(), ob_bindings::BindingPane::Tickets);
+        let shown = ob_bindings_run::digest(&list[0]);
+        let never: Runner = Arc::new(|_, _| Ran {
+            ok: false,
+            output: String::new(),
+            error: "fell through".to_owned(),
+        });
+        let runner = with_binding_runs(root.path().to_path_buf(), Vec::new(), never);
+        let press = || {
+            let words = ["binding-run", "N", &shown, "7", "", "app", ""].map(str::to_owned);
+            let ran = runner(&words, &Scene::default());
+            (ran.ok, ran.error, root.path().join("ran").exists())
+        };
+
+        config("touch other");
+        let changed = press();
+        config("touch ran");
+        let same = press();
+
+        let refused = "the binding on 'N' changed since it was shown. Press r to read it again";
+        assert_eq!(changed, (false, refused.to_owned(), false));
+        assert_eq!(same, (true, String::new(), true));
     }
 
     #[test]

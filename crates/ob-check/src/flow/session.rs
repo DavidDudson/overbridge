@@ -4,8 +4,9 @@ use super::{
     Cell, Ctx, Ended, Exit, Finished, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Launch, Limits, Open,
     Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, Stamped, StopClock, SystemHost, Ticket,
     WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
-    queue, read_estimates, record, record_run_time, record_waits, recorded_for, redact_command,
-    refused, skips_queue, supervise, system_clock_ms, wait_for_start,
+    peak_for, queue, read_estimates, read_peaks, record, record_peak, record_run_time,
+    record_waits, recorded_for, redact_command, refused, skips_queue, supervise, system_clock_ms,
+    wait_for_start,
 };
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
@@ -15,7 +16,17 @@ use ob_proto::history::NxStats;
 const DAEMON_ENV: &str = "NX_DAEMON";
 
 /// The ticket of a check, queued now.
-fn ticket_for(plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket {
+fn ticket_for(meta: &Path, plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket {
+    let peak_bytes = (plan.heavy && plan.gate.heavy_memory_floor_bytes > 0)
+        .then(|| {
+            peak_for(
+                &read_peaks(meta),
+                &plan.target.repo,
+                &redact_command(&plan.command),
+            )
+        })
+        .flatten();
+
     Ticket {
         pid: i64::from(std::process::id()),
         ws: plan.target.ws.clone(),
@@ -26,6 +37,7 @@ fn ticket_for(plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped>) -> Ticket 
         rank: plan.class.as_ref().map(|ch| ch.rank),
         icon: plan.class.as_ref().map(|ch| ch.icon.clone()),
         heavy: plan.heavy.then_some(true),
+        peak_bytes,
         run_pid: None,
         running_since_ms: None,
         hold: hold.map(|held| held.hold.clone()),
@@ -77,7 +89,7 @@ fn queued_with(
     let queued_at = ctx
         .hold
         .map_or_else(system_clock_ms, |held| held.queued_at_ms);
-    let me = ticket_for(ctx.plan, queued_at, ctx.hold);
+    let me = ticket_for(ctx.meta, ctx.plan, queued_at, ctx.hold);
     let file = dir.join(file_name(&me));
     queue::write_ticket(&file, &me).map_err(|err| Some(refused(log, &err.to_string())))?;
     let session = Session {
@@ -159,7 +171,9 @@ impl Session<'_, '_> {
         )
         .map(|err| (err.run_ms, err.runs));
 
-        if skips_queue(estimate, cfg) && !(plan.heavy && cfg.heavy_max_parallel > 0) {
+        if skips_queue(estimate, cfg)
+            && !(plan.heavy && (cfg.heavy_max_parallel > 0 || self.me.peak_bytes.is_some()))
+        {
             return Ok(None);
         }
         let wait_cfg = WaitConfig {
@@ -409,6 +423,15 @@ impl Session<'_, '_> {
                 u64::try_from(ended.saturating_sub(started)).unwrap_or_default(),
                 plan.checkq.history.kept(),
             );
+            if let Some(used) = usage {
+                record_peak(
+                    meta,
+                    &plan.target.repo,
+                    &redact_command(&plan.command),
+                    used.peak_bytes,
+                    plan.checkq.history.kept(),
+                );
+            }
         }
         queue::leave(self.dir, &self.me);
     }

@@ -7,19 +7,20 @@ use crate::ordered::Ordered;
 use crate::record::{Record, WsRecords};
 
 /// Wait causes, in the order they are written.
-const CAUSES: [&str; 8] = [
+const CAUSES: [&str; 9] = [
     "queue",
     "headOfLine",
     "parallel",
     "heavy",
     "load",
     "cpu",
+    "memory",
     "overhead",
     "detached",
 ];
 
 /// Ms waited per cause, in `CAUSES` order.
-type Waits = [f64; 8];
+type Waits = [f64; 9];
 
 /// One run's intervals, in epoch ms.
 pub(crate) struct Span<'a> {

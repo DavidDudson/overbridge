@@ -1,13 +1,14 @@
 //! `overbridge prs` and `overbridge reviews`: the [`Host`](ob_prs_cmd::Host) of the Pull Requests pane on this machine.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_bindings::{BindingTarget, KeyBinding, Outcome};
 use ob_cli::Env;
 use ob_mux::Mux;
+use ob_prlist::Lists;
 use ob_prs_cmd::{
     Actions, Bound, Cache, Decorate, Decorated, Facts, Failure, Feedback, Held, Job, PrAction,
     PrPane, PrRow, Refresher, ReviewEvent, Reviews, Source, Table,
@@ -42,10 +43,13 @@ type Refresh = Task<Result<String, Failure>>;
 
 pub type Fetch = fn() -> Option<Value>;
 
+pub type ListFetch = fn(&str) -> Option<Value>;
+
 #[derive(Debug, Clone, Copy)]
 pub struct Launch {
     pub reviews: bool,
     pub fetch: Fetch,
+    pub list: ListFetch,
 }
 
 pub struct Machine<'mux> {
@@ -53,6 +57,8 @@ pub struct Machine<'mux> {
     own: Vec<String>,
     mux: &'mux dyn Mux,
     fetch: Fetch,
+    list: ListFetch,
+    lists: Lists,
     runs: bound::Runs,
     refreshing: HashMap<&'static str, Refresh>,
     acting: Option<Task<Outcome>>,
@@ -70,12 +76,10 @@ impl std::fmt::Debug for Machine<'_> {
     }
 }
 
-fn cached_rows(env: &Env, table: Table) -> Vec<PrRow> {
-    let path = env.meta().join(format!("prlist-{}.json", kind_of(table)));
+fn cached_rows(list: ListFetch, table: Table) -> Vec<PrRow> {
+    let text = list(kind_of(table)).map_or_else(String::new, |held| held.to_string());
 
-    read_cache(&std::fs::read_to_string(path).unwrap_or_default())
-        .0
-        .rows
+    read_cache(&text).0.rows
 }
 
 const fn kind_of(table: Table) -> &'static str {
@@ -87,12 +91,16 @@ const fn kind_of(table: Table) -> &'static str {
 
 impl<'mux> Machine<'mux> {
     #[must_use]
-    pub fn new(env: Env, own: Vec<String>, mux: &'mux dyn Mux, fetch: Fetch) -> Self {
+    pub fn new(env: Env, own: Vec<String>, mux: &'mux dyn Mux, launch: Launch) -> Self {
+        let Launch { fetch, list, .. } = launch;
+
         Self {
             env,
             own,
             mux,
             fetch,
+            list,
+            lists: Lists::default(),
             runs: bound::Runs::default(),
             refreshing: HashMap::new(),
             acting: None,
@@ -101,12 +109,6 @@ impl<'mux> Machine<'mux> {
             prs: Vec::new(),
             reviews: Vec::new(),
         }
-    }
-
-    fn cache_path(&self, table: Table) -> PathBuf {
-        self.env
-            .meta()
-            .join(format!("prlist-{}.json", kind_of(table)))
     }
 
     fn command_of(own: &[String], words: &[&str]) -> Option<Command> {
@@ -247,8 +249,14 @@ fn read_cache(text: &str) -> (Cache, HashMap<String, Value>, Option<String>) {
 
 impl Source for Machine<'_> {
     fn read(&mut self, table: Table) -> Cache {
-        let text = std::fs::read_to_string(self.cache_path(table)).unwrap_or_default();
+        let held = (self.list)(kind_of(table)).map(Arc::new);
+        let text = held.as_deref().map_or_else(String::new, Value::to_string);
         let (mut cache, seen, login) = read_cache(&text);
+
+        match table {
+            Table::Prs => self.lists.prs = held,
+            Table::Reviews => self.lists.reviews = held,
+        }
 
         if table == Table::Reviews {
             cache.rows = facts::with_reviews(&self.env, std::mem::take(&mut cache.rows));
@@ -268,7 +276,9 @@ impl Source for Machine<'_> {
     }
 
     fn facts(&mut self, rows: &[PrRow]) -> Facts {
-        facts::facts(&self.env, rows, u64::try_from(now()).unwrap_or_default())
+        let now = u64::try_from(now()).unwrap_or_default();
+
+        facts::facts(&self.env, &self.lists, rows, now)
     }
 }
 
@@ -391,6 +401,11 @@ impl Actions for Machine<'_> {
         let at = u64::try_from(now()).unwrap_or_default();
         let mut said = String::new();
         let held = (self.fetch)();
+        let list = |kind| (self.list)(kind).map(Arc::new);
+        let lists = Lists {
+            prs: list("prs"),
+            reviews: list("reviews"),
+        };
 
         for row in rows {
             let key = format!("{}#{}", row.repo, row.number);
@@ -400,7 +415,8 @@ impl Actions for Machine<'_> {
                 break;
             }
 
-            said = match ob_work::toggle_url(&self.env.meta(), held.as_ref(), &row.url, at) {
+            said = match ob_work::toggle_url(&self.env.meta(), &lists, held.as_ref(), &row.url, at)
+            {
                 Ok(state) => format!("{state} {key}"),
                 Err(error) => format!("error: could not save the silence for {key}: {error}"),
             };
@@ -561,9 +577,9 @@ pub fn run(
     launch: Launch,
     err: &mut dyn std::io::Write,
 ) -> i32 {
-    let Launch { reviews, fetch } = launch;
+    let reviews = launch.reviews;
     let first = if reviews { Table::Reviews } else { Table::Prs };
-    let mut pane = PrPane::new(Machine::new(env, own, mux, fetch), first);
+    let mut pane = PrPane::new(Machine::new(env, own, mux, launch), first);
 
     if ob_pane::run(&mut pane, TICK_MS).is_err() {
         // a closed stderr cannot be reported anywhere

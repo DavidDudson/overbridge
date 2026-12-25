@@ -65,7 +65,7 @@ impl Tab {
 
     pub(crate) fn views(self) -> Vec<ViewKey> {
         match self {
-            Self::Work => vec![ViewKey::Worklist],
+            Self::Work => vec![ViewKey::Worklist, ViewKey::Bindings],
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
             Self::Requests => vec![ViewKey::Requests],
             Self::Running => vec![ViewKey::Apps],
@@ -115,6 +115,10 @@ pub(crate) struct Tabs {
 }
 
 impl Tabs {
+    pub(crate) const fn prompting(&self) -> bool {
+        self.work.prompting()
+    }
+
     pub(crate) const fn work(&mut self) -> &mut WorklistPane {
         &mut self.work
     }
@@ -134,6 +138,7 @@ impl Tabs {
         match key {
             ViewKey::Stats => self.stats.refresh(&fetch),
             ViewKey::Worklist => self.work.refresh(&fetch),
+            ViewKey::Bindings => self.work.refresh_bindings(&fetch),
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
             ViewKey::Sidebar
             | ViewKey::Apps
@@ -145,7 +150,8 @@ impl Tabs {
             | ViewKey::Held(_)
             | ViewKey::Proposals
             | ViewKey::Diff(_)
-            | ViewKey::Procs => false,
+            | ViewKey::Procs
+            | ViewKey::Thread => false,
         }
     }
 

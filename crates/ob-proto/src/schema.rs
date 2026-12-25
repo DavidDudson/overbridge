@@ -67,6 +67,7 @@ pub fn all() -> Vec<(&'static str, Value)> {
         ("gui-diff-notes", schema_of::<gui::DiffNotes>()),
         ("gui-local", schema_of::<gui::LocalWork>()),
         ("gui-menu", schema_of::<gui::TopMenu>()),
+        ("gui-bindings", schema_of::<gui::Bindings>()),
     ]
 }
 
@@ -112,7 +113,8 @@ mod tests {
                 "gui-apps",
                 "gui-diff-notes",
                 "gui-local",
-                "gui-menu"
+                "gui-menu",
+                "gui-bindings"
             ]
         );
         assert!(

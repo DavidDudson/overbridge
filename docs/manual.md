@@ -851,7 +851,7 @@ defaults:
 4. **Stop.** The command is killed (TERM, then KILL after 10 seconds) when it runs past `timeout-seconds` (exit 124),
    or when its process group uses no CPU for `stall-seconds` (exit 137). A call unable to start within `wait-seconds`
    gives up with exit 75. Otherwise it exits with the command's code. Each run's history record splits its
-   wait by what held it back (`waitsMs`: `heavy` slot, `headOfLine` behind a waiting heavy check, `parallel`,
+   wait by what held it back (`waitsMs`: `heavy` slot, `headOfLine` behind a waiting heavy check, `parallel`, `memory` floor,
    `queue` order, `load`, `cpu`), which `overbridge history --by queue` and the Stats tab sum by hour.
 5. **Wake.** An agent never waits on a busy queue. Its check waits at most `check-wake.agent-wait-seconds` (30), then
    keeps its place as a detached run and exits 75, and the agent ends its turn. `check --changed` queues its remaining
@@ -1038,6 +1038,7 @@ out; move it up if it must run.
 | `check-queue.heavy-max-parallel` | `1` | at most this many *heavy* checks (nx, ng, ngc, tsc, bundlers, test runners, `cargo` builds and tests, `just` recipes, `build`/`test` scripts: `is_heavy` in `crates/ob-check/src/flow_heavy.rs`) at once, beside `max-parallel`; `0` leaves only `max-parallel`. A heavy check that has not started never holds a light one, and a heavy check never takes the quick-check shortcut; root `config.yml` only |
 | `check-queue.heavy-threads` | `1` | workers a heavy check may use in place of `threads` (`NX_PARALLEL`, `NG_BUILD_MAX_WORKERS`, `GOMAXPROCS`, ...); `0` uses `threads`; root `config.yml` only |
 | `check-queue.heavy-memory-mb` | `4096` | `--max-old-space-size` for a heavy check (added to `NODE_OPTIONS` unless one is already set); `0` sets none; root `config.yml` only |
+| `check-queue.heavy-memory-floor-mb` | `0` | beside a running check, hold a heavy check while `MemAvailable`, less the highest peak of its last passing runs and the peaks of heavy runs started within `checkq.queue.load-settle`, is under this many MB; light checks pass a heavy one held this way; a check with no recorded peak is not held, and an idle queue always starts one. Linux only; `0` is off; root `config.yml` only |
 | `reclaim` | on | root `config.yml` only: a mapping `enabled` (`false` turns it off), `cpu-percent` (`80`, of all cores), `memory-percent` (`80`), `samples` (`3` passes, 20 s apart) and `grace-seconds` (`5`) and `machine` (the machine-wide loop: `enabled`, `dry-run`, `cpu-limit` `90`, `memory-percent` `92`, `memory-critical` `97`, `swap-rate` `500`, `psi-memory` `25`, `psi-cpu` `0`, `samples` `3`, `clear-samples` `4`, `cooldown-seconds` `60`, `sleep-max-seconds` `600`, `min-share` `3`, `protect`; `machine: false` turns it off). See the Reclaim paragraph under Server |
 | `check-queue.priority` | the default class | class of this repo's claims when no rule matches: a name from the root `priority-classes` |
 | `check-queue.priority-rules` | none | list of `{ priority, branch?, item?, type?, label? }`; the first rule whose regexes all match the claim or work item sets the class, for the check queue and the `@work` list |
@@ -1397,6 +1398,9 @@ bindings:
 
 A pane runs one binding at a time: while one runs, another binding key says so instead of starting a second. In the
 Pull Requests pane a binding runs beside a list refresh, and the focused list does not refresh while a prompt is open.
+
+The GUI's Work screen lists the `tickets` bindings above the list and runs one on the selected ticket. A binding with a
+`prompt` asks on that line (Enter runs, Esc cancels). It reads the block when the screen opens and on `r`.
 
 `run` gets these, beside `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF` (a variable with nothing to put in it is left out):
 

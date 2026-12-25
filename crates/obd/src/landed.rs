@@ -83,16 +83,6 @@ pub(crate) fn workspaces_of(root: &Path, gone: &[Landed]) -> Vec<String> {
     out
 }
 
-/// The rows of the cached @prs list (`<meta>/prlist-prs.json`); none when it cannot be read.
-#[must_use]
-pub(crate) fn cached_rows(root: &Path) -> Vec<Value> {
-    std::fs::read_to_string(meta_dir(root).join("prlist-prs.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|cache| cache.get("rows")?.as_array().cloned())
-        .unwrap_or_default()
-}
-
 /// `watch.landed-refresh` of the root config; on unless it is `false`.
 #[must_use]
 pub(crate) fn enabled(root: &Path) -> bool {

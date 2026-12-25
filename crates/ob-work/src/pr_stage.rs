@@ -1,4 +1,4 @@
-//! Where one of my PRs stands and the one thing to do about it, over a `prlist-prs.json` row.
+//! Where one of my PRs stands and the one thing to do about it, over a row of the `prs` list.
 
 use serde_json::Value;
 

@@ -185,6 +185,7 @@ impl AppsMenu {
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Worklist
+            | ViewKey::Bindings
             | ViewKey::Prs(_)
             | ViewKey::Stats
             | ViewKey::Turns(_)
@@ -192,7 +193,8 @@ impl AppsMenu {
             | ViewKey::Proposals
             | ViewKey::Review
             | ViewKey::Held(_)
-            | ViewKey::Diff(_) => false,
+            | ViewKey::Diff(_)
+            | ViewKey::Thread => false,
         }
     }
 

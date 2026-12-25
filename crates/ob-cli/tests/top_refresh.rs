@@ -249,6 +249,8 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
         fetch: &|| held(&env),
         ready: &|| Ok(()),
         hand: &|_| Ok(0),
+        list: &|_| Ok(None),
+        hand_list: &|_, _| Ok(0),
     };
     let exit = run(&env, &GitCli, &args, &server, &mut |line| {
         logged.push(line.to_owned());
@@ -326,6 +328,36 @@ fn a_rule_needing_the_work_list_keeps_the_last_class_while_it_is_unknown() {
 }
 
 #[test]
+fn a_list_refresh_saves_nothing_when_the_held_list_cannot_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    let env = Env {
+        cwd: root.clone(),
+        root,
+        name: None,
+    };
+    let args = ["prs".to_owned(), "refresh".to_owned()];
+    let mut logged = Vec::new();
+
+    let server = Server {
+        fetch: &|| None,
+        ready: &|| Ok(()),
+        hand: &|_| Ok(0),
+        list: &|_| Err("no server".to_owned()),
+        hand_list: &|_, _| Ok(0),
+    };
+
+    assert_eq!(
+        (
+            run(&env, &GitCli, &args, &server, &mut |line| logged
+                .push(line.to_owned())),
+            logged
+        ),
+        (Exit::Code(1), vec!["prs: not saved: no server".to_owned()])
+    );
+}
+
+#[test]
 fn a_command_it_does_not_serve_is_left_to_typescript() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap().join("root");
@@ -341,6 +373,8 @@ fn a_command_it_does_not_serve_is_left_to_typescript() {
         fetch: &|| None,
         ready: &|| Ok(()),
         hand: &|_| Ok(0),
+        list: &|_| Ok(None),
+        hand_list: &|_, _| Ok(0),
     };
 
     assert_eq!(

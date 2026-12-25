@@ -816,6 +816,8 @@ pub struct WorkRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub epic_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epic_progress: Option<EpicProgress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<WorkLevel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initiative: Option<String>,
@@ -915,6 +917,12 @@ pub struct WorkComment {
     pub line: Option<u64>,
     /// Cut to its first 300 characters.
     pub body: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EpicProgress {
+    pub done: usize,
+    pub total: usize,
 }
 
 wire_enum! {
@@ -1155,6 +1163,13 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    LeftOver {
+        Gone => "gone",
+        Finished => "finished",
+    }
+}
+
 /// An app a checkout declares, with what its record and probes say now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1175,6 +1190,8 @@ pub struct AppRow {
     pub url: Option<String>,
     pub dir: String,
     pub log: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_over: Option<LeftOver>,
 }
 
 /// A checkout whose apps cannot be read, and why.
@@ -1369,6 +1386,10 @@ pub struct ProposalRow {
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub applied: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// `GET /gui/proposals`: the proposals open for a decision (pending, or sent back with a change), by workspace and number.
@@ -1558,6 +1579,22 @@ pub struct TopKey {
     pub key: String,
     #[serde(flatten)]
     pub action: TopKeyAction,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BindingRow {
+    pub key: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    pub digest: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Bindings {
+    pub bindings: Vec<BindingRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fault: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

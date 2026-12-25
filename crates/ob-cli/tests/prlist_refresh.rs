@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_cli::prlist_refresh::{Done, Gh, Kind, run_with};
+use ob_cli::prlist_refresh::{Done, Gh, Held, Kind, run_with};
 use ob_cli::prlist_rows::{
     detail_command, probe_command, review_command, review_search, rows_from_reviews,
     search_command, search_query,
@@ -154,7 +154,23 @@ fn run(
     kind: Kind,
     args: &[&str],
 ) -> (Exit, Vec<String>) {
-    let (exit, line) = run_with(env, &Fixed { gh, vars }, kind, args);
+    let name = match kind {
+        Kind::Prs => "prlist-prs.json",
+        Kind::Reviews => "prlist-reviews.json",
+    };
+    let path = env.meta().join(name);
+    let save = |cache: &Value| {
+        let text = serde_json::to_string_pretty(cache).map_err(|err| err.to_string())?;
+
+        std::fs::write(&path, format!("{text}\n")).map_err(|err| err.to_string())
+    };
+    let held = Held {
+        old: std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok()),
+        save: &save,
+    };
+    let (exit, line) = run_with(env, &Fixed { gh, vars }, kind, args, held);
 
     (exit, line.into_iter().collect())
 }
@@ -487,4 +503,35 @@ fn a_cli_review_row_carries_the_items_and_dependencies_its_body_names() -> Falli
     assert_eq!(row["items"], json!(["acme/web#1"]));
     assert_eq!(row["after"], json!(["acme/api#7"]));
     Ok(())
+}
+
+#[test]
+fn a_list_the_server_does_not_take_fails_the_refresh() {
+    let (dir, env) = root().unwrap();
+    let config = dir.path().join("gh");
+    let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
+    let gh = Script::new("");
+    let save = |_: &Value| Err("no server".to_owned());
+    let held = Held {
+        old: None,
+        save: &save,
+    };
+    let got = run_with(
+        &env,
+        &Fixed {
+            gh: &gh,
+            vars: &vars,
+        },
+        Kind::Reviews,
+        &[],
+        held,
+    );
+
+    assert_eq!(
+        got,
+        (
+            Exit::Code(1),
+            Some("reviews: not saved: no server".to_owned())
+        )
+    );
 }

@@ -1,0 +1,6 @@
+{
+  "bindings": [
+    { "key": "N", "label": "note", "prompt": "Note:", "digest": "5f2c1a" },
+    { "key": "T", "label": "ticket sync", "digest": "9d01be" }
+  ]
+}

@@ -3,12 +3,15 @@
 //! A view reads `GET /view/<path>` through [`Fetch`] and re-reads it when an `event: changed` frame names its [`ViewKey`]; [`Slot`]
 //! keeps the last model that read well. The panes implement `ob_gui_api::Pane`. Nothing here names a window system or polls.
 
+mod bound;
 mod call;
 mod config;
+mod epics;
 mod fetch;
 mod key;
 mod lines;
 mod lists;
+mod proposal_diff;
 mod proposals_pane;
 mod prs;
 mod requests;
@@ -31,6 +34,7 @@ pub use call::{
     silence_toggle_call, start_call, thaw_call, thaw_prompt_call,
 };
 pub use config::{GuiViewsSection, std_duration};
+pub use epics::EpicHead;
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};
