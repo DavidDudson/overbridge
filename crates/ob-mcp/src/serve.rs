@@ -7,13 +7,17 @@ use std::sync::{Arc, Mutex};
 
 use crate::js;
 use crate::json::Json;
-use crate::server::{Request, Server, Who, parse_error};
+use crate::server::{Request, Server, Until, Who, parse_error};
 
-fn send<Writer: Write>(out: &Mutex<Writer>, reply: &Json) {
+fn send<Writer: Write>(out: &Mutex<Writer>, reply: &Json) -> bool {
     if let Ok(mut work) = out.lock() {
         // a closed pipe means the client is gone; the read loop ends on its own
-        let _gone = writeln!(work, "{}", reply.stringify()).and_then(|()| work.flush());
+        return writeln!(work, "{}", reply.stringify())
+            .and_then(|()| work.flush())
+            .is_ok();
     }
+
+    false
 }
 
 /// The stop flags of the cancellable calls still running, by request id.
@@ -82,13 +86,22 @@ fn answer<Writer: Write>(
     call: Option<&Call<'_>>,
 ) {
     let stop = call.map(|call| &*call.stop);
-    let reply = server.handle_until(who, req, stop);
+    let mut until = Until {
+        stop,
+        receipt: None,
+    };
+    let reply = server.handle_until(who, req, &mut until);
+    let stopped = || stop.is_some_and(|stop| stop.load(Ordering::Relaxed));
 
-    if stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
+    if stopped() {
         return;
     }
-    if let Some(reply) = reply {
-        send(out, &reply);
+    if let Some(reply) = reply
+        && send(out, &reply)
+        && !stopped()
+        && let Some(receipt) = until.receipt
+    {
+        server.delivered(&receipt);
     }
 }
 
@@ -124,7 +137,7 @@ pub fn serve<Ret: BufRead, Writer: Write + Send>(
             }
 
             let Some(req) = Request::parse_line(line.trim_end_matches('\n')) else {
-                send(&out, &parse_error());
+                let _sent = send(&out, &parse_error());
                 continue;
             };
 
@@ -212,6 +225,10 @@ mod tests {
             Echo.run(&[String::from("done")])
         }
 
+        fn delivered(&self, _receipt: &str) {
+            panic!("a stopped call delivers nothing");
+        }
+
         fn run_until(&self, argv: &[String], stop: &AtomicBool) -> Ran {
             while !stop.load(Ordering::Relaxed) {
                 thread::yield_now();
@@ -282,6 +299,59 @@ mod tests {
         drop(input);
 
         assert_eq!(stopped.recv_timeout(LIMIT), Ok(true));
+    }
+
+    #[derive(Debug)]
+    struct Waited(mpsc::Sender<String>);
+
+    impl Exec for Waited {
+        fn run(&self, argv: &[String]) -> Ran {
+            Ran {
+                code: 0,
+                stdout: argv.join(" "),
+                stderr: String::from("receipt\n"),
+            }
+        }
+
+        fn delivered(&self, receipt: &str) {
+            self.0.send(String::from(receipt)).unwrap();
+        }
+    }
+
+    struct Gone;
+
+    impl Write for Gone {
+        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn deliveries(out: impl Write) -> Vec<String> {
+        let (delivered, seen) = mpsc::channel();
+        let server = Server::new(
+            Table::embedded().unwrap(),
+            Box::new(Waited(delivered)),
+            Box::new(NoSpill),
+        );
+        let req = Request::parse_line(
+            r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"inbox_wait"}}"#,
+        )
+        .unwrap();
+
+        answer(&server, Who::Workspace, &Mutex::new(out), &req, None);
+        drop(server);
+
+        seen.iter().collect()
+    }
+
+    #[test]
+    fn an_inbox_wait_is_delivered_only_once_its_reply_is_written() {
+        assert_eq!(deliveries(Sink::default()), ["receipt"]);
+        assert_eq!(deliveries(Gone), Vec::<String>::new());
     }
 
     fn run(input: &str) -> Vec<String> {

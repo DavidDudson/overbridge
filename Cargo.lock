@@ -5667,6 +5667,7 @@ dependencies = [
  "ob-cli",
  "ob-config",
  "ob-findings",
+ "ob-fs",
  "ob-guardprop",
  "ob-history-native",
  "ob-job",

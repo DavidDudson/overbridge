@@ -81,10 +81,15 @@ fn render(events: &[Event]) -> String {
 
 /// The parsed words, or none for anything Node's `parseArgs` would refuse.
 #[derive(Debug, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool mirrors one command switch"
+)]
 struct Flags {
     peek: bool,
     unread: bool,
     json: bool,
+    defer_read: bool,
     timeout: Option<String>,
     category: Option<String>,
     summary: Option<String>,
@@ -117,20 +122,28 @@ fn parse(words: &[&str]) -> Option<Flags> {
         };
 
         match name {
-            "peek" if inline.is_none() => flags.peek = true,
-            "unread" if inline.is_none() => flags.unread = true,
-            "json" if inline.is_none() => flags.json = true,
             "timeout" => flags.timeout = Some(value_of(inline, &mut rest)?),
             "category" => flags.category = Some(value_of(inline, &mut rest)?),
             "summary" => flags.summary = Some(value_of(inline, &mut rest)?),
             "body" => flags.body = Some(value_of(inline, &mut rest)?),
             "id" => flags.id = Some(value_of(inline, &mut rest)?),
             "ws" => flags.ws = Some(value_of(inline, &mut rest)?),
+            _ if inline.is_none() => *switch(&mut flags, name)? = true,
             _ => return None,
         }
     }
 
     Some(flags)
+}
+
+fn switch<'flags>(flags: &'flags mut Flags, name: &str) -> Option<&'flags mut bool> {
+    match name {
+        "peek" => Some(&mut flags.peek),
+        "unread" => Some(&mut flags.unread),
+        "json" => Some(&mut flags.json),
+        "defer-read" => Some(&mut flags.defer_read),
+        _ => None,
+    }
 }
 
 fn refuse(io: &mut Io<'_>, text: &str) -> Exit {
@@ -221,17 +234,6 @@ fn wait(meta: &Path, ws: &str, flags: &Flags, pace: &impl Pace, io: &mut Io<'_>)
             .collect();
         by_urgency(&mut found);
     }
-    if !found.is_empty() {
-        let now = pace
-            .now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .and_then(|since| u64::try_from(since.as_millis()).ok())
-            .unwrap_or_default();
-        let ids: Vec<String> = found.iter().map(|event| event.id.clone()).collect();
-
-        let _marked = update(meta, ws, pace, |all| marked_read(all, &ids, now));
-    }
     let line = if flags.json {
         json!({ "timedOut": found.is_empty(), "events": found }).to_string()
     } else if found.is_empty() {
@@ -241,6 +243,30 @@ fn wait(meta: &Path, ws: &str, flags: &Flags, pace: &impl Pace, io: &mut Io<'_>)
     };
 
     drop(writeln!(io.out, "{line}"));
+
+    let ids: Vec<String> = found
+        .into_iter()
+        .filter(|event| event.read_at_ms.is_none())
+        .map(|event| event.id)
+        .collect();
+
+    if ids.is_empty() {
+        return Exit::Code(0);
+    }
+    if flags.defer_read {
+        let receipt = json!({ "meta": meta, "ws": ws, "ids": ids });
+
+        drop(writeln!(io.err, "{receipt}"));
+    } else {
+        let now = pace
+            .now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .and_then(|since| u64::try_from(since.as_millis()).ok())
+            .unwrap_or_default();
+
+        let _marked = update(meta, ws, pace, |all| marked_read(all, &ids, now));
+    }
 
     Exit::Code(0)
 }
