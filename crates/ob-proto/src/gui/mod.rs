@@ -1355,6 +1355,10 @@ pub struct ProposalRow {
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub applied: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// `GET /gui/proposals`: the proposals open for a decision (pending, or sent back with a change), by workspace and number.

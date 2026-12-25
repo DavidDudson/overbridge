@@ -92,9 +92,10 @@ const RUNNING: &[Row] = &[
     CLOSE,
 ];
 const PROPOSALS: &[Row] = &[
-    DOWN,
-    UP,
-    row(&["enter"], "Review the proposal"),
+    row(&["["], "Previous proposal"),
+    row(&["]"], "Next proposal"),
+    row(&["j", "down"], "Scroll the diff down"),
+    row(&["k", "up"], "Scroll the diff up"),
     row(&["a"], "Approve"),
     row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),

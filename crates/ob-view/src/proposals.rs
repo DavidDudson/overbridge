@@ -21,6 +21,10 @@ pub struct Stored {
     pub status: String,
     #[serde(default)]
     pub note: Option<String>,
+    #[serde(default)]
+    pub applied: bool,
+    #[serde(default)]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -54,6 +58,8 @@ pub fn proposals(input: Input) -> Proposals {
                     diff: proposal.diff,
                     status: proposal.status,
                     note: proposal.note,
+                    applied: proposal.applied,
+                    error: proposal.error,
                 })
         })
         .collect();
