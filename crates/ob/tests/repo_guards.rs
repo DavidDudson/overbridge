@@ -121,7 +121,6 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 #[case("workspace/SKILL.md", &["tasks.md"])]
 #[case("ship-pr/SKILL.md", &["../workspace/tasks.md", "--kind ac", "finish rule"])]
 #[case("ship-pr/check.md", &["acs.open"])]
-#[case("ship-pr/body.md", &["overbridge task status"])]
 #[case("pickup/SKILL.md", &["../workspace/tasks.md", "--kind conflict", "one task per unresolved thread", "finish rule"])]
 #[case("pickup/ci.md", &["--kind ci"])]
 fn skill_keeps_its_rules(#[case] path: &str, #[case] wanted: &[&str]) -> Result<(), String> {

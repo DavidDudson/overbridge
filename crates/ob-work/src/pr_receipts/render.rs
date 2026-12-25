@@ -206,13 +206,12 @@ pub(super) fn inline_part(document: &str) -> Option<&str> {
 }
 
 /// `body` with the receipts in it: over an earlier run's block, else at the template's marker, else at the end.
-pub(super) fn spliced(body: &str, inline: &str, url: &str) -> String {
-    let shown = if inline.is_empty() {
-        String::new()
+pub(super) fn spliced(body: &str, inline: &str) -> String {
+    let block = if inline.is_empty() {
+        format!("{START}\n{END}")
     } else {
-        format!("{inline}\n\n")
+        format!("{START}\n{inline}\n{END}")
     };
-    let block = format!("{START}\n{shown}[Receipts]({url})\n{END}");
     let earlier = body.split_once(START).and_then(|(head, rest)| {
         let (_, tail) = rest.split_once(END)?;
 
