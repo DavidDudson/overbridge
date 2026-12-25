@@ -230,7 +230,10 @@ fn refused(command: &str) -> Result<bool, Box<dyn std::error::Error>> {
 #[case::gh_repo_flag("gh -R o/r pr checkout 5", true)]
 #[case::gh_repo_after_group("gh pr -R o/r checkout 5", true)]
 #[case::env_wrapper("env overbridge rm ws2", true)]
-#[case::many_assignments("env A=1 B=1 C=1 D=1 E=1 F=1 G=1 H=1 I=1 J=1 K=1 L=1 M=1 N=1 O=1 P=1 Q=1 R=1 S=1 T=1 U=1 V=1 W=1 X=1 Y=1 Z=1 true", false)]
+#[case::many_assignments(
+    "env A=1 B=1 C=1 D=1 E=1 F=1 G=1 H=1 I=1 J=1 K=1 L=1 M=1 N=1 O=1 P=1 Q=1 R=1 S=1 T=1 U=1 V=1 W=1 X=1 Y=1 Z=1 true",
+    false
+)]
 #[case::env_assignment("env X=1 nohup overbridge rm ws2", true)]
 #[case::comment_is_no_command("ls # see git log", false)]
 fn audit_gaps(#[case] command: &str, #[case] block: bool) {
