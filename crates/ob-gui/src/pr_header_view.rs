@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, Window,
-    deferred, div, px,
+    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px,
 };
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Header, HeaderPr, Theme, Token};
@@ -19,6 +19,7 @@ use crate::pr_header::{self, CARD_ROW, ROW};
 pub(crate) enum Press {
     Toggle,
     Close,
+    OverDetails(bool),
     Open(String),
     Copy(String),
 }
@@ -44,6 +45,14 @@ fn title_row(header: &Header, open: bool, theme: &Theme, on_press: &OnPress) -> 
         )
         .on(open)
         .on_click(move |_, window, cx| on_press(Press::Toggle, window, cx))
+    });
+    let details = details.map(|button| {
+        let on_press = Rc::clone(on_press);
+        div()
+            .id("pr-details-hover")
+            .flex_none()
+            .on_hover(move |over, window, cx| on_press(Press::OverDetails(*over), window, cx))
+            .child(button)
     });
 
     div()
@@ -78,7 +87,13 @@ fn title_row(header: &Header, open: bool, theme: &Theme, on_press: &OnPress) -> 
         }))
         .children(
             lead.and_then(pr_header::checks_text)
-                .map(|(checks, token)| words(checks, token, theme)),
+                .map(|(checks, token)| {
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(paint(theme, Some(token)))
+                        .child(checks)
+                }),
         )
         .children(details)
 }

@@ -713,6 +713,7 @@ impl Shell {
             turns_scroll: ScrollHandle::new(),
             shown: None,
             details_open: false,
+            over_details: false,
             link,
             _listen: listen,
         });
@@ -2351,9 +2352,15 @@ impl Shell {
         match press {
             Press::Toggle => self.header_action(HeaderAction::Details, cx),
             Press::Close => {
-                if let Some(top) = self.top.as_mut() {
+                if let Some(top) = self.top.as_mut().filter(|top| !top.over_details) {
                     top.details_open = false;
                 }
+            }
+            Press::OverDetails(over) => {
+                if let Some(top) = self.top.as_mut() {
+                    top.over_details = over;
+                }
+                return;
             }
             Press::Open(url) => cx.open_url(&url),
             Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
