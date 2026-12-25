@@ -200,7 +200,7 @@ fn read_back(host: &dyn Host, at: &Target) -> Result<(String, String), Refusal> 
 }
 
 /// Put the inline receipts into the PR body.
-fn write_body(host: &dyn Host, at: &Target, inline: &str, url: &str) -> Result<(), Refusal> {
+fn write_body(host: &dyn Host, at: &Target, inline: &str) -> Result<(), Refusal> {
     let path = format!("repos/{}/pulls/{}", at.slug, at.pr);
     let old = said(
         host.gh(&["api", &path, "--jq", ".body // \"\""]),
@@ -208,7 +208,7 @@ fn write_body(host: &dyn Host, at: &Target, inline: &str, url: &str) -> Result<(
     )?;
     let old = old.strip_suffix('\n').unwrap_or(&old);
     let cleaned = strip_listen_hint(old);
-    let new = spliced(cleaned.as_deref().unwrap_or(old), inline, url);
+    let new = spliced(cleaned.as_deref().unwrap_or(old), inline);
 
     said(
         host.gh(&["api", "-X", "PATCH", &path, "-f", &format!("body={new}")]),
@@ -342,7 +342,7 @@ fn publish(
     let published = |why: String| Refusal(format!("published {url}, but {why}"));
     let inline = inline_part(&document)
         .ok_or_else(|| published("its inline markers are gone".to_owned()))?;
-    write_body(host, at, inline, &url).map_err(|Refusal(why)| published(why))?;
+    write_body(host, at, inline).map_err(|Refusal(why)| published(why))?;
     let pairs = pairs(sections);
 
     if !pairs.is_empty() {

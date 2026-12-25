@@ -115,7 +115,7 @@ fn publishes_the_report_and_the_slider_then_fills_the_marker() {
     assert!(calls[5].contains("--name receipts-interactive"));
     assert_eq!(
         calls[4],
-        "api -X PATCH repos/acme/app/pulls/7 -f body=intro\n<!-- receipts:start -->\nshown\n\n[Receipts](https://github.test/art/3)\n<!-- receipts:end -->"
+        "api -X PATCH repos/acme/app/pulls/7 -f body=intro\n<!-- receipts:start -->\nshown\n<!-- receipts:end -->"
     );
 }
 
@@ -198,10 +198,16 @@ fn a_value_keeps_its_leading_digits(#[case] value: f64, #[case] shown: &str) {
 
 #[test]
 fn a_second_run_replaces_the_first_block() {
-    let first = spliced("top", "one", "u");
+    let first = spliced("top", "one");
 
     assert_eq!(
-        spliced(&format!("{first}\nbottom"), "two", "u"),
-        "top\n\n<!-- receipts:start -->\ntwo\n\n[Receipts](u)\n<!-- receipts:end -->\nbottom"
+        spliced(&format!("{first}\nbottom"), "two"),
+        "top\n\n<!-- receipts:start -->\ntwo\n<!-- receipts:end -->\nbottom"
     );
+}
+
+#[test]
+fn nothing_inline_leaves_the_body_without_a_block() {
+    assert_eq!(spliced("top", ""), "top");
+    assert_eq!(spliced(&spliced("top", "one"), ""), "top\n\n");
 }

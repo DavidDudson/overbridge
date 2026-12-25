@@ -66,7 +66,7 @@ With `item` set, read it for the PR's acceptance criteria and links. `overbridge
 - `github`: `gh issue view <id> --comments`
 - `jira`: `jira issue view <id> --comments 20`
 
-Note other items the commits or diff mention (`TODO(<id>)`). A null `item` means no AC page or closing line.
+Note other items the commits or diff mention (`TODO(<id>)`). A null `item` means no closing line.
 
 Record the work on the task list (`../workspace/tasks.md`, from this skill's folder). Unless a `loop-item` run already did, add each of the item's acceptance criteria that `overbridge task ls` does not list. Use `overbridge task add "<item id> <letter>: <criterion>" --kind ac`.
 
