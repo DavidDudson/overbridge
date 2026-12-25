@@ -96,6 +96,12 @@ pub struct Marks {
 pub struct Checks {
     pub running: u64,
     pub waiting: u64,
+    /// The heavy ones among `running`.
+    #[serde(default)]
+    pub heavy_running: u64,
+    /// The heavy ones among `waiting`.
+    #[serde(default)]
+    pub heavy_waiting: u64,
 }
 
 /// One stack of PRs a workspace claims, bottom first, with the claimed one and the group each layer has reached.

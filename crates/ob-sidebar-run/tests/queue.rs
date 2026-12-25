@@ -52,6 +52,40 @@ mod cases {
     }
 
     #[test]
+    fn a_cards_checks_count_the_heavy_ones_apart() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        put(
+            dir.path(),
+            "001-1.json",
+            r#"{ "pid": 1, "ws": "a", "queuedAtMs": 1, "runPid": 10, "heavy": true }"#,
+        );
+        put(
+            dir.path(),
+            "002-2.json",
+            r#"{ "pid": 2, "ws": "a", "queuedAtMs": 2 }"#,
+        );
+        put(
+            dir.path(),
+            "003-3.json",
+            r#"{ "pid": 3, "ws": "a", "queuedAtMs": 3, "heavy": true }"#,
+        );
+
+        let view = QueueRead::new(dir.path().to_path_buf(), Box::new(|_pid| true)).read();
+        let checks = ob_sidebar::checks_of(Some(&view), "a").expect("checks");
+
+        assert_eq!(
+            (
+                checks.running,
+                checks.heavy_running,
+                checks.waiting,
+                checks.heavy_waiting
+            ),
+            (1, 1, 2, 1)
+        );
+    }
+
+    #[test]
     fn a_missing_queue_is_empty() {
         let dir = tempfile::tempdir().expect("tempdir");
         let view = QueueRead::new(dir.path().join("none"), Box::new(|_pid| true)).read();

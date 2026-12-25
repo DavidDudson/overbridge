@@ -45,6 +45,7 @@ impl<'a> QueueRead<'a> {
                 .into_iter()
                 .map(|item| Ticket {
                     ws: item.ws.clone(),
+                    heavy: item.is_heavy(),
                 })
                 .collect()
         };

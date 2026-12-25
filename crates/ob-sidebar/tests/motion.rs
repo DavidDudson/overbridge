@@ -143,6 +143,7 @@ mod cases {
             }],
             summary: None,
             at: None,
+            each_color: false,
         });
         let list = [conflicted, busy, listing];
         let drawn = animate(&list, 1234.0, MOVING);
