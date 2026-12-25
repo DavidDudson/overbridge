@@ -62,6 +62,7 @@ pub(crate) fn panel(
         .child(buttons)
         .child(lines(&sections.prompt, theme))
         .child(lines(&sections.queue, theme))
+        .child(lines(&sections.decided, theme))
         .into_any_element()
 }
 

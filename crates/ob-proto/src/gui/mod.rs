@@ -1377,10 +1377,29 @@ pub struct RequestShown {
     pub why: Option<String>,
 }
 
+wire_enum! {
+    RequestOutcome {
+        Approved => "approved",
+        Allowed => "allowed",
+        Denied => "denied",
+        Refused => "refused",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DecidedRow {
+    pub ws: String,
+    pub program: String,
+    pub outcome: RequestOutcome,
+    pub at: u64,
+}
+
 /// `GET /gui/requests`: what waits on the user, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Requests {
     pub rows: Vec<RequestRow>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decided: Vec<DecidedRow>,
 }
 
 /// One change the agent proposed to the user. `why` and `diff` are the agent's own text, never trusted; a decision names `rev`.

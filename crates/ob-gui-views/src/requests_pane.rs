@@ -4,7 +4,9 @@
 //! agent runs this process and what time it is, so the pane reads no clock.
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
-use ob_proto::gui::{RequestRow, RequestShown, RequestStatus, Requests};
+use ob_proto::gui::{
+    DecidedRow, RequestOutcome, RequestRow, RequestShown, RequestStatus, Requests,
+};
 
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
@@ -50,6 +52,33 @@ pub struct RequestSections {
     pub buttons: Vec<RequestButton>,
     pub prompt: Vec<ViewLine>,
     pub queue: Vec<ViewLine>,
+    pub decided: Vec<ViewLine>,
+}
+
+fn age_clock(at_ms: u64, now_ms: u64) -> String {
+    format!(
+        "{} ago",
+        ShortAge::from(Millis::from(now_ms.saturating_sub(at_ms)))
+    )
+}
+
+fn decided_line(row: &DecidedRow, when: &str) -> ViewLine {
+    let (mark, token, word) = match row.outcome {
+        RequestOutcome::Approved => ("✓", Token::StatusDone, "Approved"),
+        RequestOutcome::Allowed => ("✓", Token::StatusDone, "Allowed"),
+        RequestOutcome::Denied => ("✕", Token::StatusFailed, "Denied"),
+        RequestOutcome::Refused => ("✕", Token::StatusFailed, "Refused"),
+        RequestOutcome::Unknown => ("·", Token::InkMuted, "Decided"),
+    };
+
+    ViewLine {
+        spans: vec![
+            Span::new(mark.to_owned(), token),
+            Span::new(row.program.clone(), Token::Ink),
+            Span::new(format!("{word} {when}"), Token::InkMuted),
+        ],
+        selected: false,
+    }
 }
 
 const fn button(label: &'static str, key: &'static str) -> RequestButton {
@@ -174,6 +203,8 @@ pub struct RequestsPane {
     call: Option<ActionCall>,
     note: Option<&'static str>,
     wanted: Option<String>,
+    ws: Option<String>,
+    clock: fn(u64, u64) -> String,
 }
 
 const fn refusal_text(refusal: Refusal) -> &'static str {
@@ -207,6 +238,8 @@ impl RequestsPane {
             call: None,
             note: None,
             wanted: None,
+            ws: None,
+            clock: age_clock,
         }
     }
 
@@ -237,6 +270,7 @@ impl RequestsPane {
 
     pub fn select_workspace(&mut self, ws: &str) {
         self.wanted = Some(ws.to_owned());
+        self.ws = Some(ws.to_owned());
         self.land();
     }
 
@@ -287,6 +321,28 @@ impl RequestsPane {
     /// Milliseconds since the epoch, for request expiry.
     pub const fn set_now(&mut self, now_ms: u64) {
         self.now_ms = now_ms;
+    }
+
+    pub const fn set_clock(&mut self, clock: fn(u64, u64) -> String) {
+        self.clock = clock;
+    }
+
+    fn decided(&self, model: &Requests) -> Vec<ViewLine> {
+        let mut lines: Vec<ViewLine> = model
+            .decided
+            .iter()
+            .filter(|row| self.ws.as_deref() == Some(row.ws.as_str()))
+            .map(|row| decided_line(row, &(self.clock)(row.at, self.now_ms)))
+            .collect();
+
+        if !lines.is_empty() {
+            lines.insert(
+                0,
+                ViewLine::plain("Decided in this workspace", Token::InkBright),
+            );
+        }
+
+        lines
     }
 
     pub const fn set_whole(&mut self, whole: bool) {
@@ -394,6 +450,7 @@ impl RequestsPane {
             }
             return out;
         };
+        out.decided = self.decided(model);
         let Some(row) = self.picked() else {
             out.card
                 .push(ViewLine::plain("nothing waits on you", Token::InkMuted));
@@ -449,10 +506,11 @@ impl RequestsPane {
             card,
             prompt,
             queue,
+            decided,
             ..
         } = self.sections();
 
-        [card, prompt, queue].concat()
+        [card, prompt, queue, decided].concat()
     }
 }
 
@@ -549,7 +607,11 @@ mod tests {
 
     fn pane_with(rows: Vec<RequestRow>, under_agent: bool) -> RequestsPane {
         let mut pane = RequestsPane::new(under_agent);
-        let body = serde_json::to_string(&Requests { rows }).unwrap_or_default();
+        let body = serde_json::to_string(&Requests {
+            rows,
+            decided: Vec::new(),
+        })
+        .unwrap_or_default();
         pane.refresh(&Served(body));
         pane.set_whole(true);
         pane
@@ -591,7 +653,11 @@ mod tests {
         let mut pane = RequestsPane::new(false);
         pane.select_workspace("ws1");
         pane.refresh(&Served(
-            serde_json::to_string(&Requests { rows }).unwrap_or_default(),
+            serde_json::to_string(&Requests {
+                rows,
+                decided: Vec::new(),
+            })
+            .unwrap_or_default(),
         ));
 
         assert_eq!(pane.cursor(), 1);
@@ -610,6 +676,39 @@ mod tests {
 
         assert_eq!(pane.cursor(), 0);
         assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn the_selected_workspace_lists_its_own_decisions_even_with_nothing_waiting() {
+        let decided = |ws: &str, program: &str, outcome| DecidedRow {
+            ws: ws.to_owned(),
+            program: program.to_owned(),
+            outcome,
+            at: 60_000,
+        };
+        let model = Requests {
+            rows: Vec::new(),
+            decided: vec![
+                decided("ws1", "vault", RequestOutcome::Approved),
+                decided("ws2", "rm", RequestOutcome::Approved),
+                decided("ws1", "curl", RequestOutcome::Denied),
+            ],
+        };
+        let mut pane = RequestsPane::new(false);
+        pane.select_workspace("ws1");
+        pane.set_now(180_000);
+
+        pane.refresh(&Served(serde_json::to_string(&model).unwrap_or_default()));
+
+        assert_eq!(
+            texts(&pane),
+            [
+                "nothing waits on you",
+                "Decided in this workspace",
+                "✓vaultApproved 2m ago",
+                "✕curlDenied 2m ago",
+            ]
+        );
     }
 
     #[test]
@@ -687,6 +786,7 @@ mod tests {
         press(&mut pane, &["a"]);
         let body = serde_json::to_string(&Requests {
             rows: vec![row("abc", "d2")],
+            decided: Vec::new(),
         })
         .unwrap_or_default();
         pane.refresh(&Served(body));
@@ -709,6 +809,7 @@ mod tests {
         press(&mut pane, &["j", "a"]);
         let gone = serde_json::to_string(&Requests {
             rows: vec![row("aaaa", "d1"), row("bbbb", "d2")],
+            decided: Vec::new(),
         })
         .unwrap_or_default();
         pane.refresh(&Served(gone));
@@ -722,6 +823,7 @@ mod tests {
         press(&mut pane, &["a"]);
         let removed = serde_json::to_string(&Requests {
             rows: vec![row("bbbb", "d2")],
+            decided: Vec::new(),
         })
         .unwrap_or_default();
         pane.refresh(&Served(removed));

@@ -450,7 +450,34 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    model(&requests::requests(requests::Input { rows }))
+    let history = workspace_names(meta)?
+        .into_iter()
+        .map(|ws| requests::History {
+            events: request_events(meta, &ws),
+            ws,
+        })
+        .collect();
+
+    model(&requests::requests(requests::Input { rows, history }))
+}
+
+fn workspace_names(meta: &Path) -> Result<Vec<String>, ViewError> {
+    Ok(state(meta)?["workspaces"]
+        .as_object()
+        .map_or_else(Vec::new, |all| all.keys().cloned().collect()))
+}
+
+fn request_events(meta: &Path, ws: &str) -> Vec<requests::Event> {
+    let Ok(text) = fs::read_to_string(ob_turn::timeline::history_file(meta, ws)) else {
+        return Vec::new();
+    };
+
+    text.lines()
+        .filter(|line| line.contains(r#""request""#))
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|record| record["kind"] == "request")
+        .filter_map(|record| serde_json::from_value(record).ok())
+        .collect()
 }
 
 /// `<meta>/propose`; non-version-1 batches and unreadable rows are left out.
