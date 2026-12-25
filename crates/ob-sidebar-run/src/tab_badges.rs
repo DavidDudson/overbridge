@@ -23,6 +23,7 @@ const BRANCH_SYNC: &str = "\u{f14ce}";
 /// A meta folder cache file, by name.
 type Read<'a> = dyn Fn(&str) -> Option<Value> + 'a;
 type Worklist<'a> = dyn Fn() -> Option<Value> + 'a;
+type List<'a> = dyn Fn(&str) -> Option<Value> + 'a;
 /// Current silence store and mentions.
 type Silences<'a> = dyn Fn() -> Silence + 'a;
 /// None when unreadable.
@@ -40,6 +41,7 @@ pub struct Waiting {
 pub struct BadgeSources<'a> {
     pub read: Box<Read<'a>>,
     pub worklist: Box<Worklist<'a>>,
+    pub list: Box<List<'a>>,
     pub silence: Box<Silences<'a>>,
     pub requests: Box<Requests<'a>>,
     pub reviews: Box<Reviews<'a>>,
@@ -75,8 +77,8 @@ impl<'a> TabBadges<'a> {
         }
     }
 
-    fn rows(&self, file: &str) -> Option<Vec<Value>> {
-        let raw = (self.sources.read)(file)?;
+    fn rows(&self, kind: &str) -> Option<Vec<Value>> {
+        let raw = (self.sources.list)(kind)?;
 
         raw.get("rows").and_then(Value::as_array).cloned()
     }
@@ -88,7 +90,7 @@ impl<'a> TabBadges<'a> {
 
     /// For `prs` or `reviews`.
     fn list(&self, kind: &str) -> Option<TabBadge> {
-        let rows = self.rows(&format!("prlist-{kind}.json"))?;
+        let rows = self.rows(kind)?;
         let silence = (self.sources.silence)();
         let loud = rows.iter().filter(|row| Self::loud(&silence, row));
 

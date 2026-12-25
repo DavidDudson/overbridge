@@ -18,11 +18,13 @@ use hyper::body::Incoming;
 use hyper::service::service_fn;
 use hyper::{Request, Response};
 use hyper_util::rt::{TokioIo, TokioTimer};
+use ob_gh::PrListKind;
 use serde_json::{Number, Value};
 use tokio::net::TcpListener;
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::handler::Core;
+use crate::prlist_store::PrListStore;
 use crate::webhook::{self, Decide, DeliveryRing, Reply, WakeBatcher, decide, precheck};
 
 /// How long a secret read by command is kept before the command runs again.
@@ -120,25 +122,18 @@ pub fn is_relevant<State: std::hash::BuildHasher>(
             .any(|opts| slug.starts_with(&format!("{}/", opts.to_lowercase())))
 }
 
-/// The repos of the cached `@prs` list, lower-cased (`<meta>/prlist-prs.json`, written by either server).
 #[must_use]
-pub fn listed_repos(meta: &Path) -> HashSet<String> {
-    let rows = std::fs::read_to_string(meta.join("prlist-prs.json"))
-        .ok()
-        .and_then(|ticket| serde_json::from_str::<Value>(&ticket).ok());
-    rows.as_ref()
-        .and_then(|val| val.get("rows"))
-        .and_then(Value::as_array)
-        .map_or_default(|rows| {
-            rows.iter()
-                .filter_map(|result| {
-                    result
-                        .get("repo")
-                        .and_then(Value::as_str)
-                        .map(str::to_lowercase)
-                })
-                .collect()
+pub fn listed_repos(lists: &PrListStore) -> HashSet<String> {
+    lists
+        .rows(PrListKind::Prs)
+        .iter()
+        .filter_map(|result| {
+            result
+                .get("repo")
+                .and_then(Value::as_str)
+                .map(str::to_lowercase)
         })
+        .collect()
 }
 
 fn load_ring(meta: &Path) -> DeliveryRing {
@@ -289,6 +284,7 @@ impl SecretSource {
 #[derive(Clone)]
 pub struct Wiring {
     pub meta: PathBuf,
+    pub lists: PrListStore,
     pub orgs: Vec<String>,
     pub effects: Arc<dyn Effects>,
     pub env: Env,
@@ -318,6 +314,7 @@ impl Wiring {
     pub fn live(meta: PathBuf, orgs: Vec<String>, effects: Arc<dyn Effects>) -> Self {
         Self {
             meta,
+            lists: PrListStore::default(),
             orgs,
             effects,
             env: Arc::new(|key_k| std::env::var(key_k).ok()),
@@ -349,7 +346,7 @@ fn locked<Item>(msg: &Mutex<Item>) -> MutexGuard<'_, Item> {
 impl Shared {
     fn hint(self: &Arc<Self>, handle: &webhook::Hint) -> Result<(), ()> {
         let ws = &self.wiring;
-        if !is_relevant(&handle.repo, &listed_repos(&ws.meta), &ws.orgs) {
+        if !is_relevant(&handle.repo, &listed_repos(&ws.lists), &ws.orgs) {
             // once per repo, so a repo missing from the cached @prs list is diagnosable
             if locked(&self.dropped_logged).insert(handle.repo.clone()) {
                 tracing::info!(
@@ -485,7 +482,7 @@ impl Effects for CoreEffects {
 
     fn expire_list(&self) {
         if let Some(list) = self.core.prlist() {
-            list.expire(ob_gh::PrListKind::Prs);
+            list.expire(PrListKind::Prs);
         }
     }
 
@@ -574,11 +571,13 @@ pub async fn start_for(cfg: &crate::daemon::Config, core: Arc<Core>) -> Option<R
         }
         return None;
     };
-    let wiring = Wiring::live(
+    let lists = core.prlists().clone();
+    let mut wiring = Wiring::live(
         crate::files::meta_dir(&cfg.root),
         github_orgs(json),
         Arc::new(CoreEffects { core }),
     );
+    wiring.lists = lists;
     let wiring = with_generated_secret(&wh, wiring);
     Receiver::start(wh, wiring).await
 }
@@ -746,7 +745,11 @@ mod tests {
         .expect("config");
         let meta = crate::files::meta_dir(dir.path());
         std::fs::create_dir_all(&meta).expect("meta");
-        std::fs::write(meta.join("prlist-prs.json"), r#"{"rows":[{"repo":"o/r"}]}"#).expect("list");
+        std::fs::write(
+            meta.join("prlist-state.json"),
+            r#"{"prs":{"rows":[{"repo":"o/r"}]}}"#,
+        )
+        .expect("list");
         let root = dir.path().to_string_lossy().into_owned();
         let mut cfg = Config::from_env(
             |key| (key == "OVERBRIDGE_ROOT").then(|| root.clone()),
