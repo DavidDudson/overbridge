@@ -53,7 +53,15 @@ impl std::fmt::Display for AnalyticsError {
     }
 }
 
-impl std::error::Error for AnalyticsError {}
+impl std::error::Error for AnalyticsError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Sql(err) => Some(err.as_ref()),
+            Self::Io(err) => Some(err),
+            Self::Newer { .. } => None,
+        }
+    }
+}
 
 impl From<rusqlite::Error> for AnalyticsError {
     fn from(err: rusqlite::Error) -> Self {
