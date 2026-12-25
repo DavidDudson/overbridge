@@ -81,7 +81,7 @@ fn ticket_span(row: &Row<'_>) -> Span {
 fn columns<'model>() -> [TicketColumn<'model>; 7] {
     [
         TicketColumn {
-            weight: 9,
+            weight: 12,
             sort: Column {
                 id: "rank",
                 label: "Status",
@@ -97,7 +97,7 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
             cell: |row, _| status_span(row),
         },
         TicketColumn {
-            weight: 7,
+            weight: 9,
             sort: Column {
                 id: "priority",
                 label: "Priority",
@@ -112,7 +112,7 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
             },
         },
         TicketColumn {
-            weight: 7,
+            weight: 9,
             sort: Column {
                 id: "stream",
                 label: "Stream",
@@ -138,7 +138,7 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
             cell: |row, _| ticket_span(row),
         },
         TicketColumn {
-            weight: 40,
+            weight: 33,
             sort: Column {
                 id: "title",
                 label: "Title",
@@ -149,7 +149,7 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
             cell: |row, _| Span::new(row.work.title.as_str(), Token::Ink),
         },
         TicketColumn {
-            weight: 20,
+            weight: 19,
             sort: Column {
                 id: "epic",
                 label: "Epic",
@@ -160,7 +160,7 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
             cell: |row, _| Span::new(epic_text(row.work), Token::InkMuted),
         },
         TicketColumn {
-            weight: 8,
+            weight: 9,
             sort: Column {
                 id: "updated",
                 label: "Updated",
