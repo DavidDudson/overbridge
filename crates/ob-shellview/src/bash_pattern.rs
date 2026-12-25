@@ -673,14 +673,36 @@ fn cut_at_separators(command: &str) -> Vec<&str> {
 
 #[must_use]
 pub fn searches(command: &str) -> bool {
-    command_pieces(command, false).is_some_and(|pieces| {
+    if ["$(", "`", "<(", ">("]
+        .iter()
+        .any(|mark| command.contains(mark))
+    {
+        return false;
+    }
+
+    command_pieces(command, true).is_some_and(|pieces| {
         pieces.iter().all(|piece| {
             let program = words(piece).next().unwrap_or_default();
 
             matches!(
                 program.rsplit('/').next(),
-                Some("cd" | "rg" | "grep" | "fd" | "find")
-            )
+                Some(
+                    "cd" | "rg" | "grep" | "fd" | "find" | "head" | "tail" | "wc" | "sort" | "uniq"
+                )
+            ) && !words(piece).any(|word| {
+                matches!(
+                    word,
+                    "-exec"
+                        | "-execdir"
+                        | "-ok"
+                        | "-okdir"
+                        | "-x"
+                        | "-X"
+                        | "--exec"
+                        | "--exec-batch"
+                        | "--pre"
+                )
+            })
         })
     })
 }

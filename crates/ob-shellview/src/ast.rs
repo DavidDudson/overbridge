@@ -330,7 +330,10 @@ const fn is_blank(ch: char) -> bool {
 }
 
 fn continues_a_word(root: Node<'_>, source: &str) -> bool {
-    source.match_indices("\\\n").any(|(at, _)| {
+    source.match_indices("\\\n").any(|(at, found)| {
+        let after = source
+            .get(at.saturating_add(found.len())..)
+            .unwrap_or_default();
         let before = source.get(..at).unwrap_or_default();
         let escapes = before
             .len()
@@ -341,10 +344,10 @@ fn continues_a_word(root: Node<'_>, source: &str) -> bool {
 
         !literal
             && escapes % 2 == 0
-            && before
-                .chars()
-                .next_back()
-                .is_some_and(|last| !is_blank(last))
+            && before.chars().next_back().is_some_and(|last| {
+                !is_blank(last)
+                    && (!"&|;".contains(last) || after.starts_with(['&', '|', ';', '<', '>']))
+            })
     })
 }
 
@@ -398,6 +401,27 @@ fn nodes(root: Node<'_>) -> Vec<(Node<'_>, bool)> {
     }
 
     out
+}
+
+fn plain_output(redirect: &str) -> bool {
+    let target = redirect
+        .trim_start_matches(|ch: char| ch.is_ascii_digit())
+        .strip_prefix('>')
+        .map(|rest| rest.strip_prefix('>').unwrap_or(rest))
+        .map(|rest| {
+            rest.strip_prefix('&')
+                .unwrap_or(rest)
+                .trim_start_matches([' ', '\t'])
+        });
+
+    target.is_some_and(|rest| {
+        let word = rest.split([' ', '\t']).next().unwrap_or_default();
+
+        !word.is_empty()
+            && word
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || "_./-".contains(ch))
+    })
 }
 
 fn leads(node: Node<'_>, source: &str) -> bool {
@@ -614,8 +638,9 @@ fn walk(source: &str, depth: usize, script: &mut Script) {
 
     while let Some(node) = pending.pop() {
         script.complex |= node.is_named() && !is_simple(node, source);
-        script.odd_redirect |=
-            leads(node, source) || node.kind() == "file_redirect" && !is_simple(node, source);
+        script.odd_redirect |= (leads(node, source)
+            || node.kind() == "file_redirect" && !is_simple(node, source))
+            && !plain_output(text(node, source));
 
         if let Some(found) = refusal(node, source) {
             script.refused.get_or_insert(found);

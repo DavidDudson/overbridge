@@ -101,4 +101,16 @@ mod tests {
     fn refuses(#[case] cmd: &str, #[case] want: Refused) {
         assert_eq!(split_command(cmd), Err(want));
     }
+
+    #[rstest]
+    #[case::after_and("cd x &&\\\n  ls", &[&["cd", "x"][..], &["ls"][..]])]
+    #[case::after_pipe("ls |\\\nwc", &[&["ls"][..], &["wc"][..]])]
+    fn splits_a_line_continued_after_an_operator(#[case] cmd: &str, #[case] want: &[&[&str]]) {
+        let want = want
+            .iter()
+            .map(|words| words.iter().map(|word| (*word).to_owned()).collect())
+            .collect();
+
+        assert_eq!(split_command(cmd), Ok(want));
+    }
 }

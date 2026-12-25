@@ -568,9 +568,18 @@ mod tests {
     #[case::negated_herestring("!<<<a rm x")]
     #[case::comma_input_leads("<, rm x")]
     #[case::negated_input_leads("!<$ rm x")]
+    #[case::fd_dup_leads(">&2 rm x")]
+    #[case::output_leads(">out rm x")]
     #[case::redirect_to_form_feed(">\u{c}\nrm x")]
     fn finds_the_hidden_program(#[case] cmd: &str) {
         assert!(runs(cmd).iter().any(|run| run.0 == "rm"));
+    }
+
+    #[rstest]
+    #[case::fd_dup(">&2 echo \"failed; npx vitest to debug\"")]
+    #[case::output_file(">/dev/null echo \"a && npx vitest\"")]
+    fn leaves_quoted_text_after_an_output_redirect(#[case] cmd: &str) {
+        assert!(!runs(cmd).iter().any(|run| run.0 == "vitest"));
     }
 
     #[rstest]
