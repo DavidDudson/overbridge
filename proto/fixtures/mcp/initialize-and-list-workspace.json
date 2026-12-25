@@ -2188,7 +2188,7 @@
           },
           {
             "name": "inbox_read",
-            "description": "This workspace's unread inbox events, most urgent first (conflict, ci-failure, review-feedback, check-result, next-stack, info), then marks them read. A queued check's result lands here.",
+            "description": "This workspace's unread inbox events, most urgent first (conflict, ci-failure, review-feedback, check-result, agent-done, next-stack, info), then marks them read. A queued check's result lands here.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -2212,7 +2212,7 @@
               "properties": {
                 "category": {
                   "type": "string",
-                  "description": "conflict, ci-failure, review-feedback, check-result, next-stack or info [string, e.g. \"conflict\"]"
+                  "description": "conflict, ci-failure, review-feedback, check-result, agent-done, next-stack or info [string, e.g. \"conflict\"]"
                 },
                 "summary": {
                   "type": "string",
