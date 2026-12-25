@@ -243,6 +243,20 @@ fn body_of(prs: &BTreeMap<u64, BatchPr>, number: u64, error: Option<String>) -> 
 }
 
 impl BatchHandle {
+    pub(crate) fn read(&self, repo: String, number: u64) -> Answering {
+        (self.get)(repo, number, None)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn answering(body: Value) -> Self {
+        Self {
+            get: Arc::new(move |_, _, _| {
+                let reply = Reply::json(200, &body);
+                Box::pin(async move { reply })
+            }),
+        }
+    }
+
     #[must_use]
     pub(crate) fn new<Gql: GraphQl>(batcher: Arc<Batcher<Gql>>) -> Self {
         Self {

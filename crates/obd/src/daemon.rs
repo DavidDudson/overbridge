@@ -938,7 +938,7 @@ async fn ci_logs(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     let core = Arc::clone(core);
     let answered = tokio::spawn(async move {
         let handle = core.ci()?;
-        Some(crate::ci_run::answer(handle, &bytes).await)
+        Some(crate::ci_run::answer(handle, core.batch(), &bytes).await)
     })
     .await
     .ok()

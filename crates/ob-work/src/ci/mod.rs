@@ -14,8 +14,10 @@ use std::path::Path;
 
 use ob_cli::{Env, Git};
 use ob_gh::{CheckRow, LogTarget};
+use serde_json::Value;
 
 use crate::gh::{claims, slug_of_dir};
+use crate::pr_checks::report;
 use crate::pr_target::{Flags, Refusal, parse_with, resolve};
 use crate::{Exit, Io, Server};
 use ob_gh::{Fetched, LogError};
@@ -45,6 +47,18 @@ pub(super) trait Host {
     fn log(&self, slug: &str, target: &LogTarget) -> Reply;
     /// Wait `millis`.
     fn pause(&self, millis: u64);
+}
+
+#[must_use]
+pub fn failed_log(
+    view: &Value,
+    pr: u64,
+    fetch: &dyn Fn(&LogTarget) -> Result<Fetched, LogError>,
+) -> String {
+    let head = view.get("headRefOid").and_then(Value::as_str);
+    let (rows, _) = report(view, head.unwrap_or_default());
+
+    logs::render_failed(&rows, pr, DEFAULT_TAIL, fetch).0
 }
 
 /// `message` as `overbridge: <message>` on stderr and exit 1.

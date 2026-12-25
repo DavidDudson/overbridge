@@ -68,7 +68,8 @@ use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice, HeaderEntry};
 use crate::pane_frame::PaneFrame;
 use crate::pr_header::{self, HeaderAction};
-use crate::pr_header_view::{self, MergeButton, OnPress, Press};
+use crate::pr_header_view::{self, Bar, MergeButton, OnPress, Press};
+use crate::pr_log::{self, PrLog};
 use crate::pr_merge::{self, Merges, Target as MergeTarget};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::rail;
@@ -801,6 +802,7 @@ impl Shell {
             shown: None,
             details_open: false,
             over_details: false,
+            log: None,
             link,
             _listen: listen,
         });
@@ -2511,7 +2513,7 @@ impl Shell {
             .map(|action| HeaderEntry {
                 action,
                 reason: if focused {
-                    action.blocked(&header, self.merge_refusal())
+                    self.header_refusal(action, &header)
                 } else {
                     Some(palette_model::NO_WORKSPACE)
                 },
@@ -2521,7 +2523,7 @@ impl Shell {
 
     fn header_action(&mut self, action: HeaderAction, cx: &Context<'_, Self>) {
         let header = self.header();
-        if let Some(reason) = action.blocked(&header, self.merge_refusal()) {
+        if let Some(reason) = self.header_refusal(action, &header) {
             self.notice = Some(reason.to_owned());
             return;
         }
@@ -2530,6 +2532,7 @@ impl Shell {
             HeaderAction::Details => {
                 if let Some(top) = self.top.as_mut() {
                     top.details_open = !top.details_open;
+                    top.log = top.log.take().filter(|_| !top.details_open);
                 }
             }
             HeaderAction::CopyLink => {
@@ -2543,7 +2546,53 @@ impl Shell {
                 }
             }
             HeaderAction::Merge => self.merge_press(&header, cx),
+            HeaderAction::FailedLog => self.show_log(&header, cx),
         }
+    }
+
+    fn header_refusal(&self, action: HeaderAction, header: &Header) -> Option<&'static str> {
+        action.blocked(header, self.merge_refusal()).or_else(|| {
+            let down = self.daemon.as_ref().is_none_or(Daemon::is_down);
+            (action == HeaderAction::FailedLog && down).then_some(DOWN)
+        })
+    }
+
+    fn show_log(&mut self, header: &Header, cx: &Context<'_, Self>) {
+        let (Some(target), Some(daemon), Some(top)) =
+            (pr_log::target(header), &self.daemon, self.top.as_mut())
+        else {
+            return;
+        };
+        top.details_open = false;
+        top.log = Some(PrLog::loading(target.clone()));
+        let daemon = daemon.within(pr_log::LIMIT);
+        cx.spawn(async move |this, cx| {
+            let body = target.body();
+            let state = cx
+                .background_executor()
+                .spawn(async move { pr_log::read(daemon.call_with("POST", pr_log::PATH, &body)) })
+                .await;
+            this.update(cx, |shell, cx| shell.log_read(&target, state, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn log_read(
+        &mut self,
+        target: &pr_log::Target,
+        state: pr_log::State,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let shown = self.top.as_mut().and_then(|top| top.log.as_mut());
+        if let Some(log) = shown.filter(|log| log.target == *target) {
+            log.state = state;
+            cx.notify();
+        }
+    }
+
+    fn close_log(&mut self) -> bool {
+        self.top.as_mut().and_then(|top| top.log.take()).is_some()
     }
 
     fn merge_refusal(&self) -> Option<&'static str> {
@@ -2589,6 +2638,10 @@ impl Shell {
         match press {
             Press::Toggle => self.header_action(HeaderAction::Details, cx),
             Press::Merge => self.header_action(HeaderAction::Merge, cx),
+            Press::FailedLog => self.header_action(HeaderAction::FailedLog, cx),
+            Press::CloseLog => {
+                self.close_log();
+            }
             Press::Close => {
                 if let Some(top) = self.top.as_mut().filter(|top| !top.over_details) {
                     top.details_open = false;
@@ -2621,6 +2674,11 @@ impl Shell {
             .controller
             .leader_name()
             .map_or_default(|leader| format!("{leader} m"));
+        let log_hint = self
+            .controller
+            .leader_name()
+            .map_or_default(|leader| format!("{leader} l"));
+        let log_hint = pr_log::target(&header).map(|_| log_hint.as_str());
         let merge = self
             .merges
             .button(&header, Instant::now(), self.merge_refusal())
@@ -2630,7 +2688,13 @@ impl Shell {
                 disabled: button.disabled,
             });
 
-        pr_header_view::header(&header, top.details_open, merge, &self.theme, &on_press)
+        let bar = Bar {
+            open: top.details_open,
+            merge,
+            log_hint,
+            log: top.log.as_ref(),
+        };
+        pr_header_view::header(&header, bar, &self.theme, &on_press)
     }
 
     /// Taken before any pane so a focused terminal never sees them; true when the key was part of the chord.
@@ -2651,6 +2715,13 @@ impl Shell {
         self.carry_out(outcome, window, cx);
 
         true
+    }
+
+    fn on_log_escape(&mut self, event: &KeyDownEvent) -> bool {
+        self.overlay == Overlay::None
+            && self.cover == Cover::None
+            && key_of(&event.keystroke).name == "escape"
+            && self.close_log()
     }
 
     fn work_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
@@ -3209,7 +3280,8 @@ impl Shell {
                 if this.controller.prompt().is_some() {
                     return;
                 }
-                if this.on_palette_key(event, window, cx)
+                if this.on_log_escape(event)
+                    || this.on_palette_key(event, window, cx)
                     || this.on_shortcuts(event, window, cx)
                     || this.on_leader(event, window, cx)
                     || this.on_pane_chord(event, window, cx)
