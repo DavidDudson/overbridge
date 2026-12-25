@@ -83,6 +83,7 @@ const PERF: &[Row] = &[
     row(&["S"], "Reverse the sort"),
     row(&["v"], "Next view"),
     row(&["w"], "Next window"),
+    row(&["b"], "By workspace or repo"),
     row(&["r"], "Reload"),
     row(&["tab"], "Next findings table"),
     CLOSE,

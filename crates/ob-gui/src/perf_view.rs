@@ -8,7 +8,7 @@ use ob_gui_api::{
     Theme, Token,
     metrics::{size, space, text},
 };
-use ob_gui_views::{FINDINGS, GROUPS, PerfPane, PerfView, PerfWindow};
+use ob_gui_views::{FINDINGS, GROUPS, PerfPane, PerfView, PerfWindow, SessionsBy};
 
 use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
@@ -23,6 +23,7 @@ pub(crate) enum Pick {
     Window(PerfWindow),
     Reload,
     Findings(usize),
+    Sessions(SessionsBy),
     Column(usize),
     Row(String),
 }
@@ -34,6 +35,7 @@ impl Pick {
             Self::Window(window) => pane.set_window(*window),
             Self::Reload => pane.reload(),
             Self::Findings(tab) => pane.pick_findings(*tab),
+            Self::Sessions(by) => pane.group_sessions(*by),
             Self::Column(column) => pane.sort_by(*column),
             Self::Row(id) => pane.select(id),
         }
@@ -125,6 +127,24 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         )
         .on_select(move |index, window, cx| pick(Pick::Findings(index), window, cx))
     });
+    let grouping = (view == PerfView::Sessions).then(|| {
+        let selected = SessionsBy::ALL
+            .iter()
+            .position(|by| *by == pane.sessions_by())
+            .unwrap_or_default();
+        let pick = Rc::clone(pick);
+        SegmentedControl::new(
+            "perf-sessions",
+            SessionsBy::ALL.map(SessionsBy::label),
+            selected,
+            theme,
+        )
+        .on_select(move |index, window, cx| {
+            if let Some(by) = SessionsBy::ALL.get(index) {
+                pick(Pick::Sessions(*by), window, cx);
+            }
+        })
+    });
     let reload = {
         let pick = Rc::clone(pick);
         Button::new("perf-reload", "Reload", theme)
@@ -149,6 +169,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
                 .child(view.label()),
         )
         .children(tabs)
+        .children(grouping)
         .children(windows)
         .child(reload)
         .into_any_element()
