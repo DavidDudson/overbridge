@@ -411,7 +411,7 @@ mod tests {
         let mut state = state();
         state.set_focus(
             vec![
-                None,
+                Some(focus("a.ts", true, &[Some(HideReason::Comments)])),
                 Some(focus(
                     "Cargo.lock",
                     true,
@@ -421,7 +421,7 @@ mod tests {
             80,
         );
 
-        assert!(!rows(&state).contains('Y'));
+        assert_eq!(rows(&state), "X X1 Y0 X0");
     }
 
     #[test]

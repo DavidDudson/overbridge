@@ -201,7 +201,7 @@ impl DiffState {
             .filter(|(_, shown)| **shown == Shown::Hidden)
             .map(|(file, _)| file)
             .collect();
-        hidden.sort_by_cached_key(|&file| self.reason_key(file));
+        hidden.sort_by_cached_key(|&file| (self.has_sentence(file), self.reason_key(file)));
         hidden
     }
 
