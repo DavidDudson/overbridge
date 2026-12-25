@@ -2,6 +2,7 @@
 
 use crate::tty::style::{bold, cell, dim, inverse, text_width};
 use crate::viewer::term::fit;
+use ob_termtext::strip_ansi;
 
 use super::category::{Share, totals};
 use super::model::{Row, TurnEntry, TurnsState, compact, duration, percent, selected_index};
@@ -49,23 +50,6 @@ pub fn wanted_rows(row_count: usize) -> usize {
             .saturating_add(row_count.max(1))
             .saturating_add(1),
     )
-}
-
-pub(crate) fn strip_sgr(text: &str) -> String {
-    let mut out = String::new();
-    let mut skipping = false;
-
-    for letter in text.chars() {
-        if skipping {
-            skipping = letter != 'm';
-        } else if letter == '\u{1b}' {
-            skipping = true;
-        } else {
-            out.push(letter);
-        }
-    }
-
-    out
 }
 
 fn size_text(turn: &TurnEntry) -> String {
@@ -182,14 +166,14 @@ pub fn turns(
             ),
             Row::Detail { text, .. } => dim(&format!("    {text}")),
         };
-        let plain = strip_sgr(&line);
+        let plain = strip_ansi(&line);
         let padded = format!(
             "{line}{}",
             " ".repeat(width.saturating_sub(text_width(&plain)))
         );
 
         out.push(if index == selected {
-            inverse(&strip_sgr(&padded))
+            inverse(&strip_ansi(&padded))
         } else {
             padded
         });

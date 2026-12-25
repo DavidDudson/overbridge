@@ -422,7 +422,7 @@ fn remote_slug(dir: &Path) -> Option<String> {
 
     out.status
         .success()
-        .then(|| links::owner_repo(String::from_utf8_lossy(&out.stdout).trim()))?
+        .then(|| ob_ids::github_slug(String::from_utf8_lossy(&out.stdout).trim()))?
 }
 
 /// None on a non-zero exit or any stderr.

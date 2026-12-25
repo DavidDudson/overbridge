@@ -1,5 +1,6 @@
 //! The model and the renderers against `tests/golden/turns/model.json` (recorded with `TZ=UTC`).
 
+use ob_termtext::strip_ansi;
 use std::collections::BTreeSet;
 
 use pretty_assertions::assert_eq;
@@ -386,7 +387,7 @@ fn a_turn_shows_the_context_its_stop_records_added() {
     let cells: Vec<String> = lines[1..5]
         .iter()
         .map(|line| {
-            super::render::strip_sgr(line)
+            strip_ansi(line)
                 .chars()
                 .skip(start)
                 .take(9)
