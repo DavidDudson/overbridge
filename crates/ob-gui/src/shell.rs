@@ -1317,6 +1317,7 @@ impl Shell {
             running::Intent::Log(path) => cx.open_with_system(&path),
             running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
         }
+        self.tail_log(cx);
     }
 
     fn tab_read(
@@ -1854,8 +1855,16 @@ impl Shell {
     }
 
     fn log_tailed(&mut self, path: PathBuf, state: pr_log::State, cx: &mut Context<'_, Self>) {
+        let scroll = &self.running.log_scroll;
+        let follow = running::follows(
+            self.running.model.log_of(&path).is_none(),
+            f32::from(scroll.offset().y),
+            f32::from(scroll.max_offset().y),
+        );
         if self.running.model.tailed(path, state) {
-            self.running.log_scroll.scroll_to_bottom();
+            if follow {
+                self.running.log_scroll.scroll_to_bottom();
+            }
             cx.notify();
         }
     }
@@ -1870,8 +1879,9 @@ impl Shell {
         self.running.follow();
         if let Some(intent) = intent {
             self.run_running(intent, window, cx);
+        } else {
+            self.tail_log(cx);
         }
-        self.tail_log(cx);
         outcome
     }
 

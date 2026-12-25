@@ -246,6 +246,10 @@ impl Running {
     }
 }
 
+pub(crate) fn follows(first: bool, offset: f32, max_offset: f32) -> bool {
+    first || offset <= 1.0 - max_offset
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
@@ -444,5 +448,16 @@ mod tests {
 
         assert_eq!(running.note(), Some("Cannot read the apps."));
         assert_eq!(running.entries().len(), 6);
+    }
+
+    #[test]
+    fn a_log_is_followed_only_from_its_end() {
+        for (first, offset, followed) in [
+            (true, 0.0, true),
+            (false, -200.0, true),
+            (false, -120.0, false),
+        ] {
+            assert_eq!(follows(first, offset, 200.0), followed, "{first} {offset}");
+        }
     }
 }
