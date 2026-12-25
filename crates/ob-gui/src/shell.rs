@@ -2205,6 +2205,9 @@ impl Shell {
         let window_before = self.tabs.perf_shown().window();
         let sort_before = self.perf_sort();
         pick.apply(self.tabs.perf());
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
         self.after_perf(window_before, sort_before, cx);
         cx.notify();
     }
@@ -2292,7 +2295,7 @@ impl Shell {
                 self.tail_log(cx);
                 false
             }
-            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
+            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_) | ViewKey::Checks), body) => {
                 if key == ViewKey::Stats && self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
                 }

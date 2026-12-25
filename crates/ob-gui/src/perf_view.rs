@@ -5,7 +5,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
 use ob_gui_api::{
-    Theme, Token,
+    Key, Modifiers, Pane as _, Theme, Token,
     metrics::{size, space, text},
 };
 use ob_gui_views::{FINDINGS, GROUPS, LimitRow, PerfPane, PerfView, PerfWindow, SessionsBy};
@@ -16,7 +16,7 @@ use crate::controls::segmented_control::SegmentedControl;
 use crate::fonts::Typeset as _;
 use crate::perf_machine;
 use crate::table_view::Scrolls;
-use crate::{lines_view, perf_dashboard_view, table_view};
+use crate::{lines_view, perf_checks_view, perf_dashboard_view, table_view};
 
 const FOOTER_SHARE: f32 = 0.4;
 
@@ -30,6 +30,7 @@ pub(crate) enum Pick {
     Sessions(SessionsBy),
     Column(usize),
     Row(String),
+    Key(&'static str, bool),
 }
 
 impl Pick {
@@ -43,11 +44,21 @@ impl Pick {
             Self::Sessions(by) => pane.group_sessions(*by),
             Self::Column(column) => pane.sort_by(*column),
             Self::Row(id) => pane.select(id),
+            Self::Key(name, shift) => {
+                pane.key(&Key {
+                    name: (*name).to_owned(),
+                    modifiers: if *shift {
+                        Modifiers::SHIFT
+                    } else {
+                        Modifiers::NONE
+                    },
+                });
+            }
         }
     }
 }
 
-type OnPick = Rc<dyn Fn(Pick, &mut Window, &mut App)>;
+pub(crate) type OnPick = Rc<dyn Fn(Pick, &mut Window, &mut App)>;
 
 fn nav(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
@@ -280,6 +291,11 @@ pub(crate) fn screen(
                 .children(machine)
                 .children(dashboard)
                 .children((!gauges.is_empty()).then(|| limits(&gauges, theme)))
+                .children(
+                    (pane.view_shown() == PerfView::Checks)
+                        .then(|| perf_checks_view::bar(pane.checks(), theme, &pick))
+                        .flatten(),
+                )
                 .children((!footer.is_empty()).then(|| {
                     div()
                         .id("perf-footer")
