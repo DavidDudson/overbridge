@@ -15,6 +15,7 @@ pub enum Gate {
     Load,
     /// The CPU is busier than `max-cpu-percent`, or has not been sampled yet.
     Cpu,
+    // The available memory less this check's recorded peak is under `heavy-memory-floor-mb`.
     Memory,
 }
 
