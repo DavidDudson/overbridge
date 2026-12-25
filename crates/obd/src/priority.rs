@@ -129,7 +129,6 @@ pub struct Workspace {
     pub background_pids: Vec<u32>,
 }
 
-/// `<meta>/cpu-priority.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     pub at: u64,

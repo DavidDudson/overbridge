@@ -12,6 +12,7 @@ use ob::{
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
 
+mod find_cmd;
 mod sandbox_cmd;
 mod top_cmd;
 
@@ -19,7 +20,7 @@ mod top_cmd;
 type Handled = Option<i32>;
 
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 21] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 22] = [
         shell_command,
         check,
         work,
@@ -41,6 +42,7 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         stats,
         skills,
         sandbox_cmd::run,
+        find_cmd::run,
     ];
 
     handlers.iter().find_map(|handler| handler(args))
@@ -751,6 +753,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             ping: presence_ping(&own),
             next: next_tab(),
             remove: &remove,
+            machine: &top_cmd::machine_view,
             err: &mut stderr,
         },
     )
@@ -1433,6 +1436,7 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
             err: &mut stderr,
         },
         &stored_usage,
+        &top_cmd::machine_view,
     );
     std::io::stdout().flush().unwrap_or_default();
 

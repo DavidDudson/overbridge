@@ -30,6 +30,7 @@ paths:
 - A GUI crate (`ob-gui`, `ob-terminal-gpui`, `ob-gui-diff-gpui`) links GPUI and builds apart from the workspace. A new one needs `--exclude` in the `rust-build`, `rs-test`, `rs-clippy`, `rs-doc` and `rs-deny` recipes in `justfile`. It also needs coverage by `gui-clippy`, `gui-test` and `gui-deny`, and an entry in the `[gui]` section of `arch/budget.toml`.
 - Put new GUI-only dependencies in the `[gui]` budget, not the core cap (core: 270 crates, 15 proc-macros). `ob-terminal` and `ob-gui-api` take no GPUI dependency.
 - Size the shell's columns in `layout.rs` from the window's size, never a fixed width in an element builder. What a narrow window drops stays reachable by key.
+- Add a work list column as one `TicketColumn` in `crates/ob-gui-views/src/work_table.rs`; the sort keys, the heads and the drawing in `work_table.rs` of `ob-gui` follow from it.
 - Mount a data pane in the shell as a host module (`TopHost`, `RequestsHost`, `TurnsHost`) that takes a read and a key and returns lines or an intent. Alt-T and Alt-N hand the keyboard to the top pane and the turns drawer. Alt-R and Alt-M (and the palette entries `Tab: @<name>`) show an orchestration tab (`tabs.rs`) over the pane; add each tab to `Tab::ALL`.
 - Add a PR header action as a `HeaderAction` in `pr_header.rs` and list it in `ALL`, which the palette, the leader chord and the shortcuts sheet read.
 - Give a new pane key a row in `key_groups.rs`, which the shortcuts sheet reads. A new pane is a `Place` and a case in its key test.
@@ -43,6 +44,7 @@ paths:
 - Draw loading and an empty list in ink, never a status colour, which means a failure.
 - Send anything that needs the server through `Actions` or a `TopHost` command, so a down server refuses it. A new card-menu entry that needs it carries `actions::DOWN` as its reason. `server_link.rs` alone holds the connection state.
 - Add a More menu entry as a `More` variant and a row in `more_menu.rs`, which the menu, the palette, the leader chord and the shortcuts sheet read. Take what the top pane offers (editor, buttons, cleanup eligibility) from `GET /view/menu/<ws>`; the GUI never decides it.
+- Add a fact to the agent pane heading in `agent_heading.rs`, from the focused card or the `procs` view. A `procs` read redraws only when the words shown change.
 - A notice is posted to `NoticeStack` and never takes focus; its timing lives in `ob_gui_api::Notices`. `changes.rs` alone picks which workspace changes post one, from sidebar reads; a first sight of a workspace posts nothing.
 - `overlays::command_palette` does its own filtering in `sections`, with the library's off; a caller passes groups and recent ids and takes `Chosen`.
 - Give the GUI no timer or idle poll, except the one shot that drops the next notice while one is leaving. Redraw only on input, resize, a server event whose read changed what is shown, or an opt-in follow mode that defaults off. A hidden terminal pane must not send frames to the window.

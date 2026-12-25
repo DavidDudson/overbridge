@@ -6,13 +6,9 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 
-use ob_ids::GithubRepo;
+use ob_ids::github_slug;
 
 use crate::{RootLayers, resolve_config};
-
-fn owner_repo(url: &str) -> Option<String> {
-    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
-}
 
 /// In file order, each `(name, lower-cased owner/name)`. None when `repos.toml` is missing or unreadable.
 #[must_use]
@@ -30,7 +26,7 @@ pub fn registry(root: &Path) -> Vec<(String, String)> {
         .iter()
         .filter_map(|(name, spec)| {
             let url = spec.as_table()?.get("url")?.as_str()?;
-            Some((name.clone(), owner_repo(url)?.to_lowercase()))
+            Some((name.clone(), github_slug(url)?.to_lowercase()))
         })
         .collect()
 }
@@ -100,22 +96,9 @@ pub fn gate_lookup<'a, Message: Clone + 'a>(
 mod tests {
     use super::*;
     use crate::{parse_yaml, root_layers_from};
-    use pretty_assertions::assert_eq;
     use regex::RegexBuilder;
     fn meta() -> tempfile::TempDir {
         tempfile::tempdir().unwrap()
-    }
-
-    #[test]
-    fn a_remote_url_reads_as_owner_and_name() {
-        for (url, want) in [
-            ("git@github.com:Acme/Widget.git", Some("Acme/Widget")),
-            ("https://github.com/acme/widget/", Some("acme/widget")),
-            ("https://gitlab.com/acme/widget", None),
-            ("https://notgithub.com/acme/widget", None),
-        ] {
-            assert_eq!(owner_repo(url).as_deref(), want, "{url}");
-        }
     }
 
     #[test]

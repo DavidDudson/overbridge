@@ -8,8 +8,8 @@ paths:
   - "crates/ob-work/src/local_review/**"
 ---
 
-- Keep `ob-diff` pure and deterministic: no I/O, no async. It is the one diff crate; GUI diff views take `AnalyzedFile`/`SideRow` from it.
-- Exempt agent instruction files (`rules::is_instruction_file`) from every noise rule: add a new tool's file name or folder to the lists there.
+- Keep `ob-diff` pure and deterministic: no I/O, no async. Match paths through `ob_glob::Paths`, never a regex or a hand-written matcher. It is the one diff crate; GUI diff views take `AnalyzedFile`/`SideRow` from it.
+- Exempt agent instruction files (`rules::is_instruction_file`) from every noise rule: add a new tool's file name or folder to the patterns there.
 - Send a GUI what `ob-diff` hides as `DiffNotes` beside the diff text it was read from (`obd::diff_notes`); a frontend never classifies noise itself.
 - Derive token facts inside `analyze` (`syntax`, `facts`), never from a caller. A new language is a `Syntax` row. A hunk the scanner cannot lex to a clean end is judged by the line patterns alone; layout verdicts stay with `lexer::format_only`.
 - Match JS semantics where the goldens do: ASCII `\w`/`\d`, JS `trim` (BOM included), insertion-ordered maps (`js::OrdMap`), `Math.round`. The `regex` crate has no lookaround; use class differences or hand-written checks.

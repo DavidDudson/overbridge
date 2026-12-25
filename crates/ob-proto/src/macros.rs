@@ -50,3 +50,48 @@ macro_rules! open_enum {
         }
     };
 }
+
+macro_rules! wire_enum {
+    ($(#[$meta:meta])* $name:ident { $($(#[$vmeta:meta])* $variant:ident => $text:literal),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+        pub enum $name {
+            $($(#[$vmeta])* #[serde(rename = $text)] $variant,)+
+            #[serde(rename = "unknown", other)]
+            Unknown,
+        }
+
+        impl $name {
+            #[must_use]
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $text,)+
+                    Self::Unknown => "unknown",
+                }
+            }
+        }
+
+        impl schemars::JsonSchema for $name {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                stringify!($name).into()
+            }
+
+            fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                schemars::json_schema!({ "type": "string", "examples": [$($text),+, "unknown"] })
+            }
+        }
+    };
+    ($name:ident from $stored:ty { $($variant:ident => $text:literal),+ $(,)? }) => {
+        wire_enum!($name { $($variant => $text),+ });
+
+        impl From<&$stored> for $name {
+            fn from(stored: &$stored) -> Self {
+                type Stored = $stored;
+                match stored {
+                    $(Stored::$variant => Self::$variant,)+
+                    Stored::Unrecognized(_) => Self::Unknown,
+                }
+            }
+        }
+    };
+}

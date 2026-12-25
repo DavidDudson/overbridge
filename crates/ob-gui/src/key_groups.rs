@@ -46,7 +46,11 @@ const CLOSE: Row = row(&["q"], "Close");
 const WORK: &[Row] = &[
     DOWN,
     UP,
-    row(&["s"], "Sort"),
+    row(&["s"], "Sort by epic, priority or ticket"),
+    row(&["<", "["], "Sort by the column to the left"),
+    row(&[">", "]"], "Sort by the column to the right"),
+    row(&["S"], "Reverse the sort"),
+    row(&["r"], "Read the boards again"),
     row(&["x"], "Silence or un-silence"),
     row(&["/"], "Filter"),
     row(&["1"], "High and up"),

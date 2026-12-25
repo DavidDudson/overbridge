@@ -12,7 +12,7 @@ fn row_of(row: &WorkRow) -> Row {
         repos: row.repos.clone(),
         id: row.id.clone(),
         title: row.title.clone(),
-        status: serde_json::to_value(&row.status)
+        status: serde_json::to_value(row.status)
             .ok()
             .and_then(|status| status.as_str().map(str::to_owned))
             .unwrap_or_default(),

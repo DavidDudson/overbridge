@@ -6,7 +6,8 @@
         "preparing",
         "ready",
         "approved",
-        "posted"
+        "posted",
+        "unknown"
       ],
       "type": "string"
     },
@@ -14,7 +15,8 @@
       "examples": [
         "change-requested",
         "nit",
-        "future"
+        "future",
+        "unknown"
       ],
       "type": "string"
     },

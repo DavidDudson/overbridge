@@ -1,7 +1,7 @@
 //! `overbridge start <repo> <id>... --many` scheduling: parallel starts capped by machine pressure, one outcome
 //! table, no half-made workspace after a failure.
 //!
-//! Pure over [`Deps`]; the real ones spawn `overbridge start` children and read `<meta>/pressure.json` (see
+//! Pure over [`Deps`]; the real ones spawn `overbridge start` children and ask obd for pressure (see
 //! `start::many`).
 
 use std::collections::BTreeSet;

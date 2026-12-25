@@ -1,9 +1,7 @@
-exit 1
+exit 0
 
 --- out
-5   skipped: machine under pressure. Not started
-6   skipped: machine under pressure. Not started
-0 started, 0 failed, 2 skipped
+{"at":<ms>,"unsaved":[],"faults":{}}
 --- state
 {
   "version": 1,
@@ -29,21 +27,6 @@ exit 1
         }
       },
       "agent": "claude"
-    },
-    "w5": {
-      "created": "<at>",
-      "repos": {}
-    },
-    "w6": {
-      "created": "<at>",
-      "repos": {}
-    },
-    "w7": {
-      "created": "<at>",
-      "repos": {},
-      "admin": {
-        "at": "<at>"
-      }
     }
   }
 }

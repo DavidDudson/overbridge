@@ -13,7 +13,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use serde_json::Value;
+
 use crate::export_run::ob_program;
+use crate::live::MachineStore;
 
 /// How often the keepers run: a closed Claude pane or a reapable workspace waits at most this long.
 pub(crate) const KEEP_EVERY: Duration = Duration::from_secs(10);
@@ -26,6 +29,7 @@ struct Inner {
     program: OsString,
     every: Duration,
     running: AtomicBool,
+    machine: Arc<MachineStore>,
     last: Mutex<Option<Instant>>,
 }
 
@@ -42,13 +46,19 @@ impl std::fmt::Debug for KeepHandle {
 
 impl KeepHandle {
     #[must_use]
-    pub(crate) fn new(root: &Path, program: OsString, every: Duration) -> Self {
+    pub(crate) fn new(
+        root: &Path,
+        program: OsString,
+        every: Duration,
+        machine: Arc<MachineStore>,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 root: root.to_path_buf(),
                 program,
                 every,
                 running: AtomicBool::new(false),
+                machine,
                 last: Mutex::new(None),
             }),
         }
@@ -56,8 +66,8 @@ impl KeepHandle {
 
     /// Uses the `ob` binary the daemon finds.
     #[must_use]
-    pub(crate) fn live(root: &Path) -> Self {
-        Self::new(root, ob_program(), KEEP_EVERY)
+    pub(crate) fn live(root: &Path, machine: Arc<MachineStore>) -> Self {
+        Self::new(root, ob_program(), KEEP_EVERY, machine)
     }
 
     /// One beat of the daemon's timer: a background tick when one is due. Cheap when nothing is.
@@ -96,7 +106,7 @@ impl Inner {
             .env("OVERBRIDGE_ROOT", &self.root)
             .env("OVERBRIDGE_CALLER", "daemon")
             .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
         let child = cmd
@@ -106,6 +116,10 @@ impl Inner {
             .await
             .map_err(|_late| format!("keep tick timed out after {} s", CHILD_LIMIT.as_secs()))?
             .map_err(|err| format!("keep tick could not finish: {err}"))?;
+
+        if let Some(marks) = marks_of(&out.stdout) {
+            self.machine.keep_reap(marks);
+        }
 
         if out.status.success() {
             return Ok(());
@@ -137,6 +151,13 @@ impl Inner {
     }
 }
 
+fn marks_of(stdout: &[u8]) -> Option<Value> {
+    let text = String::from_utf8_lossy(stdout);
+    let marks: Value = serde_json::from_str(text.lines().last()?).ok()?;
+
+    marks.get("at").is_some().then_some(marks)
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
@@ -162,7 +183,7 @@ mod tests {
     async fn one_tick_runs_per_interval_whoever_asks() {
         let dir = tempfile::tempdir().expect("tempdir");
         let (program, log) = recorder(dir.path());
-        let keeper = KeepHandle::new(dir.path(), program, Duration::from_secs(10));
+        let keeper = KeepHandle::new(dir.path(), program, Duration::from_secs(10), Arc::default());
         let start = Instant::now();
         // two sidebars, one GUI: every caller reaches the same timer
         let other = keeper.clone();
@@ -181,9 +202,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_marks_a_tick_prints_are_held() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let script = dir.path().join("ob");
+        std::fs::write(
+            &script,
+            "#!/bin/sh\necho '{\"at\":5,\"unsaved\":[\"a\"],\"faults\":{}}'\n",
+        )
+        .expect("script");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        let machine = Arc::<MachineStore>::default();
+        let keeper = KeepHandle::new(
+            dir.path(),
+            script.into_os_string(),
+            Duration::ZERO,
+            Arc::clone(&machine),
+        );
+
+        keeper.inner.run_once(Instant::now()).await;
+
+        assert_eq!(machine.view()["reap"]["unsaved"], serde_json::json!(["a"]));
+    }
+
+    #[tokio::test]
     async fn a_tick_still_running_is_skipped_not_stacked() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let keeper = KeepHandle::new(dir.path(), OsString::from("true"), Duration::ZERO);
+        let keeper = KeepHandle::new(
+            dir.path(),
+            OsString::from("true"),
+            Duration::ZERO,
+            Arc::default(),
+        );
 
         assert!(keeper.inner.due(Instant::now()));
         assert!(!keeper.inner.due(Instant::now()));
@@ -192,7 +241,12 @@ mod tests {
     #[tokio::test]
     async fn a_failing_tick_is_survived_and_tried_again() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let keeper = KeepHandle::new(dir.path(), OsString::from("false"), Duration::ZERO);
+        let keeper = KeepHandle::new(
+            dir.path(),
+            OsString::from("false"),
+            Duration::ZERO,
+            Arc::default(),
+        );
         let first = keeper.inner.run_once(Instant::now()).await;
         let second = keeper.inner.run_once(Instant::now()).await;
 
