@@ -267,6 +267,7 @@ mod tests {
                 view_of("/view/stats"),
                 view_of("/view/review"),
                 view_of("/view/proposals"),
+                view_of("/view/find/feat%2F7"),
                 view_of("/view/other"),
                 view_of("/status"),
             ],
@@ -279,6 +280,7 @@ mod tests {
                 Some("stats"),
                 Some("review"),
                 Some("proposals"),
+                Some("find/feat%2F7"),
                 None,
                 None
             ]

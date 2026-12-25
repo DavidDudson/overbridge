@@ -245,6 +245,7 @@ mod tests {
     #[case::task_by_title_and_state("redirect blocked", &["task alpha [blocked] fix redirect"])]
     #[case::request_by_program("docker", &["request alpha pending docker"])]
     #[case::watch_summary("lint", &["event alpha ci-failure lint failed (unread)"])]
+    #[case::workspace_by_name("workspace alpha", &["workspace alpha alpha"])]
     #[case::typed_text_is_not_searched("typed words", &[])]
     #[case::command_text_is_not_searched("secret-host", &[])]
     #[case::task_secret_is_not_searched("ghp_abc", &[])]
