@@ -42,6 +42,7 @@ const LOW: &str = "\u{f072e}";
     "build",
     CommandClass::Build
 )]
+#[case("rg build src", "rg build src", "rg build src", CommandClass::Other)]
 #[case("A_1=2 npm run build", "npm run build", "build", CommandClass::Build)]
 #[case("a-b=1 ls", "", "a-b=1", CommandClass::Other)]
 #[case("echo a:b", "echo", "echo", CommandClass::Other)]

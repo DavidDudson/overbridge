@@ -671,6 +671,17 @@ fn cut_at_separators(command: &str) -> Vec<&str> {
     segments
 }
 
+#[must_use]
+pub fn searches(command: &str) -> bool {
+    let running = running_segment(command);
+    let program = words(&running).next().unwrap_or_default();
+
+    matches!(
+        program.rsplit('/').next(),
+        Some("rg" | "grep" | "fd" | "find")
+    )
+}
+
 /// The first segment that is not a setup word, or the first command of a loop body.
 #[must_use]
 pub fn running_segment(command: &str) -> String {
