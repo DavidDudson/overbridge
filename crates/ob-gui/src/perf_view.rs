@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
 use ob_gui_api::{
     Theme, Token,
@@ -14,6 +14,8 @@ use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::fonts::Typeset as _;
 use crate::{lines_view, table_view};
+
+const FOOTER_SHARE: f32 = 0.4;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Pick {
@@ -187,7 +189,14 @@ pub(crate) fn screen(
                 .child(header(pane, theme, &pick))
                 .children((!notes.is_empty()).then(|| lines_view::listed(&notes, theme)))
                 .children(table)
-                .children((!footer.is_empty()).then(|| lines_view::listed(&footer, theme))),
+                .children((!footer.is_empty()).then(|| {
+                    div()
+                        .id("perf-footer")
+                        .flex_none()
+                        .max_h(relative(FOOTER_SHARE))
+                        .overflow_y_scroll()
+                        .child(lines_view::listed(&footer, theme))
+                })),
         )
         .into_any_element()
 }

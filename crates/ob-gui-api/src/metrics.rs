@@ -132,7 +132,7 @@ values! {
     GAUGE_SEGMENT_HEIGHT = 8,
     FILTER_FIELD = 280,
     PERF_NAV = 200,
-    TABLE_NUMBER = 128,
+    TABLE_NUMBER = 96,
 }
 
 values! {

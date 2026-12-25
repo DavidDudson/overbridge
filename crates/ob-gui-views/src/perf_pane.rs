@@ -9,7 +9,7 @@ use crate::slot::Slot;
 use crate::stats::{StatLine, Which, idle, meter, reasons, table};
 use crate::table::{Cell, Column, Kind, Row, Table, TableState, Value};
 
-const BAR_CELLS: usize = 10;
+const BAR_CELLS: usize = 5;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PerfView {
@@ -129,7 +129,7 @@ const COLUMNS: [Column; 7] = [
         kind: Kind::Number,
     },
     Column {
-        title: "Actioned share",
+        title: "Share",
         kind: Kind::Number,
     },
 ];

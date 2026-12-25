@@ -26,9 +26,10 @@ fn cell(kind: Kind) -> gpui::Div {
         .px(px(f32::from(space::S8)))
         .whitespace_nowrap()
         .overflow_hidden();
+    let width = px(f32::from(size::TABLE_NUMBER));
     match kind {
-        Kind::Text => base.flex_1().min_w_0(),
-        Kind::Number => base.flex_none().w(px(f32::from(size::TABLE_NUMBER))),
+        Kind::Text => base.flex_1().min_w(width),
+        Kind::Number => base.w(width).min_w_0(),
     }
 }
 
