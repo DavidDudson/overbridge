@@ -254,6 +254,7 @@
           "$ref": "#/$defs/PerfSummary"
         },
         "tasks": {
+          "default": [],
           "items": {
             "$ref": "#/$defs/PerfTask"
           },
@@ -263,7 +264,6 @@
       "required": [
         "summary",
         "stages",
-        "tasks",
         "reclaims",
         "prs",
         "cycles",

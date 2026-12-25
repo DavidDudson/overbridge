@@ -44,6 +44,19 @@ pub struct Dashboard {
     pub sections: Vec<DashSection>,
 }
 
+fn tool_time(summary: &PerfSummary) -> DashSection {
+    let mut found = section(
+        "Time per tool",
+        Some(PerfView::Calls),
+        tallies(&summary.tools, TOOLS),
+    );
+    if found.items.is_empty() {
+        found.notes.push("none yet".to_owned());
+    }
+
+    found
+}
+
 fn section(title: impl Into<String>, opens: Option<PerfView>, items: Vec<DashItem>) -> DashSection {
     DashSection {
         title: title.into(),
@@ -180,9 +193,11 @@ fn time(summary: &PerfSummary) -> DashSection {
                 human.max_chars
             )
         });
-        found
-            .notes
-            .push(format!("{} prompts{automated}{lengths}", human.prompts));
+        found.notes.push(format!(
+            "{} prompt{}{automated}{lengths}",
+            human.prompts,
+            if human.prompts == 1 { "" } else { "s" }
+        ));
         if human.measured > 0 {
             let buckets: Vec<String> = ["≤20", "≤100", "≤500", "≤2000", ">2000"]
                 .iter()
@@ -456,9 +471,9 @@ fn pressure(found: &PerfPressure) -> Option<DashSection> {
         .iter()
         .map(|hour| {
             let depth = if hour.waited.get() > 0.0 {
-                hour.depth_sum.get() / hour.waited.get()
+                format!("{:.1}", hour.depth_sum.get() / hour.waited.get())
             } else {
-                0.0
+                "0".to_owned()
             };
             let cap = if found.max_parallel.is_some() {
                 format!(
@@ -482,7 +497,7 @@ fn pressure(found: &PerfPressure) -> Option<DashSection> {
                     format!("{:0>2}h", number(hour.hour.get())),
                     duration(hour.queued_ms.get()),
                     format!(
-                        "{} runs, {} waited, depth {depth:.1} (max {}){cap}{heavy}",
+                        "{} runs, {} waited, depth {depth} (max {}){cap}{heavy}",
                         number(hour.runs.get()),
                         number(hour.waited.get()),
                         number(hour.max_depth.get()),
@@ -806,11 +821,7 @@ pub fn dashboard(perf: &Perf) -> Dashboard {
         token_section(summary),
         costs(summary),
         Some(section("Top skills by tokens", None, skill_tokens)),
-        Some(section(
-            "Time per tool",
-            Some(PerfView::Calls),
-            tallies(&summary.tools, TOOLS),
-        )),
+        Some(tool_time(summary)),
         Some(section(
             "Bash by kind",
             Some(PerfView::Commands),

@@ -12,7 +12,7 @@ use ob_gui_views::{DashItem, DashSection, Dashboard, PerfView, Tile};
 
 use crate::fonts::{self, Typeset as _};
 
-const CARD_MIN: f32 = 420.0;
+const CARD_MIN: f32 = 560.0;
 const NAME: f32 = 180.0;
 const TRACK: f32 = 80.0;
 const VALUE: f32 = 80.0;

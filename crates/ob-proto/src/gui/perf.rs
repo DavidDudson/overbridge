@@ -341,6 +341,7 @@ pub struct PerfTask {
 pub struct PerfDashboard {
     pub summary: PerfSummary,
     pub stages: Vec<PerfStage>,
+    #[serde(default)]
     pub tasks: Vec<PerfTask>,
     pub reclaims: Vec<PerfReclaim>,
     pub prs: Vec<PerfPr>,
