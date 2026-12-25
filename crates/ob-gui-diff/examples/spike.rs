@@ -1,5 +1,4 @@
-//! Time the native diff pane on a real diff file: `cargo run --release -p ob-gui-diff --example spike -- <file.diff>`.
-//! Prints parse, first-paint (state build plus the first window of rows) and scroll times, p50 and p99 over 200 runs.
+//! `cargo run --release -p ob-gui-diff --example spike -- <file.diff>` prints parse, first-paint (state build plus first window) and scroll times, p50 and p99 over 200 runs.
 
 use std::io::Write as _;
 use std::time::Instant;
@@ -11,7 +10,7 @@ use ob_gui_diff::{DiffState, Move};
 const RUNS: usize = 200;
 const VIEWPORT: usize = 60;
 
-/// `per_mille` of 500 is the median, 990 is p99.
+/// 500 is the median, 990 is p99.
 fn percentile(times: &mut [f64], per_mille: usize) -> f64 {
     times.sort_by(f64::total_cmp);
     let index = times

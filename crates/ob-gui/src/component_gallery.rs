@@ -1,5 +1,4 @@
-//! The component section of the gallery: each control and library widget as the theme draws it. A ticket that brings in
-//! one adds it to [`WIDGETS`].
+//! Add each new control or library widget to [`WIDGETS`].
 
 use std::rc::Rc;
 
@@ -76,7 +75,6 @@ const TERMINAL_COLUMNS: usize = 80;
 const TERMINAL_ROWS: usize = 10;
 const TERMINAL_HEIGHT: f32 = 216.0;
 
-/// A row of the section: the widget's name and its states.
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
 const WIDGETS: [Widget; 36] = [
@@ -220,7 +218,6 @@ fn segmented_controls(theme: &Theme) -> Vec<AnyElement> {
     ]
 }
 
-/// A sample text field, which keeps its own state for as long as the gallery draws it.
 #[derive(IntoElement)]
 struct FieldSample {
     id: &'static str,
@@ -253,7 +250,6 @@ impl RenderOnce for FieldSample {
     }
 }
 
-/// A sample select, which keeps its own state for as long as the gallery draws it.
 #[derive(IntoElement)]
 struct SelectSample {
     id: &'static str,
@@ -424,7 +420,7 @@ fn plates(theme: &Theme) -> Vec<AnyElement> {
         .collect()
 }
 
-/// One card per sidebar state, then one working card in each of the other conditions.
+/// One card per sidebar state, then one working card per other condition.
 fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
     let cell = |stage: usize| match stage {
         0..=2 => "done",
@@ -756,7 +752,6 @@ fn context_menus(theme: &Theme) -> Vec<AnyElement> {
     ]
 }
 
-/// A dialog drawn in place, over a button that opens the real one.
 #[derive(IntoElement)]
 struct DialogSample {
     id: &'static str,
@@ -842,7 +837,7 @@ fn sample_notices() -> [Notice; 3] {
     ]
 }
 
-/// A button that posts to a live stack, so leaving and hovering can be watched.
+/// Posts to a live stack, so leaving and hovering can be watched.
 #[derive(IntoElement)]
 struct StackSample {
     theme: Theme,
@@ -923,7 +918,6 @@ fn palette_groups() -> Vec<Group> {
     ]
 }
 
-/// A live palette with a query already typed, and a button that opens it over the window.
 #[derive(IntoElement)]
 struct PaletteSample {
     id: &'static str,
@@ -979,7 +973,6 @@ fn command_palettes(theme: &Theme) -> Vec<AnyElement> {
     .into()
 }
 
-/// A sample diff pane over the fixture patch, which keeps its cursor and mode for as long as the gallery draws it.
 #[derive(IntoElement)]
 struct DiffSample {
     id: &'static str,
@@ -1017,7 +1010,7 @@ impl RenderOnce for DiffSample {
     }
 }
 
-/// One finding the review sends and one toggled off, on lines of the sample patch.
+/// One finding sent and one toggled off.
 fn sample_findings() -> Findings {
     let held = |line, severity, keep, summary: &str| HeldMark {
         repo: String::new(),
@@ -1034,14 +1027,13 @@ fn sample_findings() -> Findings {
     ])
 }
 
-/// What a terminal of the sample's size shows after the fixture bytes.
 fn sample_screen() -> Snapshot {
     let mut screen = Screen::new(TERMINAL_COLUMNS, TERMINAL_ROWS, ScreenConfig::default());
     screen.feed(TERMINAL_OUTPUT);
     screen.snapshot()
 }
 
-/// A sample terminal over the fixture bytes, with no session behind it.
+/// No session behind it.
 #[derive(IntoElement)]
 struct TerminalSample {
     theme: Theme,
@@ -1185,7 +1177,6 @@ fn sample_fleet() -> Vec<Project> {
     ]
 }
 
-/// A sample tree, which keeps its selection and folds for as long as the gallery draws it.
 #[derive(IntoElement)]
 struct FleetSample {
     theme: Theme,
@@ -1217,7 +1208,6 @@ fn fleet_trees(theme: &Theme) -> Vec<AnyElement> {
     ]
 }
 
-/// The section, one row a widget.
 pub(crate) fn section(theme: &Theme) -> Div {
     div()
         .flex()

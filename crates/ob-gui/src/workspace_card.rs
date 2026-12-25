@@ -1,5 +1,3 @@
-//! `WorkspaceCard`: one workspace of the sidebar. [`CardLook`] holds what the card says; [`card`] draws it.
-
 use gpui::prelude::FluentBuilder as _;
 use gpui::{AnyElement, InteractiveElement as _, IntoElement, ParentElement as _};
 use gpui::{Div, SharedString, Styled as _, div, px, rgb};
@@ -16,7 +14,7 @@ use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::first_open;
 use crate::state_plate::{PlateState, StatePlate};
 
-/// The mark of each priority class name, and whether it stands out. An unknown name is drawn as the middle one.
+/// By priority class name: mark and whether it stands out. An unknown name draws as the middle one.
 const PRIORITIES: [(&str, Lucide, bool); 6] = [
     ("highest", Lucide::ChevronsUp, true),
     ("high", Lucide::ChevronUp, true),
@@ -42,17 +40,17 @@ pub(crate) struct CardLook {
     title_ink: Token,
     detail: String,
     detail_ink: Token,
-    /// The task counts, ahead of the headline so that a narrow card cuts the headline first.
+    /// Ahead of the headline, so a narrow card cuts the headline first.
     tasks: Option<String>,
-    /// The pending question, on a card that needs the user.
+    /// On a card that needs the user.
     ask: Option<String>,
-    /// The lifecycle bar; empty when the server does not know it.
+    /// Empty when the server does not know it.
     bar: Vec<(StageGroup, Segment)>,
-    /// The server has not attached to the agent yet, so the plate shows that instead of a state.
+    /// Shown on the plate instead of a state.
     attaching: bool,
 }
 
-/// `text` on one line: the card's lines are cut, never wrapped, and a server or agent wrote them.
+/// Card lines are cut, never wrapped, and a server or agent wrote them.
 pub(crate) fn one_line(text: &str) -> String {
     text.replace(char::is_control, " ")
 }
@@ -89,7 +87,7 @@ pub(crate) fn priority_of(priority: &Priority) -> PriorityMark {
     }
 }
 
-/// What a working card says instead of its headline: errors in the last turn first, then a context window running full.
+/// Errors in the last turn come before a context window running full.
 fn warning(card: &Card) -> Option<(String, Token)> {
     let errors = card.face.errors;
     if errors > 0 {
@@ -117,7 +115,7 @@ impl CardLook {
                 let headline = face.detail.as_deref().unwrap_or_default();
                 (one_line(headline), Token::InkMuted)
             });
-        // the block is a decorator's group while the list is grouped, so the state group says it first
+        // The block is a decorator's group while the list is grouped, so the state group says it first.
         let needs_you = card.group.as_deref().and_then(Group::from_key).map_or_else(
             || card.block.as_deref() == Some(first_open()),
             |group| group.block().label() == first_open(),
@@ -141,7 +139,7 @@ impl CardLook {
         }
     }
 
-    /// The quiet look of a card while the server attaches to its agent: what names it, and nothing of its state.
+    /// What names the card and nothing of its state.
     pub(crate) fn attaching(card: &Card) -> Self {
         Self {
             plate: PlateState::Idle,
@@ -172,7 +170,6 @@ fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
     rgb(theme.color(token).hex())
 }
 
-/// One rounded track per group of stages.
 fn track(bar: &[(StageGroup, Segment)], theme: &Theme) -> impl IntoElement {
     let round = px(f32::from(size::TRACK));
 
@@ -197,16 +194,16 @@ fn track(bar: &[(StageGroup, Segment)], theme: &Theme) -> impl IntoElement {
         }))
 }
 
-/// How a card is marked: the workspace of the open tab is filled, the one the keyboard is on is ringed.
+/// The open tab's workspace is filled, the keyboard's is ringed.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Marks {
     pub(crate) selected: bool,
     pub(crate) ringed: bool,
-    /// Drawn on one row: the plate, the item (the title with none) and the lifecycle bar.
+    /// One row: the plate, the item (the title when there is none) and the lifecycle bar.
     pub(crate) compact: bool,
 }
 
-/// One line of a card in `token`'s ink; every line brightens under the pointer.
+/// Every line brightens under the pointer.
 fn line(group: &SharedString, token: Token, theme: &Theme) -> Div {
     let bright = ink(theme, Token::InkBright);
 
@@ -216,7 +213,6 @@ fn line(group: &SharedString, token: Token, theme: &Theme) -> Div {
         .group_hover(group.clone(), move |style| style.text_color(bright))
 }
 
-/// The one row of a compact card.
 fn compact_body(look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
     div()
         .flex()
@@ -235,7 +231,6 @@ fn compact_body(look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
         })
 }
 
-/// The title, status and question rows of a card drawn in full.
 fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> Div {
     let line = |token| line(group, token, theme);
     let bright = ink(theme, Token::InkBright);
@@ -460,7 +455,7 @@ mod tests {
             ),
             ("waiting-for-input", "needs you", None, None),
             ("burning-tokens", "active", Some("Keep it?"), None),
-            // under a decorator's group the block is not a state one
+            // Under a decorator's group the block is not a state one.
             (
                 "waiting-for-input",
                 "web",
@@ -481,7 +476,7 @@ mod tests {
 
     #[test]
     fn a_working_card_warns_of_errors_then_of_a_full_context() {
-        // context used, errors in the last turn, the detail line and its ink
+        // (context used, errors in the last turn, detail line, ink)
         let cases = [
             (70, 0, "implement", Token::InkMuted),
             (71, 0, "context 71%", Token::StatusAttention),

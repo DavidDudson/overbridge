@@ -1,20 +1,16 @@
-//! Gutter bars and minimap markers: what a row or a stretch of rows changed.
 
 use ob_diffview::{Layout, Row};
 
-/// What changed on a row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mark {
     #[default]
     None,
     Added,
     Removed,
-    /// Lines both removed and added.
     Changed,
 }
 
 impl Mark {
-    /// The mark of two rows taken together.
     #[must_use]
     pub const fn merge(self, other: Self) -> Self {
         match (self, other) {
@@ -26,7 +22,6 @@ impl Mark {
     }
 }
 
-/// The gutter bar of a row.
 #[must_use]
 pub const fn gutter(row: &Row) -> Mark {
     match row {
@@ -47,8 +42,7 @@ pub const fn gutter(row: &Row) -> Mark {
     }
 }
 
-/// The whole diff squeezed into `buckets` markers, each the merge of the rows it stands for: the strip beside the
-/// scrollbar. Fewer rows than buckets give one marker per row.
+/// Each bucket merges its rows; fewer rows than buckets give one marker per row.
 #[must_use]
 pub fn minimap(layout: &Layout, buckets: usize) -> Vec<Mark> {
     let rows = layout.len();

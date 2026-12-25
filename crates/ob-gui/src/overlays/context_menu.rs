@@ -1,5 +1,4 @@
-//! `ContextMenu`: the actions of the thing that was right-clicked. A label ends with … when it opens a dialog, and
-//! destructive entries come last in their own group.
+//! A label ends with … when it opens a dialog, and destructive entries come last in their own group.
 
 use std::rc::Rc;
 
@@ -46,7 +45,7 @@ impl Item {
         self
     }
 
-    /// Unavailable, and why. It stays in the menu so the others do not move.
+    /// It stays in the menu so the others do not move.
     pub(crate) fn disabled(mut self, reason: impl Into<SharedString>) -> Self {
         self.reason = Some(reason.into());
         self
@@ -65,13 +64,12 @@ impl Item {
 
 #[derive(Clone)]
 pub(crate) enum Entry {
-    /// A caption naming what the entries act on.
+    /// Names what the entries act on.
     Header(SharedString),
     Item(Item),
     Separator,
 }
 
-/// The token of an entry's label.
 const fn ink(item: &Item) -> Token {
     match (item.reason.is_some(), item.destructive) {
         (true, _) => Token::InkMuted,
@@ -110,7 +108,6 @@ fn run(handler: Option<&OnClick>, window: &mut Window, cx: &mut App) {
     }
 }
 
-/// The library's entry drawing [`row`].
 fn entry(item: Item, theme: Theme) -> PopupMenuItem {
     let disabled = item.reason.is_some();
     let on_click = item.on_click.clone();
@@ -126,7 +123,7 @@ fn entry(item: Item, theme: Theme) -> PopupMenuItem {
         })
 }
 
-/// `back` is what takes the keyboard again once the menu closes.
+/// `back` takes the keyboard again once the menu closes.
 fn build(
     entries: &[Entry],
     theme: &Theme,
@@ -150,7 +147,7 @@ fn build(
     })
 }
 
-/// The library's menu on the overlay surface, which clips the shadow the library gives it.
+/// The overlay surface clips the shadow the library gives its menu.
 fn framed(menu: Entity<PopupMenu>, theme: &Theme) -> Div {
     surface(div(), theme, radius::POPUP)
         .flex_none()
@@ -158,7 +155,7 @@ fn framed(menu: Entity<PopupMenu>, theme: &Theme) -> Div {
         .child(menu)
 }
 
-/// The menu drawn in place, for the gallery.
+/// For the gallery.
 #[derive(IntoElement)]
 pub(crate) struct OpenMenu {
     id: &'static str,
@@ -201,7 +198,6 @@ fn close(state: &Entity<Option<Open>>, cx: &mut App) {
     });
 }
 
-/// `target`, which opens the menu under the pointer on a right click.
 #[derive(IntoElement)]
 pub(crate) struct ContextMenu {
     id: ElementId,

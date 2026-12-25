@@ -1,4 +1,4 @@
-//! `Select`: chooses one value from a list too long for a segmented control.
+//! For a list too long for a segmented control.
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -15,14 +15,13 @@ use super::{paint, ringed_field};
 
 pub(crate) type State = SelectState<SearchableVec<SharedString>>;
 
-/// The longest list that has no filter row.
 const UNFILTERED: usize = 10;
 
 const fn filtered(options: usize) -> bool {
     options > UNFILTERED
 }
 
-/// The next option after `selected`, wrapping, that starts with `typed`; none when that is `selected` itself.
+/// Wraps. None when the match is `selected` itself.
 fn jump(options: &[SharedString], selected: Option<usize>, typed: &str) -> Option<usize> {
     let first = selected.map_or(0, |index| index.saturating_add(1));
     let typed = typed.to_lowercase();
@@ -36,7 +35,6 @@ fn jump(options: &[SharedString], selected: Option<usize>, typed: &str) -> Optio
         .filter(|index| Some(*index) != selected)
 }
 
-/// Selects the option the typed character jumps to and tells the subscribers.
 fn type_to(
     state: &Entity<State>,
     options: &[SharedString],
@@ -74,7 +72,7 @@ pub(crate) struct Select {
 }
 
 impl Select {
-    /// The state of a select over `options`; the caller keeps it and subscribes to it for changes.
+    /// The caller keeps it and subscribes to it for changes.
     pub(crate) fn state(
         options: &[SharedString],
         selected: usize,
@@ -112,13 +110,13 @@ impl Select {
         self
     }
 
-    /// Drops the caption above the trigger, for a toolbar row. The label stays the accessible name.
+    /// For a toolbar row; the label stays the accessible name.
     pub(crate) const fn inline(mut self) -> Self {
         self.inline = true;
         self
     }
 
-    /// Draws the focus ring without focus, for the gallery.
+    /// For the gallery.
     pub(crate) const fn show_focus(mut self, show: bool) -> Self {
         self.show_focus = show;
         self

@@ -1,5 +1,3 @@
-//! The replies of each scenario, built from the frozen fixtures.
-
 use serde_json::{Value, json};
 
 use crate::reply::{Reply, Table};
@@ -39,9 +37,8 @@ const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.
 const REVIEW: &str = include_str!("../../../proto/fixtures/gui/gui-review.full.json");
 const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.json");
 const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
-/// Where a frontend posts an action.
 pub(crate) const ACTION_PATH: &str = "/v1/action";
-/// The answer to a backup whose push was refused.
+/// A backup whose push was refused.
 const ACTION_FAILED: &str = r#"{"id":"fixture","status":"failed","output":"","error":"overbridge: backing up ws1/app failed: remote rejected; nothing was removed"}"#;
 const SIDEBAR_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.empty.json");
 const WORKLIST_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.empty.json");
@@ -50,16 +47,16 @@ const REQUESTS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-reque
 const PROPOSALS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.empty.json");
 const REVIEW_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-review.empty.json");
 
-/// A long run of words with no break the row could use but its spaces.
+/// Breakable only at spaces.
 const LONG_TEXT: &str = "Reconcile the notification preferences migration with the legacy account settings export, \
     backfill the audit trail for every tenant that opted out before the schema change, and keep the rollout behind a flag \
     until the dashboards stop disagreeing";
 const UNICODE_TEXT: &str = "修复登录页面 🚀 バグ修正 — исправить ошибку · إصلاح الخطأ ✔ café ñandú";
-/// The keys whose strings are free text an agent or a person wrote.
+/// Keys holding free text from an agent or a person.
 const TEXT_KEYS: [&str; 6] = ["goal", "title", "headline", "why", "prompt", "message"];
 const MANY: u32 = 80;
 
-/// The models behind one scenario, before they are split into the paths the daemon serves.
+/// One scenario before it is split into the served paths.
 struct Views {
     sidebar: Value,
     top: Value,
@@ -119,7 +116,7 @@ fn rows(value: &Value, key: &str) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-/// Replaces every string under one of `keys`, at any depth, with `text`.
+/// At any depth.
 fn replace_text(value: &mut Value, keys: &[&str], text: &str) {
     match value {
         Value::Object(map) => {
@@ -155,7 +152,7 @@ fn each_view(views: &mut Views, apply: impl Fn(&mut Value)) {
     }
 }
 
-/// `count` copies of the items in `templates`, each given a number-bearing name by `name`.
+/// `name` gives each copy its number-bearing name.
 fn repeat(templates: &[Value], count: u32, name: impl Fn(u32, &mut Value)) -> Vec<Value> {
     (0..count)
         .filter_map(|number| {
@@ -218,7 +215,7 @@ fn ci_failing(views: &mut Views) {
     set(&mut views.prs, "rows", Value::Array(prs));
 }
 
-/// Group key, agent state, headline key, its words, and the question a waiting item asks.
+/// Group key, agent state, headline key, headline words, question of a waiting item.
 type Row = (
     &'static str,
     &'static str,
@@ -293,7 +290,6 @@ fn groups(views: &mut Views) {
     set(&mut views.sidebar, "workspaces", workspaces.collect());
 }
 
-/// One card per header case, named for it.
 fn header_cards(views: &mut Views) {
     let card = rows(&views.sidebar, "workspaces").first().cloned();
     let cards = HEADERS.iter().filter_map(|(name, _)| {
@@ -306,7 +302,7 @@ fn header_cards(views: &mut Views) {
     set(&mut views.sidebar, "workspaces", cards);
 }
 
-/// The groups list with the first two agents that need the user still to be attached to.
+/// The first two agents that need the user are still attaching.
 fn restoring(views: &mut Views) {
     groups(views);
     let pending: Vec<Value> = rows(&views.sidebar, "workspaces")
@@ -327,7 +323,7 @@ fn reply(body: &Value) -> Reply {
     }
 }
 
-/// Splits `views` into the paths obd serves: the workspace-scoped views once per workspace of the sidebar.
+/// Workspace-scoped views are served once per sidebar workspace.
 fn serve(views: &Views) -> Table {
     let mut table = Table::new();
     let mut put = |path: String, body: &Value| table.insert(path, reply(body));
@@ -370,7 +366,7 @@ fn serve(views: &Views) -> Table {
     table
 }
 
-/// A table whose every view answers `status` with `message`.
+/// Every view answers `status` with `message`.
 fn failing(status: u16, message: &str) -> Table {
     let mut table = Table::new();
     let body = json!({ "error": message }).to_string();
@@ -399,7 +395,6 @@ fn failing(status: u16, message: &str) -> Table {
     table
 }
 
-/// What `scenario` serves.
 pub(crate) fn table(scenario: Scenario) -> Table {
     let mut views = full();
     match scenario {

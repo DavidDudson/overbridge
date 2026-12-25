@@ -1,4 +1,4 @@
-//! What the fleet components show, worked out without a window.
+//! Worked out without a window.
 
 use gpui::SharedString;
 
@@ -10,7 +10,7 @@ pub(crate) struct Thread {
     pub(crate) id: SharedString,
     pub(crate) title: SharedString,
     pub(crate) state: AgentState,
-    /// The seconds since its last activity, none when it has had none.
+    /// None when it has had no activity.
     pub(crate) idle_secs: Option<u64>,
 }
 
@@ -42,7 +42,7 @@ const fn rank(state: AgentState) -> u8 {
     }
 }
 
-/// Orders each project's threads by status, then by the latest activity. Projects stay as given.
+/// By status, then latest activity. Projects stay as given.
 pub(crate) fn sorted(mut projects: Vec<Project>) -> Vec<Project> {
     for project in &mut projects {
         project
@@ -52,7 +52,7 @@ pub(crate) fn sorted(mut projects: Vec<Project>) -> Vec<Project> {
     projects
 }
 
-/// `latest` with the rows of `shown` kept in their order. What `shown` lacks goes last in its group.
+/// What `shown` lacks goes last in its group.
 pub(crate) fn held(shown: &[Project], mut latest: Vec<Project>) -> Vec<Project> {
     latest.sort_by_key(|project| {
         let at = shown.iter().position(|old| old.id == project.id);
@@ -74,7 +74,7 @@ const MINUTE: u64 = 60;
 const HOUR: u64 = 60 * MINUTE;
 const DAY: u64 = 24 * HOUR;
 
-/// How long ago something last changed, in its largest whole unit.
+/// In its largest whole unit.
 pub(crate) fn age(secs: u64) -> String {
     match secs {
         0..MINUTE => "now".to_owned(),

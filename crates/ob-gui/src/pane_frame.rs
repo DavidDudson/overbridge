@@ -1,4 +1,4 @@
-//! `PaneFrame`: a pane under its header. Four corner brackets mean typing goes here, and nothing else.
+//! Four corner brackets mean typing goes here, and nothing else.
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -30,14 +30,14 @@ impl PaneFrame {
         }
     }
 
-    /// Whether the pane holds the keyboard: `handle.contains_focused(window, cx)` of its focus handle.
+    /// `handle.contains_focused(window, cx)` of the pane's focus handle.
     pub(crate) const fn keyboard(mut self, keyboard: bool) -> Self {
         self.keyboard = keyboard;
         self
     }
 }
 
-/// The corners in the order top left, top right, bottom left, bottom right.
+/// Top left, top right, bottom left, bottom right.
 fn brackets(signal: u32) -> [Div; 4] {
     let stroke = px(f32::from(size::BRACKET_STROKE));
     let corner = || {

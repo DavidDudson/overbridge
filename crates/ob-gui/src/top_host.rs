@@ -1,7 +1,5 @@
-//! The top pane as the shell holds it: the pane's state, what its keys ask of the worker threads, and what they read.
-//!
-//! No window type here, so the keys, the intents and the reads are tested without one. The pane never blocks: a key only queues a
-//! [`Command`] for the commands thread, and a read arrives as an [`Event`] the shell hands to [`TopHost::apply`].
+//! No window types. The pane never blocks: a key only queues a [`Command`] for the commands thread, and a read arrives as an
+//! [`Event`] the shell hands to [`TopHost::apply`].
 
 use std::sync::mpsc;
 
@@ -10,7 +8,7 @@ use ob_gui_views::{Fetch, FetchError, Intent, TopPane, TopView};
 
 use crate::worker::{Command, Event};
 
-/// A read that already happened, answered to the pane as if it were the fetch.
+/// Answers the pane as if it were the fetch.
 pub(crate) struct Prefetched {
     pub(crate) path: String,
     pub(crate) body: Result<String, FetchError>,
@@ -26,7 +24,6 @@ impl Fetch for Prefetched {
     }
 }
 
-/// The pane of one workspace and the line the shell adds under it.
 pub(crate) struct TopHost {
     ws: String,
     pane: TopPane,
@@ -35,7 +32,7 @@ pub(crate) struct TopHost {
 }
 
 impl TopHost {
-    /// A pane for `ws`; `commands` is none when no server socket was named.
+    /// `commands` is none when no server socket was named.
     pub(crate) fn new(ws: &str, commands: Option<mpsc::Sender<Command>>) -> Self {
         let note = commands
             .is_none()
@@ -53,7 +50,7 @@ impl TopHost {
         &self.ws
     }
 
-    /// Queues the press of a button chosen outside the pane, such as from the palette.
+    /// For a button chosen outside the pane, such as from the palette.
     pub(crate) fn press(&mut self, button: &str) {
         self.note = self.send(Command::Press(button.to_owned()));
     }
@@ -66,7 +63,7 @@ impl TopHost {
         ob_gui_api::Pane::focus_changed(&mut self.pane, focused);
     }
 
-    /// Gives `key` to the pane, then queues what it asked for. The shell redraws after a key whatever came of it.
+    /// The shell redraws after a key whatever came of it.
     pub(crate) fn key(&mut self, key: &Key) -> KeyOutcome {
         let outcome = self.pane.key(key);
         if let Some(intent) = self.pane.take_intent() {
@@ -80,7 +77,7 @@ impl TopHost {
         outcome
     }
 
-    /// Queues `command`; the note to show when it could not be.
+    /// Returns the note to show when it could not be queued.
     fn send(&self, command: Command) -> Option<String> {
         match &self.commands {
             Some(commands) if commands.send(command).is_ok() => None,
@@ -89,7 +86,7 @@ impl TopHost {
         }
     }
 
-    /// Takes in what a worker thread reported. Returns whether to redraw: only when a read changed what is shown or a note came.
+    /// Returns whether to redraw: only when a read changed what is shown or a note came.
     pub(crate) fn apply(&mut self, event: Event) -> bool {
         match event {
             Event::Read(key, body) => {
@@ -106,12 +103,12 @@ impl TopHost {
 
                 moved
             }
-            // The list's worker alone tells these, and the shell takes them.
+            // Only the list's worker sends these, and the shell takes them.
             Event::Stream(_) => false,
         }
     }
 
-    /// What to draw, and the shell's own line.
+    /// With the shell's own line.
     pub(crate) fn view(&mut self) -> (TopView, Option<&str>) {
         (self.pane.view(), self.note.as_deref())
     }

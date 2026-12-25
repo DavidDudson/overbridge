@@ -1,16 +1,14 @@
-//! What the PTY host reads from the root `config.yml`: how much scrollback each session keeps.
-
 use std::path::Path;
 
 use serde_json::Value;
 
-/// Scrollback kept per session when the config says nothing: the screen a late client replays.
+/// The screen a late client replays.
 pub const DEFAULT_SCROLLBACK: usize = 1 << 20;
 
-/// Most scrollback a session keeps: half of what a frame decoder accepts, so the replay and the modes after it always fit one frame.
+/// Half of what a frame decoder accepts, so the replay and the modes after it always fit one frame.
 const MAX_SCROLLBACK: usize = ob_frame::DEFAULT_MAX_PAYLOAD / 2;
 
-/// The scrollback in bytes from the parsed root layers (`pty.scrollback-kib`), or the default when it is unset; never over the most one replay frame carries.
+/// `pty.scrollback-kib` in bytes, else the default; capped to fit one replay frame.
 #[must_use]
 pub fn scrollback_bytes(layers: &Value) -> usize {
     layers
@@ -22,7 +20,7 @@ pub fn scrollback_bytes(layers: &Value) -> usize {
         .map_or(DEFAULT_SCROLLBACK, |bytes| bytes.min(MAX_SCROLLBACK))
 }
 
-/// The scrollback from `<root>/config.yml`; a missing or unreadable file means the default.
+/// A missing or unreadable `<root>/config.yml` means the default.
 #[must_use]
 pub fn load_scrollback(root: &Path) -> usize {
     ob_config::load_root_layers(&root.join("config.yml")).map_or(DEFAULT_SCROLLBACK, |layers| {

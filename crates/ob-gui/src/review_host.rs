@@ -1,7 +1,5 @@
-//! The local-review pane as the shell holds it: the pane, and what each of its effects needs to reach obd.
-//!
-//! No window type here. An effect of the pane is a [`Job`] the shell runs off the window's thread; its [`Done`] comes back to
-//! [`ReviewHost::finish`], which hands the result to the pane and returns the jobs the pane queued next (an approval is two).
+//! No window types. An effect of the pane is a [`Job`] that the shell runs off the window's thread; its [`Done`] returns to
+//! [`ReviewHost::finish`], which hands the result to the pane and returns the jobs queued next (an approval is two).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -20,29 +18,26 @@ use ob_proto::gui::{Diff, Review};
 use crate::actions::Actions;
 use crate::daemon::Daemon;
 
-/// The size the pane lays its chunk out for: the overlay has no height of its own to measure.
+/// The overlay has no height of its own to measure.
 const SIZE: Size = Size {
     width: 120,
     height: 40,
 };
 
-/// One effect of the pane, run on a background thread.
+/// Run it on a background thread.
 pub(crate) struct Job {
     effect: Effect,
     actions: Arc<Mutex<Actions>>,
     daemon: Option<Daemon>,
 }
 
-/// What a [`Job`] came to.
 pub(crate) enum Done {
-    /// The review list, read again.
     List(Result<String, FetchError>),
-    /// The branch diff of a workspace, as chunks.
     Diff {
         ws: String,
         chunks: Result<Vec<Chunk>, String>,
     },
-    /// What the daemon did with a prompt or a mark, and the list read after it.
+    /// The daemon's answer to a prompt or mark, and the list read after it.
     Delivered {
         result: Result<(), String>,
         list: Result<String, FetchError>,
@@ -65,7 +60,7 @@ fn read_list(daemon: Option<&Daemon>) -> Result<String, FetchError> {
     )
 }
 
-/// The committed changes of workspace `ws` against its branch base, one chunk per hunk.
+/// Against the branch base, one chunk per hunk.
 fn load_chunks(daemon: Option<&Daemon>, ws: &str) -> Result<Vec<Chunk>, String> {
     if ws.contains('/') {
         return Err(format!("{ws:?} is not a workspace name"));
@@ -87,7 +82,7 @@ fn load_chunks(daemon: Option<&Daemon>, ws: &str) -> Result<Vec<Chunk>, String> 
     Ok(chunks)
 }
 
-/// The action a prompt, wake or mark stands for. A mark is cleared from a terminal: obd has no action for it.
+/// A mark is cleared from a terminal: obd has no action for it.
 fn call_of(out: Outbound) -> Result<ActionCall, String> {
     match out {
         Outbound::Type { ws, text } if text == SHIP_PROMPT => Ok(ship_request_call(&ws)),
@@ -138,7 +133,6 @@ impl Job {
     }
 }
 
-/// The review pane and the line the shell adds under it.
 pub(crate) struct ReviewHost {
     pane: ReviewPane,
     actions: Arc<Mutex<Actions>>,
@@ -147,7 +141,6 @@ pub(crate) struct ReviewHost {
 }
 
 impl ReviewHost {
-    /// A pane that posts through `daemon`.
     pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>) -> Self {
         let mut pane = ReviewPane::new();
         pane.resized(SIZE);
@@ -184,13 +177,12 @@ impl ReviewHost {
         self.pane.noting()
     }
 
-    /// A read of the list with no other effect, for when the pane opens.
+    /// For when the pane opens.
     pub(crate) fn reader(&self) -> Job {
         self.job(Effect::Refresh)
     }
 
-    /// Gives `key` to the pane, typed as `text` when it was printable: a note takes what was typed, not the key's base letter.
-    /// The jobs to run for what the key asked.
+    /// `text` is the typed character when printable: a note takes it, not the key's base letter.
     pub(crate) fn key(&mut self, key: &Key, text: Option<&str>) -> (KeyOutcome, Vec<Job>) {
         self.note = None;
         let plain =
@@ -218,14 +210,14 @@ impl ReviewHost {
         }
     }
 
-    /// Takes in a read of `GET /view/review`. Returns whether to redraw.
+    /// A `GET /view/review` body. Returns whether to redraw.
     pub(crate) fn apply(&mut self, body: Result<String, FetchError>) -> bool {
         self.take_list(body);
 
         true
     }
 
-    /// Takes in what a job came to; the jobs the pane queued because of it.
+    /// Returns the jobs the pane queued.
     pub(crate) fn finish(&mut self, done: Done) -> Vec<Job> {
         match done {
             Done::List(list) => self.take_list(list),
@@ -243,7 +235,6 @@ impl ReviewHost {
         self.jobs()
     }
 
-    /// What to draw.
     pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
         let mut lines = match self.pane.view() {
             ReviewView::List {

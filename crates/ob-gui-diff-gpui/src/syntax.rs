@@ -1,7 +1,4 @@
-//! Syntax colours for the lines of a hunk, from tree-sitter grammars. Pure: no window, so the tests need none.
-//!
-//! A hunk shows only part of a file, so each side of a hunk (the old lines and the new lines) is parsed as one
-//! piece of text. That is exact inside the hunk and may misread a construct that opens above it.
+//! Each side of a hunk is parsed as one piece of text: exact inside the hunk, but may misread a construct that opens above it.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -11,7 +8,7 @@ use ob_diffview::HunkId;
 use ob_gui_api::Token;
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
-/// The capture names the grammars' queries are matched against, and the colour slot of each, in step.
+/// Capture names the grammar queries are matched against, each with its colour slot.
 const CLASSES: [(&str, Token); 9] = [
     ("keyword", Token::SyntaxKeyword),
     ("string", Token::SyntaxString),
@@ -24,12 +21,10 @@ const CLASSES: [(&str, Token); 9] = [
     ("attribute", Token::SyntaxAttribute),
 ];
 
-/// A byte range of a line and its colour slot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Colour {
-    /// Byte range inside the line.
+    /// Inside the line.
     pub range: Range<usize>,
-    /// The slot the range is drawn in.
     pub token: Token,
 }
 
@@ -52,7 +47,6 @@ fn config(
     Some(config)
 }
 
-/// Highlights the lines of hunks and keeps the answers until the files change.
 pub struct Syntax {
     engine: Highlighter,
     rust: Option<HighlightConfiguration>,
@@ -71,7 +65,7 @@ impl std::fmt::Debug for Syntax {
 }
 
 impl Syntax {
-    /// A highlighter that skips a hunk side of more than `max_bytes`; zero turns highlighting off.
+    /// Skips a hunk side over `max_bytes`; zero turns highlighting off.
     #[must_use]
     pub fn new(max_bytes: usize) -> Self {
         Self {
@@ -93,12 +87,12 @@ impl Syntax {
         }
     }
 
-    /// Forgets every answer: the files changed.
+    /// Call when the files change.
     pub fn clear(&mut self) {
         self.cache.clear();
     }
 
-    /// The colours of line `index` of hunk `id`, empty when the language is unknown or the hunk is too big.
+    /// Empty when the language is unknown or the hunk is too big.
     pub fn line(&mut self, files: &[FileDiff], id: HunkId, index: usize) -> &[Colour] {
         let Some(kind) = files
             .get(id.file)
@@ -170,7 +164,7 @@ fn language_of(path: &str) -> Option<Language> {
     }
 }
 
-/// The innermost colour of each run of `text`, in order and not overlapping.
+/// Innermost colour of each run, in order, not overlapping.
 fn colours(
     engine: &mut Highlighter,
     config: &HighlightConfiguration,
@@ -201,7 +195,6 @@ fn colours(
     found
 }
 
-/// Cuts `range` of the side's text at line ends and files each piece under its hunk line.
 fn spread(
     lines: &mut [Vec<Colour>],
     starts: &[(usize, usize)],

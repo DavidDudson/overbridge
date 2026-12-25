@@ -1,5 +1,4 @@
-//! gpui-component inside the window: its theme is derived from [`Theme`], the one source of colour, and the keys it
-//! binds are given back to the shell.
+//! gpui-component's theme is derived from [`Theme`], the one source of colour, and the keys it binds are given back to the shell.
 
 use std::io::Write as _;
 use std::rc::Rc;
@@ -12,14 +11,14 @@ use serde_json::{Map, Value, json};
 
 use crate::fonts;
 
-/// The key context of the shell, one level under the component root.
+/// One level under the component root.
 pub(crate) const CONTEXT: &str = "Shell";
 
-/// The window's text size. The component root makes it the rem size, so it stays at the size the panes are drawn at.
+/// The component root makes it the rem size, so it stays at the size the panes are drawn at.
 const FONT_SIZE: f32 = 16.0;
 
-/// Each theme key of the library and the token it takes. A key left out here is derived by the library from these; the
-/// base colours it would otherwise take from its own palette (background to `base.*`) are all named.
+/// A key left out is derived by the library from these; the base colours it would otherwise take from its own palette
+/// (background to `base.*`) are all named.
 const COLORS: [(&str, Token); 46] = [
     ("background", Token::Deck),
     ("foreground", Token::Ink),
@@ -69,7 +68,6 @@ const COLORS: [(&str, Token); 46] = [
     ("switch.thumb.background", Token::PrimaryInk),
 ];
 
-/// The syntax colours of the library's editor and Markdown.
 const SYNTAX: [(&str, Token); 8] = [
     ("keyword", Token::SyntaxKeyword),
     ("string", Token::SyntaxString),
@@ -85,7 +83,6 @@ fn hex(theme: &Theme, token: Token) -> String {
     format!("#{:06x}", theme.color(token).hex())
 }
 
-/// The library's theme file for `theme`.
 fn config(theme: &Theme) -> Result<ThemeConfig, serde_json::Error> {
     let text = |token| Value::String(hex(theme, token));
     let mut colors: Map<String, Value> = COLORS
@@ -121,8 +118,8 @@ fn config(theme: &Theme) -> Result<ThemeConfig, serde_json::Error> {
     }))
 }
 
-/// The library's global keys, cancelled so they reach the shell and its terminals. A binding with no context ranks with
-/// the deepest one, so only another with no context cancels it.
+/// A binding with no context ranks with the deepest one, so only another with no context cancels these and lets them reach
+/// the shell and its terminals.
 fn released() -> [KeyBinding; 5] {
     [
         KeyBinding::new("tab", NoAction, Some(CONTEXT)),
@@ -133,15 +130,14 @@ fn released() -> [KeyBinding; 5] {
     ]
 }
 
-/// Draws the library's widgets with `theme`. A theme it cannot read is reported and the one in use stays.
+/// A theme it cannot read is reported and the one in use stays.
 pub(crate) fn apply(theme: &Theme, cx: &mut App) {
     match config(theme) {
         Ok(config) => {
             let config = Rc::new(config);
             gpui_component::Theme::update(cx, |current| {
                 current.apply_config(&config);
-                // The library's ring is 3px at half opacity; `controls` draws its own, and `ToggleGroup` items take no
-                // per-widget switch.
+                // The library's ring is 3px at half opacity, `controls` draws its own, and `ToggleGroup` items take no per-widget switch.
                 current.focus_ring = false;
             });
         }
@@ -151,10 +147,10 @@ pub(crate) fn apply(theme: &Theme, cx: &mut App) {
     }
 }
 
-/// Starts the library. Call once, before the window opens.
+/// Call once, before the window opens.
 pub(crate) fn init(theme: &Theme, cx: &mut App) {
-    // The library looks for its default mono family as it starts, by also resolving a family no machine has, which GPUI
-    // warns about. A theme that already names the bundled faces is not probed.
+    // At startup the library looks for its default mono family by also resolving a family no machine has, which GPUI warns about.
+    // A theme that already names the bundled faces is not probed.
     let mut library = gpui_component::Theme::default();
     library.font_family = fonts::UI.into();
     library.mono_font_family = fonts::MONO.into();
@@ -171,7 +167,6 @@ mod tests {
 
     use super::*;
 
-    /// Stands for whatever the library binds.
     mod library {
         #![expect(
             clippy::derive_partial_eq_without_eq,

@@ -1,6 +1,4 @@
-//! Time building the diff pane's elements for one frame on a synthetic 96k-row diff:
-//! `cargo run --release -p ob-gui-diff-gpui --example bench`. Painting needs a window and is measured by the shell's
-//! bench; this is the part the pane owns. The bench fails when a frame's build is over the 16.7 ms budget.
+//! `cargo run --release -p ob-gui-diff-gpui --example bench` on a synthetic 96k-row diff: times one frame's element build (painting is the shell bench's) and fails over the 16.7 ms budget.
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -73,7 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut warm = Vec::new();
     let mut scrolled = Vec::new();
     for run in 0..RUNS {
-        // A different window each run, so the word-diff cache is cold for the first view of it.
+        // A different window each run keeps the word-diff cache cold.
         pane.scroll(i32::try_from(run.saturating_mul(997))?);
         let start = Instant::now();
         std::hint::black_box(pane.view());

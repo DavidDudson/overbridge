@@ -1,5 +1,5 @@
-//! The diff panes of the window: one per workspace, read from obd's `GET /view/diff/<ws>` on first use. A hunk action is the
-//! `diff-patch` action posted to obd, which owns every git mutation; the pane keeps only its cursor and mode.
+//! One pane per workspace, read from obd's `GET /view/diff/<ws>` on first use. obd owns every git mutation: a hunk action is
+//! the `diff-patch` action posted to it, and the pane keeps only its cursor and mode.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -16,23 +16,20 @@ use ob_proto::gui::DiffNotes;
 use crate::actions::Actions;
 use crate::daemon::Daemon;
 
-/// A diff as read: what it compares, and its files, each with the repo folder it came from.
 #[derive(Debug)]
 pub(crate) struct Loaded {
     scope: Scope,
-    /// The turn the read named.
     at: Option<u64>,
     files: Vec<(PathBuf, FileDiff)>,
-    /// What the noise analysis says of each file, in the same order.
+    /// In the same order as the files.
     focus: Vec<Option<FileFocus>>,
     repos: Vec<RepoSection>,
     turn: Option<TurnSpan>,
     note: Option<String>,
-    /// The review findings held for the workspace.
     held: Vec<HeldMark>,
 }
 
-/// What the analysis says of each parsed file of one repo; nothing for a repo it could not read.
+/// Nothing for a repo it could not read.
 fn focus_of(files: &[FileDiff], notes: Option<DiffNotes>) -> Vec<Option<FileFocus>> {
     let Some(notes) = notes else {
         return files.iter().map(|_file| None).collect();
@@ -53,7 +50,6 @@ fn focus_of(files: &[FileDiff], notes: Option<DiffNotes>) -> Vec<Option<FileFocu
         .collect()
 }
 
-/// What a read says beside the folders its files came from.
 struct Shown {
     files: Vec<FileDiff>,
     focus: Vec<Option<FileFocus>>,
@@ -63,7 +59,7 @@ struct Shown {
     findings: Findings,
 }
 
-/// What a read of one workspace's diff needs, so a background thread can do it without the shell.
+/// So a background thread can read without the shell.
 #[derive(Debug, Clone)]
 pub(crate) struct Loader {
     scope: Scope,
@@ -78,7 +74,7 @@ fn no_daemon() -> String {
 }
 
 impl Loader {
-    /// The files changed in every repo folder of the workspace, each with the folder its path is relative to.
+    /// Each file comes with the folder its path is relative to.
     pub(crate) fn load(&self) -> Result<Loaded, String> {
         let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
         let turn = self.at.map_or_else(String::new, |at| format!("&at={at}"));
@@ -120,7 +116,7 @@ impl Loader {
     }
 }
 
-/// An obd error with where to look when obd does not host the action API, which is how a daemon without it answers.
+/// A daemon that does not host the action API answers with an error, so say where to look.
 fn hinted(error: &impl std::fmt::Display) -> String {
     format!("{error} (the diff comes from obd, started with --action-arg)")
 }
@@ -138,7 +134,7 @@ pub(crate) struct Diffs {
     theme: Theme,
     daemon: Option<Daemon>,
     panes: HashMap<String, DiffPane>,
-    /// The repo folder of each file of a workspace's diff, in the pane's file order.
+    /// In the pane's file order.
     folders: HashMap<String, Vec<PathBuf>>,
     actions: Actions,
 }
@@ -155,7 +151,7 @@ impl Diffs {
         }
     }
 
-    /// Draws every pane with `theme`, those open and those opened from now on.
+    /// Applies to open panes and those opened later.
     pub(crate) fn set_theme(&mut self, theme: Theme) {
         self.panes
             .values_mut()
@@ -163,14 +159,14 @@ impl Diffs {
         self.theme = theme;
     }
 
-    /// What the pane of `workspace` compares; the branch before it is first opened.
+    /// The branch until the pane is first opened.
     pub(crate) fn scope(&self, workspace: &str) -> Scope {
         self.panes
             .get(workspace)
             .map_or(Scope::Branch, DiffPane::scope)
     }
 
-    /// A reader of the diff of `workspace` that can run off the UI thread.
+    /// Can run off the UI thread.
     pub(crate) fn loader(&self, workspace: &str) -> Loader {
         Loader {
             scope: self.scope(workspace),
@@ -181,7 +177,6 @@ impl Diffs {
         }
     }
 
-    /// Keeps the folders of a diff read for `workspace` and hands back the rest of it.
     fn keep_folders(&mut self, workspace: &str, loaded: Loaded) -> Shown {
         let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) = loaded.files.into_iter().unzip();
         let repos = folders
@@ -205,7 +200,7 @@ impl Diffs {
         Ok(self.keep_folders(workspace, loaded))
     }
 
-    /// The pane of `workspace`, reloading its files each time it is asked to open.
+    /// Reloads its files each time it is asked to open.
     pub(crate) fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
         let shown = self.read(workspace)?;
         let pane = self
@@ -219,8 +214,7 @@ impl Diffs {
         Ok(pane)
     }
 
-    /// Reads the diff of `workspace` for `scope`, at the turn `at` names, and shows it. On a failed read the pane keeps
-    /// what it shows.
+    /// On a failed read the pane keeps what it shows.
     pub(crate) fn switch(
         &mut self,
         workspace: &str,
@@ -241,7 +235,6 @@ impl Diffs {
         Ok(())
     }
 
-    /// Shows the turn that began at `at` with the cursor on `path` of `repo`.
     pub(crate) fn show_turn(
         &mut self,
         workspace: &str,
@@ -265,8 +258,8 @@ impl Diffs {
         Ok(())
     }
 
-    /// Shows a diff read by [`Loader::load`] off the UI thread; a pane that follows moves to the first file that
-    /// changed. True when what the pane shows changed. A read for a scope or turn the pane has left is dropped.
+    /// A pane that follows moves to the first changed file. Returns whether what it shows changed. A read for a scope or turn
+    /// the pane has left is dropped.
     pub(crate) fn install(&mut self, workspace: &str, loaded: Loaded) -> bool {
         let pinned = self.panes.get(workspace).and_then(DiffPane::pinned);
         if (loaded.scope, loaded.at) != (self.scope(workspace), pinned) {
@@ -281,7 +274,6 @@ impl Diffs {
         })
     }
 
-    /// The path on disk of file number `file` of the workspace's diff.
     pub(crate) fn file_path(&self, workspace: &str, file: usize) -> Option<PathBuf> {
         let folder = self.folders.get(workspace)?.get(file)?;
         let diff = self.panes.get(workspace)?.state().files().get(file)?;
@@ -291,8 +283,7 @@ impl Diffs {
         Some(folder.join(&diff.path))
     }
 
-    /// Sends the one-hunk `patch` of the file under the pane's cursor to obd as `diff.patch`, then reads the diff again and
-    /// keeps the cursor on that file.
+    /// Posts the one-hunk `patch` as `diff.patch`, then reads the diff again and keeps the cursor on that file.
     pub(crate) fn apply(
         &mut self,
         workspace: &str,
@@ -329,13 +320,11 @@ impl Diffs {
         Ok(())
     }
 
-    /// The pane of `workspace` once opened.
     pub(crate) fn get(&mut self, workspace: &str) -> Option<&mut DiffPane> {
         self.panes.get_mut(workspace)
     }
 }
 
-/// The diff pane in the code style, with the bundled monospace face and ligatures on.
 pub(crate) fn pane_config() -> DiffConfig {
     DiffConfig {
         font_family: crate::fonts::MONO.into(),
@@ -360,7 +349,6 @@ mod tests {
 
     const DIFF: &str = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n one\n-two\n+three\n";
 
-    /// Reads one request: its head and body.
     fn read_request(stream: &mut UnixStream) -> (String, String) {
         let mut raw = Vec::new();
         let mut byte = [0_u8; 1];
@@ -379,7 +367,7 @@ mod tests {
         (head, String::from_utf8_lossy(&body).into_owned())
     }
 
-    /// Answers one connection: the diff for a read, whose request line is noted, `reply` for an action, whose body is noted.
+    /// Notes a read's request line and an action's body.
     fn answer(mut stream: UnixStream, noted: &Mutex<Vec<String>>, reply: &str) {
         let (head, body) = read_request(&mut stream);
         let text = if head.starts_with("GET /view/diff/work") {
@@ -405,7 +393,6 @@ mod tests {
             .unwrap_or_default();
     }
 
-    /// An obd that serves one diff and answers every action with `reply`, noting the bodies it was sent.
     fn fake_obd(sock: PathBuf, reply: &'static str) -> Arc<Mutex<Vec<String>>> {
         let listener = UnixListener::bind(sock).expect("binds");
         let posted = Arc::new(Mutex::new(Vec::new()));

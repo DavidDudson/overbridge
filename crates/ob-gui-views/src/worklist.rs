@@ -1,38 +1,32 @@
-//! The rows of the worklist pane: the server's ranked list, filtered and re-sorted for what the user asked.
+//! The server's ranked worklist, filtered and re-sorted.
 //!
-//! The server sends the list in rank order, so `Sort::Ranked` shows it as it came and every other sort keeps that order
-//! among equal values (the sorts are stable). Rows borrow the model; nothing is copied per redraw.
+//! Every sort but `Sort::Ranked` is stable, keeping rank order among equals. Rows borrow the model, so nothing is copied per redraw.
 
 use ob_proto::gui::{WorkRow, WorkStatus, Worklist};
 
-/// Whether a ticket can be started now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ready {
     /// To do and not blocked.
     Yes,
-    /// Already in progress.
     Wip,
     /// Blocked, done or not yet known.
     No,
 }
 
-/// How the list is ordered.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Sort {
-    /// The server's rank order.
     #[default]
     Ranked,
-    /// By epic title, tickets with no epic last.
+    /// By epic title, no epic last.
     Epic,
-    /// By priority, p0 first, tickets with none last.
+    /// p0 first, none last.
     Priority,
     /// By item id, `ENG-999` before `ENG-1000`.
     Item,
 }
 
 impl Sort {
-    /// The sort after this one when the user presses the sort key: epic only when some ticket has one, and after
-    /// the last the list goes back to the server's order.
+    /// The sort key cycles: epic only when some ticket has one, and after the last back to server order.
     #[must_use]
     pub const fn next(self, has_epic: bool) -> Self {
         match self {
@@ -44,25 +38,19 @@ impl Sort {
     }
 }
 
-/// What the user asked of the list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Query {
-    /// The order.
     pub sort: Sort,
     /// Words that must all appear (any case) in a ticket's id, title, labels or epic.
     pub filter: String,
 }
 
-/// One ticket to draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Row<'model> {
-    /// The ticket.
     pub work: &'model WorkRow,
-    /// Whether it can be started.
     pub ready: Ready,
 }
 
-/// The ticket's readiness.
 #[must_use]
 pub const fn ready_of(work: &WorkRow) -> Ready {
     if matches!(work.status, WorkStatus::InProgress) {
@@ -71,14 +59,14 @@ pub const fn ready_of(work: &WorkRow) -> Ready {
 
     let ready = match &work.ranking {
         Some(ranking) => ranking.ready,
-        // a server that does not rank: only a ticket with no blocker is known to be free
+        // A server that does not rank: only a ticket with no blocker is known free.
         None => matches!(work.status, WorkStatus::Todo) && work.blocked_by.is_empty(),
     };
 
     if ready { Ready::Yes } else { Ready::No }
 }
 
-/// The epic column's text: the epic's title, else its key, else blank.
+/// Epic title, else key, else blank.
 #[must_use]
 pub fn epic_text(work: &WorkRow) -> &str {
     [work.epic_title.as_deref(), work.epic.as_deref()]
@@ -88,7 +76,7 @@ pub fn epic_text(work: &WorkRow) -> &str {
         .unwrap_or_default()
 }
 
-/// What keeps the cursor on a ticket across a redraw: its link, else its id.
+/// Link, else id.
 #[must_use]
 pub fn row_key(work: &WorkRow) -> &str {
     if work.url.is_empty() {
@@ -98,10 +86,10 @@ pub fn row_key(work: &WorkRow) -> &str {
     }
 }
 
-/// Digits a number is padded to, so ids up to 40 digits sort in number order.
+/// Ids up to 40 digits sort in number order.
 const DIGIT_WIDTH: usize = 40;
 
-/// The id with each digit run padded, so it sorts as text in number order.
+/// Digit runs padded, so text order is number order.
 fn natural_key(id: &str) -> String {
     let mut key = String::with_capacity(id.len().saturating_add(DIGIT_WIDTH));
     let mut digits = String::new();
@@ -140,7 +128,6 @@ fn matches(work: &WorkRow, words: &[String]) -> bool {
     words.iter().all(|word| hay.contains(word.as_str()))
 }
 
-/// The rows to draw for `query`, in order.
 #[must_use]
 pub fn rows<'model>(list: &'model Worklist, query: &Query) -> Vec<Row<'model>> {
     let words: Vec<String> = query
@@ -171,13 +158,13 @@ pub fn rows<'model>(list: &'model Worklist, query: &Query) -> Vec<Row<'model>> {
     kept
 }
 
-/// Whether any ticket of the list has an epic, which decides whether the epic sort is offered.
+/// Decides whether the epic sort is offered.
 #[must_use]
 pub fn has_epic(list: &Worklist) -> bool {
     list.rows.iter().any(|work| !epic_text(work).is_empty())
 }
 
-/// Where the cursor goes after the rows changed: the row with `key` if it is still there, else the same index
+/// The row with `key` if present, else the same index clamped to the list.
 /// clamped to the list.
 #[must_use]
 pub fn selected_after(rows: &[Row<'_>], key: Option<&str>, index: usize) -> usize {

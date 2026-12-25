@@ -1,5 +1,3 @@
-//! The daemon's wire over a scripted terminal: a client that goes away loses nothing, the config's cap holds, errors are replies.
-
 mod support;
 
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
@@ -16,7 +14,6 @@ use support::{FakePty, spec};
 
 type Client = BufReader<UnixStream>;
 
-/// Send one request line the way a client does and hand back what the server writes.
 fn connect(host: &Arc<Host>, request: &str) -> io::Result<Client> {
     let (client, remote) = UnixStream::pair()?;
     let shared = Arc::clone(host);
@@ -62,7 +59,6 @@ fn attach(host: &Arc<Host>) -> io::Result<Client> {
     Ok(client)
 }
 
-/// A copy of what the scripted terminal recorded.
 fn snapshot<Item: Clone>(cell: &Mutex<Item>) -> io::Result<Item> {
     cell.lock()
         .map(|guard| guard.clone())

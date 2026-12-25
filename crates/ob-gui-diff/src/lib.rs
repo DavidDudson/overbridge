@@ -1,5 +1,4 @@
-//! State of the GUI diff pane (#1077): what a window shows and where the cursor is, with no toolkit in it. The
-//! renderer behind the `Pane` trait reads `DiffState` and sends it `Move`s; the tests need no window.
+//! GUI diff pane state, no toolkit: the renderer behind `Pane` reads `DiffState` and sends it `Move`s.
 
 mod anchor;
 mod comments;

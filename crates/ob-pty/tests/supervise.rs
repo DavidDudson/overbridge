@@ -1,5 +1,3 @@
-//! The supervisor files: bytes the TypeScript side reads and writes, expiry, and the process-tree lookups.
-
 use std::fs;
 
 use ob_pty::supervise::{

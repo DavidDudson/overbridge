@@ -1,5 +1,4 @@
-//! `ApprovalPrompt`: an agent asking before it acts. The one part that draws the hatch. It never takes the keyboard:
-//! the screen that has it binds the keys the buttons name.
+//! The one part that draws the hatch. It never takes the keyboard: the screen that has it binds the keys the buttons name.
 
 use std::rc::Rc;
 
@@ -16,7 +15,6 @@ use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::hatch::Hatch;
 
-/// What the user answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Decision {
     Approve,
@@ -24,7 +22,7 @@ pub(crate) enum Decision {
     DenyWithNote,
 }
 
-/// Each button: what it answers, its id, label, key and look.
+/// Decision, id, label, key, look.
 const ACTIONS: [(Decision, &str, &str, &str, Variant); 3] = [
     (
         Decision::Approve,
@@ -43,7 +41,7 @@ const ACTIONS: [(Decision, &str, &str, &str, Variant); 3] = [
     ),
 ];
 
-/// What the agent wants to do, exactly as it will do it.
+/// Exactly as the agent will do it.
 #[derive(Debug, Clone)]
 pub(crate) enum Ask {
     Command(SharedString),
@@ -58,7 +56,7 @@ impl Ask {
         }
     }
 
-    /// The whole text approved: nothing is cut, and nothing that would hide or reorder it is drawn as itself.
+    /// Nothing is cut, and nothing that would hide or reorder the text is drawn as itself.
     fn exact(&self) -> String {
         match self {
             Self::Command(command) => visible(command, true),
@@ -71,12 +69,12 @@ impl Ask {
     }
 }
 
-/// Characters that take no room, so two different texts look the same.
+/// So two different texts look the same.
 const fn zero_width(letter: char) -> bool {
     matches!(letter, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}')
 }
 
-/// `text` with control, bidi and zero-width characters written out as `\u{..}`.
+/// Writes control, bidi and zero-width characters as `\u{..}`.
 fn visible(text: &str, newlines: bool) -> String {
     let mut shown = String::with_capacity(text.len());
     for letter in text.chars() {
@@ -124,13 +122,13 @@ impl ApprovalPrompt {
         }
     }
 
-    /// Why the agent asks, in its words.
+    /// In the agent's words.
     pub(crate) fn reason(mut self, reason: impl Into<SharedString>) -> Self {
         self.reason = Some(visible(&reason.into(), true).into());
         self
     }
 
-    /// The answer given, which takes the buttons' and the hatch's place.
+    /// Takes the place of the buttons and the hatch.
     pub(crate) fn answered(mut self, answer: impl Into<SharedString>) -> Self {
         self.answered = Some(answer.into());
         self
@@ -218,7 +216,7 @@ impl RenderOnce for ApprovalPrompt {
                     .child(answer)
             }));
         div()
-            // A click answers without moving the keyboard from wherever the user is typing.
+            // A click answers without moving the keyboard from where the user is typing.
             .capture_any_mouse_down(|_, window, _| window.prevent_default())
             .flex()
             .flex_col()

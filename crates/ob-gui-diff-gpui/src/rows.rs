@@ -1,5 +1,4 @@
-//! What a row of the diff draws: line numbers, tone and the text cut into plain and emphasised segments. Pure, so
-//! the element only maps these to colours and divs.
+//! Pure: the element only maps these to colours and divs.
 
 use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
 use ob_diffview::{HunkId, Mode, Row, Span, SpanCache, line_of};
@@ -8,34 +7,23 @@ use ob_gui_diff::{Findings, HeldMark, Tier};
 
 use crate::syntax::{Colour, Syntax};
 
-/// A piece of a line; `changed` marks the words the word diff found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
-    /// The text of the piece.
     pub text: String,
-    /// Whether the word diff marked it changed.
     pub changed: bool,
-    /// The syntax colour slot of the piece, when the grammar gave it one.
     pub token: Option<Token>,
 }
 
-/// The background family of a cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
-    /// An unchanged line.
     Context,
-    /// An added line.
     Added,
-    /// A removed line.
     Removed,
 }
 
-/// The held finding marking a line or a note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Flag {
-    /// How much it matters.
     pub tier: Tier,
-    /// Whether the review sends it.
     pub keep: bool,
 }
 
@@ -53,7 +41,7 @@ impl Flag {
         if self.keep { "\u{25c6}" } else { "\u{25c7}" }
     }
 
-    /// The colour it draws in: its tier's when it will be sent, muted when toggled off.
+    /// The tier's colour, muted when toggled off.
     #[must_use]
     pub const fn token(self) -> Token {
         if !self.keep {
@@ -67,71 +55,52 @@ impl Flag {
     }
 }
 
-/// One side of a row: a line with its number.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cell {
-    /// The line number in its file.
     pub number: usize,
-    /// The tone the cell is filled with.
     pub tone: Tone,
-    /// The text, in order.
     pub segments: Vec<Segment>,
-    /// The held finding on the line.
     pub finding: Option<Flag>,
 }
 
-/// A row ready to draw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowView {
-    /// Lines the focused view left out.
     Gap { lines: usize },
-    /// A file header.
     File {
-        /// The folder of the path with its slash, led by the old path for a rename; empty at the top of the repo.
+        /// With its slash, led by the old path for a rename; empty at the repo top.
         folder: String,
-        /// The file name.
         name: String,
-        /// The status of an added, deleted or binary file.
+        /// For an added, deleted or binary file.
         tag: Option<String>,
-        /// Lines added.
         added: usize,
-        /// Lines removed.
         removed: usize,
-        /// Held findings on the file that will be sent.
+        /// Findings that will be sent.
         kept: usize,
-        /// Held findings on the file that were toggled off.
+        /// Findings toggled off.
         off: usize,
     },
-    /// Heads the findings that are on no file of the diff.
+    /// Heads the findings on no file of the diff.
     Outside,
-    /// A held finding.
     Note {
-        /// The finding's mark.
         flag: Flag,
-        /// Its line, tier and summary.
+        /// Line, tier and summary.
         text: String,
     },
-    /// A hunk header.
     Hunk {
-        /// The `@@` line.
         header: String,
-        /// Whether the hunk's lines are hidden.
         folded: bool,
     },
-    /// One line across the whole width (inline mode).
+    /// Inline mode.
     Line {
-        /// Number in the old file, none for an added line.
+        /// None for an added line.
         old: Option<usize>,
-        /// Number in the new file, none for a removed line.
+        /// None for a removed line.
         new: Option<usize>,
-        /// The text.
         cell: Cell,
     },
-    /// Two halves (split mode); a side is empty when its block has fewer lines.
+    /// Split mode; a side is empty when its block has fewer lines.
     Split {
-        /// The old side.
         left: Option<Cell>,
-        /// The new side.
         right: Option<Cell>,
     },
 }
@@ -175,7 +144,7 @@ fn cut(text: &str, spans: &[Span]) -> Vec<Segment> {
     }
 }
 
-/// Splits `segments` (which cover a line from byte 0) at the ends of `colours` and tags each piece.
+/// `segments` cover the line from byte 0.
 fn paint(segments: Vec<Segment>, colours: &[Colour]) -> Vec<Segment> {
     if colours.is_empty() {
         return segments;
@@ -216,7 +185,7 @@ fn paint(segments: Vec<Segment>, colours: &[Colour]) -> Vec<Segment> {
     painted
 }
 
-/// A cut that fell inside a character: keep the pieces so far and the rest of the segment unpainted.
+/// For a cut inside a character: the rest of the segment stays unpainted.
 fn plain_of(done: &[Segment], rest: &Segment) -> Vec<Segment> {
     let mut all = done.to_vec();
     all.push(rest.clone());
@@ -232,7 +201,6 @@ const fn cell(line: &DiffLine, segments: Vec<Segment>) -> Cell {
     }
 }
 
-/// A cell of line `index` of hunk `id` with the segments' syntax colours.
 fn styled(
     files: &[FileDiff],
     id: HunkId,
@@ -281,7 +249,7 @@ fn file_header(file: &FileDiff) -> RowView {
     }
 }
 
-/// The row of a finding; `place` says where it is when no file header above does.
+/// `place` says where it is when no file header above does.
 fn note(held: &HeldMark, place: &str) -> RowView {
     let flag = Flag::of(held);
     let tier = match held.severity {
@@ -305,7 +273,7 @@ fn note(held: &HeldMark, place: &str) -> RowView {
     }
 }
 
-/// Puts the findings of the file at `path` on the header or the new-side line of `view`.
+/// On the file header or the new-side line.
 fn flagged(mut view: RowView, file: usize, path: &str, findings: &Findings) -> RowView {
     let on = |cell: &mut Cell| {
         if cell.tone != Tone::Removed {
@@ -357,7 +325,7 @@ fn pair(
     RowView::Split { left, right }
 }
 
-/// The view of one layout row. `None` when the row points at nothing (a stale layout).
+/// `None` for a stale layout.
 pub fn row_view(
     files: &[FileDiff],
     findings: &Findings,

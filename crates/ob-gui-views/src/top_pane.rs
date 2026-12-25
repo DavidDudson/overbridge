@@ -1,9 +1,7 @@
-//! The top pane as a [`Pane`]: the worklist, the workspace's lineage and its buttons, with the keys that drive them.
+//! The top pane as a [`Pane`]: worklist, lineage and buttons.
 //!
-//! The pane keeps the last good `Top` and `Worklist`, the filter, the sort and the cursor. It builds a [`TopView`], an
-//! owned description of what to draw, and the shell turns that into its toolkit's elements. What the user asks that
-//! needs the outside (open a link, refresh, press a button) is left as an [`Intent`] for the shell to take and carry
-//! out; the pane runs nothing and polls nothing.
+//! It builds an owned [`TopView`] the shell draws. What needs the outside (open a link, refresh, press a button) is left as an
+//! [`Intent`] for the shell; the pane runs and polls nothing.
 
 use ob_gui_api::{Action, Key, KeyOutcome, Modifiers, Pane, Step, key_name, resolve};
 use ob_proto::gui::{Top, Worklist};
@@ -14,7 +12,7 @@ use crate::slot::Slot;
 use crate::top::{self, Request, Subject, Tone, openable};
 use crate::worklist::{self, Query, Ready, Row, Sort, epic_text, row_key, selected_after};
 
-/// What the pane supports, in legend order.
+/// In legend order.
 const KEYSET: [Action; 9] = [
     Action::Down,
     Action::Up,
@@ -27,85 +25,66 @@ const KEYSET: [Action; 9] = [
     Action::Refresh,
 ];
 
-/// The most buttons a digit key can press.
+/// Digit keys press at most this many buttons.
 const DIGIT_BUTTONS: usize = 9;
 
-/// What the user asked of the shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Intent {
-    /// Open a web link.
     Open(String),
-    /// Send this request, then read the pane's views again.
+    /// Then read the pane's views again.
     Refresh(Request),
-    /// Press the configured button with this `<repo>/<id>` key.
+    /// `<repo>/<id>` of the configured button.
     Press(String),
 }
 
-/// One lineage line to draw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineView {
-    /// What it names.
     pub subject: Subject,
-    /// The text.
     pub label: String,
-    /// Its colour.
     pub tone: Tone,
-    /// Short facts after the label.
     pub badges: Vec<String>,
-    /// Whether it opens a link.
+    /// Opens a link.
     pub openable: bool,
 }
 
-/// One button to draw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ButtonView {
     /// The digit that presses it.
     pub digit: Option<usize>,
-    /// Its text.
     pub text: String,
-    /// The colour its status command asked for.
+    /// From the button's status command.
     pub color: Option<String>,
 }
 
-/// One ticket to draw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TicketView {
-    /// The ticket's id.
     pub id: String,
-    /// Its title.
     pub title: String,
-    /// Its epic's title or key, blank when none.
+    /// Epic's title or key, blank when none.
     pub epic: String,
-    /// Its priority, p0 first.
+    /// p0 first.
     pub priority: Option<u8>,
-    /// Whether it can be started.
     pub ready: Ready,
 }
 
-/// Everything the pane draws.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TopView {
-    /// The workspace's headline.
     pub headline: Option<String>,
-    /// The lineage, in the server's order.
+    /// In server order.
     pub lines: Vec<LineView>,
-    /// The configured buttons.
     pub buttons: Vec<ButtonView>,
-    /// The tickets after the filter and sort.
+    /// After filter and sort.
     pub tickets: Vec<TicketView>,
-    /// The index in `tickets` of the cursor.
+    /// Cursor index into `tickets`.
     pub selected: Option<usize>,
-    /// The filter text.
     pub filter: String,
-    /// Whether keys type into the filter.
+    /// Keys type into the filter.
     pub editing: bool,
-    /// The order of the tickets.
     pub sort: Sort,
     /// What the server could not read, then the newest read errors.
     pub notes: Vec<String>,
 }
 
-/// The state of the top pane for one workspace.
 #[derive(Debug)]
 pub struct TopPane {
     ws: String,
@@ -119,7 +98,6 @@ pub struct TopPane {
 }
 
 impl TopPane {
-    /// A pane for workspace `ws` with nothing read yet.
     #[must_use]
     pub fn new(ws: &str) -> Self {
         Self {
@@ -134,7 +112,7 @@ impl TopPane {
         }
     }
 
-    /// Reads the view `changed` names when this pane shows it. Returns whether to redraw.
+    /// Returns whether to redraw.
     pub fn changed(&mut self, fetch: &dyn Fetch, changed: &ViewKey) -> bool {
         let shown = *changed == ViewKey::Worklist || *changed == ViewKey::Top(self.ws.clone());
         let moved = shown && {
@@ -151,21 +129,20 @@ impl TopPane {
         moved
     }
 
-    /// Reads both views, as when the pane opens or after a refresh request.
+    /// For opening the pane or after a refresh request.
     pub fn load(&mut self, fetch: &dyn Fetch) {
         self.top.refresh(fetch, &ViewKey::Top(self.ws.clone()));
         self.work.refresh(fetch, &ViewKey::Worklist);
         self.keep_cursor();
     }
 
-    /// Whether the filter is being typed, so every plain key is text.
+    /// While the filter is typed, every plain key is text.
     #[must_use]
     pub const fn editing(&self) -> bool {
         self.editing
     }
 
-    /// What the user asked of the shell since the last call. A request is held until taken and a newer one replaces
-    /// it, so the shell takes it after every key.
+    /// A request is held until taken and a newer one replaces it, so the shell takes it after every key.
     pub const fn take_intent(&mut self) -> Option<Intent> {
         self.intent.take()
     }
@@ -176,7 +153,7 @@ impl TopPane {
             .map_or_default(|list| worklist::rows(list, &self.query))
     }
 
-    /// Puts the cursor back on its ticket, or the nearest index, after the rows changed.
+    /// Same ticket, else nearest index.
     fn keep_cursor(&mut self) {
         let (cursor, key) = {
             let rows = self.rows();
@@ -223,7 +200,7 @@ impl TopPane {
         }
     }
 
-    /// Types into the filter. A chord or a key with no text is not the pane's: the shell gets it.
+    /// A chord or a key with no text is the shell's.
     fn type_filter(&mut self, key: &Key) -> KeyOutcome {
         let chord =
             key.modifiers.contains(Modifiers::CTRL) || key.modifiers.contains(Modifiers::ALT);
@@ -374,7 +351,7 @@ mod tests {
     use crate::top::{Request, Subject, Tone};
     use crate::worklist::{Ready, Sort};
 
-    /// The recorded server bodies, answered by path: the process boundary this pane reads across.
+    /// Recorded server bodies by path: the process boundary this pane reads across.
     struct Recorded {
         top: &'static str,
         worklist: &'static str,

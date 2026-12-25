@@ -1,5 +1,5 @@
-//! `Dialog`: confirms what cannot be undone, or collects a few fields. The title asks, the buttons answer it, and Escape
-//! cancels. What can be undone takes a notice with Undo instead.
+//! Confirms what cannot be undone, or collects a few fields. The title asks, the buttons answer, and Escape cancels. What can
+//! be undone takes a notice with Undo instead.
 
 use std::rc::Rc;
 
@@ -28,7 +28,7 @@ pub(crate) enum Choice {
     Confirm,
 }
 
-/// The button the keyboard starts on: the safe one when confirming destroys.
+/// The safe button when confirming destroys.
 const fn first_focus(destructive: bool) -> Choice {
     if destructive {
         Choice::Cancel
@@ -37,7 +37,6 @@ const fn first_focus(destructive: bool) -> Choice {
     }
 }
 
-/// Closes the dialog, then does what the button answered.
 fn choose(action: Option<&Action>, window: &mut Window, cx: &mut App) {
     window.close_dialog(cx);
     if let Some(action) = action {
@@ -45,8 +44,8 @@ fn choose(action: Option<&Action>, window: &mut Window, cx: &mut App) {
     }
 }
 
-/// Enter outside a button, such as in a field of the body: it never answers for a destructive dialog. The result
-/// keeps the library from closing it a second time.
+/// Enter outside a button, such as in a body field, never answers a destructive dialog. The result keeps the library from
+/// closing it a second time.
 fn entered(destructive: bool, action: Option<&Action>, window: &mut Window, cx: &mut App) -> bool {
     if !destructive {
         choose(action, window, cx);
@@ -102,13 +101,12 @@ impl Dialog {
         self
     }
 
-    /// A block between the message and the buttons, such as fields or what would be lost.
     pub(crate) fn body(mut self, body: impl Fn() -> AnyElement + 'static) -> Self {
         self.body = Some(Rc::new(body));
         self
     }
 
-    /// A further way out, at the left.
+    /// At the left.
     pub(crate) fn other(
         mut self,
         label: impl Into<SharedString>,
@@ -123,7 +121,6 @@ impl Dialog {
         self
     }
 
-    /// Opens it over the window, on the scrim.
     pub(crate) fn open(self, theme: &Theme, window: &mut Window, cx: &mut App) {
         let theme = theme.clone();
         let first = first_focus(self.destructive);
@@ -150,7 +147,7 @@ impl Dialog {
         window.defer(cx, move |window, cx| start.focus(window, cx));
     }
 
-    /// The card drawn in place, for the gallery: the ring is where the keyboard would start.
+    /// For the gallery; the ring shows where the keyboard would start.
     pub(crate) fn card(&self, theme: &Theme, window: &Window) -> Div {
         surface(div(), theme, radius::POPUP)
             .flex_none()

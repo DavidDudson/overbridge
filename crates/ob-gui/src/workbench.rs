@@ -1,5 +1,5 @@
-//! `Workbench`: the window's frame. Bars at the top and bottom, and between them a sidebar, the thread and the work
-//! column. A narrow window turns the work column into a tab, a narrower one also turns the sidebar into the rail.
+//! Bars at top and bottom, and between them a sidebar, the thread and the work column. A narrow window turns the work column
+//! into a tab; a narrower one also turns the sidebar into the rail.
 
 use gpui::{
     AnyElement, App, Div, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled,
@@ -13,7 +13,6 @@ use crate::tab_strip::{TabItem, TabStrip};
 
 type OnSide = Box<dyn Fn(Side, &mut Window, &mut App)>;
 
-/// Which of the two shows when they share the middle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Side {
     Thread,
@@ -32,7 +31,7 @@ enum Work {
     Tab,
 }
 
-/// The shape a window of `width` logical pixels takes.
+/// `width` is in logical pixels.
 fn arrange(width: f32) -> (Sidebar, Work) {
     let sidebar = if width < f32::from(size::RAIL_BELOW) {
         Sidebar::Rail
@@ -47,7 +46,7 @@ fn arrange(width: f32) -> (Sidebar, Work) {
     (sidebar, work)
 }
 
-/// The work column: what it is called as a tab, and how wide it is as a column.
+/// Its title as a tab and its width as a column.
 struct WorkSlot {
     title: SharedString,
     width: u16,
@@ -88,7 +87,6 @@ impl Workbench {
         }
     }
 
-    /// Arranges for this width instead of the window's.
     pub(crate) const fn at_width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
@@ -99,7 +97,7 @@ impl Workbench {
         self
     }
 
-    /// A line across the window under the title bar.
+    /// Spans the window under the title bar.
     pub(crate) fn banner(mut self, banner: impl IntoElement) -> Self {
         self.banner = Some(banner.into_any_element());
         self
@@ -110,7 +108,7 @@ impl Workbench {
         self
     }
 
-    /// What stands in for the sidebar in a narrow window.
+    /// For a narrow window.
     pub(crate) fn rail(mut self, content: impl IntoElement) -> Self {
         self.rail = Some(content.into_any_element());
         self
@@ -140,13 +138,12 @@ impl Workbench {
         self
     }
 
-    /// Which side shows while the work column is a tab.
+    /// While the work column is a tab.
     pub(crate) const fn side(mut self, side: Side) -> Self {
         self.side = side;
         self
     }
 
-    /// Whether the tab that shows has the keyboard.
     pub(crate) const fn keyboard(mut self, keyboard: bool) -> Self {
         self.keyboard = keyboard;
         self
@@ -161,7 +158,6 @@ impl Workbench {
     }
 }
 
-/// A column that keeps to its share of the window.
 fn column(content: impl IntoElement) -> Div {
     div()
         .flex()
@@ -176,7 +172,6 @@ fn fixed(width: u16, content: impl IntoElement) -> Div {
     column(content).flex_none().w(px(f32::from(width)))
 }
 
-/// The tabs that pick a side, telling the caller which.
 fn side_tabs(strip: TabStrip, on_side: Option<OnSide>) -> TabStrip {
     let Some(on_side) = on_side else {
         return strip;

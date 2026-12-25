@@ -1,4 +1,4 @@
-//! A pane's styled lines as GPUI elements. Only layout and colour are decided here; every colour is a [`Token`] of the theme.
+//! Every colour is a theme [`Token`].
 
 use gpui::{
     Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
@@ -10,12 +10,11 @@ use ob_gui_views::ViewLine;
 const PAD: f32 = 10.0;
 const GAP: f32 = 6.0;
 
-/// The rows of `rows`, the one under the cursor on the selection colour.
 pub(crate) fn lines(rows: &[ViewLine], theme: &Theme) -> impl IntoElement {
     column(rows, theme)
 }
 
-/// The rows of `rows` in a column that scrolls with `scroll`, so `scroll_to_item` brings a row into view.
+/// `scroll_to_item` on `scroll` brings a row into view.
 pub(crate) fn scrolled(
     rows: &[ViewLine],
     theme: &Theme,
@@ -27,7 +26,7 @@ pub(crate) fn scrolled(
         .track_scroll(scroll)
 }
 
-/// The rows of `rows` at their own height, for a parent that scrolls them with what is above.
+/// For a parent that scrolls them with what is above.
 pub(crate) fn listed(rows: &[ViewLine], theme: &Theme) -> Div {
     column(rows, theme).h_auto().flex_none()
 }

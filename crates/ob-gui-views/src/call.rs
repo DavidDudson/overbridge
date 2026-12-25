@@ -1,39 +1,26 @@
-//! What a pane asks the daemon to do, as the action API names it: an action and its arguments. A pane builds one and the shell
-//! posts it; nothing here runs anything. The names are those of `ob_action::Action::name`, which obd's tests pin.
+//! What a pane asks the shell to post to the action API; nothing here runs anything. The names are `ob_action::Action::name`, pinned by obd's tests.
 
 use serde_json::{Map, Value};
 
-/// The action that approves a request the user was shown.
 const REQUEST_APPROVE: &str = "request-approve";
-/// The action that denies a request the user was shown.
 const REQUEST_DENY: &str = "request-deny";
-/// The action that types a message into a workspace's agent.
 const SEND: &str = "send";
 const SHIP_REQUEST: &str = "ship-request";
-/// The action that decides a proposal at the revision the user was shown.
 const PROPOSAL_DECIDE: &str = "proposal-decide";
-/// The action that hides a workspace's local-review mark from every frontend's list.
 const REVIEW_APPROVE: &str = "review-approve";
 
-/// The action that freezes a workspace.
 const ICEBOX: &str = "icebox";
-/// The action that resumes a frozen workspace.
 const THAW: &str = "thaw";
 const RELAUNCH: &str = "relaunch";
-/// The action that removes a workspace.
 const RM: &str = "rm";
-/// The action that opens the workspace of a work item.
 const START: &str = "start";
 
-/// The action that presses a top panel button by its key.
 const BUTTON_PRESS: &str = "button-press";
 
-/// One action request: its name and arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionCall {
-    /// The action's name on the wire.
+    /// Wire name.
     pub action: &'static str,
-    /// Its arguments.
     pub args: Map<String, Value>,
 }
 
@@ -49,18 +36,15 @@ impl ActionCall {
     }
 }
 
-/// What a person decided about a proposal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
-    /// Accept it.
     Approve,
-    /// Refuse it.
     Deny,
-    /// Ask for a change, with the note saying which.
+    /// The note says which change.
     Change(String),
 }
 
-/// Types `text` into the agent of `workspace`: the composer's message.
+/// The composer's message.
 #[must_use]
 pub fn send_call(workspace: &str, text: &str) -> ActionCall {
     ActionCall::new(
@@ -75,7 +59,7 @@ pub fn ship_request_call(workspace: &str) -> ActionCall {
     ActionCall::new(SHIP_REQUEST, [("workspace", workspace.into())])
 }
 
-/// Wakes the iceboxed `workspace` and types `prompt` to it when it starts.
+/// Wakes an iceboxed `workspace` and types `prompt` to it when it starts.
 #[must_use]
 pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {
     let mut call = thaw_call(workspace);
@@ -83,7 +67,7 @@ pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {
     call
 }
 
-/// Hides the local-review mark of `workspace` made at `since`, the one the person reviewed.
+/// `since` is when the mark the person reviewed was made.
 #[must_use]
 pub fn review_approve_call(workspace: &str, since: &str) -> ActionCall {
     ActionCall::new(
@@ -92,7 +76,7 @@ pub fn review_approve_call(workspace: &str, since: &str) -> ActionCall {
     )
 }
 
-/// Decides proposal `id` of `workspace` at revision `rev`, the one the person was shown.
+/// `rev` is the revision the person was shown.
 #[must_use]
 pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdict) -> ActionCall {
     let (word, note) = match verdict {
@@ -115,7 +99,7 @@ pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdic
     call
 }
 
-/// Presses the top panel button of `workspace` that has `key`: the leader chord's second key.
+/// `key` is the leader chord's second key.
 #[must_use]
 pub fn button_press_call(workspace: &str, key: &str) -> ActionCall {
     ActionCall::new(
@@ -124,31 +108,28 @@ pub fn button_press_call(workspace: &str, key: &str) -> ActionCall {
     )
 }
 
-/// Starts item `id` of `repo`, as the tmux sidebar's new-workspace prompt does.
 #[must_use]
 pub fn start_call(repo: &str, id: &str) -> ActionCall {
     ActionCall::new(START, [("repo", repo.into()), ("id", id.into())])
 }
 
-/// Freezes `workspace`, as the tmux sidebar's `z` does.
 #[must_use]
 pub fn icebox_call(workspace: &str) -> ActionCall {
     ActionCall::new(ICEBOX, [("workspace", workspace.into())])
 }
 
-/// Thaws the frozen `workspace`.
 #[must_use]
 pub fn thaw_call(workspace: &str) -> ActionCall {
     ActionCall::new(THAW, [("workspace", workspace.into())])
 }
 
-/// Restarts the agent of `workspace` on its handoff.
+/// Restarts the agent on its handoff.
 #[must_use]
 pub fn relaunch_call(workspace: &str) -> ActionCall {
     ActionCall::new(RELAUNCH, [("workspace", workspace.into())])
 }
 
-/// Begins the removal of `workspace` with the `kill` cause, as the tmux sidebar's confirmed `d` does.
+/// Removes with the `kill` cause.
 #[must_use]
 pub fn kill_call(workspace: &str) -> ActionCall {
     ActionCall::new(
@@ -161,7 +142,7 @@ pub fn kill_call(workspace: &str) -> ActionCall {
     )
 }
 
-/// Approves request `id` as it was shown (`digest`); `workspace` also lets the workspace run what it asks later.
+/// `digest` is the request as shown; `workspace` also lets the workspace run what it asks later.
 #[must_use]
 pub(crate) fn request_approve_call(id: &str, digest: &str, workspace: bool) -> ActionCall {
     let mut call = ActionCall::new(
@@ -174,7 +155,7 @@ pub(crate) fn request_approve_call(id: &str, digest: &str, workspace: bool) -> A
     call
 }
 
-/// Denies request `id` as it was shown (`digest`).
+/// `digest` is the request as shown.
 #[must_use]
 pub(crate) fn request_deny_call(id: &str, digest: &str) -> ActionCall {
     ActionCall::new(REQUEST_DENY, [("id", id.into()), ("digest", digest.into())])
@@ -296,7 +277,7 @@ mod tests {
         );
     }
 
-    /// The daemon's own table says what each call stands for, so a rename there fails here.
+    /// Checked against the daemon's own table, so a rename there fails here.
     #[test]
     fn the_daemon_accepts_each_call_as_a_command_and_agrees_on_who_may_ask() {
         let calls = [

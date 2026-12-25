@@ -1,5 +1,4 @@
-//! `HoverCard`: everything about one workspace, beside its card. [`HoverLook`] holds what it says; [`hover_card`] draws it.
-//! It takes no pointer input and no focus.
+//! Takes no pointer input and no focus.
 
 use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, relative, rgb};
 use gpui_component::{Icon, Sizable as _};
@@ -12,7 +11,7 @@ use crate::context_gauge::ContextGauge;
 use crate::fonts::Typeset as _;
 use crate::workspace_card::{PriorityMark, priority_of, segment_token};
 
-/// The names of the gates `segments` returns, in its order.
+/// In the order `segments` returns.
 const STAGES: [&str; 11] = [
     "Plan",
     "Implement",
@@ -26,7 +25,7 @@ const STAGES: [&str; 11] = [
     "Mergeable",
     "Merged",
 ];
-/// The position of the mergeable gate, which reads `ready` once everything before it is settled.
+/// The mergeable gate reads `ready` once everything before it is settled.
 const MERGEABLE: usize = 9;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,7 +38,7 @@ pub(crate) struct StageRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HoverLook {
     title: String,
-    /// One `repo · branch` line for each claim.
+    /// `repo · branch`.
     repos: Vec<String>,
     link: Option<String>,
     state: Option<&'static str>,
@@ -102,7 +101,7 @@ fn stages(card: &Card) -> Vec<(&'static str, Vec<StageRow>)> {
         .collect()
 }
 
-/// What the claimed PRs' checks say: the failing names first, then whether any still run.
+/// Failing names first, then whether any still run.
 fn checks(card: &Card) -> Option<String> {
     let claims = || card.claims.iter().filter(|claim| claim.pr.is_some());
     claims().next()?;
@@ -125,7 +124,6 @@ fn checks(card: &Card) -> Option<String> {
     })
 }
 
-/// What opens the item and the key that does.
 fn link_line(item: &str, url: &str) -> String {
     let place = if url.starts_with("https://github.com/") {
         "on GitHub"
@@ -201,7 +199,6 @@ fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
     rgb(theme.color(token).hex())
 }
 
-/// A part of the card under a rule.
 fn part(theme: &Theme) -> Div {
     div()
         .flex()

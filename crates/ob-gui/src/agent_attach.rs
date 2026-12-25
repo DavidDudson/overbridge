@@ -1,24 +1,22 @@
-//! The agent session the server owns for a workspace: the window asks for it and attaches, and never starts its own `claude`.
+//! The server owns the workspace's agent session: the window attaches and never starts its own `claude`.
 //!
-//! Assumed server interface, owned by the daemon's session work: `POST /agent/ensure/<ws>` starts the workspace's agent session when it
-//! is not running and answers `{"id": "<session id>", "session": "<claude session id>"}` (`session` once the agent has recorded one).
+//! `POST /agent/ensure/<ws>` starts the session when it is not running and answers
+//! `{"id": "<session id>", "session": "<claude session id>"}` (`session` once the agent has recorded one).
 
 use ob_gui_views::FetchError;
 use serde::Deserialize;
 
 use crate::daemon::Daemon;
 
-/// What the server answers for a workspace's agent.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub(crate) struct AgentSession {
-    /// The session to attach to.
     pub(crate) id: String,
-    /// The agent's own session id, for the resume line; none until it records one.
+    /// For the resume line; none until the agent records one.
     #[serde(default)]
     pub(crate) session: Option<String>,
 }
 
-/// A session id that is one path segment of letters, digits, `-`, `_` and `.`.
+/// One path segment of letters, digits, `-`, `_` and `.`.
 fn plain(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 128
@@ -27,7 +25,6 @@ fn plain(id: &str) -> bool {
             .all(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_' | '.'))
 }
 
-/// Asks the server to ensure the agent session of `ws` and returns it, or why it could not.
 pub(crate) fn ensure(daemon: &Daemon, ws: &str) -> Result<AgentSession, String> {
     let reply = daemon
         .call("POST", &format!("/agent/ensure/{ws}"))
@@ -59,7 +56,6 @@ mod tests {
 
     use super::*;
 
-    /// Answers each connection with the next canned reply and returns the request lines it saw.
     fn answer_each(
         replies: Vec<&'static str>,
         sock: &Path,

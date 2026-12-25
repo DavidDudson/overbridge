@@ -1,5 +1,5 @@
-//! A `log` sink on stderr. GPUI reports a failed adapter, surface or swapchain through `log`, which is silent with no logger,
-//! so a window that cannot paint printed nothing. Warnings and errors always show; `OB_GUI_LOG=info|debug|trace` shows more.
+//! GPUI reports a failed adapter, surface or swapchain through `log`, so without this sink a window that cannot paint prints
+//! nothing. Warnings and errors always show; `OB_GUI_LOG=info|debug|trace` shows more.
 
 use std::io::Write as _;
 
@@ -28,8 +28,8 @@ impl Log for Stderr {
     fn flush(&self) {}
 }
 
-/// Dependencies whose warnings are about optional services (the D-Bus settings portal is absent without a desktop
-/// session) show only at `OB_GUI_LOG=debug`; their errors still show.
+/// Their warnings are about optional services (the D-Bus settings portal is absent without a desktop session), so they show
+/// only at `OB_GUI_LOG=debug`; errors still show.
 fn quiet_ceiling(target: &str) -> Level {
     if target == "zbus" || target.starts_with("zbus::") {
         Level::Error
@@ -38,13 +38,13 @@ fn quiet_ceiling(target: &str) -> Level {
     }
 }
 
-/// The level `OB_GUI_LOG` names; warnings when it is unset or not a level.
+/// Warnings when unset or not a level.
 pub(crate) fn level_of(text: Option<&str>) -> Level {
     text.and_then(|name| name.parse().ok())
         .unwrap_or(Level::Warn)
 }
 
-/// Installs the sink; a second call is ignored.
+/// A second call is ignored.
 pub(crate) fn init(text: Option<&str>) {
     let level = level_of(text);
     if log::set_boxed_logger(Box::new(Stderr(level))).is_ok() {

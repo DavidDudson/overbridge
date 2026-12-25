@@ -1,10 +1,10 @@
-//! The stack of notices: what stays, what leaves and when. Times are what has passed since any fixed start.
+//! Times are what has passed since any fixed start.
 
 use std::time::Duration;
 
 use crate::metrics::motion;
 
-/// How many notices show at once. Older ones are counted.
+/// Older ones are only counted.
 const SHOWN: usize = 3;
 
 fn stays() -> Duration {
@@ -13,7 +13,7 @@ fn stays() -> Duration {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeKind {
-    /// Stays until it is dismissed.
+    /// Stays until dismissed.
     NeedsYou,
     Done,
     Failed,
@@ -24,9 +24,8 @@ pub struct Notice {
     pub kind: NoticeKind,
     pub title: String,
     pub detail: String,
-    /// The label of its button, such as "Go there".
     pub action: Option<String>,
-    /// What it is about, such as a workspace; a newer notice about the same one replaces it.
+    /// A newer notice about the same target replaces this one.
     pub target: Option<String>,
 }
 
@@ -34,7 +33,7 @@ pub struct Notice {
 enum Clock {
     Stays,
     Leaves(Duration),
-    /// Under the pointer, with this much left.
+    /// Time left, held while under the pointer.
     Held(Duration),
 }
 
@@ -92,13 +91,12 @@ impl Notices {
         self.posted.retain(|posted| posted.id != id);
     }
 
-    /// Drops the notice about `target`.
     pub fn clear(&mut self, target: &str) {
         self.posted
             .retain(|posted| posted.notice.target.as_deref() != Some(target));
     }
 
-    /// Holds a notice while the pointer is on it, then gives it the time it had left.
+    /// Holds the notice while the pointer is on it, then gives it the time it had left.
     pub fn hover(&mut self, now: Duration, id: u64, over: bool) {
         let Some(posted) = self.posted.iter_mut().find(|posted| posted.id == id) else {
             return;
@@ -110,7 +108,6 @@ impl Notices {
         };
     }
 
-    /// Drops what is due. True when something left.
     pub fn expire(&mut self, now: Duration) -> bool {
         let before = self.posted.len();
         self.posted
@@ -118,7 +115,7 @@ impl Notices {
         self.posted.len() < before
     }
 
-    /// When to call [`Self::expire`] next. `None` when nothing is leaving.
+    /// `None` when nothing is leaving.
     #[must_use]
     pub fn next_expiry(&self) -> Option<Duration> {
         self.posted
@@ -130,13 +127,12 @@ impl Notices {
             .min()
     }
 
-    /// The newest ones, oldest first.
+    /// Oldest first.
     #[must_use]
     pub fn shown(&self) -> &[Posted] {
         self.posted.get(self.hidden()..).unwrap_or_default()
     }
 
-    /// How many older ones are not shown.
     #[must_use]
     pub const fn hidden(&self) -> usize {
         self.posted.len().saturating_sub(SHOWN)

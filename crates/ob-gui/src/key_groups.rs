@@ -1,8 +1,6 @@
-//! The one table of the window's keys, grouped by where they apply. The shortcuts sheet reads it.
-//!
-//! Screens, chords and list keys come from the tables that bind them. A pane's keys are rows here; a test presses every key
-//! on each pane and fails on a row it does not take or a key that has no row. The chunk view and the composer take any
-//! key as their own or as text, so their rows are checked by hand.
+//! Screens, chords and list keys come from the tables that bind them. A pane's keys are rows here; a test presses every key on
+//! each pane and fails on a row it does not take or a key with no row. The chunk view and the composer take any key as their
+//! own or as text, so their rows are checked by hand.
 
 use ob_gui_api::{WORKSPACE_LIST, action_commands};
 
@@ -10,7 +8,6 @@ use crate::chords::CHORDS;
 use crate::controller::{HISTORY_KEYS, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY};
 use crate::screens::{SCREENS, key_label};
 
-/// Where keys apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Place {
     Window,
@@ -29,7 +26,6 @@ pub(crate) enum Place {
     Composer,
 }
 
-/// Keys that do one thing, as the panes name them.
 struct Row {
     keys: &'static [&'static str],
     does: &'static str,
@@ -158,7 +154,7 @@ const COMPOSER: &[Row] = &[
     row(&["escape"], "Clear"),
 ];
 
-/// The panes' groups, after the window's own.
+/// Listed after the window's own groups.
 const PANES: [(Place, &str, &[Row]); 11] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
@@ -173,16 +169,14 @@ const PANES: [(Place, &str, &[Row]); 11] = [
     (Place::Composer, "Chat composer", COMPOSER),
 ];
 
-/// One row of the sheet.
 pub(crate) struct Binding {
-    /// The first key, as the keymap writes it: what pressing the row means.
+    /// What pressing the row means, as the keymap writes it.
     pub(crate) key: String,
-    /// Every key, as shown.
+    /// As shown.
     pub(crate) keys: String,
     pub(crate) does: String,
 }
 
-/// One heading of the sheet and its keys, with what each does.
 pub(crate) struct Group {
     pub(crate) place: Place,
     pub(crate) title: &'static str,
@@ -197,7 +191,6 @@ fn binding(key: &str, keys: String, does: &str) -> Binding {
     }
 }
 
-/// A key as the sheet writes it.
 fn shown(key: &str) -> String {
     match key {
         " " => "space".to_owned(),
@@ -297,7 +290,7 @@ fn list() -> Group {
     }
 }
 
-/// Every group, the one for `here` first and the rest in their fixed order. `leader` is the button chord, when one is set.
+/// The group for `here` is first, the rest in fixed order. `leader` is the button chord, when one is set.
 pub(crate) fn groups(here: Place, leader: Option<&str>) -> Vec<Group> {
     let panes = PANES.iter().map(|(place, title, rows)| Group {
         place: *place,
@@ -327,7 +320,7 @@ mod tests {
 
     use super::*;
 
-    /// Every key a pane could be given: printable and named ones, plain, with Ctrl, and letters and Tab with Shift.
+    /// Printable and named keys, plain and with Ctrl; letters and Tab also with Shift.
     fn presses() -> Vec<Key> {
         let named = [
             "space",
@@ -363,7 +356,7 @@ mod tests {
         .collect()
     }
 
-    /// The names of the keys `takes` answers to, and `q` when the shell closes the pane on it.
+    /// Includes `q` when the shell closes the pane on it.
     fn taken(closes: bool, takes: impl Fn(&Key) -> bool) -> BTreeSet<String> {
         presses()
             .iter()

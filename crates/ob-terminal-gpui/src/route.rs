@@ -1,5 +1,3 @@
-//! What a terminal event does: bytes for the program, or a move of the selection or the history.
-
 use ob_terminal::{
     CellPoint, CellSide, InputModes, Modifiers, MouseButton, MouseEvent, MouseKind, MouseTracking,
     ScrollBy, SelectionKind, Wheel, WheelDirection, encode_key, encode_mouse, encode_wheel_arrows,
@@ -7,48 +5,33 @@ use ob_terminal::{
 
 use crate::view::{PointerPhase, TerminalEvent};
 
-/// A change of the screen the reader thread makes, since it owns the screen.
+/// Applied by the reader thread, which owns the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Command {
-    /// The pane holds this many cells now.
     Resize {
-        /// Width in cells.
         columns: u16,
-        /// Height in rows.
         rows: u16,
     },
-    /// Start a selection.
     Begin {
-        /// Simple, word or line.
         kind: SelectionKind,
-        /// The cell.
         cell: CellPoint,
-        /// The half of the cell.
         side: CellSide,
     },
-    /// Extend the selection.
     Extend {
-        /// The cell.
         cell: CellPoint,
-        /// The half of the cell.
         side: CellSide,
     },
-    /// Move the viewport in the history.
     Scroll(ScrollBy),
-    /// Drop the selection.
     Deselect,
 }
 
-/// What to do for one event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Action {
-    /// Write these bytes to the program.
     Write(Vec<u8>),
-    /// Change the screen.
     Command(Command),
 }
 
-/// Wheel reports sent for one scroll, so a fast wheel cannot flood the program.
+/// Per scroll, so a fast wheel cannot flood the program.
 const MAX_WHEEL_REPORTS: usize = 20;
 
 const fn selection_kind(clicks: usize) -> SelectionKind {
@@ -122,7 +105,7 @@ fn scroll(lines: i32, cell: CellPoint, modifiers: Modifiers, modes: InputModes) 
     }
 }
 
-/// Typing writes to the program, shows the live screen again and drops a selection; nothing to write does none of it.
+/// Typing also shows the live screen and drops a selection; nothing to write does none of it.
 fn typed(bytes: Vec<u8>) -> Vec<Action> {
     if bytes.is_empty() {
         return Vec::new();
@@ -134,7 +117,6 @@ fn typed(bytes: Vec<u8>) -> Vec<Action> {
     ]
 }
 
-/// The actions for one event of the view, given what the program asked for.
 #[must_use]
 pub(crate) fn route(event: &TerminalEvent, modes: InputModes) -> Vec<Action> {
     match event {

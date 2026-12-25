@@ -1,98 +1,64 @@
-//! Keys of the diff pane and what each does to the state. Pure: the pane maps a GPUI key to `ob_gui_api::Key`.
+//! Pure: the pane maps a GPUI key to `ob_gui_api::Key`.
 
 use ob_action::Scope;
 use ob_diffview::Mode;
 use ob_gui_api::{Key, Modifiers};
 use ob_gui_diff::{DiffState, Move, PatchAction};
 
-/// What a key asks of the diff.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
-    /// Cursor one row down.
     Down,
-    /// Cursor one row up.
     Up,
-    /// Cursor one page down.
     PageDown,
-    /// Cursor one page up.
     PageUp,
-    /// Cursor to the first row.
     Top,
-    /// Cursor to the last row.
     Bottom,
-    /// Next hunk header.
     NextHunk,
-    /// Previous hunk header.
     PrevHunk,
-    /// Next file header.
     NextFile,
-    /// Previous file header.
     PrevFile,
-    /// Fold or unfold the hunk under the cursor.
     ToggleFold,
-    /// Fold every hunk.
     FoldAll,
-    /// Unfold every hunk.
     ExpandAll,
-    /// Switch between split and inline.
     ToggleMode,
-    /// Switch between the focused view and everything.
     ToggleEverything,
-    /// Switch the focused view between context and relaxed context.
     ToggleRelaxed,
-    /// Start or end a selection.
     Select,
-    /// Copy the selection.
     Copy,
-    /// Stage, unstage or revert the hunk under the cursor.
     Patch(PatchAction),
-    /// Open the file under the cursor in the editor, at its line.
     Edit,
-    /// Turn follow mode on or off.
     Follow,
-    /// Compare the next scope.
     SwitchScope,
-    /// Show the turn before the one shown.
     OlderTurn,
-    /// Show the turn after the one shown.
     NewerTurn,
-    /// Open the file list.
     Files,
 }
 
-/// What the shell has to do after a command: the pane runs nothing itself.
+/// The shell carries it out; the pane runs nothing itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
-    /// Only the view changed.
     None,
-    /// Put this text on the clipboard.
     Copy(String),
     /// Pipe `patch` to the `git apply` of `action`, then reload the diff.
     Patch {
-        /// What to do with the hunk.
         action: PatchAction,
-        /// The one-hunk patch.
         patch: String,
     },
-    /// Read the diff of this scope and show it.
     Scope(Scope),
-    /// Read the diff of the turn that began at this time and show it.
+    /// The turn that began at this time.
     Turn(u64),
-    /// Follow mode was turned on or off: the shell starts or stops reloading the diff.
+    /// The shell starts or stops reloading the diff.
     Follow,
-    /// Open the diff's file number `file` in the editor at `line`, the cursor's.
     Edit {
-        /// The file's index in the diff.
         file: usize,
-        /// The line to open at; none on a file header.
+        /// None on a file header.
         line: Option<usize>,
     },
 }
 
-/// The scopes the pane switches between, in the order it shows them.
+/// In display order.
 pub const SCOPES: [Scope; 3] = [Scope::Branch, Scope::Uncommitted, Scope::Turn];
 
-/// What the switch calls `scope`.
 #[must_use]
 pub const fn scope_label(scope: Scope) -> &'static str {
     match scope {
@@ -103,7 +69,6 @@ pub const fn scope_label(scope: Scope) -> &'static str {
     }
 }
 
-/// The scope after `scope`, round [`SCOPES`].
 #[must_use]
 pub const fn next_scope(scope: Scope) -> Scope {
     match scope {
@@ -113,7 +78,7 @@ pub const fn next_scope(scope: Scope) -> Scope {
     }
 }
 
-/// The command of a key, if it is one of the pane's. Revert needs shift, since it loses work.
+/// Revert needs shift, since it loses work.
 #[must_use]
 pub fn command(key: &Key) -> Option<Command> {
     let shift = key.modifiers.contains(Modifiers::SHIFT);
@@ -154,7 +119,6 @@ pub fn command(key: &Key) -> Option<Command> {
     })
 }
 
-/// Runs a command on the state for a window of `height` rows.
 pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
     match command {
         Command::Down => state.move_cursor(Move::Down(1), height),
@@ -188,7 +152,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         Command::ToggleEverything => state.toggle_everything(height),
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
-        // the pane holds the scope, the turn and the file list, so it answers these itself
+        // the pane holds the scope, turn and file list, so it answers these itself
         Command::SwitchScope | Command::OlderTurn | Command::NewerTurn | Command::Files => {}
         Command::Copy => {
             let text = state.selected_text();

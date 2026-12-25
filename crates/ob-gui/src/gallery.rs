@@ -1,23 +1,22 @@
-//! The gallery: every theme token with its colour, the type, size and motion tokens, the contrast floors the theme must keep with their ratios now, the stub
-//! scenarios and the frame counts of the window. A development view; the palette's "Gallery" entry shows it over the window.
+//! A development view; the palette's "Gallery" entry shows it over the window.
 
 use ob_gui_api::metrics::{motion, radius, size, space, text};
 use ob_gui_api::{Command, Target, Theme, Token};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{Span, ViewLine};
 
-/// The frame the window has to build in, in microseconds (60 Hz).
+/// Microseconds; 60 Hz.
 const FRAME_BUDGET_MICROS: u64 = 16_700;
-/// The most renders an idle window may do over its hold.
+/// Over the idle hold.
 const IDLE_RENDER_LIMIT: u64 = 30;
 
-/// The button key that shows and hides the gallery; it never reaches a server.
+/// Never reaches a server.
 pub(crate) const TOGGLE: &str = "gallery:toggle";
 
-/// The button key of a theme switch; it never reaches a server.
+/// Never reaches a server.
 const THEME_PREFIX: &str = "theme:";
 
-/// The palette entries that draw the window with a built-in theme, until it closes.
+/// The theme lasts until the window closes.
 pub(crate) fn theme_commands() -> Vec<Command> {
     Theme::builtins()
         .map(|(name, title)| Command {
@@ -27,12 +26,10 @@ pub(crate) fn theme_commands() -> Vec<Command> {
         .collect()
 }
 
-/// The theme a pressed button names, none for any other button.
 pub(crate) fn theme_of(button: &str) -> Option<Theme> {
     button.strip_prefix(THEME_PREFIX).and_then(Theme::builtin)
 }
 
-/// The line naming the themes to switch between.
 fn themes() -> ViewLine {
     let titles: Vec<&str> = Theme::builtins().map(|(_, title)| title).collect();
     ViewLine::plain(
@@ -41,7 +38,7 @@ fn themes() -> ViewLine {
     )
 }
 
-/// A token's colour as `#rrggbb`.
+/// `#rrggbb`.
 fn hex(theme: &Theme, token: Token) -> String {
     format!("#{:06x}", theme.color(token).hex())
 }
@@ -61,7 +58,6 @@ const fn line(spans: Vec<Span>) -> ViewLine {
     }
 }
 
-/// The contrast rows: one per floor, passing or failing, with the ratio and the colours compared.
 fn contrast(theme: &Theme) -> Vec<ViewLine> {
     let checks = Theme::contrast_checks();
     let failing = checks
@@ -100,7 +96,6 @@ fn contrast(theme: &Theme) -> Vec<ViewLine> {
     rows
 }
 
-/// A row per token: its name drawn in its own colour, then its hex.
 fn swatches(theme: &Theme) -> Vec<ViewLine> {
     let mut rows = vec![heading("Tokens")];
     rows.extend(Token::all().map(|token| {
@@ -114,7 +109,6 @@ fn swatches(theme: &Theme) -> Vec<ViewLine> {
     rows
 }
 
-/// What the window has rendered: the count and the build time against the frame, and the idle limit.
 fn frames(renders: u64, p95_micros: u64) -> Vec<ViewLine> {
     let within = if p95_micros <= FRAME_BUDGET_MICROS {
         Token::StatusDone
@@ -138,7 +132,6 @@ fn frames(renders: u64, p95_micros: u64) -> Vec<ViewLine> {
     ]
 }
 
-/// A row per type style, then a row per group of pixel and millisecond values.
 fn metric_rows() -> Vec<ViewLine> {
     let mut rows = vec![heading("Type")];
     rows.extend(text::ALL.map(|(name, style)| {
@@ -171,7 +164,7 @@ fn metric_rows() -> Vec<ViewLine> {
     rows
 }
 
-/// The whole gallery. `stubbed` says whether the scenario entries work, `renders` and `p95_micros` are the window's frame stats.
+/// `stubbed` says whether the scenario entries work.
 pub(crate) fn rows(theme: &Theme, stubbed: bool, renders: u64, p95_micros: u64) -> Vec<ViewLine> {
     let mut rows = vec![heading("Gallery (esc closes)"), blank()];
     rows.push(heading("Themes"));

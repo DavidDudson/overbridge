@@ -1,8 +1,8 @@
-//! The Alt chords the window handles itself, and what each asks of it. Pure over the key event, so a chord is tested without a window.
+//! Pure over the key event, so chords are tested without a window.
 
 use gpui::KeyDownEvent;
 
-/// `?`, typed with no Ctrl, Alt or platform key, shows or hides the shortcuts sheet.
+/// `?` with no Ctrl, Alt or platform key.
 pub(crate) fn is_help(keystroke: &gpui::Keystroke) -> bool {
     let modifiers = &keystroke.modifiers;
 
@@ -12,83 +12,76 @@ pub(crate) fn is_help(keystroke: &gpui::Keystroke) -> bool {
         && !modifiers.platform
 }
 
-/// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
+/// Takes the keyboard from a terminal pane back to the workspace list.
 pub(crate) fn is_leave(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "escape"
 }
 
-/// Alt-T hands the keyboard to the top pane and back.
+/// Moves the keyboard to the top pane and back.
 pub(crate) fn is_toggle_top(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "t"
 }
 
-/// Alt-N hands the keyboard to the turns panel and back.
+/// Moves the keyboard to the turns panel and back.
 pub(crate) fn is_toggle_turns(event: &KeyDownEvent) -> bool {
     plain_alt(event) && event.keystroke.key == "n"
 }
 
-/// Alt-M shows or hides the review statistics.
+/// The review statistics.
 pub(crate) fn is_toggle_perf(event: &KeyDownEvent) -> bool {
     plain_alt(event) && event.keystroke.key == "m"
 }
 
-/// Whether an agent runs this window: its decisions are the user's, so the pane refuses them.
+/// Decisions are the user's, so the pane refuses them when an agent runs the window.
 pub(crate) fn under_agent() -> bool {
     std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty())
 }
 
-/// Alt-D shows or hides the diff of the tab.
 pub(crate) fn is_toggle_diff(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "d"
 }
 
-/// Alt-S switches the tab between the agent and the shell.
 pub(crate) fn is_toggle_shell(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "s"
 }
 
-/// Alt-E opens the editor on the file named by `OB_GUI_EDIT`.
+/// Opens the file named by `OB_GUI_EDIT`.
 pub(crate) fn is_open_editor(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "e"
 }
 
-/// Alt-W opens the next workspace that waits on the user, as tmux's `next` does.
 pub(crate) fn is_next_waiting(event: &KeyDownEvent) -> bool {
     plain_alt(event) && event.keystroke.key == "w"
 }
 
-/// Alt-X closes the focused tab.
 pub(crate) fn is_close_tab(event: &KeyDownEvent) -> bool {
     plain_alt(event) && event.keystroke.key == "x"
 }
 
-/// Alt held with no Ctrl, Shift or platform key, so a wider chord reaches the terminal.
+/// No other modifier, so a wider chord reaches the terminal.
 pub(crate) const fn plain_alt(event: &KeyDownEvent) -> bool {
     let modifiers = &event.keystroke.modifiers;
     modifiers.alt && !modifiers.control && !modifiers.shift && !modifiers.platform
 }
 
-/// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
+/// Types the command that resumes the agent's session in the real `claude` TUI into the shell.
 pub(crate) fn is_resume(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
 }
 
-/// Alt-I shows or hides the chat composer.
 pub(crate) fn is_toggle_composer(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "i"
 }
 
-/// Alt-L shows or hides the work waiting for local review.
+/// The work waiting for local review.
 pub(crate) fn is_toggle_review(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "l"
 }
 
-/// Alt-P shows or hides the proposals.
 pub(crate) fn is_toggle_proposals(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "p"
 }
 
-/// Alt-R shows or hides the requests that wait on the user.
 pub(crate) fn is_toggle_requests(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "r"
 }
@@ -117,7 +110,7 @@ fn is_numbered_workspace(event: &KeyDownEvent) -> bool {
     matches!(moves(event), Some(TabMove::Goto(_)))
 }
 
-/// One chord as the shortcuts sheet lists it.
+/// As the shortcuts sheet lists it.
 pub(crate) struct Chord {
     pub(crate) key: &'static str,
     pub(crate) does: &'static str,
@@ -155,7 +148,6 @@ pub(crate) const CHORDS: [Chord; 19] = [
     chord("alt-m", "Review statistics", is_toggle_perf),
 ];
 
-/// A move between tabs or workspaces an Alt chord asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TabMove {
     Cycle(bool),
@@ -163,8 +155,7 @@ pub(crate) enum TabMove {
     Goto(usize),
 }
 
-/// Alt-. and Alt-, move to the next and previous workspace and Alt-1 to Alt-9 to the workspace of that number, as the
-/// tmux bindings do; Alt-] and Alt-[ cycle the opened tabs.
+/// The workspace chords match the tmux bindings; Alt-] and Alt-[ cycle the opened tabs.
 pub(crate) fn tab_move(alt: bool, key: &str) -> Option<TabMove> {
     if !alt {
         return None;

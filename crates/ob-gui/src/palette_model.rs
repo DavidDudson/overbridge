@@ -1,5 +1,5 @@
-//! What the command palette lists and what each choice does. The actions come from the table the shortcuts sheet reads
-//! (`key_groups`), and choosing one presses its key, so the window has one way to do each thing.
+//! Actions come from the table the shortcuts sheet reads (`key_groups`), and choosing one presses its key, so the window has
+//! one way to do each thing.
 
 use std::collections::BTreeMap;
 
@@ -16,25 +16,23 @@ use crate::tabs;
 const NUMBERED: &str = "alt-1";
 const NO_WORKSPACE: &str = "no workspace is open";
 
-/// What choosing an entry does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Choice {
-    /// Press a key of the window or of the pane that has the keyboard.
+    /// A key of the window or of the pane that has the keyboard.
     Key(String),
-    /// Press a workspace list key, wherever the keyboard is.
+    /// A workspace list key, wherever the keyboard is.
     List(String),
     Command(Target),
     Workspace(String),
 }
 
-/// What the window was started with that a chord needs.
+/// Startup state that a chord needs.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Setup {
     pub(crate) chat: bool,
     pub(crate) editor: bool,
 }
 
-/// What the workspace list's cursor is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Cursor {
     Nowhere,
@@ -42,24 +40,24 @@ pub(crate) enum Cursor {
     Fold,
 }
 
-/// The window's state, as far as it decides what can run.
+/// Only what decides which entries can run.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct State<'a> {
     pub(crate) here: Place,
     pub(crate) leader: Option<&'a str>,
-    /// Every workspace in list order, with whether it is iceboxed.
+    /// In list order, with whether each is iceboxed.
     pub(crate) workspaces: &'a [(&'a str, bool)],
     pub(crate) focused: bool,
     pub(crate) cursor: Cursor,
-    /// Whether a field takes what is typed.
+    /// A field takes what is typed.
     pub(crate) typing: bool,
-    /// How many tabs are open, and how many workspaces wait and are not iceboxed.
+    /// Open tabs, and waiting workspaces that are not iceboxed.
     pub(crate) tabs: usize,
     pub(crate) waiting: usize,
-    /// Whether something covers the pane, which the leader chord does not reach through.
+    /// The leader chord does not reach through what covers the pane.
     pub(crate) covered: bool,
     pub(crate) setup: Setup,
-    /// The window's own commands, then the focused workspace's top buttons.
+    /// Window commands, then the focused workspace's top buttons.
     pub(crate) commands: &'a [Command],
     pub(crate) buttons: &'a [Command],
 }
@@ -84,7 +82,7 @@ fn entry(id: &str, label: &str, key: Option<String>, reason: Option<String>) -> 
     entry
 }
 
-/// Why a window chord cannot run now; none when it can.
+/// None when it can run.
 fn blocked(key: &str, state: &State<'_>) -> Option<&'static str> {
     let (met, why) = match key {
         "alt-i" if !state.setup.chat => (false, "chat is off (gui-chat.enabled)"),
@@ -155,7 +153,7 @@ impl Builder {
 
     fn pane_row(&mut self, group: Place, title: &str, row: &Binding, state: &State<'_>) {
         let id = format!("pane:{title}:{}", row.key);
-        // a field would take a key that types, the composer's own being what it reads
+        // A field would take a key that types; the composer's own rows are what it reads.
         let typed = state.typing && group != Place::Composer && row.key.chars().count() == 1;
         let reason = if group == state.here {
             typed.then(|| "a field has the keyboard".to_owned())
@@ -182,7 +180,7 @@ impl Builder {
         }
     }
 
-    /// The screens with no tab of their own, then each orchestration tab under the key of its screen.
+    /// Screens with no tab, then each orchestration tab under its screen's key.
     fn screens(&mut self) {
         for screen in SCREENS.iter().filter(|screen| screen.tab.is_none()) {
             let id = format!("key:{}", screen.key);
@@ -214,7 +212,7 @@ impl Builder {
     }
 }
 
-/// The palette's "Actions" and "Go to" groups for `state`. What can run comes first.
+/// What can run comes first.
 pub(crate) fn model(state: &State<'_>) -> Model {
     let mut builder = Builder::default();
     for group in key_groups::groups(state.here, state.leader) {
@@ -251,7 +249,6 @@ pub(crate) fn model(state: &State<'_>) -> Model {
     }
 }
 
-/// The keystroke that the keymap name `key` stands for.
 pub(crate) fn keystroke(key: &str) -> Option<Keystroke> {
     let mut letters = key.chars();
     if let (Some(letter), None) = (letters.next(), letters.next()) {

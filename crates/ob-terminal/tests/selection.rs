@@ -1,5 +1,3 @@
-//! Selection, copy and scrollback through the screen.
-
 use ob_terminal::{
     CellPoint, CellSide, Highlight, Screen, ScreenConfig, ScrollBy, Scrollback, SelectionKind,
 };

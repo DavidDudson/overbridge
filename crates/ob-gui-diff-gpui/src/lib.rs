@@ -1,8 +1,4 @@
-//! The GPUI side of the GUI diff pane (#1077, #605): rows of an `ob-gui-diff` state drawn as elements.
-//!
-//! `rows` and `keys` take no window and carry the tests; `pane` is the thin element builder behind
-//! `ob_gui_api::Pane`. The pane never polls and holds no timer: it redraws only when the shell hands it a key,
-//! a resize, a scroll or new files.
+//! `rows` and `keys` take no window and carry the tests; `pane` only builds elements. The pane never polls and holds no timer: it redraws only on a key, resize, scroll or new files from the shell.
 
 mod keys;
 mod pane;

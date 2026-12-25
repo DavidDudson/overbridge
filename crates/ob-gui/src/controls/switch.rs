@@ -1,5 +1,4 @@
-//! `Switch`: turns a setting on or off where the change applies at once. One that applies on confirm takes a
-//! [`super::checkbox::Checkbox`].
+//! For a setting that applies at once; one that applies on confirm takes a [`super::checkbox::Checkbox`].
 
 use std::rc::Rc;
 
@@ -50,7 +49,7 @@ impl Switch {
         self
     }
 
-    /// Draws the focus ring without focus, for the gallery.
+    /// For the gallery.
     pub(crate) const fn show_focus(mut self, show: bool) -> Self {
         self.show_focus = show;
         self
@@ -106,8 +105,7 @@ impl RenderOnce for Switch {
             .px(px(f32::from(space::S4)))
             .child(track)
             .child(label)
-            // The wrapper only watches for focus. A click beside the track must not move focus to it, where Space
-            // and Enter would reach no switch.
+            // A click beside the track must not focus the wrapper, where Space and Enter would reach no switch.
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default());
         let ring = (self.show_focus || focused).then(|| colour(Token::Focus));
         ringed(row, ring).track_focus(&focus)

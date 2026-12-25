@@ -1,5 +1,4 @@
-//! `CommandPalette`: goes to or runs anything by typing part of its name. Recents show before typing, the first result is
-//! selected, and a query nothing matches offers to start a thread with it.
+//! Recents show before typing, the first result is selected, and a query nothing matches offers to start a thread with it.
 
 use std::ops::Range;
 
@@ -20,7 +19,7 @@ use crate::fonts::Typeset as _;
 
 const WIDTH: f32 = 560.0;
 const QUERY_ROW: f32 = 44.0;
-/// The content of a 32px row, inside the padding the library gives it.
+/// A 32px row less the library's padding.
 const ROW_CONTENT: f32 = 20.0;
 const RECENT: &str = "Recent";
 
@@ -28,10 +27,10 @@ const RECENT: &str = "Recent";
 pub(crate) struct Entry {
     pub(crate) id: SharedString,
     pub(crate) label: SharedString,
-    /// Drawn before the label, such as a pull request number.
+    /// Such as a pull request number.
     pub(crate) lead: Option<SharedString>,
     pub(crate) key: Option<SharedString>,
-    /// Why it cannot run now. It still shows.
+    /// An entry with a reason still shows.
     pub(crate) reason: Option<SharedString>,
 }
 
@@ -59,14 +58,13 @@ enum Row {
     NewThread(SharedString),
 }
 
-/// What was picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Chosen {
     Entry(SharedString),
     NewThread(SharedString),
 }
 
-/// Where `query` first occurs in `label`, ignoring case, as bytes of `label`.
+/// Case-insensitive; a byte range of `label`.
 fn matched(label: &str, query: &str) -> Option<Range<usize>> {
     let wanted: Vec<char> = query.chars().flat_map(char::to_lowercase).collect();
     if wanted.is_empty() {
@@ -92,7 +90,7 @@ fn section(title: &str, entries: Vec<Entry>) -> Option<(SharedString, Vec<Row>)>
     (!rows.is_empty()).then(|| (SharedString::from(title.to_owned()), rows))
 }
 
-/// The titled rows to show. `recents` are ids, newest first.
+/// `recents` are ids, newest first.
 fn sections(
     groups: &[Group],
     recents: &[SharedString],
@@ -143,7 +141,6 @@ fn results(shown: &[(SharedString, Vec<Row>)]) -> usize {
         .count()
 }
 
-/// A label with what was typed in bold and underlined.
 fn marked(label: SharedString, query: &str) -> StyledText {
     let style = HighlightStyle {
         font_weight: Some(FontWeight::BOLD),
@@ -239,7 +236,7 @@ impl CommandPalette {
         }
     }
 
-    /// A query nothing matches shows no rows, for a caller with no thread to start.
+    /// For a caller with no thread to start: a query nothing matches shows no rows.
     pub(crate) const fn without_new_thread(mut self) -> Self {
         self.offers_thread = false;
         self
@@ -255,7 +252,7 @@ impl CommandPalette {
             .update(cx, |state, cx| state.set_query(query, window, cx));
     }
 
-    /// Opens it a sixth of the window down, with the keyboard in its field. Escape closes it.
+    /// Escape closes it.
     pub(crate) fn open(palette: &Entity<Self>, window: &mut Window, cx: &mut gpui::App) {
         let state = palette.update(cx, |palette, _| {
             palette.in_dialog = true;
@@ -376,7 +373,6 @@ mod tests {
         ]
     }
 
-    /// Each section's title and the ids of its rows.
     fn shown(recents: &[&str], query: &str) -> Vec<(String, Vec<String>)> {
         let recents: Vec<SharedString> = recents.iter().map(|id| (*id).to_owned().into()).collect();
         sections(&groups(), &recents, query)

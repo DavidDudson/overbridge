@@ -1,5 +1,4 @@
-//! The text a selection copies: the diff lines with their `+`, `-` and space prefixes, a hunk header as it is and a
-//! file as `--- path`.
+//! Selected rows as unified diff lines: a file as `--- path`, a hunk as its header, a split pair as removed then added.
 
 use ob_diff::{DiffLine, FileDiff, LineKind};
 use ob_diffview::{Row, line_of};
@@ -24,8 +23,6 @@ fn push_line(out: &mut String, files: &[FileDiff], row: &Row, index: Option<usiz
     out.push('\n');
 }
 
-/// The rows as the lines of a unified diff: a file as `--- path`, a hunk as its header, a split pair as its
-/// removed line then its added one.
 #[must_use]
 pub(crate) fn rows_text(files: &[FileDiff], rows: &[Row]) -> String {
     let mut out = String::new();

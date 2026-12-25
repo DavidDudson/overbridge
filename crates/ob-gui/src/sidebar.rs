@@ -1,4 +1,4 @@
-//! The sidebar the window shows: ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
+//! ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
 
 use ob_gui_api::{
     Activity, Card, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitWindow, Priority,
@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use ob_state::{Block, Group, Rank, natural, order};
 
-/// The sidebar's cards in the server's order; `arranged` puts them in list order.
+/// In the server's order; `arranged` puts them in list order.
 pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
     sidebar
         .workspaces
@@ -20,7 +20,6 @@ pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
         .collect()
 }
 
-/// The server's version and the usage limits it read.
 pub(crate) fn server_facts(sidebar: &Sidebar) -> ServerFacts {
     let window = |read: ob_proto::gui::LimitWindow| LimitWindow {
         pct: read.pct,
@@ -37,19 +36,17 @@ pub(crate) fn server_facts(sidebar: &Sidebar) -> ServerFacts {
     }
 }
 
-/// The key of the block the group named `group` is in; none for no group or one this build does not know.
+/// None for no group or one this build does not know.
 fn block_of(group: Option<&str>) -> Option<String> {
     group
         .and_then(Group::from_key)
         .map(|found| found.block().label().to_owned())
 }
 
-/// The key of the one block the list starts with open.
 pub(crate) const fn first_open() -> &'static str {
     Block::NeedsYou.label()
 }
 
-/// A block's head text: its key with a capital.
 pub(crate) fn block_name(block: &str) -> String {
     let mut letters = block.chars();
 
@@ -58,14 +55,13 @@ pub(crate) fn block_name(block: &str) -> String {
         .map_or_default(|first| first.to_uppercase().chain(letters).collect())
 }
 
-/// The workspaces of one state inside a block.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Badge {
     pub(crate) group: Group,
     pub(crate) names: Vec<String>,
 }
 
-/// One badge per state among the cards of `block`, in list order.
+/// One badge per state among the block's cards, in list order.
 pub(crate) fn badges<'a>(cards: impl IntoIterator<Item = &'a Card>, block: &str) -> Vec<Badge> {
     let mut states: BTreeMap<Group, Vec<String>> = BTreeMap::new();
 
@@ -88,11 +84,10 @@ pub(crate) fn badges<'a>(cards: impl IntoIterator<Item = &'a Card>, block: &str)
         .collect()
 }
 
-/// What the collapsed sidebar shows.
 pub(crate) struct Rail<'a> {
     /// A plate per card that needs the user, or has no block, with the number Alt opens it by; frozen cards take none.
     pub(crate) plates: Vec<(&'a Card, Option<usize>)>,
-    /// The badges of each other block, in list order.
+    /// In list order.
     pub(crate) rest: Vec<(&'a str, Vec<Badge>)>,
 }
 
@@ -106,12 +101,12 @@ pub(crate) fn rail(cards: &[Card]) -> Rail<'_> {
             number = number.saturating_add(1);
             number
         });
-        // by the card's state, not its heading: a decorator's grouping renames `block`
+        // By the card's state, not its heading: a decorator's grouping renames `block`.
         match card.group.as_deref().and_then(Group::from_key) {
             Some(group) if group.block() != Block::NeedsYou => {
                 states.entry(group).or_default().push(card.ws.clone());
             }
-            // Alt reaches 1 to 9 only, and the plate has room for one digit
+            // Alt reaches 1 to 9 only, and the plate has room for one digit.
             Some(_) | None => plates.push((card, taken.filter(|number| *number <= 9))),
         }
     }
@@ -138,21 +133,19 @@ fn rank(card: &Card) -> Option<Rank> {
     })
 }
 
-/// How cards are ordered inside their group.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) enum ListSort {
-    /// Longest wait first: the order every sidebar shares (`ob_state::order`).
+    /// The order every sidebar shares (`ob_state::order`).
     #[default]
     Wait,
     Name,
-    /// Longest in the agent's present state first.
     Age,
-    /// A decorator's sort values, lowest first.
+    /// Lowest first.
     Decor(String),
 }
 
 impl ListSort {
-    /// The sort after this one: the built-in ones, then each decorator in `ids`, wrapping.
+    /// The built-in sorts, then each decorator in `ids`, wrapping.
     pub(crate) fn next(&self, ids: &[String]) -> Self {
         let after = |at: usize| ids.get(at).cloned().map_or(Self::Wait, Self::Decor);
 
@@ -177,10 +170,8 @@ impl ListSort {
     }
 }
 
-/// The heading of a workspace no decorator put in a group.
 const NO_GROUP: &str = "other";
 
-/// What the decorators said, as the last read of the sidebar carried it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Decorations {
     listed: Vec<SidebarDecorator>,
@@ -199,7 +190,7 @@ impl Decorations {
         }
     }
 
-    /// The ids, in config order, that `gave` says some workspace has something from.
+    /// In config order.
     fn offering(&self, gave: impl Fn(&RowDecor, &str) -> bool) -> Vec<String> {
         self.listed
             .iter()
@@ -208,7 +199,7 @@ impl Decorations {
             .collect()
     }
 
-    /// These, with the row of `ws` as it was when its card was last placed.
+    /// `row` is that of `ws` when its card was last placed.
     pub(crate) fn holding(&self, ws: &str, row: Option<RowDecor>) -> Self {
         let mut held = self.clone();
 
@@ -245,7 +236,7 @@ impl Decorations {
             )
     }
 
-    /// Each workspace's place among the values of decorator `id`, so a sort can use them as a wait.
+    /// So a sort can use a decorator's values as a wait.
     fn places(&self, id: &str) -> BTreeMap<&str, u64> {
         let mut values: Vec<(f64, &str)> = self
             .rows
@@ -270,8 +261,7 @@ impl Decorations {
             .collect()
     }
 
-    /// Puts each card in its group of decorator `id` and orders the groups: those the config names, then the rest by name,
-    /// then the cards with none. The order inside a group stays.
+    /// Groups the config names come first, then the rest by name, then cards with none. The order inside a group stays.
     fn group(&self, id: &str, cards: &mut [Card]) {
         let configured = self
             .listed
@@ -294,21 +284,19 @@ impl Decorations {
     }
 }
 
-/// How the list is arranged.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Arrangement {
     pub(crate) sort: ListSort,
-    /// The decorator whose groups head the list; the state blocks with none.
+    /// None means the state blocks.
     pub(crate) grouping: Option<String>,
 }
 
-/// What the list says above itself while it is not in its default view.
 pub(crate) fn view_caption(
     how: &Arrangement,
     cards: &[Card],
     hidden: Option<usize>,
 ) -> Option<String> {
-    // an unranked card leaves the list in the server's order
+    // An unranked card leaves the list in the server's order.
     let sort = if cards.iter().all(|card| rank(card).is_some()) {
         how.sort.clone()
     } else {
@@ -326,8 +314,8 @@ pub(crate) fn view_caption(
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-/// `list` by state group, or under a decorator's groups, then by the sort, then by name. A list with a card that has no rank
-/// keeps the server's order. The `held` card keeps the state group and times it had, so it stays where it is.
+/// A list with a card that has no rank keeps the server's order. The `held` card keeps the state group and times it had, so it
+/// stays where it is.
 pub(crate) fn arranged(
     mut list: Vec<Card>,
     held: Option<&Card>,
@@ -360,7 +348,7 @@ pub(crate) fn arranged(
                 ListSort::Decor(_) => places.get(card.ws.as_str()).copied().unwrap_or(u64::MAX),
             };
             if how.grouping.is_some() {
-                // one state group for all, so only the sort orders the cards inside a decorator's group
+                // One state group for all, so only the sort orders the cards inside a decorator's group.
                 found.group = Group::Idle;
             }
             Some((card.ws.as_str(), found))
@@ -378,7 +366,7 @@ pub(crate) fn arranged(
         });
         return list;
     };
-    // the TUI's name order: numbers by value, when every name is one it can judge
+    // Numbers order by value, when every name is one `natural` can judge.
     let by_name = if list.iter().all(|card| natural::judgeable(&card.ws)) {
         natural::compare
     } else {
@@ -407,7 +395,7 @@ pub(crate) fn arranged(
     sorted
 }
 
-/// One palette command per configured button of the top panel, titled with its text or key.
+/// Titled with the button's text or key.
 pub(crate) fn buttons(top: &Top) -> Vec<Command> {
     top.buttons
         .iter()
@@ -487,7 +475,7 @@ fn face(row: &SidebarRow) -> Face {
     }
 }
 
-/// A tool call as one line: a shell call by what it ran, any other by its name.
+/// A shell call by what it ran, any other by its name.
 fn tool_line(call: &RecentTool) -> String {
     let verb = if call.tool == "Bash" {
         "run".to_owned()
@@ -560,7 +548,7 @@ mod tests {
             card("e", "idle", false),
         ];
 
-        // as under a decorator's grouping
+        // As under a decorator's grouping.
         for card in &mut cards {
             card.block = Some("infra".to_owned());
         }

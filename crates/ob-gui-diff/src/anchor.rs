@@ -1,20 +1,18 @@
-//! A place in the diff that survives a rebuild of the layout: a fold or a mode change moves rows, not lines.
+//! Survives a layout rebuild: a fold or mode change moves rows, not lines.
 
 use ob_diffview::{HunkId, Row};
 
-/// What the cursor stands on, in terms the next layout can find again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Anchor {
     File(usize),
-    /// A note row, by file and note.
     Note(usize, usize),
-    /// A row of the findings section above the files.
+    /// In the findings section above the files.
     Loose(Option<usize>),
     Hunk(HunkId),
     Line(HunkId, usize),
 }
 
-/// The hunk a row belongs to; a file header has none.
+/// A file header has none.
 #[must_use]
 pub(crate) const fn hunk_of(row: &Row) -> Option<HunkId> {
     match row {
@@ -28,7 +26,7 @@ pub(crate) const fn hunk_of(row: &Row) -> Option<HunkId> {
     }
 }
 
-/// The anchor of a row. A split pair stands on its added line, or on its removed line when it has none.
+/// A split pair stands on its added line, else its removed line.
 #[must_use]
 pub(crate) const fn anchor_of(row: &Row) -> Anchor {
     match row {
@@ -79,7 +77,7 @@ fn holds(row: &Row, anchor: Anchor) -> bool {
 }
 
 impl Anchor {
-    /// The file it is in; none for a note no file takes.
+    /// None for a note no file takes.
     pub(crate) const fn file(self) -> Option<usize> {
         match self {
             Self::Line(id, _) | Self::Hunk(id) => Some(id.file),
@@ -89,7 +87,7 @@ impl Anchor {
     }
 }
 
-/// The row of an anchor, or of the hunk header, or of the file header it fell back to when a fold hid its line.
+/// Falls back to the hunk header, or file header, when a fold hid the line.
 #[must_use]
 pub(crate) fn find(rows: &[Row], anchor: Anchor) -> Option<usize> {
     let position = |wanted: Anchor| rows.iter().position(|row| holds(row, wanted));

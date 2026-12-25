@@ -1,5 +1,4 @@
-//! `ToolCall`: one thing an agent did, as a row of verb, reason, argument and result, over its output and the calls
-//! made inside it.
+//! One thing an agent did: verb, reason, argument and result, over its output and the calls made inside it.
 
 use std::rc::Rc;
 
@@ -17,20 +16,19 @@ use crate::controls::button::{Button, Variant};
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 
-/// The lines of output shown before "Show all".
+/// Shown before "Show all".
 const OUTPUT_LINES: usize = 12;
-/// The characters of one line drawn before "Show all", so a huge line is not laid out on every render.
+/// Drawn before "Show all", so a huge line is not laid out on every render.
 const LINE_CHARS: usize = 2000;
 
 type OnToggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// How far the call got, with the words that say so.
 #[derive(Debug, Clone)]
 pub(crate) enum Outcome {
-    /// Still running, for this long.
+    /// For this long.
     Live(SharedString),
-    /// Finished, with what it found, if that is worth a word.
+    /// With what it found, if that is worth a word.
     Done(Option<SharedString>),
     /// Held until the user answers a request or a plan.
     Waiting(SharedString),
@@ -43,7 +41,7 @@ impl Outcome {
         matches!(self, Self::Live(_))
     }
 
-    /// The result's ink, and the bar beside the output. `StatusRunning` never colours text.
+    /// `StatusRunning` never colours text.
     const fn look(&self) -> (Token, Token) {
         match self {
             Self::Live(_) => (Token::InkMuted, Token::StatusRunning),
@@ -64,7 +62,7 @@ impl Outcome {
         }
     }
 
-    /// Whether the output shows: a running call and a failed one open themselves until the user says otherwise.
+    /// A running or failed call opens until the user says otherwise.
     const fn open(&self, chosen: Option<bool>) -> bool {
         match (self, chosen) {
             (_, Some(open)) => open,
@@ -74,7 +72,6 @@ impl Outcome {
     }
 }
 
-/// Which lines of an output are drawn.
 #[derive(Debug, Clone, Copy)]
 enum Keep {
     /// A finished call shows its start.
@@ -84,7 +81,7 @@ enum Keep {
     All,
 }
 
-/// The lines of `output` to draw and, when some of it is left out, how many lines it has.
+/// Also the line count when some is left out.
 fn shown(output: &str, keep: Keep) -> (String, Option<usize>) {
     let lines: Vec<&str> = output.lines().collect();
     let total = lines.len();
@@ -156,13 +153,11 @@ impl ToolCall {
         }
     }
 
-    /// Why the agent did it.
     pub(crate) fn reason(mut self, reason: impl Into<SharedString>) -> Self {
         self.reason = reason.into();
         self
     }
 
-    /// Lines added and removed by an edit.
     pub(crate) const fn changed(mut self, added: usize, removed: usize) -> Self {
         self.changed = Some((added, removed));
         self
@@ -173,19 +168,18 @@ impl ToolCall {
         self
     }
 
-    /// The user's choice to open or close it, over the outcome's own.
+    /// Overrides the outcome's own.
     pub(crate) const fn open(mut self, open: bool) -> Self {
         self.open = Some(open);
         self
     }
 
-    /// Draws the whole output.
     pub(crate) const fn all(mut self, all: bool) -> Self {
         self.all = all;
         self
     }
 
-    /// The calls a sub-agent made inside this one.
+    /// A sub-agent's calls.
     pub(crate) fn nested(mut self, calls: Vec<Self>) -> Self {
         self.nested = calls;
         self
@@ -217,7 +211,6 @@ impl ToolCall {
         self
     }
 
-    /// Opens the diff at this edit.
     pub(crate) fn on_diff(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -334,7 +327,7 @@ impl ToolCall {
                     .child(words)
             }))
             .children(changed)
-            // The button is taller than the row: holding it in the row's height keeps the rows below still.
+            // The button is taller than the row; holding it to the row's height keeps the rows below still.
             .children(stop.map(|stop| {
                 div()
                     .flex()
@@ -369,7 +362,6 @@ impl ToolCall {
                 .variant(Variant::Ghost)
                 .on_click(move |event, window, cx| handler(event, window, cx))
         });
-        // Lines up under the reason.
         let indent = px(f32::from(size::VERB_COLUMN.saturating_add(space::S16)));
         let block = block(indent)
             .border_l(px(f32::from(space::S2)))
@@ -406,7 +398,6 @@ impl RenderOnce for ToolCall {
     }
 }
 
-/// What hangs under a row.
 fn block(indent: gpui::Pixels) -> Div {
     div()
         .flex()

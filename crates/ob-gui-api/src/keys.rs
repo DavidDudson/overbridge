@@ -1,9 +1,8 @@
-//! The key table every list pane shares: a key means the same action in every pane. It is the one table.
+//! A key means the same action in every list pane.
 
 use crate::pane::{Key, Modifiers};
 use crate::workspaces::Step;
 
-/// What a key does, in every pane that supports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Down,
@@ -40,7 +39,7 @@ pub enum Action {
     Item,
 }
 
-/// Every binding, in table order; the first key of an action is the one a legend shows.
+/// In table order; a legend shows the first key of an action.
 const KEYS: [(Action, &[&str]); 32] = [
     (Action::Down, &["j", "down"]),
     (Action::Up, &["k", "up"]),
@@ -76,7 +75,7 @@ const KEYS: [(Action, &[&str]); 32] = [
     (Action::Item, &["i"]),
 ];
 
-/// What the workspace list supports, in legend order.
+/// In legend order.
 pub const WORKSPACE_LIST: [Action; 19] = [
     Action::Down,
     Action::Up,
@@ -100,7 +99,6 @@ pub const WORKSPACE_LIST: [Action; 19] = [
 ];
 
 impl Action {
-    /// The key a legend shows for this action.
     #[must_use]
     pub fn key(self) -> &'static str {
         KEYS.iter()
@@ -110,7 +108,6 @@ impl Action {
             .unwrap_or_default()
     }
 
-    /// The selection move this action means, for the movement actions.
     #[must_use]
     pub const fn step(self) -> Option<Step> {
         match self {
@@ -150,7 +147,6 @@ impl Action {
     }
 }
 
-/// The action a key means everywhere.
 #[must_use]
 pub fn action_of(key: &str) -> Option<Action> {
     KEYS.iter()
@@ -158,14 +154,13 @@ pub fn action_of(key: &str) -> Option<Action> {
         .map(|(action, _)| *action)
 }
 
-/// `key`'s action when the pane's `keyset` supports it; a key a pane lacks falls through.
+/// A key the pane lacks falls through.
 #[must_use]
 pub fn resolve(keyset: &[Action], key: &str) -> Option<Action> {
     action_of(key).filter(|action| keyset.contains(action))
 }
 
-/// The table's name for a key press: the key's own name (`down`, `enter`, `escape`, `tab`), `" "` for space, an
-/// upper-case letter with shift, `shift-tab`, and `ctrl-<key>` with control.
+/// The key's own name (`down`, `enter`, `escape`, `tab`), `" "` for space, upper case with shift, `shift-tab`, `ctrl-<key>`.
 #[must_use]
 pub fn key_name(key: &Key) -> String {
     let base = if key.name == "space" { " " } else { &key.name };

@@ -1,5 +1,4 @@
-//! The app's identity and drawings: the id the desktop entry is matched by, and the asset source that serves the title
-//! bar drawing, the Lucide icons and the status glyphs.
+//! The app id the desktop entry is matched by, and the asset source for its drawings.
 
 use std::borrow::Cow;
 
@@ -10,13 +9,13 @@ use crate::lucide::Lucide;
 
 /// Matches `StartupWMClass` and the file name of `assets/overbridge.desktop`.
 pub(crate) const APP_ID: &str = "overbridge";
-/// The full drawing, for `gpui::svg().path(..)`, which tints it with the text colour.
+/// For `gpui::svg().path(..)`, which tints it with the text colour.
 pub(crate) const FULL_PATH: &str = "icons/full.svg";
 const FULL: &[u8] = include_bytes!("../assets/icons/full.svg");
 
 pub(crate) struct Assets;
 
-/// The paths the library's window buttons load, each drawn with one of our icons.
+/// The paths the library's window buttons load.
 const WINDOW_CONTROLS: [(&str, Lucide); 4] = [
     ("icons/window-minimize.svg", Lucide::Minus),
     ("icons/window-maximize.svg", Lucide::Square),
@@ -24,7 +23,6 @@ const WINDOW_CONTROLS: [(&str, Lucide); 4] = [
     ("icons/window-close.svg", Lucide::Close),
 ];
 
-/// Every drawing by the path it is served under.
 fn drawings() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     std::iter::once((FULL_PATH, FULL))
         .chain(Lucide::ALL.iter().map(|icon| icon.asset()))

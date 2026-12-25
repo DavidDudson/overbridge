@@ -1,8 +1,8 @@
-//! What a card's context menu offers: pure, so it is tested without a window.
+//! Pure, so tested without a window.
 
 use ob_gui_api::{Action, Card};
 
-/// One entry of the menu; it shows the key the list binds to `action`.
+/// Shows the key the list binds to `action`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Choice {
     pub(crate) label: &'static str,
@@ -11,14 +11,14 @@ pub(crate) struct Choice {
     pub(crate) reason: Option<&'static str>,
 }
 
-/// The repo and number of the pull request a card opens: its first claim that has one.
+/// From the first claim that has one.
 pub(crate) fn pull_request(card: &Card) -> Option<(&str, u64)> {
     card.claims
         .iter()
         .find_map(|claim| claim.pr.map(|number| (claim.repo.as_str(), number)))
 }
 
-/// The entries of `card`, the destructive one last. `listed` is whether the address of its pull request is known.
+/// The destructive entry is last. `listed`: whether the pull request's address is known.
 pub(crate) fn choices(card: &Card, listed: bool) -> [Choice; 6] {
     let of = |label, action, reason| Choice {
         label,

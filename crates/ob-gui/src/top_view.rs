@@ -1,7 +1,4 @@
-//! The top pane as GPUI elements: the workspace's lineage, its buttons, the filter line and the worklist.
-//!
-//! Only layout and colour are decided here; every colour is a [`Token`] of the theme, and what each line says comes from the pane's
-//! [`TopView`]. The token for a tone, a ticket's readiness and a button's colour name are pure functions, tested without a window.
+//! Every colour is a theme [`Token`], and each line's text comes from the pane's [`TopView`].
 
 use gpui::{
     InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
@@ -17,7 +14,6 @@ const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
 const DOT: f32 = 8.0;
 
-/// The colour of a lineage line.
 pub(crate) const fn tone_token(tone: Tone) -> Token {
     match tone {
         Tone::Merged => Token::StageMerged,
@@ -28,7 +24,7 @@ pub(crate) const fn tone_token(tone: Tone) -> Token {
     }
 }
 
-/// The colour of a ticket's dot: ready to start, in progress, or blocked.
+/// Ready, in progress or blocked.
 pub(crate) const fn ready_token(ready: Ready) -> Token {
     match ready {
         Ready::Yes => Token::StatusDone,
@@ -37,7 +33,7 @@ pub(crate) const fn ready_token(ready: Ready) -> Token {
     }
 }
 
-/// The colour a button's status command named; the plain text colour for a name the pane does not know.
+/// The plain text colour for a name the pane does not know.
 pub(crate) fn color_token(name: Option<&str>) -> Token {
     match name {
         Some("red") => Token::StatusFailed,
@@ -160,7 +156,7 @@ fn notes(view: &TopView, note: Option<&str>, theme: &Theme) -> impl IntoElement 
     div().flex().flex_col().px(px(PAD)).children(rows)
 }
 
-/// The pane for `view`. `scroll` follows the ticket list so the cursor's row stays in view.
+/// `scroll` keeps the cursor's row in view.
 pub(crate) fn top(
     view: &TopView,
     note: Option<&str>,

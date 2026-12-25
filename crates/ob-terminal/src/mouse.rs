@@ -1,16 +1,10 @@
-//! Mouse events to the reports a program asked for, and the wheel as arrow keys.
-
 use crate::key::Modifiers;
 use crate::modes::{InputModes, MouseEncoding, MouseTracking};
 
-/// A mouse button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseButton {
-    /// The primary button.
     Left,
-    /// The wheel button.
     Middle,
-    /// The secondary button.
     Right,
 }
 
@@ -24,48 +18,35 @@ impl MouseButton {
     }
 }
 
-/// A wheel step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WheelDirection {
-    /// Away from the user.
     Up,
-    /// Toward the user.
     Down,
-    /// Left.
     Left,
-    /// Right.
     Right,
 }
 
-/// What the mouse did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseKind {
-    /// A button went down.
     Press(MouseButton),
-    /// A button came up.
     Release(MouseButton),
-    /// The pointer moved with a button held.
     Drag(MouseButton),
-    /// The pointer moved with no button held.
     Move,
-    /// The wheel turned.
     Wheel(WheelDirection),
 }
 
-/// A mouse event in cell coordinates. The caller drops a move that stays in the same cell.
+/// In cells. The caller drops a move that stays in the same cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MouseEvent {
-    /// What happened.
     pub kind: MouseKind,
-    /// Column, from zero.
+    /// From zero.
     pub column: usize,
-    /// Row, from zero.
+    /// From zero.
     pub row: usize,
-    /// What was held.
     pub modifiers: Modifiers,
 }
 
-/// The most arrow presses one wheel event writes, so a fast trackpad flick cannot flood the program.
+/// Per wheel event, so a fast trackpad flick cannot flood the program.
 const MAX_WHEEL_ARROWS: usize = 20;
 const MOTION: u16 = 32;
 const WHEEL: u16 = 64;
@@ -111,8 +92,8 @@ fn modifier_bits(mods: Modifiers) -> u16 {
     .fold(0, |bits, (_, bit)| bits | bit)
 }
 
-/// The report for a mouse event, or none when the program did not ask for this kind of event (the host then
-/// handles it) or the coordinates do not fit the encoding.
+/// None when the program did not ask for this kind of event (the host then handles it) or the coordinates do not
+/// fit the encoding.
 #[must_use]
 pub fn encode_mouse(event: &MouseEvent, modes: InputModes) -> Option<Vec<u8>> {
     if !wanted(event.kind, modes.mouse) {
@@ -156,8 +137,7 @@ pub fn encode_mouse(event: &MouseEvent, modes: InputModes) -> Option<Vec<u8>> {
     }
 }
 
-/// The arrow keys a wheel turn becomes on the alternate screen with alternate scroll on: `lines` presses of up or
-/// down. Left and right send nothing.
+/// `lines` presses of up or down on the alternate screen with alternate scroll; left and right send nothing.
 #[must_use]
 pub fn encode_wheel_arrows(direction: WheelDirection, lines: usize, modes: InputModes) -> Vec<u8> {
     let letter = match direction {

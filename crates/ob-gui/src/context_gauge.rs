@@ -1,4 +1,4 @@
-//! `ContextGauge`: how much of a measured, finite amount is gone, as hard segments beside its numbers.
+//! For a measured, finite amount only.
 
 use gpui::{
     App, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px,
@@ -11,12 +11,12 @@ use crate::fonts::Typeset as _;
 
 const PANE_SEGMENTS: u8 = 16;
 const CARD_SEGMENTS: u8 = 10;
-/// A counted gauge with more than this shares segments.
+/// A counted gauge above this shares segments.
 const MOST_SEGMENTS: u8 = 24;
-/// The gauge turns to the attention colour above this share of the total.
+/// Attention colour above this share of the total.
 const HOT_ABOVE_PERCENT: u8 = 70;
 
-/// How many of `segments` are lit, rounded up so one lit segment means "some".
+/// Rounds up, so one lit segment means "some".
 fn lit(used: u64, total: u64, segments: u8) -> u8 {
     if total == 0 {
         return 0;
@@ -68,7 +68,7 @@ impl ContextGauge {
         }
     }
 
-    /// A count that fills up rather than runs out: one segment for each of `total`, never in the attention colour.
+    /// One segment for each of `total`, never in the attention colour.
     pub(crate) fn count(mut self, theme: &Theme) -> Self {
         self.segments =
             u8::try_from(self.total).map_or(MOST_SEGMENTS, |all| all.min(MOST_SEGMENTS));
@@ -77,7 +77,6 @@ impl ContextGauge {
         self
     }
 
-    /// The shorter gauge of a card.
     pub(crate) const fn card(mut self) -> Self {
         self.segments = CARD_SEGMENTS;
         self

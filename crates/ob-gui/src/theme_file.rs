@@ -4,7 +4,6 @@ use std::time::SystemTime;
 
 use ob_gui_api::{Theme, ThemeError};
 
-/// Why a theme file was not used.
 #[derive(Debug)]
 pub(crate) enum LoadError {
     Read(std::io::Error),
@@ -37,7 +36,7 @@ impl fmt::Display for LoadError {
     }
 }
 
-/// The key of a theme file that names the built-in theme its colours are laid over.
+/// Names the built-in theme the file's colours are laid over.
 const BASE: &str = "base";
 
 fn names() -> String {
@@ -47,9 +46,9 @@ fn names() -> String {
         .join(", ")
 }
 
-/// A built-in theme with the entries of the JSON object in `text` laid over it (`{"base": "daylight", "deck": "#101010"}`),
-/// Darcula when no `base` is named. A file may name any subset of the tokens; one bad entry refuses the whole file, so a
-/// typo never half-applies.
+/// The JSON object in `text` is laid over a built-in theme (`{"base": "daylight", "deck": "#101010"}`), Darcula when no
+/// `base` is named. A file may name any subset of the tokens; one bad entry refuses the whole file, so a typo never
+/// half-applies.
 pub(crate) fn overlay(text: &str) -> Result<Theme, LoadError> {
     let value: serde_json::Value = serde_json::from_str(text).map_err(LoadError::Json)?;
     let entries = value.as_object().ok_or(LoadError::NotAnObject)?;
@@ -74,12 +73,12 @@ pub(crate) fn overlay(text: &str) -> Result<Theme, LoadError> {
     Ok(theme)
 }
 
-/// The built-in theme `setting` names, none when it is the path of a theme file.
+/// None when `setting` is the path of a theme file.
 pub(crate) fn builtin(setting: &Path) -> Option<Theme> {
     setting.to_str().and_then(Theme::builtin)
 }
 
-/// The theme to draw with: the built-in one `setting` names, else the theme file at that path, else Darcula for no setting.
+/// A built-in name, else the file at that path, else Darcula for no setting.
 pub(crate) fn load(setting: Option<&Path>) -> Result<Theme, LoadError> {
     let Some(setting) = setting else {
         return Ok(Theme::darcula());
@@ -90,7 +89,7 @@ pub(crate) fn load(setting: Option<&Path>) -> Result<Theme, LoadError> {
     }
 }
 
-/// Follows a theme file's modification time, so a save is applied once and a file that did not change costs one `stat`.
+/// By modification time: a save is applied once and an unchanged file costs one `stat`.
 #[derive(Debug)]
 pub(crate) struct Watch {
     path: PathBuf,
@@ -98,7 +97,7 @@ pub(crate) struct Watch {
 }
 
 impl Watch {
-    /// Starts watching `path`; the file as it is now counts as already applied.
+    /// The file as it is now counts as applied.
     pub(crate) fn new(path: PathBuf) -> Self {
         let seen = stamp(&path);
 
@@ -109,8 +108,7 @@ impl Watch {
         &self.path
     }
 
-    /// The theme of the file when it was saved since the last call: `Err` for a bad file, which the caller reports and
-    /// ignores so the theme in use stays whole. None when the file did not change.
+    /// `Err` for a bad file, which the caller reports and ignores so the theme in use stays whole. None when the file did not change.
     pub(crate) fn poll(&mut self) -> Option<Result<Theme, LoadError>> {
         self.poll_at(stamp(&self.path))
     }

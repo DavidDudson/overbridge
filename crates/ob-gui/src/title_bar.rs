@@ -1,5 +1,3 @@
-//! `TitleBar`: the window's top line. The app icon and name, the screen tabs, settings, keyboard help and the window controls.
-
 use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
@@ -47,7 +45,7 @@ impl TitleBar {
         }
     }
 
-    /// Controls of the view that fills the window, before the settings button.
+    /// Before the settings button.
     pub(crate) fn trailing(mut self, controls: impl IntoElement) -> Self {
         self.trailing = Some(controls.into_any_element());
         self
@@ -77,7 +75,7 @@ impl TitleBar {
         self
     }
 
-    /// Takes over the close button, which otherwise closes the window.
+    /// Replaces closing the window.
     pub(crate) fn on_close_window(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,

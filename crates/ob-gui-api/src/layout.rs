@@ -8,14 +8,10 @@ const MIN_SHARE: u16 = 100;
 const MAX_SHARE: u16 = 900;
 const FULL: u16 = 1000;
 
-/// Why a layout change was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LayoutError {
-    /// The pane is not in the layout.
     UnknownPane(PaneId),
-    /// The pane is already in the layout.
     DuplicatePane(PaneId),
-    /// A layout always keeps one pane.
     LastPane,
 }
 
@@ -136,10 +132,7 @@ impl Node {
     }
 }
 
-/// A tiling of panes: a binary tree of splits with one focused pane.
-///
-/// The tree holds ids only; the shell keeps the panes themselves. Every change keeps at least one pane and keeps
-/// the focus on a pane that exists.
+/// Every change keeps at least one pane and keeps the focus on a pane that exists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layout {
     root: Node,
@@ -147,7 +140,6 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// A layout of one pane, focused.
     #[must_use]
     pub const fn new(first: PaneId) -> Self {
         Self {
@@ -156,19 +148,17 @@ impl Layout {
         }
     }
 
-    /// Whether the pane is in the layout.
     #[must_use]
     pub fn contains(&self, id: PaneId) -> bool {
         self.root.contains(id)
     }
 
-    /// The focused pane.
     #[must_use]
     pub const fn focused(&self) -> PaneId {
         self.focused
     }
 
-    /// Every pane, left to right and top to bottom.
+    /// Left to right, top to bottom.
     #[must_use]
     pub fn panes(&self) -> Vec<PaneId> {
         self.rects(Rect {
@@ -182,7 +172,7 @@ impl Layout {
         .collect()
     }
 
-    /// The area of every pane inside `area`, in pane order; the areas tile `area` exactly.
+    /// The areas tile `area` exactly.
     #[must_use]
     pub fn rects(&self, area: Rect) -> Vec<(PaneId, Rect)> {
         let mut out = Vec::new();
@@ -190,7 +180,7 @@ impl Layout {
         out
     }
 
-    /// Splits `target` in two along `axis`, putting `new` second; the focus stays where it was.
+    /// `new` goes second; focus stays.
     ///
     /// # Errors
     /// `UnknownPane` when `target` is absent, `DuplicatePane` when `new` is already present.
@@ -205,7 +195,7 @@ impl Layout {
         }
     }
 
-    /// Removes a pane; its sibling takes the space. Closing the focused pane moves focus to the pane that follows it in order, or the last pane.
+    /// The sibling takes the space. Closing the focused pane focuses the next in order, or the last.
     ///
     /// # Errors
     /// `UnknownPane` when absent, `LastPane` when it is the only one.
@@ -229,10 +219,10 @@ impl Layout {
         }
     }
 
-    /// Sets the share of its parent that `target` takes, in per mille, clamped to 100..=900 so no pane vanishes.
+    /// Per mille of the parent, clamped to 100..=900 so no pane vanishes.
     ///
     /// # Errors
-    /// `UnknownPane` when absent or when it has no parent split.
+    /// `UnknownPane` when absent or without a parent split.
     pub fn set_share(&mut self, target: PaneId, share: u16) -> Result<(), LayoutError> {
         if self
             .root
@@ -244,8 +234,6 @@ impl Layout {
         }
     }
 
-    /// Focuses a pane.
-    ///
     /// # Errors
     /// `UnknownPane` when absent.
     pub fn focus(&mut self, id: PaneId) -> Result<(), LayoutError> {
@@ -257,18 +245,17 @@ impl Layout {
         }
     }
 
-    /// Focuses the next pane in order, wrapping.
+    /// Wraps.
     pub fn focus_next(&mut self) {
         self.focused = self.neighbour_in_order(&self.panes(), self.focused, true);
     }
 
-    /// Focuses the previous pane in order, wrapping.
+    /// Wraps.
     pub fn focus_previous(&mut self) {
         self.focused = self.neighbour_in_order(&self.panes(), self.focused, false);
     }
 
-    /// Focuses the nearest pane in `direction` that shares rows or columns with the focused one inside `area`.
-    /// Returns whether the focus moved.
+    /// Only panes inside `area` sharing rows or columns count. Returns whether the focus moved.
     pub fn focus_toward(&mut self, direction: Direction, area: Rect) -> bool {
         let rects = self.rects(area);
         let Some(current) = rects

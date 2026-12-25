@@ -1,9 +1,7 @@
-//! Agent session host: the PTY half of `obd`'s session lifecycle, and the supervisor protocol it takes over from
-//! `src/agent-supervisor.ts`, `src/agent-restart.ts` and `src/orchestration-keep.ts`.
+//! Agent session host: the PTY half of `obd`'s session lifecycle, and the supervisor protocol.
 //!
-//! The host is deliberately dumb: it runs a [`Spawn`] (`{argv, env, cwd}`, built by the server) in a pseudo-terminal,
-//! keeps a capped scrollback, lets clients attach and detach, and reports the exit. Agent state (working, needs input,
-//! finished) keeps coming from hooks; nothing here writes state files.
+//! The host stays dumb: it runs a [`Spawn`] built by the server. Agent state (working, needs input, finished)
+//! comes from hooks; nothing here writes state files.
 
 pub mod backend;
 pub mod daemon;

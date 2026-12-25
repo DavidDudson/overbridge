@@ -1,8 +1,6 @@
-//! The orchestration tabs the window shows over a workspace's pane, each over one view of the server.
-//!
-//! No window type here. A tab is a [`Tab`]; opening one reads its view off the window's thread with a [`Reader`], and the read
-//! comes back to [`Tabs::apply`], which keeps the model for [`Tabs::lines`]. The requests tab has its own host
-//! (`requests_host.rs`) because a decision is posted from it.
+//! No window types. Opening a [`Tab`] reads its view off the window's thread with a [`Reader`], and the read returns to
+//! [`Tabs::apply`], which keeps the model for [`Tabs::lines`]. The requests tab has its own host (`requests_host.rs`) because
+//! it posts decisions.
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
@@ -12,7 +10,6 @@ use ob_gui_views::{
 use crate::daemon::Daemon;
 use crate::top_host::Prefetched;
 
-/// One orchestration tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tab {
     /// `@work`: the tickets.
@@ -28,7 +25,7 @@ pub(crate) enum Tab {
 impl Tab {
     pub(crate) const ALL: [Self; 4] = [Self::Work, Self::Prs, Self::Requests, Self::Perf];
 
-    /// The name the tmux tab goes by.
+    /// The tmux tab's name.
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Work => "@work",
@@ -51,7 +48,6 @@ impl Tab {
         Self::ALL.into_iter().find(|tab| tab.name() == name)
     }
 
-    /// The views the tab shows.
     pub(crate) fn views(self) -> Vec<ViewKey> {
         match self {
             Self::Work => vec![ViewKey::Worklist],
@@ -62,7 +58,6 @@ impl Tab {
     }
 }
 
-/// One palette command per tab, which opens it.
 pub(crate) fn commands() -> Vec<Command> {
     Tab::ALL
         .into_iter()
@@ -73,7 +68,7 @@ pub(crate) fn commands() -> Vec<Command> {
         .collect()
 }
 
-/// A read of a tab's view, blocking, so it runs on a background thread.
+/// Blocking: run it on a background thread.
 pub(crate) struct Reader {
     key: ViewKey,
     daemon: Option<Daemon>,
@@ -94,7 +89,7 @@ impl Reader {
     }
 }
 
-/// The panes of the tabs that only read.
+/// Tabs that only read.
 #[derive(Default)]
 pub(crate) struct Tabs {
     work: WorklistPane,
@@ -103,12 +98,12 @@ pub(crate) struct Tabs {
 }
 
 impl Tabs {
-    /// The web address of the user's own pull request, once the list has been read.
+    /// None until the list has been read.
     pub(crate) fn url_of(&self, repo: &str, number: u64) -> Option<&str> {
         self.prs.url_of(repo, number)
     }
 
-    /// Takes in a read of `key`. Returns whether to redraw.
+    /// Returns whether to redraw.
     pub(crate) fn apply(&mut self, key: &ViewKey, body: Result<String, FetchError>) -> bool {
         let fetch = Prefetched {
             path: key.path(),
@@ -131,7 +126,6 @@ impl Tabs {
         }
     }
 
-    /// Gives `key` to the pane of `tab`.
     pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {
         match tab {
             Tab::Work => self.work.key(key),
@@ -141,7 +135,6 @@ impl Tabs {
         }
     }
 
-    /// What to draw for `tab`.
     pub(crate) fn lines(&mut self, tab: Tab) -> Vec<ViewLine> {
         match tab {
             Tab::Work => self.work.view(),

@@ -1,5 +1,3 @@
-//! The idle exit of the daemon loop over a scripted terminal: it leaves when nothing runs, and never while a session does.
-
 #[expect(
     dead_code,
     reason = "shared with tests that drive the fake's output and read what it recorded"
@@ -24,7 +22,7 @@ const IDLE: Idle = Idle {
 };
 const DEADLINE: Duration = Duration::from_secs(20);
 
-/// Run the daemon loop on a thread; the receiver yields when it returns.
+/// The receiver yields when the loop returns.
 fn serve(
     host: &Arc<Host>,
     sock: &std::path::Path,
@@ -68,7 +66,7 @@ fn a_running_session_keeps_it_up_until_the_session_ends() -> io::Result<()> {
 
     let ended = serve(&host, &sock)?;
 
-    // many idle checks pass while the session runs; the daemon must not have left
+    // many idle checks pass here
     assert!(
         matches!(
             ended.recv_timeout(Duration::from_millis(300)),

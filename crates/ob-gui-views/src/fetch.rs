@@ -1,54 +1,40 @@
-//! Reading one view: the injected transport and the typed load over it.
-
 use serde::de::DeserializeOwned;
 use thiserror::Error;
 
 use crate::key::ViewKey;
 
-/// Why the transport gave no body.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum FetchError {
-    /// The server did not answer (not running, socket closed, timed out).
+    /// Not running, socket closed or timed out.
     #[error("server unavailable: {0}")]
     Unavailable(String),
-    /// The server answered with a status other than 200; `message` is its `error` text.
+    /// A status other than 200; `message` is its `error` text.
     #[error("server answered {status}: {message}")]
     Status {
-        /// HTTP status.
         status: u16,
-        /// The `error` field of the body, or the body.
+        /// The body's `error` field, or the body.
         message: String,
     },
 }
 
-/// Why a view did not load.
 #[derive(Debug, Error)]
 pub enum LoadError {
-    /// The transport failed.
     #[error(transparent)]
     Fetch(#[from] FetchError),
-    /// The body is not the model of the view.
     #[error("{path} is not the expected model: {source}")]
     Model {
-        /// The path read.
         path: String,
-        /// What the parser said.
         source: serde_json::Error,
     },
 }
 
-/// A transport for `GET <path>`, returning the body of a 200. The shell implements it over the daemon socket; tests
-/// implement it over a table.
+/// Returns the body of a 200 for `GET <path>`.
 pub trait Fetch {
-    /// Reads `path`.
-    ///
     /// # Errors
-    /// [`FetchError`] when the server is down or answers with a status other than 200.
+    /// [`FetchError`] when the server is down or the status is not 200.
     fn get(&self, path: &str) -> Result<String, FetchError>;
 }
 
-/// Reads the model of `key`.
-///
 /// # Errors
 /// [`LoadError::Fetch`] when the transport fails, [`LoadError::Model`] when the body is not a `Model`.
 pub fn load<Model: DeserializeOwned>(fetch: &dyn Fetch, key: &ViewKey) -> Result<Model, LoadError> {

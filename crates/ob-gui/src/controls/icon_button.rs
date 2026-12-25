@@ -1,5 +1,5 @@
-//! `IconButton`: a square button for toolbars, pane headers and row actions. Anything that starts, stops, merges or
-//! deletes takes a [`super::button::Button`] with text instead.
+//! For toolbars, pane headers and row actions. Anything that starts, stops, merges or deletes takes a
+//! [`super::button::Button`] with text instead.
 
 use gpui::{
     App, ClickEvent, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString,
@@ -17,7 +17,7 @@ type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 const DISABLED_OPACITY: f32 = 0.45;
 
-/// The fill, glyph and hover tokens. No token paints nothing.
+/// No token paints nothing.
 const fn look(on: Option<bool>, disabled: bool) -> (Option<Token>, Token, Option<Token>, Token) {
     let fill = match on {
         Some(true) => Some(Token::Selected),
@@ -66,7 +66,6 @@ impl IconButton {
         }
     }
 
-    /// Makes it a toggle, on or off.
     pub(crate) const fn on(mut self, on: bool) -> Self {
         self.on = Some(on);
         self
@@ -77,14 +76,14 @@ impl IconButton {
         self
     }
 
-    /// Draws the focus ring without focus, for the gallery.
+    /// For the gallery.
     pub(crate) const fn show_focus(mut self, show: bool) -> Self {
         self.show_focus = show;
         self
     }
 
-    /// Drops its own tooltip for a wrapping [`crate::overlays::tooltip::Tooltip`], which would otherwise never show
-    /// on hover. The name stays as the accessible label.
+    /// Drops its own tooltip so a wrapping [`crate::overlays::tooltip::Tooltip`] can show on hover. The name stays as the
+    /// accessible label.
     pub(crate) const fn untipped(mut self) -> Self {
         self.tipped = false;
         self
@@ -130,7 +129,7 @@ impl RenderOnce for IconButton {
             Some(on) => button.toggled(on),
             None => button,
         };
-        // The glyph rests muted already, so a disabled one fades as the artboard's does.
+        // The glyph rests muted already, so a disabled one fades.
         let button = if self.disabled {
             button
                 .text_color(colour(Some(glyph)))

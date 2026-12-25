@@ -1,8 +1,7 @@
-//! The turns pane: a workspace's turns as a cursor-driven tree, built for `ob_gui_api::Pane`.
+//! A workspace's turns as a cursor-driven tree.
 //!
-//! State and logic live here with no toolkit; the shell draws the [`ViewLine`]s and carries out the diff the pane
-//! asks for. The pane reads nothing by itself: the shell calls [`TurnsPane::refresh`] when a `changed` frame names
-//! `turns/<ws>`.
+//! The shell draws the lines, carries out the diff the pane asks for, and calls [`TurnsPane::refresh`] when a `changed` frame
+//! names `turns/<ws>`; the pane reads nothing by itself.
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::Turns;
@@ -13,16 +12,14 @@ use crate::lines::{Span, ViewLine, error_line, step};
 use crate::slot::Slot;
 use crate::turns::{Open, OpenDiff, Row, open_diff, tree};
 
-/// The change of one file in one turn, which the shell shows in the diff pane.
+/// One file change of one turn, for the diff pane.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiffTarget {
-    /// The workspace.
     pub ws: String,
-    /// The repo.
     pub repo: String,
-    /// The file, relative to the repo.
+    /// Relative to the repo.
     pub path: String,
-    /// The start of the turn, which names the change.
+    /// Turn start, which names the change.
     pub turn_at: u64,
 }
 
@@ -37,7 +34,6 @@ impl From<OpenDiff<'_>> for DiffTarget {
     }
 }
 
-/// The turns of one workspace.
 #[derive(Debug)]
 pub struct TurnsPane {
     ws: String,
@@ -48,7 +44,7 @@ pub struct TurnsPane {
 }
 
 impl TurnsPane {
-    /// An empty pane for `ws`; nothing shows until the first [`refresh`](Self::refresh).
+    /// Empty until the first [`refresh`](Self::refresh).
     #[must_use]
     pub fn new(ws: &str) -> Self {
         Self {
@@ -60,13 +56,12 @@ impl TurnsPane {
         }
     }
 
-    /// The view this pane reads, which a `changed` frame names.
     #[must_use]
     pub fn view_key(&self) -> ViewKey {
         ViewKey::Turns(self.ws.clone())
     }
 
-    /// Reads the turns again. Returns whether anything to draw changed.
+    /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let key = self.view_key();
         let changed = self.slot.refresh(fetch, &key);
@@ -75,7 +70,7 @@ impl TurnsPane {
         changed
     }
 
-    /// The diff the user asked for since the last call, once.
+    /// The requested diff, returned once.
     pub const fn take_diff(&mut self) -> Option<DiffTarget> {
         self.wanted.take()
     }
@@ -91,7 +86,7 @@ impl TurnsPane {
         self.cursor = step(self.cursor, delta, len);
     }
 
-    /// The turn a row belongs to: the row itself for a turn, the nearest turn above for a repo or file.
+    /// The row itself for a turn, the nearest turn above for a repo or file.
     fn turn_at(&self, rows: &[Row<'_>]) -> Option<u64> {
         rows.get(..=self.cursor)?
             .iter()
@@ -137,7 +132,6 @@ impl TurnsPane {
         }
     }
 
-    /// The lines of the tree, with the cursor on one.
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
@@ -163,7 +157,7 @@ fn counts(added: u64, deleted: u64) -> [Span; 2] {
     ]
 }
 
-/// Whole milliseconds as `850ms`, `3.5s` or `2m05s`.
+/// `850ms`, `3.5s` or `2m05s`.
 fn took_text(ms: u64) -> String {
     if ms < 1000 {
         return format!("{ms}ms");

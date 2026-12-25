@@ -1,7 +1,7 @@
-//! The proposals pane: the changes an agent proposed, decided by approve, deny or a note asking for a change.
+//! Proposed changes, decided by approve, deny or a note asking for a change.
 //!
-//! The pane decides nothing by itself. A confirmed decision is an [`ActionCall`] the shell posts to obd with the human token
-//! (`take_call`), bound to the revision the user was shown: a proposal that changed since is refused, never decided.
+//! A confirmed decision is an [`ActionCall`] (`take_call`) the shell posts to obd with the human token, bound to the revision shown:
+//! a proposal that changed since is refused, never decided.
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{ProposalRow, Proposals};
@@ -12,7 +12,7 @@ use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::slot::Slot;
 
-/// What the user picked for the proposal under the cursor, and the proposal it was picked for.
+/// The choice and the proposal it was picked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Picked {
     ws: String,
@@ -21,14 +21,13 @@ struct Picked {
     verdict: Verdict,
 }
 
-/// The proposals that wait on the user.
 #[derive(Debug)]
 pub struct ProposalsPane {
     slot: Slot<Proposals>,
     cursor: usize,
     reviewing: bool,
     picked: Option<Picked>,
-    /// The note being written for a change request, with the proposal it is for.
+    /// Change-request note being written, with its proposal.
     noting: Option<(Picked, String)>,
     under_agent: bool,
     call: Option<ActionCall>,
@@ -36,7 +35,7 @@ pub struct ProposalsPane {
 }
 
 impl ProposalsPane {
-    /// An empty pane; `under_agent` is whether an agent runs this process.
+    /// `under_agent`: an agent runs this process.
     #[must_use]
     pub fn new(under_agent: bool) -> Self {
         Self {
@@ -51,15 +50,12 @@ impl ProposalsPane {
         }
     }
 
-    /// The view this pane reads, which a `changed` frame names.
     #[must_use]
     pub const fn view_key() -> ViewKey {
         ViewKey::Proposals
     }
 
-    /// Reads the proposals again. Returns whether anything to draw changed.
-    ///
-    /// The cursor follows the proposal it was on; a choice or a note for a proposal that changed or left is dropped.
+    /// Returns whether to redraw. The cursor follows its proposal; a choice or note for one that changed or left is dropped.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let before = self.row().map(|row| (row.ws.clone(), row.id));
         let changed = self.slot.refresh(fetch, &Self::view_key());
@@ -95,18 +91,17 @@ impl ProposalsPane {
         changed
     }
 
-    /// The decision the user confirmed since the last call, once.
+    /// The confirmed decision, returned once.
     pub const fn take_call(&mut self) -> Option<ActionCall> {
         self.call.take()
     }
 
-    /// Whether the pane is taking a note: the shell then gives it typed text with [`Self::insert`].
+    /// While true, the shell gives typed text to [`Self::insert`].
     #[must_use]
     pub const fn writing(&self) -> bool {
         self.noting.is_some()
     }
 
-    /// Adds typed text to the note being written.
     pub fn insert(&mut self, text: &str) {
         if let Some((_picked, note)) = &mut self.noting {
             note.extend(text.chars().filter(|ch| !ch.is_control()));
@@ -123,7 +118,7 @@ impl ProposalsPane {
         self.slot.model()?.rows.get(self.cursor)
     }
 
-    /// Whether the proposal `picked` was made for is still listed at the revision the user saw.
+    /// Still listed at the revision the user saw.
     fn current(&self, picked: &Picked) -> bool {
         self.slot.model().is_some_and(|model| {
             model
@@ -200,7 +195,6 @@ impl ProposalsPane {
         self.send(&picked);
     }
 
-    /// The lines: the list, then the proposal under review with its diff and what is being decided.
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();

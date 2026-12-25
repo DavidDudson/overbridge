@@ -1,4 +1,4 @@
-//! `TabStrip`: what is open in one place, one tab active. The underline is `Focus` while the strip has the keyboard.
+//! The underline is `Focus` while the strip has the keyboard.
 
 use std::rc::Rc;
 
@@ -20,7 +20,6 @@ use crate::lucide::Lucide;
 
 type OnTab = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
-/// The drawing before a tab's title.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Leading {
     Icon(Lucide),
@@ -51,13 +50,11 @@ impl TabItem {
         self
     }
 
-    /// A count that wants attention.
     pub(crate) const fn badge(mut self, count: u32) -> Self {
         self.badge = Some(count);
         self
     }
 
-    /// The key that opens the tab.
     pub(crate) fn hint(mut self, key: impl Into<SharedString>) -> Self {
         self.hint = Some(key.into());
         self
@@ -69,7 +66,7 @@ impl TabItem {
     }
 }
 
-/// When a tab's close button is drawn. Its space is kept, so no tab moves.
+/// The close button's space is kept, so no tab moves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Close {
     None,
@@ -120,13 +117,11 @@ impl TabStrip {
         }
     }
 
-    /// Whether what the strip shows holds the keyboard.
     pub(crate) const fn keyboard(mut self, keyboard: bool) -> Self {
         self.keyboard = keyboard;
         self
     }
 
-    /// As tall as the title bar.
     pub(crate) const fn tall(mut self) -> Self {
         self.size = Size::Large;
         self
@@ -182,10 +177,10 @@ impl RenderOnce for TabStrip {
     }
 }
 
-/// What the active tab was last revealed for: its place, its title and the window's width.
+/// Tab place, title and window width.
 type Shown = (usize, Option<SharedString>, Pixels);
 
-/// The strip's scroll position, moved to show the active tab each time [`Shown`] changes.
+/// Moves to show the active tab each time [`Shown`] changes.
 fn scroll_to(id: &SharedString, now: Shown, window: &mut Window, cx: &mut App) -> ScrollHandle {
     let key = SharedString::from(format!("{id}-scroll"));
     let state = window.use_keyed_state(key, cx, |_, _| (ScrollHandle::new(), None::<Shown>));
@@ -197,14 +192,13 @@ fn scroll_to(id: &SharedString, now: Shown, window: &mut Window, cx: &mut App) -
     scroll
 }
 
-/// What drawing one tab takes.
 struct Draw<'a> {
     theme: &'a Theme,
     group: SharedString,
     index: usize,
     active: usize,
     keyboard: bool,
-    /// The taller strip, whose content the library pads and sizes differently.
+    /// The library pads and sizes the taller strip differently.
     large: bool,
 }
 

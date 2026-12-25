@@ -1,5 +1,5 @@
-//! `Notification`: says something happened elsewhere. It never takes the keyboard. One that needs you stays; the rest
-//! leave after a while unless the pointer is on them.
+//! For something that happened elsewhere. It never takes the keyboard. One that needs you stays; the rest leave after a while
+//! unless the pointer is on them.
 
 use std::time::Instant;
 
@@ -21,7 +21,7 @@ use crate::state_plate::{PlateState, StatePlate};
 
 const WIDTH: f32 = 380.0;
 
-/// The button of a notice was pressed; what the notice is about.
+/// What the pressed notice is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Chosen(pub(crate) String);
 
@@ -35,7 +35,7 @@ const fn plate(kind: NoticeKind) -> PlateState {
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// One notice. `id` keeps its buttons apart from another card's.
+/// `id` keeps its buttons apart from another card's.
 pub(crate) fn card(
     id: u64,
     notice: &Notice,
@@ -84,12 +84,12 @@ pub(crate) fn card(
         .child(dismiss)
 }
 
-/// The notices of a window, newest at the bottom. The caller places it.
+/// Newest at the bottom. The caller places it.
 pub(crate) struct NoticeStack {
     notices: Notices,
     theme: Theme,
     start: Instant,
-    /// The one shot that drops the next notice to leave. None while nothing is leaving.
+    /// A one-shot; none while nothing is leaving.
     timer: Option<Task<()>>,
 }
 
@@ -115,7 +115,6 @@ impl NoticeStack {
         self.changed(cx);
     }
 
-    /// Drops the notice about `target`.
     pub(crate) fn clear(&mut self, target: &str, cx: &mut Context<'_, Self>) {
         self.notices.clear(target);
         self.changed(cx);
@@ -217,7 +216,6 @@ mod tests {
 
     use super::NoticeStack;
 
-    /// A window as the shell is: a root that tracks focus, a pane inside it that has it, and the stack over both.
     struct Host {
         root: FocusHandle,
         pane: FocusHandle,

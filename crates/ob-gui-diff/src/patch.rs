@@ -1,25 +1,20 @@
-//! One hunk as a patch `git apply` takes, for stage, unstage and revert. Applying it is obd's (`diff.patch`): this module
-//! only builds the text.
+//! Hunk patches for `git apply` (stage, unstage, revert). obd applies them (`diff.patch`); this only builds the text.
 
 use ob_diff::{FileDiff, FileStatus};
 
-/// What applying a hunk does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PatchAction {
-    /// Adds the hunk of the working-tree diff to the index.
+    /// Working-tree hunk into the index.
     Stage,
-    /// Takes the hunk of the staged diff out of the index.
+    /// Staged hunk out of the index.
     Unstage,
-    /// Undoes the hunk of the working-tree diff in the files.
+    /// Undoes a working-tree hunk in the files.
     Revert,
 }
 
-/// A patch of hunk `hunk` of `file` alone. `None` for a binary file, a rename (its paths differ, so one hunk
-/// alone would not apply as a rename) and a hunk that is not there.
+/// `None` for a binary file, a missing hunk, and a rename (paths differ, so one hunk would not apply as a rename).
 ///
-/// The parser drops the "\ No newline at end of
-/// file" marker, so a hunk that touches a last line without a newline makes `git apply` refuse the patch: nothing is
-/// changed.
+/// The parser drops the "\ No newline at end of file" marker, so for a hunk touching a last line without a newline `git apply` refuses the patch and changes nothing.
 #[must_use]
 pub fn hunk_patch(file: &FileDiff, hunk: usize) -> Option<String> {
     if file.binary || file.status == FileStatus::Renamed {

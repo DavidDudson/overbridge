@@ -1,7 +1,7 @@
-//! The `gui-views:` config section: how the GUI shell reads the data views from the server.
+//! The `gui-views:` config section.
 //!
-//! Every default is written as a literal and `defaults_are_pinned` pins them. Only the root `config.yml` sets it: the limits bound what
-//! the shell spawns and waits on, so a repo file must not loosen them.
+//! Defaults are literals pinned by `defaults_are_pinned`. Only the root `config.yml` sets it: the limits bound what the shell
+//! spawns and waits on, so a repo file must not loosen them.
 
 use std::time::Duration as StdDuration;
 
@@ -51,7 +51,6 @@ impl Section for GuiViewsSection {
     const ENV: bool = false;
 }
 
-/// `value` as a std duration.
 #[must_use]
 pub fn std_duration(value: Duration) -> StdDuration {
     StdDuration::from_millis(u64::from(Millis::from(value)))

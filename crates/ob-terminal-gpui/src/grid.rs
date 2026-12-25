@@ -1,17 +1,11 @@
-//! Cell geometry: how many cells a pane holds, and which cell a pixel is in.
-
 use ob_terminal::{CellPoint, CellSide};
 
-/// The size of one cell in pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metrics {
-    /// Width of a cell.
     pub cell_width: f32,
-    /// Height of a row.
     pub cell_height: f32,
 }
 
-/// How many whole `step`s fit in `total`, at most `limit`.
 fn whole_steps(total: f32, step: f32, limit: u16) -> u16 {
     if step <= 0.0 || total < step {
         return 0;
@@ -29,7 +23,7 @@ fn whole_steps(total: f32, step: f32, limit: u16) -> u16 {
 }
 
 impl Metrics {
-    /// Columns and rows that fit a pane of this size, at least one each.
+    /// At least one each.
     #[must_use]
     pub fn grid(&self, width: f32, height: f32) -> (u16, u16) {
         (
@@ -38,8 +32,7 @@ impl Metrics {
         )
     }
 
-    /// The cell under a point of the pane (pixels from its top left corner), clamped to the grid, and the half of
-    /// the cell the point is in.
+    /// From pixels off the pane's top left, clamped to the grid; also the half of the cell.
     #[must_use]
     pub fn cell_at(
         &self,
@@ -66,7 +59,7 @@ impl Metrics {
         )
     }
 
-    /// Whole rows a vertical scroll of `delta` pixels moves, positive for down; any scroll moves at least one.
+    /// Positive is down; any scroll moves at least one row.
     #[must_use]
     pub fn lines_of(&self, delta: f32) -> i32 {
         let rows = i32::from(whole_steps(delta.abs(), self.cell_height, 1_000)).max(1);
@@ -80,8 +73,7 @@ impl Metrics {
     }
 }
 
-/// How many cells a glyph of this natural width takes, at least one: a wide character's fallback glyph is about
-/// two cells wide, a symbol's about one.
+/// At least one: a wide character's fallback glyph is about two cells wide, a symbol's about one.
 #[must_use]
 pub fn advance_cells(natural_width: f32, cell_width: f32) -> usize {
     if cell_width <= 0.0 {

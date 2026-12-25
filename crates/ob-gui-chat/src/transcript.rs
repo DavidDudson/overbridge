@@ -1,56 +1,36 @@
-//! The transcript: the blocks the events of one conversation build, in order.
 
 use crate::event::ChatEvent;
 
-/// A tool call, with the calls a subagent made under it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tool {
-    /// The call.
     pub id: String,
-    /// The tool's name.
     pub name: String,
-    /// What it was asked.
     pub input: String,
-    /// What it returned; `None` while it runs.
+    /// `None` while it runs.
     pub output: Option<String>,
-    /// Whether it failed.
     pub failed: bool,
-    /// The calls made while this one ran, in order.
     pub children: Vec<Block>,
 }
 
-/// One block of the transcript.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
-    /// A message of the user.
     User {
-        /// The message.
         text: String,
     },
-    /// Text of the assistant, growing while it streams.
     Assistant {
-        /// The message.
         id: String,
-        /// The text so far.
         text: String,
     },
-    /// The assistant's thinking, growing while it streams.
     Thinking {
-        /// The thought.
         id: String,
-        /// The text so far.
         text: String,
     },
-    /// A tool call.
     Tool(Tool),
-    /// An error that is not one tool's failure.
     Error {
-        /// What went wrong.
         text: String,
     },
 }
 
-/// The blocks of a conversation and how often each last changed.
 #[derive(Debug, Clone, Default)]
 pub struct Transcript {
     blocks: Vec<Block>,
@@ -59,27 +39,23 @@ pub struct Transcript {
 }
 
 impl Transcript {
-    /// An empty transcript.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// The blocks, oldest first.
     #[must_use]
     pub fn blocks(&self) -> &[Block] {
         &self.blocks
     }
 
-    /// When block `index` last changed, as a number that grows with every change; a renderer re-renders a block
-    /// only when this differs from the number it saw. `None` for a block that does not exist.
+    /// Grows with every change, so a renderer re-renders only when it differs. `None` for a missing block.
     #[must_use]
     pub fn revision(&self, index: usize) -> Option<u64> {
         self.revisions.get(index).copied()
     }
 
-    /// Applies one event. Returns the index of the top-level block it changed or added; `None` when the event
-    /// names a call that is not there, which is ignored.
+    /// Returns the changed or added top-level block; an event naming a missing call is ignored (`None`).
     pub fn apply(&mut self, event: ChatEvent) -> Option<usize> {
         let touched = match event {
             ChatEvent::User { text } => self.push(Block::User { text }),
@@ -123,7 +99,7 @@ impl Transcript {
         self.blocks.len().saturating_sub(1)
     }
 
-    /// Appends a delta to the last block when it is the same message, else starts a block.
+    /// Joins the last block when it is the same message, else starts one.
     fn stream(&mut self, id: String, delta: String, thinking: bool) -> usize {
         let last = self.blocks.len().saturating_sub(1);
         match self.blocks.last_mut() {
@@ -140,8 +116,7 @@ impl Transcript {
         }
     }
 
-    /// Adds a call at the top level, or under the running call `parent` names. A `parent` that is not there
-    /// puts the call at the top level, so no call is lost.
+    /// A `parent` that is not there puts the call at the top level, so no call is lost.
     fn start(&mut self, parent: Option<&str>, tool: Tool) -> Option<usize> {
         let path = parent.and_then(|id| find_path(&self.blocks, id));
         let Some(path) = path else {
@@ -163,7 +138,6 @@ impl Transcript {
     }
 }
 
-/// The indexes that lead to the call `id`, from the top level down.
 fn find_path(blocks: &[Block], id: &str) -> Option<Vec<usize>> {
     blocks
         .iter()

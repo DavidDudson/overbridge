@@ -1,7 +1,5 @@
-//! The chat composer as the shell holds it: the text the user writes, and what sending it asks of obd.
-//!
-//! No window type here. Enter makes a [`Send`] job the shell runs off the window's thread: it posts the `send` action, which puts
-//! the message in the workspace's inbox, and its answer comes back to [`ComposerHost::finish`].
+//! No window types. Enter makes a [`Send`] job that the shell runs off the window's thread: it posts the `send` action, which puts
+//! the message in the workspace's inbox, and the answer returns to [`ComposerHost::finish`].
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -14,20 +12,19 @@ use ob_gui_views::{ActionCall, Span, ViewLine, send_call, ship_request_call};
 use crate::actions::Actions;
 use crate::daemon::Daemon;
 
-/// The width the composer wraps at: wide enough that it never does, as the window clips a long row.
+/// Wide enough never to wrap, as the window clips a long row.
 const NO_WRAP: u32 = u32::MAX >> 16;
 
-/// The cursor, drawn as a thin bar between two cells.
 const CURSOR: char = '\u{258f}';
 
-/// A message to post: blocking, so it runs on a background thread.
+/// Blocking: run it on a background thread.
 pub(crate) struct Send {
     call: ActionCall,
     actions: Arc<Mutex<Actions>>,
 }
 
 impl Send {
-    /// Posts the message; why obd did not take it.
+    /// Why obd did not take the message.
     pub(crate) fn run(self) -> Option<String> {
         self.actions.lock().map_or_else(
             |_| Some("actions are unavailable".to_owned()),
@@ -36,7 +33,6 @@ impl Send {
     }
 }
 
-/// The composer of one workspace and the line the shell adds under it.
 pub(crate) struct ComposerHost {
     ws: String,
     composer: Composer,
@@ -44,7 +40,7 @@ pub(crate) struct ComposerHost {
     note: Option<String>,
 }
 
-/// `key` as the composer wants it: a typed character is its own name, with no Shift to fold in.
+/// A typed character is its own name, with no Shift to fold in.
 fn typed(key: &Key, text: Option<&str>) -> Key {
     let mut chars = text.into_iter().flat_map(str::chars);
     let plain = !key.modifiers.contains(Modifiers::CTRL) && !key.modifiers.contains(Modifiers::ALT);
@@ -57,7 +53,6 @@ fn typed(key: &Key, text: Option<&str>) -> Key {
     }
 }
 
-/// `lines` with the cursor bar put in front of the cell `col` of row `row`.
 fn with_cursor(mut lines: Vec<ViewLine>, row: usize, col: usize) -> Vec<ViewLine> {
     let Some(line) = lines.get_mut(row) else {
         return lines;
@@ -81,7 +76,6 @@ fn with_cursor(mut lines: Vec<ViewLine>, row: usize, col: usize) -> Vec<ViewLine
 }
 
 impl ComposerHost {
-    /// A composer for `ws` that posts through `daemon`.
     pub(crate) fn new(
         section: &ChatSection,
         ws: &str,
@@ -102,7 +96,6 @@ impl ComposerHost {
         }
     }
 
-    /// Gives a key to the composer, with the character it typed when it typed one; the messages it sent.
     pub(crate) fn key(&mut self, key: &Key, text: Option<&str>) -> (KeyOutcome, Vec<Send>) {
         let outcome = self.composer.key(&typed(key, text));
         let mut sends = Vec::new();
@@ -124,12 +117,10 @@ impl ComposerHost {
         (outcome, sends)
     }
 
-    /// Takes in why a message was not taken.
     pub(crate) fn finish(&mut self, note: Option<String>) {
         self.note = note;
     }
 
-    /// What to draw: the text with its cursor, what Tab would complete, and why obd refused the last message.
     pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
         let view = self.composer.view();
         let mut lines = with_cursor(view.lines, view.cursor_row, view.cursor_col);

@@ -1,57 +1,43 @@
-/// Stable identity of one pane in a [`crate::Layout`]; the shell allocates them.
+/// Allocated by the shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PaneId(u32);
 
 impl PaneId {
-    /// Wraps the shell's counter value.
     #[must_use]
     pub const fn new(raw: u32) -> Self {
         Self(raw)
     }
 
-    /// The raw counter value.
     #[must_use]
     pub const fn get(self) -> u32 {
         self.0
     }
 }
 
-/// Which way a split lays out its two children.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Axis {
-    /// First child on the left, second on the right.
     Horizontal,
-    /// First child on top, second below.
     Vertical,
 }
 
-/// A way to move focus between panes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
-    /// Toward smaller x.
     Left,
-    /// Toward larger x.
     Right,
-    /// Toward smaller y.
     Up,
-    /// Toward larger y.
     Down,
 }
 
-/// A pane's area in the shell's units (logical pixels); the origin is the top left.
+/// In the shell's units (logical pixels); origin top left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
-    /// Left edge.
     pub left: u32,
-    /// Top edge.
     pub top: u32,
-    /// Extent along x.
     pub width: u32,
-    /// Extent along y.
     pub height: u32,
 }
 
-/// Shares are per mille of the parent: a first child gets `share` and the second the rest.
+/// Shares are per mille of the parent; the second child gets the rest.
 const FULL_SHARE: u16 = 1000;
 
 fn part(total: u32, share: u16) -> u32 {
@@ -63,20 +49,19 @@ fn part(total: u32, share: u16) -> u32 {
 }
 
 impl Rect {
-    /// Right edge, exclusive.
+    /// Exclusive.
     #[must_use]
     pub const fn right(&self) -> u32 {
         self.left.saturating_add(self.width)
     }
 
-    /// Bottom edge, exclusive.
+    /// Exclusive.
     #[must_use]
     pub const fn bottom(&self) -> u32 {
         self.top.saturating_add(self.height)
     }
 
-    /// Splits into the first and second child areas; the two always tile the whole rect (a share over 1000 is
-    /// taken as 1000).
+    /// The two areas tile the rect; a share over 1000 is taken as 1000.
     #[must_use]
     pub fn divide(self, axis: Axis, first_share: u16) -> (Self, Self) {
         match axis {
@@ -109,8 +94,7 @@ impl Rect {
         }
     }
 
-    /// The empty space between this rect and `other` when `other` lies in `direction` and shares rows or columns
-    /// with it; `None` otherwise.
+    /// `None` unless `other` lies in `direction` and shares rows or columns.
     #[must_use]
     pub const fn gap_toward(&self, other: &Self, direction: Direction) -> Option<u32> {
         let rows = self.top < other.bottom() && other.top < self.bottom();
