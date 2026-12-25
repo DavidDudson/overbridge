@@ -106,7 +106,7 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::work_bar;
+use crate::work_bar::{group_switch, work_bar};
 use crate::work_table::work_table;
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
@@ -1894,7 +1894,8 @@ impl Shell {
             outcome
         };
         if tab == Tab::Work && outcome == KeyOutcome::Consumed {
-            self.work_scroll.scroll_to_item(self.tabs.work().cursor());
+            self.work_scroll
+                .scroll_to_item(self.tabs.work().scroll_row());
             if self.tabs.work().take_refresh() {
                 self.refresh_worklist(cx);
             }
@@ -2472,8 +2473,13 @@ impl Shell {
         }
         let now = i64::try_from(status_bar::epoch_ms()).unwrap_or_default();
         self.tabs.work().set_now(now);
+        self.tabs
+            .work()
+            .set_needs_you(self.controller.needs_you().clone());
         let shell = cx.entity().downgrade();
         let sorter = shell.clone();
+        let folder = shell.clone();
+        let grouper = shell.clone();
         let table = work_table(
             &self.tabs.work().table(),
             &self.theme,
@@ -2482,7 +2488,20 @@ impl Shell {
                 sorter
                     .update(cx, |shell, cx| {
                         shell.tabs.work().sort_by(column);
-                        shell.work_scroll.scroll_to_item(shell.tabs.work().cursor());
+                        shell
+                            .work_scroll
+                            .scroll_to_item(shell.tabs.work().scroll_row());
+                        cx.notify();
+                    })
+                    .unwrap_or_default();
+            },
+            move |epic, _, cx| {
+                folder
+                    .update(cx, |shell, cx| {
+                        shell.tabs.work().fold(epic);
+                        shell
+                            .work_scroll
+                            .scroll_to_item(shell.tabs.work().scroll_row());
                         cx.notify();
                     })
                     .unwrap_or_default();
@@ -2492,6 +2511,21 @@ impl Shell {
             self.tabs.work().chips(),
             &self.work_filter,
             &self.theme,
+            group_switch(
+                self.tabs.work().by_epic(),
+                &self.theme,
+                move |by_epic, _, cx| {
+                    grouper
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().set_by_epic(by_epic);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+            ),
             move |chip, _, cx| {
                 shell
                     .update(cx, |shell, cx| {

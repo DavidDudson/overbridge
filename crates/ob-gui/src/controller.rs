@@ -1,5 +1,6 @@
 //! Pure, so bindings are tested without a window.
 
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
@@ -162,6 +163,7 @@ pub(crate) struct Controller {
     column: Column,
     /// None once the server has attached every agent.
     restore: Option<Restore>,
+    needs_you: BTreeSet<String>,
     /// The work list's top items ready to start.
     suggested: Vec<WorkRow>,
     /// A key that a pane leaves reaches `press` too, so this says whether the list has the keyboard.
@@ -195,6 +197,7 @@ impl Controller {
             awaiting_button: false,
             column: Column::List,
             restore: None,
+            needs_you: BTreeSet::new(),
             suggested: Vec::new(),
             list_keyboard: true,
         }
@@ -432,6 +435,7 @@ impl Controller {
             || decorations != self.decorations
             || sidebar.restore != self.restore;
         self.restore.clone_from(&sidebar.restore);
+        self.needs_you = sidebar::needs_you(&sidebar);
         self.latest = cards;
         self.decorations = decorations;
         self.drop_unoffered();
@@ -441,6 +445,10 @@ impl Controller {
         self.arrange();
 
         Ok((changed, self.states.take_in(&sidebar)))
+    }
+
+    pub(crate) const fn needs_you(&self) -> &BTreeSet<String> {
+        &self.needs_you
     }
 
     pub(crate) const fn restore(&self) -> Option<&Restore> {
