@@ -29,8 +29,6 @@ macro_rules! data_flags {
 static CODE_PIPE: LazyLock<Regex> = LazyLock::new(|| re(code_pipe!(), ""));
 static CODE_PIPE_AFTER: LazyLock<Regex> =
     LazyLock::new(|| re(concat!(r"^[^;&|\n]*", code_pipe!()), ""));
-static SUBSTITUTION: LazyLock<Regex> =
-    LazyLock::new(|| re(r"\$\((?:[^()]|\([^()]*\))*\)|`[^`]*`", "g"));
 static SPLIT_BEFORE: LazyLock<Regex> = LazyLock::new(|| re(r"[;&|(`]|\$\(", "g"));
 static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| re(r"^\w+=", ""));
 static BACKTICKED: LazyLock<Regex> = LazyLock::new(|| {
@@ -131,14 +129,15 @@ pub fn strip_heredocs(cmd: &str) -> String {
 }
 
 /// Command substitutions are kept, since they run.
-fn blank(span: &str) -> String {
-    if span.starts_with('\'') {
+fn blank(quoted: &ast::Quoted, text: &str) -> String {
+    if js::from(text, quoted.span.start).starts_with('\'') {
         return "''".to_owned();
     }
 
-    let kept: Vec<&str> = SUBSTITUTION
-        .find_iter(span)
-        .filter_map(|found| span.get(found.range()))
+    let kept: Vec<&str> = quoted
+        .substitutions
+        .iter()
+        .filter_map(|range| text.get(range.clone()))
         .collect();
 
     format!("\"{}\"", kept.join(" "))
@@ -173,7 +172,7 @@ fn blank_where(text: &str, pick: impl Fn(&ast::Quoted) -> bool) -> String {
         }
 
         out.push_str(text.get(done..quoted.span.start).unwrap_or_default());
-        out.push_str(&blank(text.get(quoted.span.clone()).unwrap_or_default()));
+        out.push_str(&blank(&quoted, text));
         done = quoted.span.end;
     }
 
@@ -193,10 +192,11 @@ pub fn shell_view(cmd: &str) -> String {
         }
 
         // text piped to a shell runs
-        quoted.command.as_ref().is_some_and(|(name, end)| {
-            matches!(name.as_str(), "echo" | "printf")
-                && !is_match(&CODE_PIPE_AFTER, js::from(&stripped, *end))
-        })
+        matches!(quoted.command.as_deref(), Some("echo" | "printf"))
+            && !quoted
+                .ends
+                .iter()
+                .any(|end| is_match(&CODE_PIPE_AFTER, js::from(&stripped, *end)))
     });
 
     blank_comment_quotes(&blanked)
@@ -265,6 +265,7 @@ mod tests {
     #[case::inexact_terminator("cat <<'PY'\nx\nPY & ls", "cat <<'PY'\nx\nPY & ls")]
     #[case::blank_body("cat <<E\n\nE", "cat <<E\nE")]
     #[case::code_receiver("bash <<E\nrm x\nE", "bash <<E\nrm x\nE")]
+    #[case::early_delimiter("cat <<E\n$(\nE\nrm x\n)\nE", "cat <<E\n$(\nE\nrm x\n)\nE")]
     fn strips(#[case] cmd: &str, #[case] want: &str) {
         assert_eq!(strip_heredocs(cmd), want);
     }
@@ -274,6 +275,13 @@ mod tests {
     #[case::piped_to_a_shell("echo 'rm x' | sh", "echo 'rm x' | sh")]
     #[case::assignment_is_not_an_argument("X=\"q v\" printf a", "X=\"q v\" printf a")]
     #[case::unparsed("echo 'x", "echo 'x")]
+    #[case::brace_group_piped("{ echo 'rm x'; } | sh", "{ echo 'rm x'; } | sh")]
+    #[case::loop_piped(
+        "for i in 1; do echo 'rm x'; done | sh",
+        "for i in 1; do echo 'rm x'; done | sh"
+    )]
+    #[case::function_body("f() { echo 'rm x'; }; f | sh", "f() { echo 'rm x'; }; f | sh")]
+    #[case::nested_substitution("echo \"a $( (rm x; ls) )\"", "echo \"$( (rm x; ls) )\"")]
     fn views(#[case] cmd: &str, #[case] want: &str) {
         assert_eq!(shell_view(cmd), want);
     }

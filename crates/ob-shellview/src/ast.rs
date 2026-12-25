@@ -218,7 +218,19 @@ fn heredoc_of(redirect: Node<'_>, source: &str) -> Option<Heredoc> {
         line
     };
 
-    if closing != delimiter {
+    let closes = |row: &str| {
+        if dashed {
+            row.trim_start_matches('\t') == delimiter
+        } else {
+            row == delimiter
+        }
+    };
+    let rows = source
+        .split('\n')
+        .take(end.start_position().row)
+        .skip(start.start_position().row.saturating_add(1));
+
+    if closing != delimiter || rows.into_iter().any(closes) {
         return None;
     }
 
@@ -268,19 +280,17 @@ pub(crate) fn heredocs(source: &str) -> Option<Vec<Heredoc>> {
 
 pub(crate) struct Quoted {
     pub(crate) span: Range<usize>,
-    pub(crate) command: Option<(String, usize)>,
+    pub(crate) command: Option<String>,
+    pub(crate) ends: Vec<usize>,
+    pub(crate) substitutions: Vec<Range<usize>>,
 }
 
-fn command_of(node: Node<'_>, source: &str) -> Option<(String, usize)> {
+fn command_of(node: Node<'_>) -> Option<Node<'_>> {
     let mut at = node;
 
     while let Some(parent) = at.parent() {
         match parent.kind() {
-            "command" => {
-                let name = parent.child_by_field_name("name")?;
-
-                return Some((unquote(text(name, source)), parent.end_byte()));
-            }
+            "command" => return Some(parent),
             "command_substitution" | "process_substitution" | "variable_assignment" => {
                 return None;
             }
@@ -291,6 +301,21 @@ fn command_of(node: Node<'_>, source: &str) -> Option<(String, usize)> {
     None
 }
 
+fn substitutions(node: Node<'_>) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut pending = vec![node];
+
+    while let Some(at) = pending.pop() {
+        if matches!(at.kind(), "command_substitution" | "process_substitution") {
+            out.push(at.byte_range());
+        } else {
+            pending.extend(children(at).into_iter().rev());
+        }
+    }
+
+    out
+}
+
 pub(crate) fn quoted(source: &str) -> Option<Vec<Quoted>> {
     let tree = sound_tree(source)?;
     let mut out = Vec::new();
@@ -298,9 +323,20 @@ pub(crate) fn quoted(source: &str) -> Option<Vec<Quoted>> {
 
     while let Some(node) = pending.pop() {
         if matches!(node.kind(), "string" | "raw_string") {
+            let command = command_of(node).filter(|found| {
+                !std::iter::successors(Some(*found), Node::parent)
+                    .any(|at| at.kind() == "function_definition")
+            });
+
             out.push(Quoted {
                 span: node.byte_range(),
-                command: command_of(node, source),
+                command: command
+                    .and_then(|found| found.child_by_field_name("name"))
+                    .map(|name| unquote(text(name, source))),
+                ends: std::iter::successors(command, Node::parent)
+                    .map(|at| at.end_byte())
+                    .collect(),
+                substitutions: substitutions(node),
             });
         }
 
