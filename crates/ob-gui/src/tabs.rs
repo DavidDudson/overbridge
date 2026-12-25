@@ -6,8 +6,7 @@
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, Fetch as _, FetchError, PrKind, PrsPane, StatsPane, ViewKey, ViewLine,
-    WorklistPane,
+    ActionCall, Fetch as _, FetchError, PrKind, PrsPane, StatsPane, ViewKey, ViewLine, WorklistPane,
 };
 
 use crate::daemon::Daemon;

@@ -65,7 +65,9 @@ impl WorklistPane {
 
     fn silence_call(&self) -> Option<ActionCall> {
         let list = self.slot.model()?;
-        let row = rows(list, &self.query).get(self.cursor).map(|row| row.work)?;
+        let row = rows(list, &self.query)
+            .get(self.cursor)
+            .map(|row| row.work)?;
 
         (!row.url.is_empty()).then(|| silence_toggle_call(&row.url))
     }

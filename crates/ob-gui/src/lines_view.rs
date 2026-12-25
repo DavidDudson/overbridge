@@ -60,9 +60,10 @@ fn column(rows: &[ViewLine], theme: &Theme) -> Div {
                     let run = div().text_color(paint(span.token));
 
                     match span.mark {
-                        Some(Mark::Silenced) => run.flex().items_center().child(
-                            Icon::new(Lucide::BellOff).with_size(px(f32::from(size::ICON))),
-                        ),
+                        Some(Mark::Silenced) => run
+                            .flex()
+                            .items_center()
+                            .child(Icon::new(Lucide::BellOff).with_size(px(f32::from(size::ICON)))),
                         None => run.child(span.text.trim_end().to_owned()),
                     }
                 }))
