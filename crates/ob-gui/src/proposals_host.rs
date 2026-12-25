@@ -1,6 +1,7 @@
 //! No window types. A decision is a [`Job`] that the shell runs off the window's thread; its [`Done`] returns to
 //! [`ProposalsHost::finish`], which shows why obd refused it and takes in the proposals read afterwards.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -48,6 +49,9 @@ fn changed_line(diff: &str) -> u32 {
         .and_then(|header| header.split_once('+'))
         .and_then(|(_, new)| new.split([',', ' ']).next()?.parse::<u32>().ok())
         .unwrap_or(1);
+    if !lines.clone().any(|line| line.starts_with('+')) {
+        return start.max(1);
+    }
     let context = lines.take_while(|line| line.starts_with(' ')).count();
 
     start
@@ -104,6 +108,7 @@ pub(crate) struct ProposalsHost {
     daemon: Option<Daemon>,
     note: Option<String>,
     editor: fn() -> Result<(), String>,
+    editable: HashSet<String>,
 }
 
 impl ProposalsHost {
@@ -115,6 +120,7 @@ impl ProposalsHost {
             daemon,
             note: None,
             editor: editor_ready,
+            editable: HashSet::new(),
         }
     }
 
@@ -133,6 +139,22 @@ impl ProposalsHost {
         self.job(Vec::new())
     }
 
+    pub(crate) fn set_editable(&mut self, workspaces: HashSet<String>) {
+        self.editable = workspaces;
+    }
+
+    fn open_to_edit(&self, target: EditTarget) -> Result<Edit, String> {
+        (self.editor)()?;
+        if !self.editable.contains(&target.ws) {
+            return Err(format!(
+                "no editor can open in {}: close the one open there first",
+                target.ws
+            ));
+        }
+
+        Edit::of(target)
+    }
+
     /// Returns a job when the key confirmed a decision.
     pub(crate) fn key(&mut self, key: &Key, text: Option<&str>) -> (KeyOutcome, Option<Job>) {
         let outcome = if self.pane.writing() && is_text(key, text) {
@@ -146,7 +168,7 @@ impl ProposalsHost {
         }
         let calls = self.pane.take_call();
         let target = self.pane.take_edit();
-        let checked = target.map(|found| (self.editor)().and_then(|()| Edit::of(found)));
+        let checked = target.map(|found| self.open_to_edit(found));
         let job = match checked {
             Some(Err(why)) => {
                 self.note = Some(why);
@@ -398,6 +420,7 @@ mod tests {
                 PathBuf::from("/tmp").join(format!("obg-prop-edit-{}-{name}", std::process::id()));
             let (mut host, posted) = host_in(&dir, reply);
             host.editor = editor;
+            host.set_editable(HashSet::from(["ws1".to_owned()]));
             host.apply(Ok(PROPOSALS.replace(
                 r#""diff":"@@ -1 +1 @@\n+b""#,
                 r#""dir":"/w/repo","diff":"--- a/README.md\n+++ b/README.md\n@@ -11,2 +11,3 @@\n a\n+b\n c""#,
@@ -423,6 +446,42 @@ mod tests {
             if let Some(note) = note {
                 assert_eq!(shown.as_deref(), Some(note), "{name}");
             }
+        }
+    }
+
+    #[test]
+    fn an_edit_stays_pending_while_the_workspace_cannot_take_an_editor() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-prop-busy-{}", std::process::id()));
+        let (mut host, posted) = host_in(&dir, OK);
+        host.editor = || Ok(());
+
+        let job = press(
+            &mut host,
+            &[("enter", None), ("e", Some("e")), ("y", Some("y"))],
+        );
+
+        let sent = posted.lock().expect("lock").len();
+        let shown = host.lines().last().map(ViewLine::text);
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert!(job.is_none());
+        assert_eq!(sent, 0);
+        assert_eq!(
+            shown.as_deref(),
+            Some("! no editor can open in ws1: close the one open there first")
+        );
+    }
+
+    #[test]
+    fn the_changed_line_is_the_first_added_or_else_where_the_hunk_starts() {
+        let cases = [
+            ("@@ -11,2 +11,3 @@\n a\n+b\n c", 12),
+            ("@@ -3,3 +3,2 @@\n a\n-b\n c", 3),
+            ("@@ -5,2 +5,2 @@\n a\n-b\n+c", 6),
+            ("@@ -0,0 +1 @@\n+a", 1),
+        ];
+
+        for (diff, line) in cases {
+            assert_eq!(changed_line(diff), line, "{diff}");
         }
     }
 

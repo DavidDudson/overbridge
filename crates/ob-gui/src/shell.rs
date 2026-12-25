@@ -529,6 +529,7 @@ impl Shell {
                 file.display()
             )
             .unwrap_or_default();
+            self.notice = Some(format!("editor did not start: {message}"));
             return false;
         }
         let stack = self.editors.entry(workspace.to_owned()).or_default();
@@ -1728,6 +1729,16 @@ impl Shell {
         .detach();
     }
 
+    fn workspaces_without_editor(&self) -> HashSet<String> {
+        self.controller
+            .workspaces()
+            .cards()
+            .iter()
+            .filter(|card| self.editors.get(&card.ws).is_none_or(Vec::is_empty))
+            .map(|card| card.ws.clone())
+            .collect()
+    }
+
     fn finish_proposals(
         &mut self,
         done: proposals_host::Done,
@@ -1749,6 +1760,8 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         self.proposals.seen_top(self.panel.handle.top_item());
+        self.proposals
+            .set_editable(self.workspaces_without_editor());
         let (outcome, job) = self.proposals.key(key, text);
         if let Some(job) = job {
             Self::run_proposals_job(job, window, cx);
