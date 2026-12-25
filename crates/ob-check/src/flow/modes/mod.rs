@@ -80,6 +80,14 @@ fn default_branch(env: &Env, repo: &str) -> Result<String, BaseError> {
     )?)
 }
 
+/// What a branch of `ws` is measured against: the branch its claim was cut from, else the default.
+fn base_of(env: &Env, ws: &str, repo: &str) -> Result<String, BaseError> {
+    let branch = ob_cli::env::claim_base(&env.root, ws, repo)
+        .map_or_else(|| default_branch(env, repo), Ok)?;
+
+    Ok(format!("origin/{branch}"))
+}
+
 /// The gate's reads of a worktree.
 struct Worktree<'log> {
     dir: PathBuf,
@@ -124,8 +132,8 @@ fn assertions(env: &Env, args: &ModeRun, log: &mut dyn FnMut(&str)) -> Exit {
     };
     let base = match &args.base {
         Some(base) => base.clone(),
-        None => match default_branch(env, &target.repo) {
-            Ok(branch) => format!("origin/{branch}"),
+        None => match base_of(env, &target.ws, &target.repo) {
+            Ok(base) => base,
             Err(fault) => return refused(log, &fault.to_string()),
         },
     };
@@ -307,8 +315,8 @@ fn changed(
     let Exit::Code(gate) = assertions(env, args, log);
     let base = match &args.base {
         Some(base) => base.clone(),
-        None => match default_branch(env, &target.repo) {
-            Ok(branch) => format!("origin/{branch}"),
+        None => match base_of(env, &target.ws, &target.repo) {
+            Ok(base) => base,
             Err(fault) => return refused(log, &fault.to_string()),
         },
     };

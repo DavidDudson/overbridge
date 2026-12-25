@@ -25,6 +25,8 @@ const RM: &str = "rm";
 /// The action that opens the workspace of a work item.
 const START: &str = "start";
 
+const SILENCE_TOGGLE: &str = "silence-toggle";
+
 /// The action that presses a top panel button by its key.
 const BUTTON_PRESS: &str = "button-press";
 
@@ -81,6 +83,11 @@ pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {
     let mut call = thaw_call(workspace);
     call.args.insert("prompt".to_owned(), prompt.into());
     call
+}
+
+#[must_use]
+pub fn silence_toggle_call(url: &str) -> ActionCall {
+    ActionCall::new(SILENCE_TOGGLE, [("url", url.into())])
 }
 
 /// Hides the local-review mark of `workspace` made at `since`, the one the person reviewed.
@@ -247,6 +254,25 @@ mod tests {
                     "proposal-decide",
                     json!({"workspace": "ws1", "id": 3, "rev": 2, "verdict": "approve"})
                 ),
+            )
+        );
+    }
+
+    #[test]
+    fn a_silence_toggle_is_an_action_an_agent_may_ask_for() {
+        let call = silence_toggle_call("https://example.test/2");
+        let action = ob_action::Action::parse(call.action).expect("the daemon has the action");
+
+        assert_eq!(
+            (
+                ob_action::argv(action, &call.args).expect("accepted"),
+                action.needs_human()
+            ),
+            (
+                ["silence", "toggle", "https://example.test/2"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                false
             )
         );
     }

@@ -3,10 +3,14 @@ use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::os::unix::process::ExitStatusExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::AtomicBool;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use ob_fs::SystemPace;
+
+use crate::json::Json;
 use crate::server::{Exec, Ran, Spill};
 
 #[derive(Debug)]
@@ -62,6 +66,34 @@ impl Exec for Subprocess {
     fn run_until(&self, argv: &[String], stop: &AtomicBool) -> Ran {
         self.ran(ob_spawn::output_unless(&mut self.command(argv), stop))
     }
+
+    fn delivered(&self, receipt: &str) {
+        mark_delivered(receipt);
+    }
+}
+
+fn mark_delivered(receipt: &str) {
+    let Ok(receipt) = Json::parse(receipt) else {
+        return;
+    };
+    let text = |key: &str| receipt.get(key).and_then(Json::as_str);
+    let (Some(meta), Some(ws), Some(Json::Arr(ids))) =
+        (text("meta"), text("ws"), receipt.get("ids"))
+    else {
+        return;
+    };
+    let ids: Vec<String> = ids
+        .iter()
+        .filter_map(Json::as_str)
+        .map(String::from)
+        .collect();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or_default();
+
+    let _marked = ob_fs::inbox::mark_read(Path::new(meta), ws, &ids, &SystemPace, now);
 }
 
 /// UUID v4; none when the OS has no random bytes.
@@ -140,9 +172,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     fn has_extension(path: &str, ext: &str) -> bool {
-        std::path::Path::new(path)
-            .extension()
-            .is_some_and(|err| err == ext)
+        Path::new(path).extension().is_some_and(|err| err == ext)
     }
 
     #[test]
@@ -185,6 +215,32 @@ mod tests {
         let exec = Subprocess::new(OsString::from("sleep"));
         let ran = exec.run_until(&[String::from("600")], &AtomicBool::new(true));
         assert_eq!(ran.code, 137);
+    }
+
+    #[test]
+    fn a_delivery_marks_only_the_events_it_names() {
+        let meta = tempfile::tempdir().unwrap();
+        let push = |text: &str| {
+            ob_fs::inbox::push(
+                meta.path(),
+                "w1",
+                ob_fs::inbox::Notice::Info,
+                text,
+                &SystemPace,
+            )
+            .unwrap()
+        };
+        let (sent, other) = (push("sent"), push("other"));
+        let receipt = serde_json::json!({ "meta": meta.path(), "ws": "w1", "ids": [sent] });
+
+        Subprocess::new(OsString::from("true")).delivered(&receipt.to_string());
+
+        let unread: Vec<String> = ob_fs::inbox::read(meta.path(), "w1")
+            .into_iter()
+            .filter(|event| event.read_at_ms.is_none())
+            .map(|event| event.id)
+            .collect();
+        assert_eq!(unread, [other]);
     }
 
     #[test]

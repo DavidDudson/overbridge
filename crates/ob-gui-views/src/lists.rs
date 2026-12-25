@@ -6,9 +6,10 @@
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{Prs, Worklist};
 
+use crate::call::{ActionCall, silence_toggle_call};
 use crate::fetch::Fetch;
 use crate::key::{PrKind, ViewKey};
-use crate::lines::{Span, ViewLine, error_line, step};
+use crate::lines::{Mark, Span, ViewLine, error_line, step};
 use crate::prs::sections;
 use crate::slot::Slot;
 use crate::worklist::{Query, Ready, epic_text, has_epic, row_key, rows, selected_after};
@@ -34,6 +35,8 @@ pub struct WorklistPane {
     slot: Slot<Worklist>,
     query: Query,
     cursor: usize,
+    call: Option<ActionCall>,
+    refused: Option<String>,
 }
 
 impl WorklistPane {
@@ -50,6 +53,23 @@ impl WorklistPane {
         self.reselect(kept.as_deref());
 
         changed
+    }
+
+    pub const fn take_call(&mut self) -> Option<ActionCall> {
+        self.call.take()
+    }
+
+    pub fn posted(&mut self, result: Result<(), String>) {
+        self.refused = result.err();
+    }
+
+    fn silence_call(&self) -> Option<ActionCall> {
+        let list = self.slot.model()?;
+        let row = rows(list, &self.query)
+            .get(self.cursor)
+            .map(|row| row.work)?;
+
+        (!row.url.is_empty()).then(|| silence_toggle_call(&row.url))
     }
 
     fn selected_key(&self) -> Option<String> {
@@ -69,7 +89,13 @@ impl WorklistPane {
     /// The lines: a ticket each, then what could not be read.
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
-        let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
+        let mut out: Vec<ViewLine> = self
+            .slot
+            .error()
+            .into_iter()
+            .chain(self.refused.as_deref())
+            .map(error_line)
+            .collect();
         let Some(list) = self.slot.model() else {
             if out.is_empty() {
                 out.push(ViewLine::plain("no tickets yet", Token::InkMuted));
@@ -82,11 +108,16 @@ impl WorklistPane {
                 Ready::Wip => ("~", Token::StatusRunning),
                 Ready::No => ("-", Token::InkMuted),
             };
+            let silenced = row.work.ranking.as_ref().is_some_and(|rank| rank.silenced);
+            let ink = |loud| if silenced { Token::InkMuted } else { loud };
             let mut spans = vec![
-                Span::new(format!("{mark} "), token),
-                Span::new(row.work.id.as_str(), Token::InkBright),
-                Span::new(format!("  {}", row.work.title), Token::Ink),
+                Span::new(format!("{mark} "), ink(token)),
+                Span::new(row.work.id.as_str(), ink(Token::InkBright)),
             ];
+            if silenced {
+                spans.push(Span::mark(Mark::Silenced, Token::InkMuted));
+            }
+            spans.push(Span::new(format!("  {}", row.work.title), ink(Token::Ink)));
             let epic = epic_text(row.work);
             if !epic.is_empty() {
                 spans.push(Span::new(format!("  {epic}"), Token::InkMuted));
@@ -127,6 +158,8 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
             let epic = self.slot.model().is_some_and(has_epic);
             self.query.sort = self.query.sort.next(epic);
             self.reselect(kept.as_deref());
+        } else if name == "x" {
+            self.call = self.silence_call();
         } else {
             return KeyOutcome::Ignored;
         }
@@ -267,6 +300,7 @@ mod tests {
     use super::*;
 
     const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
+    const RANKED: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.ranked.json");
     const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
 
     struct Served(Result<String, FetchError>);
@@ -316,6 +350,57 @@ mod tests {
         );
         assert_eq!(selected(&pane.lines()), [1]);
         assert_eq!(pane.refresh(&served(WORKLIST)), false);
+    }
+
+    #[test]
+    fn x_asks_to_toggle_the_ticket_under_the_cursor() {
+        let mut pane = WorklistPane::new();
+        press(&mut pane, &["x"]);
+        assert_eq!(pane.take_call(), None);
+
+        pane.refresh(&served(WORKLIST));
+        press(&mut pane, &["j", "x"]);
+
+        assert_eq!(
+            pane.take_call(),
+            Some(silence_toggle_call("https://example.test/2"))
+        );
+        assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn a_silenced_ticket_is_marked_and_muted() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(RANKED));
+
+        let marked: Vec<bool> = pane
+            .lines()
+            .iter()
+            .map(|line| {
+                let muted = line.spans.iter().all(|span| span.token == Token::InkMuted);
+                let marked = line
+                    .spans
+                    .iter()
+                    .any(|span| span.mark == Some(Mark::Silenced));
+                assert_eq!(muted, marked, "{}", line.text());
+
+                marked
+            })
+            .collect();
+
+        assert_eq!(marked, [false, true, false]);
+    }
+
+    #[test]
+    fn a_refused_toggle_shows_until_one_goes_through() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+
+        pane.posted(Err("no obd socket".to_owned()));
+        assert_eq!(texts(&pane.lines())[0], "! no obd socket");
+
+        pane.posted(Ok(()));
+        assert_eq!(texts(&pane.lines())[0], "+ 1  first");
     }
 
     #[test]

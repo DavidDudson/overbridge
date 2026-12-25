@@ -25,6 +25,18 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?unique`, `?agent` | any |
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
 | `mcp__overbridge__block` | `overbridge block` | `workspace`, `?on`, `?on-pr` | any |
+| `mcp__overbridge__armada_create` | `overbridge armada create` | `name`, `?file`, `?mode` | orchestrator |
+| `mcp__overbridge__armada_ls` | `overbridge armada ls` | none | any |
+| `mcp__overbridge__armada_status` | `overbridge armada status` | `?name`, `?json` | any |
+| `mcp__overbridge__armada_add` | `overbridge armada add` | `name`, `id`, `?repo`, `?title`, `?after` | orchestrator |
+| `mcp__overbridge__armada_drop` | `overbridge armada drop` | `name`, `item` | orchestrator |
+| `mcp__overbridge__armada_dep` | `overbridge armada dep` | `name`, `item`, `?on` | orchestrator |
+| `mcp__overbridge__armada_retry` | `overbridge armada retry` | `name`, `item` | orchestrator |
+| `mcp__overbridge__armada_pause` | `overbridge armada pause` | `name` | orchestrator |
+| `mcp__overbridge__armada_resume` | `overbridge armada resume` | `name` | orchestrator |
+| `mcp__overbridge__armada_rm` | `overbridge armada rm` | `name` | orchestrator |
+| `mcp__overbridge__armada_tick` | `overbridge armada tick` | `?name` | orchestrator |
+| `mcp__overbridge__armada_blocked` | `overbridge armada blocked` | `?on`, `?why` | workspace |
 | `mcp__overbridge__tab` | `overbridge tab` | `workspace`, `?prompt` | orchestrator |
 | `mcp__overbridge__rm` | `overbridge rm` | `workspace`, `?force`, `?backup`, `?local` | orchestrator |
 | `mcp__overbridge__cleanup` | `overbridge cleanup` | `?no-fetch`, `?explain` | orchestrator |

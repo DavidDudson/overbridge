@@ -8,7 +8,7 @@ use ob_shellview::split_command;
 use ob_ws::{pre_commit_replacement, with_base};
 use serde_json::{Map, Value};
 
-use super::{BaseError, default_branch};
+use super::{BaseError, base_of};
 use crate::args::{self, ModeRun, Parsed};
 use crate::flow::{Exit, record_reuse, refused, run_plain, stopped};
 use crate::flow_git::{git_in, run_bounded};
@@ -70,7 +70,7 @@ fn read_passes(file: &Path) -> Map<String, Value> {
 }
 
 /// The layer below the branch in its gh stack, else `origin/<default>`.
-fn branch_base(env: &Env, dir: &Path, repo: &str) -> Result<String, BaseError> {
+fn branch_base(env: &Env, (ws, repo): (&str, &str), dir: &Path) -> Result<String, BaseError> {
     let branch = git_text(dir, &["branch", "--show-current"]).unwrap_or_default();
     let layers = ob_stacks::stack_branches(&env.root, repo, &branch);
     let below = layers
@@ -79,10 +79,7 @@ fn branch_base(env: &Env, dir: &Path, repo: &str) -> Result<String, BaseError> {
         .and_then(|at| at.checked_sub(1))
         .and_then(|at| layers.get(at));
 
-    below.map_or_else(
-        || default_branch(env, repo).map(|name| format!("origin/{name}")),
-        |layer| Ok(layer.clone()),
-    )
+    below.map_or_else(|| base_of(env, ws, repo), |layer| Ok(layer.clone()))
 }
 
 pub(super) fn run(
@@ -114,7 +111,7 @@ pub(super) fn run(
     };
     let base = match &args.base {
         Some(base) => base.clone(),
-        None => match branch_base(env, &target.dir, &target.repo) {
+        None => match branch_base(env, (&target.ws, &target.repo), &target.dir) {
             Ok(base) => base,
             Err(fault) => return refused(log, &fault.to_string()),
         },

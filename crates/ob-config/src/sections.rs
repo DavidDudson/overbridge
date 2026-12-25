@@ -20,6 +20,7 @@ pub const SECTION_NAMES: &[&str] = &[
     "sandbox",
     "mux",
     "sidebar-run",
+    "armada",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
