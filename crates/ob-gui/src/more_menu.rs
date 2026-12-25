@@ -195,7 +195,7 @@ const fn held(pr: &HeaderPr, act: TopMenuPrAct) -> Option<&'static str> {
         TopMenuPrAct::Update | TopMenuPrAct::Rerun | TopMenuPrAct::Auto if !pr.claimed => {
             Some("not claimed by this workspace")
         }
-        TopMenuPrAct::Auto if pr.stack.len() > 1 => Some("stacked: merge it with gh stack"),
+        TopMenuPrAct::Auto if pr.stack.len() > 1 => Some("stacked: use gh stack"),
         TopMenuPrAct::Update
         | TopMenuPrAct::Rerun
         | TopMenuPrAct::Auto
@@ -516,7 +516,7 @@ mod tests {
             ],
             [
                 Err("not claimed by this workspace".to_owned()),
-                Err("stacked: merge it with gh stack".to_owned()),
+                Err("stacked: use gh stack".to_owned()),
                 Ok(json!({"ref": "acme/app#12", "head": "def456"})),
             ]
         );
