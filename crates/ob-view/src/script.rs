@@ -3,11 +3,50 @@ use std::path::{Component, Path, PathBuf};
 use ob_proto::gui::{RequestScript, ScriptLine};
 use ob_request::shown;
 
-const INTERPRETERS: [&str; 13] = [
-    "sh", "bash", "zsh", "dash", "ksh", "fish", "python", "python3", "node", "ruby", "perl",
-    "source", ".",
+struct Interpreter {
+    names: &'static [&'static str],
+    inline: &'static [&'static str],
+    valued: &'static [&'static str],
+}
+
+const SHELLS: [&str; 6] = ["sh", "bash", "zsh", "dash", "ksh", "fish"];
+const INTERPRETERS: [Interpreter; 6] = [
+    Interpreter {
+        names: &SHELLS,
+        inline: &["-c"],
+        valued: &["-o", "-O"],
+    },
+    Interpreter {
+        names: &["python", "python3"],
+        inline: &["-c", "-m"],
+        valued: &["-W", "-X"],
+    },
+    Interpreter {
+        names: &["node"],
+        inline: &["-e", "-p", "--eval"],
+        valued: &["-r", "--require"],
+    },
+    Interpreter {
+        names: &["ruby"],
+        inline: &["-e"],
+        valued: &["-I", "-r"],
+    },
+    Interpreter {
+        names: &["perl"],
+        inline: &["-e"],
+        valued: &["-I"],
+    },
+    Interpreter {
+        names: &["source", "."],
+        inline: &[],
+        valued: &[],
+    },
 ];
-const INLINE_CODE: [&str; 4] = ["-c", "-e", "-m", "--eval"];
+const WRAPPERS: [&str; 10] = [
+    "sudo", "doas", "env", "timeout", "nohup", "nice", "exec", "time", "command", "setsid",
+];
+const WRAPPER_VALUED: [&str; 6] = ["-u", "-g", "-n", "-k", "-s", "-C"];
+const MOVES: [&str; 3] = ["cd", "pushd", "popd"];
 const DEVICES: [&str; 4] = ["/dev/null", "/dev/stdin", "/dev/stdout", "/dev/stderr"];
 
 pub(crate) struct Text {
@@ -28,12 +67,23 @@ pub(crate) struct Call<'a> {
     pub cwd: &'a str,
 }
 
+struct Found {
+    path: PathBuf,
+    text: Text,
+    more: usize,
+}
+
+struct Target<'w> {
+    word: &'w str,
+    interpreted: bool,
+}
+
 pub(crate) fn script(call: &Call<'_>, files: &Files<'_>) -> Option<RequestScript> {
     let cwd = Path::new(call.cwd);
-    let (path, text) = if call.permission {
+    let Found { path, text, more } = if call.permission {
         prompted(call.argv, cwd, files)?
     } else {
-        requested(call.argv.first()?, files)?
+        requested(call.argv, cwd, files)?
     };
     let worktree = cwd
         .ancestors()
@@ -52,34 +102,88 @@ pub(crate) fn script(call: &Call<'_>, files: &Files<'_>) -> Option<RequestScript
 
     Some(RequestScript {
         path: shown::escape_arg(&path.to_string_lossy()),
-        warning: shown::script_warning(outside, text.cut),
+        warning: shown::script_warning(outside, text.cut, more),
         lines,
     })
 }
 
-fn shebang(path: PathBuf, files: &Files<'_>) -> Option<(PathBuf, Text)> {
+fn name_of(program: &str) -> &str {
+    program.rsplit('/').next().unwrap_or(program)
+}
+
+fn target(words: &[String]) -> Option<Target<'_>> {
+    let mut words = words.iter().map(String::as_str);
+    let mut program = words.find(|word| !word.contains('='))?;
+
+    while WRAPPERS.contains(&name_of(program)) {
+        program = loop {
+            let word = words.next()?;
+            if WRAPPER_VALUED.contains(&word) {
+                words.next()?;
+            } else if !(word.starts_with('-')
+                || word.contains('=')
+                || word.starts_with(|at: char| at.is_ascii_digit()))
+            {
+                break word;
+            }
+        };
+    }
+    let name = name_of(program);
+    let Some(interpreter) = INTERPRETERS.iter().find(|row| row.names.contains(&name)) else {
+        return Some(Target {
+            word: program,
+            interpreted: false,
+        });
+    };
+    let shell = SHELLS.contains(&name);
+
+    while let Some(word) = words.next() {
+        let cluster = shell && word.starts_with('-') && !word.starts_with("--");
+        if interpreter.inline.contains(&word) || (cluster && word.contains('c')) {
+            return None;
+        }
+        if interpreter.valued.contains(&word) || (cluster && word.ends_with(['o', 'O'])) {
+            words.next();
+        } else if !word.starts_with('-') {
+            return Some(Target {
+                word,
+                interpreted: true,
+            });
+        }
+    }
+
+    None
+}
+
+fn open(target: &Target<'_>, cwd: &Path, files: &Files<'_>) -> Option<(PathBuf, Text)> {
+    let path = normalize(&cwd.join(target.word));
     let text = (files.read)(&path)?;
 
-    text.body.starts_with("#!").then_some((path, text))
+    (target.interpreted || text.body.starts_with("#!")).then_some((path, text))
 }
 
-fn requested(program: &str, files: &Files<'_>) -> Option<(PathBuf, Text)> {
-    if program.starts_with('/') {
-        return shebang(PathBuf::from(program), files);
-    }
-    if program.contains('/') {
-        return None;
-    }
-    let found = files
-        .path
-        .iter()
-        .map(|dir| dir.join(program))
-        .find(|path| (files.runs)(path))?;
+fn requested(argv: &[String], cwd: &Path, files: &Files<'_>) -> Option<Found> {
+    let target = target(argv)?;
+    let (path, text) = if target.interpreted || target.word.contains('/') {
+        open(&target, cwd, files)?
+    } else {
+        let found = files
+            .path
+            .iter()
+            .map(|dir| dir.join(target.word))
+            .find(|path| (files.runs)(path))?;
+        let text = (files.read)(&found).filter(|text| text.body.starts_with("#!"))?;
+        (found, text)
+    };
 
-    shebang(found, files)
+    Some(Found {
+        path,
+        text,
+        more: 0,
+    })
 }
 
-fn prompted(argv: &[String], cwd: &Path, files: &Files<'_>) -> Option<(PathBuf, Text)> {
+fn prompted(argv: &[String], cwd: &Path, files: &Files<'_>) -> Option<Found> {
     let [tool, command] = argv else {
         return None;
     };
@@ -87,44 +191,39 @@ fn prompted(argv: &[String], cwd: &Path, files: &Files<'_>) -> Option<(PathBuf, 
         return None;
     }
     let mut moved = false;
+    let mut first = None;
+    let mut more = 0_usize;
 
     for piece in ob_shellview::command_pieces(command, true)? {
-        let words = ob_shellview::tokenize(piece);
-        let mut words = words.iter().skip_while(|word| word.contains('='));
-        let Some(program) = words.next() else {
+        let words: Vec<String> = ob_shellview::tokenize(piece)
+            .iter()
+            .map(|word| word.replace(['"', '\''], ""))
+            .collect();
+        let Some(target) = target(&words) else {
             continue;
         };
-        if program == "cd" {
+        if MOVES.contains(&target.word) {
             moved = true;
             continue;
         }
-        let name = program.rsplit('/').next().unwrap_or(program);
-        let interpreted = INTERPRETERS.contains(&name);
-        let target = if interpreted {
-            words
-                .take_while(|word| !INLINE_CODE.contains(&word.as_str()))
-                .find(|word| !word.starts_with('-'))
-        } else {
-            Some(program).filter(|word| word.contains('/'))
-        };
-        let Some(target) = target else {
-            continue;
-        };
-        if moved && !target.starts_with('/') {
+        if !target.interpreted && !target.word.contains('/') {
             continue;
         }
-        let path = normalize(&cwd.join(target));
-        let found = if interpreted {
-            (files.read)(&path).map(|text| (path, text))
-        } else {
-            shebang(path, files)
+        if moved && !target.word.starts_with('/') {
+            more = more.saturating_add(1);
+            continue;
+        }
+        let Some(found) = open(&target, cwd, files) else {
+            continue;
         };
-        if found.is_some() {
-            return found;
+        if first.is_none() {
+            first = Some(found);
+        } else {
+            more = more.saturating_add(1);
         }
     }
 
-    None
+    first.map(|(path, text)| Found { path, text, more })
 }
 
 fn normalize(path: &Path) -> PathBuf {
@@ -211,6 +310,13 @@ mod tests {
     #[case::inline_code(&["Bash", "bash -c run.sh"], true, None)]
     #[case::relative_after_cd(&["Bash", "cd /tmp && bash run.sh"], true, None)]
     #[case::another_tool(&["Read", "bash run.sh"], true, None)]
+    #[case::sudo(&["sudo", "-u", "root", "/opt/x"], false, Some(r#""/opt/x""#))]
+    #[case::wrapped(&["Bash", "timeout 5 bash run.sh"], true, Some(r#""/ws/repo/sub/run.sh""#))]
+    #[case::quoted(&["Bash", "bash \"run.sh\""], true, Some(r#""/ws/repo/sub/run.sh""#))]
+    #[case::errexit(&["Bash", "bash -e run.sh"], true, Some(r#""/ws/repo/sub/run.sh""#))]
+    #[case::option_value(&["Bash", "bash -euo pipefail run.sh"], true, Some(r#""/ws/repo/sub/run.sh""#))]
+    #[case::login_command(&["Bash", "bash -lc run.sh"], true, None)]
+    #[case::relative_after_pushd(&["Bash", "pushd /tmp && bash run.sh"], true, None)]
     fn finds_the_script_a_command_runs(
         #[case] argv: &[&str],
         #[case] permission: bool,
@@ -227,6 +333,15 @@ mod tests {
         let found = run(argv, permission, &held);
 
         assert_eq!(found.as_ref().map(|script| script.path.as_str()), want);
+    }
+
+    #[test]
+    fn says_when_more_scripts_run_than_are_shown() {
+        let held = [("/ws/repo/sub/run.sh", "echo")];
+
+        let found = run(&["Bash", "bash run.sh && sh run.sh"], true, &held);
+
+        assert!(found.is_some_and(|script| script.warning.ends_with("Scripts not shown: 1.")));
     }
 
     #[rstest]

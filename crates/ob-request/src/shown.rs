@@ -66,11 +66,16 @@ pub fn script_line(text: &str) -> String {
 }
 
 #[must_use]
-pub fn script_warning(outside: usize, cut: bool) -> String {
+pub fn script_warning(outside: usize, cut: bool, more: usize) -> String {
     let cut = if cut { " Only its start is shown." } else { "" };
+    let more = if more > 0 {
+        format!(" Scripts not shown: {more}.")
+    } else {
+        String::new()
+    };
 
     format!(
-        "Approval does not cover this file: it can change before it runs. Lines marked as reaching outside the worktree: {outside} (a guess from the text).{cut}"
+        "Approval does not cover this file: it can change before it runs. Lines marked as reaching outside the worktree: {outside} (a guess from the text).{cut}{more}"
     )
 }
 

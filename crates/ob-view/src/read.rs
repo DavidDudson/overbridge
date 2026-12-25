@@ -421,7 +421,7 @@ fn script_text(path: &Path) -> Option<script::Text> {
         .read_to_end(&mut bytes)
         .ok()?;
 
-    (!bytes.contains(&0)).then(|| script::Text {
+    (bytes.starts_with(b"#!") || !bytes.contains(&0)).then(|| script::Text {
         body: String::from_utf8_lossy(&bytes).into_owned(),
         cut: found.len() > SCRIPT_MAX_BYTES,
     })
