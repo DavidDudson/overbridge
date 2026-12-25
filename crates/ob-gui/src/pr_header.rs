@@ -14,15 +14,17 @@ pub(crate) enum HeaderAction {
     Open,
     Merge,
     FailedLog,
+    Apps,
 }
 
 impl HeaderAction {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Details,
         Self::CopyLink,
         Self::Open,
         Self::Merge,
         Self::FailedLog,
+        Self::Apps,
     ];
 
     pub(crate) const fn id(self) -> &'static str {
@@ -32,6 +34,7 @@ impl HeaderAction {
             Self::Open => "header:open",
             Self::Merge => "header:merge",
             Self::FailedLog => "header:failed-log",
+            Self::Apps => "header:apps",
         }
     }
 
@@ -42,6 +45,7 @@ impl HeaderAction {
             Self::Open => "Open pull request in the browser",
             Self::Merge => "Merge pull request",
             Self::FailedLog => "Show the failed check's log",
+            Self::Apps => "Apps",
         }
     }
 
@@ -52,6 +56,7 @@ impl HeaderAction {
             Self::Open => None,
             Self::Merge => Some("m"),
             Self::FailedLog => Some("l"),
+            Self::Apps => Some("r"),
         }
     }
 
@@ -68,6 +73,7 @@ impl HeaderAction {
     ) -> Option<&'static str> {
         let lead = lead(header);
         let has = match self {
+            Self::Apps => return None,
             Self::Merge => return refusal.or_else(|| pr_merge::target(header).err()),
             Self::Details => lead.is_some(),
             Self::CopyLink | Self::Open => lead.is_some_and(|pr| !pr.url.is_empty()),
@@ -211,11 +217,13 @@ mod tests {
     }
 
     #[test]
-    fn without_a_pr_every_action_says_why() {
+    fn without_a_pr_every_action_on_one_says_why() {
         let header = read(BARE);
 
         for action in HeaderAction::ALL {
-            assert_eq!(action.blocked(&header, None), Some("no pull request"));
+            let want = (action != HeaderAction::Apps).then_some("no pull request");
+
+            assert_eq!(action.blocked(&header, None), want);
         }
     }
 

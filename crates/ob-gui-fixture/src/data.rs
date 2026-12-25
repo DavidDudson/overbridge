@@ -40,6 +40,7 @@ const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.jso
 const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
 const APPS: &str = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
 const APPS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-apps.empty.json");
+const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[],"subagents":[]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
 pub(crate) const LOG_PATH: &str = "/ci/logs";
 const FAILED_LOG: &str = "check 'lint' [fetched]\nlint: clippy\n  error: unused variable: `slug`\n    --> src/ci/logs.rs:106:5\n  error: could not compile `app` due to 1 previous error\n";
@@ -74,6 +75,7 @@ struct Views {
     review: Value,
     local: Value,
     apps: Value,
+    procs: Value,
 }
 
 fn load(text: &str) -> Value {
@@ -92,7 +94,8 @@ fn full() -> Views {
         proposals: load(PROPOSALS),
         review: load(REVIEW),
         local: load(LOCAL),
-        apps: load(APPS),
+        apps: load(&APPS.replace(r#""w1""#, r#""ws1""#)),
+        procs: load(PROCS),
     }
 }
 
@@ -350,6 +353,8 @@ fn serve(views: &Views) -> Table {
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
     put("/view/review".to_owned(), &views.review);
+    put("/view/apps".to_owned(), &views.apps);
+    put("/view/procs".to_owned(), &views.procs);
     for item in rows(&views.sidebar, "workspaces") {
         let Some(ws) = item.get("ws").and_then(Value::as_str) else {
             continue;
@@ -393,6 +398,8 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/requests",
         "/view/proposals",
         "/view/review",
+        "/view/apps",
+        "/view/procs",
         "/view/top/ws1",
         "/view/turns/ws1",
         "/view/agent/ws1",
@@ -483,6 +490,7 @@ mod tests {
                 "/view/diff/ws2",
                 "/view/local/ws1",
                 "/view/local/ws2",
+                "/view/procs",
                 "/view/proposals",
                 "/view/prs/prs",
                 "/view/prs/reviews",
@@ -550,8 +558,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 14]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 14]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 15]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 15]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

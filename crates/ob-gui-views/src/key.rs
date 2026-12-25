@@ -39,6 +39,7 @@ pub enum ViewKey {
     Held(String),
     /// Diff of the workspace's repo folders.
     Diff(String),
+    Procs,
 }
 
 /// Only one path segment of letters, digits, `.`, `_` and `-`, so a name cannot reach another view or change what the path
@@ -87,6 +88,7 @@ impl ViewKey {
             ("requests", None) => Some(Self::Requests),
             ("proposals", None) => Some(Self::Proposals),
             ("review", None) => Some(Self::Review),
+            ("procs", None) => Some(Self::Procs),
             ("stats" | "perf", None) => Some(Self::Stats),
             ("prs" | "prlist", Some(kind)) => PrKind::of(kind).map(Self::Prs),
             ("agent", Some(ws)) => workspace(ws).map(Self::Agent),
@@ -114,6 +116,7 @@ impl ViewKey {
             Self::Review => "/view/review".to_owned(),
             Self::Held(ws) => format!("/view/held/{ws}"),
             Self::Diff(ws) => format!("/view/diff/{ws}"),
+            Self::Procs => "/view/procs".to_owned(),
         }
     }
 }
@@ -139,6 +142,7 @@ mod tests {
     #[case::perf("perf", Some(ViewKey::Stats))]
     #[case::stats("stats", Some(ViewKey::Stats))]
     #[case::proposals("proposals", Some(ViewKey::Proposals))]
+    #[case::procs("procs", Some(ViewKey::Procs))]
     #[case::unknown_view("nope", None)]
     #[case::unknown_kind("prs:mine", None)]
     #[case::missing_ws("top:", None)]
@@ -163,6 +167,7 @@ mod tests {
     #[case::prs(ViewKey::Prs(PrKind::Prs), "/view/prs/prs")]
     #[case::stats(ViewKey::Stats, "/view/stats")]
     #[case::proposals(ViewKey::Proposals, "/view/proposals")]
+    #[case::procs(ViewKey::Procs, "/view/procs")]
     fn a_view_has_the_path_the_server_serves(#[case] key: ViewKey, #[case] want: &str) {
         assert_eq!(key.path(), want);
     }

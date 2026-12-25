@@ -7,6 +7,8 @@ use gpui::{
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Header, HeaderPr, Theme, Token};
 
+use crate::apps_menu::{Menu, Row};
+use crate::apps_menu_view::{self, Panel};
 use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
@@ -26,6 +28,10 @@ pub(crate) enum Press {
     CloseLog,
     Open(String),
     Copy(String),
+    Apps,
+    CloseApps,
+    OverApps(bool),
+    App(Row),
 }
 
 pub(crate) type OnPress = Rc<dyn Fn(Press, &mut Window, &mut App)>;
@@ -50,6 +56,15 @@ pub(crate) struct Bar<'a> {
     pub(crate) merge: Option<MergeButton<'a>>,
     pub(crate) log_hint: Option<&'a str>,
     pub(crate) log: Option<&'a PrLog>,
+    pub(crate) apps: AppsBar<'a>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct AppsBar<'a> {
+    pub(crate) menu: &'a Menu,
+    pub(crate) uses: Option<&'a str>,
+    pub(crate) open: bool,
+    pub(crate) down: bool,
 }
 
 fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
@@ -134,8 +149,30 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
                 }),
         )
         .children(log)
+        .child(apps_button(bar.apps, theme, on_press))
         .children(merge)
         .children(details)
+}
+
+fn apps_button(apps: AppsBar<'_>, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+    let running = apps.menu.running();
+    let label = if running > 0 {
+        running.to_string()
+    } else {
+        "Apps".to_owned()
+    };
+    let press = Rc::clone(on_press);
+    let hover = Rc::clone(on_press);
+
+    div()
+        .id("apps-hover")
+        .flex_none()
+        .on_hover(move |over, window, cx| hover(Press::OverApps(*over), window, cx))
+        .child(
+            Button::new("apps", label, theme)
+                .icon(Lucide::Play)
+                .on_click(move |_, window, cx| press(Press::Apps, window, cx)),
+        )
 }
 
 fn pr_row(
@@ -275,7 +312,7 @@ pub(crate) fn header(
     theme: &Theme,
     on_press: &OnPress,
 ) -> Option<AnyElement> {
-    if !pr_header::shown(header) {
+    if !pr_header::shown(header) && !bar.apps.open {
         return None;
     }
     let card = pr_header::card_line(header).map(|line| {
@@ -305,6 +342,21 @@ pub(crate) fn header(
         )
     });
 
+    let apps = bar.apps.open.then(|| {
+        let panel = Panel {
+            menu: bar.apps.menu,
+            uses: bar.apps.uses,
+            down: bar.apps.down,
+        };
+        deferred(
+            div()
+                .absolute()
+                .top(px(f32::from(ROW)))
+                .right(px(f32::from(space::S8)))
+                .child(apps_menu_view::panel(&panel, theme, on_press)),
+        )
+    });
+
     Some(
         div()
             .relative()
@@ -318,6 +370,7 @@ pub(crate) fn header(
             .children(card)
             .children(popover)
             .children(panel)
+            .children(apps)
             .into_any_element(),
     )
 }
