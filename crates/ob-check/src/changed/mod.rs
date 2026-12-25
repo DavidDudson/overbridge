@@ -442,7 +442,7 @@ fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> cargo::Reach {
     };
 
     if let cargo::Reach::All(why) = &reach {
-        say(deps, &format!("running every package: {why}"));
+        say(deps, &format!("not scoping to packages: {why}"));
     }
 
     reach

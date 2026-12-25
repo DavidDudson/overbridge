@@ -1,11 +1,11 @@
-//! How card facts look: PR health icons, the tab badge, the context gauge, the last-turn receipt and the title tone.
+//! How card facts look: PR health icons, the tab badge, the context gauge, the last-turn receipt and the header tone.
 
-use ob_proto::agent::AgentState;
 use ob_state::Gauge;
 use ob_state::Group;
 use ob_termtext::{Color, text_width};
 use serde::Deserialize;
 
+use crate::entry::BarCell;
 use crate::num::whole;
 
 /// What a PR needs, worst first.
@@ -66,9 +66,25 @@ pub struct TabBadge {
     /// The clock the sidebar animates this badge at.
     #[serde(default)]
     pub at: Option<f64>,
+    /// Set when the icons keep their own colours instead of the line's.
+    #[serde(default)]
+    pub each_color: bool,
 }
 
 impl TabBadge {
+    /// A cell per icon, for a line that paints each icon in its own colour.
+    pub(crate) fn cells(&self) -> Option<Vec<BarCell>> {
+        self.each_color.then(|| {
+            self.icons
+                .iter()
+                .map(|icon| BarCell {
+                    glyph: icon.icon.clone(),
+                    color: icon.color.clone(),
+                })
+                .collect()
+        })
+    }
+
     /// The colour of the whole status line: the worst icon's, grey when nothing is listed.
     #[must_use]
     pub fn color(&self) -> Color {
@@ -101,6 +117,7 @@ pub(crate) fn badge_of_statuses<'a>(statuses: impl Iterator<Item = &'a str>) -> 
         icons,
         summary: None,
         at: None,
+        each_color: false,
     }
 }
 
@@ -260,7 +277,7 @@ pub fn receipt_text(receipt: &Receipt) -> String {
     parts.join(" · ")
 }
 
-/// How a title is painted: a colour, a bold colour, or dimmed.
+/// How a header is painted: a colour, a bold colour, or dimmed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tone {
     Color(Color),
@@ -268,7 +285,7 @@ pub(crate) enum Tone {
     Dim,
 }
 
-/// The title tone of a card in `group`, so one colour means one thing: bold red a failure and bold
+/// The header tone of `group`, so one colour means one thing: bold red a failure and bold
 /// yellow anything else that waits on you, blue an agent burning tokens, dim the rest.
 pub(crate) const fn group_tone(group: Group) -> Tone {
     match group {
@@ -285,18 +302,6 @@ pub(crate) const fn group_tone(group: Group) -> Tone {
         | Group::Idle
         | Group::Done
         | Group::Iceboxed => Tone::Dim,
-    }
-}
-
-/// The title tone of a card with no group (a review environment): none leaves a working card plain. The caller paints a card with a problem red.
-pub(crate) const fn title_tone(state: Option<&AgentState>, has_task: bool) -> Option<Tone> {
-    match state {
-        Some(AgentState::Waiting) => Some(Tone::Bold(Color::Yellow)),
-        Some(AgentState::Done) => Some(Tone::Color(Color::Green)),
-        Some(AgentState::Bg) => Some(Tone::Color(Color::Cyan)),
-        Some(AgentState::Empty | AgentState::Idle) => Some(Tone::Dim),
-        None if has_task => Some(Tone::Dim),
-        None | Some(AgentState::Busy | AgentState::End | AgentState::Unrecognized(_)) => None,
     }
 }
 

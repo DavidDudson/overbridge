@@ -15,6 +15,13 @@ commands:
   lint: just lint
   test: just rs-test
 
+# `check --changed` scopes these to the packages the changes reach, with the CI recipes' flags and profile so their build
+# artifacts are shared. A change that reaches everything tests with `commands.test` and lints the whole workspace, GUI included.
+check-changed:
+  cargo:
+    typecheck: cargo clippy {packages} --all-targets --all-features --locked --profile ci -- -D warnings
+    test: cargo nextest run {packages} --locked --cargo-profile ci --no-tests pass
+
 # What each Rust gate reads, so a pass survives an edit elsewhere. Exclude a path only when the gate cannot read it:
 # every other file, new ones included, is an input. `rs-test` reads README.md and docs/ (crates/ob/tests/repo_guards.rs).
 check-inputs:

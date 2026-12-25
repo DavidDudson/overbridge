@@ -148,6 +148,7 @@ fn from_icons(mut icons: Vec<BadgeIcon>) -> TabBadge {
         icons,
         summary: None,
         at: None,
+        each_color: false,
     }
 }
 
@@ -339,11 +340,33 @@ fn local_review_badge(count: usize) -> TabBadge {
     from_icons(vec![icon(HAND, None, "purple", 1); count])
 }
 
-/// An icon per running check, then per waiting; none when the queue is empty.
+/// An icon per running check, then per waiting, a heavy one purple after its light ones; none when
+/// the queue is empty.
 fn checks_badge(queue: &QueueView) -> Option<TabBadge> {
-    let mut icons = vec![icon(SYNC, None, "yellow", 0); queue.running.len()];
+    let states = [
+        (&queue.running, SYNC, "yellow", 0),
+        (&queue.waiting, HOURGLASS, "grey", 1),
+    ];
+    let mut icons = Vec::new();
 
-    icons.extend(vec![icon(HOURGLASS, None, "grey", 1); queue.waiting.len()]);
+    for (tickets, glyph, light, rank) in states {
+        let heavy = tickets.iter().filter(|ticket| ticket.heavy).count();
 
-    (!icons.is_empty()).then(|| from_icons(icons))
+        icons.extend(vec![
+            icon(glyph, None, light, rank);
+            tickets.len().saturating_sub(heavy)
+        ]);
+        icons.extend(vec![icon(glyph, None, "purple", rank); heavy]);
+    }
+
+    let heavy = queue
+        .running
+        .iter()
+        .chain(&queue.waiting)
+        .any(|ticket| ticket.heavy);
+
+    (!icons.is_empty()).then(|| TabBadge {
+        each_color: heavy,
+        ..from_icons(icons)
+    })
 }

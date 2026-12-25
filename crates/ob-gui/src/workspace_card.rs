@@ -102,25 +102,6 @@ fn warning(card: &Card) -> Option<(String, Token)> {
         .map(|context| (format!("context {}%", context.pct), Token::StatusAttention))
 }
 
-/// The inks of the title and the headline. Only a state that asks something of the user colours its headline.
-const fn inks(plate: PlateState) -> (Token, Token) {
-    match plate {
-        PlateState::Comments
-        | PlateState::Input
-        | PlateState::Plan
-        | PlateState::Request
-        | PlateState::Changes
-        | PlateState::Stuck
-        | PlateState::CiFailing
-        | PlateState::Conflict
-        | PlateState::Ready => (Token::Ink, plate.ink()),
-        PlateState::BurningTokens | PlateState::Waiting => (Token::Ink, Token::InkMuted),
-        PlateState::Idle | PlateState::Done | PlateState::Iceboxed => {
-            (Token::InkMuted, Token::InkMuted)
-        }
-    }
-}
-
 impl CardLook {
     pub(crate) const fn plate(&self) -> PlateState {
         self.plate
@@ -129,13 +110,12 @@ impl CardLook {
     pub(crate) fn of(card: &Card) -> Self {
         let face = &card.face;
         let plate = plate_of(card);
-        let (title_ink, headline_ink) = inks(plate);
         let (detail, detail_ink) = Some(plate)
             .filter(|plate| *plate == PlateState::BurningTokens)
             .and_then(|_| warning(card))
             .unwrap_or_else(|| {
                 let headline = face.detail.as_deref().unwrap_or_default();
-                (one_line(headline), headline_ink)
+                (one_line(headline), Token::InkMuted)
             });
         // the block is a decorator's group while the list is grouped, so the state group says it first
         let needs_you = card.group.as_deref().and_then(Group::from_key).map_or_else(
@@ -148,7 +128,7 @@ impl CardLook {
             item: face.item.clone(),
             priority: face.priority.as_ref().map(priority_of),
             title: one_line(face.title.as_deref().unwrap_or(&card.ws)),
-            title_ink,
+            title_ink: Token::Ink,
             detail,
             detail_ink,
             tasks: card.tasks.clone(),
@@ -524,14 +504,8 @@ mod tests {
     }
 
     #[test]
-    fn a_card_that_is_not_working_keeps_its_headline_in_its_state_colour() {
-        let cases = [
-            ("ci-failing", Token::StatusFailed),
-            ("plan-to-approve", Token::StatusAttention),
-            ("waiting-on-others", Token::InkMuted),
-            ("idle", Token::InkMuted),
-        ];
-        for (group, ink) in cases {
+    fn a_card_that_is_not_working_writes_the_same_inks_in_every_group() {
+        for group in ["ci-failing", "plan-to-approve", "waiting-on-others", "idle"] {
             let face = Face {
                 detail: Some("headline".to_owned()),
                 errors: 3,
@@ -540,8 +514,8 @@ mod tests {
             let look = CardLook::of(&workspace(group, "active", face));
 
             assert_eq!(
-                (look.detail.as_str(), look.detail_ink),
-                ("headline", ink),
+                (look.title_ink, look.detail.as_str(), look.detail_ink),
+                (Token::Ink, "headline", Token::InkMuted),
                 "{group}"
             );
         }

@@ -126,6 +126,7 @@ mod cases {
             icons: Vec::new(),
             summary: None,
             at: None,
+            each_color: false,
         };
         let card = entry_for(
             "@prs",
