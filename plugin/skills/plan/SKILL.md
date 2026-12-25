@@ -7,7 +7,7 @@ description: 'Plan a change before building it: grill the open decisions, gather
 
 The reader approves the shape of a change: what it achieves, the core architecture, the pattern it follows and the choices that are hard to undo. Specifics such as file lists and step detail are for the agent that builds it, so keep them out of the way.
 
-A change whose diff you could describe in one sentence needs no plan page and no questions: state it and ask for approval.
+A change that touches none of the surfaces in step 3, crosses no module boundary and whose diff you could describe in one sentence needs no plan page and no questions: state it and ask for approval. Follow anything the caller says a plan must cover, such as `loop-item`'s `ext.plan`, from the first question.
 
 ## 1. Look first
 
@@ -33,10 +33,10 @@ When the change crosses a module or crate boundary, give two approaches and pick
 | --- | --- |
 | anything visual (`ui`) | a design to build from |
 | an API (`api`) | an example request and response, errors included |
-| a schema or stored data (`db`) | an example schema with sample rows, and the migration path |
+| a schema or stored data (`db`) | an example schema with sample rows, and the migration path as a decision |
 | performance (`perf`) | a baseline measured now and a target |
 
-- **Design.** Use the one the item or the user gave (a mock, a Figma link, a screenshot of the target). With none, make one with Claude Design before asking for approval: the artifact tool's Design type (its `guide`, intent `design`), from the app's own components, showing each new state including empty, loading and error. Approving the plan approves the design. In an unattended run, make it, link it and carry on; the PR body links it too.
+- **Design.** Use the one the item or the user gave (a mock, a Figma link, a screenshot of the target). With none, make one with Claude Design before asking for approval: the artifact tool's Design type (its `guide`, intent `design`), from the app's own components, showing each new state including empty, loading and error. Approving the plan approves the design. In an unattended run, make it, link it and carry on; the PR body links it too. With no Design type, draw the states as SVG mockups in the scratch folder, set them as `designs[].image` and say they are not Claude Design files.
 - **Contracts.** Real values, not type names.
 - **Baseline.** At least three runs on a stated data size and build, with a command that can be run again. The same command and setup close the work, and these runs are the `before` in the PR's receipts.
 
@@ -75,7 +75,7 @@ overbridge plan page <scratch>/plan.json           # writes plan.html beside it
 
 Fix every gap it reports; never drop a surface from `touches` to pass. Publish `plan.html` with the session's artifact tool, and publish a changed plan to the same artifact. With no artifact tool, put the same sections in the plan text.
 
-Do all of the above before entering plan mode, which is read-only.
+Do all of the above before entering plan mode, which is read-only. To revise a rejected plan, leave plan mode, update `plan.json` and the artifact, then enter it and ask again. If you cannot leave it, put the changes in the plan text and say the page is out of date.
 
 ## 5. Ask for approval
 

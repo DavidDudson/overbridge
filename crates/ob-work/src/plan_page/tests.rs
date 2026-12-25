@@ -48,6 +48,14 @@ fn refusal(manifest: &str) -> String {
     r#""touches":["ui"],"designs":[{"title":"List"}]"#,
     "needs an https `url` or an `image`"
 )]
+#[case::script_link_beside_a_picture(
+    r#""touches":["ui"],"designs":[{"title":"List","image":"mock.png","url":"javascript:alert(1)"}]"#,
+    "any `url` must be https"
+)]
+#[case::picture_that_is_not_one(
+    r#""touches":[],"diagram":"plan.json""#,
+    "is not a PNG, JPEG, GIF, WebP or SVG picture"
+)]
 #[case::no_contract(r#""touches":["api"]"#, "no example request and response")]
 #[case::half_a_contract(
     r#""touches":["api"],"contracts":[{"kind":"api","title":"Save","request":"{}"}]"#,
@@ -97,6 +105,32 @@ fn renders_the_essence_the_design_and_the_baseline() {
     ] {
         assert!(page.contains(shown), "{shown} is not in {page}");
     }
+}
+
+#[test]
+fn accepts_an_svg_with_a_prolog() {
+    let (_dir, env) = world(&plan(r#""touches":[],"diagram":"flow.svg""#));
+    std::fs::write(
+        env.cwd.join("flow.svg"),
+        "\u{feff}<?xml version=\"1.0\"?>\n<!-- dot -->\n<!DOCTYPE svg>\n<svg/>",
+    )
+    .expect("diagram");
+
+    let said = execute(&env, "w", &["plan.json", "--check"]).map_err(|Refusal(why)| why);
+
+    assert_eq!(said, Ok("plan ready, no gaps".to_owned()));
+}
+
+#[test]
+fn never_writes_the_page_through_a_link() {
+    let (dir, env) = world(&plan(r#""touches":[]"#));
+    let victim = dir.path().join("outside.png");
+    std::os::unix::fs::symlink(&victim, env.cwd.join("plan.html")).expect("link");
+
+    let said = execute(&env, "w", &["plan.json"]).map_err(|Refusal(why)| why);
+
+    assert!(said.expect_err("refused").contains("plain file"));
+    assert_eq!(std::fs::read(victim).expect("victim"), PNG);
 }
 
 #[test]

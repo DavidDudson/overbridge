@@ -104,6 +104,15 @@ fn sized(name: &str, text: &str, max: usize) -> Option<String> {
     })
 }
 
+impl Design {
+    fn shown(&self) -> bool {
+        self.url.as_ref().map_or_else(
+            || filled(self.image.as_ref()),
+            |url| url.starts_with("https://"),
+        )
+    }
+}
+
 impl Contract {
     fn complete(&self) -> bool {
         match self.kind {
@@ -150,16 +159,10 @@ impl Plan {
         let designs = self
             .designs
             .iter()
-            .filter(|design| {
-                !filled(design.image.as_ref())
-                    && !design
-                        .url
-                        .as_ref()
-                        .is_some_and(|url| url.starts_with("https://"))
-            })
+            .filter(|design| !design.shown())
             .map(|design| {
                 format!(
-                    "design '{}' needs an https `url` or an `image`",
+                    "design '{}' needs an https `url` or an `image`, and any `url` must be https",
                     design.title
                 )
             });

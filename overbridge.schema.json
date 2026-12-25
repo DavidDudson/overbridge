@@ -170,6 +170,7 @@
       "additionalProperties": false,
       "properties": {
         "pr": { "type": "boolean", "description": "Whether loop-item opens the PR after self-review. false stops at a committed, reviewed branch (the same as `--no-pr`); `--pr` overrides it for one run. Default true." },
+        "plan": { "type": "boolean", "description": "true (default): loop-item runs the `plan` skill before plan mode, which asks the open design questions, gathers designs, contracts and baselines, and publishes a plan page." },
         "approve": { "type": "string", "enum": ["ask", "auto"], "description": "ask (default): loop-item stops for you to approve its plan and scope. auto: it approves its own plan and scope and continues, for unwatched runs. A scope-item SPLIT or CLARIFY still stops it." }
       }
     },

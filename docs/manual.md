@@ -1016,6 +1016,7 @@ out; move it up if it must run.
 | `board.columns` | none | GitHub Projects v2 only: maps a `Status` column name (any case) to `todo`, `in-progress`, `blocked` or `done`. Unlisted names fall back to common ones (done, in progress, blocked), then to labels. Needs `gh auth refresh -s read:project` |
 | `loop.approve` | `ask` | `ask`: `loop-item` stops for you to approve its plan and scope. `auto`: it treats them as approved and carries on, for overnight runs; a scope `SPLIT` or `CLARIFY` still stops it. Settable in `overbridge.yml` and in the root `config.yml` under `defaults` (or per repo under `repos.<name>`) |
 | `loop.pr` | `true` | `true`: it then implements, self-reviews and opens the PR. `false`: it stops after self-review with the work committed on the branch and no PR (same as `/loop-item <id> --no-pr`; `--pr` overrides it for one run) |
+| `loop.plan` | `true` | `true`: `loop-item` runs the `plan` skill before plan mode: it asks the open design questions, gathers designs, contracts and baselines, and publishes a plan page. `false`: it goes straight to plan mode. |
 | `sync.strategy` | `merge` | `merge` or `rebase`: how `sync-main` brings a branch up to date. A rebase keeps a backup branch; `merge-main` pushes it with `--force-with-lease` without asking only when every commit on the branch is yours and nothing on origin would be lost. Stacks always rebase. |
 | `apps` | `[]` | launchable apps, see [Apps](#apps) |
 | `browser.mode` | `manual` | panel opens: `auto` when an app is ready, `manual` only on `overbridge browser open`, `off` never |

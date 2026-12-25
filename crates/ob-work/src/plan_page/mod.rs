@@ -66,10 +66,7 @@ fn execute(env: &Env, ws: &str, args: &[&str]) -> Result<String, Refusal> {
     if check {
         return Ok("plan ready, no gaps".to_owned());
     }
-    let page = folder.beside(PAGE);
-
-    std::fs::write(&page, html::page(&plan, &media))
-        .map_err(|why| Refusal(format!("{} cannot be written: {why}", page.display())))?;
+    let page = folder.write_beside(PAGE, &html::page(&plan, &media))?;
 
     Ok(format!(
         "wrote {}\npublish it with the artifact tool and put its link at the top of the plan",

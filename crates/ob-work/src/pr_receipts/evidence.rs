@@ -76,10 +76,6 @@ impl Folder {
         Ok((folder, text))
     }
 
-    pub(crate) fn beside(&self, name: &str) -> PathBuf {
-        self.base.join(name)
-    }
-
     pub(crate) fn picture(&self, path: &str) -> Result<Vec<u8>, Refusal> {
         let (file, size) = self.file(path)?;
         let refused = || {
@@ -97,16 +93,38 @@ impl Folder {
         if is_image(&bytes) {
             return Ok(bytes);
         }
-        if !bytes.starts_with(b"<svg") {
-            return Err(refused());
-        }
-        if std::str::from_utf8(&bytes).is_ok_and(holds_secret) {
+        let svg = std::str::from_utf8(&bytes)
+            .ok()
+            .map(|text| text.trim_start_matches('\u{feff}').trim_start())
+            .filter(|text| is_svg(text))
+            .ok_or_else(refused)?;
+
+        if holds_secret(svg) {
             return Err(Refusal(format!(
                 "{path} looks like it holds a credential: redact it"
             )));
         }
 
-        Ok(bytes)
+        Ok(svg.as_bytes().to_vec())
+    }
+
+    pub(crate) fn write_beside(&self, name: &str, text: &str) -> Result<PathBuf, Refusal> {
+        let outside = || {
+            Refusal(format!(
+                "{name} must be a plain file inside this workspace's folder or its scratch folder"
+            ))
+        };
+        let folder = real_path(&self.base).ok_or_else(outside)?;
+        let target = folder.join(name);
+        let link = std::fs::symlink_metadata(&target).is_ok_and(|found| found.is_symlink());
+
+        if link || !self.roots.iter().any(|root| folder.starts_with(root)) {
+            return Err(outside());
+        }
+        std::fs::write(&target, text)
+            .map_err(|why| Refusal(format!("{} cannot be written: {why}", target.display())))?;
+
+        Ok(target)
     }
 
     /// The image or video at `path`.
@@ -208,6 +226,28 @@ fn is_image(head: &[u8]) -> bool {
         || head.starts_with(b"GIF87a")
         || head.starts_with(b"GIF89a")
         || (head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WEBP".as_slice()))
+}
+
+fn is_svg(text: &str) -> bool {
+    let mut rest = text;
+
+    while !rest.starts_with("<svg") {
+        let close = if rest.starts_with("<!--") {
+            "-->"
+        } else if rest.starts_with("<?") {
+            "?>"
+        } else if rest.starts_with("<!") {
+            ">"
+        } else {
+            return false;
+        };
+        let Some((_, after)) = rest.split_once(close) else {
+            return false;
+        };
+        rest = after.trim_start();
+    }
+
+    true
 }
 
 /// MP4 and MOV, or `WebM`.

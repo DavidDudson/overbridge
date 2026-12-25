@@ -40,7 +40,7 @@ Anything else after the id is the user's extra instruction: follow it as well as
 ## 1. Orient
 
 ```sh
-overbridge skill begin loop-item --phase read-item,plan,create-item --config loop.pr,loop.approve   # prereqs, workspace, claims, ext text, loop.pr, loop.approve; ok:false means stop and say why
+overbridge skill begin loop-item --phase read-item,plan,create-item --config loop.pr,loop.approve,loop.plan   # prereqs, workspace, claims, ext text, loop.pr, loop.approve; ok:false means stop and say why
 overbridge config check            # the repo's overbridge.yml must validate
 ```
 
@@ -79,11 +79,13 @@ Read `claim.md` (beside this file) and follow it. It ends at step 5 here, or sto
 
 ## 5. Plan mode (STOP: the user approves)
 
-Run the `plan` skill (`../plan/SKILL.md`) up to its approval step: it asks the open questions, gathers designs, example contracts and baselines, and publishes the plan page. Then record the criteria. Read `../workspace/tasks.md` (from this skill's folder): it holds the task commands, the resolutions and the finish rule. Then, for each acceptance criterion from step 2 that `overbridge task ls` does not list, run `overbridge task add "<item id> <letter>: <criterion>" --kind ac`. Do this before plan mode, which is read-only.
-
 Run `overbridge phase plan` so the sidebar shows the workspace as planning.
 
-`ext: plan`: use `ext.plan` from `skill begin` if present (what the plan must cover).
+`ext: plan`: use `ext.plan` from `skill begin` if present (what the plan must cover). It applies to the questions and the page as well as the plan text.
+
+Unless `config.loop.plan` is `false`, run the `plan` skill (`../plan/SKILL.md`) up to its approval step: it asks the open questions, gathers designs, example contracts and baselines, and publishes the plan page.
+
+Then record the criteria. Read `../workspace/tasks.md` (from this skill's folder): it holds the task commands, the resolutions and the finish rule. Then, for each acceptance criterion from step 2 that `overbridge task ls` does not list, run `overbridge task add "<item id> <letter>: <criterion>" --kind ac`. Do this before plan mode, which is read-only.
 
 Enter plan mode, in every mode and however the run started (typed, `overbridge start`, the orchestrator). The plan leads with what a person approves:
 
@@ -105,9 +107,9 @@ Below them, the detail:
 - **Receipts**: what the PR has to show, one line per entry: criterion, kind and what is captured, per the table in `../ship-pr/receipts.md`. A change to existing behaviour names its `before`. `none: <reason>` is valid.
 - **Not doing**: nearby work left alone on purpose.
 - **Test approach**: for each criterion, give the seam it is tested at, the test that proves it and its level. The levels are unit, integration and end to end. Or say why it is not worth a test. Name the tests you expect to keep: a repro that proves the change once is deleted, not committed. Use the repo's own commands from `overbridge config get commands.test` and `commands.typecheck` (unset means the repo has none). Run each through `overbridge check <repo> -- <command>`.
-- **Open questions**: none. The `plan` skill's rounds settle them; an unattended run records its answers under **Assumptions**.
+- **Open questions**: none after the `plan` skill's rounds; an unattended run records its answers under **Assumptions**. With `loop.plan` `false`, anything you could not settle from the item.
 
-With `config.loop.approve` = `auto`, skip the stop. Write the same sections as a text block headed "plan and scope self-approved (loop.approve: auto)". Keep its goal, approach and page link for the PR body (never its assumptions, open questions or what it leaves undone), and carry straight on to step 6 in the same turn. This never overrides a `SPLIT` or `CLARIFY` from step 3.
+With `config.loop.approve` = `auto`, skip the stop. Write the same sections as a text block headed "plan and scope self-approved (loop.approve: auto)". Keep its goal, approach, design links and page link for the PR body (never its assumptions, open questions or what it leaves undone), and carry straight on to step 6 in the same turn. This never overrides a `SPLIT` or `CLARIFY` from step 3.
 
 Otherwise do not implement before approval. When the user approves the plan and its scope, carry straight on to step 6 in the same turn. If they change the plan or reject it, revise and ask again.
 Keep the approved plan for the PR body's summary and the outgrown-scope check in step 6.

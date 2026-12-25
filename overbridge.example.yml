@@ -121,7 +121,6 @@ check-queue:
 # loop:
 #   pr: false
 #   approve: auto
-
 # How overbridge sync-main brings a branch up to date: merge (default) or rebase. Stacks always rebase.
 # sync:
 #   strategy: rebase
