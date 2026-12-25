@@ -8,6 +8,28 @@ pub struct Header {
     pub priority: Option<Priority>,
     /// In the server's order.
     pub repos: Vec<HeaderRepo>,
+    pub card: Option<HeaderCard>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HeaderCard {
+    pub headline: String,
+    pub chips: Vec<String>,
+    pub progress: Option<String>,
+    pub pending: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PrState {
+    Merged,
+    Mergeable,
+    Failing,
+    Conflict,
+    Pending,
+    Blocked,
+    Closed,
+    #[default]
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +43,10 @@ pub struct HeaderRepo {
 pub struct HeaderPr {
     pub number: u64,
     pub title: String,
+    pub url: String,
+    pub state: PrState,
+    pub claimed: bool,
+    pub head: Option<String>,
     pub draft: bool,
     /// Bottom first; empty when unstacked.
     pub stack: Vec<u64>,

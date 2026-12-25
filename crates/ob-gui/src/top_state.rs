@@ -13,6 +13,8 @@ pub(crate) struct TopState {
     pub(crate) scroll: ScrollHandle,
     pub(crate) turns_scroll: ScrollHandle,
     pub(crate) shown: Option<usize>,
+    pub(crate) details_open: bool,
+    pub(crate) over_details: bool,
     pub(crate) link: Option<Link>,
     pub(crate) _listen: Option<Task<()>>,
 }

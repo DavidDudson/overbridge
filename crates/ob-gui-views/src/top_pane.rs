@@ -3,7 +3,7 @@
 //! It builds an owned [`TopView`] the shell draws. What needs the outside (open a link, refresh, press a button) is left as an
 //! [`Intent`] for the shell; the pane runs and polls nothing.
 
-use ob_gui_api::{Action, Key, KeyOutcome, Modifiers, Pane, Step, key_name, resolve};
+use ob_gui_api::{Action, Header, Key, KeyOutcome, Modifiers, Pane, Step, key_name, resolve};
 use ob_proto::gui::{Top, Worklist};
 
 use crate::fetch::Fetch;
@@ -110,6 +110,11 @@ impl TopPane {
             cursor_key: None,
             intent: None,
         }
+    }
+
+    #[must_use]
+    pub fn header(&self) -> Header {
+        self.top.model().map_or_default(top::header)
     }
 
     /// Returns whether to redraw.

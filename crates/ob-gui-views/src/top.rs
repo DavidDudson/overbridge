@@ -2,8 +2,11 @@
 //!
 //! Tracker and PR text is stripped of control characters. Nothing here runs a command: the shell carries out an [`Action`].
 
-use ob_gui_api::{Header, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, Priority, Reviewer};
-use ob_proto::gui::{PrStatus, Top, TopButton, TopItem, TopLink, TopPr};
+use ob_gui_api::{
+    Header, HeaderCard, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, PrState, Priority,
+    Reviewer,
+};
+use ob_proto::gui::{PrStatus, StateCard, StatePending, Top, TopButton, TopItem, TopLink, TopPr};
 
 use crate::key::{plain, workspace};
 
@@ -153,10 +156,50 @@ pub fn lines(top: &Top) -> Vec<Line<'_>> {
     top.links.iter().map(line_of).collect()
 }
 
-fn header_pr(pr: &TopPr) -> HeaderPr {
+const fn pr_state(status: &PrStatus) -> PrState {
+    match status {
+        PrStatus::Merged => PrState::Merged,
+        PrStatus::Mergeable => PrState::Mergeable,
+        PrStatus::Failing => PrState::Failing,
+        PrStatus::Conflict => PrState::Conflict,
+        PrStatus::Pending => PrState::Pending,
+        PrStatus::Blocked => PrState::Blocked,
+        PrStatus::Closed => PrState::Closed,
+        PrStatus::Unknown | PrStatus::Unrecognized(_) => PrState::Unknown,
+    }
+}
+
+fn pending_text(pending: &StatePending) -> String {
+    let what = pending
+        .detail
+        .as_deref()
+        .filter(|detail| !detail.is_empty())
+        .map_or_else(|| pending.kind.replace('-', " "), str::to_owned);
+    let what = plain(&what);
+    if pending.count > 1 {
+        format!("{what} ×{}", pending.count)
+    } else {
+        what
+    }
+}
+
+fn header_card(card: &StateCard) -> HeaderCard {
+    HeaderCard {
+        headline: plain(&card.headline.text),
+        chips: card.chips.iter().map(|chip| plain(&chip.text)).collect(),
+        progress: card.progress.as_ref().map(|progress| plain(&progress.text)),
+        pending: card.pending.iter().map(pending_text).collect(),
+    }
+}
+
+fn header_pr(link: &TopLink, pr: &TopPr) -> HeaderPr {
     HeaderPr {
         number: pr.number,
         title: plain(&pr.title),
+        url: openable(&link.url).unwrap_or_default().to_owned(),
+        state: link.status.as_ref().map_or_default(pr_state),
+        claimed: pr.claimed != Some(false),
+        head: pr.head.clone(),
         draft: pr.draft,
         stack: pr.stack.clone(),
         layer: pr.layer.map(|layer| HeaderLayer {
@@ -184,9 +227,13 @@ fn header_pr(pr: &TopPr) -> HeaderPr {
 #[must_use]
 pub fn header(top: &Top) -> Header {
     let mut repos: Vec<HeaderRepo> = Vec::new();
-    for pr in top.links.iter().filter_map(|link| link.pr.as_ref()) {
+    for (link, pr) in top
+        .links
+        .iter()
+        .filter_map(|link| link.pr.as_ref().map(|pr| (link, pr)))
+    {
         let repo = plain(&pr.repo);
-        let found = header_pr(pr);
+        let found = header_pr(link, pr);
         match repos.iter_mut().find(|entry| entry.repo == repo) {
             Some(entry) => entry.prs.push(found),
             None => repos.push(HeaderRepo {
@@ -204,6 +251,7 @@ pub fn header(top: &Top) -> Header {
             icon: plain(&found.icon),
         }),
         repos,
+        card: top.state.as_ref().map(header_card),
     }
 }
 
@@ -347,6 +395,33 @@ mod tests {
             .collect();
 
         assert_eq!(shape(&top), want);
+    }
+
+    #[test]
+    fn the_header_carries_the_state_card() {
+        let mut top: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-top.draft.json"
+        ))
+        .expect("fixture parses");
+        top["state"] = serde_json::json!({
+            "headline": {"key": "pending.question", "class": "pending", "glyph": "q",
+                "color": "yellow", "text": "Waiting on you"},
+            "chips": [{"key": "rest.draft", "class": "rest", "glyph": "d",
+                "color": "muted", "text": "draft"}],
+            "pending": [{"kind": "open-question", "count": 2, "since": 1}],
+        });
+
+        let card = header(&serde_json::from_value(top).expect("top parses")).card;
+
+        assert_eq!(
+            card,
+            Some(HeaderCard {
+                headline: "Waiting on you".to_owned(),
+                chips: vec!["draft".to_owned()],
+                progress: None,
+                pending: vec!["open question ×2".to_owned()],
+            })
+        );
     }
 
     #[test]

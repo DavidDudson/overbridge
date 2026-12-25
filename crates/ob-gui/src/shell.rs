@@ -21,7 +21,8 @@ use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{
-    Activity, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme, Token, key_name,
+    Activity, Header, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme, Token,
+    key_name,
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
@@ -61,8 +62,10 @@ use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
-use crate::palette_model::{self, Choice};
+use crate::palette_model::{self, Choice, HeaderEntry};
 use crate::pane_frame::PaneFrame;
+use crate::pr_header::{self, HeaderAction};
+use crate::pr_header_view::{self, OnPress, Press};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::rail;
 use crate::removal;
@@ -709,6 +712,8 @@ impl Shell {
             scroll: ScrollHandle::new(),
             turns_scroll: ScrollHandle::new(),
             shown: None,
+            details_open: false,
+            over_details: false,
             link,
             _listen: listen,
         });
@@ -1512,6 +1517,7 @@ impl Shell {
             },
             commands,
             buttons,
+            header: &self.header_entries(),
         });
         let palette = cx.new(|cx| {
             CommandPalette::new(model.groups, self.recents.clone(), &self.theme, window, cx)
@@ -1563,6 +1569,7 @@ impl Shell {
                 let outcome = self.controller.choose(target);
                 self.carry_out(outcome, window, cx);
             }
+            Choice::Header(action) => self.header_action(action, cx),
             // Numbered by the list as it is now, which may differ from what the entry showed.
             Choice::Workspace(ws) => match self.number_of(&ws) {
                 Some(number) => self.replay(&format!("alt-{number}"), window, cx),
@@ -2200,6 +2207,7 @@ impl Shell {
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
             Outcome::More => self.open_more(window, cx),
+            Outcome::Header(action) => self.header_action(action, cx),
         }
     }
 
@@ -2290,6 +2298,89 @@ impl Shell {
 
         PaneFrame::new(&self.theme, header, content).into_any_element()
     }
+
+    fn header(&self) -> Header {
+        self.top
+            .as_ref()
+            .map_or_else(Header::default, |top| top.host.header())
+    }
+
+    fn header_entries(&self) -> Vec<HeaderEntry> {
+        let header = self.header();
+        let focused = self.controller.workspaces().focused().is_some();
+
+        HeaderAction::ALL
+            .into_iter()
+            .map(|action| HeaderEntry {
+                action,
+                reason: if focused {
+                    action.blocked(&header)
+                } else {
+                    Some(palette_model::NO_WORKSPACE)
+                },
+            })
+            .collect()
+    }
+
+    fn header_action(&mut self, action: HeaderAction, cx: &Context<'_, Self>) {
+        let header = self.header();
+        if let Some(reason) = action.blocked(&header) {
+            self.notice = Some(reason.to_owned());
+            return;
+        }
+        let url = pr_header::lead(&header).map(|pr| pr.url.clone());
+        match action {
+            HeaderAction::Details => {
+                if let Some(top) = self.top.as_mut() {
+                    top.details_open = !top.details_open;
+                }
+            }
+            HeaderAction::CopyLink => {
+                if let Some(url) = url {
+                    cx.write_to_clipboard(ClipboardItem::new_string(url));
+                }
+            }
+            HeaderAction::Open => {
+                if let Some(url) = url {
+                    cx.open_url(&url);
+                }
+            }
+        }
+    }
+
+    fn header_press(&mut self, press: Press, cx: &mut Context<'_, Self>) {
+        match press {
+            Press::Toggle => self.header_action(HeaderAction::Details, cx),
+            Press::Close => {
+                if let Some(top) = self.top.as_mut().filter(|top| !top.over_details) {
+                    top.details_open = false;
+                }
+            }
+            Press::OverDetails(over) => {
+                if let Some(top) = self.top.as_mut() {
+                    top.over_details = over;
+                }
+                return;
+            }
+            Press::Open(url) => cx.open_url(&url),
+            Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
+        }
+        cx.notify();
+    }
+
+    fn header_bar(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let workspace = self.controller.workspaces().focused()?;
+        let top = self.top.as_ref().filter(|top| top.host.ws() == workspace)?;
+        let shell = cx.weak_entity();
+        let on_press: OnPress = Rc::new(move |press, _, cx| {
+            shell
+                .update(cx, |shell, cx| shell.header_press(press, cx))
+                .unwrap_or_default();
+        });
+
+        pr_header_view::header(&top.host.header(), top.details_open, &self.theme, &on_press)
+    }
+
     /// Taken before any pane so a focused terminal never sees them; true when the key was part of the chord.
     fn on_leader(
         &mut self,
@@ -2466,7 +2557,9 @@ impl Shell {
             self.title = title;
         }
         let above = if self.top.is_some() {
-            self.section.top_height
+            self.section
+                .top_height
+                .saturating_add(pr_header::height(&self.header()))
         } else {
             0
         };
@@ -2731,6 +2824,7 @@ impl Shell {
 
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
         let pane = self.pane_area(cx);
+        let header = self.header_bar(cx);
         let viewport = window.viewport_size();
         let sizes = layout(
             f32::from(viewport.width),
@@ -2772,6 +2866,7 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .children(top.map(|element| top_row(&self.theme, sizes, element, turns, focus)))
+                    .children(header)
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
     }
