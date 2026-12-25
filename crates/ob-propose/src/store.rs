@@ -36,6 +36,9 @@ fn proposal_of(value: &Value) -> Option<ChangeProposal> {
         Some(ReplyTarget {
             thread: text(stored, "thread")?,
             body: text(stored, "body")?,
+            seen: stored
+                .get("seen")
+                .and_then(|seen| serde_json::from_value(seen.clone()).ok())?,
         })
     });
 

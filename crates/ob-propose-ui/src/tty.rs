@@ -1,6 +1,6 @@
 use std::io::{self, Write as _};
 
-use ob_propose::{Status, parse_patch, read_batch};
+use ob_propose::{ReplyTarget, Status, parse_patch, read_batch};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::read;
 use rustix::stdio::{stdin, stdout};
@@ -153,9 +153,9 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
             Flow::Stay
         };
     };
-    let (rows, _) = size();
+    let (rows, cols) = size();
     let room = Room {
-        body: body_of(&batch, Some(proposal)).len(),
+        body: body_of(&batch, Some(proposal), cols).len(),
         height: body_height(rows, Some(proposal), &batch),
     };
     let next = step(state, input, room);
@@ -167,7 +167,10 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
     }
 
     let action = match (&next.action, &proposal.reply) {
-        (Action::Edit, Some(reply)) => edited_reply(pane, open, proposal.id, &reply.body),
+        (Action::Edit, Some(reply)) => edited_reply(pane, open, reply).unwrap_or_else(|why| {
+            state.notice = Some(why);
+            Action::None
+        }),
         (action, _) => action.clone(),
     };
 
@@ -194,6 +197,10 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
                     line,
                 ));
             }
+            if let (Action::Rewrite(_), Some(reply), Ok(())) = (&action, &proposal.reply, &decided)
+            {
+                drop(std::fs::remove_file(draft_of(pane, reply)));
+            }
             let after = read_batch(pane.meta, pane.ws);
             // a lost answer may still have decided it, so only an unchanged proposal is reported
             let unchanged = after.proposals.iter().any(|item| {
@@ -211,22 +218,30 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
     Flow::Stay
 }
 
-fn edited_reply(pane: &Pane<'_>, open: &Editor<'_>, id: u64, body: &str) -> Action {
-    let file = pane
-        .meta
+fn draft_of(pane: &Pane<'_>, reply: &ReplyTarget) -> std::path::PathBuf {
+    pane.meta
         .join("propose")
-        .join(format!("{}.reply-{id}.md", pane.ws));
+        .join(format!("{}.reply-{}.md", pane.ws, reply.thread))
+}
 
-    if std::fs::write(&file, body).is_err() || open(&file, 1).is_some() {
-        return Action::None;
+fn edited_reply(pane: &Pane<'_>, open: &Editor<'_>, reply: &ReplyTarget) -> Result<Action, String> {
+    let file = draft_of(pane, reply);
+
+    if !file.exists() {
+        std::fs::write(&file, &reply.body).map_err(|error| error.to_string())?;
     }
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
-    drop(std::fs::remove_file(&file));
+    if let Some(why) = open(&file, 1) {
+        return Err(why);
+    }
+    let text = std::fs::read_to_string(&file).map_err(|error| error.to_string())?;
 
     match text.trim() {
-        "" => Action::None,
-        edited if edited == body => Action::None,
-        edited => Action::Rewrite(edited.to_owned()),
+        edited if edited.is_empty() || edited == reply.body => {
+            drop(std::fs::remove_file(&file));
+
+            Ok(Action::None)
+        }
+        edited => Ok(Action::Rewrite(edited.to_owned())),
     }
 }
 

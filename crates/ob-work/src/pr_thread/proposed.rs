@@ -84,11 +84,18 @@ fn quote(host: &dyn Host, ws: &str, id: &str) -> Result<QuotedThread, String> {
     })
 }
 
-fn post(host: &dyn Host, under_agent: bool, ws: &str, id: &str, body: &str) -> Result<(), String> {
+fn post(
+    host: &dyn Host,
+    under_agent: bool,
+    ws: &str,
+    (id, body, seen): (&str, &str, &[(String, String)]),
+) -> Result<(), String> {
     if under_agent {
         return Err("only the user posts a reply: nothing was sent".to_owned());
     }
-    quote(host, ws, id)?;
+    if quote(host, ws, id)?.comments != seen {
+        return Err("the thread changed since this reply was written: nothing was sent".to_owned());
+    }
     let said = host.gh(&[
         "api",
         "graphql",
@@ -130,14 +137,14 @@ pub fn post_reply(
     meta: &Path,
     (ws, now_ms): (&str, u64),
     under_agent: bool,
-    (id, body): (&str, &str),
+    (id, body, seen): (&str, &str, &[(String, String)]),
 ) -> Option<String> {
     let host = Real {
         env,
         git: &GitCli,
         server: &NoServer,
     };
-    let outcome = post(&host, under_agent, ws, id, body);
+    let outcome = post(&host, under_agent, ws, (id, body, seen));
     let audit = Audit {
         history: meta.join("history"),
         ws,
@@ -238,16 +245,19 @@ mod tests {
     }
 
     #[rstest]
-    #[case::the_user(false, 7, &["body=done\n\n<!-- overbridge:audited-reply -->"])]
-    #[case::an_agent(true, 7, &[])]
-    #[case::an_unclaimed_pr(false, 8, &[])]
+    #[case::the_user(false, 7, "why?", &["body=done\n\n<!-- overbridge:audited-reply -->"])]
+    #[case::an_agent(true, 7, "why?", &[])]
+    #[case::an_unclaimed_pr(false, 8, "why?", &[])]
+    #[case::a_changed_thread(false, 7, "revert it", &[])]
     fn a_reply_is_sent_only_for_the_user_on_a_claimed_pr(
         #[case] under_agent: bool,
         #[case] claimed_pr: u64,
+        #[case] quoted: &str,
         #[case] want: &[&str],
     ) {
         let host = world(claimed_pr);
-        let sent = post(&host, under_agent, "ws1", ID, "done");
+        let seen = [("ann".to_owned(), quoted.to_owned())];
+        let sent = post(&host, under_agent, "ws1", (ID, "done", &seen));
 
         assert_eq!(
             (sent.is_ok(), host.sent.into_inner()),

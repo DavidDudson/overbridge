@@ -14,7 +14,7 @@ Extension files add to this skill without changing it. Run `overbridge skill beg
 
 ## Hard rules on replies and resolution (read first)
 
-- Never reply to a human reviewer's comment. Fix the code and leave the thread alone.
+- Never post a reply to a human reviewer's comment yourself. Fix the code and leave the thread alone. The one way to answer is a `propose_reply` proposal the user approves (step 3).
 - Never resolve a human reviewer's thread.
 - Automated reviewers (GitHub Copilot, CodeRabbit and other bots) are the only threads you may reply to or resolve.
   Start every bot reply with `Claude says: `.
@@ -208,7 +208,7 @@ overbridge pr resolve <threadId>
 Both take the thread's node id (`threadId` above), not the comment id. They refuse a thread a person opened or wrote in, and one on a PR this workspace does not claim. Do not retry a refusal through `gh api`. Do neither for Dismiss items, declined Ask items or any
 human thread. A bot thread you fixed gets the same reply and resolution whichever bot opened it.
 
-To answer a human thread, submit the reply with `propose_reply` (thread id, body, why), then `propose_review`. Only the user's approval posts it.
+To answer a human thread, submit the reply with `propose_reply` (thread id, body, why). Run `propose_review` after the push. Only the user's approval posts it. On `closed` or `timedOut`, leave it proposed and name it in the summary. To change a reply after feedback, `propose_withdraw` it and submit a new one.
 
 ### 3b. Record what you decided
 

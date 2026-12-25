@@ -1,7 +1,7 @@
 use ob_propose::{Batch, ChangeProposal, Status, result_of};
 
 use crate::input::Input;
-use crate::text::{CYAN, ESC, GREEN, RED, RESET, bold, clip_ansi, colorize, dim, safe};
+use crate::text::{CYAN, ESC, GREEN, RED, RESET, bold, char_width, clip_ansi, colorize, dim, safe};
 use crate::word::{paint_segs, word_segments};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -343,14 +343,42 @@ pub(crate) fn color_diff_lines(lines: &[String]) -> Vec<String> {
     out
 }
 
-fn diff_lines(proposal: &ChangeProposal) -> Vec<String> {
+fn soft_wrap(line: &str, cols: usize) -> Vec<String> {
+    let marker = if line.starts_with('+') { "+" } else { " " };
+    let mut rows = Vec::new();
+    let mut row = String::new();
+    let mut used = 0_usize;
+
+    for letter in line.chars() {
+        let columns = char_width(letter);
+
+        if used.saturating_add(columns) > cols && used > 1 {
+            rows.push(std::mem::replace(&mut row, marker.to_owned()));
+            used = 1;
+        }
+        row.push(letter);
+        used = used.saturating_add(columns);
+    }
+    rows.push(row);
+
+    rows
+}
+
+fn diff_lines(proposal: &ChangeProposal, cols: usize) -> Vec<String> {
     let trimmed = proposal
         .diff
         .strip_suffix('\n')
         .map_or(proposal.diff.as_str(), |rest| {
             rest.strip_suffix('\r').unwrap_or(rest)
         });
-    let lines: Vec<String> = trimmed.split('\n').map(safe).collect();
+    let mut lines: Vec<String> = trimmed.split('\n').map(safe).collect();
+
+    if proposal.reply.is_some() {
+        lines = lines
+            .iter()
+            .flat_map(|line| soft_wrap(&line.replace('\t', "    "), cols))
+            .collect();
+    }
 
     color_diff_lines(&lines)
 }
@@ -462,8 +490,12 @@ fn rest_lines(batch: &Batch) -> Vec<String> {
 }
 
 #[must_use]
-pub(crate) fn body_of(batch: &Batch, proposal: Option<&ChangeProposal>) -> Vec<String> {
-    proposal.map_or_else(|| rest_lines(batch), diff_lines)
+pub(crate) fn body_of(
+    batch: &Batch,
+    proposal: Option<&ChangeProposal>,
+    cols: usize,
+) -> Vec<String> {
+    proposal.map_or_else(|| rest_lines(batch), |shown| diff_lines(shown, cols))
 }
 
 #[must_use]
@@ -484,7 +516,7 @@ pub(crate) fn screen(state: &UiState, batch: &Batch, rows: usize, cols: usize) -
         |proposal| head_rows(batch, proposal),
     );
     let height = rows.saturating_sub(head.len().saturating_add(1)).max(1);
-    let body = body_of(batch, shown);
+    let body = body_of(batch, shown, cols);
     let foot = if state.mode == Mode::Note {
         format!(
             "change> {}█   Enter sends it to the agent, Esc cancels",

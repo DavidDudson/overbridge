@@ -66,8 +66,8 @@ mod tests {
     use std::path::Path;
 
     use ob_propose::{
-        ApplyMode, Kind, ModelError, NewProposal, NewReply, add, add_reply, read_batch,
-        update_batch,
+        ApplyMode, Kind, ModelError, NewProposal, NewReply, ReplyTarget, add, add_reply,
+        read_batch, update_batch,
     };
     use pretty_assertions::assert_eq;
 
@@ -109,11 +109,11 @@ mod tests {
             world.typed.borrow_mut().push(text.to_owned());
             true
         };
-        let send = |thread: &str, body: &str| {
+        let send = |reply: &ReplyTarget| {
             world
                 .sent
                 .borrow_mut()
-                .push((thread.to_owned(), body.to_owned()));
+                .push((reply.thread.clone(), reply.body.clone()));
             world.refuse_send.then(|| "offline".to_owned())
         };
         let deps = ActDeps {
@@ -298,7 +298,7 @@ mod tests {
             edit: &|_, _| None,
             alive: &|_| false,
             type_text: &|_| true,
-            send: &|_, _| None,
+            send: &|_| None,
         };
 
         seeded(meta);

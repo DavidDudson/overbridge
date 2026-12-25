@@ -57,7 +57,7 @@ fn run(meta: &Path, action: &Action, fail: Option<&str>, waiter_alive: bool) -> 
         edit: &edit,
         alive: &alive,
         type_text: &type_text,
-        send: &|_, _| None,
+        send: &|_| None,
     };
 
     drop(act(&deps, 1, 0, action));
@@ -168,7 +168,7 @@ fn a_decision_on_a_revision_the_agent_replaced_is_ignored() {
         edit: &edit,
         alive: &alive,
         type_text: &type_text,
-        send: &|_, _| None,
+        send: &|_| None,
     };
 
     drop(act(&deps, 1, 7, &Action::Approve));
@@ -202,7 +202,7 @@ fn approving_a_change_already_in_the_file_settles_it_without_touching_it() {
         edit: &edit,
         alive: &alive,
         type_text: &type_text,
-        send: &|_, _| None,
+        send: &|_| None,
     };
 
     drop(act(&deps, 1, 0, &Action::Approve));
@@ -262,7 +262,7 @@ fn approve_against_real_git_never_duplicates_or_invents_a_change(
         edit: &|_, _| None,
         alive: &|_| false,
         type_text: &|_| true,
-        send: &|_, _| None,
+        send: &|_| None,
     };
 
     drop(act(&deps, 1, 0, &Action::Approve));
@@ -301,7 +301,7 @@ fn a_failed_editor_leaves_a_change_the_pane_never_applied_unapplied() {
         edit: &edit,
         alive: &alive,
         type_text: &type_text,
-        send: &|_, _| None,
+        send: &|_| None,
     };
 
     drop(act(&deps, 1, 0, &Action::Edit));

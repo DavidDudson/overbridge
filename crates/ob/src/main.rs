@@ -1282,13 +1282,13 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
 
     if deciding {
         let edit = |_file: &std::path::Path, _line: u64| None;
-        let send = |thread: &str, body: &str| {
+        let send = |reply: &ob_propose::ReplyTarget| {
             ob_work::post_reply(
                 &env,
                 &meta,
                 (&ws, epoch_ms()),
                 ob_proc::under_agent(),
-                (thread, body),
+                (&reply.thread, &reply.body, &reply.seen),
             )
         };
         let deps = ob_propose_ui::ActDeps {

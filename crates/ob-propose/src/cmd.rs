@@ -11,7 +11,9 @@ use serde_json::json;
 
 use crate::apply::ApplyMode;
 use crate::classify::{Kind, classify, code_refusal, parse_patch};
-use crate::model::{Batch, NewProposal, NewReply, Status, add, add_reply, result_of, revise};
+use crate::model::{
+    Batch, ModelError, NewProposal, NewReply, Status, add, add_reply, result_of, revise,
+};
 use crate::review::{Clock, review};
 use crate::store::{UpdateError, lock_decisions, read_batch, update_batch};
 
@@ -405,6 +407,9 @@ fn update(env: &Env<'_>, args: &[String]) -> Reply {
     else {
         return Reply::refused(&format!("no proposal {id}"));
     };
+    if old.reply.is_some() {
+        return Reply::refused(&ModelError::ReplyNotRevisable { id }.to_string());
+    }
     let diff = match diff_of(env, &parsed) {
         Ok(diff) => diff,
         Err(reply) => return reply,

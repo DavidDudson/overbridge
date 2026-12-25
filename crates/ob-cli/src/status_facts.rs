@@ -11,7 +11,9 @@ use serde_json::{Map, Value};
 const REMOVING_GRACE_MS: u64 = 30_000;
 
 /// The `kind` values of a stored proposal.
-const KINDS: [&str; 6] = ["rules", "docs", "markdown", "comments", "code", "other"];
+const KINDS: [&str; 7] = [
+    "rules", "docs", "markdown", "comments", "code", "other", "reply",
+];
 
 /// The `status` values of a stored proposal.
 const STATUSES: [&str; 5] = ["pending", "approved", "denied", "changed", "edited"];

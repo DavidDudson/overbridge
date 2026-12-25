@@ -17,7 +17,7 @@ pub struct ActDeps<'deps> {
     pub alive: &'deps dyn Fn(u32) -> bool,
     /// False when it could not.
     pub type_text: &'deps dyn Fn(&str) -> bool,
-    pub send: &'deps dyn Fn(&str, &str) -> Option<String>,
+    pub send: &'deps dyn Fn(&ReplyTarget) -> Option<String>,
 }
 
 impl std::fmt::Debug for ActDeps<'_> {
@@ -114,7 +114,7 @@ fn apply_once(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Result<Option<Ap
 }
 
 fn post(deps: &ActDeps<'_>, proposal: &ChangeProposal, reply: &ReplyTarget) -> Option<Batch> {
-    let decision = (deps.send)(&reply.thread, &reply.body).map_or_else(
+    let decision = (deps.send)(reply).map_or_else(
         || settled(Status::Approved, false),
         |why| pending(why, None),
     );

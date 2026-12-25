@@ -65,6 +65,7 @@ pub struct ChangeProposal {
 pub struct ReplyTarget {
     pub thread: String,
     pub body: String,
+    pub seen: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -112,6 +113,7 @@ pub fn add_reply(batch: &Batch, new: NewReply) -> (Batch, u64) {
         added.reply = Some(ReplyTarget {
             thread: new.thread,
             body: new.body,
+            seen: new.comments,
         });
     }
 
