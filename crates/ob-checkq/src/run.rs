@@ -956,6 +956,7 @@ mod tests {
             rank: None,
             icon: None,
             heavy: None,
+            peak_bytes: None,
             run_pid,
             running_since_ms: run_pid.map(|_| 1),
             hold: None,

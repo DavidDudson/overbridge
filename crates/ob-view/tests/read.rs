@@ -25,12 +25,20 @@ fn put(meta: &Path, rel: &str, body: &Value) -> Res {
     fs::write(&file, body.to_string()).map_err(|err| err.to_string())
 }
 
+fn stored(meta: &Path, name: &str) -> Option<std::sync::Arc<Value>> {
+    fs::read_to_string(meta.join(name))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .map(std::sync::Arc::new)
+}
+
 fn held(meta: &Path) -> Settings {
     Settings {
-        worklist: fs::read_to_string(meta.join("worklist.json"))
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .map(std::sync::Arc::new),
+        worklist: stored(meta, "worklist.json"),
+        lists: ob_prlist::Lists {
+            prs: stored(meta, "prlist-prs.json"),
+            reviews: stored(meta, "prlist-reviews.json"),
+        },
         ..Settings::of(&Value::Null)
     }
 }
@@ -161,9 +169,11 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
         now_ms: NOW,
         alive: &|_| false,
     };
-    let built = view_with(&meta, "sidebar", probe, &Settings::of(&config), &|_| {
-        Facts::default()
-    });
+    let settings = Settings {
+        lists: held(&meta).lists,
+        ..Settings::of(&config)
+    };
+    let built = view_with(&meta, "sidebar", probe, &settings, &|_| Facts::default());
     let mut view = plain(built.map_err(|err| err.to_string())?);
     let mut want = read_json(&fixture("gui").join("gui-sidebar.full.json"))?;
     let version = |model: &mut Value| model.as_object_mut()?.remove("serverVersion");
@@ -839,7 +849,11 @@ fn a_review_workspace_reads_its_held_findings_and_the_listed_base() -> Res {
     let got = get(meta, "held/app-review-7").map_err(|err| err.to_string())?;
 
     assert_eq!(got, read_json(&fixture("gui").join("gui-held.full.json"))?);
-    let base = |ws| ob_view::read::review_base(meta, ws).map_err(|err| err.to_string());
+    let base = |ws| {
+        let reviews = stored(meta, "prlist-reviews.json");
+
+        ob_view::read::review_base(meta, ws, reviews.as_deref()).map_err(|err| err.to_string())
+    };
     assert_eq!(base("app-review-7")?, Some("feat/a".to_owned()));
     assert_eq!(base("plain")?, None);
 

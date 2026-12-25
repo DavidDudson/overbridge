@@ -14,7 +14,9 @@ use std::thread::{self, JoinHandle};
 
 use ob_checkq::command::{chain_refusal, path_exists, with_local_bin};
 use ob_checkq::config::CheckqSection;
-use ob_checkq::estimate::{read_estimates, record_run_time, recorded_for};
+use ob_checkq::estimate::{
+    peak_for, read_estimates, read_peaks, record_peak, record_run_time, recorded_for,
+};
 use ob_checkq::gate::{self, skips_queue};
 use ob_checkq::hold::Stamped;
 use ob_checkq::pass::{
@@ -232,6 +234,8 @@ fn gate_settings(config: &Value, checkq: &CheckqSection) -> gate::Settings {
         skip_queue_seconds: cq_u64(config, "skipQueueSeconds", 10),
         load_settle_ms: checkq.queue.load_settle_ms(),
         skip_min_runs: checkq.queue.skip_min_runs(),
+        heavy_memory_floor_bytes: cq_u64(config, "heavyMemoryFloorMb", 0)
+            .saturating_mul(1024 * 1024),
     }
 }
 
@@ -698,6 +702,7 @@ fn record_waits(waits: &queue::WaitsMs) -> record::WaitsMs {
                 queue::WaitCause::Heavy => record::WaitCause::Heavy,
                 queue::WaitCause::Load => record::WaitCause::Load,
                 queue::WaitCause::Cpu => record::WaitCause::Cpu,
+                queue::WaitCause::Memory => record::WaitCause::Memory,
                 queue::WaitCause::Overhead => record::WaitCause::Overhead,
                 queue::WaitCause::Detached => record::WaitCause::Detached,
             };

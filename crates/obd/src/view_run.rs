@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, GitCli};
+use ob_prlist::Lists;
 use ob_proto::gui::{Restore, WorkRow};
 use ob_view::read::{Probe, Settings, ViewError, pid_alive, view_with};
 use ob_view::worklist::Facts;
@@ -217,6 +218,7 @@ pub(crate) async fn answer(
     handle: &ViewHandle,
     rest: String,
     worklist: Option<Arc<Value>>,
+    lists: Lists,
 ) -> Option<Reply> {
     let spawn_path = format!("/{rest}");
 
@@ -240,6 +242,7 @@ pub(crate) async fn answer(
             _ => {
                 let mut settings = Settings::of(&root_config(&root));
                 settings.worklist = worklist;
+                settings.lists = lists;
 
                 view_with(&meta, &rest, probe, &settings, &|rows| {
                     facts_of(&root, rows)
@@ -372,10 +375,10 @@ mod tests {
         std::fs::create_dir_all(&meta).expect("meta");
         std::fs::write(meta.join("state.json"), r#"{"version":1,"workspaces":{}}"#).expect("state");
         let handle = ViewHandle::new(dir.path());
-        let missing = answer(&handle, "turns/w9".to_owned(), None)
+        let missing = answer(&handle, "turns/w9".to_owned(), None, Lists::default())
             .await
             .expect("reply");
-        let sidebar = answer(&handle, "sidebar".to_owned(), None)
+        let sidebar = answer(&handle, "sidebar".to_owned(), None, Lists::default())
             .await
             .expect("reply");
 
