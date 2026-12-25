@@ -42,6 +42,26 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@v15
       - run: nix develop .#docs -c just docs-links
 
+  budget:
+    name: rust / budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: extractions/setup-just@v4
+      - run: rustup toolchain install
+      - run: just rust-budget --runs 3
+
+  gui-nix:
+    name: gui / nix
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+      - run: nix build .#packages.x86_64-linux.gui --print-build-logs
+
   nix-darwin:
     name: rust / nix (aarch64-darwin)
     runs-on: macos-latest

@@ -15,7 +15,8 @@ gate_for() {
   case "$1" in
     nix-*) echo "$NIX" ;;
     docs-site) echo "${SITE:-false}" ;;
-    lint-config|test-mods|version-check|rust-*|rs-*|gui) echo "$RUST" ;;
+    rust-budget) echo "${BUDGET:-true}" ;;
+    lint-config|test-mods|rust-*|rs-*|gui) echo "$RUST" ;;
     lint-docs|lint-skills|changes) echo true ;;
     *) echo true ;;
   esac
