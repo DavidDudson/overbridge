@@ -3,7 +3,10 @@
 //! The server sends the list in rank order, so `Sort::Ranked` shows it as it came and every other sort keeps that order
 //! among equal values (the sorts are stable). Rows borrow the model; nothing is copied per redraw.
 
+use std::collections::BTreeSet;
+
 use ob_proto::gui::{WorkRow, WorkStatus, Worklist};
+use ob_worklist::{matches_row, row_priority};
 
 /// Whether a ticket can be started now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -51,6 +54,65 @@ pub struct Query {
     pub sort: Sort,
     /// Words that must all appear (any case) in a ticket's id, title, labels or epic.
     pub filter: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Chip {
+    HighAndUp,
+    CanStart,
+    Blocked,
+}
+
+impl Chip {
+    pub const ALL: [Self; 3] = [Self::HighAndUp, Self::CanStart, Self::Blocked];
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::HighAndUp => "High and up",
+            Self::CanStart => "Can start",
+            Self::Blocked => "Blocked",
+        }
+    }
+
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::HighAndUp => "1",
+            Self::CanStart => "2",
+            Self::Blocked => "3",
+        }
+    }
+
+    #[must_use]
+    pub fn matches(self, work: &WorkRow) -> bool {
+        match self {
+            Self::HighAndUp => row_priority(work) <= 1,
+            Self::CanStart => ready_of(work) == Ready::Yes,
+            Self::Blocked => {
+                ready_of(work) == Ready::No
+                    && matches!(work.status, WorkStatus::Todo | WorkStatus::Blocked)
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChipState {
+    pub chip: Chip,
+    pub count: usize,
+    pub on: bool,
+}
+
+#[must_use]
+pub fn chip_states(list: Option<&Worklist>, chips: &BTreeSet<Chip>) -> [ChipState; 3] {
+    Chip::ALL.map(|chip| ChipState {
+        chip,
+        count: list.map_or(0, |list| {
+            list.rows.iter().filter(|work| chip.matches(work)).count()
+        }),
+        on: chips.contains(&chip),
+    })
 }
 
 /// One ticket to draw.
@@ -148,17 +210,34 @@ pub fn rows<'model>(list: &'model Worklist, query: &Query) -> Vec<Row<'model>> {
         .split_whitespace()
         .map(str::to_lowercase)
         .collect();
-    let mut kept: Vec<Row<'model>> = list
+    arranged(list, query.sort, |work| matches(work, &words))
+}
+
+#[must_use]
+pub fn ticket_rows<'model>(
+    list: &'model Worklist,
+    query: &Query,
+    chips: &BTreeSet<Chip>,
+) -> Vec<Row<'model>> {
+    arranged(list, query.sort, |work| {
+        let stream = work.ranking.as_ref().map(|ranking| ranking.stream);
+
+        chips.iter().all(|chip| chip.matches(work)) && matches_row(work, stream, &query.filter)
+    })
+}
+
+fn arranged(list: &Worklist, sort: Sort, keep: impl Fn(&WorkRow) -> bool) -> Vec<Row<'_>> {
+    let mut kept: Vec<Row<'_>> = list
         .rows
         .iter()
-        .filter(|work| matches(work, &words))
+        .filter(|work| keep(work))
         .map(|work| Row {
             work,
             ready: ready_of(work),
         })
         .collect();
 
-    match query.sort {
+    match sort {
         Sort::Ranked => {}
         Sort::Epic => kept.sort_by_cached_key(|row| {
             let text = epic_text(row.work);
@@ -332,6 +411,67 @@ mod tests {
         };
 
         assert_eq!(ids(&rows(&model, &query)), want);
+    }
+
+    #[rstest]
+    #[case::title_any_case("TITLE OF 2", &["2"])]
+    #[case::all_words("title of 1", &["1"])]
+    #[case::label("label:BU", &["1"])]
+    #[case::stream_field("stream:3", &["2"])]
+    #[case::stream_short("s3", &["2"])]
+    #[case::status("status:blocked", &["2"])]
+    #[case::bare_label_is_not_text("bug", &[])]
+    #[case::blank("  ", &["1", "2"])]
+    fn the_filter_takes_the_tui_terms(#[case] filter: &str, #[case] want: &[&str]) {
+        let mut tagged = work("1", WorkStatus::Todo);
+        tagged.labels = vec!["bug".to_owned()];
+        let mut streamed = work("2", WorkStatus::Blocked);
+        streamed.ranking = Some(Ranking {
+            rank: 1,
+            ready: false,
+            stream: 3,
+            reasons: Vec::new(),
+            silenced: false,
+        });
+        let model = list(vec![tagged, streamed]);
+        let query = Query {
+            sort: Sort::Ranked,
+            filter: filter.to_owned(),
+        };
+
+        assert_eq!(ids(&ticket_rows(&model, &query, &BTreeSet::new())), want);
+    }
+
+    #[rstest]
+    #[case::high_and_up(&[Chip::HighAndUp], &["field", "label"])]
+    #[case::can_start(&[Chip::CanStart], &["field", "low"])]
+    #[case::blocked(&[Chip::Blocked], &["label"])]
+    #[case::both_must_hold(&[Chip::HighAndUp, Chip::CanStart], &["field"])]
+    fn chips_narrow_the_rows(#[case] chips: &[Chip], #[case] want: &[&str]) {
+        let mut field = work("field", WorkStatus::Todo);
+        field.priority = Some(0);
+        let mut label = work("label", WorkStatus::Todo);
+        label.labels = vec!["p1".to_owned()];
+        label.blocked_by = vec!["app#9".to_owned()];
+        let mut low = work("low", WorkStatus::Todo);
+        low.priority = Some(2);
+        let wip = work("wip", WorkStatus::InProgress);
+        let model = list(vec![field, label, low, wip]);
+        let on = chips.iter().copied().collect();
+
+        assert_eq!(ids(&ticket_rows(&model, &Query::default(), &on)), want);
+    }
+
+    #[test]
+    fn chip_counts_cover_every_row_whatever_is_filtered() {
+        let mut urgent = work("1", WorkStatus::Todo);
+        urgent.priority = Some(1);
+        let model = list(vec![urgent, work("2", WorkStatus::Blocked)]);
+        let on = [Chip::Blocked].into();
+
+        let got = chip_states(Some(&model), &on).map(|state| (state.count, state.on));
+
+        assert_eq!(got, [(1, false), (1, false), (1, true)]);
     }
 
     #[test]

@@ -1,14 +1,25 @@
 use ob_termtext::strip_control;
 
-use crate::rank::Ranked;
+use ob_proto::gui::WorkRow;
+
+use crate::rank::{Ranked, key_of};
 
 /// Every term must match, ignoring case: `label:x`, `stream:3` or `s3`, `status:blocked`, else text in key or title.
 #[must_use]
 pub fn matches_filter(item: &Ranked, query: &str) -> bool {
+    matches_terms(&item.row, &item.key, Some(item.stream), query)
+}
+
+#[must_use]
+pub fn matches_row(row: &WorkRow, stream: Option<usize>, query: &str) -> bool {
+    matches_terms(row, &key_of(row), stream, query)
+}
+
+fn matches_terms(row: &WorkRow, key: &str, stream: Option<usize>, query: &str) -> bool {
     query
         .to_lowercase()
         .split_whitespace()
-        .all(|term| matches_term(item, term))
+        .all(|term| matches_term(row, key, stream, term))
 }
 
 fn is_stream_term(term: &str) -> bool {
@@ -17,25 +28,28 @@ fn is_stream_term(term: &str) -> bool {
     })
 }
 
-fn matches_field(item: &Ranked, field: &str, value: &str) -> Option<bool> {
+fn is_stream(stream: Option<usize>, digits: &str) -> bool {
+    stream.is_some_and(|stream| stream.to_string() == digits)
+}
+
+fn matches_field(row: &WorkRow, stream: Option<usize>, field: &str, value: &str) -> Option<bool> {
     match field {
         "label" => Some(
-            item.row
-                .labels
+            row.labels
                 .iter()
                 .any(|label| label.to_lowercase().contains(value)),
         ),
-        "stream" => Some(item.stream.to_string() == value.strip_prefix('s').unwrap_or(value)),
-        "status" => Some(item.row.status.as_str() == value),
+        "stream" => Some(is_stream(stream, value.strip_prefix('s').unwrap_or(value))),
+        "status" => Some(row.status.as_str() == value),
         _ => None,
     }
 }
 
-fn matches_term(item: &Ranked, term: &str) -> bool {
+fn matches_term(row: &WorkRow, key: &str, stream: Option<usize>, term: &str) -> bool {
     let by_field = term
         .split_once(':')
         .filter(|(_, value)| !value.is_empty())
-        .and_then(|(field, value)| matches_field(item, field, value));
+        .and_then(|(field, value)| matches_field(row, stream, field, value));
 
     if let Some(found) = by_field {
         return found;
@@ -44,10 +58,10 @@ fn matches_term(item: &Ranked, term: &str) -> bool {
     if is_stream_term(term) {
         return term
             .strip_prefix('s')
-            .is_some_and(|digits| item.stream.to_string() == digits);
+            .is_some_and(|digits| is_stream(stream, digits));
     }
 
-    item.key.to_lowercase().contains(term) || item.row.title.to_lowercase().contains(term)
+    key.to_lowercase().contains(term) || row.title.to_lowercase().contains(term)
 }
 
 /// Keeps rank order.

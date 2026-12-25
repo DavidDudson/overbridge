@@ -114,6 +114,11 @@ fn priority_of(labels: &[String]) -> u8 {
         .unwrap_or(NO_PRIORITY)
 }
 
+#[must_use]
+pub fn row_priority(row: &WorkRow) -> u8 {
+    row.priority.unwrap_or_else(|| priority_of(&row.labels))
+}
+
 fn find(parent: &mut HashMap<String, String>, key: &str) -> String {
     let mut root = key.to_owned();
 
@@ -308,7 +313,7 @@ pub fn rank(rows: &[WorkRow], class_of: &dyn Fn(&WorkRow) -> Option<Class>) -> V
                         .blocked_by
                         .iter()
                         .all(|blocker| is_done(&by_key, blocker)),
-                prio: row.priority.unwrap_or_else(|| priority_of(&row.labels)),
+                prio: row_priority(row),
                 class_rank: class.as_ref().map_or(usize::MAX, |found| found.rank),
                 unblocks: fan_out.get(key.as_str()).copied().unwrap_or(0),
                 parent_busy: row

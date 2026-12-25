@@ -5459,6 +5459,7 @@ dependencies = [
  "ob-proto",
  "ob-section",
  "ob-units",
+ "ob-worklist",
  "pretty_assertions",
  "rstest",
  "schemars",

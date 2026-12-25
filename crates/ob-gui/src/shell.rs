@@ -11,9 +11,11 @@ use gpui::{
     Stateful, Subscription, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{
-    InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
+    Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
+    Styled as _,
 };
 use gpui_component::WindowExt as _;
+use gpui_component::input::{InputEvent, InputState};
 use gpui_component::{Icon, Sizable as _};
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
@@ -71,6 +73,7 @@ use crate::top_host::TopHost;
 use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
+use crate::work_bar::work_bar;
 use crate::worker::{self, Event, Link, Settings, Signal};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
@@ -261,6 +264,8 @@ pub(crate) struct Shell {
     daemon: Option<Daemon>,
     /// The other orchestration tabs' panes.
     tabs: Tabs,
+    work_filter: Entity<InputState>,
+    _filtered: Subscription,
     composers: HashMap<String, ComposerHost>,
     /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
@@ -283,7 +288,7 @@ impl Shell {
         launch: Launch,
         controller: Controller,
         focus: FocusHandle,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
@@ -323,9 +328,12 @@ impl Shell {
         let chosen = cx.subscribe_in(&notices, window, |shell, _, Chosen(ws), window, cx| {
             shell.go_to(ws, window, cx);
         });
+        let (work_filter, filtered) = Self::work_filter_field(window, cx);
         Self {
             notices,
             _chosen: chosen,
+            work_filter,
+            _filtered: filtered,
             palette: None,
             recents: Vec::new(),
             list_state: launch.settings.sock.as_ref().map_or_else(
@@ -1237,6 +1245,10 @@ impl Shell {
         } else {
             self.tabs.key(tab, key)
         };
+        if tab == Tab::Work && self.tabs.work().take_filter_focus() {
+            let field = self.work_filter.focus_handle(cx);
+            window.focus(&field, cx);
+        }
         if outcome == KeyOutcome::Ignored && key.name == "q" {
             self.toggle_tab(tab, window, cx);
             return true;
@@ -1674,7 +1686,7 @@ impl Shell {
     }
 
     /// The overlay drawn over the pane whether or not a workspace is focused.
-    fn overlay_area(&mut self) -> Option<AnyElement> {
+    fn overlay_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
             Overlay::Proposals => self.proposals.lines(),
@@ -1682,7 +1694,33 @@ impl Shell {
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer => return None,
         };
-        Some(lines_view::lines(&rows, &self.theme).into_any_element())
+        let lines = lines_view::lines(&rows, &self.theme);
+        if self.overlay != Overlay::Tab(Tab::Work) {
+            return Some(lines.into_any_element());
+        }
+        let shell = cx.entity().downgrade();
+        let bar = work_bar(
+            self.tabs.work().chips(),
+            &self.work_filter,
+            &self.theme,
+            move |chip, _, cx| {
+                shell
+                    .update(cx, |shell, cx| {
+                        shell.tabs.work().toggle(chip);
+                        cx.notify();
+                    })
+                    .unwrap_or_default();
+            },
+        );
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(bar)
+                .child(div().flex_1().min_h_0().overflow_hidden().child(lines))
+                .into_any_element(),
+        )
     }
 
     /// The pane while there is no workspace to show: loading, or how to start one.
@@ -1916,7 +1954,7 @@ impl Shell {
 
     /// The pane of the focused tab, or a line saying why there is none.
     fn pane_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        if let Some(rows) = self.overlay_area() {
+        if let Some(rows) = self.overlay_area(cx) {
             return Some(rows);
         }
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
@@ -2084,7 +2122,52 @@ impl Shell {
         true
     }
 
+    fn work_filter_field(
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> (Entity<InputState>, Subscription) {
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Filter tickets"));
+        let changes = cx.subscribe_in(
+            &field,
+            window,
+            |shell, field, event, window, cx| match event {
+                InputEvent::Change => {
+                    let text = field.read(cx).value();
+                    shell.tabs.work().set_filter(&text);
+                    cx.notify();
+                }
+                InputEvent::PressEnter { .. } => window.focus(&shell.focus, cx),
+                InputEvent::Focus | InputEvent::Blur => {}
+            },
+        );
+
+        (field, changes)
+    }
+
+    fn leave_work_filter(
+        &mut self,
+        keystroke: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let typing = self.overlay == Overlay::Tab(Tab::Work)
+            && self.work_filter.focus_handle(cx).is_focused(window);
+        if !typing || keystroke.key != "escape" {
+            return false;
+        }
+        self.work_filter
+            .update(cx, |field, cx| field.set_value("", window, cx));
+        self.tabs.work().set_filter("");
+        window.focus(&self.focus, cx);
+        cx.notify();
+
+        true
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.leave_work_filter(&event.keystroke, window, cx) {
+            return;
+        }
         if !self.focus.is_focused(window) {
             return;
         }
@@ -2797,9 +2880,7 @@ mod tests {
                 theme_changes: None,
             };
             let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
-            let reborrowed = &*window;
-            let shell =
-                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
         });
