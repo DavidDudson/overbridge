@@ -1,4 +1,4 @@
-use ob_gui_api::metrics::size;
+use ob_gui_api::metrics::{running, size};
 
 /// At most.
 const TOP_SHARE: f32 = 0.45;
@@ -52,6 +52,20 @@ pub(crate) fn drawer_height(rows: Option<usize>, budget: f32) -> f32 {
     pad.mul_add(2.0, row) + body + 1.0
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PanelPlace {
+    Beside,
+    Below,
+}
+
+pub(crate) fn running_panel(width: f32, sidebar: f32) -> PanelPlace {
+    if width - sidebar >= running::TABLE_MIN + running::PANEL {
+        PanelPlace::Beside
+    } else {
+        PanelPlace::Below
+    }
+}
+
 /// The configured list width and top pane height are upper limits.
 pub(crate) fn layout(
     width: f32,
@@ -83,6 +97,12 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn the_app_panel_sits_beside_the_table_only_when_both_fit() {
+        assert_eq!(running_panel(1280.0, 260.0), PanelPlace::Beside);
+        assert_eq!(running_panel(1279.0, 260.0), PanelPlace::Below);
+    }
 
     #[test]
     fn the_columns_follow_the_window() {

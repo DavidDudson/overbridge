@@ -50,6 +50,7 @@ paths:
 - Keep a hovered card's group and place until the pointer leaves it, the block folds or the workspace goes.
 - Prune tabs, count waiting agents and find the next one over every card, those in folded blocks too.
 - Keep logic in no-window modules with the tests (`rows.rs`, `keys.rs`, `palette.rs`, `grid.rs`, `controller.rs`, `TopHost`). Keep the element builders (`pane.rs`, `view.rs`) thin.
+- Follow an app log on the worker's `applogs` event, never a timer: re-read only the selected app's log and redraw only on a changed tail. Add a fact to the Running screen's app panel as a row of `Entry::facts`.
 - Draw loading and an empty list in ink, never a status colour, which means a failure.
 - Send anything that needs the server through `Actions` or a `TopHost` command, so a down server refuses it. A new card-menu entry that needs it carries `actions::DOWN` as its reason. `server_link.rs` alone holds the connection state.
 - Show a sortable list with `ob_gui_views::TableState` and draw it with `table_view.rs`. Never sort or track a selection in a renderer, and select by row id so a read keeps it.

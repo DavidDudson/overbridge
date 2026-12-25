@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -68,7 +68,8 @@ use crate::full_diff::{self, read_label};
 use crate::key_groups::Place;
 use crate::launch;
 use crate::layout::{
-    Layout, agents_width, diff_files, drawer_budget, drawer_height, layout, top_beside_drawer,
+    Layout, agents_width, diff_files, drawer_budget, drawer_height, layout, running_panel,
+    top_beside_drawer,
 };
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -327,7 +328,7 @@ pub(crate) struct Shell {
     picker: PickerMenu,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
-    root: std::path::PathBuf,
+    root: PathBuf,
     daemon: Option<Daemon>,
     tabs: Tabs,
     work_filter: Entity<InputState>,
@@ -1300,7 +1301,7 @@ impl Shell {
         changed || counted || headed || listed
     }
 
-    fn running_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn running_area(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
         let on_intent: running_view::OnIntent = Rc::new(move |intent, window, cx| {
             shell
@@ -1312,14 +1313,17 @@ impl Shell {
         });
         let down = self.daemon.as_ref().is_none_or(Daemon::is_down);
 
-        running_view::screen(
-            &self.running.model,
-            down,
-            &self.theme,
-            &self.running.scroll,
-            &on_intent,
-        )
-        .into_any_element()
+        let viewport = window.viewport_size();
+        let sizes = layout(
+            f32::from(viewport.width),
+            f32::from(viewport.height),
+            self.section.list_width,
+            self.section.top_height,
+            self.controller.collapsed(),
+        );
+        let place = running_panel(f32::from(viewport.width), sizes.sidebar);
+
+        running_view::screen(&self.running, down, place, &self.theme, &on_intent).into_any_element()
     }
 
     fn run_running(
@@ -1334,6 +1338,15 @@ impl Shell {
                 self.running.model.pressed(&row);
                 self.press_app(&row, cx);
             }
+            running::Intent::Restart(row) => {
+                self.running.model.pressed(&row);
+                let call = row.restart_call();
+                self.send_app(call, Some(("Restart", *row)), cx);
+            }
+            running::Intent::Select(row) => {
+                self.running.model.pressed(&row);
+            }
+            running::Intent::Log(path) => cx.open_with_system(&path),
             running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
             running::Intent::AskStop => self.running.model.ask(),
             running::Intent::Cancel => self.running.model.cancel(),
@@ -1344,6 +1357,7 @@ impl Shell {
             }
         }
         cx.notify();
+        self.tail_log(cx);
     }
 
     fn tab_read(
@@ -1357,6 +1371,9 @@ impl Shell {
             _ => false,
         };
         let apps = self.apps_read(key, &body, cx);
+        if *key == ViewKey::Apps {
+            self.tail_log(cx);
+        }
         if self.tabs.apply(key, body) || suggested || apps {
             cx.notify();
         }
@@ -1868,6 +1885,42 @@ impl Shell {
         self.reviews_scroll.scroll_to_item(line);
     }
 
+    fn tail_log(&self, cx: &Context<'_, Self>) {
+        let wanted = self
+            .running
+            .model
+            .log_wanted()
+            .filter(|_| self.open_tab() == Some(Tab::Running));
+        let Some(path) = wanted else {
+            return;
+        };
+        let read = path.clone();
+        cx.spawn(async move |this, cx| {
+            let state = cx
+                .background_executor()
+                .spawn(async move { app_log::read(&read) })
+                .await;
+            this.update(cx, |shell, cx| shell.log_tailed(path, state, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn log_tailed(&mut self, path: PathBuf, state: pr_log::State, cx: &mut Context<'_, Self>) {
+        let scroll = &self.running.log_scroll;
+        let follow = running::follows(
+            self.running.model.log_of(&path).is_none(),
+            f32::from(scroll.offset().y),
+            f32::from(scroll.max_offset().y),
+        );
+        if self.running.model.tailed(path, state) {
+            if follow {
+                self.running.log_scroll.scroll_to_bottom();
+            }
+            cx.notify();
+        }
+    }
+
     fn binding_prompt_key(
         &mut self,
         tab: Tab,
@@ -1896,6 +1949,8 @@ impl Shell {
         self.running.follow();
         if let Some(intent) = intent {
             self.run_running(intent, window, cx);
+        } else {
+            self.tail_log(cx);
         }
         outcome
     }
@@ -2034,7 +2089,13 @@ impl Shell {
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
-                self.apps_read(&key, &body, cx)
+                let changed = self.apps_read(&key, &body, cx);
+                self.tail_log(cx);
+                changed
+            }
+            Event::AppLogs => {
+                self.tail_log(cx);
+                false
             }
             Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
                 if key == ViewKey::Stats && self.open_tab() == Some(Tab::Perf) {
@@ -2637,7 +2698,7 @@ impl Shell {
         }
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
-            Overlay::Tab(Tab::Running) => return Some(self.running_area(cx)),
+            Overlay::Tab(Tab::Running) => return Some(self.running_area(window, cx)),
             Overlay::Tab(Tab::Perf) => return Some(self.perf_area(cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
@@ -4037,10 +4098,16 @@ impl Shell {
     }
 
     fn press_app(&self, row: &apps_menu::Row, cx: &Context<'_, Self>) {
-        self.send_app(row.call(), Some(row.clone()), cx);
+        let verb = row.toggle.label();
+        self.send_app(row.call(), Some((verb, row.clone())), cx);
     }
 
-    fn send_app(&self, call: ActionCall, row: Option<apps_menu::Row>, cx: &Context<'_, Self>) {
+    fn send_app(
+        &self,
+        call: ActionCall,
+        row: Option<(&'static str, apps_menu::Row)>,
+        cx: &Context<'_, Self>,
+    ) {
         let mut actions = Actions::new(self.root.clone(), self.daemon.clone());
         cx.spawn(async move |this, cx| {
             let done = cx
@@ -4059,13 +4126,13 @@ impl Shell {
 
     fn app_pressed(
         &mut self,
-        row: Option<&apps_menu::Row>,
+        row: Option<&(&'static str, apps_menu::Row)>,
         done: Result<(), String>,
         cx: &mut Context<'_, Self>,
     ) {
         if let Err(refusal) = done {
             match row.filter(|_| self.open_tab() == Some(Tab::Running)) {
-                Some(row) => self.running.model.failed(row, &refusal),
+                Some((verb, row)) => self.running.model.failed(verb, row, &refusal),
                 None => self.notice = Some(refusal),
             }
         }
@@ -4990,6 +5057,7 @@ impl Shell {
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .h_full()
                     .flex()
                     .flex_col()
@@ -5357,8 +5425,7 @@ mod tests {
     fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
         use std::io::{BufRead as _, BufReader, Write as _};
 
-        let dir =
-            std::path::PathBuf::from("/tmp").join(format!("obg-refresh-{}", std::process::id()));
+        let dir = PathBuf::from("/tmp").join(format!("obg-refresh-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let sock = dir.join("obd.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).expect("binds");
@@ -6028,8 +6095,7 @@ mod tests {
     #[gpui::test]
     fn a_workspace_tab_loads_its_column_and_a_new_agent_view_reloads_it(cx: &mut TestAppContext) {
         const DIFF: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}]}"#;
-        let dir =
-            std::path::PathBuf::from("/tmp").join(format!("obg-column-{}", std::process::id()));
+        let dir = PathBuf::from("/tmp").join(format!("obg-column-{}", std::process::id()));
         let (daemon, _) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
