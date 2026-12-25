@@ -12,7 +12,7 @@ fn rows_as_left(rows: &[Value]) -> Option<TaskCounts> {
 }
 
 #[test]
-fn perf_json_counts_the_tasks_of_the_state_file_without_their_titles() {
+fn the_perf_views_count_the_tasks_of_the_state_file_without_their_titles() {
     let root = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
     let meta = root.path().join(".overbridge");
     std::fs::create_dir_all(&meta).unwrap_or_else(|err| panic!("{err}"));
@@ -22,10 +22,8 @@ fn perf_json_counts_the_tasks_of_the_state_file_without_their_titles() {
     )
     .unwrap_or_else(|err| panic!("{err}"));
 
-    ob_history_native::refresh_perf(&meta, rows_as_left).unwrap_or_else(|err| panic!("{err}"));
-
     let text =
-        std::fs::read_to_string(meta.join("perf.json")).unwrap_or_else(|err| panic!("{err}"));
+        ob_history_native::fold_perf(&meta, rows_as_left).unwrap_or_else(|err| panic!("{err}"));
     let views: Value = serde_json::from_str(&text).unwrap_or_else(|err| panic!("{err}"));
     assert_eq!(
         views["windows"]["all"]["tasks"],

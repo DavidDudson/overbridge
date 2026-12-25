@@ -118,22 +118,26 @@ fn now_ms() -> i64 {
 impl Inner {
     async fn rebuild(self: Arc<Self>) -> Result<i64, String> {
         let meta = self.meta.clone();
+        let inner = Arc::clone(&self);
         let built = tokio::task::spawn_blocking(move || {
-            ob_history_native::refresh_perf(&meta, ob_task::counts_of)
+            let text =
+                ob_history_native::fold_perf(&meta, ob_task::counts_of).map_err(|why| why.0)?;
+
+            inner.views.keep(text)
         })
         .await
         .map_err(|err| err.to_string())?;
 
-        let failed = built.as_ref().err().map(|why| why.0.clone());
+        let failed = built.as_ref().err().cloned();
         if let Some(error) = &failed {
-            tracing::warn!(error, "could not rebuild perf.json");
+            tracing::warn!(error, "could not rebuild the perf views");
         }
         *self
             .last_error
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = failed;
 
-        built.map(|()| now_ms()).map_err(|why| why.0)
+        built.map(|()| now_ms())
     }
 }
 
@@ -214,7 +218,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_rebuild_writes_perf_json_once_per_window() {
+    async fn a_rebuild_runs_once_per_window() {
         let dir = tempfile::tempdir().expect("tempdir");
         let handle = PerfHandle::new(dir.path());
         let events = Events::default();
@@ -228,7 +232,6 @@ mod tests {
                 (200, json!({ "served": "hit" }))
             )
         );
-        assert!(meta_dir(dir.path()).join("perf.json").exists());
     }
 
     #[test]

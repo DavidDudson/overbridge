@@ -26,7 +26,7 @@ use crate::view_extra;
 
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-const BUILT: [&str; 16] = [
+const BUILT: [&str; 17] = [
     "apps",
     "sidebar",
     "agent",
@@ -43,6 +43,7 @@ const BUILT: [&str; 16] = [
     "tasks",
     "perf",
     "procs",
+    "usage",
 ];
 
 /// The config sections a frontend may read from `GET /view/config/<section>`: the tunables of its
@@ -222,7 +223,6 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
 
         let mut built = match rest.as_str() {
             "apps" => apps(&meta, &root),
-            "stats" => extra(view_extra::stats(&meta, probe.now_ms)),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
             _ => view_with(
                 &meta,

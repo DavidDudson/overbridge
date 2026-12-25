@@ -180,6 +180,16 @@ async fn a_stop_signal_ends_the_run_and_releases_the_files() {
     );
 }
 
+async fn published(changes: &mut crate::events::EventStream, key: &str) -> bool {
+    let wanted = format!("\"{key}\"");
+    while let Some(frame) = changes.next().await {
+        if String::from_utf8_lossy(&frame).contains(&wanted) {
+            return true;
+        }
+    }
+    false
+}
+
 #[tokio::test]
 async fn an_owning_daemon_samples_usage() {
     let dir = short_tmp();
@@ -187,21 +197,34 @@ async fn an_owning_daemon_samples_usage() {
     item.passes = vec![crate::pass::Name::Usage];
     let meta = meta_dir(dir.path());
     let entry = start(&item, true).unwrap();
+    entry
+        .core()
+        .set_view(crate::view_run::ViewHandle::new(dir.path()));
+    let mut changes = entry.core().events().subscribe(HEARTBEAT, None);
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let run = tokio::spawn(entry.run(async move {
         drop(stopped.await);
     }));
 
-    let usage = crate::usage_pass::usage_path(&meta);
+    let mut usage = String::new();
     let mut waited = 0;
-    while !usage.exists() && waited < 500 {
+    while !usage.contains("\"at\"") && waited < 500 {
         tokio::time::sleep(Duration::from_millis(20)).await;
+        usage = call(&item.sock(), "GET", "/view/usage", "", "").await.1;
         waited += 1;
     }
+    let published = tokio::time::timeout(Duration::from_secs(5), published(&mut changes, "procs"))
+        .await
+        .unwrap_or(false);
     stop.send(()).unwrap();
     run.await.unwrap();
 
-    assert!(usage.exists(), "the first tick samples usage");
+    assert!(published, "the usage pass publishes procs");
+    assert!(
+        usage.contains("\"at\""),
+        "the first tick samples usage: {usage}"
+    );
+    assert!(!meta.join("usage.json").exists());
 }
 
 #[test]
@@ -599,10 +622,16 @@ async fn the_perf_views_are_read_over_the_socket() {
     let task = tokio::spawn(entry.run(std::future::pending()));
 
     let mut statuses = Vec::new();
-    for path in ["/view/perf/all", "/view/procs", "/view/perf/2h"] {
+    for path in [
+        "/view/perf/all",
+        "/view/procs",
+        "/view/perf/2h",
+        "/view/stats",
+        "/view/usage",
+    ] {
         statuses.push(call(&item.sock(), "GET", path, "", "").await.0);
     }
     task.abort();
 
-    assert_eq!(statuses, [200, 200, 404]);
+    assert_eq!(statuses, [200, 200, 404, 200, 200]);
 }

@@ -1756,7 +1756,7 @@ The dashboard also has a Time per stage section: for each stage of the sidebar's
 
 **Sessions** shows the same per workspace, busiest first: turns, time in turns, the model, tool, permission and user shares, and the check count and time. Below, for the selected workspace: slowest tools and check groups, waits (blocked on the user by prompts and questions, idle, away, tool calls per turn), tokens (input, output, cache write and read, hit rate, mean and peak context) and stages, longest first. `b` switches to one row per repo (check runs, run time, queue wait, failures, and for the selected repo each group's share of its check time and the full command of the slowest). `j`/`k` move, `w` cycles the window (1h, 24h, 7d, all), `r` reloads; it reloads itself every 5 seconds.
 
-`overbridge serve` builds every window and both groupings into `.overbridge/perf.json` (`POST /refresh/perf`, rebuilt at most every 5 seconds). The tab reads that file while it is under 30 seconds old and computes the views itself otherwise, so it works with no server. The `audit-history` skill (perf mode) reads this history and recommends where to get time back.
+`overbridge serve` builds every window and both groupings and keeps them in memory (`POST /refresh/perf`, rebuilt at most every 5 seconds). The tab reads them over the socket and computes the views itself when the server is down. The `audit-history` skill (perf mode) reads this history and recommends where to get time back.
 
 **Call views** read what the hook records about each Bash call, never its text:
 
@@ -1805,7 +1805,7 @@ The view ranks tools (Bash by pattern) by tokens added and loads by source. The 
 
 `--by hooks` is where the hook processes' time goes. Every `overbridge guard`, `hook` and `ob-hook agent-gate` run writes one record to `<meta>/hook-timing/<ws>.jsonl` (a file of its own capped at 1 MB, so the volume never shortens the Claude history; never the payload). The record holds the hook, Claude's event, the tool name, the time from process start to exit, the boot before its own code ran, and its time in each stage: `stdin`, `config`, `state`, `rules`, `history`, `server`, `refresh`, `wait`.
 
-The view gives p50, p95 and max per hook and event with the stage that dominated the slowest run, the ten slowest runs and the tool calls whose `PreToolUse` never recorded: a hook killed at its timeout, or one that never started, leaves no record, and the `PostToolUse` that follows shows it. `OVERBRIDGE_NO_HOOK_TIMING=1` turns the records off. The Stats tab's hooks view (`v`, after denials) shows the same rows, sortable by every column, with the selected row's dominant stage, the slowest run and the calls with no recorded start below. It reads the timing files directly, so `perf.json` is unchanged.
+The view gives p50, p95 and max per hook and event with the stage that dominated the slowest run, the ten slowest runs and the tool calls whose `PreToolUse` never recorded: a hook killed at its timeout, or one that never started, leaves no record, and the `PostToolUse` that follows shows it. `OVERBRIDGE_NO_HOOK_TIMING=1` turns the records off. The Stats tab's hooks view (`v`, after denials) shows the same rows, sortable by every column, with the selected row's dominant stage, the slowest run and the calls with no recorded start below. It reads the timing files directly, so the perf views are unchanged.
 
 **Hook timeouts.** Every tool call runs hooks, and Claude kills one that outlasts its timeout and carries on without it. A killed guard lets the call through, and its `PreToolUse` goes unrecorded (the `--by hooks` view counts those). So the work is kept small and bounded:
 
@@ -1947,7 +1947,7 @@ and `server not sampling` means there is no sample from the last 30 s, so the se
 - a **stray** session: the live session does not reach it, so `overbridge reap` ends it;
 - a **gone** workspace: processes of a workspace that state no longer lists.
 
-Space opens a row's process tree, with the subagents its Claude is running under it, and `t` opens every tree. `s` sorts by CPU, memory or name. While the view is focused it samples every 2 s. Otherwise it reads `usage.json`, which the server writes every 10 s. CPU is the share of one core used since the last sample. `overbridge usage` prints the same groups (`--json` for the groups with their trees).
+Space opens a row's process tree, with the subagents its Claude is running under it, and `t` opens every tree. `s` sorts by CPU, memory or name. While the view is focused it samples every 2 s. Otherwise it shows the server's last sample, taken every 10 s; with the server down, usage is not measured. CPU is the share of one core used since the last sample. `overbridge usage` prints the same groups (`--json` for the groups with their trees).
 
 **Removing and freezing.** `z` iceboxes the sidebar's own workspace (see Icebox); the Tickets tab's frozen view thaws it. `d` pressed twice within 5 s kills the sidebar's own workspace: it is removed like Cleanup but whatever its state, so uncommitted changes and unpushed commits are lost. An orchestration tab refuses it.
 

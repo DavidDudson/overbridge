@@ -35,6 +35,25 @@ fn top_refresh_served() -> ob_top_run::Serve {
     })
 }
 
+pub(crate) fn usage_sample() -> Option<serde_json::Value> {
+    let client = obd_client::Client::from_env(
+        |key| std::env::var(key).ok(),
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        std::time::SystemTime::now(),
+    );
+    let opts = obd_client::CallOptions {
+        timeout: Some(std::time::Duration::from_secs(2)),
+        body: None,
+    };
+    let reply = client.call("GET", "/view/usage", &opts)?;
+
+    serde_json::from_str(&reply.body)
+        .ok()
+        .filter(|_| reply.status == 200)
+}
+
 /// None for another command of theirs.
 pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
     if ob::route(ob::TOP, args) != ob::Route::Rust {
@@ -62,6 +81,7 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
             serve: top_refresh_served(),
             remove: &remove,
             cleanable: &cleanable,
+            sample: &usage_sample,
             terminal: std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
             out: &mut out,
             err: &mut err,

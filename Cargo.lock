@@ -4994,6 +4994,7 @@ dependencies = [
  "ob-sidebar-run",
  "ob-stack",
  "ob-state",
+ "ob-task",
  "ob-testkit",
  "ob-top-run",
  "ob-work",
@@ -5796,6 +5797,7 @@ dependencies = [
  "ob-perf",
  "ob-table",
  "pretty_assertions",
+ "rstest",
  "serde_json",
  "tempfile",
 ]

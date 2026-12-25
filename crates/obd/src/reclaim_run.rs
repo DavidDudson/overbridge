@@ -27,7 +27,7 @@ use crate::reclaim_pass::{
     Effects, HISTORY_MAX_BYTES, Os, PressureDeps, PressureOutcome, PressureReport, ReclaimDeps,
     ReclaimReport, Sig, pressure_pass, reclaim_pass,
 };
-use crate::usage_pass::{COMPARABLE_MS, read_usage, sample, server_pid};
+use crate::usage_pass::{COMPARABLE_MS, sample, server_pid};
 use crate::usage_record::{append, read_machine};
 
 /// The real process effects.
@@ -262,8 +262,8 @@ pub struct Taken {
 
 /// Whether the stored sample is recent enough to measure a CPU share against.
 #[must_use]
-pub fn measured(meta: &Path, now: f64) -> bool {
-    read_usage(meta).is_some_and(|pred| now - pred.at < COMPARABLE_MS)
+pub fn measured(previous: Option<&usage::Snapshot>, now: f64) -> bool {
+    previous.is_some_and(|pred| now - pred.at < COMPARABLE_MS)
 }
 
 /// What one reclaim pass did: the per-workspace reclaimer (`None` when it is off) and the machine loop (`None` when it did not reach
@@ -283,6 +283,7 @@ pub struct Pass<'a> {
     pub procs: &'a [ProcInfo],
     /// The tick's own usage sample; without it the shared process list is sampled in the pass.
     pub taken: Option<&'a Taken>,
+    pub previous: Option<&'a usage::Snapshot>,
     pub now: f64,
     pub dry_run: bool,
 }
@@ -312,6 +313,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         rt,
         procs,
         taken,
+        previous,
         now,
         dry_run,
     } = *pass;
@@ -327,8 +329,8 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
     let mut own = None;
     let ticket = taken.unwrap_or_else(|| {
         own.insert(Taken {
-            measured: measured(meta, now),
-            snapshot: sample(root, meta, procs, now),
+            measured: measured(previous, now),
+            snapshot: sample(root, meta, procs, now, previous),
         })
     });
     let (snapshot, cpu_measured) = (&ticket.snapshot, ticket.measured);

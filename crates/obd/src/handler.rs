@@ -22,6 +22,7 @@ use crate::local_run::local_of;
 use crate::lsp_route;
 use crate::lsp_run::LspHandle;
 use crate::perf_run::{PerfHandle, ROUTE as PERF};
+use crate::perf_view::UsageStore;
 use crate::prlist_run::{PrListHandle, is_route};
 use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
@@ -64,6 +65,7 @@ pub struct Core {
     worklist: OnceLock<WorklistHandle>,
     top: OnceLock<TopHandle>,
     perf: OnceLock<PerfHandle>,
+    usage: UsageStore,
     view: OnceLock<ViewHandle>,
     sweep: OnceLock<SweepHandle>,
     /// Tabs, agent panes and the session-end reaper.
@@ -115,6 +117,7 @@ impl Core {
             worklist: OnceLock::new(),
             top: OnceLock::new(),
             perf: OnceLock::new(),
+            usage: UsageStore::default(),
             view: OnceLock::new(),
             sweep: OnceLock::new(),
             keep: OnceLock::new(),
@@ -237,6 +240,11 @@ impl Core {
     #[must_use]
     pub(crate) fn perf(&self) -> Option<&PerfHandle> {
         self.perf.get()
+    }
+
+    #[must_use]
+    pub(crate) const fn usage(&self) -> &UsageStore {
+        &self.usage
     }
 
     #[must_use]

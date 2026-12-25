@@ -13,7 +13,7 @@ use ob_top_cmd::{Actions, App, Done, Due, Failure, Job, Refresher, Rows, Snapsho
 
 use crate::panel::Panel;
 use crate::press::drain_presses;
-use crate::read::{Cleanable, System, workspace_scope};
+use crate::read::{Cleanable, Sample, System, workspace_scope};
 use crate::snapshot::Scope;
 use crate::task::Task;
 use crate::top_run::without_via_ob;
@@ -54,6 +54,7 @@ pub(crate) struct Parts<'a> {
     pub serve: Serve,
     pub remove: Remove<'a>,
     pub cleanable: Cleanable<'a>,
+    pub sample: Sample<'a>,
     pub panel: Option<Panel<'a>>,
 }
 
@@ -92,7 +93,7 @@ impl<'a> Machine<'a> {
     pub(crate) fn new(parts: Parts<'a>) -> Self {
         Self {
             env: parts.env,
-            system: System::new(parts.env, parts.cleanable),
+            system: System::new(parts.env, parts.cleanable, parts.sample),
             ws: parts.ws,
             scope: parts.scope,
             mux: parts.mux,
