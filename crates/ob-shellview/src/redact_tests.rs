@@ -26,6 +26,7 @@ fn cut_long() -> String {
     "bash -c \"FOO=bar cargo clippy -p ob-check\"",
     "bash -c \"FOO=*** cargo clippy -p ob-check\""
 )]
+#[case(r#"grep '"token":' app.log"#, r#"grep '"token":' app.log"#)]
 #[case(r#"{"tokens": ["a", "b"], "n": 1}"#, r#"{"tokens": ***, "n": 1}"#)]
 #[case(
     r#"-d "{\"password\":\"a b\",\"n\":1}" x"#,
@@ -79,6 +80,8 @@ fn redaction_is_cut_at_500_code_units() {
 #[case::spaced_user(r#"curl -u "John Doe:hunter2" x"#)]
 #[case::user_escaped_quote(r#"curl -u "bob:ab\"hunter2" x"#)]
 #[case::private_key_flag("run --private-key hunter2 x")]
+#[case::domain_user(r#"curl -u "CORP\bob:hunter2" x"#)]
+#[case::unterminated_user(r#"curl -u "bob:ab hunter2"#)]
 fn no_redactor_leaks_a_command_secret(#[case] command: &str) {
     let out = redact_command(command);
 
@@ -102,6 +105,8 @@ fn no_redactor_leaks_a_command_secret(#[case] command: &str) {
 #[case::spaced_user(r#"curl -u "John Doe:hunter2" x"#)]
 #[case::user_escaped_quote(r#"curl -u "bob:ab\"hunter2" x"#)]
 #[case::private_key_flag("run --private-key hunter2 x")]
+#[case::domain_user(r#"curl -u "CORP\bob:hunter2" x"#)]
+#[case::unterminated_user(r#"curl -u "bob:ab hunter2"#)]
 fn no_redactor_leaks_a_message_secret(#[case] message: &str) {
     let out = redact_message(message);
 

@@ -165,6 +165,8 @@ mod tests {
     #[case::spaced_user(r#"curl -u "John Doe:hunter2" x"#)]
     #[case::user_escaped_quote(r#"curl -u "bob:ab\"hunter2" x"#)]
     #[case::private_key_flag("run --private-key hunter2 x")]
+    #[case::domain_user(r#"curl -u "CORP\bob:hunter2" x"#)]
+    #[case::unterminated_user(r#"curl -u "bob:ab hunter2"#)]
     fn leaks_nothing(#[case] text: &str) {
         assert!(
             !redact_output(text).contains("hunter2"),
