@@ -1,0 +1,301 @@
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+use crate::pr_act::{Gh, Reply};
+
+pub(crate) trait Checkout {
+    fn holds_unshipped(&self, dir: &Path, head: &str) -> bool;
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GitCheckout;
+
+impl Checkout for GitCheckout {
+    fn holds_unshipped(&self, dir: &Path, head: &str) -> bool {
+        dir.exists()
+            && (crate::git::run(dir, &["status", "--porcelain"])
+                .is_none_or(|changed| !changed.is_empty())
+                || crate::git::run(dir, &["merge-base", "--is-ancestor", "HEAD", head]).is_none())
+    }
+}
+
+pub(crate) struct Candidate<'run> {
+    pub repo: &'run str,
+    pub number: u64,
+    pub head: &'run str,
+    pub worktree: Option<PathBuf>,
+}
+
+fn read(gh: &dyn Gh, args: &[&str]) -> Result<Value, String> {
+    let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
+    let Reply {
+        code,
+        stdout,
+        stderr,
+    } = gh.run(&words);
+
+    if code != 0 {
+        return Err(format!(
+            "gh {} failed: {}",
+            args.first().copied().unwrap_or_default(),
+            stderr.lines().next().unwrap_or_default()
+        ));
+    }
+    serde_json::from_str(&stdout).map_err(|err| format!("unreadable gh reply: {err}"))
+}
+
+fn text<'value>(value: &'value Value, pointer: &str) -> &'value str {
+    value.pointer(pointer).and_then(Value::as_str).unwrap_or("")
+}
+
+fn pr_hold(pr: &Value, default: &str, head: &str) -> Option<&'static str> {
+    if text(pr, "/state") != "OPEN" {
+        Some("not open")
+    } else if pr.get("isDraft") != Some(&Value::Bool(false)) {
+        Some("a draft")
+    } else if pr.get("isCrossRepository") != Some(&Value::Bool(false)) {
+        Some("from a fork")
+    } else if default.is_empty() || text(pr, "/baseRefName") != default {
+        Some("not based on the default branch")
+    } else if text(pr, "/headRefOid") != head {
+        Some("the head moved")
+    } else if text(pr, "/mergeStateStatus") != "CLEAN" {
+        Some("GitHub does not report it clean")
+    } else if matches!(
+        text(pr, "/reviewDecision"),
+        "CHANGES_REQUESTED" | "REVIEW_REQUIRED"
+    ) {
+        Some("waiting on a review")
+    } else {
+        None
+    }
+}
+
+const THREADS: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved}}}}}";
+
+fn open_threads(gh: &dyn Gh, repo: &str, number: u64) -> Result<bool, String> {
+    let (owner, name) = repo.split_once('/').unwrap_or_default();
+    let reply = read(
+        gh,
+        &[
+            "api",
+            "graphql",
+            "-f",
+            &format!("query={THREADS}"),
+            "-f",
+            &format!("owner={owner}"),
+            "-f",
+            &format!("name={name}"),
+            "-F",
+            &format!("number={number}"),
+        ],
+    )?;
+    let threads = reply.pointer("/data/repository/pullRequest/reviewThreads");
+    let nodes = threads
+        .and_then(|found| found.get("nodes"))
+        .and_then(Value::as_array);
+    let all_read = threads.and_then(|found| found.pointer("/pageInfo/hasNextPage"))
+        == Some(&Value::Bool(false));
+
+    Ok(!all_read
+        || nodes.is_none_or(|list| {
+            list.iter()
+                .any(|thread| thread.get("isResolved") != Some(&Value::Bool(true)))
+        }))
+}
+
+pub(crate) fn hold(
+    gh: &dyn Gh,
+    checkout: &dyn Checkout,
+    candidate: &Candidate<'_>,
+) -> Result<(), String> {
+    let &Candidate {
+        repo, number, head, ..
+    } = candidate;
+    let user = read(gh, &["api", "user"])?;
+    let settings = read(
+        gh,
+        &["repo", "view", repo, "--json", "owner,defaultBranchRef"],
+    )?;
+    let me = text(&user, "/login");
+
+    if me.is_empty() || !text(&settings, "/owner/login").eq_ignore_ascii_case(me) {
+        return Err("not a repo you own".to_owned());
+    }
+    let pr = read(
+        gh,
+        &[
+            "pr",
+            "view",
+            &number.to_string(),
+            "-R",
+            repo,
+            "--json",
+            "state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,mergeStateStatus,reviewDecision,author",
+        ],
+    )?;
+
+    if let Some(why) = pr_hold(&pr, text(&settings, "/defaultBranchRef/name"), head) {
+        return Err(why.to_owned());
+    }
+    if !text(&pr, "/author/login").eq_ignore_ascii_case(me) {
+        return Err("someone else wrote it".to_owned());
+    }
+    let children = read(
+        gh,
+        &[
+            "pr",
+            "list",
+            "-R",
+            repo,
+            "--base",
+            text(&pr, "/headRefName"),
+            "--state",
+            "open",
+            "--json",
+            "number",
+        ],
+    )?;
+
+    if children.as_array().is_none_or(|list| !list.is_empty()) {
+        return Err("another PR is stacked on it".to_owned());
+    }
+    if open_threads(gh, repo, number)? {
+        return Err("a review thread is open".to_owned());
+    }
+    if candidate
+        .worktree
+        .as_deref()
+        .is_some_and(|dir| checkout.holds_unshipped(dir, head))
+    {
+        return Err("its worktree has work the PR does not".to_owned());
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::json;
+
+    use super::*;
+
+    struct Script(RefCell<Vec<Value>>);
+
+    impl Gh for Script {
+        fn run(&self, _: &[String]) -> Reply {
+            Reply {
+                code: 0,
+                stdout: self.0.borrow_mut().remove(0).to_string(),
+                stderr: String::new(),
+            }
+        }
+    }
+
+    struct Unshipped(bool);
+
+    impl Checkout for Unshipped {
+        fn holds_unshipped(&self, _: &Path, _: &str) -> bool {
+            self.0
+        }
+    }
+
+    fn pr(change: (&str, Value)) -> Value {
+        let mut pr = json!({
+            "state": "OPEN", "isDraft": false, "isCrossRepository": false, "baseRefName": "main",
+            "headRefName": "feat/a", "headRefOid": "abc", "mergeStateStatus": "CLEAN", "reviewDecision": "",
+            "author": { "login": "me" }
+        });
+        pr[change.0] = change.1;
+        pr
+    }
+
+    #[test]
+    fn a_dirty_or_ahead_worktree_holds_unshipped_work() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let git = |args: &[&str]| {
+            let mut words = vec![
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ];
+            words.extend(args);
+            crate::git::run(dir.path(), &words).expect("git")
+        };
+        let held = |head: &str| GitCheckout.holds_unshipped(dir.path(), head);
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "one"]);
+        let pushed = git(&["rev-parse", "HEAD"]);
+
+        assert!(!held(&pushed));
+        std::fs::write(dir.path().join("new"), "x").expect("write");
+        assert!(held(&pushed));
+        git(&["add", "new"]);
+        git(&["commit", "-q", "-m", "two"]);
+        assert!(held(&pushed));
+        assert!(!GitCheckout.holds_unshipped(&dir.path().join("gone"), &pushed));
+    }
+
+    fn threads(resolved: &[bool]) -> Value {
+        let nodes: Vec<Value> = resolved
+            .iter()
+            .map(|done| json!({ "isResolved": done }))
+            .collect();
+
+        json!({ "data": { "repository": { "pullRequest": {
+            "reviewThreads": { "pageInfo": { "hasNextPage": false }, "nodes": nodes }
+        } } } })
+    }
+
+    #[test]
+    fn an_open_thread_is_read_live() {
+        let gh = Script(RefCell::new(vec![threads(&[true, false])]));
+
+        assert_eq!(open_threads(&gh, "me/app", 1), Ok(true));
+    }
+
+    #[rstest]
+    #[case::ready("Me", ("state", json!("OPEN")), json!([]), false, None)]
+    #[case::someone_elses_repo("org", ("state", json!("OPEN")), json!([]), false, Some("not a repo you own"))]
+    #[case::draft("me", ("isDraft", json!(true)), json!([]), false, Some("a draft"))]
+    #[case::stack_layer("me", ("baseRefName", json!("feat/base")), json!([]), false, Some("not based on the default branch"))]
+    #[case::pushed_since("me", ("headRefOid", json!("def")), json!([]), false, Some("the head moved"))]
+    #[case::failing_optional_check("me", ("mergeStateStatus", json!("UNSTABLE")), json!([]), false, Some("GitHub does not report it clean"))]
+    #[case::changes_requested("me", ("reviewDecision", json!("CHANGES_REQUESTED")), json!([]), false, Some("waiting on a review"))]
+    #[case::has_a_child("me", ("state", json!("OPEN")), json!([{ "number": 2 }]), false, Some("another PR is stacked on it"))]
+    #[case::unpushed_work("me", ("state", json!("OPEN")), json!([]), true, Some("its worktree has work the PR does not"))]
+    #[case::another_author("me", ("author", json!({ "login": "dependabot" })), json!([]), false, Some("someone else wrote it"))]
+    fn holds_back(
+        #[case] owner: &str,
+        #[case] change: (&str, Value),
+        #[case] children: Value,
+        #[case] unshipped: bool,
+        #[case] want: Option<&str>,
+    ) {
+        let gh = Script(RefCell::new(vec![
+            json!({ "login": "me" }),
+            json!({ "owner": { "login": owner }, "defaultBranchRef": { "name": "main" } }),
+            pr(change),
+            children,
+            threads(&[true]),
+        ]));
+        let candidate = Candidate {
+            repo: "me/app",
+            number: 1,
+            head: "abc",
+            worktree: Some(PathBuf::from("/ws/app")),
+        };
+
+        let got = hold(&gh, &Unshipped(unshipped), &candidate);
+
+        assert_eq!(got.err().as_deref(), want);
+    }
+}

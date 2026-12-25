@@ -90,14 +90,16 @@ pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
     if parsed.patch.is_some() || parsed.diff.is_some() {
         match patch_text(&parsed).and_then(|patch| attach(env, &made, &patch)) {
             Ok(saved) => diff = Some(saved),
-            Err(problem) => return Reply::said(
-                1,
-                &format!(
-                    "proposal {} is saved without a patch: {problem}. Read the root config.yml again and attach a fixed diff with `overbridge guard draft {} --diff <text>` (tool guard_draft). Do not propose again",
-                    made.id,
-                    short(&made.id)
-                ),
-            ),
+            Err(problem) => {
+                return Reply::said(
+                    1,
+                    &format!(
+                        "proposal {} is saved without a patch: {problem}. Read the root config.yml again and attach a fixed diff with `overbridge guard draft {} --diff <text>` (tool guard_draft). Do not propose again",
+                        made.id,
+                        short(&made.id)
+                    ),
+                );
+            }
         }
     }
 

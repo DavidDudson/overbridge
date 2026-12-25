@@ -11,13 +11,21 @@ use ob_cli::worklist_board::js_trim;
 use ob_cli::worklist_values::Values;
 use serde_json::Value;
 
+use crate::pr_automerge::{self, Candidate, GitCheckout};
 use crate::{Exit, Io};
 
 /// How long one `gh` call may run.
 const LIMIT: Duration = Duration::from_mins(15);
 const SETTINGS_TTL_MS: i64 = 60 * 60_000;
-const ACTIONS: [&str; 7] = [
-    "merge", "ready", "draft", "update", "rerun", "auto", "no-auto",
+const ACTIONS: [&str; 8] = [
+    "merge",
+    "ready",
+    "draft",
+    "update",
+    "rerun",
+    "auto",
+    "no-auto",
+    "automerge",
 ];
 const USAGE: &str = "usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]";
 /// Most layers one stack walk follows.
@@ -603,6 +611,11 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
     };
     let flag = args.get(2).copied();
 
+    let worktree = match args.get(4..) {
+        Some(["--worktree", dir]) if *action == "automerge" => Some(std::path::PathBuf::from(dir)),
+        _ => None,
+    };
+
     if !ACTIONS.contains(action) || flag.is_some_and(|word| word != "--head") {
         return Err(ActError::Usage);
     }
@@ -616,7 +629,7 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         head: sha,
     };
 
-    if matches!(*action, "merge" | "auto") && sha.is_none() {
+    if matches!(*action, "merge" | "auto" | "automerge") && sha.is_none() {
         return Ok(format!("PR #{number}: no head commit known. Refresh first"));
     }
     let run = Act {
@@ -629,6 +642,20 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         && let Some(said) = run.stack(action, &target)
     {
         return Ok(said);
+    }
+
+    if *action == "automerge" {
+        let candidate = Candidate {
+            repo,
+            number,
+            head: sha.unwrap_or_default(),
+            worktree,
+        };
+
+        return Ok(match pr_automerge::hold(run.gh, &GitCheckout, &candidate) {
+            Ok(()) => run.merge(&target),
+            Err(why) => format!("PR #{number}: held: {why}"),
+        });
     }
 
     Ok(match *action {

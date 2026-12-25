@@ -490,10 +490,8 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
     let core = Arc::clone(core);
     let answered = tokio::spawn(async move {
         let handle = core.prlist()?;
-        let root = core
-            .top()
-            .map(|top| top.root().to_path_buf())
-            .filter(|root| crate::landed::enabled(root));
+        let base = core.top().map(|top| top.root().to_path_buf());
+        let root = base.clone().filter(|root| crate::landed::enabled(root));
         let before = root.as_deref().map(crate::landed::cached_rows);
         let reply = crate::prlist_run::answer(handle, core.events(), &path, force).await?;
         // a fresh read that no longer holds a workspace's PR open: refresh that workspace now
@@ -503,6 +501,13 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
         {
             let gone = crate::landed::landed(&before, &crate::landed::cached_rows(&root));
             crate::landed::kick(&core, crate::landed::workspaces_of(&root, &gone));
+        }
+        if let Some(base) = base
+            && path.ends_with("/prs")
+            && reply.status == 200
+            && reply.body.contains("\"fresh\"")
+        {
+            crate::automerge::kick(base);
         }
         Some(reply)
     })

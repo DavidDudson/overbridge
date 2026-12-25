@@ -40,6 +40,7 @@ mod lsp;
 mod node_args;
 mod phase;
 mod pr_act;
+mod pr_automerge;
 mod pr_checks;
 mod pr_context;
 mod pr_receipts;

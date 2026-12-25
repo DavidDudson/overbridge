@@ -8,6 +8,7 @@
 pub mod action_run;
 mod agent_run;
 pub mod apps_watch;
+mod automerge;
 mod batch_run;
 mod button_run;
 mod ci_run;
