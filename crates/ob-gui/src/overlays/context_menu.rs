@@ -230,12 +230,8 @@ impl Dropped {
 
     pub(crate) fn hanging(&self, theme: &Theme) -> impl IntoElement + use<> {
         let menu = framed(self.menu.clone(), theme);
-        deferred(
-            anchored()
-                .anchor(Anchor::TopRight)
-                .snap_to_window()
-                .child(menu),
-        )
+        let below = anchored().anchor(Anchor::TopRight).snap_to_window();
+        div().size_0().child(deferred(below.child(menu)))
     }
 }
 
