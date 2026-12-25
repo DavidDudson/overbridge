@@ -52,8 +52,11 @@ impl TopHost {
         }
     }
 
-    pub(crate) const fn set_down(&mut self, down: bool) {
+    pub(crate) fn set_down(&mut self, down: bool) {
         self.down = down;
+        if !down && self.note.as_deref() == Some(DOWN) {
+            self.note = None;
+        }
     }
 
     pub(crate) fn ws(&self) -> &str {
@@ -228,6 +231,9 @@ mod tests {
             [Command::Open("https://example.test/2".to_owned())]
         );
         assert_eq!(host.view().1, Some("server disconnected"));
+
+        host.set_down(false);
+        assert_eq!(host.view().1, None);
     }
 
     #[test]

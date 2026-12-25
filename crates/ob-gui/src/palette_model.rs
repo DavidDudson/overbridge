@@ -6,11 +6,13 @@ use std::collections::BTreeMap;
 use gpui::{Keystroke, Modifiers};
 use ob_gui_api::{Command, Target};
 
+use crate::actions::DOWN;
 use crate::controller::{OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND};
 use crate::key_groups::{self, Binding, Place};
 use crate::overlays::command_palette::{Entry, Group};
 use crate::screens::{SCREENS, key_label};
 use crate::shell::SHORTCUTS;
+use crate::status_bar::Server;
 use crate::tabs;
 
 const NUMBERED: &str = "alt-1";
@@ -58,6 +60,7 @@ pub(crate) struct State<'a> {
     pub(crate) waiting: usize,
     /// Whether something covers the pane, which the leader chord does not reach through.
     pub(crate) covered: bool,
+    pub(crate) server: Server,
     pub(crate) setup: Setup,
     /// The window's own commands, then the focused workspace's top buttons.
     pub(crate) commands: &'a [Command],
@@ -233,7 +236,12 @@ pub(crate) fn model(state: &State<'_>) -> Model {
         builder.sidebar_without_chord();
     }
     builder.commands(state.commands, None);
-    builder.commands(state.buttons, (!state.focused).then_some(NO_WORKSPACE));
+    let refused = if state.server == Server::Disconnected {
+        Some(DOWN)
+    } else {
+        (!state.focused).then_some(NO_WORKSPACE)
+    };
+    builder.commands(state.buttons, refused);
     builder.workspaces(state);
     builder.screens();
     builder.actions.sort_by_key(|entry| entry.reason.is_some());
@@ -317,6 +325,7 @@ mod tests {
             tabs: 0,
             waiting: 0,
             covered: false,
+            server: Server::Connected,
             setup: Setup::default(),
             commands: &[],
             buttons: &[],

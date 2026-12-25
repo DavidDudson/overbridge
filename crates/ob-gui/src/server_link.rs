@@ -44,11 +44,12 @@ impl ServerLink {
                 changed
             }
             Signal::Closed => {
-                if self.down() {
-                    self.retries = self.retries.saturating_add(1);
-                } else {
-                    self.state = Server::Disconnected;
+                match self.state {
+                    Server::Disconnected => self.retries = self.retries.saturating_add(1),
+                    Server::Connected => self.heard = Some(now),
+                    Server::Connecting => {}
                 }
+                self.state = Server::Disconnected;
                 true
             }
         }
@@ -98,8 +99,8 @@ mod tests {
     fn a_drop_is_down_at_once_and_each_failed_retry_counts() {
         let at = |secs| UNIX_EPOCH + Duration::from_secs(secs);
         let mut link = ServerLink::new(Server::Connecting);
-        link.apply(Signal::Opened, at(75_480));
-        link.apply(Signal::Closed, at(90_000));
+        link.apply(Signal::Opened, at(3_600));
+        link.apply(Signal::Closed, at(75_480));
         assert_eq!(
             (link.down(), link.tries()),
             (true, "Not retried yet".to_owned())

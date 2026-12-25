@@ -218,11 +218,13 @@ impl Worker {
             if connected {
                 backoff.reset();
             }
-            if matches!(
-                stop.recv_timeout(backoff.wait()),
-                Err(mpsc::RecvTimeoutError::Disconnected)
-            ) {
-                return;
+            match stop.recv_timeout(backoff.wait()) {
+                Ok(()) => {
+                    stop.try_iter().for_each(drop);
+                    backoff.reset();
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
             }
         }
     }

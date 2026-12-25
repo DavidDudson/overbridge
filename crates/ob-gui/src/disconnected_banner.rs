@@ -27,7 +27,7 @@ pub(crate) fn banner(facts: Banner, theme: &Theme) -> impl IntoElement + use<> {
         .border_b_1()
         .border_color(paint(Token::StatusFailed))
         .child(
-            Icon::new(Lucide::CircleX)
+            Icon::new(Lucide::TriangleAlert)
                 .with_size(px(f32::from(size::ICON)))
                 .text_color(paint(Token::StatusFailed)),
         )

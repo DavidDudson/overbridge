@@ -132,6 +132,7 @@ fn report_palette_open(controller: &Controller) {
         tabs: 0,
         waiting: 0,
         covered: false,
+        server: status_bar::Server::Connected,
         setup: palette_model::Setup::default(),
         commands,
         buttons,

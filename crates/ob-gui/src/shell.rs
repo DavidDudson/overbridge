@@ -28,7 +28,7 @@ use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, start_call
 use ob_proto::gui::WorkRow;
 use ob_terminal_gpui::{PaneKind, session_id};
 
-use crate::actions::Actions;
+use crate::actions::{Actions, DOWN};
 use crate::card_menu::pull_request;
 use crate::changes::Change;
 use crate::chords::{
@@ -726,7 +726,7 @@ impl Shell {
             scroll: ScrollHandle::new(),
             turns_scroll: ScrollHandle::new(),
             shown: None,
-            _link: link,
+            link,
             _listen: listen,
         });
         self.focus_top(false);
@@ -1345,6 +1345,9 @@ impl Shell {
         if let Some(top) = self.top.as_mut() {
             top.host.set_down(down);
         }
+        if !down && self.notice.as_deref() == Some(DOWN) {
+            self.notice = None;
+        }
     }
 
     fn disconnected_banner(&self, cx: &Context<'_, Self>) -> Option<impl IntoElement + use<>> {
@@ -1360,7 +1363,9 @@ impl Shell {
                     cx.notify();
                 })),
                 reconnect: Box::new(cx.listener(|this, _: &ClickEvent, _, _| {
-                    if let Some((link, _)) = &this.list {
+                    let list = this.list.as_ref().map(|(link, _)| link);
+                    let top = this.top.as_ref().and_then(|top| top.link.as_ref());
+                    for link in list.into_iter().chain(top) {
                         link.retry.send(()).unwrap_or_default();
                     }
                 })),
@@ -1514,6 +1519,7 @@ impl Shell {
                 .filter(|card| card.activity == Activity::Waiting && !card.iceboxed)
                 .count(),
             covered: self.overlay != Overlay::None,
+            server: self.link.state(),
             setup: palette_model::Setup {
                 chat: self.chat.enabled,
                 editor: std::env::var_os("OB_GUI_EDIT").is_some_and(|file| !file.is_empty()),
