@@ -151,7 +151,7 @@ mod tests {
     fn every_group_lands_in_a_column_and_the_first_leads() {
         let columns = columns(groups(Place::Diff, None));
 
-        assert_eq!(columns.iter().map(Vec::len).sum::<usize>(), 14);
+        assert_eq!(columns.iter().map(Vec::len).sum::<usize>(), 15);
         assert_eq!(columns[0].first().map(|group| group.title), Some("Diff"));
     }
 }

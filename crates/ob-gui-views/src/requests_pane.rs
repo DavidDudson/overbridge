@@ -4,13 +4,13 @@
 //! agent runs this process and what time it is, so the pane reads no clock.
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
-use ob_proto::gui::Requests;
+use ob_proto::gui::{RequestRow, Requests};
 
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
-use crate::requests::{Choice, Inbox, Refusal, detail, lines};
+use crate::requests::{Choice, Inbox, Refusal, detail, lines, waits};
 use crate::slot::Slot;
 
 const DENY_NOTE_MAX_CHARS: usize = 1000;
@@ -56,6 +56,7 @@ pub struct RequestsPane {
     now_ms: u64,
     call: Option<ActionCall>,
     note: Option<&'static str>,
+    wanted: Option<String>,
 }
 
 const fn refusal_text(refusal: Refusal) -> &'static str {
@@ -80,6 +81,7 @@ impl RequestsPane {
             now_ms: 0,
             call: None,
             note: None,
+            wanted: None,
         }
     }
 
@@ -103,8 +105,70 @@ impl RequestsPane {
             self.inbox.cancel();
             self.noting = None;
         }
+        self.land();
 
         changed
+    }
+
+    pub fn select_workspace(&mut self, ws: &str) {
+        self.wanted = Some(ws.to_owned());
+        self.land();
+    }
+
+    fn land(&mut self) {
+        if self.noting.is_some() {
+            self.wanted = None;
+            return;
+        }
+        let Some(model) = self.slot.model() else {
+            return;
+        };
+        let Some(ws) = self.wanted.take() else {
+            return;
+        };
+        let of_ws = |row: &RequestRow| row.ws == ws;
+        let found = model
+            .rows
+            .iter()
+            .position(|row| of_ws(row) && waits(row))
+            .or_else(|| model.rows.iter().position(of_ws));
+        if let Some(index) = found.filter(|index| *index != self.cursor) {
+            self.cursor = index;
+            self.inbox.cancel();
+        }
+    }
+
+    #[must_use]
+    pub fn waiting_in(&self, ws: &str) -> usize {
+        self.slot.model().map_or(0, |model| {
+            model
+                .rows
+                .iter()
+                .filter(|row| row.ws == ws && waits(row))
+                .count()
+        })
+    }
+
+    #[must_use]
+    pub const fn wants_escape(&self) -> bool {
+        self.inbox.reviewing() || self.noting.is_some()
+    }
+
+    #[must_use]
+    pub const fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    #[must_use]
+    pub fn anchor(&self) -> usize {
+        let above = usize::from(self.slot.error().is_some());
+        let rows = self.slot.model().map_or(0, |model| model.rows.len());
+
+        above.saturating_add(if self.inbox.reviewing() {
+            rows.saturating_add(1)
+        } else {
+            self.cursor
+        })
     }
 
     /// Milliseconds since the epoch, for request expiry.
@@ -304,7 +368,7 @@ impl Pane<Vec<ViewLine>> for RequestsPane {
 #[cfg(test)]
 mod tests {
     use ob_gui_api::Modifiers;
-    use ob_proto::gui::{RequestRow, RequestStatus};
+    use ob_proto::gui::RequestStatus;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -369,6 +433,39 @@ mod tests {
             pane.take_call(),
             Some(request_approve_call("abcdef123456", "d1", true))
         );
+        assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn selecting_a_workspace_moves_to_its_first_request_once_and_counts_it() {
+        let mut other = row("aaaa", "d1");
+        other.ws = "ws2".to_owned();
+        let rows = vec![other, row("bbbb", "d2"), row("cccc", "d3")];
+        let mut pane = RequestsPane::new(false);
+        pane.select_workspace("ws1");
+        pane.refresh(&Served(
+            serde_json::to_string(&Requests { rows }).unwrap_or_default(),
+        ));
+        let selected = |pane: &RequestsPane| pane.lines().iter().position(|line| line.selected);
+
+        assert_eq!(selected(&pane), Some(1));
+        assert_eq!(pane.lines().len(), 3);
+        assert_eq!(
+            [
+                pane.waiting_in("ws1"),
+                pane.waiting_in("ws2"),
+                pane.waiting_in("ws3")
+            ],
+            [2, 1, 0]
+        );
+        press(&mut pane, &["j"]);
+        assert_eq!((selected(&pane), pane.anchor()), (Some(2), 2));
+        press(&mut pane, &["enter"]);
+        assert_eq!(pane.anchor(), 4);
+        pane.select_workspace("ws2");
+        press(&mut pane, &["y"]);
+
+        assert_eq!(selected(&pane), Some(0));
         assert_eq!(pane.take_call(), None);
     }
 
