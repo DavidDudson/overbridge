@@ -19,6 +19,25 @@
       "json": true
     },
     {
+      "positionals": [
+        {
+          "name": "query",
+          "description": "Words a hit must all hold",
+          "required": true,
+          "example": "login"
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "find",
+      "cli": [
+        "find"
+      ],
+      "description": "Finds workspaces, claims, inbox events, requests and tasks holding every word of the query, without reading files. Each hit has kind, ws, id and text; at most 50, total counts all. Leaves out admin, iceboxed and review workspaces, message and command text.",
+      "json": true
+    },
+    {
       "positionals": [],
       "flags": [],
       "readOnly": true,
