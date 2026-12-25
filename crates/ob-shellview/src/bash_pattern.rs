@@ -656,7 +656,6 @@ pub struct ScriptProfile {
     pub json: bool,
 }
 
-/// The first segment that is not a setup word, or the first command of a loop body.
 fn cut_at_separators(command: &str) -> Vec<&str> {
     let mut segments: Vec<&str> = Vec::new();
     let mut last = 0;

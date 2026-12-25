@@ -183,7 +183,6 @@ pub(crate) fn tokens(source: &str) -> Option<Vec<Token>> {
     Some(join_escaped(out, source))
 }
 
-/// `cmd` cut at its operators, trimmed, empty pieces dropped. None when it does not parse.
 #[must_use]
 pub fn command_pieces(cmd: &str, at_pipes: bool) -> Option<Vec<&str>> {
     let mut out = Vec::new();
