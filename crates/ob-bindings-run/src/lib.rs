@@ -73,6 +73,7 @@ fn has_block(text: &str) -> bool {
 }
 
 #[must_use]
+// ties a run to the command shown, so a config edit after the row was drawn refuses it
 pub fn digest(binding: &KeyBinding) -> String {
     let parts = serde_json::json!([
         binding.key,

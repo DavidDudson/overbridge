@@ -212,6 +212,7 @@ struct Row<'a> {
     repo: &'a str,
 }
 
+// obd runs the binding itself: a CLI path would let an agent run it without the human token
 fn binding_run(
     host: ob_bindings_run::Host<'_>,
     key: &str,
