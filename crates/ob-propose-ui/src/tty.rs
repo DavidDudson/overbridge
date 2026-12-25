@@ -166,12 +166,17 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
         state.notice = None;
     }
 
-    match next.action {
+    let action = match (&next.action, &proposal.reply) {
+        (Action::Edit, Some(reply)) => edited_reply(pane, open, proposal.id, &reply.body),
+        (action, _) => action.clone(),
+    };
+
+    match action {
         Action::Quit => return Flow::Close,
         Action::None => {}
-        Action::Approve | Action::Deny | Action::Edit | Action::Change(_) => {
+        Action::Approve | Action::Deny | Action::Edit | Action::Change(_) | Action::Rewrite(_) => {
             // every decision is the daemon's; with no daemon the proposal stays pending
-            let decided = (pane.remote)(proposal.id, proposal.rev, &next.action);
+            let decided = (pane.remote)(proposal.id, proposal.rev, &action);
 
             // the daemon applied the diff; the pane only opens the editor, as it owns this terminal
             // an unanswered request may still have applied, so the batch decides
@@ -181,7 +186,7 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
                     .iter()
                     .any(|item| item.id == proposal.id && item.status == Status::Edited);
 
-            if applied && matches!(next.action, Action::Edit) {
+            if applied && matches!(action, Action::Edit) {
                 let line = parse_patch(&proposal.diff).map_or(1, |parsed| parsed.first_change);
 
                 drop(open(
@@ -204,6 +209,25 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
     }
 
     Flow::Stay
+}
+
+fn edited_reply(pane: &Pane<'_>, open: &Editor<'_>, id: u64, body: &str) -> Action {
+    let file = pane
+        .meta
+        .join("propose")
+        .join(format!("{}.reply-{id}.md", pane.ws));
+
+    if std::fs::write(&file, body).is_err() || open(&file, 1).is_some() {
+        return Action::None;
+    }
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    drop(std::fs::remove_file(&file));
+
+    match text.trim() {
+        "" => Action::None,
+        edited if edited == body => Action::None,
+        edited => Action::Rewrite(edited.to_owned()),
+    }
 }
 
 /// Returns at once when there is no terminal.

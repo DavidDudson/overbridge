@@ -208,6 +208,8 @@ overbridge pr resolve <threadId>
 Both take the thread's node id (`threadId` above), not the comment id. They refuse a thread a person opened or wrote in, and one on a PR this workspace does not claim. Do not retry a refusal through `gh api`. Do neither for Dismiss items, declined Ask items or any
 human thread. A bot thread you fixed gets the same reply and resolution whichever bot opened it.
 
+To answer a human thread, submit the reply with `propose_reply` (thread id, body, why), then `propose_review`. Only the user's approval posts it.
+
 ### 3b. Record what you decided
 
 One call covers every bot finding of this round. It is the `findings_dispose` tool: `items` is a JSON array, and `id` is the finding id or the thread id from the ingest:

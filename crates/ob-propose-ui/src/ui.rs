@@ -27,6 +27,7 @@ pub enum Action {
     Deny,
     Edit,
     Change(String),
+    Rewrite(String),
     Quit,
 }
 

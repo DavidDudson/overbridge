@@ -164,6 +164,7 @@ fn key_steps_equal_typescript() {
             Action::Deny => "deny",
             Action::Edit => "edit",
             Action::Change(_) => "change",
+            Action::Rewrite(_) => "rewrite",
             Action::Quit => "quit",
         };
 
