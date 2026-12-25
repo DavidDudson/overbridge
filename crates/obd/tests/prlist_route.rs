@@ -178,13 +178,6 @@ impl Rig {
             let now = Arc::clone(&now);
             Arc::new(move || now.load(Ordering::SeqCst))
         };
-        let deps = LiveDeps::new(
-            Shared(Arc::clone(&fake)),
-            Arc::new(RateGate::new(Arc::clone(&clock))),
-            clock,
-            dir.path().to_path_buf(),
-            None,
-        );
         let cfg = Config {
             root: dir.path().to_path_buf(),
             stem: "obd".into(),
@@ -203,6 +196,14 @@ impl Rig {
         let daemon =
             Daemon::start(&cfg, |_| true, SystemTime::now())?.ok_or("the daemon did not start")?;
         let core = daemon.core();
+        let deps = LiveDeps::new(
+            Shared(Arc::clone(&fake)),
+            Arc::new(RateGate::new(Arc::clone(&clock))),
+            clock,
+            dir.path().to_path_buf(),
+            None,
+        )
+        .with_lists(core.prlists().clone());
         let service = PrListService::new(deps);
         core.set_silence(SilenceHandle::new(service.clone()));
         core.set_prlist(PrListHandle::new(service));
@@ -228,9 +229,22 @@ impl Rig {
     }
 
     async fn post_body(&self, target: &str, body: &str) -> Res<(u16, Value)> {
+        self.send("POST", target, body).await
+    }
+
+    async fn list(&self, kind: &str) -> Res<Value> {
+        let (status, body) = self
+            .send("GET", &format!("/view/prlist/{kind}"), "")
+            .await?;
+
+        assert_eq!(status, 200);
+        Ok(body)
+    }
+
+    async fn send(&self, method: &str, target: &str, body: &str) -> Res<(u16, Value)> {
         let mut text = UnixStream::connect(&self.sock).await?;
         let req = format!(
-            "POST {target} HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+            "{method} {target} HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
             body.len()
         );
         text.write_all(req.as_bytes()).await?;
@@ -297,9 +311,12 @@ async fn a_first_refresh_reads_in_full_stores_the_list_and_publishes_both_keys()
     let (status, body) = result.post("/refresh/prlist/prs").await?;
     assert_eq!((status, body), (200, json!({ "served": "fresh" })));
     assert_eq!(labels(&result), ["probe", "search", "details"]);
-    assert_eq!(result.published().await?, ["prlist:prs", "prs:prs"]);
+    assert_eq!(
+        result.published().await?,
+        ["prlist:prs", "prs:prs", "sidebar"]
+    );
 
-    let list = result.file("prlist-prs.json")?;
+    let list = result.list("prs").await?;
     assert_eq!(list["at"], T0);
     assert_eq!(list["fullAt"], T0);
     assert_eq!(
@@ -343,7 +360,7 @@ async fn after_the_ttl_an_unchanged_probe_keeps_the_rows_and_a_changed_one_or_fo
     assert_eq!(
         (
             result.fake.count("probe"),
-            result.file("prlist-prs.json")?["at"].as_u64()
+            result.list("prs").await?["at"].as_u64()
         ),
         (2, Some(T0 + 31 * SEC))
     );
@@ -366,8 +383,8 @@ async fn after_the_ttl_an_unchanged_probe_keeps_the_rows_and_a_changed_one_or_fo
     );
     assert_eq!(
         result.published().await?.len(),
-        8,
-        "four reads, two keys each"
+        12,
+        "four reads, three keys each"
     );
     result.stop();
     Ok(())
@@ -405,10 +422,10 @@ async fn a_failed_first_read_is_a_502_that_backs_off_until_the_user_forces_it() 
     assert_eq!((status, body), (200, json!({ "served": "fresh" })));
     assert_eq!(
         result.published().await?,
-        ["prlist:prs", "prs:prs"],
+        ["prlist:prs", "prs:prs", "sidebar"],
         "a failure publishes nothing"
     );
-    assert_eq!(result.file("prlist-prs.json")?["error"], Value::Null);
+    assert_eq!(result.list("prs").await?["error"], Value::Null);
     result.stop();
     Ok(())
 }
@@ -427,7 +444,7 @@ async fn a_failure_after_a_good_read_serves_the_old_list_as_stale() -> Res {
         json!({ "served": "stale", "error": "GitHub returned HTTP 502: bad gateway" })
     );
     assert_eq!(result.published().await?, Vec::<String>::new());
-    let list = result.file("prlist-prs.json")?;
+    let list = result.list("prs").await?;
     assert_eq!(list["error"], "GitHub returned HTTP 502: bad gateway");
     assert_eq!(
         list["rows"].as_array().unwrap().len(),
@@ -534,7 +551,7 @@ async fn the_reviews_list_asks_for_your_login_once_and_publishes_its_own_keys() 
             "prs:reviews"
         ]
     );
-    assert_eq!(result.file("prlist-reviews.json")?["rows"], json!([]));
+    assert_eq!(result.list("reviews").await?["rows"], json!([]));
     result.stop();
     Ok(())
 }
@@ -545,7 +562,7 @@ async fn ci_gates_of_the_root_config_turn_a_gated_pending_row_green() -> Res {
     *locked(&result.fake.rollup) = json!({ "state": "PENDING", "contexts": { "pageInfo": { "hasNextPage": false },
         "nodes": [{ "__typename": "CheckRun", "name": "Deploy prod", "status": "IN_PROGRESS", "conclusion": null }] } });
     result.post("/refresh/prlist/prs").await?;
-    let row = &result.file("prlist-prs.json")?["rows"][0];
+    let row = &result.list("prs").await?["rows"][0];
     assert_eq!(
         (row["ci"].as_str(), row["gated"].as_bool()),
         (Some("success"), Some(true))
@@ -610,6 +627,51 @@ async fn a_failed_mention_scan_is_a_502_with_the_reason_and_a_bad_body_is_a_400(
         .await?;
     assert_eq!(status, 400);
     assert_eq!(result.fake.count("mentions"), 1, "a bad body sends nothing");
+    result.stop();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_restart_keeps_the_held_list() -> Res {
+    let mut result = Rig::new("").await?;
+    result.post("/refresh/prlist/prs").await?;
+    result.published().await?;
+    let restarted = obd::prlist_store::PrListStore::default();
+
+    restarted.open(&result.meta());
+
+    let list = restarted.get(ob_gh::PrListKind::Prs).ok_or("no list")?;
+    assert_eq!((list.at, list.rows.len()), (T0, 1));
+    result.stop();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_handed_list_is_served_and_an_older_one_does_not_replace_it() -> Res {
+    let mut result = Rig::new("").await?;
+    let newer = json!({ "at": T0, "rows": [{ "url": "u" }] }).to_string();
+    let older = json!({ "at": 1, "rows": [] }).to_string();
+
+    let first = result
+        .post_body("/refresh/prlist/prs/result", &newer)
+        .await?;
+    let second = result
+        .post_body("/refresh/prlist/prs/result", &older)
+        .await?;
+
+    assert_eq!(
+        (first, second),
+        (
+            (200, json!({ "served": T0, "rows": 1 })),
+            (200, json!({ "served": 1, "rows": 0 }))
+        )
+    );
+    assert_eq!(result.list("prs").await?["rows"], json!([{ "url": "u" }]));
+    assert_eq!(
+        result.published().await?,
+        ["prlist:prs", "prs:prs", "sidebar"]
+    );
+    assert_eq!(labels(&result), Vec::<&str>::new());
     result.stop();
     Ok(())
 }

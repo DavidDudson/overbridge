@@ -15,6 +15,7 @@ ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-history = { path = "../ob-history" }
+ob-prlist = { path = "../ob-prlist" }
 ob-proto = { path = "../ob-proto" }
 ob-request = { path = "../ob-request" }
 ob-shellview = { path = "../ob-shellview" }

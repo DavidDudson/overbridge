@@ -13,7 +13,7 @@ paths:
 ---
 
 - Run one `obd` per root; `server.pid` is the single-instance lock. Remove only files that are still your own.
-- Make every server client fall back to its in-process path when the call returns `undefined`. Keep panes reading cache files, except the usage sample, the perf views, the machine view and the work list: keep them in obd's memory, serve them on `GET /view/usage`, `/view/perf`, `/view/machine` (pressure, CPU priority, watch status, reap marks) and `/view/worklist/rows`, and never write them to `<meta>`. With obd down, fold perf in the client, show usage and the machine view as unknown, treat the work list as unknown, and let `start --many` and the armada tick run one start at a time. A host whose load cannot be read publishes a calm pressure state, never `null`.
+- Make every server client fall back to its in-process path when the call returns `undefined`. Keep panes reading cache files, except the usage sample, the perf views, the machine view, the work list and the PR lists: keep them in obd's memory, serve them on `GET /view/usage`, `/view/perf`, `/view/machine` (pressure, CPU priority, watch status, reap marks), `/view/worklist/rows` and `/view/prlist/<kind>`, and never write them to `<meta>`. Keep the PR lists across a restart in `<meta>/prlist-state.json`, which only obd reads or writes, and take a CLI refresh on `POST /refresh/prlist/<kind>/result`. With obd down, fold perf in the client, show usage and the machine view as unknown, treat the work list and the PR lists as unknown (silence pruning and review environment removal then do nothing), and let `start --many` and the armada tick run one start at a time. A host whose load cannot be read publishes a calm pressure state, never `null`.
 - Publish `procs` from the usage pass and `perf` from the rebuild, never from a file watch.
 - Pass `start: false` in tests that call a client so no test starts a real server.
 - Replace a server only when the client's build is newer (`OVERBRIDGE_BUILD_TIME`), or by release version when either side lacks a build time. Never treat a rev or dev version as newer, or side-by-side builds kill each other's server.
@@ -36,7 +36,7 @@ paths:
 - Never gate a handle in `prlist_run::install` on the upstream: obd runs with none, and a handle behind it is a duty that never runs. Install a duty that needs no `gh` token (sweep, keep, wake) before the `gh` gate, with a case in the `install` test.
 - Write every `tracing` event to `<meta>/logs/server.<pid>.<seq>.log` (`log_file.rs`); obd has no stderr. Log each child's own lines (`sweep_run.rs`) and one summary line per pass.
 - Bound every child and `gh` call (`bounded`/`watchdog`). Children: `ob top refresh` 120 s, `ob stats export` 120 s, `ob top sweep` 10 min.
-- Do not make `obd` depend on `ob-gh`'s HTTP client from `webhook` code. The webhook relevance check reads `<meta>/prlist-prs.json` directly.
+- Do not make `obd` depend on `ob-gh`'s HTTP client from `webhook` code. The webhook relevance check reads the held @prs list.
 - Verify webhook signatures with HMAC-SHA256 in constant time. Keep the answer order of `decide`: 404, 405, 413, secret 503, signature 401, headers 400, duplicate 200, ping, ignored, JSON 400, hint, 500.
 - Own a tick pass only through `obd serve --own-pass <name>` (`SUPPORTED` in `ticker.rs`). Keep pass order usage, reap, reclaim, priority; a failed pass must not stop the next.
 - Own the watch tick only through `obd serve --watch-arg`. Take the single flight on `State.watch_pid` so two ticks never run; release it when the tick ends.

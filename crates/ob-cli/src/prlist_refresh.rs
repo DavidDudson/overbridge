@@ -1,4 +1,4 @@
-//! `overbridge prs refresh` and `reviews refresh`: read the PR lists into `<meta>/prlist-prs.json` and `prlist-reviews.json`.
+//! `overbridge prs refresh` and `reviews refresh`: read the PR lists.
 //!
 //! The cache and the log line are byte for byte what JavaScript would print. These stop the refresh
 //! before the cache is written: a reply of an unexpected shape, a number JavaScript prints
@@ -27,7 +27,7 @@ use crate::prlist_rows::{
     rows_from_reviews, search_command, search_from_graphql, search_query,
 };
 use crate::prlist_status::Bad;
-use crate::refresh::Exit;
+use crate::refresh::{Exit, Server};
 use crate::worklist_board::js_trim;
 use crate::worklist_values::Values;
 
@@ -52,6 +52,19 @@ const USER_TTL_MS: i64 = 3_600_000;
 
 /// The largest integer a JavaScript number holds exactly.
 const SAFE: i64 = 9_007_199_254_740_991;
+
+type Save<'a> = &'a dyn Fn(&Value) -> Result<(), String>;
+
+pub struct Held<'a> {
+    pub old: Option<Value>,
+    pub save: Save<'a>,
+}
+
+impl std::fmt::Debug for Held<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Held").finish_non_exhaustive()
+    }
+}
 
 /// Which list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -402,7 +415,7 @@ fn seen_row_ok(row: &Value) -> bool {
 }
 
 /// The cache, or the empty one; an odd shape is an error.
-fn read_old(path: &Path) -> Result<Obj, Bad> {
+fn read_old(held: Option<Value>) -> Result<Obj, Bad> {
     let empty = || {
         let mut opts = Obj::new();
 
@@ -411,15 +424,10 @@ fn read_old(path: &Path) -> Result<Obj, Bad> {
 
         opts
     };
-    let Ok(bytes) = std::fs::read(path) else {
+    let Some(held) = held else {
         return Ok(empty());
     };
-    let text = String::from_utf8(bytes).ok().ok_or(Bad::Unsupported)?;
-    let Value::Object(old) = (match crate::prlist_rows::parse_json(&text) {
-        Ok(val) => val,
-        Err(Bad::Error(_)) => return Ok(empty()),
-        Err(Bad::Unsupported) => return Err(Bad::Unsupported),
-    }) else {
+    let Value::Object(old) = held else {
         return Err(Bad::Unsupported);
     };
     let rows = old.get("rows").and_then(Value::as_array);
@@ -868,11 +876,12 @@ fn with_gates(env: &Env, cfg: &Config, rows: Vec<Value>) -> Result<Vec<Value>, B
 }
 
 /// The cache to write, and what to log.
-fn refresh(env: &Env, gh: &dyn Gh, now: i64, kind: Kind, force: bool) -> Result<String, Bad> {
+fn refresh(env: &Env, gh: &dyn Gh, kind: Kind, force: bool, held: Held<'_>) -> Result<String, Bad> {
+    let now = gh.now();
+    let save = held.save;
     let cfg = config(env)?;
     let meta = env.meta();
-    let path = meta.join(format!("prlist-{}.json", kind.name()));
-    let old = read_old(&path)?;
+    let old = read_old(held.old)?;
     let notif_path = meta.join("notif-probe.json");
     let state = Notif::read(&notif_path)?;
     let values = Values::new(&meta);
@@ -906,7 +915,9 @@ fn refresh(env: &Env, gh: &dyn Gh, now: i64, kind: Kind, force: bool) -> Result<
             if !kept.write(&notif_path) {
                 return Err(Bad::Unsupported);
             }
-            return store(env, &cfg, kind, Stored::stand(stamped(old, now, None), now));
+            let stand = Stored::stand(stamped(old, now, None), now);
+
+            return store(env, &cfg, kind, stand, save);
         }
 
         // the server holds caches for the PRs the feed named, and dropping them is a call to its socket that is not made here
@@ -980,7 +991,7 @@ fn refresh(env: &Env, gh: &dyn Gh, now: i64, kind: Kind, force: bool) -> Result<
         after: Finish::Read(notif.map(|(_, kept)| kept)),
     };
 
-    store(env, &cfg, kind, stored)
+    store(env, &cfg, kind, stored, save)
 }
 
 /// The rows of a full read: the reviews of `login`, else the viewer's own PRs, each in pages sized from its probe.
@@ -1057,11 +1068,16 @@ impl Stored {
 }
 
 /// Write the cache with its CI gates applied, then (after a read) the notification state, and say what to log.
-fn store(env: &Env, cfg: &Config, kind: Kind, stored: Stored) -> Result<String, Bad> {
+fn store(
+    env: &Env,
+    cfg: &Config,
+    kind: Kind,
+    stored: Stored,
+    save: Save<'_>,
+) -> Result<String, Bad> {
     let (now, after) = (stored.now, stored.after);
     let mut cache = stored.cache;
     let meta = env.meta();
-    let path = meta.join(format!("prlist-{}.json", kind.name()));
     let notif_path = meta.join("notif-probe.json");
     let rows: Vec<Value> = with_gates(
         env,
@@ -1080,15 +1096,8 @@ fn store(env: &Env, cfg: &Config, kind: Kind, stored: Stored) -> Result<String, 
         .and_then(Value::as_str)
         .filter(|err| !err.is_empty())
         .map(str::to_owned);
-    let Ok(mut text) = serde_json::to_string_pretty(&Value::Object(cache)) else {
-        return Err(Bad::Unsupported);
-    };
 
-    text.push('\n');
-
-    if !write_file(&path, &text, None) {
-        return Err(Bad::Unsupported);
-    }
+    save(&Value::Object(cache)).map_err(|why| Bad::Error(format!("not saved: {why}")))?;
 
     // after the read, so a failed or killed one leaves the notification unhandled and the next refresh sees it again
     if kind == Kind::Prs
@@ -1126,7 +1135,13 @@ const STOPPED: &str =
 /// `overbridge prs refresh [--force]` and `reviews refresh [--force]` with the process boundary, the environment and the clock injected through `gh`.
 ///
 /// The line to log comes back with the exit instead of through a callback. A refresh this cannot read exits 1 with a line saying so and writes nothing.
-pub fn run_with(env: &Env, gh: &dyn Gh, kind: Kind, args: &[&str]) -> (Exit, Option<String>) {
+pub fn run_with(
+    env: &Env,
+    gh: &dyn Gh,
+    kind: Kind,
+    args: &[&str],
+    held: Held<'_>,
+) -> (Exit, Option<String>) {
     let force = match args {
         [] => false,
         ["--force"] => true,
@@ -1146,7 +1161,7 @@ pub fn run_with(env: &Env, gh: &dyn Gh, kind: Kind, args: &[&str]) -> (Exit, Opt
         }
     };
 
-    match refresh(env, gh, gh.now(), kind, force) {
+    match refresh(env, gh, kind, force, held) {
         Ok(line) => (Exit::Code(0), Some(line)),
         Err(Bad::Unsupported) => (Exit::Code(1), Some(format!("{}: {STOPPED}", kind.name()))),
         Err(Bad::Error(message)) => (Exit::Code(1), Some(format!("{}: {message}", kind.name()))),
@@ -1154,8 +1169,24 @@ pub fn run_with(env: &Env, gh: &dyn Gh, kind: Kind, args: &[&str]) -> (Exit, Opt
 }
 
 /// `overbridge prs refresh` and `reviews refresh`.
-pub fn run(env: &Env, kind: Kind, args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
-    let (exit, line) = run_with(env, &CommandGh, kind, args);
+pub fn run(
+    env: &Env,
+    kind: Kind,
+    args: &[&str],
+    server: &Server<'_>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
+    if let Err(why) = (server.ready)() {
+        log(&format!("{}: not saved: {why}", kind.name()));
+
+        return Exit::Code(1);
+    }
+    let save = |cache: &Value| (server.hand_list)(kind.name(), cache).map(drop);
+    let held = Held {
+        old: (server.list)(kind.name()),
+        save: &save,
+    };
+    let (exit, line) = run_with(env, &CommandGh, kind, args, held);
 
     if let Some(line) = line {
         log(&line);

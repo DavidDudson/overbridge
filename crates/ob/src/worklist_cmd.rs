@@ -37,6 +37,28 @@ pub(crate) fn fetch() -> Option<Value> {
     held(call("GET", "/view/worklist/rows", None, READ))
 }
 
+pub(crate) fn list(kind: &str) -> Option<Value> {
+    held(call("GET", &format!("/view/prlist/{kind}"), None, READ))
+}
+
+pub(crate) fn lists() -> ob_prlist::Lists {
+    let held = |kind| list(kind).map(std::sync::Arc::new);
+
+    ob_prlist::Lists {
+        prs: held("prs"),
+        reviews: held("reviews"),
+    }
+}
+
+pub(crate) fn hand_list(kind: &str, body: &Value) -> Result<usize, String> {
+    saved(call(
+        "POST",
+        &format!("/refresh/prlist/{kind}/result"),
+        Some(body.to_string()),
+        HAND,
+    ))
+}
+
 fn answered(answer: Option<(u16, String)>, silence: &str) -> Result<String, String> {
     match answer {
         Some((200, body)) => Ok(body),

@@ -99,8 +99,8 @@ pub(crate) fn worklist(held: Option<&Value>) -> worklist::Input {
 }
 
 /// The review list's row, with the time the list was read.
-pub(crate) fn review_row(meta: &Path, slug: &str, pr: u64) -> Option<Listed> {
-    let raw = read_json(&meta.join("prlist-reviews.json"))?;
+pub(crate) fn review_row(held: Option<&Value>, slug: &str, pr: u64) -> Option<Listed> {
+    let raw = held?;
     let row = raw.get("rows")?.as_array()?.iter().find(|row| {
         row.get("number").and_then(Value::as_u64) == Some(pr)
             && row
@@ -121,10 +121,8 @@ pub(crate) fn review_row(meta: &Path, slug: &str, pr: u64) -> Option<Listed> {
 }
 
 /// The checks of your PR list, each under the name its repo is registered by; none when the list does not read.
-pub(crate) fn sidebar_checks(meta: &Path) -> Vec<CheckIn> {
-    let mut checks = read_json(&meta.join("prlist-prs.json"))
-        .as_ref()
-        .map_or_else(Vec::new, rows_of::<CheckIn>);
+pub(crate) fn sidebar_checks(meta: &Path, held: Option<&Value>) -> Vec<CheckIn> {
+    let mut checks = held.map_or_else(Vec::new, rows_of::<CheckIn>);
     // the list names a repo as `owner/name`, a claim by its registered name
     let registry = meta.parent().map_or_default(ob_config::registry);
 
@@ -140,16 +138,13 @@ pub(crate) fn sidebar_checks(meta: &Path) -> Vec<CheckIn> {
     checks
 }
 
-pub(crate) fn prs(meta: &Path, kind: &str) -> prs::Input {
-    let raw = read_json(&meta.join(format!("prlist-{kind}.json")));
-
+pub(crate) fn prs(meta: &Path, kind: &str, held: Option<&Value>) -> prs::Input {
     prs::Input {
         kind: kind.to_owned(),
-        at: raw
-            .as_ref()
+        at: held
             .and_then(|value| value.get("at")?.as_u64())
             .unwrap_or(0),
-        rows: raw.as_ref().map_or_else(Vec::new, rows_of::<prs::Row>),
+        rows: held.map_or_else(Vec::new, rows_of::<prs::Row>),
         silence: silence(meta),
         envs: if kind == "reviews" {
             review_envs(meta)

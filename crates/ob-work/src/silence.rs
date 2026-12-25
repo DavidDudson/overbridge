@@ -11,9 +11,10 @@ use ob_gh::{
     ClientConfig, GhClient, NotifSource as _, RateGate, is_github_item, parse_utc, scan_mentions,
     system_clock,
 };
+use ob_prlist::Lists;
 use serde_json::{Map, Value, json};
 
-use crate::{Exit, Io, Server, held_worklist};
+use crate::{Exit, Io, Server, held_lists, held_worklist};
 
 const USAGE: &str = "usage: overbridge silence [ls|refresh|toggle <url>]";
 
@@ -103,23 +104,20 @@ fn is_work_row(value: &Value) -> bool {
         && value.get("priority").is_none_or(Value::is_number)
 }
 
-fn pr_list(meta: &Path, kind: &str) -> List {
-    let cache = read_value(&meta.join(format!("prlist-{kind}.json")));
-    let at = cache
-        .as_ref()
-        .and_then(|ch| ch.get("at")?.as_u64())
-        .unwrap_or(0);
-    let rows = cache
-        .as_ref()
-        .and_then(|ch| ch.get("rows")?.as_array())
-        .map_or_else(Default::default, |rows| {
-            rows.iter()
-                .filter(|result| {
-                    kind == "reviews" || result.get("merged").and_then(Value::as_bool) != Some(true)
-                })
-                .filter_map(row_of)
-                .collect()
-        });
+fn pr_list(cache: Option<&Value>, kind: &str) -> List {
+    let at = cache.and_then(|ch| ch.get("at")?.as_u64()).unwrap_or(0);
+    let rows =
+        cache
+            .and_then(|ch| ch.get("rows")?.as_array())
+            .map_or_else(Default::default, |rows| {
+                rows.iter()
+                    .filter(|result| {
+                        kind == "reviews"
+                            || result.get("merged").and_then(Value::as_bool) != Some(true)
+                    })
+                    .filter_map(row_of)
+                    .collect()
+            });
 
     List { at, rows }
 }
@@ -143,16 +141,16 @@ fn worklist(cache: Option<&Value>) -> List {
 }
 
 /// The three lists: my PRs (merged ones left out), reviews, work items.
-fn lists(meta: &Path, held: Option<&Value>) -> [List; 3] {
+fn lists(prs: &Lists, held: Option<&Value>) -> [List; 3] {
     [
-        pr_list(meta, "prs"),
-        pr_list(meta, "reviews"),
+        pr_list(prs.get("prs"), "prs"),
+        pr_list(prs.get("reviews"), "reviews"),
         worklist(held),
     ]
 }
 
-fn listed_rows(meta: &Path, held: Option<&Value>) -> Vec<Row> {
-    lists(meta, held)
+fn listed_rows(prs: &Lists, held: Option<&Value>) -> Vec<Row> {
+    lists(prs, held)
         .into_iter()
         .flat_map(|line| line.rows)
         .collect()
@@ -167,8 +165,8 @@ fn unknown(held: Option<&Value>) -> bool {
 }
 
 /// The URLs every tab lists, or none while any list was never read.
-fn listed_urls(meta: &Path, held: Option<&Value>) -> Option<BTreeSet<String>> {
-    let lists = lists(meta, held);
+fn listed_urls(prs: &Lists, held: Option<&Value>) -> Option<BTreeSet<String>> {
+    let lists = lists(prs, held);
 
     if partial(held) || lists.iter().any(|line| line.at == 0) {
         return None;
@@ -442,12 +440,13 @@ fn unlisted(store: &Store, rows: &[Row]) -> Vec<Row> {
 /// `silence ls`: one `url<TAB>since` line per silenced row, or `nothing silenced`.
 fn ls(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
     let held = held_worklist(server);
+    let prs = held_lists(server);
     let meta = env.meta();
     let store = read_store(&meta);
     let mentions = read_mentions(&meta).by_url;
-    let mut rows = listed_rows(&meta, held.as_ref());
+    let mut rows = listed_rows(&prs, held.as_ref());
 
-    if unknown(held.as_ref()) {
+    if unknown(held.as_ref()) || prs.prs.is_none() || prs.reviews.is_none() {
         rows.extend(unlisted(&store, &rows));
     }
     let lines: Vec<String> = rows
@@ -476,8 +475,9 @@ fn ls(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
 fn toggle(env: &Env, server: &dyn Server, url: &str, io: &mut Io<'_>) -> Exit {
     let meta = env.meta();
     let held = held_worklist(server);
+    let prs = held_lists(server);
 
-    match toggle_url(&meta, held.as_ref(), url, io.now_ms).map_err(SilenceError::from) {
+    match toggle_url(&meta, &prs, held.as_ref(), url, io.now_ms).map_err(SilenceError::from) {
         Ok(state) => finish(&writeln!(io.err, "{state} {url}")),
         Err(event) => fail(
             io,
@@ -490,12 +490,13 @@ fn toggle(env: &Env, server: &dyn Server, url: &str, io: &mut Io<'_>) -> Exit {
 #[must_use]
 pub fn silenced_among(
     meta: &Path,
+    prs: &Lists,
     held: Option<&Value>,
     urls: &[String],
 ) -> std::collections::HashSet<String> {
     let store = read_store(meta);
     let mentions = read_mentions(meta).by_url;
-    let rows = listed_rows(meta, held);
+    let rows = listed_rows(prs, held);
 
     rows.iter()
         .filter(|row| urls.contains(&row.url) && is_silenced(row, &store, &mentions))
@@ -510,11 +511,12 @@ pub fn silenced_among(
 /// The file could not be read or written.
 pub fn toggle_url(
     meta: &Path,
+    prs: &Lists,
     held: Option<&Value>,
     url: &str,
     now_ms: u64,
 ) -> std::io::Result<&'static str> {
-    let row = listed_rows(meta, held)
+    let row = listed_rows(prs, held)
         .into_iter()
         .find(|result| result.url == url)
         .or_else(|| {
@@ -525,11 +527,12 @@ pub fn toggle_url(
         })
         .ok_or_else(|| std::io::Error::other("the work list is unavailable"))?;
 
-    toggle_store(meta, held, &row, now_ms).map_err(std::io::Error::other)
+    toggle_store(meta, prs, held, &row, now_ms).map_err(std::io::Error::other)
 }
 
 fn toggle_store(
     meta: &Path,
+    prs: &Lists,
     held: Option<&Value>,
     row: &Row,
     now_ms: u64,
@@ -542,7 +545,7 @@ fn toggle_store(
         .and_then(ob_cli::prlist_rows::iso)
         .ok_or("the clock is out of range")?;
     // with no list to compare against, keep every entry rather than drop what an unread list holds
-    let mut next: Store = listed_urls(meta, held).map_or_else(
+    let mut next: Store = listed_urls(prs, held).map_or_else(
         || store.clone(),
         |urls| {
             Store(
@@ -660,7 +663,8 @@ fn refresh(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
     let meta = env.meta();
     let now = io.now_ms;
     let held = held_worklist(server);
-    let rows = listed_rows(&meta, held.as_ref());
+    let prs = held_lists(server);
+    let rows = listed_rows(&prs, held.as_ref());
     let urls = watched_urls(&rows, &read_store(&meta));
     let sig = signature(&urls, &rows);
     let old = read_mentions(&meta);
@@ -680,7 +684,15 @@ fn refresh(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
         let cache = match found {
             Ok(found) => Mentions {
                 at: now,
-                by_url: keep_newest(&old.by_url, &found, &urls),
+                by_url: {
+                    let mut kept = if listed_urls(&prs, held.as_ref()).is_none() {
+                        old.by_url.clone()
+                    } else {
+                        BTreeMap::new()
+                    };
+                    kept.extend(keep_newest(&old.by_url, &found, &urls));
+                    kept
+                },
                 error: None,
                 signature: Some(sig),
             },

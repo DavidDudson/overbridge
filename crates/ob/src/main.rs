@@ -282,6 +282,8 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             fetch: &worklist_cmd::fetch,
             ready: &worklist_cmd::reach,
             hand: &worklist_cmd::hand,
+            list: &worklist_cmd::list,
+            hand_list: &worklist_cmd::hand_list,
         };
         let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &server, &mut log) {
             ob_cli::refresh::Exit::Code(code) => Some(code),
@@ -595,6 +597,7 @@ fn worklist(args: &[std::ffi::OsString]) -> Option<i32> {
         env,
         self_command(),
         worklist_cmd::fetch,
+        worklist_cmd::lists,
         &mut stderr,
     ))
 }
@@ -623,6 +626,7 @@ fn prs_pane(args: &[std::ffi::OsString]) -> Option<i32> {
         ob_prs_run::Launch {
             reviews,
             fetch: worklist_cmd::fetch,
+            list: worklist_cmd::list,
         },
         &mut stderr,
     ))
@@ -795,6 +799,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             ping: presence_ping(&own),
             next: next_tab(),
             worklist: worklist_cmd::fetch,
+            list: worklist_cmd::list,
             remove: &remove,
             machine: &top_cmd::machine_view,
             err: &mut stderr,

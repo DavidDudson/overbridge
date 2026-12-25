@@ -11,8 +11,7 @@ use ob_gh::{
     FullRead, NotifAnswer, NotifState, NotifVerdict, PrListCache, PrListDeps, PrListKind,
     PrListService, Probe, ReplyError, RestReply, Served, WatchKeys, handle_refresh_prlist,
     is_github_item, judge_notifs, keep_rows, mentions_user, parse_mention_reply, parse_probe,
-    read_notif_state, read_prlist, refresh_prlist, review_search_string, write_notif_state,
-    write_prlist,
+    read_notif_state, refresh_prlist, review_search_string, write_notif_state,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -791,25 +790,6 @@ fn state_and_lists_round_trip_on_disk_in_the_shared_files() {
     );
     std::fs::write(dir.path().join("notif-probe.json"), "[1]").unwrap();
     assert_eq!(read_notif_state(dir.path()), NotifState::default());
-
-    assert_eq!(
-        read_prlist(dir.path(), PrListKind::Prs),
-        PrListCache::default()
-    );
-    let cache = PrListCache {
-        at: 5,
-        rows: vec![json!({ "n": 1 })],
-        error: None,
-        signature: Some("S".into()),
-        full_at: Some(4),
-        login: Some("me".into()),
-    };
-    write_prlist(dir.path(), PrListKind::Prs, &cache).unwrap();
-    assert_eq!(read_prlist(dir.path(), PrListKind::Prs), cache);
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("prlist-prs.json")).unwrap(),
-        "{\n  \"at\": 5,\n  \"rows\": [\n    {\n      \"n\": 1\n    }\n  ],\n  \"signature\": \"S\",\n  \"fullAt\": 4,\n  \"login\": \"me\"\n}\n"
-    );
 }
 
 fn svc() -> (PrListService<Deps>, Arc<Fake>) {

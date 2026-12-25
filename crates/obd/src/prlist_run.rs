@@ -16,8 +16,7 @@ use ob_gh::{
     ClientConfig, Clock, ContextReads, FullRead, GhBulk, GhClient, GraphQl, NotifSource,
     NotifVerdict, PrContextStore, PrListCache, PrListDeps, PrListKind, PrListService, Probe,
     RateBudget, RateGate, gate_rows, handle_refresh_prlist, probe_notifs, read_full_rows,
-    read_notif_state, read_prlist, read_probe, scan_mentions, system_clock, write_notif_state,
-    write_prlist,
+    read_notif_state, read_probe, scan_mentions, system_clock, write_notif_state,
 };
 use serde_json::Value;
 use tokio::task::JoinSet;
@@ -33,6 +32,7 @@ use crate::handler::{Core, Reply};
 use crate::keep_run::KeepHandle;
 use crate::perf_run::PerfHandle;
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
+use crate::prlist_store::PrListStore;
 use crate::silence_run::SilenceHandle;
 use crate::sweep_run::SweepHandle;
 use crate::top_run::TopHandle;
@@ -95,6 +95,7 @@ pub struct LiveDeps<Item> {
     clock: Clock,
     root: PathBuf,
     meta: PathBuf,
+    lists: PrListStore,
     /// The TS server's socket, for `POST /gh/invalidate`; none leaves its caches alone.
     upstream: Option<PathBuf>,
     login: Mutex<Option<String>>,
@@ -124,8 +125,16 @@ impl<Item> LiveDeps<Item> {
             meta: meta_dir(&root),
             root,
             upstream,
+            lists: PrListStore::default(),
             login: Mutex::new(None),
         }
+    }
+
+    #[must_use]
+    pub fn with_lists(mut self, lists: PrListStore) -> Self {
+        self.lists = lists;
+
+        self
     }
 
     fn layers(&self) -> Option<RootLayers> {
@@ -183,13 +192,11 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
     }
 
     fn read_cache(&self, kind: PrListKind) -> PrListCache {
-        read_prlist(&self.meta, kind)
+        self.lists.get(kind).unwrap_or_default()
     }
 
     fn write_cache(&self, kind: PrListKind, cache: &PrListCache) {
-        if let Err(err) = write_prlist(&self.meta, kind, cache) {
-            tracing::warn!("prlist: could not store the {} list: {err}", kind.name());
-        }
+        self.lists.put(kind, cache.clone());
     }
 
     fn read_notif(&self) -> ob_gh::NotifState {
@@ -383,8 +390,7 @@ pub async fn answer(
         .and_then(PrListKind::parse)
         .filter(|_| fresh)
     {
-        events.publish(&format!("prlist:{}", kind.name()));
-        events.publish(&format!("prs:{}", kind.name()));
+        crate::prlist_store::publish(events, kind);
     }
     Some(Reply::json(status, &body))
 }
@@ -451,7 +457,8 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
             also: Arc::new(move |repo, numbers| context.invalidate(repo, numbers)),
         },
     ));
-    let deps = LiveDeps::new(gh, gate, system_clock(), cfg.root, up);
+    let lists = core.prlists().clone();
+    let deps = LiveDeps::new(gh, gate, system_clock(), cfg.root, up).with_lists(lists);
     let service = PrListService::new(deps);
     core.set_silence(SilenceHandle::new(service.clone()));
     core.set_prlist(PrListHandle::new(service));
