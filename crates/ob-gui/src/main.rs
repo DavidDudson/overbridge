@@ -73,6 +73,7 @@ mod top_state;
 mod top_view;
 mod turns_host;
 mod work_bar;
+mod work_table;
 mod workbench;
 mod worker;
 mod workspace_card;

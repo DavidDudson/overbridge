@@ -4,16 +4,17 @@ use std::collections::BTreeSet;
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{Prs, Worklist};
+use ob_worklist::{SortState, age_since};
 
 use crate::call::{ActionCall, silence_toggle_call};
 use crate::fetch::Fetch;
 use crate::key::{PrKind, ViewKey};
-use crate::lines::{Mark, Span, ViewLine, error_line, step};
+use crate::lines::{Span, ViewLine, error_line, step};
 use crate::prs::sections;
 use crate::slot::Slot;
+use crate::work_table::{self, DEFAULT_SORT, WorkTable};
 use crate::worklist::{
-    Chip, ChipState, Query, Ready, chip_states, epic_text, has_epic, row_key, selected_after,
-    ticket_rows,
+    Chip, ChipState, Query, Row, chip_states, row_key, selected_after, ticket_rows,
 };
 
 fn delta(name: &str) -> Option<isize> {
@@ -30,8 +31,24 @@ const fn selected_at(mut line: ViewLine, on: bool) -> ViewLine {
     line
 }
 
+fn joined(row: ViewLine) -> ViewLine {
+    let mut spans = Vec::new();
+    for span in row.spans.into_iter().filter(|span| !span.text.is_empty()) {
+        let gap = (!spans.is_empty()).then(|| Span::new("  ", span.token));
+        let mark = span.mark.map(|mark| Span::mark(mark, Token::InkMuted));
+        spans.extend(gap);
+        spans.push(Span { mark: None, ..span });
+        spans.extend(mark);
+    }
+
+    ViewLine {
+        spans,
+        selected: row.selected,
+    }
+}
+
 /// Ranked by the server.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct WorklistPane {
     slot: Slot<Worklist>,
     query: Query,
@@ -40,6 +57,26 @@ pub struct WorklistPane {
     wants_filter: bool,
     call: Option<ActionCall>,
     refused: Option<String>,
+    sort: SortState,
+    now_ms: i64,
+    wants_refresh: bool,
+}
+
+impl Default for WorklistPane {
+    fn default() -> Self {
+        Self {
+            slot: Slot::default(),
+            query: Query::default(),
+            chips: BTreeSet::new(),
+            cursor: 0,
+            wants_filter: false,
+            call: None,
+            refused: None,
+            sort: DEFAULT_SORT,
+            now_ms: 0,
+            wants_refresh: false,
+        }
+    }
 }
 
 impl WorklistPane {
@@ -66,11 +103,36 @@ impl WorklistPane {
         self.refused = result.err();
     }
 
+    pub const fn set_now(&mut self, now_ms: i64) {
+        self.now_ms = now_ms;
+    }
+
+    pub const fn take_refresh(&mut self) -> bool {
+        std::mem::replace(&mut self.wants_refresh, false)
+    }
+
+    #[must_use]
+    pub const fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    pub fn sort_by(&mut self, column: &str) {
+        let kept = self.selected_key();
+        if let Some(list) = self.slot.model() {
+            self.sort = work_table::head_sort(list, self.sort, column);
+        }
+        self.reselect(kept.as_deref());
+    }
+
+    fn shown<'model>(&self, list: &'model Worklist) -> Vec<Row<'model>> {
+        let rows = ticket_rows(list, &self.query, &self.chips);
+
+        work_table::sorted(list, &rows, self.sort)
+    }
+
     fn silence_call(&self) -> Option<ActionCall> {
         let list = self.slot.model()?;
-        let row = ticket_rows(list, &self.query, &self.chips)
-            .get(self.cursor)
-            .map(|row| row.work)?;
+        let row = self.shown(list).get(self.cursor).map(|row| row.work)?;
 
         (!row.url.is_empty()).then(|| silence_toggle_call(&row.url))
     }
@@ -78,18 +140,14 @@ impl WorklistPane {
     fn selected_key(&self) -> Option<String> {
         let list = self.slot.model()?;
 
-        ticket_rows(list, &self.query, &self.chips)
+        self.shown(list)
             .get(self.cursor)
             .map(|row| row_key(row.work).to_owned())
     }
 
     fn reselect(&mut self, key: Option<&str>) {
         if let Some(list) = self.slot.model() {
-            self.cursor = selected_after(
-                &ticket_rows(list, &self.query, &self.chips),
-                key,
-                self.cursor,
-            );
+            self.cursor = selected_after(&self.shown(list), key, self.cursor);
         }
     }
 
@@ -121,64 +179,77 @@ impl WorklistPane {
         std::mem::replace(&mut self.wants_filter, false)
     }
 
-    /// A ticket each, then what could not be read.
     #[must_use]
-    pub fn lines(&self) -> Vec<ViewLine> {
-        let mut out: Vec<ViewLine> = self
-            .slot
-            .error()
-            .into_iter()
-            .chain(self.refused.as_deref())
-            .map(error_line)
-            .collect();
-        let Some(list) = self.slot.model() else {
-            if out.is_empty() {
-                out.push(ViewLine::plain("no tickets yet", Token::InkMuted));
-            }
-            return out;
+    pub fn table(&self) -> WorkTable {
+        let mut table = WorkTable {
+            above: self
+                .slot
+                .error()
+                .into_iter()
+                .chain(self.refused.as_deref())
+                .map(error_line)
+                .collect(),
+            ..WorkTable::default()
         };
-        let shown = ticket_rows(list, &self.query, &self.chips);
-        if shown.is_empty() && !list.rows.is_empty() {
-            out.push(ViewLine::plain(
-                "No tickets match. Clear a filter to see more.",
+        let Some(list) = self.slot.model() else {
+            if table.above.is_empty() {
+                table
+                    .below
+                    .push(ViewLine::plain("loading tickets…", Token::InkMuted));
+            }
+            return table;
+        };
+        if let Some(read) = i64::try_from(list.at)
+            .ok()
+            .filter(|at| *at > 0 && self.now_ms > 0)
+            .map(|at| age_since(at, self.now_ms))
+            .filter(|read| !read.is_empty())
+        {
+            table.above.push(ViewLine::plain(
+                format!("read {read} ago · r reads the boards again"),
                 Token::InkMuted,
             ));
         }
-        for (index, row) in shown.iter().enumerate() {
-            let (mark, token) = match row.ready {
-                Ready::Yes => ("+", Token::StatusDone),
-                Ready::Wip => ("~", Token::StatusRunning),
-                Ready::No => ("-", Token::InkMuted),
+        table.heads = work_table::heads(list, self.sort);
+        table.rows = self
+            .shown(list)
+            .iter()
+            .enumerate()
+            .map(|(index, row)| {
+                selected_at(
+                    work_table::cells(list, row, self.now_ms),
+                    index == self.cursor,
+                )
+            })
+            .collect();
+        if table.rows.is_empty() {
+            let empty = if list.rows.is_empty() {
+                "No tickets."
+            } else {
+                "No tickets match. Clear a filter to see more."
             };
-            let silenced = row.work.ranking.as_ref().is_some_and(|rank| rank.silenced);
-            let ink = |loud| if silenced { Token::InkMuted } else { loud };
-            let mut spans = vec![
-                Span::new(format!("{mark} "), ink(token)),
-                Span::new(row.work.id.as_str(), ink(Token::InkBright)),
-            ];
-            if silenced {
-                spans.push(Span::mark(Mark::Silenced, Token::InkMuted));
-            }
-            spans.push(Span::new(format!("  {}", row.work.title), ink(Token::Ink)));
-            let epic = epic_text(row.work);
-            if !epic.is_empty() {
-                spans.push(Span::new(format!("  {epic}"), Token::InkMuted));
-            }
-            out.push(selected_at(
-                ViewLine {
-                    spans,
-                    selected: false,
-                },
-                index == self.cursor,
-            ));
+            table.below.push(ViewLine::plain(empty, Token::InkMuted));
         }
-        out.extend(
+        table.below.extend(
             list.notes
                 .iter()
                 .map(|note| ViewLine::plain(note.as_str(), Token::StatusAttention)),
         );
 
-        out
+        table
+    }
+
+    #[must_use]
+    pub fn lines(&self) -> Vec<ViewLine> {
+        let table = self.table();
+        let rows = table.rows.into_iter().map(joined);
+
+        table
+            .above
+            .into_iter()
+            .chain(rows)
+            .chain(table.below)
+            .collect()
     }
 }
 
@@ -199,13 +270,16 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
             self.toggle(chip);
         } else if name == "/" {
             self.wants_filter = true;
-        } else if name == "s" {
-            let kept = self.selected_key();
-            let epic = self.slot.model().is_some_and(has_epic);
-            self.query.sort = self.query.sort.next(epic);
-            self.reselect(kept.as_deref());
         } else if name == "x" {
             self.call = self.silence_call();
+        } else if name == "r" {
+            self.wants_refresh = true;
+        } else if work_table::SORT_KEYS.contains(&name.as_str()) {
+            let kept = self.selected_key();
+            if let Some(list) = self.slot.model() {
+                self.sort = work_table::key_sort(list, self.sort, &name);
+            }
+            self.reselect(kept.as_deref());
         } else {
             return KeyOutcome::Ignored;
         }
@@ -339,8 +413,10 @@ impl Pane<Vec<ViewLine>> for PrsPane {
 mod tests {
     use ob_gui_api::Modifiers;
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use crate::fetch::FetchError;
+    use crate::lines::Mark;
 
     use super::*;
 
@@ -384,17 +460,168 @@ mod tests {
     #[test]
     fn tickets_show_readiness_epic_and_unreadable_repos_and_the_cursor_stays_on_a_row() {
         let mut pane = WorklistPane::new();
-        assert_eq!(texts(&pane.lines()), ["no tickets yet"]);
+        assert_eq!(texts(&pane.lines()), ["loading tickets…"]);
 
         assert!(pane.refresh(&served(WORKLIST)));
         press(&mut pane, &["j", "j", "j"]);
 
         assert_eq!(
             texts(&pane.lines()),
-            ["+ 1  first", "~ 2  second  epic", "lib: not readable"]
+            [
+                "Can start  s1  1  first",
+                "Working  P0  s1  2  second  epic",
+                "lib: not readable"
+            ]
         );
         assert_eq!(selected(&pane.lines()), [1]);
         assert_eq!(pane.refresh(&served(WORKLIST)), false);
+    }
+
+    fn listing(tickets: &[(&str, u8, Option<&str>, &str)]) -> Served {
+        let rows: Vec<_> = tickets
+            .iter()
+            .map(|(id, priority, epic, updated)| {
+                serde_json::json!({
+                    "repo": "app",
+                    "id": id,
+                    "title": format!("title {id}"),
+                    "url": format!("https://example.test/{id}"),
+                    "status": "todo",
+                    "labels": [],
+                    "blockedBy": [],
+                    "priority": priority,
+                    "epicTitle": epic,
+                    "updatedAt": updated,
+                })
+            })
+            .collect();
+
+        served(&serde_json::json!({ "at": 60_000, "rows": rows, "notes": [] }).to_string())
+    }
+
+    const MIXED: [(&str, u8, Option<&str>, &str); 3] = [
+        ("2", 1, None, "2026-01-02T00:00:00Z"),
+        ("10", 0, None, "2026-01-01T00:00:00Z"),
+        ("1", 2, None, "2026-01-03T00:00:00Z"),
+    ];
+
+    fn ids(pane: &WorklistPane) -> Vec<String> {
+        let table = pane.table();
+        let at = table
+            .heads
+            .iter()
+            .position(|head| head.id == "item")
+            .expect("a ticket column");
+
+        table
+            .rows
+            .iter()
+            .map(|row| row.spans[at].text.clone())
+            .collect()
+    }
+
+    fn sorted_head(pane: &WorklistPane) -> Vec<(&'static str, bool)> {
+        pane.table()
+            .heads
+            .iter()
+            .filter_map(|head| head.sorted.map(|desc| (head.id, desc)))
+            .collect()
+    }
+
+    #[rstest]
+    #[case::server_order(&[], ["2", "10", "1"], ("rank", false))]
+    #[case::preset_skips_epic(&["s"], ["10", "2", "1"], ("priority", false))]
+    #[case::second_preset(&["s", "s"], ["1", "2", "10"], ("item", false))]
+    #[case::after_the_last_preset(&["s", "s", "s"], ["2", "10", "1"], ("rank", false))]
+    #[case::column_right(&["]"], ["10", "2", "1"], ("priority", false))]
+    #[case::column_left_wraps(&["<"], ["1", "2", "10"], ("updated", true))]
+    #[case::reversed(&["]", "S"], ["1", "2", "10"], ("priority", true))]
+    fn sort_keys_reorder_the_tickets(
+        #[case] keys: &[&str],
+        #[case] want: [&str; 3],
+        #[case] head: (&str, bool),
+    ) {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&listing(&MIXED));
+
+        press(&mut pane, keys);
+
+        assert_eq!(ids(&pane), want);
+        assert_eq!(sorted_head(&pane), [head]);
+    }
+
+    #[test]
+    fn a_head_sorts_one_way_then_the_other_and_the_cursor_stays_on_its_ticket() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&listing(&MIXED));
+        press(&mut pane, &["j"]);
+
+        pane.sort_by("updated");
+        let newest = (ids(&pane), pane.cursor());
+        pane.sort_by("updated");
+        let oldest = (ids(&pane), pane.cursor());
+
+        assert_eq!(newest, (vec!["1".into(), "2".into(), "10".into()], 2));
+        assert_eq!(oldest, (vec!["10".into(), "2".into(), "1".into()], 0));
+    }
+
+    #[test]
+    fn the_epic_column_shows_only_when_a_ticket_has_one() {
+        let heads = |served: &Served| {
+            let mut pane = WorklistPane::new();
+            pane.refresh(served);
+
+            pane.table()
+                .heads
+                .iter()
+                .map(|head| head.label)
+                .collect::<Vec<_>>()
+        };
+
+        let without = heads(&listing(&MIXED));
+        let with = heads(&served(WORKLIST));
+
+        assert_eq!(
+            without,
+            ["Status", "Priority", "Stream", "Ticket", "Title", "Updated"]
+        );
+        assert_eq!(
+            with,
+            [
+                "Status", "Priority", "Stream", "Ticket", "Title", "Epic", "Updated"
+            ]
+        );
+    }
+
+    #[rstest]
+    #[case::loading(None, "loading tickets…")]
+    #[case::empty(Some(Ok(r#"{"at":0,"rows":[],"notes":[]}"#)), "No tickets.")]
+    #[case::unreachable(Some(Err("no obd socket")), "! server unavailable: no obd socket")]
+    fn a_list_with_no_rows_says_why(#[case] read: Option<Result<&str, &str>>, #[case] want: &str) {
+        let mut pane = WorklistPane::new();
+        if let Some(read) = read {
+            pane.refresh(&Served(
+                read.map(str::to_owned)
+                    .map_err(|error| FetchError::Unavailable(error.to_owned())),
+            ));
+        }
+
+        assert_eq!(texts(&pane.lines()), [want]);
+    }
+
+    #[test]
+    fn r_asks_for_a_refresh_once_and_the_list_says_how_old_it_is() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&listing(&MIXED));
+        pane.set_now(60_000 + 3 * 60_000);
+
+        press(&mut pane, &["r"]);
+
+        assert_eq!([pane.take_refresh(), pane.take_refresh()], [true, false]);
+        assert_eq!(
+            texts(&pane.lines()).first().map(String::as_str),
+            Some("read 3m ago · r reads the boards again")
+        );
     }
 
     #[test]
@@ -491,7 +718,7 @@ mod tests {
         assert_eq!(texts(&pane.lines())[0], "! no obd socket");
 
         pane.posted(Ok(()));
-        assert_eq!(texts(&pane.lines())[0], "+ 1  first");
+        assert_eq!(texts(&pane.lines())[0], "Can start  s1  1  first");
     }
 
     #[test]
@@ -503,7 +730,10 @@ mod tests {
 
         assert_eq!(
             texts(&pane.lines())[..2],
-            ["~ 2  second  epic", "+ 1  first"]
+            [
+                "Working  P0  s1  2  second  epic",
+                "Can start  s1  1  first"
+            ]
         );
         assert_eq!(selected(&pane.lines()), [1]);
     }

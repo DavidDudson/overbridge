@@ -11,10 +11,13 @@ pub use columns::{
     resort_tickets, row_key,
 };
 pub use filter::{detail_lines, filter_ranked, matches_filter, matches_row};
-pub use frozen::{FROZEN_CHROME, FrozenRow, FrozenView, age, frozen_rows, render_frozen};
+pub use frozen::{
+    FROZEN_CHROME, FrozenRow, FrozenView, age, age_since, frozen_rows, render_frozen,
+};
 pub use look::{Glyph, status_glyph, work_animated};
 pub use ob_table::{
-    Cell, Column, Kind, SortState, keep_selected, mark_cell, sort_rows, sort_title,
+    Cell, Column, Kind, SortState, cycle_preset, flip_direction, keep_selected, mark_cell,
+    sort_rows, sort_title, step_column,
 };
 pub use rank::{
     Class, ClassKey, Ranked, Wait, class_key, frees, key_of, rank, row_priority, row_repos,
