@@ -1222,7 +1222,9 @@ impl Shell {
     }
 
     fn root_prompted(&self) -> bool {
-        self.overlay == Overlay::Tab(Tab::Orchestrator) && self.thread_shown()
+        self.cover == Cover::None
+            && self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && self.thread_shown()
     }
 
     fn root_composer(&mut self) -> &mut ComposerHost {
@@ -5818,7 +5820,10 @@ mod tests {
             cx.notify();
         });
 
-        cx.simulate_keystrokes("f1 g o ? enter");
+        cx.simulate_keystrokes("f1");
+        shell.update(cx, |shell, _| shell.cover = Cover::Gallery);
+        cx.simulate_keystrokes("n o enter escape");
+        cx.simulate_keystrokes("g o ? enter");
         cx.run_until_parked();
 
         let stayed = cx.debug_bounds("orchestrator-thread").is_some()

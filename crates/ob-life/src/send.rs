@@ -3,7 +3,7 @@
 use ob_fs::SystemPace;
 use ob_fs::inbox::Notice;
 use ob_inbox::push;
-use ob_proc::tree::is_orchestration_tab;
+use ob_proc::tree::runs_agent;
 
 use crate::Ctx;
 use crate::failure::Failure;
@@ -46,8 +46,7 @@ fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     if name.is_empty() || text.is_empty() {
         return Err(Failure::say(USAGE));
     }
-    let iceboxed =
-        !is_orchestration_tab(name) && read_workspace(ctx, name)?.contains_key("iceboxed");
+    let iceboxed = !runs_agent(name) && read_workspace(ctx, name)?.contains_key("iceboxed");
 
     if message.is_empty() {
         return Err(Failure::say(format!("{USAGE}: the message is empty")));

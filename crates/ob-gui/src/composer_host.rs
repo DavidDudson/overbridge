@@ -11,6 +11,7 @@ use ob_gui_views::{ActionCall, Span, ViewLine, send_call, ship_request_call};
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
+use crate::terminals::ORCHESTRATOR;
 
 /// Wide enough never to wrap, as the window clips a long row.
 const NO_WRAP: u32 = u32::MAX >> 16;
@@ -150,7 +151,7 @@ impl ComposerHost {
 
 /// A typed ship request goes to obd as one a person made, so it is signed.
 fn message_call(ws: &str, message: &str) -> ActionCall {
-    if message.trim() == SHIP_PROMPT {
+    if ws != ORCHESTRATOR && message.trim() == SHIP_PROMPT {
         ship_request_call(ws)
     } else {
         send_call(ws, message)
@@ -222,6 +223,13 @@ mod tests {
                 serde_json::json!({ "workspace": "ws1", "text": "Fix it: now!" })
             )]
         );
+    }
+
+    #[test]
+    fn a_ship_request_to_the_orchestrator_is_sent_as_typed() {
+        let sent = message_call(ORCHESTRATOR, SHIP_PROMPT);
+
+        assert_eq!(sent, send_call("@root", SHIP_PROMPT));
     }
 
     #[test]

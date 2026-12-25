@@ -119,6 +119,10 @@ fn a_message_reaches_the_orchestrator_which_has_no_workspace_record() -> Res<()>
     );
     assert!(held.contains("status?"), "{held}");
 
+    let pane_only = drive(&world, None, &args(&["send", "@prs", "status?"]), &mux, &[])?;
+
+    assert_eq!(pane_only.code, 1, "{}", pane_only.out);
+
     Ok(())
 }
 
