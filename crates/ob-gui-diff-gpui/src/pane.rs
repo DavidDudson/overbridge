@@ -12,11 +12,12 @@ use ob_diffview::{Mode, Row, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, list_rows, repo_of,
+    DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, Risks, list_rows,
+    repo_of,
 };
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
-use crate::rows::{Cell, Flag, RowView, Tone, hidden_view, row_view};
+use crate::rows::{Cell, Flag, RowView, Tone, hidden_view, risk_view, row_view, why_view};
 use crate::syntax::Syntax;
 
 const TAB_COLUMNS: usize = 4;
@@ -249,6 +250,10 @@ impl DiffPane {
     /// Kept over later reloads. True when they differ from those shown.
     pub fn set_findings(&mut self, findings: Findings) -> bool {
         self.state.set_findings(findings, self.rows)
+    }
+
+    pub fn set_risks(&mut self, risks: Risks) -> bool {
+        self.state.set_risks(risks, self.rows)
     }
 
     /// In file order. True when they changed.
@@ -625,6 +630,16 @@ impl DiffPane {
                         if *lines == 1 { "" } else { "s" }
                     )))
             }
+            RowView::Why { text } => wide
+                .whitespace_nowrap()
+                .pl(px(f32::from(space::S8)))
+                .text_color(self.colour(Token::InkMuted))
+                .child(display(text)),
+            RowView::Risk { text } => wide
+                .whitespace_nowrap()
+                .pl(px(f32::from(space::S8)))
+                .text_color(self.colour(Token::StatusAttention))
+                .child(display(text)),
             RowView::Hidden { file: None } => wide
                 .pl(px(f32::from(space::S8)))
                 .text_color(self.colour(Token::InkBright))
@@ -855,16 +870,25 @@ impl DiffPane {
             .iter()
             .zip(marks)
             .filter_map(|(row, mark)| {
-                let view = if let Row::Hidden { file } = *row {
-                    hidden_view(&self.state, file)
-                } else {
-                    row_view(
+                let view = match *row {
+                    Row::Hidden { file } => hidden_view(&self.state, file),
+                    Row::Why { file } => why_view(&self.state, file),
+                    Row::Risk { risk, .. } => risk_view(&self.state, risk),
+                    Row::File { .. }
+                    | Row::Note { .. }
+                    | Row::Loose { .. }
+                    | Row::Hunk { .. }
+                    | Row::Context { .. }
+                    | Row::Removed { .. }
+                    | Row::Added { .. }
+                    | Row::Gap { .. }
+                    | Row::Pair { .. } => row_view(
                         self.state.files(),
                         self.state.findings(),
                         row,
                         mode,
                         (&mut self.cache, &mut self.syntax),
-                    )
+                    ),
                 };
                 Some((view?, mark))
             })
@@ -1000,6 +1024,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use ob_proto::gui::Risk;
 
     fn press(pane: &mut DiffPane, name: &str, modifiers: ob_gui_api::Modifiers) -> Vec<Effect> {
         pane.key(&Key {
@@ -1067,6 +1092,44 @@ mod tests {
         let effects = press(&mut pane, "r", ob_gui_api::Modifiers::SHIFT);
 
         assert_eq!((effects, pane.refused().is_some()), (Vec::new(), true));
+    }
+
+    #[test]
+    fn a_risk_and_a_hidden_reason_draw_their_sentences() {
+        let lock = FileFocus {
+            note: FileNote {
+                path: "Cargo.lock".to_owned(),
+                hidden: true,
+                reason: Some(HideReason::Generated),
+                same_as: None,
+                hunks: Vec::new(),
+            },
+            context: 1,
+            relaxed_context: 3,
+        };
+        let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+        pane.refresh(
+            vec![file("a.rs", "one"), file("Cargo.lock", "two")],
+            vec![None, Some(lock)],
+        );
+        pane.set_risks(Risks::new(vec![Risk {
+            repo: String::new(),
+            file: "a.rs".to_owned(),
+            lines: Some((1, 4)),
+            why: "drops\na lock".to_owned(),
+        }]));
+
+        assert_eq!(
+            (why_view(pane.state(), 1), risk_view(pane.state(), 0)),
+            (
+                Some(RowView::Why {
+                    text: "A tool writes this, so read what it is made from instead.".to_owned()
+                }),
+                Some(RowView::Risk {
+                    text: "\u{25b2} L1\u{2013}4 risk: drops a lock".to_owned()
+                })
+            )
+        );
     }
 
     #[test]

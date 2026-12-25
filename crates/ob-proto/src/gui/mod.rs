@@ -1222,7 +1222,7 @@ pub struct Proposals {
 }
 
 /// A line range the agent flagged for the reviewer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub struct Risk {
     pub repo: String,
     pub file: String,

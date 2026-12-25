@@ -11,6 +11,7 @@ use crate::scenario::Scenario;
 
 /// The GUI sends a few hundred bytes.
 const MAX_HEAD: usize = 8 * 1024;
+const MAX_BODY: u64 = 8 * 1024;
 /// A silent stream gets a keep-alive comment, as obd's heartbeat does.
 const HEARTBEAT: Duration = Duration::from_secs(15);
 const HELLO_FRAME: &str = ": connected\n\nevent: hello\ndata: {\"schemaVersion\":1}\n\n";
@@ -166,6 +167,16 @@ fn read_head(stream: &mut UnixStream) -> Option<String> {
     Some(String::from_utf8_lossy(&head).into_owned())
 }
 
+fn drain_body(stream: &mut UnixStream, head: &str) {
+    let length = head
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<u64>().ok())
+        .unwrap_or(0);
+    let _drained = std::io::copy(&mut stream.take(length.min(MAX_BODY)), &mut std::io::sink());
+}
+
 fn respond(stream: &mut UnixStream, status: u16, body: &str) {
     let text = format!(
         "HTTP/1.0 {status} Fixture\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
@@ -188,6 +199,9 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
     let Some((method, path)) = request_line(&head) else {
         return respond(&mut stream, 400, "{\"error\":\"bad request\"}");
     };
+    if method == "POST" {
+        drain_body(&mut stream, &head);
+    }
     match (method, path) {
         ("GET", "/events") => follow(stream, shared),
         ("GET", "/v1/hello") => respond(&mut stream, 200, HELLO_BODY),
@@ -198,7 +212,7 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
             });
             respond(&mut stream, reply.status, &reply.body);
         }
-        ("POST", data::ACTION_PATH) => {
+        ("POST", data::ACTION_PATH | data::LOG_PATH) => {
             let (status, body) = table
                 .get(path)
                 .map_or((202, "{}"), |reply| (reply.status, reply.body.as_str()));

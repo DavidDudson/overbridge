@@ -17,7 +17,7 @@
       },
       {
         "label": "app #7",
-        "url": "https://example.test/app/pull/7",
+        "url": "https://example.test/o/app/pull/7",
         "status": "failing",
         "pr": {
           "repo": "app",

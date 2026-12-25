@@ -39,6 +39,8 @@ const REVIEW: &str = include_str!("../../../proto/fixtures/gui/gui-review.full.j
 const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.json");
 const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
 pub(crate) const ACTION_PATH: &str = "/v1/action";
+pub(crate) const LOG_PATH: &str = "/ci/logs";
+const FAILED_LOG: &str = "check 'lint' [fetched]\nlint: clippy\n  error: unused variable: `slug`\n    --> src/ci/logs.rs:106:5\n  error: could not compile `app` due to 1 previous error\n";
 /// A backup whose push was refused.
 const ACTION_FAILED: &str = r#"{"id":"fixture","status":"failed","output":"","error":"overbridge: backing up ws1/app failed: remote rejected; nothing was removed"}"#;
 const SIDEBAR_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.empty.json");
@@ -434,6 +436,10 @@ pub(crate) fn table(scenario: Scenario) -> Table {
             for (name, top) in HEADERS {
                 served.insert(format!("/view/top/{name}"), reply(&load(top)));
             }
+            served.insert(
+                LOG_PATH.to_owned(),
+                reply(&json!({"ok": true, "text": FAILED_LOG})),
+            );
 
             return served;
         }

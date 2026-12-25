@@ -26,6 +26,31 @@ pub fn reasons(note: &FileNote) -> Vec<&HideReason> {
     found
 }
 #[must_use]
+pub const fn safe_to_skip(reason: &HideReason) -> Option<&'static str> {
+    Some(match reason {
+        HideReason::Format => "Only spacing and line breaks changed.",
+        HideReason::Imports => "Only import lines changed.",
+        HideReason::Moved => "The same code, moved to another place.",
+        HideReason::Comments => "Only comments changed, no code.",
+        HideReason::Generated => "A tool writes this, so read what it is made from instead.",
+        HideReason::Renamed => "Only the name of the file changed.",
+        HideReason::Mode => "Only the file mode changed.",
+        HideReason::Tests => "A new test or story file, which ships no product code.",
+        HideReason::Repeated => "The same edit, line for line, as a file shown above.",
+        HideReason::Docs => "Documentation only. Agent instruction files are never hidden.",
+        HideReason::Identifiers => {
+            "One name became another the same way everywhere, and no added line uses the old one."
+        }
+        HideReason::Threaded => {
+            "The same words were added or removed on several lines, and the first is shown."
+        }
+        HideReason::Modifiers => "Only export, readonly, declare or override changed.",
+        HideReason::Mirrors => "Restates a setting that another changed file already names.",
+        HideReason::Unrecognized(_) => return None,
+    })
+}
+
+#[must_use]
 pub(crate) fn shown(files: &[FileDiff], focus: &[Option<FileFocus>], relaxed: bool) -> Vec<Shown> {
     files
         .iter()
@@ -253,6 +278,8 @@ mod tests {
                 Row::Gap { lines, .. } => format!("G{lines}"),
                 Row::Pair { .. } => "P".to_owned(),
                 Row::Note { .. } | Row::Loose { .. } => "N".to_owned(),
+                Row::Why { file } => format!("Y{file}"),
+                Row::Risk { .. } => "R".to_owned(),
                 Row::Hidden { file } => {
                     file.map_or_else(|| "X".to_owned(), |file| format!("X{file}"))
                 }
@@ -379,7 +406,46 @@ mod tests {
             80,
         );
 
-        assert_eq!(rows(&state), "X X1 X0 X2");
+        assert_eq!(rows(&state), "X Y1 X1 Y0 X0 X2");
+    }
+
+    #[test]
+    fn a_reason_heading_counts_as_its_file_and_stays_put_when_another_heads_the_group() {
+        let diff = ["a.ts", "b.ts"]
+            .map(|path| {
+                format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-x\n+y\n")
+            })
+            .concat();
+        let hidden = |path, reason| Some(focus(path, true, &[Some(reason)]));
+        let mut state = DiffState::new(parse_diff(&diff).unwrap_or_default(), Mode::Inline);
+        let moved = hidden("b.ts", HideReason::Moved);
+        state.set_focus(vec![None, moved.clone()], 80);
+        state.pick_row(rows(&state).split(' ').count().saturating_sub(2), 80);
+        let on_heading = (state.on_hidden_file(), state.current_file());
+        state.set_focus(vec![hidden("a.ts", HideReason::Moved), moved], 80);
+
+        assert_eq!(
+            (on_heading, rows(&state), state.cursor()),
+            ((true, Some(1)), "X Y0 X0 X1".to_owned(), 3)
+        );
+    }
+
+    #[test]
+    fn a_reason_with_no_sentence_gets_no_heading() {
+        let mut state = state();
+        state.set_focus(
+            vec![
+                Some(focus("a.ts", true, &[Some(HideReason::Comments)])),
+                Some(focus(
+                    "Cargo.lock",
+                    true,
+                    &[Some(HideReason::Unrecognized("new".to_owned()))],
+                )),
+            ],
+            80,
+        );
+
+        assert_eq!(rows(&state), "X X1 Y0 X0");
     }
 
     #[test]
