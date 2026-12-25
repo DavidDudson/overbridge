@@ -5105,6 +5105,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-bindings-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-bindings",
+ "ob-config",
+ "ob-fs",
+ "ob-inbox",
+ "ob-proc",
+ "ob-proto",
+ "pretty_assertions",
+ "serde_json",
+ "sha1",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-browser"
 version = "0.1.0-dev"
 dependencies = [
@@ -6450,13 +6466,12 @@ name = "ob-worklist-run"
 version = "0.1.0-dev"
 dependencies = [
  "ob-bindings",
+ "ob-bindings-run",
  "ob-cli",
- "ob-config",
  "ob-fs",
  "ob-inbox",
  "ob-pane",
  "ob-prlist",
- "ob-proc",
  "ob-proto",
  "ob-spawn",
  "ob-work",
@@ -6505,6 +6520,8 @@ dependencies = [
  "ob-action",
  "ob-analytics",
  "ob-apps",
+ "ob-bindings",
+ "ob-bindings-run",
  "ob-cache",
  "ob-checkq",
  "ob-cli",

@@ -65,6 +65,7 @@ ob-pane = 2
 ob-explore = 4
 ob-decor = 2
 ob-bindings = 3
+ob-bindings-run = 4
 ob-worklist = 2
 ob-worklist-cmd = 4
 ob-prs-cmd = 4        # the Pull Requests tab's rows, stacks, stages and table

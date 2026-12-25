@@ -35,7 +35,7 @@ use ob_gui_views::{
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
-use crate::actions::{Actions, DOWN};
+use crate::actions::{self, Actions, DOWN};
 use crate::agent_heading::AgentHeading;
 use crate::agent_list;
 use crate::agent_picker;
@@ -1432,7 +1432,8 @@ impl Shell {
     /// True when a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
-        let popup = self.controller.prompt().is_some();
+        let popup = self.controller.prompt().is_some()
+            || (self.overlay == Overlay::Tab(Tab::Work) && self.tabs.prompting());
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.review.noting(), Field::Note),
@@ -1803,24 +1804,34 @@ impl Shell {
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
+        let bound = call.action == "binding-run";
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    actions.lock().map_or_else(
+                    let pending = actions.lock().map_or_else(
                         |_| Err("actions are unavailable".to_owned()),
-                        |mut actions| actions.post(&call),
-                    )
+                        |mut actions| actions.prepare(&call),
+                    );
+                    pending.and_then(actions::Pending::run)
                 })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(tab, result);
+                shell.tab_answered(tab, bound, result);
                 cx.notify();
             })
             .unwrap_or_default();
         })
         .detach();
     }
+    fn tab_answered(&mut self, tab: Tab, bound: bool, result: Result<String, String>) {
+        if bound {
+            self.tabs.work().ran(result);
+        } else {
+            self.tabs.posted(tab, result.map(drop));
+        }
+    }
+
     fn refresh_worklist(&self, cx: &Context<'_, Self>) {
         let daemon = self.daemon.clone().filter(|_| !self.link.down());
         cx.spawn(async move |this, cx| {
@@ -1849,6 +1860,24 @@ impl Shell {
             rows.iter().rposition(|row| row.selected).unwrap_or(first)
         };
         self.reviews_scroll.scroll_to_item(line);
+    }
+
+    fn binding_prompt_key(
+        &mut self,
+        tab: Tab,
+        keystroke: &gpui::Keystroke,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        if tab != Tab::Work || !self.tabs.prompting() {
+            return false;
+        }
+        self.tabs
+            .work()
+            .prompt_key(&key_of(keystroke), keystroke.key_char.as_deref());
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        true
     }
 
     fn running_key(
@@ -1887,6 +1916,9 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = &key_of(keystroke);
+        if self.binding_prompt_key(tab, keystroke, cx) {
+            return true;
+        }
         let outcome = if tab == Tab::Running {
             self.running_key(key, window, cx)
         } else if tab == Tab::Requests {
