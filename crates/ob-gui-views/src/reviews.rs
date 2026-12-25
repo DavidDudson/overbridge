@@ -225,7 +225,9 @@ fn change_line(entry: &PrChange, current: &str) -> ViewLine {
         format!("      {place} {}#{}", entry.repo, entry.number),
         Token::Ink,
     )];
-    if let Some(mut ci) = ci_span(entry.ci.as_deref()) {
+    let ci = entry.ci.as_deref();
+    let none = (ci == Some("none")).then(|| Span::new("no CI", Token::InkMuted));
+    if let Some(mut ci) = ci_span(ci).or(none) {
         ci.text.insert_str(0, "  ");
         spans.push(ci);
     }

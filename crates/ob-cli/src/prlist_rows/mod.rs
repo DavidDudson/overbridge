@@ -172,6 +172,20 @@ pub fn review_search(login: &str, org: Option<&str>) -> String {
     )
 }
 
+#[must_use]
+pub fn linked_command(query: &str) -> Vec<String> {
+    gh_graphql(field("query", query).to_vec())
+}
+
+#[must_use]
+pub fn linked_ci(node: &Value) -> String {
+    let Some(node) = node.as_object() else {
+        return ci_of_checks(None, &[]).to_owned();
+    };
+    let checks: Vec<Check> = nodes(contexts(node)).into_iter().map(check_of).collect();
+    ci_of_checks(rollup_state(node).as_deref(), &checks).to_owned()
+}
+
 /// The page size for a full read, from the probe's count.
 #[must_use]
 pub fn page_size_for(count: usize) -> usize {

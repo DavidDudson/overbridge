@@ -29,6 +29,8 @@ pub struct Row {
     pub items: Vec<String>,
     #[serde(default)]
     pub after: Vec<String>,
+    #[serde(default)]
+    pub linked: Vec<change::Linked>,
 }
 
 /// Workspace opened to review a PR, with its findings.
@@ -104,21 +106,25 @@ pub fn prs(input: Input) -> Prs {
     let mut changed = changed.into_iter();
     let rows = rows
         .into_iter()
-        .map(|Row { mut row, seen_at, .. }| {
-            row.change = changed.next().unwrap_or_default();
-            let team = row.group.as_deref() == Some("team");
+        .map(
+            |Row {
+                 mut row, seen_at, ..
+             }| {
+                row.change = changed.next().unwrap_or_default();
+                let team = row.group.as_deref() == Some("team");
 
-            row.silenced = silence
-                .silences(&row.url, team, seen_at.as_deref())
-                .then_some(true);
-            row.review = envs
-                .iter()
-                .find(|env| {
-                    reviews && env.slug.eq_ignore_ascii_case(&row.repo) && env.pr == row.number
-                })
-                .map(review_of);
-            row
-        })
+                row.silenced = silence
+                    .silences(&row.url, team, seen_at.as_deref())
+                    .then_some(true);
+                row.review = envs
+                    .iter()
+                    .find(|env| {
+                        reviews && env.slug.eq_ignore_ascii_case(&row.repo) && env.pr == row.number
+                    })
+                    .map(review_of);
+                row
+            },
+        )
         .collect();
 
     let review_env = review_env.filter(|_| reviews);
