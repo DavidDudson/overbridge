@@ -5,8 +5,9 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 
 use crate::worklist_board::{
-    Columns, Ctx, Fail, Rows, js_trim, opt_obj, opt_str, row_json, status_from_column, str_list,
+    Columns, Ctx, Fail, js_trim, opt_obj, opt_str, row_json, status_from_column, str_list,
 };
+use crate::worklist_waits::{MAX_OUTSIDE, Walk};
 
 /// The JQL filter used when the config sets none.
 const DEFAULT_JQL: &str = r#"(sprint in openSprints() OR statusCategory = "In Progress")"#;
@@ -19,6 +20,8 @@ const EPIC_LOOKUPS: usize = 2;
 
 /// How many levels above a listed ticket are read to find its initiative.
 const INITIATIVE_LOOKUPS: usize = 3;
+
+const BLOCKED_BATCH: usize = 50;
 
 fn priority_of(name: &str) -> Option<i64> {
     match js_trim(name).to_lowercase().as_str() {
@@ -254,8 +257,7 @@ fn epic_of<'a>(issue: &Info, known: &'a HashMap<String, Info>, depth: usize) -> 
     }
 }
 
-/// Tickets that block `issue` and are still open.
-fn open_blockers(issue: &Value) -> Result<Vec<Value>, Fail> {
+fn open_linked(issue: &Value, side: &str) -> Result<Vec<String>, Fail> {
     let links = match issue.pointer("/fields/issueLinks") {
         None | Some(Value::Null) => return Ok(Vec::new()),
         Some(Value::Array(arg)) => arg,
@@ -272,7 +274,7 @@ fn open_blockers(issue: &Value) -> Result<Vec<Value>, Fail> {
         if name.as_deref() != Some("Blocks") && inward.as_deref() != Some("is blocked by") {
             continue;
         }
-        let Some(linked) = opt_obj(left.get("inwardIssue"))? else {
+        let Some(linked) = opt_obj(left.get(side))? else {
             continue;
         };
         let status = opt_str(
@@ -293,10 +295,48 @@ fn open_blockers(issue: &Value) -> Result<Vec<Value>, Fail> {
             .and_then(Value::as_str)
             .ok_or(Fail::Unsupported)?;
 
-        out.push(json!(key));
+        out.push(key.to_owned());
     }
 
     Ok(out)
+}
+
+fn take_blocked(walk: &mut Walk<String>, issue: &Value) -> Result<(), Fail> {
+    let Some(key) = issue.get("key").and_then(Value::as_str) else {
+        return Err(Fail::Unsupported);
+    };
+
+    walk.reading(key);
+
+    for blocked in open_linked(issue, "outwardIssue")? {
+        walk.edge(key, &blocked, blocked.clone());
+    }
+
+    Ok(())
+}
+
+pub(crate) fn follow_blocked(ctx: &Ctx<'_>, walk: &mut Walk<String>) -> Result<(), Fail> {
+    let mut followed: usize = 0;
+
+    while !walk.queue.is_empty() {
+        if followed >= MAX_OUTSIDE {
+            walk.capped = true;
+            break;
+        }
+        let size = BLOCKED_BATCH
+            .min(walk.queue.len())
+            .min(MAX_OUTSIDE.saturating_sub(followed));
+        let keys = walk.queue.drain(..size).collect::<Vec<_>>().join(",");
+
+        followed = followed.saturating_add(size);
+        let jql = format!("project IS NOT EMPTY AND key in ({keys})");
+
+        for issue in search(ctx, &jql, "the blocked tickets")? {
+            take_blocked(walk, &issue)?;
+        }
+    }
+
+    Ok(())
 }
 
 fn jql_of(project: &str, filter: Option<&str>) -> String {
@@ -320,23 +360,15 @@ struct Listing<'a> {
     known: HashMap<String, Info>,
 }
 
-/// `jira issue list`'s tickets for `project`, as the JSON array it prints.
-fn list_issues(ctx: &Ctx<'_>, project: &str, filter: Option<&str>) -> Result<Vec<Value>, Fail> {
-    let cmd: Vec<String> = [
-        "jira",
-        "issue",
-        "list",
-        "--jql",
-        &jql_of(project, filter),
-        "--raw",
-    ]
-    .map(str::to_owned)
-    .to_vec();
+fn search(ctx: &Ctx<'_>, jql: &str, what: &str) -> Result<Vec<Value>, Fail> {
+    let cmd: Vec<String> = ["jira", "issue", "list", "--jql", jql, "--raw"]
+        .map(str::to_owned)
+        .to_vec();
     let result = ctx.runner.run(&cmd);
 
     if !result.ok {
         return Err(Fail::Failed(format!(
-            "jira: reading {project} failed: {}. Check `jira me` works and project-management.worklist-jql is valid JQL",
+            "jira: reading {what} failed: {}. Check `jira me` works and project-management.worklist-jql is valid JQL",
             if result.stderr.is_empty() {
                 &result.stdout
             } else {
@@ -362,16 +394,23 @@ fn list_issues(ctx: &Ctx<'_>, project: &str, filter: Option<&str>) -> Result<Vec
 /// # Errors
 ///
 /// Returns [`Fail::Failed`] when `jira` cannot list the tickets or their ancestors, and [`Fail::Unsupported`] when a reply has an unexpected shape.
-pub fn jira_rows(
+pub(crate) fn jira_rows(
     ctx: &Ctx<'_>,
     project: &str,
     repos: &[String],
     filter: Option<&str>,
     site: Option<&str>,
-) -> Rows {
-    let issues = list_issues(ctx, project, filter)?;
+) -> Result<(Vec<Value>, Walk<String>), Fail> {
+    let issues = search(ctx, &jql_of(project, filter), project)?;
     let listed = issues.iter().map(info_of).collect::<Result<Vec<_>, _>>()?;
     let keys: HashSet<String> = listed.iter().map(|index| index.key.clone()).collect();
+    let mut walk = Walk::default();
+
+    walk.see(keys.iter().cloned());
+
+    for issue in &issues {
+        take_blocked(&mut walk, issue)?;
+    }
     let ancestors = ancestors_of(ctx, &listed, &keys, 0)?;
     let known: HashMap<String, Info> = listed
         .iter()
@@ -390,7 +429,7 @@ pub fn jira_rows(
         rows.push(ticket_row(&listing, issue, info)?);
     }
 
-    Ok(rows)
+    Ok((rows, walk))
 }
 
 /// The parent, epic, priority and type of a ticket, for the ones that have them.
@@ -498,7 +537,7 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
             )),
         ),
         ("labels", json!(str_list(field("labels"))?)),
-        ("blockedBy", Value::Array(open_blockers(issue)?)),
+        ("blockedBy", json!(open_linked(issue, "inwardIssue")?)),
         (
             "updatedAt",
             json!(opt_str(field("updated"))?.unwrap_or_default()),
@@ -606,7 +645,8 @@ mod tests {
             None,
             Some("https://j.example/"),
         )
-        .unwrap();
+        .unwrap()
+        .0;
 
         assert_eq!(
             rows,
@@ -660,7 +700,7 @@ mod tests {
             now: &now,
         };
 
-        let rows = jira_rows(&ctx, "ENG", &[], None, None).unwrap();
+        let rows = jira_rows(&ctx, "ENG", &[], None, None).unwrap().0;
         let read = ["level", "epic", "initiative", "initiativeTitle", "text"]
             .map(|key| rows[0].get(key).and_then(Value::as_str));
 
@@ -693,6 +733,75 @@ mod tests {
         assert_eq!(
             [2, 1, 0, -1].map(level),
             ["initiative", "epic", "task", "subtask"]
+        );
+    }
+
+    fn linked(key: &str, side: &str, other: &str, status: &str) -> Value {
+        json!({"key":key,"fields":{"issueLinks":[{"type":{"name":"Blocks"},side:{"key":other,"fields":{"status":{"name":status}}}}]}})
+    }
+
+    #[test]
+    fn open_blocked_tickets_outside_the_list_are_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let listed = json!([
+            linked("ENG-1", "outwardIssue", "OPS-2", "To Do"),
+            linked("ENG-5", "outwardIssue", "OPS-9", "Done"),
+        ]);
+        let outside = json!([linked("OPS-2", "outwardIssue", "OPS-3", "To Do")]);
+        let runner = Fake {
+            replies: vec![
+                ("currentUser", ok(&listed.to_string())),
+                ("key in (OPS-2)", ok(&outside.to_string())),
+                ("key in (OPS-3)", ok("[]")),
+            ],
+            calls: RefCell::new(Vec::new()),
+        };
+        let ctx = Ctx {
+            runner: &runner,
+            values: &values,
+            vars: &|_| None,
+            now: &|| 0,
+        };
+        let (_, mut walk) = jira_rows(&ctx, "ENG", &[], None, None).unwrap();
+        follow_blocked(&ctx, &mut walk).unwrap();
+
+        assert_eq!(
+            walk.waits("ENG"),
+            [
+                json!({"repo":"ENG","blocker":"ENG-1","blocked":"OPS-2"}),
+                json!({"repo":"ENG","blocker":"OPS-2","blocked":"OPS-3"}),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_walk_stops_at_the_cap_and_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let runner = Fake {
+            replies: vec![("key in (", ok("[]"))],
+            calls: RefCell::new(Vec::new()),
+        };
+        let ctx = Ctx {
+            runner: &runner,
+            values: &values,
+            vars: &|_| None,
+            now: &|| 0,
+        };
+        let mut walk = Walk::default();
+
+        for number in 0..201 {
+            let key = format!("OPS-{number}");
+
+            walk.edge("ENG-1", &key, key.clone());
+        }
+        follow_blocked(&ctx, &mut walk).unwrap();
+
+        assert_eq!(runner.calls.borrow().len(), 4);
+        assert_eq!(
+            walk.limits(),
+            ["more than 200 tickets wait outside the list, counting stopped there"]
         );
     }
 }

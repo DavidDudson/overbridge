@@ -7,29 +7,26 @@ use crate::worklist_pr::repository_of;
 
 const BATCH: usize = 25;
 
-const MAX_OUTSIDE: usize = 200;
+pub(crate) const MAX_OUTSIDE: usize = 200;
 
 const PAGE: usize = 50;
 
 pub(crate) const BLOCKING: &str =
     "blocking(first:50){pageInfo{hasNextPage}nodes{number url state repository{nameWithOwner}}}";
 
-pub(crate) struct Walk {
+pub(crate) struct Walk<T = (String, u64)> {
     seen: HashSet<String>,
-    queue: VecDeque<(String, u64)>,
+    pub(crate) queue: VecDeque<T>,
     edges: Vec<(String, String)>,
     reread: Vec<String>,
     truncated: bool,
-    capped: bool,
+    pub(crate) capped: bool,
 }
 
-impl Walk {
-    pub(crate) fn new(rows: &[Value]) -> Self {
+impl<T> Default for Walk<T> {
+    fn default() -> Self {
         Self {
-            seen: rows
-                .iter()
-                .filter_map(|row| row.get("url")?.as_str().map(str::to_owned))
-                .collect(),
+            seen: HashSet::new(),
             queue: VecDeque::new(),
             edges: Vec::new(),
             reread: Vec::new(),
@@ -37,12 +34,65 @@ impl Walk {
             capped: false,
         }
     }
+}
+
+impl<T> Walk<T> {
+    pub(crate) fn see(&mut self, listed: impl IntoIterator<Item = String>) {
+        self.seen.extend(listed);
+    }
+
+    pub(crate) fn reading(&mut self, blocker: &str) {
+        self.reread.push(blocker.to_owned());
+    }
+
+    pub(crate) fn edge(&mut self, from: &str, to: &str, next: T) {
+        self.edges.push((from.to_owned(), to.to_owned()));
+
+        if self.seen.insert(to.to_owned()) {
+            self.queue.push_back(next);
+        }
+    }
+
+    pub(crate) fn limits(&self) -> Vec<String> {
+        let capped = self.capped.then(|| {
+            format!("more than {MAX_OUTSIDE} tickets wait outside the list, counting stopped there")
+        });
+        let truncated = self.truncated.then(|| {
+            format!("a ticket blocks more than {PAGE} others, only the first {PAGE} are counted")
+        });
+
+        capped.into_iter().chain(truncated).collect()
+    }
+
+    pub(crate) fn reread(&self) -> Vec<String> {
+        self.reread.clone()
+    }
+
+    pub(crate) fn waits(self, repo: &str) -> Vec<Value> {
+        self.edges
+            .into_iter()
+            .map(|(blocker, blocked)| json!({ "repo": repo, "blocker": blocker, "blocked": blocked }))
+            .collect()
+    }
+}
+
+impl Walk {
+    pub(crate) fn new(rows: &[Value]) -> Self {
+        let mut walk = Self::default();
+
+        walk.see(
+            rows.iter()
+                .filter_map(|row| row.get("url")?.as_str().map(str::to_owned)),
+        );
+
+        walk
+    }
 
     pub(crate) fn take(&mut self, blocker: &str, issue: &Value) {
         if blocker.is_empty() {
             return;
         }
-        self.reread.push(blocker.to_owned());
+        self.reading(blocker);
         self.truncated |= issue
             .pointer("/blocking/pageInfo/hasNextPage")
             .and_then(Value::as_bool)
@@ -64,11 +114,7 @@ impl Walk {
                 continue;
             };
 
-            self.edges.push((blocker.to_owned(), url.to_owned()));
-
-            if self.seen.insert(url.to_owned()) {
-                self.queue.push_back((slug.to_owned(), number));
-            }
+            self.edge(blocker, url, (slug.to_owned(), number));
         }
     }
 
@@ -118,28 +164,6 @@ impl Walk {
 
             self.take(url, issue);
         }
-    }
-
-    pub(crate) fn limits(&self) -> Vec<String> {
-        let capped = self.capped.then(|| {
-            format!("more than {MAX_OUTSIDE} tickets wait outside the list, counting stopped there")
-        });
-        let truncated = self.truncated.then(|| {
-            format!("a ticket blocks more than {PAGE} others, only the first {PAGE} are counted")
-        });
-
-        capped.into_iter().chain(truncated).collect()
-    }
-
-    pub(crate) fn reread(&self) -> Vec<String> {
-        self.reread.clone()
-    }
-
-    pub(crate) fn waits(self, repo: &str) -> Vec<Value> {
-        self.edges
-            .into_iter()
-            .map(|(blocker, blocked)| json!({ "repo": repo, "blocker": blocker, "blocked": blocked }))
-            .collect()
     }
 }
 
