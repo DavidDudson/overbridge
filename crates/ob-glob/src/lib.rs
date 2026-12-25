@@ -1,4 +1,5 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+//! The `*`-only wildcard match, built on `globset`.
 
 use globset::GlobBuilder;
 
