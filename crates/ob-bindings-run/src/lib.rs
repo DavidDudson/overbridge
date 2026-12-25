@@ -1,3 +1,5 @@
+//! Runs a root-config key binding on this machine, for the Tickets pane and obd.
+
 use std::fmt::Write as _;
 use std::fs::File;
 use std::os::unix::process::CommandExt as _;
