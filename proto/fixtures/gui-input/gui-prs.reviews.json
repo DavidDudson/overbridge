@@ -1,6 +1,7 @@
 {
   "kind": "reviews",
   "at": 1760000000000,
+  "reviewEnv": true,
   "rows": [
     {
       "repo": "acme/app",

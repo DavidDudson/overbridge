@@ -59,7 +59,16 @@ const WORK: &[Row] = &[
     row(&["3"], "Blocked"),
     CLOSE,
 ];
-const REVIEWS: &[Row] = &[DOWN, UP, row(&["tab"], "Yours or asked of you"), CLOSE];
+const REVIEWS: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["s"], "Sort"),
+    row(&["x"], "Silence or un-silence"),
+    row(&["o"], "Open on GitHub"),
+    row(&["enter"], "Open the review workspace"),
+    row(&["tab"], "Yours or asked of you"),
+    CLOSE,
+];
 const PERF: &[Row] = &[row(&["tab"], "Next table"), row(&["s"], "Sort"), CLOSE];
 const REQUESTS: &[Row] = &[
     DOWN,

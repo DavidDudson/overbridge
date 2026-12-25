@@ -1,6 +1,9 @@
 //! Every colour is a theme [`Token`].
 
-use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, rgb};
+use gpui::{
+    AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
+    StatefulInteractiveElement as _, Styled as _, div, px, rgb,
+};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::{Theme, Token, metrics::size};
 use ob_gui_views::{Mark, ViewLine};
@@ -12,6 +15,18 @@ const GAP: f32 = 6.0;
 
 pub(crate) fn lines(rows: &[ViewLine], theme: &Theme) -> impl IntoElement {
     column(rows, theme)
+}
+
+/// `scroll_to_item` on `scroll` brings a row into view.
+pub(crate) fn scrolled(
+    rows: &[ViewLine],
+    theme: &Theme,
+    scroll: &ScrollHandle,
+) -> impl IntoElement + use<> {
+    column(rows, theme)
+        .id("scrolled-lines")
+        .overflow_y_scroll()
+        .track_scroll(scroll)
 }
 
 pub(crate) fn grid(
