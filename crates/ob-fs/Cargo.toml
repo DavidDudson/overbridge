@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 hmac.workspace = true
+rustix = { workspace = true, features = ["fs"] }
 serde.workspace = true
 # preserve_order keeps state.json key order.
 serde_json = { workspace = true, features = ["preserve_order"] }

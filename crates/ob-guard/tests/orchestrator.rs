@@ -156,3 +156,22 @@ fn orchestrator_refuses_what_the_audit_let_through() {
         assert!(!refused(&tool(name)), "{name}");
     }
 }
+
+#[test]
+fn a_read_only_root_config_is_never_answered_with_guard_apply() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("config.yml");
+    std::fs::write(&config, "guard: {}\n").unwrap();
+    let mut perms = std::fs::metadata(&config).unwrap().permissions();
+    perms.set_readonly(true);
+    std::fs::set_permissions(&config, perms).unwrap();
+    let ctx = ctx_of(&serde_json::json!({ "root": root.path(), "home": "/home/u" }));
+
+    let verdict = orchestrator::check(&bash(&format!("rm {}", config.display())).unwrap(), &ctx);
+
+    let Verdict::Block(reason) = verdict else {
+        panic!("{verdict:?}");
+    };
+    assert!(reason.contains("source that generates the file"), "{reason}");
+    assert!(!reason.contains("guard apply"), "{reason}");
+}
