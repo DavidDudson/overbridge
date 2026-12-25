@@ -189,3 +189,38 @@ pub fn resume_all(meta: &Path, cont: &dyn Fn(u32)) -> std::io::Result<Vec<String
     }
     Ok(state.asleep.into_iter().map(|text| text.ws).collect())
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        reason = "a failing setup should panic with its message"
+    )]
+
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    #[test]
+    fn a_sleeper_in_the_old_file_moves_into_the_reclaim_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path();
+        fs::write(
+            legacy_pressure_path(meta),
+            r#"{"level":2,"asleep":[{"ws":"w1","pids":[5]}],"reasons":["cpu"]}"#,
+        )
+        .unwrap();
+
+        write_pressure(meta, &read_pressure(meta)).unwrap();
+        let kept = read_pressure(meta);
+
+        assert_eq!(
+            (
+                kept.level,
+                kept.asleep.first().map(|each| each.pids.clone()),
+                kept.reasons,
+                legacy_pressure_path(meta).exists(),
+            ),
+            (2, Some(vec![5]), Vec::new(), false)
+        );
+    }
+}
