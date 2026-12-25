@@ -726,6 +726,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         report
     });
     port.soft("blockers", "the PR blocker pass");
+    port.soft("armada", "the armada pass");
     port.soft("reviews", "the review tick");
     // last, so an event written this beat wakes this beat
     wake_from_inbox(&port, &run.meta, enabled);

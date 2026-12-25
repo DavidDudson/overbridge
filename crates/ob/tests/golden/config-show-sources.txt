@@ -76,3 +76,5 @@ sandbox.rules: []  # default
 mux.hidden-poll: 30s  # default
 sidebar-run.presence.every: 10s  # default
 sidebar-run.presence.timeout: 5s  # default
+armada.mode: merge  # default
+armada.max-parallel: 4  # default

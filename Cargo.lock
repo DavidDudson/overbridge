@@ -4966,6 +4966,7 @@ dependencies = [
  "anyhow",
  "assert_cmd",
  "ob-action",
+ "ob-armada",
  "ob-check",
  "ob-checkq",
  "ob-cli",
@@ -5039,6 +5040,17 @@ version = "6.1.0"
 dependencies = [
  "pretty_assertions",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-armada"
+version = "6.1.0"
+dependencies = [
+ "ob-section",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
 ]
 
 [[package]]
@@ -5593,6 +5605,7 @@ version = "6.1.0"
 dependencies = [
  "ob-action",
  "ob-apps",
+ "ob-armada",
  "ob-checkq",
  "ob-cli",
  "ob-config",
@@ -5610,6 +5623,7 @@ dependencies = [
  "ob-section",
  "ob-shellview",
  "ob-spawn",
+ "ob-stack",
  "ob-stacks",
  "ob-sweep",
  "ob-units",

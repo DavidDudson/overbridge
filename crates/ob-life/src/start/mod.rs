@@ -1,4 +1,4 @@
-//! `overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude]`: the work item gets its own workspace, or its existing one
+//! `overbridge start <repo> <id> [--prompt text] [--base branch] [--here] [--unique] [--agent claude]`: the work item gets its own workspace, or its existing one
 //! is shown.
 //!
 //! `overbridge start <repo> --task <slug> --prompt <text>` does the same for work with no item yet.
@@ -39,6 +39,8 @@ use crate::tab::show_tab;
 mod many;
 mod stack;
 
+pub(crate) use many::read_pressure;
+
 const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude]";
 
 /// How long a git call may run.
@@ -53,6 +55,8 @@ struct Flags<'flags> {
     here: bool,
     unique: bool,
     agent: Option<&'flags str>,
+    /// The branch of origin a new branch is cut from, instead of the default.
+    base: Option<&'flags str>,
 }
 
 /// The prompt a caller passed, and the one a newly opened tab falls back to without it.
@@ -60,6 +64,15 @@ struct Flags<'flags> {
 struct Prompts<'prompts> {
     prompt: Option<&'prompts str>,
     default: Option<&'prompts str>,
+}
+
+/// The settings `repo` resolves to on its default branch.
+pub(crate) fn repo_config(ctx: &Ctx<'_>, repo: &str) -> Result<Value, Failure> {
+    let spec = get_repo(ctx, repo)?;
+    let default = ob_git::default_branch(&ctx.env.root, &spec, GIT_LIMIT)
+        .map_err(|fault| Failure::say(fault.to_string()))?;
+
+    committed_config(ctx, &spec, &default)
 }
 
 /// The settings the item's repo resolves to: its committed `overbridge.yml` under the root config's layers.
@@ -283,6 +296,8 @@ struct Opened<'open> {
     same: &'open dyn Fn(&str) -> bool,
     /// Whether `branch` is named after the workspace (`task/<name>`), so it follows the name picked.
     task: bool,
+    /// The branch of origin `branch` is cut from, instead of the default.
+    base: Option<&'open str>,
 }
 
 impl<'open> Opened<'open> {
@@ -407,11 +422,13 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
 
         return Ok(());
     }
+    let base = at.base.map(|base| format!("origin/{base}"));
     let claimed = checkout(
         ctx,
         (name, repo),
         branch,
         &Options {
+            base: base.as_deref(),
             fetch: false,
             ..Options::plain()
         },
@@ -553,6 +570,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
             topic: &item_topic(repo, id),
             same: &|held| item.names.id_from_branch(held).unwrap_or_default() == id,
             task: false,
+            base: flags.base,
         },
     )
 }
@@ -560,6 +578,12 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
 /// Which flags make this start a mistake.
 fn refuse(parsed: &Parsed) -> Result<(), Failure> {
     check_agent(parsed.value("agent"))?;
+
+    let single = !parsed.flag("many") && !parsed.flag("stack") && parsed.value("task").is_none();
+
+    if parsed.value("base").is_some() && !single {
+        return Err(Failure::say("--base only goes with one item"));
+    }
 
     if parsed.value("name").is_some() && !parsed.flag("stack") && !parsed.flag("many") {
         return Err(Failure::say("--name only goes with --stack"));
@@ -611,6 +635,7 @@ fn start_task(
             topic: &format!("task:{repo}:{slug}"),
             same: &|held| held.starts_with(TASK_PREFIX),
             task: true,
+            base: None,
         },
     )
 }
@@ -691,6 +716,7 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "jobs",
             "wait-seconds",
             "stagger-seconds",
+            "base",
         ],
         &["stack", "here", "many", "unique"],
     )?;
@@ -722,6 +748,7 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
                 here: false,
                 unique: false,
                 agent: parsed.value("agent"),
+                base: None,
             },
         );
     }
@@ -737,6 +764,7 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             here: parsed.flag("here"),
             unique: parsed.flag("unique"),
             agent: parsed.value("agent"),
+            base: parsed.value("base"),
         },
     )
 }

@@ -15,6 +15,7 @@ mod admin;
 mod agent_exec;
 mod agent_invocation;
 mod args;
+mod armada;
 mod block;
 mod branches;
 mod branches_cmd;
@@ -140,6 +141,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["next"],
     &["icebox"],
     &["block"],
+    &["armada"],
     &["relaunch"],
     &["claude"],
     &["agent-exec"],
@@ -318,6 +320,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
         ["next", ..] => next::run(&mut ctx),
         ["icebox", rest @ ..] => icebox::run(&mut ctx, rest),
+        ["armada", rest @ ..] => armada::run(&mut ctx, rest),
         ["block", rest @ ..] => block::run(&mut ctx, rest),
         ["relaunch", rest @ ..] => relaunch::run(&mut ctx, rest),
         ["model", rest @ ..] => model::run(&mut ctx, rest),
