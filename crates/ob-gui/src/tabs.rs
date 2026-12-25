@@ -20,16 +20,18 @@ pub(crate) enum Tab {
     Prs,
     /// `@requests`: what waits on the user's decision.
     Requests,
+    Running,
     /// `@perf`: the review statistics.
     Perf,
     Orchestrator,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Work,
         Self::Prs,
         Self::Requests,
+        Self::Running,
         Self::Perf,
         Self::Orchestrator,
     ];
@@ -40,6 +42,7 @@ impl Tab {
             Self::Work => "@work",
             Self::Prs => "@prs",
             Self::Requests => "@requests",
+            Self::Running => "@running",
             Self::Perf => "@perf",
             Self::Orchestrator => ORCHESTRATOR,
         }
@@ -50,6 +53,7 @@ impl Tab {
             Self::Work => "Tickets",
             Self::Prs => "Pull Requests",
             Self::Requests => "Requests",
+            Self::Running => "Running",
             Self::Perf => "Stats",
             Self::Orchestrator => "Orchestrator",
         }
@@ -64,6 +68,7 @@ impl Tab {
             Self::Work => vec![ViewKey::Worklist],
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
             Self::Requests => vec![ViewKey::Requests],
+            Self::Running => vec![ViewKey::Apps],
             Self::Perf => vec![ViewKey::Stats],
             Self::Orchestrator => Vec::new(),
         }
@@ -164,7 +169,9 @@ impl Tabs {
     pub(crate) fn posted(&mut self, tab: Tab, result: Result<(), String>) {
         match tab {
             Tab::Prs => self.prs.posted(result),
-            Tab::Work | Tab::Requests | Tab::Perf | Tab::Orchestrator => self.work.posted(result),
+            Tab::Work | Tab::Requests | Tab::Running | Tab::Perf | Tab::Orchestrator => {
+                self.work.posted(result);
+            }
         }
     }
     pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {
@@ -172,7 +179,7 @@ impl Tabs {
             Tab::Work => self.work.key(key),
             Tab::Prs => self.prs.key(key),
             Tab::Perf => self.stats.key(key),
-            Tab::Requests | Tab::Orchestrator => KeyOutcome::Ignored,
+            Tab::Requests | Tab::Running | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
 
@@ -181,7 +188,7 @@ impl Tabs {
             Tab::Work => self.work.view(),
             Tab::Prs => self.prs.view(),
             Tab::Perf => self.stats.view(),
-            Tab::Requests | Tab::Orchestrator => Vec::new(),
+            Tab::Requests | Tab::Running | Tab::Orchestrator => Vec::new(),
         }
     }
 }
@@ -208,6 +215,7 @@ mod tests {
                 "Tab: @work Tickets",
                 "Tab: @prs Pull Requests",
                 "Tab: @requests Requests",
+                "Tab: @running Running",
                 "Tab: @perf Stats",
                 "Tab: @root Orchestrator",
             ]

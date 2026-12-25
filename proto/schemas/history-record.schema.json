@@ -180,6 +180,12 @@
         "command": {
           "type": "string"
         },
+        "cpuMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "exit": {
           "format": "int64",
           "type": "integer"
@@ -223,6 +229,12 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "peakBytes": {
+          "type": [
+            "number",
+            "null"
           ]
         },
         "queuedMs": {

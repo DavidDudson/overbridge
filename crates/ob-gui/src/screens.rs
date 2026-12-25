@@ -10,7 +10,7 @@ pub(crate) enum Screen {
     Fleet,
     Reviews,
     Work,
-    Requests,
+    Running,
     Perf,
 }
 
@@ -50,10 +50,10 @@ pub(crate) const SCREENS: [Row; 6] = [
         tab: Some(Tab::Work),
     },
     Row {
-        screen: Screen::Requests,
-        label: "Requests",
-        key: "alt-r",
-        tab: Some(Tab::Requests),
+        screen: Screen::Running,
+        label: "Running",
+        key: "f6",
+        tab: Some(Tab::Running),
     },
     Row {
         screen: Screen::Perf,
@@ -91,6 +91,7 @@ pub(crate) fn active(open: Option<Tab>) -> usize {
     SCREENS
         .iter()
         .position(|row| row.tab == open)
+        .or_else(|| SCREENS.iter().position(|row| row.screen == Screen::Fleet))
         .unwrap_or_default()
 }
 
@@ -114,7 +115,7 @@ mod tests {
                 ("Fleet", "F2".to_owned()),
                 ("Reviews", "F3".to_owned()),
                 ("Work", "F4".to_owned()),
-                ("Requests", "Alt-R".to_owned()),
+                ("Running", "F6".to_owned()),
                 ("Perf", "F9".to_owned()),
             ]
         );
@@ -129,6 +130,7 @@ mod tests {
             ("f9", Some(Screen::Perf)),
             ("f1", Some(Screen::Orchestrator)),
             ("f5", None),
+            ("f6", Some(Screen::Running)),
             ("shift-f4", None),
             ("alt-f4", None),
             ("ctrl-f2", None),
@@ -149,7 +151,8 @@ mod tests {
             (None, 1),
             (Some(Tab::Prs), 2),
             (Some(Tab::Work), 3),
-            (Some(Tab::Requests), 4),
+            (Some(Tab::Running), 4),
+            (Some(Tab::Requests), 1),
             (Some(Tab::Perf), 5),
         ];
 

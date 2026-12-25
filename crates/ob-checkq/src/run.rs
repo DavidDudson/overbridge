@@ -13,6 +13,7 @@ use ob_spawn::wait_within;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process_group};
 use thiserror::Error;
 
+use crate::cgroup::{self, Usage};
 use crate::ticket::{QueueOverrides, Ticket, file_name, read_tickets};
 use crate::watch::{StopReason, Watchdog, advance, exit_for};
 
@@ -332,6 +333,7 @@ pub struct Launch {
     pub silent: bool,
     /// With `capture`: also keep what the run printed (the last [`Limits::keep_bytes`] bytes) in [`Finished::output`].
     pub keep_output: bool,
+    pub usage_report: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -357,6 +359,7 @@ pub struct Finished {
     pub tail: String,
     /// What the run printed, when the spec asked to keep it.
     pub output: Option<String>,
+    pub usage: Option<Usage>,
 }
 
 type Kept = Arc<Mutex<Vec<u8>>>;
@@ -448,7 +451,16 @@ pub fn supervise(
     on_start: impl FnOnce(u32),
     clock: &dyn Fn() -> i64,
 ) -> io::Result<Finished> {
-    let mut child = spawn(spec)?;
+    let scoped = spec.usage_report.as_deref().and_then(|report| {
+        let cmd = cgroup::resolved(&spec.cmd, spec.cwd.as_deref(), &spec.env)?;
+        let cmd = cgroup::scoped(&cmd, report)?;
+
+        Some(Launch {
+            cmd,
+            ..spec.clone()
+        })
+    });
+    let mut child = spawn(scoped.as_ref().unwrap_or(spec))?;
     let pid = child.id();
     on_start(pid);
     let group = i64::from(pid);
@@ -522,6 +534,7 @@ pub fn supervise(
             .ok()
             .map(|right| String::from_utf8_lossy(&right).into_owned())
     });
+    let usage = spec.usage_report.as_deref().and_then(cgroup::take);
     Ok(match verdict {
         Some(value) => Finished {
             code: exit_for(value.reason),
@@ -529,6 +542,7 @@ pub fn supervise(
             stop_message: Some(value.message),
             tail,
             output,
+            usage,
         },
         None => Finished {
             code: exit_code_of(status),
@@ -536,6 +550,7 @@ pub fn supervise(
             stop_message: None,
             tail,
             output,
+            usage,
         },
     })
 }
@@ -743,6 +758,85 @@ mod tests {
         let (res, _) = run(&spec, ROOMY);
         let real = fs::canonicalize(dir.path()).expect("canonical");
         assert_eq!(res.tail, format!("yes\n{}", real.display()));
+    }
+
+    fn measured(script: &str, report: &Path) -> Launch {
+        Launch {
+            usage_report: Some(report.to_path_buf()),
+            ..sh(script)
+        }
+    }
+
+    fn has_scope(report: &Path) -> bool {
+        cgroup::scoped(&["true".to_owned()], report).is_some()
+    }
+
+    #[test]
+    fn a_run_without_a_scope_runs_as_before_and_has_no_usage() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let report = dir.path().join("no-such-dir/usage");
+        let (res, _) = run(&measured("echo ran; exit 3", &report), ROOMY);
+        assert_eq!((res.code, res.tail.as_str(), res.usage), (3, "ran", None));
+    }
+
+    #[test]
+    fn a_scoped_run_reports_the_peak_of_its_whole_tree() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let report = dir.path().join("usage");
+        if !has_scope(&report) {
+            return;
+        }
+        let script = "head -c 100000000 /dev/zero | tail | wc -c; echo '$HOME'; exit 3";
+        let (res, _) = run(&measured(script, &report), ROOMY);
+        assert_eq!((res.code, res.tail.as_str()), (3, "100000000\n$HOME"));
+        let usage = res.usage.expect("usage");
+        assert!(usage.peak_bytes >= 90_000_000, "{usage:?}");
+        assert!(usage.cpu_ms > 0, "{usage:?}");
+        assert!(!report.exists());
+    }
+
+    #[test]
+    fn a_scoped_run_keeps_the_command_environment() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let report = dir.path().join("usage");
+        if !has_scope(&report) {
+            return;
+        }
+        let spec = Launch {
+            env: vec![("out".into(), "kept".into()), ("a//b".into(), "odd".into())],
+            ..measured("echo $out; env | grep a//b", &report)
+        };
+        let (res, _) = run(&spec, ROOMY);
+        assert_eq!(res.tail, "kept\na//b=odd");
+        assert!(res.usage.is_some());
+    }
+
+    #[test]
+    fn a_measured_missing_program_is_still_a_spawn_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let spec = Launch {
+            cmd: vec!["overbridge-no-such-program".into()],
+            usage_report: Some(dir.path().join("usage")),
+            ..Launch::default()
+        };
+        supervise(&spec, ROOMY, |_| (), &system_clock_ms).unwrap_err();
+    }
+
+    #[test]
+    fn a_timed_out_scoped_run_kills_its_whole_tree_and_keeps_its_usage() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let report = dir.path().join("usage");
+        if !has_scope(&report) {
+            return;
+        }
+        let limits = Limits {
+            timeout_seconds: 1,
+            ..ROOMY
+        };
+        let (res, pid) = run(&measured("sleep 30 & sleep 30", &report), limits);
+        assert_eq!(res.code, 124);
+        assert!(res.usage.is_some());
+        assert!(!group_alive(i64::from(pid)));
     }
 
     #[test]

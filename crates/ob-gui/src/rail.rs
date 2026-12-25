@@ -1,5 +1,4 @@
 //! A plate per workspace that needs the user, then a count per state for the rest.
-
 use std::rc::Rc;
 
 use gpui::{App, InteractiveElement as _, IntoElement, ParentElement as _, SharedString};
@@ -13,12 +12,13 @@ use ob_state::Group;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::overlays::tooltip::Tooltip;
-use crate::sidebar::{Badge, rail};
+use crate::sidebar::{Badge, fleet, rail};
 use crate::state_plate::{PlateState, StatePlate};
 use crate::workspace_card::{CardLook, one_line};
 use crate::workspace_list::Pointer;
 
 pub(crate) type Pick = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+pub(crate) type Open = Rc<dyn Fn(&mut Window, &mut App)>;
 
 fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
     rgb(theme.color(token).hex())
@@ -67,7 +67,7 @@ fn plate(
     )
 }
 
-fn count(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
+fn count(block: &str, badge: &Badge, theme: &Theme, open: Option<&Open>) -> impl IntoElement {
     let state = PlateState::of(badge.group);
     let hull = ink(theme, Token::Hull);
     let face = div()
@@ -93,6 +93,15 @@ fn count(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
                 .text_color(ink(theme, Token::InkBright))
                 .child(badge.names.len().to_string()),
         );
+    let face = match open.map(Rc::clone) {
+        Some(open) => {
+            let key = badge.group.key();
+            face.debug_selector(move || format!("fleet-{key}"))
+                .cursor_pointer()
+                .on_click(move |_, window, cx| open(window, cx))
+        }
+        None => face,
+    };
 
     Tooltip::new(
         SharedString::from(format!("rail-badge-{block}-{}", badge.group.key())),
@@ -148,6 +157,34 @@ pub(crate) fn plates(
                 .py(px(f32::from(space::S4)))
                 .border_t_1()
                 .border_color(line)
-                .children(badges.iter().map(|badge| count(block, badge, theme)))
+                .children(badges.iter().map(|badge| count(block, badge, theme, None)))
+        }))
+}
+
+pub(crate) fn strip(cards: &[Card], theme: &Theme, open: &Open) -> impl IntoElement {
+    let line = ink(theme, Token::Line);
+
+    div()
+        .id("fleet-strip")
+        .flex()
+        .flex_col()
+        .items_center()
+        .size_full()
+        .overflow_y_scroll()
+        .children(fleet(cards).into_iter().map(|(block, badges)| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .items_center()
+                .w_full()
+                .py(px(f32::from(space::S4)))
+                .border_b_1()
+                .border_color(line)
+                .children(
+                    badges
+                        .iter()
+                        .map(|badge| count(block, badge, theme, Some(open))),
+                )
         }))
 }
