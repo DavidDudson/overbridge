@@ -117,6 +117,9 @@ impl WorklistPane {
         let kept = self.selected_key();
         let changed = self.slot.refresh(fetch, &ViewKey::Worklist);
         self.reselect(kept.as_deref());
+        if let Some(list) = self.slot.model() {
+            self.starts.drop_unlisted_pick(&list.rows);
+        }
 
         changed
     }
@@ -157,6 +160,10 @@ impl WorklistPane {
         if let Some(row) = self.shown(list).get(self.cursor) {
             self.call = self.starts.begin_in(row.work, repo);
         }
+    }
+
+    pub fn cancel_pick(&mut self) {
+        self.starts.cancel_pick();
     }
 
     pub fn started(&mut self, repo: &str, id: &str, result: Result<(), String>) {
@@ -1414,6 +1421,24 @@ mod tests {
         press(&mut pane, &["n"]);
 
         assert_eq!(above(&pane), ["start app#7 in: 1 app  2 web   esc cancel"]);
+    }
+
+    #[rstest]
+    #[case::ticket_no_longer_listed(true)]
+    #[case::tab_left(false)]
+    fn a_pick_that_went_stale_starts_nothing(#[case] unlisted: bool) {
+        let mut pane = startable(&["app", "web"]);
+        press(&mut pane, &["n"]);
+
+        if unlisted {
+            let body = serde_json::json!({ "at": 0, "notes": [], "rows": [] }).to_string();
+            pane.refresh(&served(&body));
+        } else {
+            pane.cancel_pick();
+        }
+        press(&mut pane, &["1"]);
+
+        assert_eq!(pane.take_call(), None);
     }
 
     #[test]

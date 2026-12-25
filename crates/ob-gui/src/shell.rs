@@ -1828,6 +1828,7 @@ impl Shell {
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
         let reply = Reply::of(tab, &call);
+        let starting = matches!(reply, Reply::Started { .. });
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -1836,7 +1837,13 @@ impl Shell {
                         |_| Err("actions are unavailable".to_owned()),
                         |mut actions| actions.prepare(&call),
                     );
-                    pending.and_then(actions::Pending::run)
+                    pending.and_then(|pending| {
+                        if starting {
+                            pending.within(actions::START_WAIT).run()
+                        } else {
+                            pending.run()
+                        }
+                    })
                 })
                 .await;
             this.update(cx, |shell, cx| {
@@ -2701,6 +2708,9 @@ impl Shell {
         detail_width: Option<f32>,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
+        if self.overlay != Overlay::Tab(Tab::Work) {
+            self.tabs.work().cancel_pick();
+        }
         if self.overlay == Overlay::Tab(Tab::Orchestrator) {
             return Some(self.orchestrator_area(window, cx));
         }

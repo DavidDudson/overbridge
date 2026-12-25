@@ -78,6 +78,16 @@ impl Starts {
         self.picking = None;
     }
 
+    pub(crate) fn drop_unlisted_pick(&mut self, listed: &[WorkRow]) {
+        if self.picking.as_ref().is_some_and(|picking| {
+            !listed
+                .iter()
+                .any(|work| work.id == picking.id && key_of(work) == picking.key)
+        }) {
+            self.picking = None;
+        }
+    }
+
     pub(crate) fn clear_refused(&mut self) {
         self.runs.retain(|_, run| run.refused.is_none());
     }
