@@ -308,6 +308,8 @@ pub fn fold_perf(meta: &Path, count: CountTasks) -> Result<String, Declined> {
     fold_perf_from(meta, &store::Files(meta), count)
 }
 
+/// # Errors
+/// `state.json` cannot be read, or a view failed.
 pub fn fold_perf_from(
     meta: &Path,
     logs: &dyn store::Logs,

@@ -285,6 +285,8 @@ pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Result<Value, HistoryError
     compute_from(&Files(meta), deps, now)
 }
 
+/// # Errors
+/// A reader or window thread panicked.
 pub fn compute_from(logs: &dyn Logs, deps: &Deps, now: f64) -> Result<Value, HistoryError> {
     let all = read_all(logs, "history")?;
     let errors = store::records_in(logs, "engine-errors", ENGINE_KEY);
