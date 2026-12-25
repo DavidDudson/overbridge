@@ -2,12 +2,12 @@
 
 use ob_gui_api::Token;
 
-/// A run of text in one theme colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
     Silenced,
 }
 
+/// A run of text in one theme colour.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Span {
     /// The text, without control characters.
