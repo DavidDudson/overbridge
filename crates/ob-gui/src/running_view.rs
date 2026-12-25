@@ -141,10 +141,16 @@ fn confirm(asking: &[Entry], look: &Look<'_>) -> Div {
         .flex()
         .flex_col()
         .child(said(Token::InkBright, "Stop these apps?".to_owned()))
-        .children(
-            asking
-                .iter()
-                .map(|entry| said(Token::Ink, format!("{} · {}", entry.owner, entry.app.label))),
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .children(asking.iter().map(|entry| {
+                    said(Token::Ink, format!("{} · {}", entry.owner, entry.app.label))
+                }))
+                .id("running-confirm-list")
+                .max_h(px(running::SAID_MAX))
+                .overflow_y_scroll(),
         )
         .child(
             line()
@@ -235,12 +241,7 @@ pub(crate) fn screen(
                 .child(div().flex_1())
                 .children(stop_left)
         }))
-        .children((!asking.is_empty()).then(|| {
-            confirm(&asking, &look)
-                .id("running-confirm-list")
-                .max_h(px(running::SAID_MAX))
-                .overflow_y_scroll()
-        }))
+        .children((!asking.is_empty()).then(|| confirm(&asking, &look)))
         .children(running.failure().map(|failure| {
             said(Token::StatusFailed, failure.to_owned())
                 .id("running-failure")

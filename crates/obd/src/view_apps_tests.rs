@@ -92,18 +92,36 @@ fn a_live_app_is_left_over_when_its_owner_is_gone_or_finished() {
         &root.join(".overbridge/state.json"),
         r#"{"version":1,"workspaces":{
             "busy":{"repos":{"web":{}}},
-            "cleanup":{"cleanup":{},"repos":{"web":{}}},
+            "cleanup":{"cleanup":{"heads":{"web":"1111111111111111111111111111111111111111"}},"repos":{"web":{}}},
+            "moved":{"cleanup":{"heads":{"web":"2222222222222222222222222222222222222222"}},"repos":{"web":{}}},
             "merged":{"removalBlocked":"merged-unsaved","repos":{"web":{}}},
             "marked":{"markedForRemoval":{},"repos":{"web":{}}},
-            "iced":{"cleanup":{},"iceboxed":{},"repos":{"web":{}}}
+            "iced":{"markedForRemoval":{},"iceboxed":{},"repos":{"web":{}}}
         }}"#,
     );
     for ws in [
-        "busy", "cleanup", "merged", "marked", "iced", "gone", "held",
+        "busy", "cleanup", "moved", "merged", "marked", "iced", "gone", "held",
     ] {
         put(&root.join(ws).join("web/overbridge.yml"), config);
         put(&root.join(ws).join(".overbridge/apps/web/site.json"), &live);
     }
+    for ws in ["cleanup", "moved"] {
+        put(&root.join(ws).join("web/.git"), "gitdir: gd");
+        put(
+            &root.join(ws).join("web/gd/HEAD"),
+            "1111111111111111111111111111111111111111",
+        );
+    }
+    let mut left = std::process::Command::new("sleep")
+        .arg("30")
+        .current_dir(root.join("gone/web"))
+        .spawn()
+        .expect("sleep");
+    put(
+        &root.join("gone/.overbridge/apps/web/site.json"),
+        &format!(r#"{{"pid":{},"port":4100}}"#, left.id()),
+    );
+    put(&root.join("gone/.overbridge/apps/web/reused.json"), &live);
     std::fs::remove_dir_all(root.join("gone/web")).expect("gone");
     put(&root.join("held/web/.git"), "gitdir: elsewhere");
     put(
@@ -122,12 +140,16 @@ fn a_live_app_is_left_over_when_its_owner_is_gone_or_finished() {
         .map(|(ws, id, why)| (ws.as_str(), id.as_str(), *why))
         .collect();
 
+    left.kill().expect("kill");
+    left.wait().expect("wait");
+
     assert_eq!(
         found,
         [
             ("busy", "site", None),
             ("cleanup", "site", Some(LeftOver::Finished)),
-            ("merged", "site", Some(LeftOver::Finished)),
+            ("moved", "site", None),
+            ("merged", "site", None),
             ("marked", "site", Some(LeftOver::Finished)),
             ("iced", "site", None),
             ("gone", "site", Some(LeftOver::Gone)),

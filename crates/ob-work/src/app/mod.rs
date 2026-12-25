@@ -18,7 +18,8 @@ mod tests;
 pub(crate) use ob_apps::System;
 use ob_apps::{
     Found, Host, Ready, Record, Spec, Status, StopError, apps_dir, describe, kill_recorded,
-    log_path, read_record, record_path, specs_of, status_of, stop_app, with_port, write_record,
+    log_path, read_record, record_path, runs_under, specs_of, status_of, stop_app, with_port,
+    write_record,
 };
 
 /// The workspace that holds the explore tab's apps too, besides every workspace in the state.
@@ -364,8 +365,12 @@ fn run_words(env: &Env, host: &dyn Host, words: &[String], io: &mut Io<'_>) -> D
 fn stop_gone(env: &Env, host: &dyn Host, names: [&str; 3], io: &mut Io<'_>) -> bool {
     let [ws, repo, id] = names;
     let plain = |name: &str| !name.starts_with(['.', '@']) && !name.contains('/');
-    let stopped =
-        plain(ws) && plain(repo) && plain(id) && kill_recorded(host, &env.root, ws, repo, id);
+    let stopped = plain(ws)
+        && plain(repo)
+        && plain(id)
+        && read_record(&env.root, ws, repo, id)
+            .is_some_and(|record| runs_under(host, &env.root, ws, record.pid))
+        && kill_recorded(host, &env.root, ws, repo, id);
 
     if stopped {
         note(io, &format!("stopped {id}"));

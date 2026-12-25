@@ -21,11 +21,16 @@ struct Fake {
     slept: Cell<u64>,
     opened: RefCell<Vec<String>>,
     dies: Cell<bool>,
+    cwd: Option<std::path::PathBuf>,
 }
 
 impl Procs for Fake {
     fn alive(&self, pid: u32) -> bool {
         self.alive.borrow().contains(&pid)
+    }
+
+    fn cwd(&self, _pid: u32) -> Option<std::path::PathBuf> {
+        self.cwd.clone()
     }
 
     fn group_alive(&self, pgid: u32) -> bool {
@@ -495,9 +500,29 @@ fn the_app_of_a_gone_workspace_is_stopped_from_its_record_alone() {
     std::fs::write(apps.join("web.json"), r#"{"pid":77}"#).unwrap();
 
     let stop = ["--ws", "gone", "--repo", "app", "web", "stop"];
-    let (code, _, err) = outcome(&env, &stop);
+    assert_eq!(outcome(&env, &stop).2, "overbridge: no workspace 'gone'\n");
+    assert!(apps.join("web.json").exists());
 
-    assert_eq!((code, err.as_str()), (Exit::Code(0), "stopped web\n"));
+    let host = Fake {
+        cwd: Some(dir.path().canonicalize().unwrap().join("gone/app")),
+        ..Fake::default()
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(
+        &env,
+        &host,
+        &stop,
+        &mut Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+
+    assert_eq!(
+        (code, String::from_utf8_lossy(&err).as_ref()),
+        (Exit::Code(0), "stopped web\n")
+    );
     assert!(!apps.join("web.json").exists());
     assert_eq!(outcome(&env, &stop).2, "overbridge: no workspace 'gone'\n");
 }

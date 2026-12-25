@@ -4,8 +4,9 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 
-use ob_apps::{Found, Procs as _, Status, System};
+use ob_apps::{Found, Procs as _, Status, System, runs_under};
 use ob_config::{RootLayers, load_config_file, load_root_layers};
+use ob_guard::ship_ask::mark_live;
 use ob_proc::tree::is_gone;
 use ob_proto::gui::{LeftOver, RunStatus};
 use ob_view::apps::{AppIn, CheckoutIn, Input};
@@ -59,7 +60,7 @@ pub(crate) fn recorded_ids(root: &Path, ws: &str, repo: &str) -> Vec<String> {
 }
 
 /// The folders under `dir` whose name does not start with a dot, sorted.
-fn folders(dir: &Path) -> Vec<String> {
+pub(crate) fn folders(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -83,12 +84,22 @@ const fn status_word(status: Status) -> RunStatus {
     }
 }
 
-const FINISHED_MARKS: [&str; 3] = ["cleanup", "removalBlocked", "markedForRemoval"];
-
 fn set_aside(record: &Value) -> bool {
     ["admin", "iceboxed", "review"]
         .iter()
         .any(|mark| record.get(mark).is_some_and(|set| !set.is_null()))
+}
+
+fn cleanup_live(root: &Path, ws: &str, record: &Value) -> bool {
+    let heads = record
+        .get("cleanup")
+        .and_then(|mark| mark.get("heads"))
+        .and_then(Value::as_object);
+    let repos = record.get("repos").and_then(Value::as_object);
+
+    heads
+        .zip(repos)
+        .is_some_and(|(heads, repos)| mark_live(heads, repos, root, ws))
 }
 
 fn left_over(root: &Path, ws: &str, record: Option<&Value>, status: Status) -> Option<LeftOver> {
@@ -101,9 +112,10 @@ fn left_over(root: &Path, ws: &str, record: Option<&Value>, status: Status) -> O
         return is_gone(ws, &HashSet::new(), &holds).then_some(LeftOver::Gone);
     };
     let finished = !set_aside(record)
-        && FINISHED_MARKS
-            .iter()
-            .any(|mark| record.get(mark).is_some_and(|set| !set.is_null()));
+        && (record
+            .get("markedForRemoval")
+            .is_some_and(|set| !set.is_null())
+            || cleanup_live(root, ws, record));
 
     finished.then_some(LeftOver::Finished)
 }
@@ -187,7 +199,7 @@ fn checkout(
 
 fn gone_app(root: &Path, ws: &str, repo: &str, id: String) -> Option<AppIn> {
     let record = ob_apps::read_record(root, ws, repo, &id)?;
-    let status = if System.alive(record.pid) {
+    let status = if System.alive(record.pid) && runs_under(&System, root, ws, record.pid) {
         Status::Running
     } else {
         Status::Exited

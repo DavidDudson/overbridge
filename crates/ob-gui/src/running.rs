@@ -188,6 +188,7 @@ impl Running {
 
     pub(crate) fn opened(&mut self) {
         self.failure = None;
+        self.confirming.clear();
     }
 
     pub(crate) fn pressed(&mut self, row: &Row) {

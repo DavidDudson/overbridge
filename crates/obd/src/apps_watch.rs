@@ -12,7 +12,7 @@ use ob_apps::{Ready, System};
 
 use crate::files::meta_dir;
 use crate::handler::Core;
-use crate::view_apps::{EXPLORE, config_of, recorded_ids, root_layers, workspaces};
+use crate::view_apps::{EXPLORE, config_of, folders, recorded_ids, root_layers, workspaces};
 
 /// The view key a change publishes.
 const KEY: &str = "apps";
@@ -118,6 +118,12 @@ fn scan(root: &Path, before: &Apps, live: &dyn Live) -> Apps {
         .filter(|ws| !ws.starts_with('@'))
         .collect();
 
+    let gone: Vec<String> = folders(root)
+        .into_iter()
+        .filter(|ws| !ws.starts_with('@') && !names.contains(ws))
+        .collect();
+
+    names.extend(gone);
     names.push(EXPLORE.to_owned());
 
     names
