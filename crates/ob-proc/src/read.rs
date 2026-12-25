@@ -413,7 +413,6 @@ impl<Runner: ps::Runner> Procs<Runner> {
         )
     }
 
-    /// Non-zombie only; `None` when `ps` fails.
     pub async fn group_samples(&self) -> Option<Vec<GroupSample>> {
         if let Some(fs) = &self.proc_fs {
             return Some(fs.group_samples());
