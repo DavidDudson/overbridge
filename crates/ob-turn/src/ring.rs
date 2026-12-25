@@ -241,7 +241,10 @@ pub fn write(meta: &Path, ws: &str, ring: &[Turn]) -> std::io::Result<()> {
 pub fn prompt_title(prompt: Option<&str>) -> Option<String> {
     let prompt = prompt.filter(|path| !path.is_empty());
 
-    if let Some(named) = prompt.and_then(notification_title) {
+    if let Some(named) = prompt
+        .and_then(stop_hook_title)
+        .or_else(|| prompt.and_then(notification_title))
+    {
         return Some(named);
     }
 
@@ -251,6 +254,37 @@ pub fn prompt_title(prompt: Option<&str>) -> Option<String> {
         .find(|list| !list.is_empty())?;
 
     Some(head16(&line, PROMPT_TITLE_CHARS))
+}
+
+fn stop_hook_title(prompt: &str) -> Option<String> {
+    let start = prompt.trim_start_matches(is_js_space);
+    let body = start.strip_prefix("Stop hook feedback:").or_else(|| {
+        let notified = start.starts_with("<task-notification")
+            && tag_text(start, "summary").as_deref() == Some("Stop hook feedback");
+        let (_, error) = start.split_once("Stop hook blocking error from command \"")?;
+
+        notified.then(|| error.split_once("\": ").map(|(_, said)| said))?
+    })?;
+    let mut lines = body
+        .split('\n')
+        .map(squeeze)
+        .filter(|line| !line.is_empty());
+    let first = lines.next()?;
+    let reason = first
+        .strip_prefix('[')
+        .and_then(|rest| rest.split_once("]: "))
+        .map_or(first.as_str(), |(_, said)| said);
+    let heading = reason.strip_suffix(':').map(|head| {
+        head.strip_suffix(')')
+            .and_then(|aside| aside.split_once(" ("))
+            .map_or(head, |(name, _)| name)
+    });
+    let named = match heading.zip(lines.next()) {
+        Some((heading, detail)) => format!("stop hook: {heading}: {detail}"),
+        None => format!("stop hook: {reason}"),
+    };
+
+    Some(head16(&named, PROMPT_TITLE_CHARS))
 }
 
 /// Openings followed by whitespace or `>`.
