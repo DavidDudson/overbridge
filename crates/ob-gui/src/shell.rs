@@ -2344,6 +2344,7 @@ impl Shell {
             HeaderAction::Details => {
                 if let Some(top) = self.top.as_mut() {
                     top.details_open = !top.details_open;
+                    top.log = top.log.take().filter(|_| !top.details_open);
                 }
             }
             HeaderAction::CopyLink => {
@@ -2528,6 +2529,13 @@ impl Shell {
         true
     }
 
+    fn on_log_escape(&mut self, event: &KeyDownEvent) -> bool {
+        self.overlay == Overlay::None
+            && self.cover == Cover::None
+            && key_of(&event.keystroke).name == "escape"
+            && self.close_log()
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.focus.is_focused(window) {
             return;
@@ -2542,10 +2550,6 @@ impl Shell {
         }
         if self.cover == Cover::Gallery && key.name == "escape" {
             self.cover = Cover::None;
-            cx.notify();
-            return;
-        }
-        if key.name == "escape" && self.close_log() {
             cx.notify();
             return;
         }
@@ -3017,7 +3021,8 @@ impl Shell {
                 if this.controller.prompt().is_some() {
                     return;
                 }
-                if this.on_palette_key(event, window, cx)
+                if this.on_log_escape(event)
+                    || this.on_palette_key(event, window, cx)
                     || this.on_shortcuts(event, window, cx)
                     || this.on_leader(event, window, cx)
                     || this.on_pane_chord(event, window, cx)

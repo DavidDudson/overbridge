@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use gpui::ScrollHandle;
-use ob_gui_api::{Header, HeaderPr};
+use ob_gui_api::{Header, HeaderPr, PrState};
 use ob_gui_views::FetchError;
 use serde_json::{Value, json};
 
@@ -55,12 +55,15 @@ pub(crate) fn failing(header: &Header) -> Option<&HeaderPr> {
             .is_some_and(|checks| !checks.failing.is_empty())
     };
 
-    pr_header::lead(header).filter(failed).or_else(|| {
+    let open =
+        |pr: &&HeaderPr| !matches!(pr.state, PrState::Merged | PrState::Closed) && failed(pr);
+
+    pr_header::lead(header).filter(open).or_else(|| {
         header
             .repos
             .iter()
             .flat_map(|repo| repo.prs.iter())
-            .find(failed)
+            .find(open)
     })
 }
 
@@ -132,6 +135,18 @@ mod tests {
         let header = read_header(include_str!(
             "../../../proto/fixtures/gui/gui-top.stacked.json"
         ));
+
+        assert_eq!(target(&header), None);
+    }
+
+    #[test]
+    fn a_merged_pr_that_failed_offers_no_log() {
+        let mut header = read_header(include_str!(
+            "../../../proto/fixtures/gui/gui-top.failing.json"
+        ));
+        for pr in header.repos.iter_mut().flat_map(|repo| repo.prs.iter_mut()) {
+            pr.state = PrState::Merged;
+        }
 
         assert_eq!(target(&header), None);
     }

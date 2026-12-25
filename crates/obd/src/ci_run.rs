@@ -7,7 +7,7 @@
 //! rate limit pauses the gate. `gh` runs on a blocking thread.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use ob_gh::LogTarget;
@@ -23,6 +23,7 @@ pub(crate) const ROUTE: &str = "/ci/logs";
 const PR_DEADLINE: Duration = Duration::from_secs(60);
 const PR_LIMIT: Duration = Duration::from_secs(100);
 const PR_BYTES: usize = 64 * 1024;
+const PR_LINE: usize = 256;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Wanted {
@@ -115,27 +116,51 @@ fn refused(reason: &str) -> Reply {
     Reply::json(200, &json!({ "ok": false, "reason": reason }))
 }
 
-fn capped(mut text: String) -> String {
-    if text.len() > PR_BYTES {
-        text.truncate(text.floor_char_boundary(PR_BYTES));
-        text.push_str("\n[cut at 64 KiB]\n");
+fn capped(text: String) -> String {
+    if text.len() <= PR_BYTES {
+        return text;
     }
+    let mut kept = String::new();
+    for line in text.lines() {
+        kept.push_str(line.split_at(line.floor_char_boundary(PR_LINE)).0);
+        kept.push('\n');
+    }
+    kept.truncate(kept.floor_char_boundary(PR_BYTES));
+    kept.push_str("\n[cut at 64 KiB]\n");
 
-    text
+    kept
 }
 
-fn failed_text(meta: &Path, gate: &RateGate, slug: &str, view: &Value, number: u64) -> String {
+fn unread() -> LogError {
+    LogError {
+        reason: "not read, the time limit is reached".to_owned(),
+        paused: false,
+    }
+}
+
+fn within(
+    left: Duration,
+    work: impl FnOnce() -> Result<Fetched, LogError> + Send + 'static,
+) -> Result<Fetched, LogError> {
+    if left.is_zero() {
+        return Err(unread());
+    }
+    let (send, found) = mpsc::channel();
+    std::thread::spawn(move || send.send(work()).unwrap_or_default());
+
+    found.recv_timeout(left).unwrap_or_else(|_| Err(unread()))
+}
+
+fn failed_text(meta: &Path, gate: &Arc<RateGate>, slug: &str, view: &Value, number: u64) -> String {
     let started = Instant::now();
 
     ob_work::failed_log(view, number, &|target| {
-        if started.elapsed() > PR_DEADLINE {
-            return Err(LogError {
-                reason: "not read, the time limit is reached".to_owned(),
-                paused: false,
-            });
-        }
+        let (meta, gate) = (meta.to_path_buf(), Arc::clone(gate));
+        let (slug, target) = (slug.to_owned(), target.clone());
 
-        gated(meta, gate, slug, target)
+        within(PR_DEADLINE.saturating_sub(started.elapsed()), move || {
+            gated(&meta, &gate, &slug, &target)
+        })
     })
 }
 
@@ -309,8 +334,34 @@ mod tests {
 
     #[test]
     fn a_long_log_is_cut_at_the_cap() {
-        let got = capped("é".repeat(PR_BYTES));
+        let got = capped("x\n".repeat(PR_BYTES));
 
         assert_eq!(got.len(), PR_BYTES + "\n[cut at 64 KiB]\n".len());
+    }
+
+    #[test]
+    fn a_huge_line_does_not_push_out_the_lines_after_it() {
+        let got = capped(format!("{}\nlast error\n", "é".repeat(PR_BYTES)));
+
+        assert_eq!(
+            got,
+            format!("{}\nlast error\n\n[cut at 64 KiB]\n", "é".repeat(128))
+        );
+    }
+
+    #[test]
+    fn a_fetch_that_hangs_is_given_up_at_the_time_left() {
+        let (never, blocked) = mpsc::channel::<()>();
+
+        let got = within(Duration::from_millis(10), move || {
+            blocked.recv().unwrap_or_default();
+            Err(unread())
+        });
+
+        assert_eq!(
+            got.map_err(|err| err.reason),
+            Err("not read, the time limit is reached".to_owned())
+        );
+        drop(never);
     }
 }
