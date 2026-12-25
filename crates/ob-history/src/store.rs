@@ -116,6 +116,32 @@ pub fn workspaces(dir: &Path) -> Vec<String> {
     names
 }
 
+pub trait Logs: Sync {
+    fn workspaces(&self, dir: &str) -> Vec<String>;
+    fn lines(&self, dir: &str, ws: &str) -> Vec<u8>;
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Files<'a>(pub &'a Path);
+
+impl Logs for Files<'_> {
+    fn workspaces(&self, dir: &str) -> Vec<String> {
+        workspaces(&self.0.join(dir))
+    }
+
+    fn lines(&self, dir: &str, ws: &str) -> Vec<u8> {
+        fs::read(file_for(&self.0.join(dir), ws)).unwrap_or_default()
+    }
+}
+
+#[must_use]
+pub fn records_in(logs: &dyn Logs, dir: &str, ws: &str) -> Vec<Record> {
+    logs.lines(dir, ws)
+        .split(|byte| *byte == b'\n')
+        .filter_map(|line| serde_json::from_str(String::from_utf8_lossy(line).trim_end()).ok())
+        .collect()
+}
+
 /// Calls `f` for each record of `ws` at or after `since` (epoch ms), oldest first.
 ///
 /// A missing file, a line that is not JSON and a record with no numeric `at` or an unknown kind are skipped. A line that

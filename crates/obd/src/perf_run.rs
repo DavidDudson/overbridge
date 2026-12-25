@@ -7,12 +7,13 @@
 
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cache::{Cache, CacheError, GetOptions, Got, Options, Served};
 use serde_json::{Map, Value, json};
 
+use crate::analytics_run::AnalyticsHandle;
 use crate::events::Events;
 use crate::files::meta_dir;
 use crate::handler::Reply;
@@ -29,6 +30,7 @@ struct Inner {
     /// Why the last rebuild failed, so an `async=1` caller hears of it on its next call.
     last_error: Mutex<Option<String>>,
     views: PerfViews,
+    analytics: OnceLock<AnalyticsHandle>,
 }
 
 #[derive(Clone)]
@@ -54,8 +56,15 @@ impl PerfHandle {
                 }),
                 last_error: Mutex::new(None),
                 views: PerfViews::default(),
+                analytics: OnceLock::new(),
             }),
         }
+    }
+
+    #[must_use]
+    pub(crate) fn reading(self, analytics: AnalyticsHandle) -> Self {
+        drop(self.inner.analytics.set(analytics));
+        self
     }
 
     /// None when the last rebuild worked or none ran.
@@ -120,8 +129,13 @@ impl Inner {
         let meta = self.meta.clone();
         let inner = Arc::clone(&self);
         let built = tokio::task::spawn_blocking(move || {
-            let text =
-                ob_history_native::fold_perf(&meta, ob_task::counts_of).map_err(|why| why.0)?;
+            let analytics = inner.analytics.get().filter(|found| found.caught_up());
+            let text = analytics
+                .map_or_else(
+                    || ob_history_native::fold_perf(&meta, ob_task::counts_of),
+                    |logs| ob_history_native::fold_perf_from(&meta, logs, ob_task::counts_of),
+                )
+                .map_err(|why| why.0)?;
 
             inner.views.keep(text)
         })

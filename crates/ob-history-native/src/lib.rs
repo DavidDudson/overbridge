@@ -305,6 +305,16 @@ fn task_counts(
 /// # Errors
 /// `state.json` cannot be read, or a view or the write failed.
 pub fn fold_perf(meta: &Path, count: CountTasks) -> Result<String, Declined> {
+    fold_perf_from(meta, &store::Files(meta), count)
+}
+
+/// # Errors
+/// `state.json` cannot be read, or a view failed.
+pub fn fold_perf_from(
+    meta: &Path,
+    logs: &dyn store::Logs,
+    count: CountTasks,
+) -> Result<String, Declined> {
     let root = meta
         .parent()
         .ok_or_else(|| Declined("no root".to_owned()))?;
@@ -337,8 +347,8 @@ pub fn fold_perf(meta: &Path, count: CountTasks) -> Result<String, Declined> {
                 .map_err(|err| Declined(format!("cannot read state.json: {err}")))?,
         ),
     };
-    let views =
-        ob_history::perf::compute(meta, &deps, now).map_err(|err| Declined(err.to_string()))?;
+    let views = ob_history::perf::compute_from(logs, &deps, now)
+        .map_err(|err| Declined(err.to_string()))?;
     serde_json::to_string(&views).map_err(|err| Declined(err.to_string()))
 }
 

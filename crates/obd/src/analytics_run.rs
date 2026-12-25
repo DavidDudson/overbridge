@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use ob_analytics::{AnalyticsError, Source, Store};
+use ob_history::store::Logs;
 use serde_json::json;
 
 use crate::files::meta_dir;
@@ -31,6 +32,16 @@ fn logs(meta: &Path) -> Vec<(Source, PathBuf)> {
         }
     }
     logs
+}
+
+impl Logs for AnalyticsHandle {
+    fn workspaces(&self, dir: &str) -> Vec<String> {
+        self.read_store(|store| store.workspaces(dir))
+    }
+
+    fn lines(&self, dir: &str, ws: &str) -> Vec<u8> {
+        self.read_store(|store| store.lines(dir, ws))
+    }
 }
 
 fn catch_up<'a>(meta: &Path, slot: &'a mut Option<Store>) -> Result<&'a Store, AnalyticsError> {
@@ -71,6 +82,22 @@ impl AnalyticsHandle {
         if let Err(err) = catch_up(&self.meta, &mut slot) {
             tracing::warn!("analytics: {err}");
         }
+    }
+
+    fn read_store<T: Default>(&self, query: impl FnOnce(&Store) -> Result<T, AnalyticsError>) -> T {
+        let found = self.lock().as_ref().map(query);
+        found.map_or_else(T::default, |read| {
+            read.unwrap_or_else(|err| {
+                tracing::warn!("analytics read: {err}");
+                T::default()
+            })
+        })
+    }
+
+    pub(crate) fn caught_up(&self) -> bool {
+        catch_up(&self.meta, &mut self.lock())
+            .inspect_err(|err| tracing::warn!("analytics: {err}"))
+            .is_ok()
     }
 
     pub(crate) fn tick(&self) {
@@ -114,6 +141,26 @@ mod tests {
         assert_eq!(
             body,
             json!({"jobs": [{"name": "sweep", "count": 1, "errors": 0, "ms": 5.0}], "calls": []})
+        );
+    }
+
+    #[test]
+    fn history_lines_outlive_the_log_they_were_read_from() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = meta_dir(root.path()).join("history");
+        std::fs::create_dir_all(&folder).unwrap();
+        let log = folder.join("a.jsonl");
+        std::fs::write(&log, "{\"kind\":\"hook\",\"at\":1000}\n").unwrap();
+        let handle = AnalyticsHandle::new(root.path());
+        assert!(handle.caught_up());
+
+        std::fs::write(&log, "{\"kind\":\"hook\",\"at\":2000}\n").unwrap();
+        assert!(handle.caught_up());
+
+        assert_eq!(handle.workspaces("history"), ["a"]);
+        assert_eq!(
+            String::from_utf8(handle.lines("history", "a")).unwrap(),
+            "{\"kind\":\"hook\",\"at\":1000}\n{\"kind\":\"hook\",\"at\":2000}\n"
         );
     }
 }
