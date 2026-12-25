@@ -118,8 +118,13 @@ pub fn finished_rows(finished: &[Finished], inner: usize, now: f64, spare: usize
         return Vec::new();
     }
 
-    std::iter::once(group_header(FINISHED_GLYPH, FINISHED_TITLE, Tone::Dim, inner))
-        .chain(finished.iter().map(|record| record.row(inner, now)))
-        .take(spare)
-        .collect()
+    std::iter::once(group_header(
+        FINISHED_GLYPH,
+        FINISHED_TITLE,
+        Tone::Dim,
+        inner,
+    ))
+    .chain(finished.iter().map(|record| record.row(inner, now)))
+    .take(spare)
+    .collect()
 }

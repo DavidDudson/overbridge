@@ -9,8 +9,7 @@ use ob_state::Group;
 
 use crate::lane::{Lane, lane_of};
 use crate::look::{
-    Tone, badge_of_statuses, badge_text, ci_rank, gauge_text, group_tone, receipt_text,
-    status_icon,
+    Tone, badge_of_statuses, badge_text, ci_rank, gauge_text, group_tone, receipt_text, status_icon,
 };
 use crate::num::whole;
 use crate::text::{
@@ -935,10 +934,9 @@ const fn lane_tone(lane: Lane) -> Tone {
 pub fn header_for(entry: &Entry, inner: usize) -> String {
     entry.group.as_ref().map_or_else(
         || {
-            lane_of(entry)
-                .map_or_default(|lane| {
-                    group_header(lane_glyph(lane), lane.label(), lane_tone(lane), inner)
-                })
+            lane_of(entry).map_or_default(|lane| {
+                group_header(lane_glyph(lane), lane.label(), lane_tone(lane), inner)
+            })
         },
         |group| group_header(GROUP_GLYPH, group, Tone::Dim, inner),
     )
