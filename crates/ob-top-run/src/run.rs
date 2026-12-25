@@ -1,7 +1,7 @@
 use std::io::Write;
 
 use ob_cli::Env;
-use ob_proto::gui::{TopEditor, TopKey, TopKeyAction, TopMenu, TopMenuButton};
+use ob_proto::gui::{TopEditor, TopKey, TopKeyAction, TopMenu, TopMenuButton, TopMenuPr};
 use ob_top_cmd::{Act, Action, Snapshot, TopPane, activate, buttons, custom_labels};
 
 use crate::host::{Machine, Parts, on_path, resolved};
@@ -111,7 +111,19 @@ fn workspace(env: &Env, named: Option<String>) -> Option<String> {
     named.or_else(|| env.name.clone())
 }
 
-fn menu(snap: &Snapshot, kept: Option<String>, installed: &dyn Fn(&str) -> bool) -> TopMenu {
+fn menu(
+    snap: &Snapshot,
+    kept: Option<String>,
+    installed: &dyn Fn(&str) -> bool,
+    prs: &dyn Fn(&[String]) -> Vec<TopMenuPr>,
+) -> TopMenu {
+    let linked: Vec<String> = snap
+        .links
+        .iter()
+        .filter(|link| link.pr.is_some())
+        .map(|link| link.url.clone())
+        .collect();
+
     let editor = buttons(snap).into_iter().find_map(|button| {
         let Action::Editor { cmd, .. } = button.action else {
             return None;
@@ -141,6 +153,7 @@ fn menu(snap: &Snapshot, kept: Option<String>, installed: &dyn Fn(&str) -> bool)
             })
             .collect(),
         keys: keys(snap),
+        prs: prs(&linked),
     }
 }
 
@@ -202,7 +215,7 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
             let never = |_: &str| false;
             let snap = System::new(env, &never, &|| None).snapshot(&ws, &workspace_scope(env, &ws));
 
-            match serde_json::to_string(&menu(&snap, (io.kept)(&ws), &on_path)) {
+            match serde_json::to_string(&menu(&snap, (io.kept)(&ws), &on_path, io.prs)) {
                 Ok(text) => {
                     say(io.out, &text);
 
@@ -294,9 +307,12 @@ mod tests {
             {"repo":"web","id":"age","label":"Age","side":"left","run":false,"env":{},"url":null,"text":"2d","color":null}]}"#,
         )?;
 
-        let got = menu(&snap, Some("w1 is not finished".to_owned()), &|name| {
-            name == "zeditor"
-        });
+        let got = menu(
+            &snap,
+            Some("w1 is not finished".to_owned()),
+            &|name| name == "zeditor",
+            &|_| Vec::new(),
+        );
 
         assert_eq!(
             serde_json::to_value(got)?,
@@ -324,7 +340,7 @@ mod tests {
             {"repo":"api","id":"db","label":"DB","status":"running","available":true,"port":5432,"url":null}]}"#,
         )?;
 
-        let got = menu(&snap, None, &|_| false);
+        let got = menu(&snap, None, &|_| false, &|_| Vec::new());
 
         assert_eq!(
             serde_json::to_value(got.keys)?,

@@ -17,13 +17,25 @@ use crate::top_item::{self, Item, Pm};
 use crate::top_json::{Json, Unserved, parse};
 use crate::top_prs::{Claim, Gathered, Previous, REST_CHECK_MS, Reader, gather, rest_merged};
 
-pub fn run(env: &Env, _git: &dyn Git, args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
-    run_with(env, args, &CommandGh, log)
+pub fn run(
+    env: &Env,
+    _git: &dyn Git,
+    args: &[&str],
+    worklist: &dyn Fn() -> Option<Value>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
+    run_with(env, args, &CommandGh, worklist, log)
 }
 
 /// `run` over an injected `gh`.
-pub fn run_with(env: &Env, args: &[&str], gh: &dyn Gh, log: &mut dyn FnMut(&str)) -> Exit {
-    refresh(env, gh, args).map_or(Exit::Fallback, |message| {
+pub fn run_with(
+    env: &Env,
+    args: &[&str],
+    gh: &dyn Gh,
+    worklist: &dyn Fn() -> Option<Value>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
+    refresh(env, gh, worklist, args).map_or(Exit::Fallback, |message| {
         for line in &message {
             log(line);
         }
@@ -40,7 +52,35 @@ struct Class {
 }
 
 /// The refresh's message rows (what the refresh also prints: none or one), or none when it could not run here.
-fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Vec<String>> {
+impl Old {
+    fn links_before(&self) -> &[Json] {
+        match &self.links {
+            Json::Arr(items) => items,
+            Json::Null | Json::Bool(_) | Json::Int(_) | Json::Str(_) | Json::Obj(_) => &[],
+        }
+    }
+
+    fn links_after(&self, item: &[Json], gathered: &Gathered) -> Json {
+        if gathered.links.is_empty() && item.is_empty() {
+            return self.links.clone();
+        }
+
+        Json::Arr(
+            item.iter()
+                .chain(&gathered.links)
+                .chain(&gathered.kept)
+                .cloned()
+                .collect(),
+        )
+    }
+}
+
+fn refresh(
+    env: &Env,
+    gh: &dyn Gh,
+    worklist: &dyn Fn() -> Option<Value>,
+    args: &[&str],
+) -> Option<Vec<String>> {
     let ws = workspace(env, args)?;
     let claims = claims_of(env, &ws)?;
     let file = env.meta().join("top").join(format!("{ws}.json"));
@@ -49,7 +89,14 @@ fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Vec<String>> {
     let class = if claims.is_empty() {
         None
     } else {
-        Some(workspace_class(env, &claims, &configs)?)
+        match workspace_class(&claims, &configs, worklist)? {
+            Ranking::Ranked(class) => Some(class),
+            Ranking::Unknown => old.priority.clone().map(|name| Class {
+                rank: 0,
+                name,
+                icon: old.priority_icon.clone().unwrap_or_default(),
+            }),
+        }
     };
     let item = read_item(
         env,
@@ -67,10 +114,7 @@ fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Vec<String>> {
             _ => None,
         })
         .collect();
-    let links_before: &[Json] = match &old.links {
-        Json::Arr(items) => items,
-        Json::Null | Json::Bool(_) | Json::Int(_) | Json::Str(_) | Json::Obj(_) => &[],
-    };
+    let links_before = old.links_before();
     let reader = Reader {
         gh,
         root: &env.root,
@@ -86,18 +130,7 @@ fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Vec<String>> {
     } else {
         Gathered::default()
     };
-    let links = if gathered.links.is_empty() && item.links.is_empty() {
-        old.links.clone()
-    } else {
-        Json::Arr(
-            item.links
-                .iter()
-                .chain(&gathered.links)
-                .chain(&gathered.kept)
-                .cloned()
-                .collect(),
-        )
-    };
+    let links = old.links_after(&item.links, &gathered);
     let mut cache = vec![
         ("links".to_owned(), links),
         ("branches".to_owned(), Json::Obj(claimed.clone())),
@@ -345,6 +378,8 @@ struct Old {
     title: Option<String>,
     buttons: Option<Json>,
     button_runs: Option<Json>,
+    priority: Option<String>,
+    priority_icon: Option<String>,
 }
 
 /// The previous cache: the empty one when the file is missing; None for a shape that is not accepted.
@@ -360,6 +395,8 @@ fn old_cache(file: &Path) -> Option<Old> {
                 title: None,
                 buttons: None,
                 button_runs: None,
+                priority: None,
+                priority_icon: None,
             });
         }
         Err(_) => return None,
@@ -400,6 +437,8 @@ fn old_cache(file: &Path) -> Option<Old> {
         title: text_of("title"),
         buttons: raw.get("buttons").cloned(),
         button_runs: raw.get("buttonRuns").cloned(),
+        priority: text_of("priority"),
+        priority_icon: text_of("priorityIcon"),
     })
 }
 
@@ -449,13 +488,32 @@ fn read_item<'a>(
     Some(Item::default())
 }
 
+enum Listed {
+    Unread,
+    Unknown,
+    Rows(Vec<crate::worklist::Row>),
+}
+
+enum Ranking {
+    Ranked(Class),
+    Unknown,
+}
+
 /// The highest class of a workspace's claims; None when a repo's config needs more than this reads, or there is no claim.
-fn workspace_class(env: &Env, claims: &[Claim], configs: &[Value]) -> Option<Class> {
+fn workspace_class(
+    claims: &[Claim],
+    configs: &[Value],
+    worklist: &dyn Fn() -> Option<Value>,
+) -> Option<Ranking> {
     let mut best: Option<Class> = None;
-    let mut rows = None;
+    let mut listed = Listed::Unread;
 
     for (claim, config) in claims.iter().zip(configs) {
-        let facts = facts_of(env, claim, config, &mut rows)?;
+        let facts = facts_of(claim, config, worklist, &mut listed)?;
+
+        if facts.unknown {
+            return Some(Ranking::Unknown);
+        }
         let class = claim_class(config, &facts)?;
 
         if best.as_ref().is_none_or(|second| class.rank < second.rank) {
@@ -463,7 +521,7 @@ fn workspace_class(env: &Env, claims: &[Claim], configs: &[Value]) -> Option<Cla
         }
     }
 
-    best
+    best.map(Ranking::Ranked)
 }
 
 /// What a claim's class rules see of it: its branch and item, and the item's type and labels from the work list cache.
@@ -472,14 +530,15 @@ struct Facts {
     item: Option<String>,
     kind: Option<String>,
     labels: Vec<String>,
+    unknown: bool,
 }
 
 /// The facts class rules match. The work list is read once, and only when a `type` or `label` rule needs it.
 fn facts_of(
-    env: &Env,
     claim: &Claim,
     config: &Value,
-    rows: &mut Option<Vec<crate::worklist::Row>>,
+    worklist: &dyn Fn() -> Option<Value>,
+    listed: &mut Listed,
 ) -> Option<Facts> {
     let branch = claim.branch.clone().filter(|name| !name.is_empty());
     let item = match (Pm::of(config).ok()?, branch.as_deref()) {
@@ -491,6 +550,7 @@ fn facts_of(
         item,
         kind: None,
         labels: Vec::new(),
+        unknown: false,
     };
     let needs = config
         .pointer("/checkQueue/priorityRules")?
@@ -499,10 +559,17 @@ fn facts_of(
         .any(|rule| rule.get("type").is_some() || rule.get("label").is_some());
 
     if let (true, Some(id)) = (needs, facts.item.as_deref()) {
-        if rows.is_none() {
-            *rows = Some(crate::worklist::read_cache(&env.meta().join("worklist.json"))?.0);
+        if matches!(listed, Listed::Unread) {
+            *listed = worklist().map_or(Listed::Unknown, |cache| {
+                Listed::Rows(crate::worklist::read_cache(&cache).0)
+            });
         }
-        let found = rows.iter().flatten().find(|row| {
+        let Listed::Rows(held) = listed else {
+            facts.unknown = true;
+
+            return Some(facts);
+        };
+        let found = held.iter().find(|row| {
             row.id == id
                 && row.repos.as_ref().map_or_else(
                     || row.repo == claim.repo,
@@ -642,7 +709,7 @@ mod tests {
     }
 
     fn refreshed(env: &Env, args: &[&str]) -> (Exit, Option<String>) {
-        let exit = run(env, &Cli, args, &mut |_| {});
+        let exit = run(env, &Cli, args, &|| None, &mut |_| {});
         let text = std::fs::read_to_string(env.meta().join("top/ws.json")).ok();
         let masked = text.map(|ticket| ticket.lines().map(mask_at).collect::<Vec<_>>().join("\n"));
 
@@ -686,7 +753,7 @@ mod tests {
 
         let (_d, env) = fixture(STATE, Some("{\"links\":[],\"at\":1.5}"));
         std::fs::write(env.meta().join("top/ws.json"), "{\"links\":[],\"at\":1.5}").unwrap();
-        assert_eq!(run(&env, &Cli, &[], &mut |_| {}), Exit::Fallback);
+        assert_eq!(run(&env, &Cli, &[], &|| None, &mut |_| {}), Exit::Fallback);
     }
 
     #[test]

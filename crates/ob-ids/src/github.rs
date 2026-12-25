@@ -27,15 +27,6 @@ pub enum GithubTarget {
     Issue(IssueNumber),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct PullKey(String);
-
-impl core::fmt::Display for PullKey {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GithubUrl {
     repo: GithubRepo,
@@ -192,19 +183,24 @@ impl FromStr for GithubUrl {
     }
 }
 
+#[must_use]
+pub fn github_slug(url: &str) -> Option<String> {
+    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
+}
+
 /// The lower-cased `slug#number` of each PR url.
 #[must_use]
-pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<PullKey> {
+pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
     urls.into_iter()
         .filter_map(|unit| {
             let url = unit.parse::<GithubUrl>().ok()?;
             let GithubTarget::Pull(number) = url.target() else {
                 return None;
             };
-            Some(PullKey(format!(
+            Some(format!(
                 "{}#{number}",
                 url.repo().to_string().to_lowercase()
-            )))
+            ))
         })
         .collect()
 }
@@ -214,6 +210,27 @@ mod tests {
     use ob_testkit::laws::{self, LawViolation};
 
     use super::*;
+
+    #[test]
+    fn a_github_remote_has_an_owner_and_name_slug() {
+        let cases = [
+            ("git@github.com:Acme/App.git", Some("Acme/App")),
+            ("https://github.com/acme/app/", Some("acme/app")),
+            ("https://github.com@github.com/o/r.git", Some("o/r")),
+            ("https://github.com/o/r.git/", Some("o/r")),
+            ("https://github.com/acme/app.git.git", Some("acme/app.git")),
+            ("https://github.com/o/.git", Some("o/.git")),
+            ("git@github.com:acme/app.git extra", None),
+            ("https://github.com/acme", None),
+            ("https://github.com/acme/app/tree/main", None),
+            ("https://gitlab.com/acme/app", None),
+            ("https://notgithub.com/o/r", None),
+        ];
+
+        for (url, want) in cases {
+            assert_eq!(github_slug(url).as_deref(), want, "{url}");
+        }
+    }
 
     #[test]
     fn remote_urls_name_a_github_repo() -> Result<(), LawViolation> {

@@ -7,13 +7,10 @@ mod cases {
     use ob_sidebar::Reaped;
     use ob_sidebar_run::read_reap_marks;
     use pretty_assertions::assert_eq;
+    use serde_json::{Value, json};
 
-    fn publish(dir: &std::path::Path, at: u64) {
-        std::fs::write(
-            dir.join("reap.json"),
-            format!(r#"{{"at":{at},"unsaved":["w2"],"faults":{{"w3":"boom"}}}}"#),
-        )
-        .unwrap_or_else(|error| panic!("{error}"));
+    fn view(at: u64) -> Value {
+        json!({ "reap": { "at": at, "unsaved": ["w2"], "faults": { "w3": "boom" } } })
     }
 
     fn marks() -> Reaped {
@@ -24,28 +21,19 @@ mod cases {
     }
 
     #[test]
-    fn two_sidebars_read_the_one_result_the_tick_published() {
-        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
-
-        publish(dir.path(), 1_000);
-
-        assert_eq!(read_reap_marks(dir.path(), 1_010.0), marks());
-        assert_eq!(read_reap_marks(dir.path(), 1_020.0), marks());
+    fn marks_show_for_a_minute_after_the_tick() {
+        assert_eq!(read_reap_marks(Some(&view(1_000)), 61_000.0), marks());
+        assert_eq!(
+            read_reap_marks(Some(&view(1_000)), 61_001.0),
+            Reaped::default()
+        );
     }
 
     #[test]
-    fn marks_older_than_a_minute_or_unreadable_show_nothing() {
-        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
-
-        publish(dir.path(), 1_000);
-        assert_eq!(read_reap_marks(dir.path(), 61_000.0), marks());
-        assert_eq!(read_reap_marks(dir.path(), 61_001.0), Reaped::default());
-        std::fs::write(dir.path().join("reap.json"), "{nope")
-            .unwrap_or_else(|error| panic!("{error}"));
-        assert_eq!(read_reap_marks(dir.path(), 1_000.0), Reaped::default());
-        drop(dir);
+    fn no_server_or_no_tick_yet_shows_nothing() {
+        assert_eq!(read_reap_marks(None, 1_000.0), Reaped::default());
         assert_eq!(
-            read_reap_marks(std::path::Path::new("/nonexistent-reap-dir"), 1_000.0),
+            read_reap_marks(Some(&json!({ "reap": null })), 1_000.0),
             Reaped::default()
         );
     }

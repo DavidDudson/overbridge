@@ -13,7 +13,7 @@ use ob_gh::{
 };
 use serde_json::{Map, Value, json};
 
-use crate::{Exit, Io, Server};
+use crate::{Exit, Io, Server, held_worklist};
 
 const USAGE: &str = "usage: overbridge silence [ls|refresh|toggle <url>]";
 
@@ -124,9 +124,8 @@ fn pr_list(meta: &Path, kind: &str) -> List {
     List { at, rows }
 }
 
-fn worklist(meta: &Path) -> List {
-    let cache = read_value(&meta.join("worklist.json"));
-    let valid = cache.as_ref().filter(|ch| {
+fn worklist(cache: Option<&Value>) -> List {
+    let valid = cache.filter(|ch| {
         ch.get("rows").is_some_and(Value::is_array) && ch.get("notes").is_some_and(Value::is_array)
     });
     let at = valid.and_then(|ch| ch.get("at")?.as_u64()).unwrap_or(0);
@@ -144,23 +143,34 @@ fn worklist(meta: &Path) -> List {
 }
 
 /// The three lists: my PRs (merged ones left out), reviews, work items.
-fn lists(meta: &Path) -> [List; 3] {
+fn lists(meta: &Path, held: Option<&Value>) -> [List; 3] {
     [
         pr_list(meta, "prs"),
         pr_list(meta, "reviews"),
-        worklist(meta),
+        worklist(held),
     ]
 }
 
-fn listed_rows(meta: &Path) -> Vec<Row> {
-    lists(meta).into_iter().flat_map(|line| line.rows).collect()
+fn listed_rows(meta: &Path, held: Option<&Value>) -> Vec<Row> {
+    lists(meta, held)
+        .into_iter()
+        .flat_map(|line| line.rows)
+        .collect()
+}
+
+fn partial(held: Option<&Value>) -> bool {
+    held.and_then(|list| list.get("partial")?.as_bool()) == Some(true)
+}
+
+fn unknown(held: Option<&Value>) -> bool {
+    held.is_none() || partial(held)
 }
 
 /// The URLs every tab lists, or none while any list was never read.
-fn listed_urls(meta: &Path) -> Option<BTreeSet<String>> {
-    let lists = lists(meta);
+fn listed_urls(meta: &Path, held: Option<&Value>) -> Option<BTreeSet<String>> {
+    let lists = lists(meta, held);
 
-    if lists.iter().any(|line| line.at == 0) {
+    if partial(held) || lists.iter().any(|line| line.at == 0) {
         return None;
     }
 
@@ -418,12 +428,29 @@ fn keep_newest(
         .collect()
 }
 
+fn unlisted(store: &Store, rows: &[Row]) -> Vec<Row> {
+    store
+        .iter()
+        .filter(|(url, (state, _))| state == "silenced" && !rows.iter().any(|row| &row.url == url))
+        .map(|(url, _)| Row {
+            url: url.clone(),
+            ..Row::default()
+        })
+        .collect()
+}
+
 /// `silence ls`: one `url<TAB>since` line per silenced row, or `nothing silenced`.
-fn ls(env: &Env, io: &mut Io<'_>) -> Exit {
+fn ls(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
+    let held = held_worklist(server);
     let meta = env.meta();
     let store = read_store(&meta);
     let mentions = read_mentions(&meta).by_url;
-    let lines: Vec<String> = listed_rows(&meta)
+    let mut rows = listed_rows(&meta, held.as_ref());
+
+    if unknown(held.as_ref()) {
+        rows.extend(unlisted(&store, &rows));
+    }
+    let lines: Vec<String> = rows
         .iter()
         .filter(|result| is_silenced(result, &store, &mentions))
         .map(|result| {
@@ -446,17 +473,11 @@ fn ls(env: &Env, io: &mut Io<'_>) -> Exit {
 }
 
 /// `silence toggle <url>`: flip one item and say which way it went (on stderr: stdout carries only `ls`).
-fn toggle(env: &Env, url: &str, io: &mut Io<'_>) -> Exit {
+fn toggle(env: &Env, server: &dyn Server, url: &str, io: &mut Io<'_>) -> Exit {
     let meta = env.meta();
-    let row = listed_rows(&meta)
-        .into_iter()
-        .find(|result| result.url == url)
-        .unwrap_or_else(|| Row {
-            url: url.to_owned(),
-            ..Row::default()
-        });
+    let held = held_worklist(server);
 
-    match toggle_store(&meta, &row, io.now_ms) {
+    match toggle_url(&meta, held.as_ref(), url, io.now_ms).map_err(SilenceError::from) {
         Ok(state) => finish(&writeln!(io.err, "{state} {url}")),
         Err(event) => fail(
             io,
@@ -467,10 +488,14 @@ fn toggle(env: &Env, url: &str, io: &mut Io<'_>) -> Exit {
 
 /// The links among `urls` that are silenced now: the toggles and the team reviews no mention has lifted.
 #[must_use]
-pub fn silenced_among(meta: &Path, urls: &[String]) -> std::collections::HashSet<String> {
+pub fn silenced_among(
+    meta: &Path,
+    held: Option<&Value>,
+    urls: &[String],
+) -> std::collections::HashSet<String> {
     let store = read_store(meta);
     let mentions = read_mentions(meta).by_url;
-    let rows = listed_rows(meta);
+    let rows = listed_rows(meta, held);
 
     rows.iter()
         .filter(|row| urls.contains(&row.url) && is_silenced(row, &store, &mentions))
@@ -483,19 +508,32 @@ pub fn silenced_among(meta: &Path, urls: &[String]) -> std::collections::HashSet
 /// # Errors
 ///
 /// The file could not be read or written.
-pub fn toggle_url(meta: &Path, url: &str, now_ms: u64) -> std::io::Result<&'static str> {
-    let row = listed_rows(meta)
+pub fn toggle_url(
+    meta: &Path,
+    held: Option<&Value>,
+    url: &str,
+    now_ms: u64,
+) -> std::io::Result<&'static str> {
+    let row = listed_rows(meta, held)
         .into_iter()
         .find(|result| result.url == url)
-        .unwrap_or_else(|| Row {
-            url: url.to_owned(),
-            ..Row::default()
-        });
+        .or_else(|| {
+            held.map(|_| Row {
+                url: url.to_owned(),
+                ..Row::default()
+            })
+        })
+        .ok_or_else(|| std::io::Error::other("the work list is unavailable"))?;
 
-    toggle_store(meta, &row, now_ms).map_err(std::io::Error::other)
+    toggle_store(meta, held, &row, now_ms).map_err(std::io::Error::other)
 }
 
-fn toggle_store(meta: &Path, row: &Row, now_ms: u64) -> Result<&'static str, SilenceError> {
+fn toggle_store(
+    meta: &Path,
+    held: Option<&Value>,
+    row: &Row,
+    now_ms: u64,
+) -> Result<&'static str, SilenceError> {
     let path = meta.join("silenced.json");
     let store = read_store_for_write(&path)?;
     let mentions = read_mentions(meta).by_url;
@@ -504,7 +542,7 @@ fn toggle_store(meta: &Path, row: &Row, now_ms: u64) -> Result<&'static str, Sil
         .and_then(ob_cli::prlist_rows::iso)
         .ok_or("the clock is out of range")?;
     // with no list to compare against, keep every entry rather than drop what an unread list holds
-    let mut next: Store = listed_urls(meta).map_or_else(
+    let mut next: Store = listed_urls(meta, held).map_or_else(
         || store.clone(),
         |urls| {
             Store(
@@ -600,6 +638,20 @@ fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, SilenceError>
         })?
 }
 
+fn unseen(urls: &[String], rows: &[Row], blind: bool) -> bool {
+    urls.iter()
+        .filter(|unit| !(blind && unit.contains("/issues/")))
+        .any(|unit| {
+            !rows.iter().any(|result| {
+                &result.url == unit
+                    && result
+                        .updated_at
+                        .as_deref()
+                        .is_some_and(|ticket| !ticket.is_empty())
+            })
+        })
+}
+
 /// `silence refresh`: scans every watched URL for a mention into `mentions.json`.
 ///
 /// Skipped while no watched item changed and the last scan is young and good. A failed scan keeps the last
@@ -607,21 +659,13 @@ fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, SilenceError>
 fn refresh(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
     let meta = env.meta();
     let now = io.now_ms;
-    let rows = listed_rows(&meta);
+    let held = held_worklist(server);
+    let rows = listed_rows(&meta, held.as_ref());
     let urls = watched_urls(&rows, &read_store(&meta));
     let sig = signature(&urls, &rows);
     let old = read_mentions(&meta);
     // an item no tab lists has no update time to watch, so its set is scanned every time
-    let unseen = urls.iter().any(|unit| {
-        !rows.iter().any(|result| {
-            &result.url == unit
-                && result
-                    .updated_at
-                    .as_deref()
-                    .is_some_and(|ticket| !ticket.is_empty())
-        })
-    });
-    let kept = !unseen
+    let kept = !unseen(&urls, &rows, unknown(held.as_ref()))
         && old.error.is_none()
         && old.signature.as_deref() == Some(sig.as_str())
         && is_young(old.at, now);
@@ -679,9 +723,9 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
 /// Run `silence <args>`.
 pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
     match args {
-        [] | ["ls"] => ls(env, io),
+        [] | ["ls"] => ls(env, server, io),
         ["refresh"] => refresh(env, server, io),
-        ["toggle", url] => toggle(env, url, io),
+        ["toggle", url] => toggle(env, server, url, io),
         _ => fail(io, USAGE),
     }
 }

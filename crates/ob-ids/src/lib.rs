@@ -11,7 +11,7 @@ mod rules;
 
 pub use error::IdError;
 pub use github::{
-    GithubName, GithubOwner, GithubRepo, GithubTarget, GithubUrl, GithubUrlError, PullKey,
+    GithubName, GithubOwner, GithubRepo, GithubTarget, GithubUrl, GithubUrlError, github_slug,
     watched_keys,
 };
 pub use id::{BranchName, IssueNumber, PrNumber, RepoName, SessionId, WorkspaceName};

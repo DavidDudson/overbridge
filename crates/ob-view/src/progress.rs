@@ -104,7 +104,7 @@ const fn status_of(status: Option<&PrStatus>) -> BarStatus {
         Some(PrStatus::Pending) => BarStatus::Pending,
         Some(PrStatus::Blocked) => BarStatus::Blocked,
         Some(PrStatus::Closed) => BarStatus::Closed,
-        Some(PrStatus::Unknown | PrStatus::Unrecognized(_)) | None => BarStatus::Unknown,
+        Some(PrStatus::Unknown) | None => BarStatus::Unknown,
     }
 }
 

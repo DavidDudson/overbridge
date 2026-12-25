@@ -5,6 +5,7 @@
 pub mod apps;
 mod caches;
 mod facts;
+pub mod find;
 pub mod held;
 mod ordered;
 mod progress;

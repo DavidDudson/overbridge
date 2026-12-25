@@ -226,7 +226,7 @@ impl DiffState {
         focus.is_some_and(|focus| {
             reasons(&focus.note)
                 .into_iter()
-                .any(|reason| safe_to_skip(reason).is_some())
+                .any(|reason| safe_to_skip(*reason).is_some())
         })
     }
 

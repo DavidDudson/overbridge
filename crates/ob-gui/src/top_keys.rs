@@ -69,6 +69,7 @@ mod tests {
             editor: None,
             kept: None,
             buttons: Vec::new(),
+            prs: Vec::new(),
             keys: vec![
                 key(
                     "p",

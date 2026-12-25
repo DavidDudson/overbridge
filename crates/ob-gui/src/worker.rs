@@ -80,6 +80,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
             vec![
                 ViewKey::Sidebar,
                 ViewKey::Apps,
+                ViewKey::Procs,
                 ViewKey::Prs(PrKind::Prs),
                 ViewKey::Prs(PrKind::Reviews),
             ]
@@ -470,7 +471,7 @@ mod tests {
         let mut signals = Vec::new();
         while reads.len() < 2 {
             match link.events.recv_blocking().expect("an event") {
-                Event::Read(ViewKey::Apps | ViewKey::Prs(_), _) => {}
+                Event::Read(ViewKey::Apps | ViewKey::Procs | ViewKey::Prs(_), _) => {}
                 Event::Read(key, body) => reads.push((key, body)),
                 Event::Stream(signal) => signals.push(signal),
                 Event::Note(text) => panic!("unexpected note {text}"),

@@ -56,13 +56,18 @@ fn rows(root: &Path) -> Result<Vec<serde_json::Value>, Box<dyn Error>> {
 }
 
 #[rstest]
-#[case(&["top", "refresh", "--ws", "ws"], "top-refresh")]
-#[case(&["worklist", "refresh"], "worklist-refresh")]
-fn a_served_refresh_records_its_job_row(#[case] args: &[&str], #[case] job: &str) -> Res {
+#[case(&["top", "refresh", "--ws", "ws"], "top-refresh", 0, "ok")]
+#[case(&["worklist", "refresh"], "worklist-refresh", 1, "error")]
+fn a_served_refresh_records_its_job_row(
+    #[case] args: &[&str],
+    #[case] job: &str,
+    #[case] exit: i32,
+    #[case] outcome: &str,
+) -> Res {
     let dir = root()?;
     let root = dir.path().canonicalize()?.join("root");
 
-    ob(&root)?.args(args).assert().success();
+    ob(&root)?.args(args).assert().code(exit);
 
     let written = rows(&root)?;
     let row = written.first().ok_or("no job row written")?;
@@ -71,8 +76,8 @@ fn a_served_refresh_records_its_job_row(#[case] args: &[&str], #[case] job: &str
     assert_eq!(row["job"], job);
     assert_eq!(row["kind"], "job");
     assert_eq!(row["impl"], "rust");
-    assert_eq!(row["outcome"], "ok");
-    assert_eq!(row["exit"], 0);
+    assert_eq!(row["outcome"], outcome);
+    assert_eq!(row["exit"], exit);
     assert!(row["ms"].is_u64() && row["cpuMs"].is_u64());
     assert_eq!(
         (row["children"].as_u64(), row["gh"].as_u64()),

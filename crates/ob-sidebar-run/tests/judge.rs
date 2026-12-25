@@ -8,7 +8,7 @@ mod cases {
 
     use ob_proto::gui::StateCard;
     use ob_sidebar::{Finish, FinishFacts, Judge as _, Reaped};
-    use ob_sidebar_run::{JudgeReads, RootJudge, read_reap_marks};
+    use ob_sidebar_run::{JudgeReads, RootJudge};
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
@@ -52,36 +52,6 @@ mod cases {
                 .collect::<Vec<_>>(),
             ["kept"]
         );
-    }
-
-    #[test]
-    fn marks_are_read_from_the_file_and_dropped_when_old_or_unreadable() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let file = dir.path().join("reap.json");
-
-        assert_eq!(read_reap_marks(dir.path(), 5_000.0), Reaped::default());
-        std::fs::write(
-            &file,
-            json!({ "at": 1_000.0, "unsaved": ["a", 7], "faults": { "b": "no git", "c": 3 } })
-                .to_string(),
-        )
-        .expect("write");
-
-        let fresh = read_reap_marks(dir.path(), 60_999.0);
-
-        assert_eq!(
-            (
-                fresh.unsaved.into_iter().collect::<Vec<_>>(),
-                fresh.faults.into_iter().collect::<Vec<_>>()
-            ),
-            (
-                vec!["a".to_owned()],
-                vec![("b".to_owned(), "no git".to_owned())]
-            )
-        );
-        assert_eq!(read_reap_marks(dir.path(), 61_001.0), Reaped::default());
-        std::fs::write(&file, "[]").expect("write");
-        assert_eq!(read_reap_marks(dir.path(), 5_000.0), Reaped::default());
     }
 
     #[test]

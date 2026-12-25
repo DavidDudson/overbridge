@@ -101,6 +101,66 @@
         "label"
       ],
       "type": "object"
+    },
+    "TopMenuPr": {
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/TopMenuPrEntry"
+          },
+          "type": "array"
+        },
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reference": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "reference",
+        "entries"
+      ],
+      "type": "object"
+    },
+    "TopMenuPrAct": {
+      "enum": [
+        "update",
+        "rerun",
+        "auto",
+        "no-auto",
+        "watch",
+        "wake"
+      ],
+      "type": "string"
+    },
+    "TopMenuPrEntry": {
+      "properties": {
+        "act": {
+          "$ref": "#/$defs/TopMenuPrAct"
+        },
+        "label": {
+          "type": "string"
+        },
+        "refused": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "act",
+        "label"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -133,6 +193,12 @@
     "keys": {
       "items": {
         "$ref": "#/$defs/TopKey"
+      },
+      "type": "array"
+    },
+    "prs": {
+      "items": {
+        "$ref": "#/$defs/TopMenuPr"
       },
       "type": "array"
     },

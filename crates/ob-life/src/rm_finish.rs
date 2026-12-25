@@ -59,7 +59,9 @@ fn recheck_cleanable(ctx: &mut Ctx<'_>, ws: &str, git_limit: Duration) -> Result
         claims: &claims,
     };
 
-    refresh(&site, &mut *ctx.err);
+    let obd = ctx.obd.map(|api| -> &dyn crate::SessionApi { api });
+
+    refresh(&site, obd, &mut *ctx.err);
     let record = read_record(ctx.env, ws)?;
     let subject = Subject {
         site: &site,

@@ -122,7 +122,7 @@ fn pr_facts(meta: &Path, ws: &str) -> Option<PrFacts> {
             facts.ci = Some("success".to_owned());
             facts.merge_state = Some("CLEAN".to_owned());
         }
-        PrStatus::Blocked | PrStatus::Unknown | PrStatus::Unrecognized(_) => {}
+        PrStatus::Blocked | PrStatus::Unknown => {}
     }
 
     // checks still running: the PR waits on them before its conflict or failure is anyone's to fix

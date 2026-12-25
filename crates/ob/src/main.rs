@@ -12,14 +12,16 @@ use ob::{
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
 
+mod find_cmd;
 mod sandbox_cmd;
 mod top_cmd;
+mod worklist_cmd;
 
 /// None when the command is not this handler's own.
 type Handled = Option<i32>;
 
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 21] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 22] = [
         shell_command,
         check,
         work,
@@ -41,6 +43,7 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         stats,
         skills,
         sandbox_cmd::run,
+        find_cmd::run,
     ];
 
     handlers.iter().find_map(|handler| handler(args))
@@ -269,7 +272,18 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             .map(|arg| arg.to_str().map(str::to_owned))
             .collect::<Option<_>>()?;
 
-        let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &mut log) {
+        if let [first, second, ..] = all.as_slice()
+            && first == "worklist"
+            && second == "show"
+        {
+            return Some(show_worklist(&env));
+        }
+        let server = ob_cli::refresh::Server {
+            fetch: &worklist_cmd::fetch,
+            ready: &worklist_cmd::reach,
+            hand: &worklist_cmd::hand,
+        };
+        let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &server, &mut log) {
             ob_cli::refresh::Exit::Code(code) => Some(code),
             ob_cli::refresh::Exit::Fallback => None,
         };
@@ -306,7 +320,16 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     };
     let vars = |name: &str| std::env::var(name).ok();
     let mut stdout = std::io::stdout();
-    let ob_check::Exit::Code(code) = ob_check::run(&env, &words, &vars, &mut log, &mut stdout);
+    let ob_check::Exit::Code(code) = ob_check::run(
+        &env,
+        &words,
+        ob_check::Sources {
+            vars: &vars,
+            worklist: worklist_cmd::fetch,
+        },
+        &mut log,
+        &mut stdout,
+    );
     stdout.flush().unwrap_or_default();
 
     Some(code)
@@ -542,6 +565,19 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
     Some(code)
 }
 
+fn show_worklist(env: &Env) -> i32 {
+    let written = match worklist_cmd::show(env) {
+        Ok(text) => std::io::stdout().write_all(text.as_bytes()).is_ok(),
+        Err(why) => {
+            writeln!(std::io::stderr(), "overbridge: {why}").unwrap_or_default();
+
+            false
+        }
+    };
+
+    i32::from(!written)
+}
+
 /// None for another `worklist` command.
 fn worklist(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(WORKLIST, args) != Route::Rust || args.len() != 1 {
@@ -555,7 +591,12 @@ fn worklist(args: &[std::ffi::OsString]) -> Option<i32> {
         return Some(1);
     };
 
-    Some(ob_worklist_run::run(env, self_command(), &mut stderr))
+    Some(ob_worklist_run::run(
+        env,
+        self_command(),
+        worklist_cmd::fetch,
+        &mut stderr,
+    ))
 }
 
 /// None for another command of `prs` or `reviews`.
@@ -579,7 +620,10 @@ fn prs_pane(args: &[std::ffi::OsString]) -> Option<i32> {
         env,
         self_command(),
         &mux,
-        reviews,
+        ob_prs_run::Launch {
+            reviews,
+            fetch: worklist_cmd::fetch,
+        },
         &mut stderr,
     ))
 }
@@ -750,7 +794,9 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             events: server_socket(),
             ping: presence_ping(&own),
             next: next_tab(),
+            worklist: worklist_cmd::fetch,
             remove: &remove,
+            machine: &top_cmd::machine_view,
             err: &mut stderr,
         },
     )
@@ -1433,6 +1479,7 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
             err: &mut stderr,
         },
         &stored_usage,
+        &top_cmd::machine_view,
     );
     std::io::stdout().flush().unwrap_or_default();
 

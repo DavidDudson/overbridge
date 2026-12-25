@@ -156,7 +156,8 @@
         "identifiers",
         "threaded",
         "modifiers",
-        "mirrors"
+        "mirrors",
+        "unknown"
       ],
       "type": "string"
     },

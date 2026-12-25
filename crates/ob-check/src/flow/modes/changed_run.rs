@@ -25,6 +25,7 @@ pub(super) struct Runner<'run> {
     /// Where the step output files go.
     pub(super) dir: PathBuf,
     pub(super) vars: &'run dyn Fn(&str) -> Option<String>,
+    pub(super) worklist: crate::worklist_facts::Worklist,
     pub(super) log: RefCell<&'run mut dyn FnMut(&str)>,
     pub(super) count: Cell<usize>,
     /// The batch the wakes of the target steps join.
@@ -88,6 +89,7 @@ impl Deps for Runner<'_> {
             let mut sink = |line: &str| route(line, &mut held, &|text| self.log(text));
             let io = Io {
                 vars: self.vars,
+                worklist: self.worklist,
                 stdout_file: Some(&file),
                 wake: wake.as_ref(),
             };

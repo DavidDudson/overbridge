@@ -234,7 +234,7 @@ fn noted(task: &Task) -> TaskNoted {
     TaskNoted {
         id: task.id,
         title: task.title.clone(),
-        kind: task.kind.clone(),
+        kind: (&task.kind).into(),
         note: task
             .resolution
             .as_ref()
@@ -291,7 +291,7 @@ pub fn status(ws: &str, tasks: &[Task]) -> TaskStatus {
             left.push(TaskLeft {
                 id: task.id,
                 title: task.title.clone(),
-                kind: task.kind.clone(),
+                kind: (&task.kind).into(),
                 started: task.started_at.is_some(),
                 failed: result_of(task) == Some(&TaskResult::Failed),
                 waiting_on: waiting_on(tasks, task),
