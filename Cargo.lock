@@ -5051,7 +5051,6 @@ dependencies = [
  "rstest",
  "schemars",
  "serde",
- "serde_json",
 ]
 
 [[package]]

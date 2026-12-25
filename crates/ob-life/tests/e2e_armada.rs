@@ -159,6 +159,10 @@ fn git(dir: &std::path::Path, words: &[&str]) -> Res<()> {
         .arg("-C")
         .arg(dir)
         .args(words)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@example.com")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@example.com")
         .output()?;
 
     if ran.status.success() {
