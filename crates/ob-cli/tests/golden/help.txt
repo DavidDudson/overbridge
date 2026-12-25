@@ -173,6 +173,7 @@ Workspaces
                                         <model> (default: drop it), keeping its other launch settings. The
                                         model persists for up and thaw. Agents may run it; same refusals as relaunch
   overbridge status [--all] [--json]            claims, heads, gh-stack position, dirty and iceboxed state
+  overbridge find <query>...                    workspaces, claims, inbox events, requests and tasks holding every word
   overbridge ahead [--json]                     workspaces whose branch has commits main lacks (count, how far main
                                         moved, subjects, the Claude session name to message); whip --revisit reads it
   overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear

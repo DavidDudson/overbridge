@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use ob_ids::GithubRepo;
+use ob_ids::github_slug;
 use serde::Serialize;
 
 pub(crate) use ob_stacks::{Layer, display_stacks, holder, local_stacks};
@@ -51,12 +51,6 @@ pub(crate) fn stack_facts<'a>(
         .collect()
 }
 
-/// `owner/name` of a GitHub remote URL, none for any other host.
-#[must_use]
-pub(crate) fn owner_repo(url: &str) -> Option<String> {
-    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
-}
-
 /// Every registered repo and its slug.
 ///
 /// The repos are in `repos.toml` under `root` (none when the file is missing), each with its slug
@@ -92,7 +86,7 @@ fn slugs_of(text: &str) -> Result<BTreeMap<String, Option<String>>, String> {
                 .filter(|unit| !unit.is_empty())
                 .ok_or_else(|| format!("repos.toml: repos.{name} has no url"))?;
 
-            Ok((name.clone(), owner_repo(url)))
+            Ok((name.clone(), github_slug(url)))
         })
         .collect()
 }
@@ -142,16 +136,6 @@ mod tests {
             serde_json::to_string(&facts).unwrap(),
             r#"{"app":{"display":[["a","b"]],"local":[[{"branch":"a","pr":1},{"branch":"b"}]]},"unclaimed-but-missing":{"display":[],"local":[]}}"#
         );
-    }
-
-    #[rstest]
-    #[case("git@github.com:Acme/Widget.git", Some("Acme/Widget"))]
-    #[case("https://github.com/acme/widget/", Some("acme/widget"))]
-    #[case("https://github.com/acme/widget", Some("acme/widget"))]
-    #[case("https://gitlab.com/acme/widget", None)]
-    #[case("git@github.com:acme/widget.git extra", None)]
-    fn owner_repo_reads_github_remotes(#[case] url: &str, #[case] want: Option<&str>) {
-        assert_eq!(owner_repo(url).as_deref(), want);
     }
 
     #[test]

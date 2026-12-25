@@ -398,7 +398,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     core.set_view(ViewHandle::new(&cfg.root));
     // the sweep, the keepers and the wake run children of `ob` and need no gh token: a missing one must not stop them
     core.set_sweep(SweepHandle::live(&cfg.root));
-    core.set_keep(KeepHandle::live(&cfg.root));
+    core.set_keep(KeepHandle::live(&cfg.root, Arc::clone(core.machine())));
     core.set_wake(WakeHandle::new(&cfg.root));
     // the TS server's socket, told about invalidations; with none, nothing is told
     let up = core.upstream().map(|unit| unit.sock().to_path_buf());

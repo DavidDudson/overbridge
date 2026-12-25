@@ -152,7 +152,7 @@ pub fn row_key(work: &WorkRow) -> &str {
 const DIGIT_WIDTH: usize = 40;
 
 /// Digit runs padded, so text order is number order.
-fn natural_key(id: &str) -> String {
+pub(crate) fn natural_key(id: &str) -> String {
     let mut key = String::with_capacity(id.len().saturating_add(DIGIT_WIDTH));
     let mut digits = String::new();
     for ch in id.chars() {
