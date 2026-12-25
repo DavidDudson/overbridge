@@ -40,6 +40,13 @@ impl AgentHeading {
         before != shown.map(|ws| self.running(ws))
     }
 
+    pub(crate) fn forget(&mut self, shown: Option<&str>) -> bool {
+        let before = shown.map(|ws| self.running(ws));
+        self.procs = None;
+
+        before != shown.map(|ws| self.running(ws))
+    }
+
     pub(crate) fn of(&self, ws: &str, claims: &[Claim], context: Option<ContextUse>) -> Heading {
         Heading {
             branch: branch(claims),
@@ -114,7 +121,8 @@ impl Heading {
         let muted = rgb(theme.color(Token::InkMuted).hex());
         let fact = |words: String| {
             div()
-                .flex_none()
+                .min_w_0()
+                .truncate()
                 .typeset(text::LABEL)
                 .text_color(muted)
                 .child(words)
@@ -239,6 +247,10 @@ mod tests {
         ];
 
         assert_eq!(changes, [true, false, true, false, false]);
+        assert_eq!(
+            [heading.forget(Some("w1")), heading.forget(Some("w1"))],
+            [true, false]
+        );
     }
 
     #[test]

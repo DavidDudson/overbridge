@@ -1103,9 +1103,10 @@ impl Shell {
         let changed = self.apps.apply(key, body);
         let focused = self.controller.workspaces().focused();
         let headed = *key == ViewKey::Procs
-            && body
-                .as_ref()
-                .is_ok_and(|text| self.heading.apply(text, focused));
+            && match body {
+                Ok(text) => self.heading.apply(text, focused),
+                Err(_) => self.heading.forget(focused),
+            };
         let open = self
             .controller
             .workspaces()
@@ -2859,6 +2860,12 @@ impl Shell {
         cx.defer_in(window, Self::open_more);
     }
 
+    fn shows_agent(&self, ws: &str) -> bool {
+        self.placement(ws) != Placement::Full
+            && self.editors.get(ws).is_none_or(Vec::is_empty)
+            && matches!(self.kind_of(ws), PaneKind::Claude)
+    }
+
     fn framed_pane(&mut self, ws: &str, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
         if self.more.open.as_ref().is_some_and(|(open, _)| open != ws) {
             self.more.open = None;
@@ -2883,19 +2890,25 @@ impl Shell {
                 });
             })
             .child(button);
-        let cards = self.controller.workspaces().cards();
-        let card = cards.iter().find(|card| card.ws == ws);
-        let heading = self.heading.of(
-            ws,
-            card.map_or(&[], |card| &card.claims),
-            card.and_then(|card| card.face.context),
-        );
+        let heading = if self.shows_agent(ws) {
+            let cards = self.controller.workspaces().cards();
+            let card = cards.iter().find(|card| card.ws == ws);
+            self.heading
+                .of(
+                    ws,
+                    card.map_or(&[], |card| &card.claims),
+                    card.and_then(|card| card.face.context),
+                )
+                .element(&self.theme)
+        } else {
+            div().flex_1().child(ws.to_owned()).into_any_element()
+        };
         let header = div()
             .flex()
             .w_full()
             .items_center()
             .gap(px(f32::from(space::S8)))
-            .child(heading.element(&self.theme))
+            .child(heading)
             .child(
                 div().flex().flex_col().items_end().child(button).children(
                     self.more

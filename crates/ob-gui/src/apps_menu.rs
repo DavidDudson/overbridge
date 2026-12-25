@@ -172,9 +172,10 @@ impl AppsMenu {
                 Err(_) => !std::mem::replace(&mut self.unreadable, true),
             },
             ViewKey::Procs => serde_json::from_str::<Procs>(text).is_ok_and(|procs| {
-                let changed = self.procs.as_ref() != Some(&procs);
+                let open = self.open_for.clone();
+                let before = open.as_deref().and_then(|ws| self.uses(ws));
                 self.procs = Some(procs);
-                changed && self.open_for.is_some()
+                before != open.as_deref().and_then(|ws| self.uses(ws))
             }),
             ViewKey::Sidebar
             | ViewKey::Agent(_)
