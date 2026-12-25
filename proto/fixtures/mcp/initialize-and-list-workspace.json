@@ -59,6 +59,30 @@
             }
           },
           {
+            "name": "find",
+            "description": "Finds workspaces, claims, inbox events, requests and tasks holding every word of the query, without reading files. Each hit has kind, ws, id and text; at most 50, total counts all. Leaves out admin, iceboxed and review workspaces, message and command text.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "description": "Words a hit must all hold [string, e.g. \"login\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "query"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "whoami",
             "description": "The workspace for this session; from the orchestrator root, which is in none, says so instead of failing.",
             "inputSchema": {

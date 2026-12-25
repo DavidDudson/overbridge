@@ -1,6 +1,6 @@
 //! The files behind `GET /view/<path>`, read into the inputs of the builders; the clock and pid probe are injected.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
@@ -14,8 +14,8 @@ use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    caches, facts, held, progress, proposals, prs, requests, state as card, tasks, top, turns,
-    worklist,
+    caches, facts, find, held, progress, proposals, prs, requests, state as card, tasks, top,
+    turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -523,6 +523,59 @@ fn listed_review(meta: &Path, env: &held::Env) -> Option<held::Listed> {
     Some(listed)
 }
 
+fn find_view(meta: &Path, query: &str, now_ms: u64) -> Result<Value, ViewError> {
+    let query = percent_encoding::percent_decode_str(query).decode_utf8_lossy();
+    let state = state(meta)?;
+    let events = find::listed(&state)
+        .iter()
+        .flat_map(|(ws, _)| {
+            ob_fs::inbox::read(meta, ws)
+                .into_iter()
+                .map(|event| find::EventIn {
+                    ws: (*ws).to_owned(),
+                    category: event.category().to_owned(),
+                    id: event.id,
+                    summary: event.summary,
+                    unread: event.read_at_ms.is_none(),
+                })
+        })
+        .collect();
+    let requests = Store::new(meta)
+        .list()
+        .into_iter()
+        .map(|record| find::RequestIn {
+            status: record.effective_status(now_ms).word(),
+            program: record
+                .argv
+                .first()
+                .and_then(|first| Path::new(first).file_name())
+                .map_or_default(|name| name.to_string_lossy().into_owned()),
+            ws: record.ws,
+            id: record.id,
+        })
+        .collect();
+    let stacks = find::listed(&state)
+        .iter()
+        .filter_map(|(_, row)| row.get("repos").and_then(Value::as_object))
+        .flat_map(|repos| repos.keys())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter_map(|repo| {
+            let stacks = ob_stacks::display_stacks(meta.parent()?, repo).ok()?;
+
+            Some((repo.clone(), stacks))
+        })
+        .collect();
+    let input = find::Input {
+        state,
+        events,
+        requests,
+        stacks,
+    };
+
+    model(&find::find(&input, &query))
+}
+
 /// Unreadable task rows are left out.
 fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     let state = state(meta)?;
@@ -792,6 +845,7 @@ pub fn view_with(
         ("tasks", _) => tasks_view(meta, for_ws()?),
         ("held", _) => held_view(meta, for_ws()?),
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("proposals", None) => proposals_view(meta),
         ("top", _) => {
             let ws = for_ws()?;

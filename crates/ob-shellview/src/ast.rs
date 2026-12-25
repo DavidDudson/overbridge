@@ -21,11 +21,11 @@ fn tree_of(source: &str) -> Option<Tree> {
     parser.parse(source, None)
 }
 
-fn text<'a>(node: Node<'_>, source: &'a str) -> &'a str {
+pub(crate) fn text<'a>(node: Node<'_>, source: &'a str) -> &'a str {
     source.get(node.byte_range()).unwrap_or_default()
 }
 
-fn children(node: Node<'_>) -> Vec<Node<'_>> {
+pub(crate) fn children(node: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = node.walk();
 
     node.children(&mut cursor).collect()
@@ -218,6 +218,7 @@ fn heredoc_of(redirect: Node<'_>, source: &str) -> Option<Heredoc> {
         line
     };
 
+    // bash ends a body at the first delimiter line, which tree-sitter can read past.
     let closes = |row: &str| {
         if dashed {
             row.trim_start_matches('\t') == delimiter
@@ -256,7 +257,7 @@ fn heredoc_of(redirect: Node<'_>, source: &str) -> Option<Heredoc> {
     })
 }
 
-fn sound_tree(source: &str) -> Option<Tree> {
+pub(crate) fn sound_tree(source: &str) -> Option<Tree> {
     tree_of(source).filter(|tree| !tree.root_node().has_error())
 }
 

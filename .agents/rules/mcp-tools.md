@@ -44,3 +44,4 @@ paths:
 - A new GUI view is a builder and reader arm in `ob-view`, a name in obd's `view_run::SERVED`, and a fixture `proto/fixtures/gui/<schema>.<case>.json`. It needs no native-tools row.
 - Keep `crates/ob-testkit` a dev-dependency only.
 - A CLI command that agents call needs rows in `proto/native-tools.json` and `proto/mcp-tools.json`.
+- Keep `find` (`ob-view/src/find.rs`) searching only what it returns. Never add message or check-result text, inbox bodies, or a request's arguments or reason; redact agent text.
