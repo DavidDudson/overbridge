@@ -112,6 +112,7 @@ const fn header_height(placement: Placement) -> u16 {
         Placement::Full | Placement::Hidden => DIFF_HEADER,
     }
 }
+const APP_LIMIT: Duration = Duration::from_secs(60);
 const LOCAL_READ: Duration = Duration::from_secs(60);
 const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
 const SETTLE: Duration = Duration::from_secs(3);
@@ -1379,7 +1380,16 @@ impl Shell {
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
                 let counted = key == ViewKey::Apps && self.count_running(&body);
-                self.apps.apply(&key, &body) || counted
+                let changed = self.apps.apply(&key, &body);
+                let open = self
+                    .controller
+                    .workspaces()
+                    .focused()
+                    .is_some_and(|ws| self.apps.is_open(ws));
+                if changed && open && key == ViewKey::Apps {
+                    self.read_view(ViewKey::Procs, cx);
+                }
+                changed || counted
             }
             Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
                 self.tab_read(&key, body, cx);
@@ -2542,6 +2552,13 @@ impl Shell {
             .map_or_else(Header::default, |top| top.host.header())
     }
 
+    fn apps_present(&self) -> bool {
+        self.controller
+            .workspaces()
+            .focused()
+            .is_some_and(|ws| self.apps.is_open(ws) || !self.apps.menu(ws).rows.is_empty())
+    }
+
     fn header_entries(&self) -> Vec<HeaderEntry> {
         let header = self.header();
         let focused = self.controller.workspaces().focused().is_some();
@@ -2569,6 +2586,7 @@ impl Shell {
         match action {
             HeaderAction::Details => {
                 if let Some(top) = self.top.as_mut() {
+                    self.apps.close();
                     top.details_open = !top.details_open;
                     top.log = top.log.take().filter(|_| !top.details_open);
                 }
@@ -2618,7 +2636,11 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             let done = cx
                 .background_executor()
-                .spawn(async move { actions.post(&call) })
+                .spawn(async move {
+                    actions
+                        .prepare(&call)
+                        .and_then(|pending| pending.within(APP_LIMIT).send())
+                })
                 .await;
             this.update(cx, |shell, cx| shell.app_pressed(done, cx))
                 .unwrap_or_default();
@@ -2641,6 +2663,7 @@ impl Shell {
             return;
         };
         top.details_open = false;
+        self.apps.close();
         top.log = Some(PrLog::loading(target.clone()));
         let daemon = daemon.within(pr_log::LIMIT);
         cx.spawn(async move |this, cx| {
@@ -2786,6 +2809,7 @@ impl Shell {
                 uses: uses.as_deref(),
                 open: self.apps.is_open(workspace),
                 down: self.daemon.as_ref().is_none_or(Daemon::is_down),
+                note: self.apps.note(&menu),
             },
         };
         pr_header_view::header(&header, bar, &self.theme, &on_press)
@@ -2815,7 +2839,7 @@ impl Shell {
         self.overlay == Overlay::None
             && self.cover == Cover::None
             && key_of(&event.keystroke).name == "escape"
-            && (self.apps.close() || self.close_log())
+            && (self.apps.close_for(self.controller.workspaces().focused()) || self.close_log())
     }
 
     fn work_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
@@ -3030,7 +3054,7 @@ impl Shell {
         let above = if self.top.is_some() {
             self.section
                 .top_height
-                .saturating_add(pr_header::height(&self.header()))
+                .saturating_add(pr_header::height(&self.header(), self.apps_present()))
         } else {
             0
         };

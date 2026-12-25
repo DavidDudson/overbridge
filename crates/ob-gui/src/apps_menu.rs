@@ -4,6 +4,8 @@ use ob_proto::gui::{AppRow, Apps, RunStatus};
 use serde_json::Value;
 
 pub(crate) const NOTHING: &str = "This repo has nothing to run.";
+pub(crate) const READING: &str = "Reading the apps…";
+pub(crate) const UNREADABLE: &str = "Cannot read the apps.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Toggle {
@@ -147,19 +149,24 @@ pub(crate) struct AppsMenu {
     procs: Option<Procs>,
     open_for: Option<String>,
     over_button: bool,
+    unreadable: bool,
 }
 
 impl AppsMenu {
     pub(crate) fn apply(&mut self, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
         let Ok(text) = body else {
-            return false;
+            return *key == ViewKey::Apps && !std::mem::replace(&mut self.unreadable, true);
         };
         match key {
-            ViewKey::Apps => serde_json::from_str::<Apps>(text).is_ok_and(|apps| {
-                let changed = self.apps.as_ref() != Some(&apps);
-                self.apps = Some(apps);
-                changed
-            }),
+            ViewKey::Apps => match serde_json::from_str::<Apps>(text) {
+                Ok(apps) => {
+                    let changed = self.unreadable || self.apps.as_ref() != Some(&apps);
+                    self.apps = Some(apps);
+                    self.unreadable = false;
+                    changed
+                }
+                Err(_) => !std::mem::replace(&mut self.unreadable, true),
+            },
             ViewKey::Procs => serde_json::from_str::<Procs>(text).is_ok_and(|procs| {
                 let changed = self.procs.as_ref() != Some(&procs);
                 self.procs = Some(procs);
@@ -190,6 +197,21 @@ impl AppsMenu {
 
     pub(crate) fn close(&mut self) -> bool {
         self.open_for.take().is_some()
+    }
+
+    pub(crate) fn close_for(&mut self, ws: Option<&str>) -> bool {
+        let here = ws.is_some_and(|ws| self.is_open(ws));
+        self.close();
+
+        here
+    }
+
+    pub(crate) fn note(&self, menu: &Menu) -> Option<&'static str> {
+        if self.apps.is_none() {
+            Some(if self.unreadable { UNREADABLE } else { READING })
+        } else {
+            (menu.rows.is_empty() && menu.problems.is_empty()).then_some(NOTHING)
+        }
     }
 
     pub(crate) const fn hover(&mut self, over: bool) {
@@ -266,6 +288,32 @@ mod tests {
             Value::Object(call.args.into_iter().collect()),
             serde_json::json!({"workspace": "w1", "id": "site", "repo": "web"})
         );
+    }
+
+    #[test]
+    fn the_menu_says_reading_or_unreadable_before_it_says_nothing_to_run() {
+        let mut menu = AppsMenu::default();
+        let said = |menu: &AppsMenu| menu.note(&menu.menu("other"));
+
+        assert_eq!(said(&menu), Some("Reading the apps…"));
+        assert!(menu.apply(
+            &ViewKey::Apps,
+            &Err(FetchError::Unavailable("404".to_owned()))
+        ));
+        assert_eq!(said(&menu), Some("Cannot read the apps."));
+        assert!(menu.apply(&ViewKey::Apps, &Ok(APPS.to_owned())));
+        assert_eq!(said(&menu), Some("This repo has nothing to run."));
+    }
+
+    #[test]
+    fn escape_takes_only_the_menu_of_the_workspace_in_front() {
+        let mut menu = loaded();
+        menu.toggle("w1");
+
+        assert!(!menu.close_for(Some("w2")));
+        assert!(!menu.is_open("w1"));
+        menu.toggle("w1");
+        assert!(menu.close_for(Some("w1")));
     }
 
     #[test]

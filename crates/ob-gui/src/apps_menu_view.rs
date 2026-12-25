@@ -7,7 +7,7 @@ use gpui::{
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Theme, Token};
 
-use crate::apps_menu::{Menu, NOTHING, Row};
+use crate::apps_menu::{Menu, Row};
 use crate::controls::button::Button;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -79,6 +79,7 @@ pub(crate) struct Panel<'a> {
     pub(crate) menu: &'a Menu,
     pub(crate) uses: Option<&'a str>,
     pub(crate) down: bool,
+    pub(crate) note: Option<&'a str>,
 }
 
 pub(crate) fn panel(panel: &Panel<'_>, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
@@ -90,8 +91,7 @@ pub(crate) fn panel(panel: &Panel<'_>, theme: &Theme, on_press: &OnPress) -> imp
         .enumerate()
         .map(|(index, row)| app_row(index, row, panel.down, theme, on_press))
         .collect();
-    let empty = (panel.menu.rows.is_empty() && panel.menu.problems.is_empty())
-        .then(|| muted(NOTHING, theme));
+    let empty = panel.note.map(|note| muted(note, theme));
 
     surface(div(), theme, radius::POPUP)
         .id("apps-menu")

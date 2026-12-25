@@ -59,12 +59,19 @@ pub(crate) struct Bar<'a> {
     pub(crate) apps: AppsBar<'a>,
 }
 
+impl AppsBar<'_> {
+    pub(crate) const fn present(&self) -> bool {
+        self.open || !self.menu.rows.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AppsBar<'a> {
     pub(crate) menu: &'a Menu,
     pub(crate) uses: Option<&'a str>,
     pub(crate) open: bool,
     pub(crate) down: bool,
+    pub(crate) note: Option<&'a str>,
 }
 
 fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
@@ -312,7 +319,7 @@ pub(crate) fn header(
     theme: &Theme,
     on_press: &OnPress,
 ) -> Option<AnyElement> {
-    if !pr_header::shown(header) && !bar.apps.open {
+    if !pr_header::drawn(header, bar.apps.present()) {
         return None;
     }
     let card = pr_header::card_line(header).map(|line| {
@@ -347,6 +354,7 @@ pub(crate) fn header(
             menu: bar.apps.menu,
             uses: bar.apps.uses,
             down: bar.apps.down,
+            note: bar.apps.note,
         };
         deferred(
             div()

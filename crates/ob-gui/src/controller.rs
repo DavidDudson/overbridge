@@ -1050,10 +1050,10 @@ mod tests {
         };
 
         let steps = [
-            chord(&mut controller, "x", Modifiers::NONE),
+            chord(&mut controller, "r", Modifiers::NONE),
             chord(&mut controller, "space", Modifiers::CTRL),
-            chord(&mut controller, "x", Modifiers::NONE),
-            chord(&mut controller, "x", Modifiers::NONE),
+            chord(&mut controller, "r", Modifiers::NONE),
+            chord(&mut controller, "r", Modifiers::NONE),
             chord(&mut controller, "space", Modifiers::CTRL),
             chord(&mut controller, "escape", Modifiers::NONE),
         ];
@@ -1063,7 +1063,7 @@ mod tests {
             [
                 None,
                 Some(Outcome::Notice("leader: press a button key".to_owned())),
-                Some(Outcome::Act(button_press_call("b", "x"))),
+                Some(Outcome::Act(button_press_call("b", "r"))),
                 None,
                 Some(Outcome::Notice("leader: press a button key".to_owned())),
                 Some(Outcome::Idle),

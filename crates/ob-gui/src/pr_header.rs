@@ -56,7 +56,7 @@ impl HeaderAction {
             Self::Open => None,
             Self::Merge => Some("m"),
             Self::FailedLog => Some("l"),
-            Self::Apps => Some("r"),
+            Self::Apps => Some("a"),
         }
     }
 
@@ -162,8 +162,12 @@ pub(crate) fn shown(header: &Header) -> bool {
     header.item.is_some() || title(header).is_some() || card_line(header).is_some()
 }
 
-pub(crate) fn height(header: &Header) -> u16 {
-    if !shown(header) {
+pub(crate) fn drawn(header: &Header, apps: bool) -> bool {
+    apps || shown(header)
+}
+
+pub(crate) fn height(header: &Header, apps: bool) -> u16 {
+    if !drawn(header, apps) {
         0
     } else if card_line(header).is_some() {
         ROW.saturating_add(CARD_ROW)
