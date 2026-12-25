@@ -23,7 +23,7 @@ pub(crate) fn work_detail(
     });
 
     div()
-        .id("work-detail")
+        .id(format!("work-detail-{}", detail.key))
         .flex()
         .flex_col()
         .flex_none()

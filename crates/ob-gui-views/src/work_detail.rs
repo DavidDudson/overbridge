@@ -8,6 +8,7 @@ use crate::worklist::Row;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkDetail {
+    pub key: String,
     pub lines: Vec<Span>,
     pub link: Option<String>,
 }
@@ -86,7 +87,7 @@ pub(crate) fn detail(list: &Worklist, row: &Row<'_>) -> WorkDetail {
         ));
     }
 
-    WorkDetail { lines, link }
+    WorkDetail { key, lines, link }
 }
 
 #[cfg(test)]

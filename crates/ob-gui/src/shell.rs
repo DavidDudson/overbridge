@@ -2415,7 +2415,7 @@ impl Shell {
     fn overlay_area(
         &mut self,
         window: &Window,
-        detail_width: f32,
+        detail_width: Option<f32>,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
         if self.overlay == Overlay::Tab(Tab::Orchestrator) {
@@ -2464,11 +2464,13 @@ impl Shell {
                     .unwrap_or_default();
             },
         );
-        let panel = self.tabs.work().detail().map(|detail| {
-            work_detail(detail, detail_width, &self.theme, |link, _, cx| {
-                cx.open_url(link);
-            })
-        });
+        let panel = detail_width
+            .zip(self.tabs.work().detail())
+            .map(|(width, detail)| {
+                work_detail(detail, width, &self.theme, |link, _, cx| {
+                    cx.open_url(link);
+                })
+            });
         let bar = work_bar(
             self.tabs.work().chips(),
             &self.work_filter,
