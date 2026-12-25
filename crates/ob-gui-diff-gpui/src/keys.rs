@@ -3,7 +3,7 @@
 use ob_action::Scope;
 use ob_diffview::Mode;
 use ob_gui_api::{Key, Modifiers};
-use ob_gui_diff::{DiffState, Move, PatchAction};
+use ob_gui_diff::{DiffState, Move, PatchAction, Side};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -35,6 +35,10 @@ pub enum Command {
     NewerEdit,
     Files,
     OpenHidden,
+    Comment(Side),
+    RemoveComment,
+    DropOutdated,
+    Send,
 }
 
 /// The shell carries it out; the pane runs nothing itself.
@@ -48,6 +52,7 @@ pub enum Effect {
         patch: String,
     },
     Scope(Scope),
+    Send(String),
     /// The turn that began at this time.
     Turn(u64),
     /// The shell starts or stops reloading the diff.
@@ -115,6 +120,11 @@ pub fn command(key: &Key) -> Option<Command> {
         (".", false, false) => Command::NewerEdit,
         ("l", false, false) => Command::Files,
         ("enter", false, false) => Command::OpenHidden,
+        ("enter", true, false) => Command::Send,
+        ("i", false, false) => Command::Comment(Side::New),
+        ("i", false, true) => Command::Comment(Side::Old),
+        ("x", false, false) => Command::RemoveComment,
+        ("x", false, true) => Command::DropOutdated,
         // a shifted bracket arrives as itself with shift, or as the brace it types
         ("[", false, true) | ("{", false, _) => Command::OlderTurn,
         ("]", false, true) | ("}", false, _) => Command::NewerTurn,
@@ -167,7 +177,13 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         | Command::NewerTurn
         | Command::OlderEdit
         | Command::NewerEdit
-        | Command::Files => {}
+        | Command::Files
+        | Command::Comment(_)
+        | Command::Send => {}
+        Command::RemoveComment => {
+            state.remove_comment();
+        }
+        Command::DropOutdated => state.drop_outdated_comments(),
         Command::Copy => {
             let text = state.selected_text();
             return if text.is_empty() {

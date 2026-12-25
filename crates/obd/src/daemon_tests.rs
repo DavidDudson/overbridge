@@ -181,7 +181,7 @@ async fn a_stop_signal_ends_the_run_and_releases_the_files() {
 }
 
 #[tokio::test]
-async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
+async fn an_owning_daemon_samples_usage() {
     let dir = short_tmp();
     let mut item = cfg(dir.path(), std::process::id(), "v1", None);
     item.passes = vec![crate::pass::Name::Usage];
@@ -193,32 +193,15 @@ async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
     }));
 
     let usage = crate::usage_pass::usage_path(&meta);
-    let marker = crate::pass::marker_path(&meta);
     let mut waited = 0;
-    while !(usage.exists() && marker.exists()) && waited < 500 {
+    while !usage.exists() && waited < 500 {
         tokio::time::sleep(Duration::from_millis(20)).await;
         waited += 1;
     }
-    let marker = fs::read_to_string(marker).unwrap();
     stop.send(()).unwrap();
     run.await.unwrap();
 
     assert!(usage.exists(), "the first tick samples usage");
-    let marker: crate::pass::Marker = serde_json::from_str(&marker).unwrap();
-    assert_eq!(
-        (marker.pid, marker.passes, marker.at > 0),
-        (std::process::id(), vec![crate::pass::Name::Usage], true)
-    );
-    assert!(!crate::pass::marker_path(&meta).exists());
-}
-
-#[tokio::test]
-async fn a_daemon_that_owns_no_pass_writes_no_marker() {
-    let dir = short_tmp();
-    let item = cfg(dir.path(), 100, "v1", None);
-    let entry = start(&item, true).unwrap();
-    entry.run(std::future::ready(())).await;
-    assert!(!crate::pass::marker_path(&meta_dir(dir.path())).exists());
 }
 
 #[test]

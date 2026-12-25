@@ -12,15 +12,18 @@ use ob_diffview::{Mode, Row, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, Risks, Trail,
-    list_rows, repo_of,
+    Comment, DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, Risks, Side,
+    Trail, Typed, list_rows, repo_of, type_into,
 };
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
-use crate::rows::{Cell, Flag, RowView, Tone, hidden_view, risk_view, row_view, why_view};
+use crate::rows::{Cell, RowView, Tone, hidden_view, risk_view, row_view, why_view};
 use crate::syntax::Syntax;
 
 const TAB_COLUMNS: usize = 4;
+const DRAFT_COLUMNS: usize = 48;
+const COMMENT_LINES: usize = 3;
+const COMMENT_GLYPH: &str = "\u{25c6}";
 
 #[derive(Debug, Clone)]
 pub struct DiffConfig {
@@ -130,6 +133,32 @@ pub enum Pick {
     List,
     Row(usize),
     Hidden(usize),
+    Comment(usize, Side),
+    Send,
+}
+
+#[derive(Clone, Copy)]
+struct Gutter<'a> {
+    index: usize,
+    old: bool,
+    new: bool,
+    on_pick: Option<&'a OnPick>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct StripLine {
+    token: Token,
+    text: String,
+    pick: Option<Pick>,
+}
+
+const fn plural(count: usize) -> &'static str {
+    if count == 1 { "" } else { "s" }
+}
+
+fn tail(body: &str) -> String {
+    let skip = body.chars().count().saturating_sub(DRAFT_COLUMNS);
+    body.chars().skip(skip).collect()
 }
 
 pub type OnPick = Rc<dyn Fn(Pick, &mut Window, &mut App)>;
@@ -174,7 +203,6 @@ pub struct DiffPane {
     rows: usize,
     /// Includes the bar's row.
     fit: usize,
-    repos: Vec<RepoSection>,
     listing: Option<usize>,
     effects: Vec<Effect>,
     follow: bool,
@@ -183,6 +211,8 @@ pub struct DiffPane {
     refused: Option<&'static str>,
     turn: Option<TurnSpan>,
     note: Option<String>,
+    draft: Option<Comment>,
+    sending: Vec<Comment>,
 }
 
 impl DiffPane {
@@ -199,7 +229,6 @@ impl DiffPane {
             syntax,
             rows: 1,
             fit: 1,
-            repos: Vec::new(),
             listing: None,
             effects: Vec::new(),
             follow: false,
@@ -208,6 +237,8 @@ impl DiffPane {
             refused: None,
             turn: None,
             note: None,
+            draft: None,
+            sending: Vec::new(),
         }
     }
 
@@ -264,10 +295,10 @@ impl DiffPane {
 
     /// In file order. True when they changed.
     pub fn set_repos(&mut self, repos: Vec<RepoSection>) -> bool {
-        if self.repos == repos {
+        if self.state.repos() == repos {
             return false;
         }
-        self.repos = repos;
+        self.state.set_repos(repos);
         self.listing = None;
         self.fit_rows();
         true
@@ -275,7 +306,7 @@ impl DiffPane {
 
     #[must_use]
     pub fn list(&self) -> Vec<ListRow> {
-        list_rows(self.state.files(), &self.repos)
+        list_rows(self.state.files(), self.state.repos())
     }
 
     #[must_use]
@@ -284,8 +315,147 @@ impl DiffPane {
         self.listing.map(|at| at.min(last))
     }
 
+    #[must_use]
+    pub const fn writing(&self) -> bool {
+        self.draft.is_some()
+    }
+
+    pub fn write(&mut self, name: &str, typed: Option<&str>) {
+        let Some(draft) = self.draft.as_mut() else {
+            return;
+        };
+        match type_into(&mut draft.body, name, typed) {
+            Typed::Writing => {}
+            Typed::Save => {
+                if let Some(draft) = self.draft.take() {
+                    self.state.save_comment(draft);
+                }
+            }
+            Typed::Cancel => self.draft = None,
+        }
+        self.keep_in_view();
+    }
+
+    pub fn sent(&mut self, accepted: bool) {
+        let sent = std::mem::take(&mut self.sending);
+        if accepted {
+            self.state.remove_sent_comments(&sent);
+        }
+        self.keep_in_view();
+    }
+
+    fn draft_key(&mut self, key: &Key) -> KeyOutcome {
+        if command(key) == Some(Command::Send) {
+            self.send();
+        } else {
+            self.write(&key.name, None);
+        }
+        KeyOutcome::Consumed
+    }
+
+    fn commit_draft(&mut self) {
+        if let Some(draft) = self.draft.take() {
+            self.state.save_comment(draft);
+        }
+    }
+
+    fn send(&mut self) {
+        if !self.sending.is_empty() {
+            return;
+        }
+        self.commit_draft();
+        if let Some(text) = self.state.comment_request() {
+            self.sending = self.state.comments().items().to_vec();
+            self.effects.push(Effect::Send(text));
+        }
+        self.keep_in_view();
+    }
+
+    fn keep_in_view(&mut self) {
+        self.fit_rows();
+        self.state.keep_cursor_in_view(self.rows);
+    }
+
+    fn strip(&self) -> Vec<StripLine> {
+        if self.listing.is_some() {
+            return Vec::new();
+        }
+        let line = |token, text| StripLine {
+            token,
+            text,
+            pick: None,
+        };
+        let items = self.state.comments().items();
+        let mut lines = Vec::new();
+        if let Some(draft) = &self.draft {
+            let removed = match draft.side {
+                Side::Old => "removed ",
+                Side::New => "",
+            };
+            lines.push(line(
+                Token::InkMuted,
+                format!("Comment on {} {removed}line {}", draft.path, draft.no),
+            ));
+            lines.push(line(
+                Token::InkBright,
+                format!("> {}_   enter: save \u{b7} esc: cancel", tail(&draft.body)),
+            ));
+        } else {
+            let here = self.state.comments_at_cursor();
+            let editable = [Side::New, Side::Old]
+                .into_iter()
+                .any(|side| self.state.draft_comment(side).is_some());
+            let hint = if editable {
+                "i: edit \u{b7} x: remove"
+            } else {
+                "x: remove"
+            };
+            lines.extend(here.iter().take(COMMENT_LINES).filter_map(|index| {
+                let body = &items.get(*index)?.body;
+                let text = format!("{COMMENT_GLYPH} {body}   {hint}");
+                Some(line(Token::InkBright, text))
+            }));
+            let more = here.len().saturating_sub(COMMENT_LINES);
+            if more > 0 {
+                lines.push(line(Token::InkMuted, format!("+{more} more here")));
+            }
+        }
+        if !items.is_empty() {
+            let outdated = self.state.outdated_comments();
+            let gone = if outdated == 0 {
+                String::new()
+            } else if self.scope == Scope::Branch {
+                format!(" \u{b7} {outdated} outdated, X: remove")
+            } else {
+                format!(" \u{b7} {outdated} not in this view")
+            };
+            let action = if self.sending.is_empty() {
+                "ctrl-enter: send to the agent"
+            } else {
+                "sending"
+            };
+            lines.push(StripLine {
+                token: Token::InkMuted,
+                text: format!(
+                    "{} comment{} \u{b7} {action}{gone}",
+                    items.len(),
+                    plural(items.len())
+                ),
+                pick: Some(Pick::Send),
+            });
+        }
+        lines
+    }
+
     pub fn pick(&mut self, pick: Pick) {
         match pick {
+            Pick::Comment(row, side) => {
+                self.commit_draft();
+                self.state.pick_row(row, self.rows);
+                self.draft = self.state.draft_comment(side);
+                self.keep_in_view();
+            }
+            Pick::Send => self.send(),
             Pick::List if self.listing.is_some() => self.listing = None,
             Pick::List => self.open_list(),
             Pick::Row(row) => self.jump_to(row),
@@ -297,6 +467,7 @@ impl DiffPane {
     }
 
     fn open_list(&mut self) {
+        self.commit_draft();
         let current = self.state.current_file();
         let row = self
             .list()
@@ -351,8 +522,9 @@ impl DiffPane {
     }
 
     fn fit_rows(&mut self) {
-        let bar = usize::from(!self.repos.is_empty());
-        self.rows = self.fit.saturating_sub(bar).max(1);
+        let bar = usize::from(!self.state.repos().is_empty());
+        let strip = self.strip().len();
+        self.rows = self.fit.saturating_sub(bar).saturating_sub(strip).max(1);
     }
 
     pub fn view_picking(&mut self, on_pick: &OnPick) -> AnyElement {
@@ -393,6 +565,9 @@ impl DiffPane {
     }
 
     fn refusal(&self, command: Command) -> Option<&'static str> {
+        if command == Command::DropOutdated && self.scope != Scope::Branch {
+            return Some("switch to the branch scope to remove outdated comments");
+        }
         let Command::Patch(action) = command else {
             return None;
         };
@@ -408,6 +583,10 @@ impl DiffPane {
     }
 
     pub fn set_trail(&mut self, trail: Trail) -> bool {
+        if self.draft.is_some() {
+            self.keep_trail(trail);
+            return false;
+        }
         let fresh = trail.seq != self.trail.seq;
         self.trail = trail;
         fresh && self.goto_latest()
@@ -531,7 +710,12 @@ impl DiffPane {
         rgb(self.theme.color(token).hex())
     }
 
-    fn number(&self, number: usize, tone: Tone, marked: bool, finding: Option<Flag>) -> Div {
+    fn number(&self, cell: &Cell, marked: bool, side: Side, gutter: Gutter<'_>) -> Div {
+        let (number, tone, finding) = (cell.number, cell.tone, cell.finding);
+        let noted = match side {
+            Side::Old => gutter.old,
+            Side::New => gutter.new,
+        };
         let column = div()
             .flex()
             .flex_row()
@@ -546,11 +730,17 @@ impl DiffPane {
                     .text_color(self.colour(flag.token()))
                     .child(flag.glyph())
             }))
+            .children(noted.then(|| {
+                div()
+                    .text_color(self.colour(Token::StatusAttention))
+                    .child(COMMENT_GLYPH)
+            }))
             .child(number.to_string());
-        match number_ground(tone, marked) {
+        let column = match number_ground(tone, marked) {
             Some(token) => column.bg(self.colour(token)),
             None => column,
-        }
+        };
+        Self::clickable(column, Pick::Comment(gutter.index, side), gutter.on_pick)
     }
 
     fn text(&self, cell: &Cell) -> Div {
@@ -587,7 +777,7 @@ impl DiffPane {
             .children(segments)
     }
 
-    fn half(&self, cell: Option<&Cell>, marked: bool) -> Div {
+    fn half(&self, cell: Option<&Cell>, marked: bool, at: (Side, Gutter<'_>)) -> Div {
         let side = div()
             .flex()
             .flex_row()
@@ -596,13 +786,13 @@ impl DiffPane {
             .overflow_hidden();
         match cell {
             Some(cell) => side
-                .child(self.number(cell.number, cell.tone, marked, cell.finding))
+                .child(self.number(cell, marked, at.0, at.1))
                 .child(self.text(cell)),
             None => side.bg(self.colour(Token::Deck)),
         }
     }
 
-    fn body(&self, view: &RowView, marked: bool) -> Div {
+    fn body(&self, view: &RowView, marked: bool, gutter: Gutter<'_>) -> Div {
         let wide = div()
             .flex()
             .flex_row()
@@ -691,11 +881,11 @@ impl DiffPane {
                     ))
             }
             RowView::Line { cell, .. } => wide
-                .child(self.number(cell.number, cell.tone, marked, cell.finding))
+                .child(self.number(cell, marked, Side::New, gutter))
                 .child(self.text(cell)),
             RowView::Split { left, right } => wide
-                .child(self.half(left.as_ref(), marked))
-                .child(self.half(right.as_ref(), marked)),
+                .child(self.half(left.as_ref(), marked, (Side::Old, gutter)))
+                .child(self.half(right.as_ref(), marked, (Side::New, gutter))),
         }
     }
 
@@ -708,7 +898,8 @@ impl DiffPane {
         }
     }
 
-    fn row(&self, view: &RowView, mark: Mark, index: usize) -> Div {
+    fn row(&self, view: &RowView, mark: Mark, gutter: Gutter<'_>) -> Div {
+        let index = gutter.index;
         let selected = self
             .state
             .selection()
@@ -730,7 +921,7 @@ impl DiffPane {
                             .map_or_else(|| self.mark_colour(mark), |token| self.colour(token)),
                     ),
             )
-            .child(self.body(view, marked));
+            .child(self.body(view, marked, gutter));
         if marked {
             row.bg(self.colour(Token::Selected))
         } else {
@@ -781,11 +972,11 @@ impl DiffPane {
     }
 
     fn bar(&self, on_pick: Option<&OnPick>) -> Option<Div> {
-        if self.repos.is_empty() {
+        if self.state.repos().is_empty() {
             return None;
         }
         let (place, failure) = bar_text(
-            &self.repos,
+            self.state.repos(),
             self.state.current_file(),
             self.state.files().len(),
         );
@@ -883,12 +1074,26 @@ impl DiffPane {
                 Some((view?, mark))
             })
             .collect();
+        let noted: Vec<(usize, Side)> = self
+            .state
+            .comment_rows()
+            .into_iter()
+            .filter_map(|(row, at)| Some((row, self.state.comments().items().get(at)?.side)))
+            .collect();
         let rows: Vec<Div> = views
             .iter()
             .enumerate()
             .map(|(offset, (view, mark))| {
                 let index = top.saturating_add(offset);
-                let row = self.row(view, *mark, index);
+                let split = matches!(view, RowView::Split { .. });
+                let has = |side| noted.contains(&(index, side));
+                let gutter = Gutter {
+                    index,
+                    old: has(Side::Old),
+                    new: has(Side::New) || (!split && has(Side::Old)),
+                    on_pick,
+                };
+                let row = self.row(view, *mark, gutter);
                 if matches!(view, RowView::Hidden { .. }) {
                     Self::clickable(row, Pick::Hidden(index), on_pick)
                 } else {
@@ -927,6 +1132,18 @@ impl DiffPane {
     }
 
     fn draw(&mut self, on_pick: Option<&OnPick>) -> AnyElement {
+        self.fit_rows();
+        let strip: Vec<Div> = self
+            .strip()
+            .into_iter()
+            .map(|line| {
+                let row = self.line().child(self.part(line.token, &line.text));
+                match line.pick {
+                    Some(pick) => Self::clickable(row, pick, on_pick),
+                    None => row,
+                }
+            })
+            .collect();
         let body = match self.listing() {
             Some(at) => self.list_body(at, on_pick),
             None => self.diff_body(on_pick),
@@ -947,6 +1164,7 @@ impl DiffPane {
             .text_color(self.colour(Token::Ink))
             .children(self.bar(on_pick))
             .child(div().flex().flex_1().min_h(px(0.0)).child(body))
+            .children(strip)
             .into_any_element()
     }
 }
@@ -957,6 +1175,9 @@ impl Pane<AnyElement> for DiffPane {
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
+        if self.writing() {
+            return self.draft_key(key);
+        }
         if let Some(at) = self.listing() {
             return self.list_key(at, key);
         }
@@ -992,7 +1213,17 @@ impl Pane<AnyElement> for DiffPane {
             self.step_edit(older);
             return KeyOutcome::Consumed;
         }
+        if command == Command::Send {
+            self.send();
+            return KeyOutcome::Consumed;
+        }
+        if let Command::Comment(side) = command {
+            self.draft = self.state.draft_comment(side);
+            self.keep_in_view();
+            return KeyOutcome::Consumed;
+        }
         let effect = apply(&mut self.state, command, self.rows);
+        self.keep_in_view();
         if effect == Effect::Follow {
             self.follow = !self.follow;
             self.goto_latest();
@@ -1057,6 +1288,116 @@ mod tests {
                 vec![Effect::Scope(Scope::Uncommitted)],
                 true
             )
+        );
+    }
+
+    fn typed(pane: &mut DiffPane, body: &str) {
+        for ch in body.chars() {
+            pane.write(&ch.to_string(), Some(&ch.to_string()));
+        }
+    }
+
+    fn texts(pane: &DiffPane) -> Vec<String> {
+        pane.strip().into_iter().map(|line| line.text).collect()
+    }
+
+    #[test]
+    fn following_waits_for_an_open_comment_before_it_moves() {
+        let none = ob_gui_api::Modifiers::NONE;
+        let trail = || Trail {
+            seq: Some(1),
+            latest: Some(1),
+            recent: vec![1],
+        };
+        let files = vec![file("a.rs", "one"), file("b.rs", "two")];
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+        for key in ["f", "n", "j", "i"] {
+            press(&mut pane, key, none);
+        }
+        let drafting = (pane.set_trail(trail()), pane.state().current_file());
+        press(&mut pane, "escape", none);
+        let after = (pane.set_trail(trail()), pane.state().current_file());
+
+        assert_eq!((drafting, after), ((false, Some(0)), (true, Some(1))));
+    }
+
+    #[test]
+    fn a_click_that_leaves_a_draft_saves_it() {
+        let none = ob_gui_api::Modifiers::NONE;
+        for pick in [Pick::List, Pick::Comment(1, Side::New)] {
+            let files = vec![file("a.rs", "one")];
+            let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+            press(&mut pane, "n", none);
+            press(&mut pane, "j", none);
+            press(&mut pane, "i", none);
+            typed(&mut pane, "keep");
+            pane.pick(pick);
+
+            let saved: Vec<&str> = pane
+                .state()
+                .comments()
+                .items()
+                .iter()
+                .map(|item| item.body.as_str())
+                .collect();
+            assert_eq!(saved, vec!["keep"]);
+        }
+    }
+
+    #[test]
+    fn outdated_comments_are_removed_only_in_the_branch_scope() {
+        let none = ob_gui_api::Modifiers::NONE;
+        let files = vec![file("a.rs", "one")];
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+        press(&mut pane, "n", none);
+        press(&mut pane, "j", none);
+        press(&mut pane, "i", none);
+        typed(&mut pane, "why");
+        press(&mut pane, "enter", none);
+        press(&mut pane, "t", none);
+        pane.show(Scope::Uncommitted, vec![file("b.rs", "two")], Vec::new());
+        press(&mut pane, "X", ob_gui_api::Modifiers::SHIFT);
+
+        assert_eq!(pane.state().comments().items().len(), 1);
+    }
+
+    #[test]
+    fn a_comment_is_typed_edited_sent_and_cleared() {
+        let none = ob_gui_api::Modifiers::NONE;
+        let ctrl = ob_gui_api::Modifiers::CTRL;
+        let files = vec![file("a.rs", "one")];
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+        press(&mut pane, "n", none);
+        press(&mut pane, "j", none);
+        press(&mut pane, "i", none);
+        typed(&mut pane, "no");
+        press(&mut pane, "enter", none);
+        press(&mut pane, "i", none);
+        typed(&mut pane, "w");
+        let editing = texts(&pane);
+        press(&mut pane, "enter", none);
+        press(&mut pane, "i", none);
+        typed(&mut pane, "!");
+        let sent = press(&mut pane, "enter", ctrl);
+        pane.sent(true);
+
+        assert_eq!(
+            editing,
+            vec![
+                "Comment on a.rs line 1".to_owned(),
+                "> now_   enter: save \u{b7} esc: cancel".to_owned(),
+                "1 comment \u{b7} ctrl-enter: send to the agent".to_owned(),
+            ]
+        );
+        assert_eq!(
+            sent,
+            vec![Effect::Send(
+                "The user's comments on the diff. (1) a.rs line 1 [one]: now!".to_owned()
+            )]
+        );
+        assert_eq!(
+            (texts(&pane), press(&mut pane, "enter", ctrl)),
+            (Vec::new(), Vec::new())
         );
     }
 

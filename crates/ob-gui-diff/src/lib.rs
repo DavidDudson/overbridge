@@ -14,7 +14,7 @@ mod risks;
 mod state;
 mod trail;
 
-pub use comments::{Comment, Comments, Side, locate};
+pub use comments::{Comment, Comments, Side, Typed, locate, type_into};
 pub use findings::Findings;
 pub use focus::{FileFocus, reasons, safe_to_skip};
 pub use list::{ListRow, RepoSection, list_rows, repo_of};

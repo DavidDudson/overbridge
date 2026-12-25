@@ -10,10 +10,10 @@ use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
 use ob_gui_diff::{FileFocus, Findings, PatchAction, RepoSection, Risks, Trail};
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
-use ob_gui_views::{ActionCall, Fetch as _};
+use ob_gui_views::{ActionCall, Fetch as _, send_call};
 use ob_proto::gui::{DiffNotes, Risk};
 
-use crate::actions::Actions;
+use crate::actions::{Actions, Pending};
 use crate::daemon::Daemon;
 
 #[derive(Debug)]
@@ -361,10 +361,25 @@ impl Diffs {
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.describe(shown.turn, shown.note);
         pane.refresh_in_place(shown.files, shown.focus);
+        pane.set_repos(shown.repos);
         pane.set_findings(shown.findings);
         pane.set_risks(shown.risks);
         pane.keep_trail(shown.trail);
         Ok(())
+    }
+
+    pub(crate) fn writing(&self, workspace: &str) -> bool {
+        self.panes.get(workspace).is_some_and(DiffPane::writing)
+    }
+
+    pub(crate) fn prepare_send(&mut self, workspace: &str, text: &str) -> Result<Pending, String> {
+        self.actions.prepare(&send_call(workspace, text))
+    }
+
+    pub(crate) fn sent(&mut self, workspace: &str, accepted: bool) {
+        if let Some(pane) = self.panes.get_mut(workspace) {
+            pane.sent(accepted);
+        }
     }
 
     pub(crate) fn get(&mut self, workspace: &str) -> Option<&mut DiffPane> {
@@ -644,6 +659,67 @@ mod tests {
                 &serde_json::json!(1)
             ))
         );
+    }
+
+    fn press_send(diffs: &mut Diffs) -> String {
+        let pane = diffs.get("work").expect("a pane");
+        pane.key(&ob_gui_api::Key {
+            name: "enter".to_owned(),
+            modifiers: ob_gui_api::Modifiers::CTRL,
+        });
+        match pane.take_effects().pop() {
+            Some(ob_gui_diff_gpui::Effect::Send(text)) => text,
+            _ => String::new(),
+        }
+    }
+
+    fn comment_on_first_line(diffs: &mut Diffs) {
+        open_on_hunk(diffs);
+        let pane = diffs.get("work").expect("a pane");
+        for (name, text) in [
+            ("j", None),
+            ("i", None),
+            ("w", Some("why")),
+            ("enter", None),
+        ] {
+            if pane.writing() {
+                pane.write(name, text);
+            } else {
+                pane.key(&ob_gui_api::Key {
+                    name: name.to_owned(),
+                    modifiers: ob_gui_api::Modifiers::NONE,
+                });
+            }
+        }
+    }
+
+    #[test]
+    fn sent_comments_are_cleared_and_refused_ones_kept() {
+        let cases = [
+            ("ok", "{\"id\":\"act-1\",\"status\":\"ok\"}", Ok(()), 0),
+            (
+                "no",
+                "{\"id\":\"act-1\",\"status\":\"failed\",\"error\":\"no agent\"}",
+                Err("no agent".to_owned()),
+                1,
+            ),
+        ];
+        for (name, reply, result, left) in cases {
+            let dir = PathBuf::from("/tmp").join(format!("obg-send-{name}-{}", std::process::id()));
+            let (mut diffs, posted) = diffs_on(&dir, reply);
+            comment_on_first_line(&mut diffs);
+            let text = press_send(&mut diffs);
+            let sent = diffs.prepare_send("work", &text).and_then(Pending::send);
+            diffs.sent("work", sent.is_ok());
+            let asked = posted.lock().expect("lock").join(" ");
+            let kept = diffs
+                .get("work")
+                .map(|pane| pane.state().comments().items().len());
+            std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+            assert!(asked.contains("why"), "{asked}");
+            assert_eq!((sent, kept), (result, Some(left)));
+        }
     }
 
     #[test]
