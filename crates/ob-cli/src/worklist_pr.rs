@@ -8,6 +8,7 @@ use ob_proto::gui::{ReviewerState, WorkChecks, WorkComment, WorkPr, WorkPrState,
 use serde_json::{Value, json};
 
 use crate::worklist_board::Ctx;
+use crate::worklist_merged;
 use crate::worklist_waits::{BLOCKING, Walk};
 
 /// Issues asked for in one query.
@@ -16,15 +17,15 @@ const BATCH: usize = 25;
 /// Most characters kept of a review comment.
 const BODY_CHARS: usize = 300;
 
-const PAGE: usize = 100;
+pub(crate) const PAGE: usize = 100;
 
-const MAX_PAGES: usize = 50;
+pub(crate) const MAX_PAGES: usize = 50;
 
 const SEARCH_BATCH: usize = 10;
 
 const BAD_SHAPE: &str = "unexpected reply shape";
 
-const LIGHT_FIELDS: &str = "number state updatedAt title headRefName isCrossRepository";
+pub(crate) const LIGHT_FIELDS: &str = "number state updatedAt title headRefName isCrossRepository";
 
 const PR_FIELDS: &str = "number url title state isDraft updatedAt mergeable headRefName isCrossRepository author{login} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}} reviewRequests(first:20){nodes{requestedReviewer{__typename ...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}} latestReviews(first:20){nodes{author{__typename login} state submittedAt}} reviewThreads(last:20){nodes{isResolved path line comments(first:1){nodes{author{login} body}}}}";
 
@@ -102,13 +103,15 @@ pub(crate) fn add_key_facts(
     }
     let mut found = Vec::new();
     let mut listed = Vec::new();
+    let mut recent = Vec::new();
     let mut failure = None;
 
     for slug in slugs {
         match list_pulls(ctx, slug) {
-            Ok(pulls) => {
+            Ok((pulls, merged)) => {
                 found.extend(pulls);
                 listed.push(slug.as_str());
+                recent.push((slug.as_str(), merged));
             }
             Err(why) if rate_limited(&why) => return Err(why),
             Err(why) => failure = Some(why),
@@ -129,6 +132,12 @@ pub(crate) fn add_key_facts(
         Some(why) if rate_limited(&why) => return Err(why),
         Some(why) => failure = Some(why),
         None => {}
+    }
+    if let Err(why) = add_older(ctx, rows, &recent, &mut found) {
+        if rate_limited(&why) {
+            return Err(why);
+        }
+        failure = Some(why);
     }
     let picks: Vec<Option<(String, u64)>> = rows
         .iter()
@@ -169,6 +178,36 @@ pub(crate) fn add_key_facts(
     failure.map_or(Ok(()), Err)
 }
 
+fn add_older(
+    ctx: &Ctx<'_>,
+    rows: &[Value],
+    recent: &[(&str, Value)],
+    found: &mut Vec<Found>,
+) -> Result<(), String> {
+    let unfound = rows
+        .iter()
+        .filter_map(|row| row.get("id").and_then(Value::as_str))
+        .any(|key| picked(found, key).is_none());
+
+    if !unfound {
+        return Ok(());
+    }
+    let mut failure = None;
+
+    for (slug, merged) in recent {
+        match worklist_merged::prefixed(ctx, slug, merged) {
+            Ok(pulls) => found.extend(pulls.into_iter().map(|pr| Found {
+                slug: (*slug).to_owned(),
+                pr,
+            })),
+            Err(why) if rate_limited(&why) => return Err(why),
+            Err(why) => failure = Some(why),
+        }
+    }
+
+    failure.map_or(Ok(()), Err)
+}
+
 struct Found {
     slug: String,
     pr: Value,
@@ -187,8 +226,9 @@ fn picked(found: &[Found], key: &str) -> Option<(String, u64)> {
     Some((best.slug.clone(), best.pr.get("number")?.as_u64()?))
 }
 
-fn list_pulls(ctx: &Ctx<'_>, slug: &str) -> Result<Vec<Found>, String> {
+fn list_pulls(ctx: &Ctx<'_>, slug: &str) -> Result<(Vec<Found>, Value), String> {
     let mut found = Vec::new();
+    let mut recent = Value::Null;
     let mut after: Option<String> = None;
 
     for page in 0..MAX_PAGES {
@@ -196,9 +236,7 @@ fn list_pulls(ctx: &Ctx<'_>, slug: &str) -> Result<Vec<Found>, String> {
             format!(",after:{}", Value::String(cursor))
         });
         let merged = if page == 0 {
-            format!(
-                " merged:pullRequests(states:MERGED,first:{PAGE},orderBy:{{field:UPDATED_AT,direction:DESC}}){{nodes{{{LIGHT_FIELDS}}}}}"
-            )
+            format!(" {}", worklist_merged::merged_connection("merged", ""))
         } else {
             String::new()
         };
@@ -216,6 +254,10 @@ fn list_pulls(ctx: &Ctx<'_>, slug: &str) -> Result<Vec<Found>, String> {
             slug: slug.to_owned(),
             pr: pr.clone(),
         }));
+
+        if let Some(merged) = repository.get("merged") {
+            recent = merged.clone();
+        }
         let more = repository.pointer("/open/pageInfo/hasNextPage") == Some(&Value::Bool(true));
 
         after = text(&repository, "/open/pageInfo/endCursor").filter(|_| more);
@@ -225,7 +267,7 @@ fn list_pulls(ctx: &Ctx<'_>, slug: &str) -> Result<Vec<Found>, String> {
         }
     }
 
-    Ok(found)
+    Ok((found, recent))
 }
 
 fn search_merged(ctx: &Ctx<'_>, slugs: &[&str], keys: &[&str]) -> (Vec<Found>, Option<String>) {
@@ -400,7 +442,7 @@ fn set(row: &mut Value, owner: Option<String>, pr: Option<WorkPr>) {
     }
 }
 
-fn text(value: &Value, path: &str) -> Option<String> {
+pub(crate) fn text(value: &Value, path: &str) -> Option<String> {
     value
         .pointer(path)
         .and_then(Value::as_str)
@@ -408,7 +450,7 @@ fn text(value: &Value, path: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn nodes<'a>(value: &'a Value, path: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
+pub(crate) fn nodes<'a>(value: &'a Value, path: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
     value
         .pointer(path)
         .and_then(Value::as_array)
@@ -675,8 +717,15 @@ mod tests {
     }
 
     fn linked(runner: &Script, keys: &[&str]) -> (Result<(), String>, Vec<Option<u64>>) {
-        let dir = tempfile::tempdir().unwrap();
-        let values = Values::new(dir.path());
+        linked_in(tempfile::tempdir().unwrap().path(), runner, keys)
+    }
+
+    fn linked_in(
+        meta: &std::path::Path,
+        runner: &Script,
+        keys: &[&str],
+    ) -> (Result<(), String>, Vec<Option<u64>>) {
+        let values = Values::new(meta);
         let vars = |_: &str| None;
         let now = || 1_000;
         let ctx = Ctx {
@@ -738,6 +787,56 @@ mod tests {
         });
 
         assert!(searched);
+    }
+
+    #[test]
+    fn an_old_prefixed_branch_is_found_by_paging_once() {
+        let merged = |number, branch: &str, at: &str| {
+            let mut pr = light(number, "MERGED", branch);
+
+            pr["updatedAt"] = json!(at);
+            pr
+        };
+        let replies = || {
+            vec![
+                (
+                    "p7:pullRequest",
+                    Ok(repository(&json!({ "p7": light(7, "MERGED", "x") }))),
+                ),
+                (
+                    r#"after:"c1""#,
+                    Ok(repository(&json!({ "older": { "nodes": [
+                        merged(7, "feature/ENG-3-fix", "2026-01-01T00:00:00Z")
+                    ] } }))),
+                ),
+                (
+                    "states:OPEN",
+                    Ok(repository(&json!({ "merged": {
+                        "pageInfo": { "hasNextPage": true, "endCursor": "c1" },
+                        "nodes": [merged(9, "main-fix", "2026-02-01T00:00:00Z")],
+                    } }))),
+                ),
+                ("search(", Ok(r#"{"data":{}}"#.to_owned())),
+            ]
+        };
+        let meta = tempfile::tempdir().unwrap();
+        let older = |runner: &Script| {
+            let asked = runner.asked.borrow();
+
+            asked.iter().filter(|line| line.contains("older:")).count()
+        };
+        let first = Script::new(replies());
+        let second = Script::new(replies());
+
+        assert_eq!(
+            linked_in(meta.path(), &first, &["ENG-3"]),
+            (Ok(()), vec![Some(7)])
+        );
+        assert_eq!(
+            linked_in(meta.path(), &second, &["ENG-3"]),
+            (Ok(()), vec![Some(7)])
+        );
+        assert_eq!((older(&first), older(&second)), (1, 0));
     }
 
     #[test]
