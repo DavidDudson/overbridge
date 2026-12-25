@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Token};
 use ob_gui_views::{ActionCall, EditTarget, FetchError, ProposalsPane, ViewKey, ViewLine};
+use serde_json::Value;
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
@@ -69,19 +70,39 @@ pub(crate) struct Done {
 impl Job {
     pub(crate) fn run(self) -> Done {
         let decided = !self.calls.is_empty();
+        let call = self.calls.first().cloned();
         let note = decided.then(|| post(&self.actions, &self.calls)).flatten();
         let body = self.daemon.as_ref().map_or_else(
             || Err(FetchError::Unavailable("no obd socket".to_owned())),
             |daemon| ob_gui_views::Fetch::get(daemon, &ViewKey::Proposals.path()),
         );
 
+        let applied = note.is_none()
+            || call
+                .zip(body.as_ref().ok())
+                .is_some_and(|(call, body)| no_longer_open(body, &call));
+
         Done {
-            edit: self.edit.filter(|_| note.is_none()),
+            edit: self.edit.filter(|_| applied),
             decided,
             note,
             body,
         }
     }
+}
+
+fn no_longer_open(body: &str, call: &ActionCall) -> bool {
+    let Ok(view) = serde_json::from_str::<Value>(body) else {
+        return false;
+    };
+
+    view.get("rows")
+        .and_then(Value::as_array)
+        .is_some_and(|rows| {
+            !rows.iter().any(|row| {
+                row.get("ws") == call.args.get("workspace") && row.get("id") == call.args.get("id")
+            })
+        })
 }
 
 fn post(actions: &Mutex<Actions>, calls: &[ActionCall]) -> Option<String> {
@@ -255,7 +276,7 @@ mod tests {
     use ob_action::HUMAN_TOKEN_FILE;
     use ob_gui_api::Modifiers;
     use pretty_assertions::assert_eq;
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::*;
     use crate::test_obd::fake_obd;
@@ -482,6 +503,27 @@ mod tests {
 
         for (diff, line) in cases {
             assert_eq!(changed_line(diff), line, "{diff}");
+        }
+    }
+
+    #[test]
+    fn a_failed_edit_counts_as_applied_only_once_the_proposal_is_gone() {
+        let call = ActionCall {
+            action: "proposal-decide",
+            args: [("workspace", Value::from("ws1")), ("id", Value::from(3))]
+                .into_iter()
+                .map(|(name, value)| (name.to_owned(), value))
+                .collect(),
+        };
+        let cases = [
+            (PROPOSALS, false),
+            (r#"{"rows":[]}"#, true),
+            (r#"{"rows":[{"ws":"ws1","id":4}]}"#, true),
+            ("not json", false),
+        ];
+
+        for (body, gone) in cases {
+            assert_eq!(no_longer_open(body, &call), gone, "{body}");
         }
     }
 
