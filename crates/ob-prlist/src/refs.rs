@@ -19,6 +19,7 @@ fn after_words(words: &str) -> Option<Regex> {
 static ITEMS: LazyLock<Option<Regex>> = LazyLock::new(|| after_words(ITEM_WORDS));
 static AFTER: LazyLock<Option<Regex>> = LazyLock::new(|| after_words(AFTER_WORDS));
 static ONE: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(&format!("(?i){REF}")).ok());
+// PR templates carry example references inside HTML comments and code blocks
 static HIDDEN: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->|```.*?```").ok());
 
