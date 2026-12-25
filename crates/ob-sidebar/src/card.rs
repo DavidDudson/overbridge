@@ -899,12 +899,18 @@ pub(crate) fn group_header(glyph: &str, name: &str, tone: Tone, inner: usize) ->
     let rule = "─".repeat(inner.saturating_sub(text_width(&title).saturating_add(4)));
     let line = fit(&format!("── {title} {rule}"), inner);
 
+    if tone == Tone::Dim {
+        return dim(&line);
+    }
+
     // only the name takes the tone; the rule either side of it stays dim
-    match line.split_once(&title) {
-        Some((before, after)) if tone != Tone::Dim => {
+    match (line.split_once(&title), line.strip_prefix("── ")) {
+        (Some((before, after)), _) => {
             format!("{}{}{}", dim(before), paint(&title, tone), dim(after))
         }
-        Some(_) | None => dim(&line),
+        // a narrow pane cut the name: what is left of it keeps the tone
+        (None, Some(cut)) => format!("{}{}", dim("── "), paint(cut, tone)),
+        (None, None) => dim(&line),
     }
 }
 

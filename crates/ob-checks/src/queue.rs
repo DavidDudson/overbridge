@@ -273,7 +273,7 @@ fn row_text(row: &CheckRow, now: i64) -> String {
 
     format!(
         "{} {} {} {} {} {} {}",
-        icon_cell(ticket.icon.as_deref(), ICON_COLUMNS),
+        icon_cell(class_icon(ticket), ICON_COLUMNS),
         column(&ticket.ws, WS_COLUMNS),
         column(&ticket.repo, REPO_COLUMNS),
         cell(&state, STATE_COLUMNS),
@@ -281,6 +281,15 @@ fn row_text(row: &CheckRow, now: i64) -> String {
         cell(&eta_text(row), ETA_COLUMNS),
         strip_control(&ticket.command),
     )
+}
+
+/// The ticket's class icon; a heavy one with none still gets a mark to colour.
+fn class_icon(ticket: &Ticket) -> Option<&str> {
+    ticket
+        .icon
+        .as_deref()
+        .filter(|icon| !icon.is_empty())
+        .or_else(|| ticket.is_heavy().then_some("●"))
 }
 
 /// A running row is blue; a heavy check's class icon is purple, running or not.
@@ -405,7 +414,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{CheckRow, paint_row};
+    use super::{CheckRow, class_icon, paint_row};
 
     #[rstest]
     #[case::light_waiting(false, false, "i ws")]
@@ -439,5 +448,6 @@ mod tests {
         };
 
         assert_eq!(paint_row("i ws", &row), expected);
+        assert_eq!(class_icon(&row.ticket), heavy.then_some("●"));
     }
 }

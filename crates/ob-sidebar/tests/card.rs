@@ -114,6 +114,13 @@ mod cases {
     }
 
     #[test]
+    fn a_header_cut_by_a_narrow_pane_keeps_its_colour() {
+        let header = header_for(&headed("a", "failure.ci"), 8);
+
+        assert!(header.contains("\x1b[1m\x1b[31m"), "{header:?}");
+    }
+
+    #[test]
     fn a_heavy_check_icon_is_purple() {
         let view = view_of(&serde_json::json!({ "now": 0 }));
         let mut entry = headed("a", "wait.check");
