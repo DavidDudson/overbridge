@@ -964,6 +964,26 @@ impl Shell {
         std::mem::replace(&mut self.running_apps, running) != running
     }
 
+    fn apps_read(
+        &mut self,
+        key: &ViewKey,
+        body: &Result<String, FetchError>,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        let counted = *key == ViewKey::Apps && self.count_running(body);
+        let changed = self.apps.apply(key, body);
+        let open = self
+            .controller
+            .workspaces()
+            .focused()
+            .is_some_and(|ws| self.apps.is_open(ws));
+        if changed && open && *key == ViewKey::Apps {
+            self.read_view(ViewKey::Procs, cx);
+        }
+
+        changed || counted
+    }
+
     fn tab_read(
         &mut self,
         key: &ViewKey,
@@ -974,7 +994,7 @@ impl Shell {
             (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
             _ => false,
         };
-        let apps = self.apps.apply(key, &body);
+        let apps = self.apps_read(key, &body, cx);
         if self.tabs.apply(key, body) || suggested || apps {
             cx.notify();
         }
@@ -1379,17 +1399,7 @@ impl Shell {
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
-                let counted = key == ViewKey::Apps && self.count_running(&body);
-                let changed = self.apps.apply(&key, &body);
-                let open = self
-                    .controller
-                    .workspaces()
-                    .focused()
-                    .is_some_and(|ws| self.apps.is_open(ws));
-                if changed && open && key == ViewKey::Apps {
-                    self.read_view(ViewKey::Procs, cx);
-                }
-                changed || counted
+                self.apps_read(&key, &body, cx)
             }
             Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
                 self.tab_read(&key, body, cx);
