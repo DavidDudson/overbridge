@@ -183,7 +183,7 @@ fn row(
         .items_center()
         .gap(px(f32::from(space::S6)))
         .h(px(f32::from(size::ROW)))
-        .pr(px(f32::from(space::S8)))
+        .pr(px(f32::from(space::S12)))
         .when(selected, |line| line.bg(colour(Token::Selected)))
         .text_color(colour(ink));
     let name = |name: &SharedString| div().flex_1().min_w_0().truncate().child(name.clone());
@@ -210,7 +210,7 @@ fn row(
                     .child(needs_you.to_string())
             });
             item.child(
-                line.pl(px(f32::from(space::S8)))
+                line.pl(px(f32::from(space::S12)))
                     .typeset(text::LABEL_STRONG)
                     .child(icon(chevron))
                     .child(icon(Lucide::FolderGit2))
@@ -227,7 +227,7 @@ fn row(
             });
             item.accessibility_label(format!("{}, {}", thread.title, thread.state.word()))
                 .child(
-                    line.pl(px(f32::from(space::S8 + size::TREE_INDENT)))
+                    line.pl(px(f32::from(space::S12 + size::TREE_INDENT)))
                         .typeset(text::LABEL)
                         .child(Tooltip::new(
                             ("fleet-glyph", index),

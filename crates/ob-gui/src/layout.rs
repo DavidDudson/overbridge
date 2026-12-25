@@ -123,8 +123,8 @@ mod tests {
     #[test]
     fn the_drawer_leaves_the_terminal_room() {
         let cases = [
-            (800.0, 300.0, 214.0),
-            (720.0, 300.0, 134.0),
+            (800.0, 300.0, 190.0),
+            (720.0, 300.0, 110.0),
             (500.0, 225.0, 0.0),
             (300.0, 135.0, 0.0),
         ];
@@ -136,13 +136,13 @@ mod tests {
 
     #[test]
     fn a_short_window_shrinks_the_top_pane_to_fit_one_turn() {
-        let cases = [(500.0, 225.0, 198.0), (800.0, 300.0, 300.0)];
+        let cases = [(500.0, 225.0, 170.0), (800.0, 300.0, 300.0)];
         for (height, top, want) in cases {
             let fitted = top_beside_drawer(height, top, 0);
             assert!((fitted - want).abs() < f32::EPSILON, "{height}: {fitted}");
         }
-        let body = drawer_budget(500.0, 198.0, 0);
-        assert!((body - 44.0).abs() < f32::EPSILON, "{body}");
+        let body = drawer_budget(500.0, 170.0, 0);
+        assert!((body - 48.0).abs() < f32::EPSILON, "{body}");
     }
 
     #[test]
