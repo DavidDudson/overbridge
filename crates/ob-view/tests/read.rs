@@ -553,6 +553,51 @@ fn a_done_agent_reads_busy_while_its_subagents_run() -> Res {
 }
 
 #[test]
+fn a_requested_script_is_read_from_disk_up_to_its_cap() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path().join(".overbridge");
+    let script = dir.path().join("deploy");
+    let body = format!("#!/bin/sh\ncp x /etc/x\n{}", "#\n".repeat(40_000));
+    fs::write(&script, body).map_err(|err| err.to_string())?;
+    let limits = Limits {
+        max_pending: 10,
+        expiry_ms: 60_000,
+        max_per_hour: 100,
+    };
+    let new = NewRequest {
+        argv: vec![script.display().to_string()],
+        cwd: "/w/ws1/app".to_owned(),
+        ws: "ws1".to_owned(),
+        session: None,
+        turn: None,
+        why: String::new(),
+        tainted: false,
+        taint: Vec::new(),
+        timeout_ms: 1000,
+        manual: false,
+        kind: None,
+    };
+    Store::new(&meta)
+        .create(&new, &"a".repeat(32), &limits, NOW)
+        .map_err(|err| err.to_string())?;
+
+    let view = get(&meta, "requests").map_err(|err| err.to_string())?;
+
+    let shown = view.pointer("/rows/0/shown/script").ok_or("no script")?;
+    assert_eq!(
+        shown.pointer("/lines/1"),
+        Some(&json!({"text": "cp x /etc/x", "outside": true}))
+    );
+    assert!(
+        field(shown, "warning")?
+            .as_str()
+            .is_some_and(|text| text.ends_with("Only its start is shown."))
+    );
+
+    Ok(())
+}
+
+#[test]
 fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();
