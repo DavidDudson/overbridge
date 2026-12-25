@@ -238,9 +238,9 @@ Every iceboxed workspace has a reason (`Iceboxed.reason`): `frozen` (`icebox`), 
 Machine pressure). `status` and the frozen view
 show it; a record from before reasons reads as `frozen`, or `blocked` when it names a blocker.
 
-**Inbox and tasks.** A work-requesting event opens a task, or reopens the done one of the same source (blocked and skipped ones stay): a merge conflict, red CI, review comments, a failed check, a merged or broken blocker, a message or a proposal change. Passed checks and notices open none. `overbridge inbox ls [--unread] [--json]` lists events, most urgent first, without marking them. `overbridge inbox wait [--timeout <seconds>] [--json]` returns the unread events, else the first to arrive, and marks them read; the default limit is 300 seconds and the largest 540.
+**Inbox and tasks.** A work-requesting event opens a task, or reopens the done one of the same source (blocked and skipped ones stay): a merge conflict, red CI, review comments, a failed check, a merged or broken blocker, a message, a proposal change or a finished background agent (launched by the main session). Passed checks and notices open none. `overbridge inbox ls [--unread] [--json]` lists events, most urgent first, without marking them. `overbridge inbox wait [--timeout <seconds>] [--json]` returns the unread events, else the first to arrive, and marks them read; the default limit is 300 seconds and the largest 540.
 
-**Waking.** An unread inbox event revives its workspace: a dead session reopens on its conversation for an event less than a day old, and an iceboxed one is thawed when its reason lets the event through. `info` events never wake. An iceboxed
+**Waking.** An unread inbox event revives its workspace: a dead session reopens on its conversation for an event less than a day old, and an iceboxed one is thawed when its reason lets the event through. `info` and `agent-done` events never wake. An iceboxed
 workspace takes events of any age; `blocked`, `paused` and `local review` take only those that arrived after it was frozen.
 
 | Reason | Check results | Tasks (review, CI, conflict, proposal, blocker) |

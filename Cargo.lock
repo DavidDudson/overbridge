@@ -5513,6 +5513,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-guard",
+ "ob-inbox",
  "ob-proc",
  "ob-proto",
  "ob-request",

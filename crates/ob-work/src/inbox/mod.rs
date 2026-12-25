@@ -27,7 +27,7 @@ const WAIT_DEFAULT_S: u64 = 300;
 const WAIT_MAX_S: u64 = 540;
 const WAIT_POLL: Duration = Duration::from_millis(500);
 
-const USAGE: &str = "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]";
+const USAGE: &str = "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]";
 
 /// The unread events, most urgent first, then oldest first.
 fn unread(events: &[Event]) -> Vec<Event> {

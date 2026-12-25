@@ -212,6 +212,44 @@ fn action_after(inputs: &[Value]) -> Result<Option<String>, Box<dyn Error>> {
         .map(str::to_owned))
 }
 
+const ONE_WORKSPACE: &str = r#"{"version":1,"workspaces":{"ws1":{}}}"#;
+
+fn launch(agent_id: &str, status: &str) -> Value {
+    serde_json::json!({
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Agent",
+        "tool_use_id": "t1",
+        "tool_response": {"status": status, "agentId": agent_id, "description": "scan the logs"},
+    })
+}
+
+fn stopped(agent_id: &str) -> Value {
+    serde_json::json!({"hook_event_name": "SubagentStop", "agent_id": agent_id})
+}
+
+#[rstest::rstest]
+#[case::background(vec![launch("a1", "async_launched"), stopped("a1")], 1)]
+#[case::stopped_twice(vec![launch("a1", "async_launched"), stopped("a1"), stopped("a1")], 1)]
+#[case::foreground(vec![launch("a1", "completed"), stopped("a1")], 0)]
+#[case::still_running(vec![launch("a1", "async_launched")], 0)]
+#[case::another_agent_stopped(vec![launch("a1", "async_launched"), stopped("a2")], 0)]
+fn a_finished_background_agent_raises_one_event_and_one_task(
+    #[case] inputs: Vec<Value>,
+    #[case] raised: usize,
+) {
+    let (files, _) = record_all(&inputs, &[("state.json", ONE_WORKSPACE)]).unwrap();
+    let state = &files["state.json"];
+    let inbox = files.get("inbox/ws1.json").map_or("", String::as_str);
+
+    assert_eq!(
+        inbox
+            .matches("background agent finished: scan the logs")
+            .count(),
+        raised
+    );
+    assert_eq!(state.matches("background agent finished").count(), raised);
+}
+
 #[test]
 fn a_check_shows_until_every_outstanding_check_returns() {
     let mut events = vec![
