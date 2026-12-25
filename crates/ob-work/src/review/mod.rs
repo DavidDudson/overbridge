@@ -31,6 +31,7 @@ mod outcome;
 mod outcome_tests;
 mod panel;
 mod persona;
+pub(crate) use persona::is_persona_name;
 mod plan;
 #[cfg(test)]
 mod plan_tests;

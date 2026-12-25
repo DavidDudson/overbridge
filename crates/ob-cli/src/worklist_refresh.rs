@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
+use ob_ids::GithubRepo;
 use serde_json::{Value, json};
 
 use crate::env::Env;
@@ -73,21 +74,8 @@ impl Source {
     }
 }
 
-/// `/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/`.
 fn slug_from_url(url: &str) -> Option<String> {
-    url.match_indices("github.com").find_map(|(at, host)| {
-        let rest = url.get(at.saturating_add(host.len())..)?;
-        let rest = rest.strip_prefix(':').or_else(|| rest.strip_prefix('/'))?;
-        let (owner, name) = rest.split_once('/')?;
-        let name = name.strip_suffix('/').unwrap_or(name);
-        let name = match name.strip_suffix(".git") {
-            Some(num) if !num.is_empty() => num,
-            _ => name,
-        };
-        let word = |state: &str| !state.is_empty() && state.chars().all(is_word_char);
-
-        (word(owner) && word(name)).then(|| format!("{owner}/{name}"))
-    })
+    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
 }
 
 /// `/^[\w.-]+\/[\w.-]+$/`.

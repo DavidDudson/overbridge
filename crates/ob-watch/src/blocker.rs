@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use ob_gh::GhItem;
+use ob_ids::{GithubTarget, GithubUrl};
 use ob_proto::state::{BlockSeen, Blocked, PrBlocker, State, Workspace};
 use serde::Serialize;
 
@@ -118,11 +119,20 @@ fn is_slug(text: &str) -> bool {
 /// `owner/name#n` or a GitHub PR URL.
 #[must_use]
 pub fn parse_pr_blocker(text: &str) -> Option<PrBlocker> {
-    let (slug, number) = text.split_once('#').or_else(|| {
-        let rest = text.strip_prefix("https://github.com/")?;
-        let (slug, pull) = rest.split_once("/pull/")?;
-        Some((slug, pull.strip_suffix('/').unwrap_or(pull)))
-    })?;
+    let Some((slug, number)) = text.split_once('#') else {
+        let url = text
+            .parse::<GithubUrl>()
+            .ok()
+            .filter(GithubUrl::ends_at_number)?;
+        let GithubTarget::Pull(pr) = url.target() else {
+            return None;
+        };
+        return Some(PrBlocker {
+            slug: url.repo().to_string(),
+            pr: u64::from(pr),
+            extra: ob_proto::Extra::new(),
+        });
+    };
     let pr: u64 = number
         .chars()
         .all(|ch| ch.is_ascii_digit())

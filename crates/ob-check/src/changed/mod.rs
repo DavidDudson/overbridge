@@ -6,7 +6,6 @@
 //! its own check. In a Cargo repo `typecheck`, `test` and any target in `check-changed.cargo` are
 //! scoped to the packages the changes reach. The goldens in `tests/changed/cases.json` are frozen.
 
-mod ansi;
 pub(crate) mod cargo;
 pub(crate) mod summary;
 

@@ -35,14 +35,87 @@ pub fn parse_diff(text: &str) -> Result<Vec<FileDiff>, DiffError> {
     Ok(parse_in(patterns()?, text))
 }
 
-fn new_file(rest: &str) -> FileDiff {
+fn unquoted(pred: &Patterns, text: &str) -> Option<(String, usize)> {
+    let body = text.strip_prefix('"')?.as_bytes();
+    let mut out = Vec::new();
+    let mut at = 0_usize;
+
+    loop {
+        let byte = *body.get(at)?;
+        at = at.saturating_add(1);
+
+        if byte == b'"' {
+            break;
+        }
+
+        if byte != b'\\' {
+            out.push(byte);
+            continue;
+        }
+        let escape = *body.get(at)?;
+        let octal = body
+            .get(at..at.saturating_add(3))
+            .and_then(|digits| std::str::from_utf8(digits).ok())
+            .and_then(|digits| u8::from_str_radix(digits, 8).ok());
+
+        if let Some(value) = octal {
+            out.push(value);
+            at = at.saturating_add(3);
+            continue;
+        }
+        out.push(match escape {
+            b'n' => b'\n',
+            b't' => b'\t',
+            b'r' => b'\r',
+            other => other,
+        });
+        at = at.saturating_add(1);
+    }
+
+    Some((
+        clean(pred, &String::from_utf8_lossy(&out)),
+        at.saturating_add(1),
+    ))
+}
+
+fn side_path(pred: &Patterns, text: &str, prefix: &str) -> String {
+    let path = unquoted(pred, text).map_or_else(
+        || text.strip_suffix('\t').unwrap_or(text).to_owned(),
+        |(path, _)| path,
+    );
+
+    path.strip_prefix(prefix).map(str::to_owned).unwrap_or(path)
+}
+
+fn header_paths(pred: &Patterns, rest: &str) -> (String, String) {
+    if let Some((old, len)) = unquoted(pred, rest) {
+        let new = rest.get(len..).unwrap_or("").trim_start();
+
+        return (
+            old.strip_prefix("a/").unwrap_or(&old).to_owned(),
+            side_path(pred, new, "b/"),
+        );
+    }
+
+    if let Some(at) = rest.find(" \"b/") {
+        return (
+            rest.get(2..at).unwrap_or("").to_owned(),
+            side_path(pred, rest.get(at.saturating_add(1)..).unwrap_or(""), "b/"),
+        );
+    }
     let at = rest.find(" b/");
-    let old_path = at.map_or(rest, |arg| rest.get(2..arg).unwrap_or(""));
-    let path = at.map_or(rest, |arg| rest.get(arg.saturating_add(3)..).unwrap_or(""));
+    let old = at.map_or(rest, |arg| rest.get(2..arg).unwrap_or(""));
+    let new = at.map_or(rest, |arg| rest.get(arg.saturating_add(3)..).unwrap_or(""));
+
+    (old.to_owned(), new.to_owned())
+}
+
+fn new_file(pred: &Patterns, rest: &str) -> FileDiff {
+    let (old_path, path) = header_paths(pred, rest);
 
     FileDiff {
-        path: path.to_owned(),
-        old_path: old_path.to_owned(),
+        path,
+        old_path,
         status: FileStatus::Modified,
         similarity: None,
         mode_change: false,
@@ -53,11 +126,11 @@ fn new_file(rest: &str) -> FileDiff {
 }
 
 /// `false` when the line is not an extended header line.
-fn file_header(file: &mut FileDiff, left: &str) -> bool {
-    meta_header(file, left) || path_header(file, left)
+fn file_header(pred: &Patterns, file: &mut FileDiff, left: &str) -> bool {
+    meta_header(pred, file, left) || path_header(pred, file, left)
 }
 
-fn meta_header(file: &mut FileDiff, left: &str) -> bool {
+fn meta_header(pred: &Patterns, file: &mut FileDiff, left: &str) -> bool {
     if let Some(mode) = left.strip_prefix("new file mode") {
         file.status = FileStatus::Added;
         note_mode(file, left, mode);
@@ -66,9 +139,9 @@ fn meta_header(file: &mut FileDiff, left: &str) -> bool {
         note_mode(file, left, mode);
     } else if let Some(from) = left.strip_prefix("rename from ") {
         file.status = FileStatus::Renamed;
-        from.clone_into(&mut file.old_path);
+        file.old_path = side_path(pred, from, "");
     } else if let Some(to) = left.strip_prefix("rename to ") {
-        to.clone_into(&mut file.path);
+        file.path = side_path(pred, to, "");
     } else if let Some(sim) = left.strip_prefix("similarity index ") {
         file.similarity = parse_int(sim);
     } else if left.starts_with("old mode ") || left.starts_with("new mode ") {
@@ -106,30 +179,26 @@ fn missing_newline(lines: &[&str]) -> Option<&'static str> {
 }
 
 /// The `---` and `+++` lines, only before the first hunk.
-fn path_header(file: &mut FileDiff, left: &str) -> bool {
-    if left.starts_with("--- ") && file.hunks.is_empty() {
-        if left != "--- /dev/null" {
-            let skip = if left.starts_with("--- a/") { 6 } else { 4 };
-            path_of(left, skip).clone_into(&mut file.old_path);
+fn path_header(pred: &Patterns, file: &mut FileDiff, left: &str) -> bool {
+    if !file.hunks.is_empty() {
+        return false;
+    }
+
+    if let Some(old) = left.strip_prefix("--- ") {
+        if old != "/dev/null" {
+            file.old_path = side_path(pred, old, "a/");
         }
-    } else if left.starts_with("+++ ") && file.hunks.is_empty() {
-        if left == "+++ /dev/null" {
+    } else if let Some(new) = left.strip_prefix("+++ ") {
+        if new == "/dev/null" {
             file.path.clone_from(&file.old_path);
         } else {
-            let skip = if left.starts_with("+++ b/") { 6 } else { 4 };
-            path_of(left, skip).clone_into(&mut file.path);
+            file.path = side_path(pred, new, "b/");
         }
     } else {
         return false;
     }
 
     true
-}
-
-/// Git ends a `---` or `+++` path that holds a space with a tab.
-fn path_of(line: &str, skip: usize) -> &str {
-    let path = line.get(skip..).unwrap_or("");
-    path.strip_suffix('\t').unwrap_or(path)
 }
 
 /// Leaves `*idx` past the hunk.
@@ -223,14 +292,14 @@ fn parse_in(pred: &Patterns, text: &str) -> Vec<FileDiff> {
         idx = idx.saturating_add(1);
 
         if let Some(rest) = left.strip_prefix("diff --git ") {
-            files.push(new_file(rest));
+            files.push(new_file(pred, rest));
             continue;
         }
         let Some(file) = files.last_mut() else {
             continue;
         };
 
-        if file_header(file, left) {
+        if file_header(pred, file, left) {
             continue;
         }
 

@@ -7,7 +7,7 @@
 //! while a server runs. CI gates, webhook hints and the notifications probe come from `ob-prlist`, the code `obd` shares.
 
 use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -492,29 +492,15 @@ fn ungate(row: Value) -> Value {
 }
 
 /// The `slug#number` of each PR URL, lower-cased.
-fn watched_keys(urls: &[&str]) -> Result<HashSet<String>, Bad> {
-    let re = Regex::new(r"github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)")
-        .ok()
-        .ok_or(Bad::Unsupported)?;
-    let mut keys = HashSet::new();
-
-    for url in urls {
-        if !url.is_ascii() {
-            return Err(Bad::Unsupported);
-        }
-
-        if let Some(msg) = re.find(url)
-            && let (Some(slug), Some(number)) = (msg.group(1), msg.group(2))
-        {
-            keys.insert(format!(
-                "{}#{}",
-                url.get(slug).unwrap_or("").to_ascii_lowercase(),
-                url.get(number).unwrap_or("")
-            ));
-        }
+fn watched_keys(urls: &[&str]) -> Result<BTreeSet<String>, Bad> {
+    if !urls.iter().all(|url| url.is_ascii()) {
+        return Err(Bad::Unsupported);
     }
 
-    Ok(keys)
+    Ok(ob_ids::watched_keys(urls.iter().copied())
+        .iter()
+        .map(ToString::to_string)
+        .collect())
 }
 
 /// The conditional-read validators and poll times of `<meta>/notif-probe.json`.
@@ -814,7 +800,7 @@ fn notif_verdict(
         return Ok(None);
     }
 
-    let watched: BTreeSet<String> = watched_keys(&urls)?.into_iter().collect();
+    let watched = watched_keys(&urls)?;
 
     if watched.len() < open.len() {
         return Ok(None);

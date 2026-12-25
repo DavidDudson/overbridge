@@ -1,7 +1,9 @@
 //! `config set`: write one value into YAML text and leave every other line alone.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+use granit_parser::{Event, Parser, StructureStyle};
 use regex::Regex;
 use serde_json::{Map, Value};
 
@@ -34,12 +36,6 @@ static QUOTED_START: Pattern =
     LazyLock::new(|| Regex::new(r#"^\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')"#).ok());
 static FLOW_START: Pattern = LazyLock::new(|| Regex::new(r"^\s*[\[{]").ok());
 static FLOW_OPENER: Pattern = LazyLock::new(|| Regex::new(r"[\[{,:]\s*$").ok());
-static KEY_LINE: Pattern = LazyLock::new(|| {
-    Regex::new(
-        r#"^(\s*)("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#'"\-\[{][^:#]*?|-[^\s:#][^:#]*?)\s*:(?:\s+(.*))?$"#,
-    )
-    .ok()
-});
 static PLAIN_KEY: Pattern = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$").ok());
 static DOC_MARKER: Pattern = LazyLock::new(|| Regex::new(r"^---(\s|$)").ok());
 static NOT_CONTENT: Pattern = LazyLock::new(|| Regex::new(r"^(---|\.\.\.|%)").ok());
@@ -142,12 +138,14 @@ fn after(lines: &[String], at: usize) -> Vec<String> {
     lines.iter().skip(at).cloned().collect()
 }
 
+#[derive(Clone)]
 struct ValueAndComment {
     value: String,
     /// With the whitespace before it, or empty.
     comment: String,
 }
 
+#[derive(Clone)]
 struct KeyLine {
     indent: usize,
     key: String,
@@ -217,27 +215,93 @@ fn split_comment(rest: &str) -> ValueAndComment {
     }
 }
 
-fn key_line(line: &str) -> Option<KeyLine> {
-    let caps = KEY_LINE.as_ref()?.captures(line)?;
-    let key_text = caps.get(2)?.as_str().to_owned();
-    let key = if key_text.starts_with('"') {
-        serde_json::from_str::<String>(&key_text).ok()?
-    } else if key_text.starts_with('\'') {
-        key_text
-            .strip_prefix('\'')
-            .and_then(|inner| inner.strip_suffix('\''))
-            .unwrap_or_default()
-            .replace("''", "'")
-    } else {
-        key_text.clone()
-    };
+fn key_line(line: &str, key: &str, start: usize, end: usize) -> Option<KeyLine> {
+    let mut bounds = line.char_indices().map(|(at, _)| at).chain([line.len()]);
+    let from = bounds.nth(start)?;
+    let to = end
+        .checked_sub(next(start))
+        .and_then(|skip| bounds.nth(skip))?;
+    let pad = line.get(..from)?;
+
+    if !pad
+        .split_whitespace()
+        .all(|token| token.starts_with(['&', '!']))
+    {
+        return None;
+    }
+    let key_text = line.get(from..to)?.trim_end();
+    let tail = line.get(from.saturating_add(key_text.len())..)?;
+    let rest = tail.trim_start().strip_prefix(':')?;
 
     Some(KeyLine {
-        indent: caps.get(1)?.as_str().len(),
-        key,
-        key_text,
-        rest: split_comment(caps.get(3).map_or("", |rest| rest.as_str())),
+        indent: start,
+        key: key.to_owned(),
+        key_text: key_text.to_owned(),
+        rest: split_comment(rest.trim_start()),
     })
+}
+
+enum Open {
+    Mapping { block: bool, key_next: bool },
+    Sequence,
+}
+
+fn scalar_key(
+    event: &Event<'_>,
+    span: granit_parser::Span,
+    lines: &[String],
+) -> Option<(usize, KeyLine)> {
+    let Event::Scalar { value, .. } = event else {
+        return None;
+    };
+
+    if span.start.line() != span.end.line() {
+        return None;
+    }
+    let at = span.start.line().saturating_sub(1);
+
+    key_line(line_at(lines, at), value, span.start.col(), span.end.col()).map(|line| (at, line))
+}
+
+fn block_keys(text: &str, lines: &[String]) -> BTreeMap<usize, KeyLine> {
+    let mut keys = BTreeMap::new();
+    let mut open: Vec<Open> = Vec::new();
+
+    for (event, span) in Parser::new_from_str(text).map_while(Result::ok) {
+        if matches!(event, Event::MappingEnd { .. } | Event::SequenceEnd { .. }) {
+            open.pop();
+            continue;
+        }
+
+        if !matches!(
+            event,
+            Event::Scalar { .. }
+                | Event::Alias { .. }
+                | Event::MappingStart { .. }
+                | Event::SequenceStart { .. }
+        ) {
+            continue;
+        }
+        let mut in_key = false;
+
+        if let Some(Open::Mapping { block, key_next }) = open.last_mut() {
+            in_key = *block && *key_next;
+            *key_next = !*key_next;
+        }
+
+        if let Event::MappingStart { style, .. } = event {
+            open.push(Open::Mapping {
+                block: style == StructureStyle::Block,
+                key_next: true,
+            });
+        } else if let Event::SequenceStart { .. } = event {
+            open.push(Open::Sequence);
+        } else if in_key {
+            keys.extend(scalar_key(&event, span, lines));
+        }
+    }
+
+    keys
 }
 
 fn block_end(lines: &[String], start: usize, indent: usize, end: usize) -> usize {
@@ -292,6 +356,7 @@ struct Edit<'path> {
     path: &'path [&'path str],
     value_text: String,
     indent_step: usize,
+    keys: BTreeMap<usize, KeyLine>,
 }
 
 struct Block {
@@ -366,7 +431,7 @@ impl Edit<'_> {
             .iter()
             .filter(|&&at| !is_list_item(line_at(lines, at)))
         {
-            let line = key_line(line_at(lines, at)).ok_or_else(|| {
+            let line = self.keys.get(&at).ok_or_else(|| {
                 format!(
                     "{owner} is not a block mapping (line {}). Edit it by hand",
                     next(at)
@@ -374,7 +439,7 @@ impl Edit<'_> {
             })?;
 
             if found.is_none() && line.key == segment {
-                found = Some((at, line));
+                found = Some((at, line.clone()));
             }
         }
 
@@ -507,6 +572,7 @@ pub fn set_yaml_value(text: &str, path: &[&str], value: &Value) -> Result<String
         path,
         value_text: inline_yaml(value),
         indent_step: indent_step_of(&lines),
+        keys: block_keys(body, &lines),
     };
     let edited = edit.apply(
         &lines,

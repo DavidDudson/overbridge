@@ -176,6 +176,27 @@ pub fn classify(
         })
 }
 
+/// `56 minutes` to `56m`, `1 hour 2 minutes` to `1h 2m`.
+#[must_use]
+pub fn short_duration(text: &str) -> String {
+    static UNITS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
+        [
+            (r"(?i)([0-9]+)\s*days?", "${1}d"),
+            (r"(?i)([0-9]+)\s*hours?", "${1}h"),
+            (r"(?i)([0-9]+)\s*minutes?", "${1}m"),
+            (r"(?i)([0-9]+)\s*seconds?", "${1}s"),
+            (r"(?i)\s+and\s+", " "),
+        ]
+        .into_iter()
+        .filter_map(|(pattern, to)| Regex::new(pattern).ok().map(|re| (re, to)))
+        .collect()
+    });
+    let out = UNITS.iter().fold(text.to_owned(), |acc, (re, to)| {
+        re.replace_all(&acc, *to).into_owned()
+    });
+    out.trim().to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,5 +300,19 @@ mod tests {
             false
         );
         assert_eq!(CodeRabbitState::Skipped.can_request_review(), false);
+    }
+
+    #[test]
+    fn shortens_durations() {
+        for (text, want) in [
+            ("56 minutes", "56m"),
+            ("1 hour and 2 minutes", "1h 2m"),
+            ("2 days 3 hours", "2d 3h"),
+            (" 30 seconds ", "30s"),
+            ("1 Hour AND 1 Minute", "1h 1m"),
+            ("1 hour, 2 minutes", "1h, 2m"),
+        ] {
+            assert_eq!(short_duration(text), want, "{text}");
+        }
     }
 }

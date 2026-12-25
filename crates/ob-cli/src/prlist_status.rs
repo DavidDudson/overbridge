@@ -7,12 +7,9 @@ use std::cmp::Ordering;
 use jiff::Timestamp;
 use ob_prlist::{
     CheckFact, CheckOutcome, CodeRabbitState, DEFAULT_PENDING, RabbitCheck, RabbitComment,
-    RabbitReview, RabbitSignals, ci_ignoring_rabbit, classify, is_rabbit_check,
+    RabbitReview, RabbitSignals, ci_ignoring_rabbit, classify, is_rabbit_check, short_duration,
 };
-use regress::Regex;
 use serde_json::{Map, Value, json};
-
-use crate::worklist_board::js_trim;
 
 /// Why a PR list could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -299,54 +296,8 @@ fn copilot(view: &View, pr: &str) -> Status {
     Status::new("Copilot", if asked { "reviewing" } else { "none" }, pr)
 }
 
-/// `56 minutes` to `56m`, `1 hour 2 minutes` to `1h 2m`.
-fn short_duration(text: &str) -> Result<String, Bad> {
-    let mut out = text.to_owned();
-
-    for (pattern, unit) in [
-        (r"(\d+)\s*days?", "d"),
-        (r"(\d+)\s*hours?", "h"),
-        (r"(\d+)\s*minutes?", "m"),
-        (r"(\d+)\s*seconds?", "s"),
-    ] {
-        let re = Regex::with_flags(pattern, "i")
-            .ok()
-            .ok_or(Bad::Unsupported)?;
-        let mut next = String::new();
-        let mut at = 0;
-
-        for module in re.find_iter(&out) {
-            let digits = module
-                .group(1)
-                .and_then(|guard| out.get(guard))
-                .ok_or(Bad::Unsupported)?;
-
-            next.push_str(out.get(at..module.start()).ok_or(Bad::Unsupported)?);
-            next.push_str(digits);
-            next.push_str(unit);
-            at = module.end();
-        }
-        next.push_str(out.get(at..).ok_or(Bad::Unsupported)?);
-        out = next;
-    }
-    let and = Regex::with_flags(r"\s+and\s+", "i")
-        .ok()
-        .ok_or(Bad::Unsupported)?;
-    let mut next = String::new();
-    let mut at = 0;
-
-    for module in and.find_iter(&out) {
-        next.push_str(out.get(at..module.start()).ok_or(Bad::Unsupported)?);
-        next.push(' ');
-        at = module.end();
-    }
-    next.push_str(out.get(at..).ok_or(Bad::Unsupported)?);
-
-    Ok(js_trim(&next).to_owned())
-}
-
 /// What [`classify`] reads of `CodeRabbit`'s rate-limit comment, review and check, shown in the row's strings.
-fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
+fn code_rabbit(view: &View, pr: &str) -> Status {
     let is_rabbit = |arg: &Author| has(login_of(arg), "coderabbit");
     let mut comments: Vec<&Comment> = view
         .comments
@@ -429,7 +380,7 @@ fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
     let mut status = Status::new("CodeRabbit", name, url);
     match &state {
         CodeRabbitState::RateLimited { wait: Some(text) } => {
-            status.detail = Some(short_duration(text)?);
+            status.detail = Some(short_duration(text));
         }
         CodeRabbitState::Paused => status.detail = Some("paused".to_owned()),
         CodeRabbitState::Reviewed { .. }
@@ -440,7 +391,7 @@ fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
         | CodeRabbitState::Absent => {}
     }
 
-    Ok(status)
+    status
 }
 
 /// `Copilot`'s and `CodeRabbit`'s statuses for the PR at `pr`, `CodeRabbit` left out when the repo never uses it.
@@ -449,7 +400,7 @@ fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
 ///
 /// Returns [`Bad`] when the `CodeRabbit` status cannot be read from the PR's reviews and comments.
 pub fn reviewer_statuses(view: &View, pr: &str) -> Result<Vec<Value>, Bad> {
-    let rabbit = code_rabbit(view, pr)?;
+    let rabbit = code_rabbit(view, pr);
     let flag = |mut string: Status, threads: u64| {
         if threads > 0 {
             string.state = "comments";

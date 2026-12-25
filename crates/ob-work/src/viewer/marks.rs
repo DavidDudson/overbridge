@@ -93,18 +93,7 @@ mod tests {
     }
 
     fn strip_ansi_and_trim(row: &str) -> String {
-        let mut out = String::new();
-        let mut chars = row.chars();
-
-        while let Some(next) = chars.next() {
-            if next == '\u{1b}' {
-                chars.by_ref().find(|skipped| *skipped == 'm');
-            } else {
-                out.push(next);
-            }
-        }
-
-        out.trim().to_owned()
+        ob_termtext::strip_ansi(row).trim().to_owned()
     }
 
     fn unsorted_kept_and_dropped_marks() -> Vec<Mark> {

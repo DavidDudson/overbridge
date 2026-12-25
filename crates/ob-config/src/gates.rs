@@ -5,22 +5,13 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::LazyLock;
 
-use regex::Regex;
+use ob_ids::GithubRepo;
 
 use crate::{RootLayers, resolve_config};
 
-static OWNER_REPO: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$").ok());
-
 fn owner_repo(url: &str) -> Option<String> {
-    let caps = OWNER_REPO.as_ref()?.captures(url)?;
-    Some(format!(
-        "{}/{}",
-        caps.get(1)?.as_str(),
-        caps.get(2)?.as_str()
-    ))
+    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
 }
 
 /// In file order, each `(name, lower-cased owner/name)`. None when `repos.toml` is missing or unreadable.
@@ -121,6 +112,7 @@ mod tests {
             ("git@github.com:Acme/Widget.git", Some("Acme/Widget")),
             ("https://github.com/acme/widget/", Some("acme/widget")),
             ("https://gitlab.com/acme/widget", None),
+            ("https://notgithub.com/acme/widget", None),
         ] {
             assert_eq!(owner_repo(url).as_deref(), want, "{url}");
         }

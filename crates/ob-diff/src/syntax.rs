@@ -388,6 +388,7 @@ struct Scanner<'a> {
     before: Option<char>,
     open: Open,
     out: Vec<Token>,
+    held: String,
 }
 
 fn token(kind: TokenKind, text: &str) -> Token {
@@ -452,6 +453,11 @@ impl<'a> Scanner<'a> {
         }
     }
 
+    fn hold(&mut self, len: usize) {
+        self.held
+            .push_str(self.rest.get(..len).unwrap_or(self.rest));
+    }
+
     fn resume(&mut self) {
         let (kind, end) = match &self.open {
             Open::Code => return,
@@ -465,7 +471,12 @@ impl<'a> Scanner<'a> {
         if end.is_some() {
             self.open = Open::Code;
         }
-        self.emit(kind, end.unwrap_or(self.rest.len()));
+        let len = end.unwrap_or(self.rest.len());
+
+        if kind == TokenKind::String {
+            self.hold(len);
+        }
+        self.emit(kind, len);
     }
 
     fn comment(&mut self) -> bool {
@@ -511,6 +522,7 @@ impl<'a> Scanner<'a> {
                 return false;
             }
             self.open = Open::Str(closer.to_owned());
+            self.hold(self.rest.len());
         }
         self.emit(TokenKind::String, end.unwrap_or(self.rest.len()));
 
@@ -668,25 +680,51 @@ fn starts_in_comment(syntax: Syntax, lines: &[&str]) -> bool {
             .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '/']))
 }
 
+impl Scanner<'_> {
+    fn new(syntax: Syntax, lines: &[&str]) -> Self {
+        Self {
+            syntax,
+            rest: "",
+            before: None,
+            open: if starts_in_comment(syntax, lines) {
+                Open::Comment
+            } else {
+                Open::Code
+            },
+            out: Vec::new(),
+            held: String::new(),
+        }
+    }
+}
+
 /// `None` when a comment or string is left open at the end.
 pub(crate) fn lex(syntax: Syntax, lines: &[&str]) -> Option<Vec<Vec<Token>>> {
-    let mut scanner = Scanner {
-        syntax,
-        rest: "",
-        before: None,
-        open: if starts_in_comment(syntax, lines) {
-            Open::Comment
-        } else {
-            Open::Code
-        },
-        out: Vec::new(),
-    };
+    let mut scanner = Scanner::new(syntax, lines);
     let tokens = lines
         .iter()
         .map(|line| scanner.line(line))
         .collect::<Option<Vec<_>>>()?;
 
     (scanner.open == Open::Code).then_some(tokens)
+}
+
+pub(crate) fn spanning_text(syntax: Syntax, lines: &[&str]) -> Vec<String> {
+    let mut scanner = Scanner::new(syntax, lines);
+    let held = lines
+        .iter()
+        .map(|line| {
+            scanner.line(line);
+            scanner.out.clear();
+
+            std::mem::take(&mut scanner.held)
+        })
+        .collect();
+
+    if matches!(scanner.open, Open::Str(_)) {
+        return lines.iter().map(|&line| line.to_owned()).collect();
+    }
+
+    held
 }
 
 #[cfg(test)]

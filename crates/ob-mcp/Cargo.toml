@@ -29,7 +29,6 @@ ob-localreview = { path = "../ob-localreview" }
 ob-recommend = { path = "../ob-recommend" }
 ob-spawn = { path = "../ob-spawn" }
 ob-units = { path = "../ob-units" }
-regress.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -38,6 +37,7 @@ thiserror.workspace = true
 assert_cmd.workspace = true
 ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true
+regress.workspace = true
 rstest.workspace = true
 tempfile.workspace = true
 

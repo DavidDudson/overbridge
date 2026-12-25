@@ -82,6 +82,7 @@ const baseName = (path) => String(path ?? '').split('/').filter(Boolean).at(-1) 
 const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g
 const REMINDER_RE = /<system-reminder>[\s\S]*?<\/system-reminder>/g
 const TAG_RE = /<\/?tool_use_error>/g
+const EXIT_CODE_RE = /^Exit code (\d+)/i
 
 /** Tool output as a person reads it: no colour codes, injected reminders or error tags. */
 export const cleanText = (text) =>
@@ -331,8 +332,8 @@ export const resultOf = (tool, output) => {
 export const errorOf = (output) => {
   const text = typeof output === 'string' ? output : String((output)?.stderr ?? (output)?.error ?? '')
   const lines = meaningfulLines(text)
-  const exit = lines.map(l => /^Exit code (\d+)/i.exec(l)?.[1]).find(Boolean)
-  const reason = lines.filter(l => !/^Exit code \d+/i.test(l)).at(-1)
+  const exit = lines.map(l => EXIT_CODE_RE.exec(l)?.[1]).find(Boolean)
+  const reason = lines.filter(l => !EXIT_CODE_RE.test(l)).at(-1)
   return [exit && `exit ${exit}`, reason && clip(reason, 80)].filter(Boolean).join(' · ')
 }
 
@@ -451,7 +452,7 @@ export const isToolWrapper = (call) => {
 const isEmptyPoll = (call) => {
   const out = call.output
   const text = typeof out === 'string' ? out : out === undefined || out === null ? '' : JSON.stringify(out)
-  const rest = text.replace(/\(no pending events\)/g, '').trim()
+  const rest = text.replaceAll('(no pending events)', '').trim()
   return rest === '' || rest === '""'
 }
 

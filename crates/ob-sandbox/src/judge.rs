@@ -1,5 +1,7 @@
 //! The first matching rule decides, then the built-in policy.
 
+use ob_glob::wildcard;
+
 use crate::access::{Access, Ctx};
 use crate::config::{Action, Kind, Mode, SandboxSection};
 
@@ -37,31 +39,6 @@ fn verdict(rule: &str, verdict: Verdict, reason: &str) -> Judgement {
     }
 }
 
-/// `*` matches any run of characters; everything else matches itself.
-fn glob(pattern: &str, text: &str) -> bool {
-    let mut parts = pattern.split('*');
-    let Some(first) = parts.next() else {
-        return false;
-    };
-    let Some(mut rest) = text.strip_prefix(first) else {
-        return false;
-    };
-    let mut tail: Vec<&str> = parts.collect();
-    let Some(last) = tail.pop() else {
-        return rest.is_empty();
-    };
-
-    for part in tail {
-        let Some(at) = rest.find(part) else {
-            return false;
-        };
-
-        rest = rest.get(at.saturating_add(part.len())..).unwrap_or("");
-    }
-
-    rest.ends_with(last)
-}
-
 fn expand(pattern: &str, home: &str) -> String {
     pattern.strip_prefix("~/").map_or_else(
         || pattern.to_owned(),
@@ -75,16 +52,16 @@ fn covers(kind: Kind, pattern: &str, target: &str, home: &str) -> bool {
         Kind::Fs => {
             let pattern = expand(pattern, home);
 
-            glob(&pattern, target)
+            wildcard(&pattern, target)
                 || target.starts_with(&format!("{}/", pattern.trim_end_matches('/')))
         }
         Kind::Net | Kind::Localhost => {
-            glob(pattern, target)
+            wildcard(pattern, target)
                 || target
                     .rsplit_once(':')
-                    .is_some_and(|(host, _)| glob(pattern, host))
+                    .is_some_and(|(host, _)| wildcard(pattern, host))
         }
-        Kind::Exec | Kind::Tool => glob(pattern, target),
+        Kind::Exec | Kind::Tool => wildcard(pattern, target),
     }
 }
 
@@ -242,6 +219,35 @@ mod tests {
         let got = judge(&on(), &access(kind, target), &CTX).unwrap();
 
         assert_eq!((got.rule.as_str(), got.verdict), (rule_id, want));
+    }
+
+    #[rstest]
+    #[case("", "", true)]
+    #[case("", "a", false)]
+    #[case("git", "git", true)]
+    #[case("git", "gitk", false)]
+    #[case("*", "", true)]
+    #[case("**", "a/b", true)]
+    #[case("**/x", "x", false)]
+    #[case("**/x", "a/b/x", true)]
+    #[case("a/**", "a", false)]
+    #[case("a/**", "a/", true)]
+    #[case("a/**/b", "a/b", false)]
+    #[case("a/**/b", "a/c/d/b", true)]
+    #[case("a*a", "a", false)]
+    #[case("a*c*e", "abcde", true)]
+    #[case("*.github.com", "api.github.com", true)]
+    #[case("*.github.com", "github.com", false)]
+    #[case("a?c", "abc", false)]
+    #[case("[ab]*", "[ab]c", true)]
+    #[case("{a,b}", "a", false)]
+    #[case("{a,b}", "{a,b}", true)]
+    #[case("x{*", "x{y", true)]
+    #[case("a\\*", "a\\b", true)]
+    #[case("Git", "git", false)]
+    #[case("*é*", "café/x", true)]
+    fn a_star_is_the_only_wildcard(#[case] pattern: &str, #[case] text: &str, #[case] want: bool) {
+        assert_eq!(wildcard(pattern, text), want);
     }
 
     #[test]

@@ -9,7 +9,6 @@ use serde_json::{Map, Value};
 use crate::classify::bash_class;
 use crate::util::{str_field, test};
 
-static GUARD: LazyLock<Regex> = LazyLock::new(|| js::re("overbridge guard:", ""));
 static USER: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
         r"^(?:the )?user (?:doesn't|does not|didn't) want|^(?:the )?(?:tool use|tool call) was rejected by the user",
@@ -52,7 +51,8 @@ impl Source {
 }
 
 fn failure_source(error: Option<&str>, interrupt: bool) -> Option<Source> {
-    let error = error.filter(|error| !error.is_empty() && !interrupt && !test(&GUARD, error))?;
+    let error = error
+        .filter(|error| !error.is_empty() && !interrupt && !error.contains("overbridge guard:"))?;
     let head = js::utf16_prefix(error.trim_start(), 300);
 
     if test(&USER, &head) {

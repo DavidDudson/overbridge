@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
+use ob_ids::GithubRepo;
 use ob_mux::Mux;
 use ob_top_cmd::{Actions, App, Done, Due, Failure, Job, Refresher, Rows, Snapshot, Source};
 
@@ -162,17 +163,7 @@ fn run_own(
 
 /// `owner/name` of a GitHub remote URL (ssh or https); none for any other host.
 pub(crate) fn owner_repo(url: &str) -> Option<String> {
-    let rest = url.split_once("github.com")?.1;
-    let rest = rest.strip_prefix(':').or_else(|| rest.strip_prefix('/'))?;
-    let rest = rest.trim().trim_end_matches('/');
-    let rest = rest.strip_suffix(".git").unwrap_or(rest);
-    let (owner, name) = rest.split_once('/')?;
-
-    (!owner.is_empty()
-        && !name.is_empty()
-        && !name.contains('/')
-        && !rest.contains(char::is_whitespace))
-    .then(|| format!("{owner}/{name}"))
+    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
 }
 
 fn slug_of_dir(dir: &str, limit: Duration) -> Option<String> {

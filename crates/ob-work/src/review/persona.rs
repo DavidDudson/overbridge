@@ -245,7 +245,7 @@ pub(super) fn parse_guard(front: &BTreeMap<String, String>) -> (Guard, Vec<Strin
 }
 
 /// `^[a-z0-9][a-z0-9-]*$`.
-fn is_persona_name(name: &str) -> bool {
+pub(crate) fn is_persona_name(name: &str) -> bool {
     let mut chars = name.chars();
 
     chars

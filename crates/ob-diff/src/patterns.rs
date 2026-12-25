@@ -11,10 +11,6 @@ use crate::error::DiffError;
 
 #[derive(Debug)]
 pub(crate) struct Patterns {
-    pub(crate) never: Regex,
-    pub(crate) slash_comment: Regex,
-    pub(crate) hash_comment: Regex,
-    pub(crate) double_slash: Regex,
     pub(crate) js_imports: Regex,
     pub(crate) js_opener: Regex,
     pub(crate) py_imports: Regex,
@@ -25,8 +21,6 @@ pub(crate) struct Patterns {
     pub(crate) go_opener: Regex,
     pub(crate) jvm_imports: Regex,
     pub(crate) c_imports: Regex,
-    pub(crate) generated_min: Regex,
-    pub(crate) generated_ext: Regex,
     pub(crate) generated_dir: Regex,
     pub(crate) generated_header: Regex,
     pub(crate) test_dir: Regex,
@@ -35,11 +29,9 @@ pub(crate) struct Patterns {
     pub(crate) test_py: Regex,
     pub(crate) test_jvm: Regex,
     pub(crate) token: Regex,
-    pub(crate) comment_opener: Regex,
     pub(crate) jump: Regex,
     pub(crate) continues: Regex,
     pub(crate) member: Regex,
-    pub(crate) star_line: Regex,
     pub(crate) directive: Regex,
     pub(crate) block_comment: Regex,
     pub(crate) hunk_header: Regex,
@@ -47,7 +39,6 @@ pub(crate) struct Patterns {
     pub(crate) js_number: Regex,
     pub(crate) import_quoted: Regex,
     pub(crate) import_word: Regex,
-    pub(crate) closers_only: Regex,
 }
 
 static PATTERNS: LazyLock<Result<Patterns, DiffError>> = LazyLock::new(Patterns::compile);
@@ -63,10 +54,6 @@ fn compile(name: &'static str, pattern: &str) -> Result<Regex, DiffError> {
 impl Patterns {
     fn compile() -> Result<Self, DiffError> {
         Ok(Self {
-            never: compile("never", r"a\A")?,
-            slash_comment: compile("slash_comment", r"^(//|/\*|\*/)")?,
-            hash_comment: compile("hash_comment", r"^#")?,
-            double_slash: compile("double_slash", r"^//")?,
             js_imports: compile(
                 "js_imports",
                 r#"(?m)^\s*(?:import\s+(?:type\s+)?(?:[^;'"]*?\sfrom\s*)?['"][^'"]+['"]|export\s+(?:type\s+)?(?:\*|\{[^}]*\})(?:\s+as\s+[A-Za-z0-9_]+)?\s+from\s*['"][^'"]+['"]|(?:const|let|var)\s+[^=;]+=\s*require\(\s*['"][^'"]+['"]\s*\))\s*;?\s*$"#,
@@ -77,7 +64,7 @@ impl Patterns {
             )?,
             py_imports: compile(
                 "py_imports",
-                r"(?m)^\s*(?:from\s+[A-Za-z0-9_.]+\s+import\s+(?:\([^)]*\)|[^\n(]+)|import\s+[^\n]+)\s*$",
+                r"(?m)^\s*(?:from\s+[A-Za-z0-9_.]+\s+import\s+(?:\([^)]*\)|[^\n(;#]+)|import\s+[^\n;#]+)\s*;?\s*(?:#[^\n]*)?$",
             )?,
             py_opener: compile("py_opener", r"^from\s+\S+\s+import\s*\($")?,
             rust_imports: compile(
@@ -95,20 +82,21 @@ impl Patterns {
             go_opener: compile("go_opener", r"^import\s*\($")?,
             jvm_imports: compile(
                 "jvm_imports",
-                r"(?m)^\s*(?:import|using|package)\s+[^\n;]+;?\s*$",
+                r"(?m)^\s*(?:(?:import|package)[ \t]+[^\n;(=]+;?|(?:global[ \t]+)?using[ \t]+(?:(?:static[ \t]+)?[A-Za-z_][A-Za-z0-9_.:]*|[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*[A-Za-z0-9_.:<>,?\[\] \t]+);)\s*$",
             )?,
             c_imports: compile(
                 "c_imports",
                 r#"(?m)^\s*#\s*(?:include|import)\s+[<"][^>"]+[>"]\s*$"#,
             )?,
-            generated_min: compile("generated_min", r"\.min\.(js|css)$")?,
-            generated_ext: compile("generated_ext", r"\.(pb\.go|generated\.[A-Za-z0-9_]+)$")?,
             generated_dir: compile("generated_dir", r"(^|/)(dist|__generated__)/")?,
             generated_header: compile(
                 "generated_header",
-                r"(?i)@generated|\bDO NOT EDIT\b|\bauto-?generated\b|\bgenerated (?:by|file|code)\b",
+                r"(?i)^\s*(?://|/\*|\*|#|--|<!--|;)[\s/*#!<-]*(?:.*(?:@generated\b|(?-i:\bDO NOT EDIT\b))|(?:(?:this (?:file|code) (?:is|was|has been) )?(?:automatically |auto-?)?generated (?:by|file|code|from)|auto-?generated|code generated)\b|.*\b(?:file|code) (?:is|was|has been) (?:automatically |auto-?)?generated\b)",
             )?,
-            test_dir: compile("test_dir", r"(^|/)(__tests__|tests?|specs?|e2e)/")?,
+            test_dir: compile(
+                "test_dir",
+                r"(^|/)(__tests__|tests?|e2e)/|(^|/)spec/.*\.rb$|_spec\.rb$",
+            )?,
             test_suffix: compile("test_suffix", r"\.(test|spec|stories)\.[A-Za-z0-9_]+$")?,
             test_dash: compile("test_dash", r"[_-]tests?\.[A-Za-z0-9_]+$")?,
             test_py: compile("test_py", r"(^|/)test_[^/]+\.py$")?,
@@ -117,7 +105,6 @@ impl Patterns {
                 "token",
                 r#""(?:[^"\\]|\\[^\n\r\u{2028}\u{2029}])*"|'(?:[^'\\]|\\[^\n\r\u{2028}\u{2029}])*'|`(?:[^`\\]|\\[^\n\r\u{2028}\u{2029}])*`|[A-Za-z_$][A-Za-z0-9_$]*|[0-9][A-Za-z0-9_.]*|[-+*/%=!<>&|^~?.:]{2,3}|\S"#,
             )?,
-            comment_opener: compile("comment_opener", r"//|/\*|#|--")?,
             jump: compile("jump", r"(?-u:\b)(?:return|throw|break|continue|yield)\s*$")?,
             continues: compile(
                 "continues",
@@ -127,7 +114,6 @@ impl Patterns {
                 "member",
                 r#"^(?:[A-Za-z0-9_$]+(?:\s+as\s+[A-Za-z0-9_$]+)?|type\s+[A-Za-z0-9_$]+|"[^"]+"|[A-Za-z0-9_.]+\s+"[^"]+"),?$"#,
             )?,
-            star_line: compile("star_line", r"^\*(\s|$)")?,
             directive: compile(
                 "directive",
                 r"^(?:#!|//\s*(?:go:|#|@ts-|eslint|prettier|nolint|nosec|biome|istanbul)|/\*\s*(?:eslint|prettier|istanbul|webpack)|#\s*(?:type:|noqa|pragma|nosec|shellcheck|pylint|pyright|mypy|fmt:|isort:))",
@@ -147,7 +133,6 @@ impl Patterns {
                 "import_word",
                 r"(?-u:\b)(?:from|import|use|using|include)\s+([A-Za-z0-9_.:]+)",
             )?,
-            closers_only: compile("closers_only", r"^[)\]}>,;\s]+$")?,
         })
     }
 }

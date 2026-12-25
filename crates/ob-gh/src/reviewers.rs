@@ -1,14 +1,11 @@
 //! Automated reviewers (Copilot, `CodeRabbit`) on a PR: each one's status and unresolved threads. Login matching
 //! ignores ASCII case only.
 
-use std::sync::LazyLock;
-
 use jiff::{SignedDuration, Timestamp};
 use ob_prlist::{
     CodeRabbitState, DEFAULT_PENDING, RabbitCheck, RabbitComment, RabbitReview, RabbitSignals,
-    classify,
+    classify, short_duration,
 };
-use regex::Regex;
 use serde_json::{Map, Value};
 
 use crate::query::{nodes_of, obj_of, str_of};
@@ -180,27 +177,6 @@ fn is_coderabbit(login: &str) -> bool {
 }
 
 const RATE_LIMITED: &str = "rate limited by coderabbit.ai";
-
-/// `56 minutes` to `56m`, `1 hour 2 minutes` to `1h 2m`.
-#[must_use]
-pub(crate) fn short_duration(text: &str) -> String {
-    static UNITS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
-        [
-            (r"(?i)([0-9]+)\s*days?", "${1}d"),
-            (r"(?i)([0-9]+)\s*hours?", "${1}h"),
-            (r"(?i)([0-9]+)\s*minutes?", "${1}m"),
-            (r"(?i)([0-9]+)\s*seconds?", "${1}s"),
-            (r"(?i)\s+and\s+", " "),
-        ]
-        .into_iter()
-        .filter_map(|(pattern, to)| Regex::new(pattern).ok().map(|re| (re, to)))
-        .collect()
-    });
-    let out = UNITS.iter().fold(text.to_owned(), |acc, (re, to)| {
-        re.replace_all(&acc, *to).into_owned()
-    });
-    out.trim().to_owned()
-}
 
 fn status(name: &str, state: &str, url: &str, detail: Option<String>) -> Map<String, Value> {
     let mut map = Map::new();
@@ -454,20 +430,4 @@ pub(crate) fn count_bot_unresolved(threads: &[Thread]) -> usize {
         .iter()
         .filter(|thread| !thread.resolved && is_bot_author(&thread.opener))
         .count()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use pretty_assertions::assert_eq;
-    use rstest::rstest;
-
-    #[rstest]
-    #[case("56 minutes", "56m")]
-    #[case("1 hour and 2 minutes", "1h 2m")]
-    #[case("2 days 3 hours", "2d 3h")]
-    #[case(" 30 seconds ", "30s")]
-    fn shortens_durations(#[case] text: &str, #[case] want: &str) {
-        assert_eq!(short_duration(text), want);
-    }
 }

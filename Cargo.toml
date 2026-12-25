@@ -109,6 +109,10 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
   "ansi",
 ] }
 
+globset = { version = "0.4", default-features = false }
+
+granit-parser = { version = "3.1", default-features = false, features = ["std", "error_messages"] }
+
 tree-sitter = { version = "0.27", default-features = false, features = ["std"] }
 tree-sitter-bash = { version = "0.25", default-features = false }
 

@@ -61,7 +61,6 @@ fn float(millis: u64) -> f64 {
 static FENCE: LazyLock<Regex> = LazyLock::new(|| js::re(r"```[\s\S]*?(```|$)", ""));
 static INLINE: LazyLock<Regex> = LazyLock::new(|| js::re(r"`[^`\n]*`", ""));
 static BLANK_LINE: LazyLock<Regex> = LazyLock::new(|| js::re(r"\n\s*\n", ""));
-static QUESTION_END: LazyLock<Regex> = LazyLock::new(|| js::re(r#"\?[*_)\]"'”’]*\s*$"#, ""));
 static NOT_WAITING: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
         r"\b(?:no longer|not (?:waiting|awaiting|pending)|no need to wait|(?:merged|pushed|shipped|opened|landed|released|deployed|approved)\b[^.]*\b(?:with|after|on|per) your)\b",
@@ -114,8 +113,11 @@ fn last_paragraph(text: &str) -> Option<String> {
 
 fn ends_with_question(text: &str) -> bool {
     last_paragraph(text).is_some_and(|last| {
-        last.split('\n')
-            .any(|line| QUESTION_END.find(js::trim(line)).is_some())
+        last.split('\n').any(|line| {
+            js::trim(line)
+                .trim_end_matches(['*', '_', ')', ']', '"', '\'', '”', '’'])
+                .ends_with('?')
+        })
     })
 }
 
@@ -414,6 +416,9 @@ mod tests {
     #[case("Ready to ship once you approve.", true)]
     #[case("The check `a?` passed.", false)]
     #[case("All done.", false)]
+    #[case("Done.\n\n(Ship it?_]\"'”’)", true)]
+    #[case("Done.\n\nShip it?) then", false)]
+    #[case("Done.\n\nShip it? )", false)]
     #[case("It merged with your approval.", false)]
     fn the_last_message_is_judged(#[case] text: &str, #[case] want: bool) {
         assert_eq!(ended_on_question(&assistant(text)), want);

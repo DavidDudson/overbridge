@@ -4,8 +4,16 @@ use std::collections::BTreeSet;
 
 pub use ob_prlist::{
     NotifAnswer, NotifState, NotifVerdict, is_quiet, judge_notifs, notif_request, read_notif_state,
-    watched_keys, write_notif_state,
+    write_notif_state,
 };
+
+#[must_use]
+pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
+    ob_ids::watched_keys(urls)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
 
 use crate::client::{GhClient, GhError, RestReply};
 

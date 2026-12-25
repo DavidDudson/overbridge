@@ -17,7 +17,7 @@ pub(crate) enum Comments {
 
 pub(crate) struct Lang {
     /// A trimmed line that is only a comment.
-    pub(crate) comment: Re,
+    pub(crate) comment: fn(&str) -> bool,
     /// Import statements; the lines of a change that match nothing else are not imports.
     pub(crate) imports: Option<Re>,
     /// The line before a member list inside a multi-line import.
@@ -36,10 +36,6 @@ impl Lang {
         matches!(self.comments, Comments::Block)
     }
 
-    pub(crate) fn comment<'p>(&self, pred: &'p Patterns) -> &'p Regex {
-        (self.comment)(pred)
-    }
-
     pub(crate) fn imports<'p>(&self, pred: &'p Patterns) -> Option<&'p Regex> {
         self.imports.map(|func| func(pred))
     }
@@ -49,8 +45,24 @@ impl Lang {
     }
 }
 
+fn slash_comment(line: &str) -> bool {
+    ["//", "/*", "*/"].iter().any(|mark| line.starts_with(mark))
+}
+
+fn hash_comment(line: &str) -> bool {
+    line.starts_with('#')
+}
+
+fn double_slash(line: &str) -> bool {
+    line.starts_with("//")
+}
+
+const fn no_comment(_line: &str) -> bool {
+    false
+}
+
 static JS: Lang = Lang {
-    comment: |pred| &pred.slash_comment,
+    comment: slash_comment,
     imports: Some(|pred| &pred.js_imports),
     opener: Some(|pred| &pred.js_opener),
     indent: false,
@@ -59,7 +71,7 @@ static JS: Lang = Lang {
     comments: Comments::Block,
 };
 static PY: Lang = Lang {
-    comment: |pred| &pred.hash_comment,
+    comment: hash_comment,
     imports: Some(|pred| &pred.py_imports),
     opener: Some(|pred| &pred.py_opener),
     indent: true,
@@ -68,7 +80,7 @@ static PY: Lang = Lang {
     comments: Comments::Line,
 };
 static RUST: Lang = Lang {
-    comment: |pred| &pred.double_slash,
+    comment: double_slash,
     imports: Some(|pred| &pred.rust_imports),
     opener: Some(|pred| &pred.rust_opener),
     indent: false,
@@ -77,7 +89,7 @@ static RUST: Lang = Lang {
     comments: Comments::Line,
 };
 static GO: Lang = Lang {
-    comment: |pred| &pred.double_slash,
+    comment: double_slash,
     imports: Some(|pred| &pred.go_imports),
     opener: Some(|pred| &pred.go_opener),
     indent: false,
@@ -86,7 +98,7 @@ static GO: Lang = Lang {
     comments: Comments::Line,
 };
 static JVM: Lang = Lang {
-    comment: |pred| &pred.slash_comment,
+    comment: slash_comment,
     imports: Some(|pred| &pred.jvm_imports),
     opener: None,
     indent: false,
@@ -95,7 +107,7 @@ static JVM: Lang = Lang {
     comments: Comments::Block,
 };
 static CONFIG: Lang = Lang {
-    comment: |pred| &pred.slash_comment,
+    comment: slash_comment,
     imports: Some(|pred| &pred.c_imports),
     opener: None,
     indent: false,
@@ -104,7 +116,7 @@ static CONFIG: Lang = Lang {
     comments: Comments::Block,
 };
 static HASH: Lang = Lang {
-    comment: |pred| &pred.hash_comment,
+    comment: hash_comment,
     imports: None,
     opener: None,
     indent: false,
@@ -113,7 +125,7 @@ static HASH: Lang = Lang {
     comments: Comments::Line,
 };
 static HASH_INDENT: Lang = Lang {
-    comment: |pred| &pred.hash_comment,
+    comment: hash_comment,
     imports: None,
     opener: None,
     indent: true,
@@ -122,7 +134,7 @@ static HASH_INDENT: Lang = Lang {
     comments: Comments::Line,
 };
 static PLAIN: Lang = Lang {
-    comment: |pred| &pred.never,
+    comment: no_comment,
     imports: None,
     opener: None,
     indent: false,
@@ -132,7 +144,7 @@ static PLAIN: Lang = Lang {
 };
 /// Unknown files: whitespace at the start of a line may matter, nothing is a comment.
 static UNKNOWN: Lang = Lang {
-    comment: |pred| &pred.never,
+    comment: no_comment,
     imports: None,
     opener: None,
     indent: true,
@@ -189,6 +201,21 @@ fn is_lockfile(path: &str) -> bool {
     lock || LOCKFILES.contains(&base.as_str())
 }
 
+fn is_minified(path: &str) -> bool {
+    path.ends_with(".min.js") || path.ends_with(".min.css")
+}
+
+fn has_generated_extension(path: &str) -> bool {
+    path.ends_with(".pb.go")
+        || path.rsplit_once('.').is_some_and(|(stem, ext)| {
+            stem.ends_with(".generated")
+                && !ext.is_empty()
+                && ext
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        })
+}
+
 const HEADER_LINES: usize = 10;
 
 /// An unchanged line in the first lines of a file that says so. A line the diff adds proves nothing: its author could write it.
@@ -204,8 +231,8 @@ fn has_generated_header(pred: &Patterns, file: &crate::FileDiff) -> bool {
 
 pub(crate) fn is_generated(pred: &Patterns, file: &crate::FileDiff, globs: &[String]) -> bool {
     is_lockfile(&file.path)
-        || pred.generated_min.is_match(&file.path)
-        || pred.generated_ext.is_match(&file.path)
+        || is_minified(&file.path)
+        || has_generated_extension(&file.path)
         || pred.generated_dir.is_match(&file.path)
         || globs
             .iter()
@@ -297,6 +324,12 @@ pub(crate) fn tokens<State: AsRef<str>>(
         .collect()
 }
 
+fn opens_comment(line: &str) -> bool {
+    ["//", "/*", "#", "--"]
+        .iter()
+        .any(|mark| line.contains(mark))
+}
+
 /// True when only layout changed.
 ///
 /// Joining lines can change meaning (onto a line comment, after `return`) and `;` is optional only line for line, so a
@@ -316,9 +349,7 @@ pub(crate) fn format_only(
     }
     let both = || removed.iter().chain(added.iter());
 
-    if !same_lines
-        && both().any(|left| pred.comment_opener.is_match(left) || pred.jump.is_match(left))
-    {
+    if !same_lines && both().any(|left| opens_comment(left) || pred.jump.is_match(left)) {
         return false;
     }
     let continues = both()
@@ -474,8 +505,10 @@ pub(crate) fn line_key(pred: &Patterns, line: &str, lang: &Lang) -> String {
     tokens(pred, &[line], style_of(lang, true)).join(" ")
 }
 
-pub(crate) fn is_star_line(pred: &Patterns, ticket: &str) -> bool {
-    pred.star_line.is_match(ticket)
+pub(crate) fn is_star_line(ticket: &str) -> bool {
+    ticket
+        .strip_prefix('*')
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
 }
 
 pub(crate) fn is_directive(pred: &Patterns, ticket: &str) -> bool {
@@ -501,27 +534,53 @@ fn comment_only(pred: &Patterns, line: &str, lang: &Lang) -> bool {
     }
 
     ticket.is_empty()
-        || (lang.comment(pred).is_match(&ticket)
-            && !ticket.starts_with("/*")
-            && !ticket.starts_with("*/"))
+        || ((lang.comment)(&ticket) && !ticket.starts_with("/*") && !ticket.starts_with("*/"))
 }
 
 fn in_block_comment(before: &[String]) -> bool {
-    let mut open = false;
+    before
+        .iter()
+        .fold(false, |open, line| open_after(line, open))
+}
 
-    for left in before {
-        let (arg, second) = (left.rfind("/*"), left.rfind("*/"));
+fn open_after(line: &str, mut open: bool) -> bool {
+    let mut rest = line;
 
-        match (arg, second) {
-            (Some(arg), Some(second)) if arg > second => open = true,
-            (Some(_), None) => open = true,
-            (Some(arg), Some(second)) if second > arg => open = false,
-            (None, Some(_)) => open = false,
-            _ => {}
+    while let Some(first) = rest.chars().next() {
+        let mut skip = first.len_utf8();
+
+        if open {
+            if rest.starts_with("*/") {
+                open = false;
+                skip = 2;
+            }
+        } else if rest.starts_with("//") {
+            break;
+        } else if rest.starts_with("/*") {
+            open = true;
+            skip = 2;
+        } else if rest.starts_with("*/") {
+            skip = 2;
+        } else if matches!(first, '"' | '\'' | '`') {
+            skip = quoted_len(rest, first).unwrap_or(skip);
         }
+        rest = rest.get(skip..).unwrap_or("");
     }
 
     open
+}
+
+fn quoted_len(text: &str, quote: char) -> Option<usize> {
+    let mut escaped = false;
+
+    for (at, ch) in text.char_indices().skip(1) {
+        if !escaped && ch == quote {
+            return Some(at.saturating_add(1));
+        }
+        escaped = !escaped && ch == '\\';
+    }
+
+    None
 }
 
 /// True when every line is a comment and each `/*` closes inside the block; `*` lines count only inside a comment.
@@ -546,8 +605,8 @@ pub(crate) fn only_comments(
     real.iter().all(|left| {
         let ticket = trim(left);
 
-        (star_ok && pred.star_line.is_match(ticket) && !pred.directive.is_match(ticket))
-            || (lang.comment(pred).is_match(ticket) && comment_only(pred, left, lang))
+        (star_ok && is_star_line(ticket) && !pred.directive.is_match(ticket))
+            || ((lang.comment)(ticket) && comment_only(pred, left, lang))
     })
 }
 

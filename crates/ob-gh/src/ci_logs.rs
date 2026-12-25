@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime};
 
+use ob_termtext::strip_ansi;
+
 use crate::context::LogTarget;
 use crate::is_rate_limited;
 use serde::{Deserialize, Serialize};
@@ -33,50 +35,6 @@ pub struct Section {
     pub lines: Vec<String>,
     /// Lines the step had before the cut.
     pub total: usize,
-}
-
-/// The length of the colour code or cursor sequence at the start of `rest`.
-fn ansi_len(rest: &[u8]) -> Option<usize> {
-    if rest.get(1) != Some(&b'[') {
-        return None;
-    }
-    let mut at = 2;
-
-    while rest
-        .get(at)
-        .is_some_and(|byte| byte.is_ascii_digit() || matches!(byte, b';' | b'?'))
-    {
-        at = at.saturating_add(1);
-    }
-    while rest
-        .get(at)
-        .is_some_and(|byte| (0x20..=0x2f).contains(byte))
-    {
-        at = at.saturating_add(1);
-    }
-
-    rest.get(at)
-        .filter(|byte| (0x40..=0x7e).contains(*byte))
-        .map(|_| at.saturating_add(1))
-}
-
-fn strip_ansi(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut kept = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-
-    while let Some(&byte) = bytes.get(at) {
-        if byte == 0x1b
-            && let Some(len) = bytes.get(at..).and_then(ansi_len)
-        {
-            at = at.saturating_add(len);
-            continue;
-        }
-        kept.push(byte);
-        at = at.saturating_add(1);
-    }
-
-    String::from_utf8_lossy(&kept).into_owned()
 }
 
 /// The length of the runner's `2026-01-02T03:04:05.678Z ` stamp at the start of `text`.

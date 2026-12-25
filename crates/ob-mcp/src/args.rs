@@ -455,7 +455,7 @@ pub fn failure_text(table: &Table, spec: &Spec, text: &str) -> String {
     let hint = table
         .hints
         .iter()
-        .find(|head| head.tool == spec.tool && head.pattern.find(text).is_some())
+        .find(|head| head.tool == spec.tool && text.contains(&head.contains))
         .map(|head| head.hint.as_str());
     let mut out = String::from(text);
 

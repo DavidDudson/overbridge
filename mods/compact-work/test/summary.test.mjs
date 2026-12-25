@@ -342,6 +342,7 @@ describe("helpers", () => {
 
   test("errorOf reads stderr from an object output", () => {
     expect(errorOf({ stderr: "boom" })).toBe("boom");
+    expect(errorOf("Exit code 2\nboom")).toBe("exit 2 · boom");
   });
 
   test("gitEventsOf skips a PR action gh did not perform", () => {

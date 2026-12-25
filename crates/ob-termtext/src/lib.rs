@@ -1,9 +1,11 @@
 //! Terminal text primitives: how wide text draws, fitting it to a width, and the colour codes the panes use.
 
+mod ansi;
 mod boxes;
 mod color;
 mod width;
 
+pub use ansi::strip_ansi;
 pub use boxes::{box_bottom, box_divider, box_row, box_top};
 pub use color::{Color, bold, colorize, dim, inverse};
 pub use width::{

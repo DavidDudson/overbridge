@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 
-use regress::Regex;
 use serde::Deserialize;
 
 use crate::json::Json;
@@ -87,7 +86,7 @@ pub struct Spec {
 #[derive(Debug)]
 pub struct Hint {
     pub tool: String,
-    pub pattern: Regex,
+    pub contains: String,
     pub hint: String,
 }
 
@@ -100,16 +99,9 @@ pub struct Table {
 }
 
 #[derive(Deserialize)]
-struct RawPattern {
-    source: String,
-    flags: String,
-}
-
-#[derive(Deserialize)]
 struct RawHint {
     tool: String,
-    #[serde(rename = "match")]
-    pattern: RawPattern,
+    contains: String,
     hint: String,
 }
 
@@ -124,29 +116,22 @@ struct Raw {
 pub enum LoadError {
     #[error("tool table: {0}")]
     Json(#[source] serde_json::Error),
-    #[error("tool table: hint pattern {source_text}: {reason}")]
-    Pattern { source_text: String, reason: String },
 }
 
 impl Table {
     /// # Errors
-    /// The text is not a valid table or a hint pattern does not compile.
+    /// The text is not a valid table.
     pub fn parse(text: &str) -> Result<Self, LoadError> {
         let raw: Raw = serde_json::from_str(text).map_err(LoadError::Json)?;
-        let mut hints = Vec::new();
-
-        for head in raw.hints {
-            let pattern = Regex::with_flags(&head.pattern.source, head.pattern.flags.as_str())
-                .map_err(|err| LoadError::Pattern {
-                    source_text: head.pattern.source.clone(),
-                    reason: err.to_string(),
-                })?;
-            hints.push(Hint {
+        let hints = raw
+            .hints
+            .into_iter()
+            .map(|head| Hint {
                 tool: head.tool,
-                pattern,
+                contains: head.contains,
                 hint: head.hint,
-            });
-        }
+            })
+            .collect();
 
         Ok(Self {
             tools: raw.tools,
@@ -178,14 +163,35 @@ mod tests {
     }
 
     #[test]
+    fn a_failure_gets_the_hint_its_text_contains() {
+        let table = Table::embedded().unwrap();
+
+        for (tool, text, hint) in [
+            ("gh_issues", "unknown field x", "Fields are listed above."),
+            ("gh_issues", "no repo here", "Pass repo as owner/name"),
+            (
+                "start",
+                "b already exists on origin",
+                "The branch is already pushed",
+            ),
+            (
+                "start",
+                "b is claimed by workspace w",
+                "Another workspace holds",
+            ),
+            ("phase", "usage: phase", "Pass phase (plan, implement"),
+            ("phase", "USAGE", " Example:"),
+        ] {
+            let spec = table.tools.iter().find(|spec| spec.tool == tool).unwrap();
+            let out = crate::args::failure_text(&table, spec, text);
+            let added = out.strip_prefix(text).unwrap().trim_start_matches('\n');
+
+            assert_eq!(added.get(..hint.len()), Some(hint), "{tool} {text}");
+        }
+    }
+
+    #[test]
     fn a_bad_table_is_an_error_not_a_panic() {
         Table::parse("{}").unwrap_err();
-        let bad = r#"{"tools":[],"hints":[{"tool":"x","match":{"source":"(","flags":""},"hint":"h"}],"examples":{}}"#;
-        assert!(
-            Table::parse(bad)
-                .unwrap_err()
-                .to_string()
-                .contains("hint pattern")
-        );
     }
 }

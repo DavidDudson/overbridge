@@ -51,32 +51,6 @@ pub(super) fn cyan(text: &str) -> String {
     format!("{ESC}[36m{text}{ESC}[0m")
 }
 
-/// Skips the rest of a control sequence whose `ESC [` was read: up to and including its final letter.
-fn skip_sequence(chars: &mut impl Iterator<Item = char>) {
-    for letter in chars {
-        if letter.is_ascii_alphabetic() {
-            return;
-        }
-    }
-}
-
-/// `text` without the SGR sequences this module and the kind colours write.
-pub(super) fn strip_ansi(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-
-    while let Some(letter) = chars.next() {
-        if letter == '\u{1b}' && chars.peek() == Some(&'[') {
-            chars.next();
-            skip_sequence(&mut chars);
-        } else {
-            out.push(letter);
-        }
-    }
-
-    out
-}
-
 /// The text after `#{1,6}` and the white space that follows it, when a line opens like that.
 pub(super) fn after_marks(line: &str) -> Option<&str> {
     let rest = line.trim_start_matches('#');
@@ -93,6 +67,7 @@ pub(super) fn after_marks(line: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_termtext::strip_ansi;
     use pretty_assertions::assert_eq;
 
     #[test]

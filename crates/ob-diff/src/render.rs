@@ -32,6 +32,13 @@ pub fn import_target(line: &str) -> Result<String, DiffError> {
     Ok(target_of(patterns()?, line))
 }
 
+fn closers_only(line: &str) -> bool {
+    !line.is_empty()
+        && line
+            .chars()
+            .all(|ch| ch.is_whitespace() || ")]}>,;".contains(ch))
+}
+
 fn target_of(pred: &Patterns, line: &str) -> String {
     if let Some(msg) = pred.import_quoted.captures(line).and_then(|ch| ch.get(1)) {
         return msg.as_str().to_owned();
@@ -194,9 +201,8 @@ fn outline(pred: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<St
         unit.and_then(|user| indent_of(label).checked_div(user))
             .unwrap_or(0)
     };
-    let is_comment = |ticket: &str| {
-        lang.comment(pred).is_match(ticket) || (lang.block() && is_star_line(pred, ticket))
-    };
+    let is_comment =
+        |ticket: &str| (lang.comment)(ticket) || (lang.block() && is_star_line(ticket));
     let kept: Vec<String> = lines
         .iter()
         .enumerate()
@@ -204,7 +210,7 @@ fn outline(pred: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<St
             !trim(label).is_empty()
                 && !imported.contains(idx)
                 && level(label) <= 1
-                && !pred.closers_only.is_match(label)
+                && !closers_only(label)
                 && !is_comment(trim(label))
         })
         .map(|(_, label)| label.clone())

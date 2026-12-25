@@ -65,12 +65,16 @@ static CLASS_PATTERNS: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
         .map(|(name, pattern)| (*name, js::re(pattern, "")))
         .collect()
 });
-static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| js::re(r"^\w+=", ""));
-static LABEL_STOP: LazyLock<Regex> = LazyLock::new(|| js::re(r#"[=:'"$]"#, ""));
-static TASK_STOP: LazyLock<Regex> = LazyLock::new(|| js::re(r#"[='"$]"#, ""));
+const LABEL_STOP: [char; 5] = ['=', ':', '\'', '"', '$'];
+const TASK_STOP: [char; 4] = ['=', '\'', '"', '$'];
 
 fn is_assignment(word: &str) -> bool {
-    is_match(&ASSIGNMENT, word)
+    word.split_once('=').is_some_and(|(name, _)| {
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    })
 }
 
 /// The coarse class of a command.
@@ -102,7 +106,7 @@ pub fn command_label(command: &str) -> String {
     let mut label: Vec<&str> = Vec::new();
 
     for writer in all.iter().skip(start) {
-        if writer.starts_with('-') || is_match(&LABEL_STOP, writer) || label.len() == 4 {
+        if writer.starts_with('-') || writer.contains(LABEL_STOP) || label.len() == 4 {
             break;
         }
         label.push(writer);
@@ -149,7 +153,7 @@ pub fn command_group(command: &str) -> String {
             rest.first()
         };
 
-        if let Some(task) = task.filter(|tail| !tail.is_empty() && !is_match(&TASK_STOP, tail)) {
+        if let Some(task) = task.filter(|tail| !tail.is_empty() && !tail.contains(TASK_STOP)) {
             return (*task).to_owned();
         }
     }

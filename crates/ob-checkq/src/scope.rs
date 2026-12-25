@@ -79,10 +79,7 @@ static SCOPED_TEST_FLAG: LazyLock<Regex> = LazyLock::new(|| {
 });
 static GLOB_SUFFIX: LazyLock<Regex> =
     LazyLock::new(|| re(r"\.(?:\{?(?:spec|test)\b.*|[cm]?[jt]sx?|\{[^}]*\})$", "i"));
-static GLOB_WILDCARD_DIR: LazyLock<Regex> = LazyLock::new(|| re(r"[*?{]", ""));
 static GLOB_WILDCARD_STEM: LazyLock<Regex> = LazyLock::new(|| re(r"[*?[]|[!+@]\(", ""));
-static LEADING_DOT_SLASH: LazyLock<Regex> = LazyLock::new(|| re(r"^\./", ""));
-static TRAILING_SLASHES: LazyLock<Regex> = LazyLock::new(|| re(r"/+$", ""));
 
 /// `-p`/`--projects` with an optional `=list`, as a flag-matching pattern for [`flag_values`].
 pub static PROJECTS_FLAG: LazyLock<Regex> =
@@ -143,8 +140,10 @@ pub fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
 /// A path that names a spec file or a folder below the project root. `.` and `./` are the whole
 /// project, and a word starting with `@` or holding `:` is an nx project or target, not a path.
 fn is_narrow_path(word: &str) -> bool {
-    let no_dot = js::replace_with(&LEADING_DOT_SLASH, word, false, |_| String::new());
-    let trimmed = js::replace_with(&TRAILING_SLASHES, &no_dot, false, |_| String::new());
+    let trimmed = word
+        .strip_prefix("./")
+        .unwrap_or(word)
+        .trim_end_matches('/');
     let is_project_name = word.starts_with('@') || word.contains(':');
 
     is_match(&SPEC_FILE, word)
@@ -174,13 +173,13 @@ fn is_narrow_include(glob: &str) -> bool {
         return false;
     }
 
-    let stripped = js::replace_with(&LEADING_DOT_SLASH, glob, false, |_| String::new());
+    let stripped = glob.strip_prefix("./").unwrap_or(glob);
     let mut segments: Vec<&str> = stripped.split('/').collect();
     let last = segments.pop().unwrap_or("");
     let stem = js::replace_with(&GLOB_SUFFIX, last, false, |_| String::new());
     let literal_folders = segments
         .iter()
-        .position(|text| is_match(&GLOB_WILDCARD_DIR, text))
+        .position(|text| text.contains(['*', '?', '{']))
         .unwrap_or(segments.len());
 
     (!stem.is_empty() && !is_match(&GLOB_WILDCARD_STEM, &stem)) || literal_folders >= 2
@@ -439,6 +438,36 @@ mod tests {
 
     fn sh(cmd: &str) -> Vec<&str> {
         vec!["sh", "-c", cmd]
+    }
+
+    #[test]
+    fn narrow_paths_and_include_globs() {
+        let paths = [
+            ("src/app", true),
+            ("./src/", true),
+            ("src//", true),
+            ("./", false),
+            ("././", false),
+            (".//", false),
+            ("/", false),
+            ("src", false),
+        ];
+        let globs = [
+            ("./a.spec.ts", true),
+            ("./src/app/**", true),
+            ("src/*/app/**", false),
+            ("src/a?/**", false),
+            ("src/{a,b}/**", false),
+            ("./**/*.spec.ts", false),
+        ];
+
+        for (word, expected) in paths {
+            assert_eq!(is_narrow_path(word), expected, "{word}");
+        }
+
+        for (glob, expected) in globs {
+            assert_eq!(is_narrow_include(glob), expected, "{glob}");
+        }
     }
 
     #[test]

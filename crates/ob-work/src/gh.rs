@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 use ob_cli::{Env, Git};
 use ob_gh::{ClaimedPr, GhDeps, GhReply, GhRequest, gh_command, parse_reply, read_locally};
+use ob_ids::GithubRepo;
 use serde_json::Value;
 
 use crate::git::run as git_out;
@@ -17,31 +18,7 @@ use crate::{Exit, Io, Server};
 
 /// `owner/name` of a GitHub remote URL (ssh or https), none for another host.
 pub(crate) fn owner_repo(url: &str) -> Option<String> {
-    let mut from = 0;
-
-    while let Some(at) = url.get(from..).and_then(|text_s| text_s.find("github.com")) {
-        let start = from.saturating_add(at).saturating_add("github.com".len());
-        from = start;
-        let Some(after) = url.get(start..) else {
-            continue;
-        };
-        let Some(rest) = after.strip_prefix(':').or_else(|| after.strip_prefix('/')) else {
-            continue;
-        };
-        let rest = rest.strip_suffix('/').unwrap_or(rest);
-        let rest = rest.strip_suffix(".git").unwrap_or(rest);
-
-        if let Some((owner, name)) = rest.split_once('/')
-            && !owner.is_empty()
-            && !name.is_empty()
-            && !name.contains('/')
-            && !rest.contains(char::is_whitespace)
-        {
-            return Some(format!("{owner}/{name}"));
-        }
-    }
-
-    None
+    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
 }
 
 /// `owner/name` of the repo checked out in `dir`, from its `origin`.

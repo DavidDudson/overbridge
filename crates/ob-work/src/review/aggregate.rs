@@ -7,10 +7,8 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
-use std::sync::LazyLock;
 
 use ob_shellview::js::{self, trim};
-use regress::Regex;
 use serde_json::Value;
 
 use super::locale;
@@ -37,10 +35,6 @@ const SIMILAR_LINE_WINDOW: u32 = 8;
 /// Input the aggregate refuses.
 #[derive(Debug)]
 pub(super) struct Unsupported;
-
-static FENCE: LazyLock<Regex> =
-    LazyLock::new(|| js::re(r"^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$", ""));
-static SPACES: LazyLock<Regex> = LazyLock::new(|| js::re(r"\s+", "g"));
 
 /// A finding's severity, most severe first.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -197,12 +191,15 @@ fn without_json(file: &str) -> &str {
     file.strip_suffix(".json").unwrap_or(file)
 }
 
+fn fenced(text: &str) -> Option<&str> {
+    let body = trim(text).strip_prefix("```")?.strip_suffix("```")?;
+
+    Some(trim(body.strip_prefix("json").unwrap_or(body)))
+}
+
 /// The JSON in a reply, with the code fence a model sometimes adds. None for text `JSON.parse` rejects; `Unsupported` for text it might read differently than serde.
 fn parse_json(text: &str) -> Result<Option<Value>, Unsupported> {
-    let inner = FENCE
-        .find(text)
-        .and_then(|found| js::group(&found, text, 1))
-        .unwrap_or(text);
+    let inner = fenced(text).unwrap_or(text);
 
     match serde_json::from_str::<Value>(inner) {
         Ok(value) => Ok(Some(value)),
@@ -374,7 +371,7 @@ fn words(text: &str) -> BTreeSet<String> {
 fn squash(text: &str) -> String {
     let lower = text.to_lowercase();
 
-    trim(&js::replace_with(&SPACES, &lower, true, |_| " ".to_owned())).to_owned()
+    js::words(&lower).collect::<Vec<_>>().join(" ")
 }
 
 /// Whether two summaries say much the same (`similarText`).
@@ -773,4 +770,45 @@ pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
         records: state.records,
         ended_at: found.ended_at,
     })
+}
+
+#[cfg(test)]
+mod pattern_tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_reply_may_wrap_its_json_in_one_code_fence() {
+        let cases = [
+            ("[1]", Some(json!([1]))),
+            ("```\n[1]\n```", Some(json!([1]))),
+            ("  ```json\n[1]\n```  \n", Some(json!([1]))),
+            ("```json[1]```", Some(json!([1]))),
+            ("\u{feff}```\u{a0}[1]\u{a0}```", Some(json!([1]))),
+            ("```yaml\n[1]\n```", None),
+            ("```\n[1]", None),
+            ("[1]\n```", None),
+            ("see ```[1]```", None),
+            ("```", None),
+        ];
+
+        for (reply, want) in cases {
+            assert_eq!(parse_json(reply).ok().flatten(), want, "{reply:?}");
+        }
+    }
+
+    #[test]
+    fn summaries_compare_with_case_and_spacing_folded() {
+        let cases = [
+            ("  A\t\n B\u{a0}c ", "a b c"),
+            ("\u{feff}x\u{2028}y", "x y"),
+            (" \n ", ""),
+        ];
+
+        for (text, want) in cases {
+            assert_eq!(squash(text), want, "{text:?}");
+        }
+    }
 }

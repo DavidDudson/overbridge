@@ -21,8 +21,10 @@ ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
+ob-ids = { path = "../ob-ids" }
 ob-guard = { path = "../ob-guard" }
 ob-git = { path = "../ob-git" }
+ob-glob = { path = "../ob-glob" }
 ob-history-native = { path = "../ob-history-native" }
 ob-inbox = { path = "../ob-inbox" }
 ob-launch = { path = "../ob-launch" }

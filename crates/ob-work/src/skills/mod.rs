@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 use serde_json::Value;
 
+use crate::review::is_persona_name;
+
 /// One problem: `file:line: message`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Problem {
@@ -487,7 +489,7 @@ fn parse_guard(front: &[(String, String)]) -> Guard {
         let unquoted = head.strip_suffix(['"', '\'']).unwrap_or(head);
         let name = unquoted.strip_prefix("persona-").unwrap_or(unquoted);
 
-        if re(r"^[a-z0-9][a-z0-9-]*$").is_match(name) {
+        if is_persona_name(name) {
             extends = Some(name.to_owned());
         } else {
             errors.push("extends: expected a persona name".to_owned());

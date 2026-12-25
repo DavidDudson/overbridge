@@ -5,9 +5,8 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::LazyLock;
 
-use regex::Regex;
+use ob_ids::GithubRepo;
 use serde::Serialize;
 
 pub(crate) use ob_stacks::{Layer, display_stacks, holder, local_stacks};
@@ -52,19 +51,10 @@ pub(crate) fn stack_facts<'a>(
         .collect()
 }
 
-static GITHUB_REMOTE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$").ok());
-
 /// `owner/name` of a GitHub remote URL, none for any other host.
 #[must_use]
 pub(crate) fn owner_repo(url: &str) -> Option<String> {
-    let caps = GITHUB_REMOTE.as_ref()?.captures(url)?;
-
-    Some(format!(
-        "{}/{}",
-        caps.get(1)?.as_str(),
-        caps.get(2)?.as_str()
-    ))
+    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
 }
 
 /// Every registered repo and its slug.

@@ -396,7 +396,6 @@ static FAILED_TASK: LazyLock<Pattern> =
     LazyLock::new(|| Pattern::new(r"^\s*-\s+([^\s:]+):([^\s:]+)\s*$", ""));
 static FAILED_HEAD: LazyLock<Pattern> =
     LazyLock::new(|| Pattern::new(r"^\s*Failed tasks:?\s*$", ""));
-static CACHE_WORD: LazyLock<Pattern> = LazyLock::new(|| Pattern::new("cache", "i"));
 static FILE_REF: LazyLock<Pattern> = LazyLock::new(|| {
     Pattern::new(
         r"([\w@./-]+\.(?:tsx?|jsx?|mjs|cjs|html|scss|css|json|rs|go|py|vue|svelte)):(\d+)",
@@ -460,8 +459,8 @@ impl Scan {
 
     fn line(&mut self, line: &str) {
         if let Some(found) = HEADER.find(line) {
-            let note_hit =
-                group(&found, line, 3).is_some_and(|note| CACHE_WORD.find(note).is_some());
+            let note_hit = group(&found, line, 3)
+                .is_some_and(|note| note.to_ascii_lowercase().contains("cache"));
 
             self.header(
                 group(&found, line, 1).unwrap_or_default(),
@@ -504,7 +503,7 @@ impl Scan {
 
 /// The tasks of an Nx static-output run: each `> nx run project:target [cache note]` header, the lines under it, and the "Failed tasks" list at the end.
 pub(crate) fn parse_nx_run(output: &str) -> NxRun {
-    let plain = super::ansi::strip_ansi(output);
+    let plain = ob_termtext::strip_ansi(output);
     let mut scan = Scan::default();
 
     for line in plain.split('\n') {

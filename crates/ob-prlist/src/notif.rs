@@ -6,9 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
-use regex::Regex;
 use serde_json::{Map, Value};
 
 use crate::RestReply;
@@ -90,27 +88,6 @@ fn pr_key(repo: &str, subject_url: &str) -> Option<String> {
     let (_, count) = subject_url.rsplit_once("/pulls/")?;
     (!count.is_empty() && count.bytes().all(|second| second.is_ascii_digit()))
         .then(|| format!("{}#{count}", repo.to_lowercase()))
-}
-
-static PR_URL: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"github\.com/([^/]+/[^/]+)/pull/([0-9]+)").ok());
-
-/// The lower-cased `slug#number` of each PR url.
-#[must_use]
-pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
-    let Some(re) = PR_URL.as_ref() else {
-        return BTreeSet::new();
-    };
-    urls.into_iter()
-        .filter_map(|unit| {
-            let ch = re.captures(unit)?;
-            Some(format!(
-                "{}#{}",
-                ch.get(1)?.as_str().to_lowercase(),
-                ch.get(2)?.as_str()
-            ))
-        })
-        .collect()
 }
 
 /// Reading a notification in the browser moves the feed's validators but not `updated_at`, so only a newer one counts.

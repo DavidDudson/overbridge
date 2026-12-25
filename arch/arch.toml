@@ -45,6 +45,7 @@ ob-recommend = 1
 ob-findings = 2
 ob-localreview = 2
 ob-git = 1
+ob-glob = 0
 ob-guard = 2
 ob-guardprop = 2
 ob-hook = 6
