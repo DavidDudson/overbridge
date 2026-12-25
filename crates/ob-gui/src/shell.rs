@@ -2115,6 +2115,7 @@ impl Shell {
                 sorter
                     .update(cx, |shell, cx| {
                         shell.tabs.work().sort_by(column);
+                        shell.work_scroll.scroll_to_item(shell.tabs.work().cursor());
                         cx.notify();
                     })
                     .unwrap_or_default();
@@ -3970,10 +3971,13 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
         })
 }
 
+const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
+
 fn post_refresh(daemon: Option<&Daemon>) -> Result<(), String> {
     let daemon = daemon.ok_or_else(|| DOWN.to_owned())?;
 
     daemon
+        .within(BOARDS_READ_LIMIT)
         .post("/refresh/worklist?force=1")
         .map_err(|error| format!("refresh: {error}"))
 }

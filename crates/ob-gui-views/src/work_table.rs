@@ -54,13 +54,7 @@ fn stream(row: &Row<'_>) -> Option<usize> {
 }
 
 fn timestamp_order(iso: &str) -> Option<Cell> {
-    iso.chars()
-        .filter(char::is_ascii_digit)
-        .take(14)
-        .collect::<String>()
-        .parse()
-        .ok()
-        .map(Cell::Number)
+    ob_worklist::epoch_ms(iso).map(Cell::Number)
 }
 
 fn status_span(row: &Row<'_>) -> Span {

@@ -239,6 +239,7 @@ impl WorklistPane {
         table
     }
 
+    /// A ticket each, then what could not be read.
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         let table = self.table();

@@ -12,7 +12,7 @@ pub use columns::{
 };
 pub use filter::{detail_lines, filter_ranked, matches_filter, matches_row};
 pub use frozen::{
-    FROZEN_CHROME, FrozenRow, FrozenView, age, age_since, frozen_rows, render_frozen,
+    FROZEN_CHROME, FrozenRow, FrozenView, age, age_since, epoch_ms, frozen_rows, render_frozen,
 };
 pub use look::{Glyph, status_glyph, work_animated};
 pub use ob_table::{

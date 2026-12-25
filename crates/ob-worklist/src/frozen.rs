@@ -161,13 +161,17 @@ pub fn frozen_rows(state: &State) -> Vec<FrozenRow> {
 /// How long ago `iso` was: `5m`, `3h`, `2d`; "" when unreadable or ahead of `now_ms`.
 #[must_use]
 pub fn age(iso: &str, now_ms: i64) -> String {
-    let Some(then) = jiff::Timestamp::from_str(iso)
-        .ok()
-        .map(jiff::Timestamp::as_millisecond)
-    else {
+    let Some(then) = epoch_ms(iso) else {
         return String::new();
     };
     age_since(then, now_ms)
+}
+
+#[must_use]
+pub fn epoch_ms(iso: &str) -> Option<i64> {
+    jiff::Timestamp::from_str(iso)
+        .ok()
+        .map(jiff::Timestamp::as_millisecond)
 }
 
 #[must_use]
