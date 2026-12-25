@@ -10,6 +10,8 @@ pub(crate) struct Script {
     pub(crate) commands: Vec<Vec<String>>,
     pub(crate) refused: Option<Refused>,
     pub(crate) unparsed: bool,
+    pub(crate) complex: bool,
+    pub(crate) odd_redirect: bool,
 }
 
 fn tree_of(source: &str) -> Option<Tree> {
@@ -257,8 +259,225 @@ fn heredoc_of(redirect: Node<'_>, source: &str) -> Option<Heredoc> {
     })
 }
 
+const SIMPLE_KINDS: [&str; 19] = [
+    "program",
+    "list",
+    "pipeline",
+    "command",
+    "command_name",
+    "word",
+    "string",
+    "string_content",
+    "raw_string",
+    "number",
+    "concatenation",
+    "redirected_statement",
+    "file_redirect",
+    "file_descriptor",
+    "comment",
+    "simple_expansion",
+    "variable_name",
+    "variable_assignment",
+    "expansion",
+];
+
+const SPANS_LINES: [&str; 23] = [
+    "program",
+    "list",
+    "pipeline",
+    "subshell",
+    "compound_statement",
+    "redirected_statement",
+    "heredoc_redirect",
+    "heredoc_body",
+    "string",
+    "array",
+    "command_substitution",
+    "process_substitution",
+    "if_statement",
+    "elif_clause",
+    "else_clause",
+    "for_statement",
+    "c_style_for_statement",
+    "while_statement",
+    "do_group",
+    "case_statement",
+    "case_item",
+    "function_definition",
+    "negated_command",
+];
+
+fn is_simple(node: Node<'_>, source: &str) -> bool {
+    match node.kind() {
+        "expansion" => children(node)
+            .iter()
+            .all(|child| matches!(child.kind(), "${" | "variable_name" | "}")),
+        "variable_name" | "special_variable_name" => true,
+        "file_redirect" => {
+            let leading = node
+                .parent()
+                .is_some_and(|parent| parent.kind() == "command");
+            let many = text(node, source).contains('<') && destinations(node).len() > 1;
+
+            !leading && !many
+        }
+        kind => SIMPLE_KINDS.contains(&kind),
+    }
+}
+
+const fn is_blank(ch: char) -> bool {
+    matches!(ch, ' ' | '\t' | '\n')
+}
+
+fn continues_a_word(source: &str) -> bool {
+    source.match_indices("\\\n").any(|(at, _)| {
+        source
+            .get(..at)
+            .and_then(|before| before.chars().next_back())
+            .is_some_and(|before| !is_blank(before))
+    })
+}
+
+fn is_quoted(kind: &str) -> bool {
+    matches!(
+        kind,
+        "string" | "string_content" | "raw_string" | "ansi_c_string" | "heredoc_body"
+    )
+}
+
+fn hides_substitution(node: Node<'_>, source: &str) -> bool {
+    if node.kind() != "expansion" {
+        return false;
+    }
+
+    let raw = text(node, source);
+    let inner = substitutions(node);
+
+    ["`", "$(", "<(", ">("]
+        .iter()
+        .any(|mark| raw.contains(mark))
+        && (inner.is_empty() || raw.contains('`'))
+}
+
+fn dropped(source: &str, from: usize, to: usize) -> bool {
+    let heredoc_follows = source.get(to..).is_some_and(|rest| rest.starts_with("<<"));
+
+    source.get(from..to).is_some_and(|gap| {
+        let gap = gap.replace("\\\n", "");
+        let left = gap.trim_matches(is_blank);
+
+        !(left.is_empty() || (left == "-" && heredoc_follows))
+    })
+}
+
+fn nodes(root: Node<'_>) -> Vec<(Node<'_>, bool)> {
+    let mut out = Vec::new();
+    let mut pending = vec![(root, false)];
+
+    while let Some((node, quoted)) = pending.pop() {
+        out.push((node, quoted));
+
+        let inside = quoted || is_quoted(node.kind());
+
+        pending.extend(
+            children(node)
+                .into_iter()
+                .rev()
+                .map(|child| (child, inside)),
+        );
+    }
+
+    out
+}
+
+fn leads(node: Node<'_>, source: &str) -> bool {
+    node.kind().ends_with("_redirect")
+        && source.get(..node.start_byte()).is_some_and(|before| {
+            let before = before.trim_end_matches([' ', '\t', '!']);
+
+            before.is_empty() || before.ends_with([';', '&', '|', '(', '{', '\n'])
+        })
+}
+
+fn spaced_expansion(node: Node<'_>) -> bool {
+    node.kind() == "simple_expansion"
+        && children(node).windows(2).any(|pair| {
+            let [dollar, name] = pair else {
+                return false;
+            };
+
+            dollar.end_byte() != name.start_byte()
+        })
+}
+
+fn comment_inside_word(node: Node<'_>, source: &str) -> bool {
+    node.kind() == "comment"
+        && source
+            .get(..node.start_byte())
+            .and_then(|before| before.chars().next_back())
+            .is_some_and(|before| !is_blank(before) && !";&|()<>".contains(before))
+}
+
+fn line_swallowed(node: Node<'_>, source: &str) -> bool {
+    let kind = node.kind();
+
+    if SPANS_LINES.contains(&kind) || is_quoted(kind) {
+        return false;
+    }
+
+    let kids = children(node);
+    let raw = text(node, source);
+
+    if kids.is_empty() {
+        return raw != "\n" && raw.contains('\n');
+    }
+
+    kids.windows(2).any(|pair| {
+        let [left, right] = pair else {
+            return false;
+        };
+
+        source
+            .get(left.end_byte()..right.start_byte())
+            .is_some_and(|gap| gap.replace("\\\n", "").contains('\n'))
+    })
+}
+
+fn misjoined(root: Node<'_>, source: &str) -> bool {
+    if continues_a_word(source) {
+        return true;
+    }
+
+    nodes(root).into_iter().any(|(node, quoted)| {
+        hides_substitution(node, source)
+            || comment_inside_word(node, source)
+            || (!quoted && spaced_expansion(node))
+            || (!quoted && line_swallowed(node, source))
+    })
+}
+
+fn drops_text(root: Node<'_>, source: &str) -> bool {
+    let mut covered = 0;
+
+    for (node, _) in nodes(root) {
+        if node.child_count() == 0 || is_quoted(node.kind()) {
+            if dropped(source, covered, node.start_byte()) {
+                return true;
+            }
+
+            covered = covered.max(node.end_byte());
+        }
+    }
+
+    dropped(source, covered, source.len())
+}
+
 pub(crate) fn sound_tree(source: &str) -> Option<Tree> {
-    tree_of(source).filter(|tree| !tree.root_node().has_error())
+    tree_of(source).filter(|tree| {
+        let root = tree.root_node();
+
+        !root.has_error() && !misjoined(root, source)
+    })
 }
 
 pub(crate) fn heredocs(source: &str) -> Option<Vec<Heredoc>> {
@@ -355,11 +574,15 @@ fn walk(source: &str, depth: usize, script: &mut Script) {
     };
     let root = tree.root_node();
 
-    script.unparsed |= root.has_error();
+    script.unparsed |= root.has_error() || misjoined(root, source) || drops_text(root, source);
 
     let mut pending = vec![root];
 
     while let Some(node) = pending.pop() {
+        script.complex |= node.is_named() && !is_simple(node, source);
+        script.odd_redirect |=
+            leads(node, source) || node.kind() == "file_redirect" && !is_simple(node, source);
+
         if let Some(found) = refusal(node, source) {
             script.refused.get_or_insert(found);
         }
@@ -383,6 +606,8 @@ pub(crate) fn parse(source: &str) -> Script {
         commands: Vec::new(),
         refused: None,
         unparsed: false,
+        complex: false,
+        odd_redirect: false,
     };
 
     walk(source, 0, &mut script);

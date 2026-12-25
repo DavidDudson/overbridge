@@ -814,6 +814,7 @@ fn check_kind_matches_ts() {
         ("latest", "other"),
         ("make bundle", "build"),
         ("rg build src", "other"),
+        ("grep -q x f && pnpm build", "build"),
         ("spec_helper", "other"),
         ("specs", "other"),
         ("test-utils", "test"),
