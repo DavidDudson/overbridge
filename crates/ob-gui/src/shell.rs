@@ -266,7 +266,7 @@ pub(crate) struct Shell {
     composers: HashMap<String, ComposerHost>,
     /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
-    more: Option<(String, Dropped)>,
+    more: MoreMenu,
     /// Workspaces whose editor was opened from the diff: the diff comes back, reloaded, when it exits.
     diff_return: HashSet<String>,
     /// The file and line the diff's last key asked to edit, until the key handler opens it.
@@ -362,7 +362,7 @@ impl Shell {
             daemon,
             tabs: Tabs::default(),
             diff_open: HashSet::new(),
-            more: None,
+            more: MoreMenu::default(),
             diff_return: HashSet::new(),
             edit_request: None,
             diff_error: None,
@@ -2073,7 +2073,11 @@ impl Shell {
     }
 
     fn open_more(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.overlay != Overlay::None || self.open_tab().is_some() {
+        if self.more.open.is_some() {
+            return;
+        }
+        if self.overlay != Overlay::None || self.cover != Cover::None || self.open_tab().is_some() {
+            self.notice = Some("no agent pane is showing".to_owned());
             return;
         }
         let focused = self.controller.workspaces().focused();
@@ -2093,10 +2097,17 @@ impl Shell {
             .collect();
         let ws = card.ws.clone();
         let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
-            shell.more = None;
+            shell.more.open = None;
             cx.notify();
         });
-        self.more = Some((ws, menu));
+        self.more.open = Some((ws, menu));
+    }
+
+    fn click_more(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !std::mem::take(&mut self.more.was_open) {
+            self.open_more(window, cx);
+        }
+        cx.notify();
     }
 
     fn restart_from_more(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -2108,8 +2119,8 @@ impl Shell {
     }
 
     fn framed_pane(&mut self, ws: &str, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
-        if self.more.as_ref().is_some_and(|(open, _)| open != ws) {
-            self.more = None;
+        if self.more.open.as_ref().is_some_and(|(open, _)| open != ws) {
+            self.more.open = None;
         }
         let name = self.controller.leader_name().map_or_else(
             || "More".to_owned(),
@@ -2119,11 +2130,18 @@ impl Shell {
         let button = IconButton::new("more", Lucide::Ellipsis, name, &self.theme).on_click(
             move |_, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| {
-                    shell.open_more(window, cx);
-                    cx.notify();
+                    shell.click_more(window, cx);
                 });
             },
         );
+        let pressed = cx.weak_entity();
+        let button = div()
+            .capture_any_mouse_down(move |_, _, cx| {
+                let _gone = pressed.update(cx, |shell, _| {
+                    shell.more.was_open = shell.more.open.is_some();
+                });
+            })
+            .child(button);
         let header = div()
             .flex()
             .w_full()
@@ -2133,6 +2151,7 @@ impl Shell {
             .child(
                 div().flex().flex_col().items_end().child(button).children(
                     self.more
+                        .open
                         .as_ref()
                         .map(|(_, menu)| menu.hanging(&self.theme)),
                 ),
@@ -2672,6 +2691,12 @@ impl Shell {
             .children(self.shortcuts_layer(cx))
             .into_any_element()
     }
+}
+
+#[derive(Default)]
+struct MoreMenu {
+    open: Option<(String, Dropped)>,
+    was_open: bool,
 }
 
 fn more_entry(ws: &str, choice: MenuChoice, shell: WeakEntity<Shell>) -> Entry {

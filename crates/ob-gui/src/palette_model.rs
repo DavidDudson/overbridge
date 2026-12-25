@@ -99,6 +99,8 @@ fn blocked(key: &str, state: &State<'_>) -> Option<&'static str> {
         ),
         "alt-]" | "alt-[" => (state.tabs > 0, "no tab is open"),
         "alt-w" => (state.waiting > 0, "no workspace is waiting"),
+        MORE_COMMAND if state.covered => (false, "something covers the pane"),
+        MORE_COMMAND => (state.focused, NO_WORKSPACE),
         leader if state.leader == Some(leader) && state.covered => {
             (false, "something covers the pane")
         }
@@ -331,6 +333,25 @@ mod tests {
             .find(|entry| entry.id.as_ref() == id)
             .cloned()
             .expect(id)
+    }
+
+    #[test]
+    fn the_more_menu_command_says_why_it_cannot_open() {
+        for (focused, covered, reason) in [
+            (true, false, None),
+            (false, false, Some("no workspace is open")),
+            (true, true, Some("something covers the pane")),
+        ] {
+            let model = model(&State {
+                focused,
+                covered,
+                ..state(Place::Window, &[])
+            });
+
+            let listed = found(&model, "key:window:more");
+
+            assert_eq!(listed.reason.as_deref(), reason);
+        }
     }
 
     #[test]

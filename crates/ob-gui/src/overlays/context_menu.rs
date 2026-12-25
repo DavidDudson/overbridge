@@ -204,7 +204,7 @@ fn close(state: &Entity<Option<Open>>, cx: &mut App) {
 
 pub(crate) struct Dropped {
     menu: Entity<PopupMenu>,
-    _dismissed: Subscription,
+    _closing: [Subscription; 2],
 }
 
 impl Dropped {
@@ -213,18 +213,20 @@ impl Dropped {
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<'_, T>,
-        closed: impl Fn(&mut T, &mut Context<'_, T>) + 'static,
+        closed: fn(&mut T, &mut Context<'_, T>),
     ) -> Self {
         let back = window.focused(cx);
         let menu = build(entries, theme, back, window, cx);
-        menu.focus_handle(cx).focus(window, cx);
+        let handle = menu.focus_handle(cx);
+        handle.focus(window, cx);
         let dismissed = cx.subscribe(&menu, move |owner, _, _: &DismissEvent, cx| {
             closed(owner, cx);
         });
+        let blurred = cx.on_blur(&handle, window, move |owner, _, cx| closed(owner, cx));
 
         Self {
             menu,
-            _dismissed: dismissed,
+            _closing: [dismissed, blurred],
         }
     }
 
