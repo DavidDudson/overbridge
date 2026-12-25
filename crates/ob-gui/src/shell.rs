@@ -1575,6 +1575,7 @@ impl Shell {
         let Some(keystroke) = palette_model::keystroke(key) else {
             return;
         };
+        let from_list = self.list_has_keyboard(window);
         self.cover = Cover::None;
         self.overlay = Overlay::None;
         self.focus_top(false);
@@ -1586,6 +1587,9 @@ impl Shell {
             window,
             cx,
         );
+        if !from_list && self.controller.prompt().is_none() && !self.controller.awaiting_confirm() {
+            self.focus_pane(window, cx);
+        }
     }
 
     /// The line under the workspace list.
