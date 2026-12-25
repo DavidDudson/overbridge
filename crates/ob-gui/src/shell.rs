@@ -4236,6 +4236,14 @@ mod tests {
         });
         let shell = made.expect("a shell");
         cx.run_until_parked();
+        let headed = shell.update(cx, |shell, _| {
+            let agent = shell.shows_agent("work");
+            shell.toggle_shell();
+            let terminal = shell.shows_agent("work");
+            shell.toggle_shell();
+            (agent, terminal)
+        });
+        assert_eq!(headed, (true, false));
         let mut after = |keys: &str| {
             cx.simulate_keystrokes(keys);
             cx.run_until_parked();
