@@ -13,7 +13,9 @@ mod theme;
 mod workspaces;
 
 pub use geometry::{Axis, Direction, PaneId, Rect};
-pub use header::{Header, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, Reviewer};
+pub use header::{
+    Header, HeaderCard, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, PrState, Reviewer,
+};
 pub use keys::{Action, WORKSPACE_LIST, action_of, key_name, resolve};
 pub use layout::{Layout, LayoutError};
 pub use notices::{Notice, NoticeKind, Notices, Posted};

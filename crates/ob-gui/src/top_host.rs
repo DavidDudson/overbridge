@@ -3,7 +3,7 @@
 
 use std::sync::mpsc;
 
-use ob_gui_api::{Key, KeyOutcome, Pane as _};
+use ob_gui_api::{Header, Key, KeyOutcome, Pane as _};
 use ob_gui_views::{Fetch, FetchError, Intent, TopPane, TopView};
 
 use crate::actions::DOWN;
@@ -63,6 +63,10 @@ impl TopHost {
     /// For a button chosen outside the pane, such as from the palette.
     pub(crate) fn press(&mut self, button: &str) {
         self.note = self.send(Command::Press(button.to_owned()));
+    }
+
+    pub(crate) fn header(&self) -> Header {
+        self.pane.header()
     }
 
     pub(crate) const fn editing(&self) -> bool {
