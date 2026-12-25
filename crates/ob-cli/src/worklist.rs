@@ -1,4 +1,3 @@
-//! `overbridge worklist show`: the ranked work list a Claude reads, from the cache `worklist.json`.
 //!
 //! A registered repo whose committed config cannot be judged is not served.
 
@@ -123,52 +122,11 @@ fn row_of(value: &Value) -> Option<Row> {
     })
 }
 
-/// Whether `text` holds what `JSON.parse` accepts and `serde_json` does not: a surrogate escape (`\ud800` to `\udfff`, which may
-/// be unpaired) or a number with a three-digit exponent (read as Infinity or 0).
-fn only_javascript_reads(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    let bytes = lower.as_bytes();
-    let surrogate = lower.match_indices("\\ud").any(|(at, _)| {
-        bytes
-            .get(at.saturating_add(3))
-            .is_some_and(|digit| matches!(digit, b'8'..=b'9' | b'a'..=b'f'))
-    });
-    let exponent = bytes.iter().enumerate().any(|(at, byte)| {
-        let digits = bytes
-            .get(at.saturating_add(1)..)
-            .unwrap_or_default()
-            .iter()
-            .skip_while(|sign| matches!(sign, b'+' | b'-'))
-            .take_while(|digit| digit.is_ascii_digit())
-            .count();
-        let after_digit = at
-            .checked_sub(1)
-            .and_then(|prev| bytes.get(prev))
-            .is_some_and(u8::is_ascii_digit);
-
-        *byte == b'e' && after_digit && digits >= 3
-    });
-
-    surrogate || exponent
-}
-
-/// The cache: its valid rows and its notes; empty for a missing or unusable file. None when a row cannot be read as JavaScript would read it.
-pub(crate) fn read_cache(path: &Path) -> Option<(Vec<Row>, Vec<String>)> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Some((Vec::new(), Vec::new()));
-    };
-    let Ok(Value::Object(opts)) = serde_json::from_str::<Value>(&text) else {
-        // JavaScript reads a lone surrogate escape and an out-of-range number (Infinity) that serde_json refuses, so such a file is not one this can hold
-        return if only_javascript_reads(&text) {
-            None
-        } else {
-            Some((Vec::new(), Vec::new()))
-        };
-    };
+pub(crate) fn read_cache(cache: &Value) -> (Vec<Row>, Vec<String>) {
     let (Some(Value::Array(rows)), Some(Value::Array(notes))) =
-        (opts.get("rows"), opts.get("notes"))
+        (cache.get("rows"), cache.get("notes"))
     else {
-        return Some((Vec::new(), Vec::new()));
+        return (Vec::new(), Vec::new());
     };
     let notes = notes
         .iter()
@@ -180,7 +138,7 @@ pub(crate) fn read_cache(path: &Path) -> Option<(Vec<Row>, Vec<String>)> {
         kept.extend(row_of(result));
     }
 
-    Some((kept, notes))
+    (kept, notes)
 }
 
 /// A priority class: name and place in `priority-classes` (0 first).
@@ -520,32 +478,14 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
         .collect()
 }
 
-/// Why `show` printed nothing: the cache file is not one that is read here.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Unserved(std::path::PathBuf);
-
-impl std::fmt::Display for Unserved {
-    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            out,
-            "worklist: this command cannot read the cache {}. Delete it. Then run `overbridge worklist refresh`",
-            self.0.display()
-        )
-    }
-}
-
 /// The note `show` ends with when a repo's check-queue rules cannot be read: the list is ranked without classes.
 const QUEUES_NOTE: &str =
     "note: could not read check-queue rules or repos.toml. Rows are ranked without classes";
 
 /// `overbridge worklist show`. It reads no flag, so the caller drops whatever follows `show`.
-///
-/// # Errors
-///
-/// [`Unserved`] when the cache is not one that is read here. Unreadable queue rules are not an error: the list is ranked without classes and says so.
-pub(crate) fn show(env: &Env, git: &dyn Git) -> Result<String, Unserved> {
-    let path = env.meta().join("worklist.json");
-    let (rows, notes) = read_cache(&path).ok_or_else(|| Unserved(path.clone()))?;
+#[must_use]
+pub fn show(env: &Env, git: &dyn Git, cache: &Value) -> String {
+    let (rows, notes) = read_cache(cache);
     let names: HashSet<String> = rows
         .iter()
         .flat_map(|result| result.repos().into_iter().map(str::to_owned))
@@ -568,7 +508,7 @@ pub(crate) fn show(env: &Env, git: &dyn Git) -> Result<String, Unserved> {
         text.push('\n');
     }
 
-    Ok(text)
+    text
 }
 
 /// The priority class of each row, in the order of `rows`, from its repos' committed check-queue
@@ -702,17 +642,23 @@ mod tests {
         {"repo":"app","id":"2","title":"plain","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"2026-01-02"}
     ],"notes":[]}"#;
 
+    fn shown(env: &Env, git: &dyn Git) -> String {
+        let cache = std::fs::read_to_string(env.meta().join("worklist.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+
+        show(env, git, &cache)
+    }
+
     #[test]
     fn a_label_rule_moves_a_row_down_a_class() {
         let (_d, env) = root(ROWS);
         let config = "version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: ^slow$\n";
 
         assert_eq!(
-            show(&env, &Fake(config)),
-            Ok(
-                "1\tready\tapp#2\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
-                    .to_owned()
-            )
+            shown(&env, &Fake(config)),
+            "1\tready\tapp#2\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n".to_owned()
         );
     }
 
@@ -727,11 +673,8 @@ mod tests {
         let config = "version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: ^slow$\n";
 
         assert_eq!(
-            show(&env, &Fake(config)),
-            Ok(
-                "1\tready\tapp#1\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
-                    .to_owned()
-            )
+            shown(&env, &Fake(config)),
+            "1\tready\tapp#1\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n".to_owned()
         );
     }
 
@@ -740,8 +683,8 @@ mod tests {
         let (_d, env) = root("not json");
 
         assert_eq!(
-            show(&env, &Fake("")),
-            Ok("nothing assigned to you\n".to_owned())
+            shown(&env, &Fake("")),
+            "nothing assigned to you\n".to_owned()
         );
     }
 
@@ -750,25 +693,13 @@ mod tests {
         let (_d, env) = root(ROWS);
         let config = "version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: \"(\"\n";
 
-        let text = show(&env, &Fake(config)).unwrap();
+        let text = shown(&env, &Fake(config));
 
         assert!(
             text.starts_with("1\tready\tapp#1\tslow one\tready\n2\tready\tapp#2\tplain\tready\n"),
             "{text}"
         );
         assert!(text.ends_with(&format!("{QUEUES_NOTE}\n")), "{text}");
-    }
-
-    #[test]
-    fn a_cache_only_javascript_reads_fails_the_command() {
-        for text in [
-            r#"{"rows":[{"repo":"app","id":"\ud800","title":"t","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"x"}],"notes":[]}"#,
-            r#"{"rows":[{"repo":"app","id":"1","title":"t","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"x","priority":1e999}],"notes":[]}"#,
-        ] {
-            let (_dir, env) = root(text);
-
-            assert!(show(&env, &Fake("")).is_err(), "{text}");
-        }
     }
 
     #[test]
@@ -781,11 +712,8 @@ mod tests {
         );
 
         assert_eq!(
-            show(&env, &Fake("")),
-            Ok(
-                "1\tready\tapp#2\thalf\tready, priority p0.5, class normal\n2\tready\tapp#1\tlabel p1\tready, priority p1, class normal\n"
-                    .to_owned()
-            )
+            shown(&env, &Fake("")),
+            "1\tready\tapp#2\thalf\tready, priority p0.5, class normal\n2\tready\tapp#1\tlabel p1\tready, priority p1, class normal\n".to_owned()
         );
     }
 }

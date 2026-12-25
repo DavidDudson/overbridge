@@ -8,7 +8,7 @@ mod parity {
 
     use ob_cli::refresh::Exit;
     use ob_cli::worklist_board::{Out, Runner};
-    use ob_cli::worklist_refresh::run_with;
+    use ob_cli::worklist_refresh::{Ports, merge, run_with};
     use ob_cli::{Env, Git};
     use pretty_assertions::assert_eq;
 
@@ -104,24 +104,43 @@ mod parity {
             + "\n"
     }
 
-    fn refresh(env: &Env, vars: &[(&str, &str)]) -> (Exit, Vec<String>) {
+    fn seeded(env: &Env) -> serde_json::Value {
+        let text = std::fs::read_to_string(env.meta().join("worklist.json")).unwrap();
+
+        serde_json::from_str(&text).unwrap()
+    }
+
+    fn refresh(env: &Env, vars: &[(&str, &str)]) -> (Exit, Vec<String>, String) {
         let vars: Vec<(String, String)> = vars
             .iter()
             .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect();
+        let previous = seeded(env);
+        let held = std::cell::RefCell::new(String::new());
         let (exit, line) = run_with(
             env,
             &Committed,
-            &Scripts,
-            &|key| {
-                vars.iter()
-                    .find(|(count, _)| count == key)
-                    .map(|(_, value)| value.clone())
+            &Ports {
+                runner: &Scripts,
+                vars: &|key| {
+                    vars.iter()
+                        .find(|(count, _)| count == key)
+                        .map(|(_, value)| value.clone())
+                },
+                now: &|| 1_800_000_000_000,
+                hand: &|body| {
+                    let batch = &body["reads"];
+                    let reads = serde_json::from_value(batch.clone()).unwrap();
+                    let notes: Vec<String> = serde_json::from_value(body["notes"].clone()).unwrap();
+                    let list = merge(Some(&previous), &notes, reads, body["at"].as_i64().unwrap());
+                    *held.borrow_mut() = serde_json::to_string_pretty(&list).unwrap() + "\n";
+
+                    list["rows"].as_array().map(Vec::len)
+                },
             },
-            &|| 1_800_000_000_000,
         );
 
-        (exit, line.into_iter().collect())
+        (exit, line.into_iter().collect(), held.into_inner())
     }
 
     fn expected(name: &str) -> String {
@@ -132,13 +151,13 @@ mod parity {
     fn the_cache_the_values_and_the_log_are_what_typescript_writes() {
         let (dir, env) = root();
         let config = dir.path().join("gh");
-        let (exit, log) = refresh(&env, &[("GH_CONFIG_DIR", config.to_str().unwrap())]);
+        let (exit, log, held) = refresh(&env, &[("GH_CONFIG_DIR", config.to_str().unwrap())]);
         let meta = env.meta();
         let read = |file: &str| unclocked(&std::fs::read_to_string(meta.join(file)).unwrap());
 
         assert_eq!(exit, Exit::Code(0));
         assert_eq!(format!("{}\n", log.join("\n")), expected("stderr.txt"));
-        assert_eq!(read("worklist.json"), expected("worklist.json"));
+        assert_eq!(unclocked(&held), expected("worklist.json"));
         assert_eq!(read("values.json"), expected("values.json"));
     }
 
@@ -146,7 +165,7 @@ mod parity {
     fn a_gh_token_names_the_account_by_bun_hash() {
         let (dir, env) = root();
         let config = dir.path().join("gh");
-        let (exit, log) = refresh(
+        let (exit, log, held) = refresh(
             &env,
             &[
                 ("GH_CONFIG_DIR", config.to_str().unwrap()),
@@ -164,7 +183,32 @@ mod parity {
             format!("{}\n", log.join("\n")),
             expected_token("stderr.txt")
         );
-        assert_eq!(read("worklist.json"), expected_token("worklist.json"));
+        assert_eq!(unclocked(&held), expected_token("worklist.json"));
         assert_eq!(read("values.json"), expected_token("values.json"));
+    }
+    #[test]
+    fn a_refresh_that_cannot_be_handed_over_says_so_and_passes() {
+        let (dir, env) = root();
+        let config = dir.path().join("gh");
+        let before = seeded(&env);
+        let (exit, line) = run_with(
+            &env,
+            &Committed,
+            &Ports {
+                runner: &Scripts,
+                vars: &|key| (key == "GH_CONFIG_DIR").then(|| config.to_str().unwrap().to_owned()),
+                now: &|| 1_800_000_000_000,
+                hand: &|_| None,
+            },
+        );
+
+        assert_eq!(
+            (exit, line.as_deref(), seeded(&env)),
+            (
+                Exit::Code(0),
+                Some("worklist: not saved: no server"),
+                before
+            )
+        );
     }
 }

@@ -445,7 +445,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             )
             .unwrap_or_default(),
         Route::PrList => prlist(core, &req).await,
-        Route::Silence => silence(core, req).await,
+        taken @ (Route::Silence | Route::WorklistResult) => posted(core, &taken, req).await,
         item @ (Route::GhRead
         | Route::GhInvalidate
         | Route::PrContext
@@ -627,6 +627,29 @@ async fn session(
     reply(&crate::session_run::answer(&handle, &call, &bytes))
 }
 
+async fn posted(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
+    if matches!(route, Route::Silence) {
+        return silence(core, req).await;
+    }
+
+    worklist_result(core, req).await
+}
+
+async fn worklist_result(core: &Core, req: Request<Incoming>) -> Response<Body> {
+    let Ok(bytes) = Limited::new(req.into_body(), crate::worklist_store::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+
+    reply(&core.worklist_store().result(&bytes, core.events()))
+}
+
 /// `POST /refresh/silence`: the mention scan of a list of URLs. Its own task, like the PR list
 /// refresh.
 async fn silence(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
@@ -746,6 +769,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::PrList
         | Route::Silence
         | Route::Worklist
+        | Route::WorklistResult
         | Route::Top
         | Route::Perf
         | Route::View
@@ -841,7 +865,11 @@ async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     if crate::perf_view::claims(rest) {
         return crate::perf_view::answer(core.perf()?, core.events(), rest).await;
     }
-    let answered = crate::view_run::answer(core.view()?, rest.to_owned()).await?;
+    if rest == "worklist/rows" {
+        return Some(core.worklist_store().rows_reply());
+    }
+    let held = core.worklist_store().rows();
+    let answered = crate::view_run::answer(core.view()?, rest.to_owned(), held).await?;
     let restore = core
         .sessions()
         .filter(|_| rest == "sidebar")
@@ -864,7 +892,9 @@ async fn perf_reply(core: &Core, query: Option<&str>) -> Option<Reply> {
 async fn worklist_reply(core: &Core, query: Option<&str>) -> Option<Reply> {
     let force = crate::prlist_run::force_of(query);
 
-    crate::worklist_run::answer(core.worklist()?, core.events(), force).await
+    let store = core.worklist_store();
+
+    crate::worklist_run::answer(core.worklist()?, store, core.events(), force).await
 }
 
 /// None leaves the route to the TS server.
@@ -918,6 +948,7 @@ async fn refresh(
 ) -> Response<Body> {
     let path = req.uri().path().to_owned();
     let query = req.uri().query().map(str::to_owned);
+    crate::worklist_store::warm(core, &path);
     let (task, kind) = (Arc::clone(core), route.clone());
     let (task_path, task_query) = (path.clone(), query.clone());
     let work =

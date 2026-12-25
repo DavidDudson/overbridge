@@ -204,7 +204,11 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
 }
 
 /// `rest` is what `view_of` gave.
-pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
+pub(crate) async fn answer(
+    handle: &ViewHandle,
+    rest: String,
+    worklist: Option<Arc<Value>>,
+) -> Option<Reply> {
     let spawn_path = format!("/{rest}");
 
     if let Some(name) = rest.strip_prefix("config/") {
@@ -224,13 +228,14 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
         let mut built = match rest.as_str() {
             "apps" => apps(&meta, &root),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
-            _ => view_with(
-                &meta,
-                &rest,
-                probe,
-                &Settings::of(&root_config(&root)),
-                &|rows| facts_of(&root, rows),
-            ),
+            _ => {
+                let mut settings = Settings::of(&root_config(&root));
+                settings.worklist = worklist;
+
+                view_with(&meta, &rest, probe, &settings, &|rows| {
+                    facts_of(&root, rows)
+                })
+            }
         };
         if let Ok(model) = &mut built {
             with_settings(&root, &meta, &rest, model);
@@ -356,8 +361,12 @@ mod tests {
         std::fs::create_dir_all(&meta).expect("meta");
         std::fs::write(meta.join("state.json"), r#"{"version":1,"workspaces":{}}"#).expect("state");
         let handle = ViewHandle::new(dir.path());
-        let missing = answer(&handle, "turns/w9".to_owned()).await.expect("reply");
-        let sidebar = answer(&handle, "sidebar".to_owned()).await.expect("reply");
+        let missing = answer(&handle, "turns/w9".to_owned(), None)
+            .await
+            .expect("reply");
+        let sidebar = answer(&handle, "sidebar".to_owned(), None)
+            .await
+            .expect("reply");
 
         assert_eq!(
             (missing.status, missing.body, sidebar.status),

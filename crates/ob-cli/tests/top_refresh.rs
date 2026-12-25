@@ -6,7 +6,7 @@ use ob_cli::Env;
 use ob_cli::GitCli;
 use ob_cli::prlist_refresh::{CommandGh, Done, Gh};
 use ob_cli::refresh::Exit;
-use ob_cli::refresh::run;
+use ob_cli::refresh::{Server, run};
 use ob_cli::top_refresh::run_with;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -127,6 +127,12 @@ fn mask_clock(text: &str) -> String {
         + "\n"
 }
 
+fn held(env: &Env) -> Option<serde_json::Value> {
+    let cache = std::fs::read_to_string(env.meta().join("worklist.json")).ok()?;
+
+    serde_json::from_str(&cache).ok()
+}
+
 #[rstest]
 #[case("single")]
 #[case("failing")]
@@ -181,7 +187,7 @@ fn check(fixture: &str, out: &str, ws: &str) {
     };
     let mut logged = Vec::new();
 
-    let exit = run_with(&env, &["--ws", ws], &gh, &mut |line| {
+    let exit = run_with(&env, &["--ws", ws], &gh, &|| held(&env), &mut |line| {
         logged.push(line.to_owned());
     });
     let written = std::fs::read_to_string(root.join(format!(".overbridge/top/{ws}.json"))).unwrap();
@@ -239,7 +245,11 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
     let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let mut logged = Vec::new();
 
-    let exit = run(&env, &GitCli, &args, &mut |line| {
+    let server = Server {
+        fetch: &|| held(&env),
+        hand: &|_| None,
+    };
+    let exit = run(&env, &GitCli, &args, &server, &mut |line| {
         logged.push(line.to_owned());
     });
     let written = std::fs::read_to_string(root.join(format!(".overbridge/top/{ws}.json"))).unwrap();
@@ -265,6 +275,56 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
 }
 
 #[test]
+fn a_rule_needing_the_work_list_keeps_the_last_class_while_it_is_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let meta = root.join(".overbridge");
+    std::fs::create_dir_all(meta.join("top")).unwrap();
+    std::fs::create_dir_all(root.join("ws/app")).unwrap();
+    std::fs::write(
+        meta.join("state.json"),
+        r#"{"version":1,"workspaces":{"ws":{"repos":{"app":{"branch":"feat/ENG-1-x"}}}}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        meta.join("top/ws.json"),
+        r#"{"links":[],"at":5,"priority":"urgent","priorityIcon":"!"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("ws/app/overbridge.yml"),
+        "version: 1\nproject-management:\n  name: jira\n  project: ENG\n  url: https://j.example.com/\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: ^slow$\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("repos.toml"),
+        "[repos.app]\nurl = \"git@github.com:o/app.git\"\ndefault_branch = \"main\"\n",
+    )
+    .unwrap();
+    let env = Env {
+        cwd: root.clone(),
+        root,
+        name: None,
+    };
+    let gh = FileGh {
+        dir: golden().join("top-pr-gh"),
+    };
+
+    let exit = run_with(&env, &["--ws", "ws"], &gh, &|| None, &mut |_| {});
+    let written = std::fs::read_to_string(env.meta().join("top/ws.json")).unwrap();
+    let cache: serde_json::Value = serde_json::from_str(&written).unwrap();
+
+    assert_eq!(
+        (exit, &cache["priority"], &cache["priorityIcon"]),
+        (
+            Exit::Code(0),
+            &serde_json::json!("urgent"),
+            &serde_json::json!("!")
+        )
+    );
+}
+
+#[test]
 fn a_command_it_does_not_serve_is_left_to_typescript() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap().join("root");
@@ -276,5 +336,13 @@ fn a_command_it_does_not_serve_is_left_to_typescript() {
     };
     let args = ["top".to_owned(), "refresh".to_owned()];
 
-    assert_eq!(run(&env, &GitCli, &args, &mut |_| {}), Exit::Fallback);
+    let server = Server {
+        fetch: &|| None,
+        hand: &|_| None,
+    };
+
+    assert_eq!(
+        run(&env, &GitCli, &args, &server, &mut |_| {}),
+        Exit::Fallback
+    );
 }

@@ -1,12 +1,9 @@
-//! `overbridge worklist refresh`: read every registered repo's board into `<meta>/worklist.json`.
-//!
-//! Input that cannot be judged (an odd config, a reply of an unexpected shape, a `gh` token in the environment) is refused before the cache is written.
-
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
 use ob_ids::GithubRepo;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::env::Env;
@@ -209,7 +206,7 @@ fn filter_by_org(sources: Vec<Source>, orgs: &[String]) -> Vec<Source> {
 }
 
 /// What a plan's reads returned.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Read {
     /// The work rows read.
     pub rows: Vec<Value>,
@@ -316,16 +313,8 @@ pub fn read_board(ctx: &Ctx<'_>, board: &Board, facts: bool) -> Read {
     read_source(ctx, &board.0, facts)
 }
 
-/// Writes `<meta>/worklist.json` from the plan's notes and the reads, keeping the last good rows of a failed repo. Returns the number of rows written.
-///
-/// # Errors
-/// [`Fail::Unsupported`] when the earlier cache holds a row that cannot be rewritten byte for byte, or the file cannot be written.
-pub fn finish_reads(
-    env: &Env,
-    plan_notes: &[String],
-    reads: Vec<Read>,
-    now: i64,
-) -> Result<usize, Fail> {
+#[must_use]
+pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, now: i64) -> Value {
     let mut read = Read::default();
 
     for part in reads {
@@ -339,22 +328,19 @@ pub fn finish_reads(
         read.stale_waits.extend(part.stale_waits);
         read.reread_blockers.extend(part.reread_blockers);
     }
-    let meta = env.meta();
-    let previous = previous_rows(&meta.join("worklist.json"));
+    let last = previous_rows(previous);
     let mut fresh = read.rows;
 
-    keep_facts(&previous, &mut fresh, &read.stale_facts);
-    carry_joined(&mut fresh, &previous, &read.failed, &read.unread);
+    keep_facts(&last, &mut fresh, &read.stale_facts);
+    carry_joined(&mut fresh, &last, &read.failed, &read.unread);
     read.stale_waits.extend(read.failed.iter().cloned());
-    let path = meta.join("worklist.json");
     let waits = keep_waits(
-        previous_waits(&path),
+        previous_waits(previous),
         read.waits,
         &read.stale_waits,
         &read.reread_blockers,
     );
-    let rows = join_rows(keep_last_good(previous, fresh, &read.failed), &read.pulls);
-    let count = rows.len();
+    let rows = join_rows(keep_last_good(last, fresh, &read.failed), &read.pulls);
     let mut notes = plan_notes.to_vec();
 
     notes.extend(read.notes);
@@ -366,11 +352,7 @@ pub fn finish_reads(
         fields.insert("waits".to_owned(), Value::Array(waits));
     }
 
-    if !write_cache(&meta, &cache) {
-        return Err(Fail::Failed("cannot write the cache".to_owned()));
-    }
-
-    Ok(count)
+    cache
 }
 
 /// A source that fails adds a note and no rows.
@@ -596,11 +578,8 @@ fn has_float(value: &Value) -> bool {
 }
 
 /// The cached rows that are work rows; none for a missing or unusable file.
-fn previous_rows(path: &Path) -> Vec<Value> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    let Ok(Value::Object(opts)) = serde_json::from_str::<Value>(&text) else {
+fn previous_rows(previous: Option<&Value>) -> Vec<Value> {
+    let Some(Value::Object(opts)) = previous else {
         return Vec::new();
     };
     let (Some(Value::Array(rows)), Some(Value::Array(_))) = (opts.get("rows"), opts.get("notes"))
@@ -673,22 +652,19 @@ fn keep_last_good(previous: Vec<Value>, fresh: Vec<Value>, failed: &[String]) ->
     rows
 }
 
-fn previous_waits(path: &Path) -> Vec<Value> {
-    let waits = std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|mut cache| cache.get_mut("waits").map(Value::take));
-    let Some(Value::Array(waits)) = waits else {
+fn previous_waits(previous: Option<&Value>) -> Vec<Value> {
+    let Some(Value::Array(waits)) = previous.and_then(|cache| cache.get("waits")) else {
         return Vec::new();
     };
 
     waits
-        .into_iter()
+        .iter()
         .filter(|wait| {
             ["repo", "blocker", "blocked"]
                 .iter()
                 .all(|key| wait.get(key).is_some_and(Value::is_string))
         })
+        .cloned()
         .collect()
 }
 
@@ -711,18 +687,6 @@ fn keep_waits(
         .collect();
 
     fresh.into_iter().chain(kept).collect()
-}
-
-/// A temp file renamed over the cache.
-fn write_cache(meta: &Path, cache: &Value) -> bool {
-    let Ok(mut text) = serde_json::to_string_pretty(cache) else {
-        return false;
-    };
-    let path = meta.join("worklist.json");
-
-    text.push('\n');
-
-    std::fs::create_dir_all(meta).is_ok() && ob_fs::write_atomic(&path, text.as_bytes()).is_ok()
 }
 
 fn object<'a>(value: &'a Value, key: &str) -> Option<&'a serde_json::Map<String, Value>> {
@@ -869,9 +833,15 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
 const UNSUPPORTED: &str =
     "refresh stopped: a config, cache or reply has an unreadable shape. Nothing was written";
 
-fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<String, Fail> {
-    let (sources, plan_notes) = plan(env, git)?;
-    let mut reads = Vec::new();
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Batch {
+    at: i64,
+    notes: Vec<String>,
+    reads: Vec<Read>,
+}
+
+fn gather(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Batch, Fail> {
+    let (sources, notes) = plan(env, git)?;
     let needs = |program: &str| {
         sources.iter().any(|state| match state {
             Source::Github { .. } => program == "gh",
@@ -886,34 +856,76 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
         return Err(Fail::Failed("gh or jira is not installed".to_owned()));
     }
 
-    for state in &sources {
-        reads.push(read_source(ctx, state, true));
-    }
-    let mut notes = plan_notes.clone();
+    Ok(Batch {
+        at: now,
+        notes,
+        reads: sources
+            .iter()
+            .map(|state| read_source(ctx, state, true))
+            .collect(),
+    })
+}
 
-    notes.extend(reads.iter().flat_map(|part| part.notes.clone()));
-    let count = finish_reads(env, &plan_notes, reads, now)?;
+fn summary(batch: &Batch, count: usize) -> String {
+    let mut notes = batch.notes.clone();
 
-    Ok(format!(
+    notes.extend(batch.reads.iter().flat_map(|part| part.notes.clone()));
+
+    format!(
         "worklist: {count} open item(s){}",
         if notes.is_empty() {
             String::new()
         } else {
             format!("; {}", notes.join("; "))
         }
-    ))
+    )
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|dir| i64::try_from(dir.as_millis()).ok())
+        .unwrap_or_default()
+}
+
+#[must_use]
+pub fn read_now(env: &Env, git: &dyn Git) -> Option<Value> {
+    let values = Values::new(&env.meta());
+    let ctx = Ctx {
+        runner: &CommandRunner,
+        values: &values,
+        vars: &|key| std::env::var(key).ok(),
+        now: &now_ms,
+    };
+    let batch = gather(env, git, &ctx, now_ms()).ok()?;
+
+    Some(merge(None, &batch.notes, batch.reads, batch.at))
+}
+
+pub struct Ports<'a> {
+    pub runner: &'a dyn Runner,
+    pub vars: &'a dyn Fn(&str) -> Option<String>,
+    pub now: &'a dyn Fn() -> i64,
+    pub hand: &'a dyn Fn(&Value) -> Option<usize>,
+}
+
+impl std::fmt::Debug for Ports<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Ports").finish_non_exhaustive()
+    }
 }
 
 /// `overbridge worklist refresh` with the process boundary, the environment and the clock injected.
 ///
 /// The line to log comes back with the exit instead of through a callback.
-pub fn run_with(
-    env: &Env,
-    git: &dyn Git,
-    runner: &dyn Runner,
-    vars: &dyn Fn(&str) -> Option<String>,
-    now: &dyn Fn() -> i64,
-) -> (Exit, Option<String>) {
+pub fn run_with(env: &Env, git: &dyn Git, ports: &Ports<'_>) -> (Exit, Option<String>) {
+    let Ports {
+        runner,
+        vars,
+        now,
+        hand,
+    } = *ports;
     let values = Values::new(&env.meta());
     let ctx = Ctx {
         runner,
@@ -922,30 +934,35 @@ pub fn run_with(
         now,
     };
 
-    match try_refresh(env, git, &ctx, now()) {
-        Ok(line) => (Exit::Code(0), Some(line)),
+    match gather(env, git, &ctx, now()) {
+        Ok(batch) => {
+            let line = hand(&json!(batch)).map_or_else(
+                || "worklist: not saved: no server".to_owned(),
+                |count| summary(&batch, count),
+            );
+
+            (Exit::Code(0), Some(line))
+        }
         Err(Fail::Failed(why)) => (Exit::Code(1), Some(format!("worklist: {why}"))),
         Err(Fail::Unsupported) => (Exit::Code(1), Some(format!("worklist: {UNSUPPORTED}"))),
     }
 }
 
 /// `overbridge worklist refresh`; the words after it are ignored.
-pub fn run(env: &Env, git: &dyn Git, _args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
-    let now = || {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .and_then(|dir| i64::try_from(dir.as_millis()).ok())
-            .unwrap_or_default()
+pub fn run(
+    env: &Env,
+    git: &dyn Git,
+    _args: &[&str],
+    hand: &dyn Fn(&Value) -> Option<usize>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
+    let ports = Ports {
+        runner: &CommandRunner,
+        vars: &|key_k| std::env::var(key_k).ok(),
+        now: &now_ms,
+        hand,
     };
-
-    let (exit, line) = run_with(
-        env,
-        git,
-        &CommandRunner,
-        &|key_k| std::env::var(key_k).ok(),
-        &now,
-    );
+    let (exit, line) = run_with(env, git, &ports);
 
     if let Some(line) = line {
         log(&line);
@@ -1391,6 +1408,24 @@ mod tests {
                 stale.into_iter().map(str::to_owned).collect::<Vec<_>>(),
                 partial
             )
+        );
+    }
+
+    #[test]
+    fn a_failed_repo_keeps_its_held_rows_and_waits() {
+        let row = |repo: &str, id: &str| json!({"repo":repo,"id":id,"title":"t","url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":""});
+        let held = json!({"at":1,"rows":[row("app","1"),row("web","2")],"notes":[],"waits":[wait("u1","u2")]});
+        let failed = Read {
+            notes: vec!["app: HTTP 502".to_owned()],
+            failed: vec!["app".to_owned()],
+            ..Read::default()
+        };
+
+        let list = merge(Some(&held), &["plan".to_owned()], vec![failed], 5);
+
+        assert_eq!(
+            list,
+            json!({"at":5,"rows":[row("app","1")],"notes":["plan","app: HTTP 502"],"waits":[wait("u1","u2")]})
         );
     }
 

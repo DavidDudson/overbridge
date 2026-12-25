@@ -13,7 +13,7 @@ paths:
 ---
 
 - Run one `obd` per root; `server.pid` is the single-instance lock. Remove only files that are still your own.
-- Make every server client fall back to its in-process path when the call returns `undefined`. Keep panes reading cache files, except the usage sample and perf views: keep both in obd's memory, serve them on `GET /view/usage` and `GET /view/perf`, and never write either to `<meta>`. With obd down, fold perf in the client and show usage as not measured.
+- Make every server client fall back to its in-process path when the call returns `undefined`. Keep panes reading cache files, except the usage sample, the perf views and the work list: keep all three in obd's memory, serve them on `GET /view/usage`, `/view/perf` and `/view/worklist/rows`, and never write any of them to `<meta>`. With obd down, fold perf in the client, show usage as not measured and treat the work list as unknown.
 - Publish `procs` from the usage pass and `perf` from the rebuild, never from a file watch.
 - Pass `start: false` in tests that call a client so no test starts a real server.
 - Replace a server only when the client's build is newer (`OVERBRIDGE_BUILD_TIME`), or by release version when either side lacks a build time. Never treat a rev or dev version as newer, or side-by-side builds kill each other's server.

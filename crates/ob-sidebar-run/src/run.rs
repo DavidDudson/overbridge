@@ -70,6 +70,7 @@ pub struct Io<'a> {
     pub events: Option<PathBuf>,
     /// Pings the server within the given wait, starting it if none answers.
     pub ping: Arc<Ping>,
+    pub worklist: fn() -> Option<Value>,
     /// The server's `next` action; may block, so the pane runs it on a thread.
     pub next: Arc<dyn Fn() + Send + Sync>,
     /// Kills a workspace, unsaved work and all; returns why it was refused.
@@ -260,6 +261,7 @@ fn polling<'a>(
     mux: &'a dyn Mux,
     program: &[String],
     meta: &Path,
+    worklist: fn() -> Option<Value>,
 ) -> Polling<'a, Source<'a>, RootJudge<'a>, RootExtras<'a>> {
     let state_file = meta.join("state.json");
     let meta = meta.to_path_buf();
@@ -306,7 +308,7 @@ fn polling<'a>(
             }),
         },
     );
-    let badges = badges(&meta, Rc::clone(&listing));
+    let badges = badges(&meta, Rc::clone(&listing), worklist);
     let cards = RootCards::new(
         agent,
         card_facts,
@@ -392,7 +394,11 @@ fn reach<'a>(meta: &Path, listing: &Rc<Listing<'a>>) -> SourceReach<'a> {
     }
 }
 
-fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
+fn badges<'a>(
+    meta: &Path,
+    listing: Rc<Listing<'a>>,
+    worklist: fn() -> Option<Value>,
+) -> TabBadges<'a> {
     let (cache, requests, state, meta) = (
         meta.to_path_buf(),
         meta.to_path_buf(),
@@ -401,6 +407,7 @@ fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>) -> TabBadges<'a> {
     );
 
     TabBadges::new(BadgeSources {
+        worklist: Box::new(worklist),
         read: Box::new(move |name| {
             let text = std::fs::read_to_string(cache.join(name)).ok()?;
 
@@ -463,7 +470,8 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     let meta = env.meta();
     let program = io.self_command.to_vec();
     let mux = io.mux;
-    let polling = polling(env, mux, &program, &meta).with_presence(presence(env, &io.ping));
+    let polling =
+        polling(env, mux, &program, &meta, io.worklist).with_presence(presence(env, &io.ping));
     let own_tab = own.to_owned();
     let next = {
         let next = Arc::clone(&io.next);

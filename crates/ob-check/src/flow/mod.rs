@@ -54,7 +54,7 @@ use settle::{Content, Stored, joined, record_outcome, replay, report, stored_fai
 use crate::flow_git::{GitWorktree, resolve_ref, worktree_tree};
 use crate::flow_heavy::is_heavy;
 use crate::flow_view::outcome_lines;
-use crate::worklist_facts::facts_of;
+use crate::worklist_facts::{Worklist, facts_of};
 use ob_ws::item_id_of;
 
 /// How a native check ended.
@@ -338,6 +338,7 @@ fn class_of(
     located: &Located,
     target: &Target,
     notes: &mut Vec<String>,
+    worklist: Worklist,
 ) -> Result<Option<Class>, Stop> {
     let unreadable = || Stop::Refuse(args::UNREADABLE.to_owned());
     let state = read_state(&env.meta()).ok_or_else(unreadable)?;
@@ -387,10 +388,12 @@ fn class_of(
             repo: Some(name.clone()),
         })
         .collect();
-    let meta = env.meta();
+    let held = std::cell::OnceCell::new();
 
     Ok(workspace_class(&contexts, &|repo, item| {
-        facts_of(&meta, repo, item)
+        let cache = held.get_or_init(|| worklist().map(|found| found.to_string()));
+
+        facts_of(cache.as_deref(), repo, item)
     }))
 }
 
@@ -399,9 +402,10 @@ fn plan(
     env: &Env,
     parsed: &Parsed,
     located: &Located,
-    vars: &dyn Fn(&str) -> Option<String>,
+    sources: Sources<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Result<Plan, Exit> {
+    let Sources { vars, worklist } = sources;
     let argv = parsed.command.clone();
     let target = args::load(env, located).map_err(|string| stopped(log, string))?;
     let dir = target.dir.to_string_lossy().into_owned();
@@ -455,8 +459,8 @@ fn plan(
         return Err(refused(log, &too_long));
     }
     let mut notes = Vec::new();
-    let class =
-        class_of(env, located, &target, &mut notes).map_err(|string| stopped(log, string))?;
+    let class = class_of(env, located, &target, &mut notes, worklist)
+        .map_err(|string| stopped(log, string))?;
 
     if parsed.timeout_seconds.is_none() && limit.source != timeout::Source::Default {
         log(&format!(
@@ -720,6 +724,18 @@ struct Outcome {
     output: String,
 }
 
+#[derive(Clone, Copy)]
+pub struct Sources<'a> {
+    pub vars: &'a dyn Fn(&str) -> Option<String>,
+    pub worklist: fn() -> Option<Value>,
+}
+
+impl std::fmt::Debug for Sources<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Sources").finish_non_exhaustive()
+    }
+}
+
 /// What a run reads and writes outside its plan.
 #[derive(Clone, Copy)]
 pub(crate) struct Io<'a> {
@@ -727,6 +743,7 @@ pub(crate) struct Io<'a> {
     pub(crate) stdout_file: Option<&'a Path>,
     /// Set for a step of a `--changed` run.
     pub(crate) wake: Option<&'a WakeRun>,
+    pub(crate) worklist: Worklist,
 }
 
 /// The paths and facts a run needs besides its plan.
@@ -758,40 +775,41 @@ const fn has_view(pred: &Parsed) -> bool {
 pub fn run(
     env: &Env,
     args: &[String],
-    vars: &dyn Fn(&str) -> Option<String>,
+    sources: Sources<'_>,
     log: &mut dyn FnMut(&str),
     _out: &mut dyn Write,
 ) -> Exit {
     let parsed = match args::parse(args) {
         Parse::Run(pred) => *pred,
-        Parse::Mode(mode) => return modes::run(env, &mode, vars, log),
+        Parse::Mode(mode) => return modes::run(env, &mode, sources, log),
         Parse::Refuse(message) => return refused(log, &message),
     };
 
-    run_plain(env, &parsed, None, vars, log)
+    run_plain(env, &parsed, None, sources, log)
 }
 
 fn run_plain(
     env: &Env,
     parsed: &Parsed,
     stdout_file: Option<&Path>,
-    vars: &dyn Fn(&str) -> Option<String>,
+    sources: Sources<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
     run_with(
         env,
         parsed,
         Io {
-            vars,
+            vars: sources.vars,
             stdout_file,
             wake: None,
+            worklist: sources.worklist,
         },
         log,
     )
 }
 
 pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnMut(&str)) -> Exit {
-    let Io { vars, .. } = io;
+    let Io { vars, worklist, .. } = io;
     let located = match args::locate(env, parsed) {
         Ok(lhs_line) => lhs_line,
         Err(stop) => return stopped(log, stop),
@@ -803,7 +821,7 @@ pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnM
     if let Some(chained) = chain_refusal(&parsed.command, &located.repo) {
         return refused(log, &chained);
     }
-    let plan = match plan(env, parsed, &located, vars, log) {
+    let plan = match plan(env, parsed, &located, Sources { vars, worklist }, log) {
         Ok(pred) => pred,
         Err(exit) => return exit,
     };

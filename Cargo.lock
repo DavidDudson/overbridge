@@ -5170,6 +5170,7 @@ dependencies = [
  "pretty_assertions",
  "regress",
  "rstest",
+ "serde",
  "serde_json",
  "sha1",
  "tempfile",

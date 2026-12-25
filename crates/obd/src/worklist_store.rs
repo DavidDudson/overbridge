@@ -1,0 +1,186 @@
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use ob_cli::worklist_refresh::{Read, merge};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::events::Events;
+use crate::handler::{Core, Reply};
+
+pub(crate) const RESULT_ROUTE: &str = "/refresh/worklist/result";
+
+pub(crate) const BODY_MAX: usize = 4 * 1024 * 1024;
+
+const RETRY: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Default)]
+struct Held {
+    doc: Option<Arc<Value>>,
+    at: i64,
+    tried: Option<Instant>,
+}
+
+#[derive(Debug, Default, Clone)]
+pub(crate) struct WorklistStore(Arc<Mutex<Held>>);
+
+#[derive(Deserialize)]
+struct Batch {
+    at: i64,
+    notes: Vec<String>,
+    reads: Vec<Read>,
+}
+
+impl WorklistStore {
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn rows(&self) -> Option<Arc<Value>> {
+        self.held().doc.clone()
+    }
+
+    pub(crate) fn merge(&self, notes: &[String], reads: Vec<Read>, at: i64) -> bool {
+        let mut held = self.held();
+
+        if held.doc.is_some() && held.at > at {
+            return false;
+        }
+        let newer = held.doc.is_none() || at > held.at;
+        let doc = merge(held.doc.as_deref(), notes, reads, at);
+
+        held.doc = Some(Arc::new(doc));
+        held.at = at;
+
+        newer
+    }
+
+    fn claim_refresh(&self, now: Instant) -> bool {
+        let mut held = self.held();
+        let due = held.doc.is_none()
+            && held
+                .tried
+                .is_none_or(|tried| now.saturating_duration_since(tried) >= RETRY);
+
+        if due {
+            held.tried = Some(now);
+        }
+
+        due
+    }
+
+    pub(crate) fn rows_reply(&self) -> Reply {
+        self.rows().map_or_else(
+            || Reply::json(404, &json!({ "error": "no work list yet" })),
+            |doc| Reply::json(200, &doc),
+        )
+    }
+
+    pub(crate) fn result(&self, body: &[u8], events: &Events) -> Reply {
+        let Ok(batch) = serde_json::from_slice::<Batch>(body) else {
+            return Reply::json(400, &json!({ "error": "bad body" }));
+        };
+
+        if self.merge(&batch.notes, batch.reads, batch.at) {
+            events.publish("worklist");
+        }
+
+        let rows = self
+            .rows()
+            .and_then(|doc| doc.get("rows").and_then(Value::as_array).map(Vec::len))
+            .unwrap_or_default();
+
+        Reply::json(200, &json!({ "served": batch.at, "rows": rows }))
+    }
+}
+
+pub(crate) fn warm(core: &Arc<Core>, path: &str) {
+    if !matches!(path, "/view/worklist" | "/view/worklist/rows")
+        || core.worklist().is_none()
+        || !core.worklist_store().claim_refresh(Instant::now())
+    {
+        return;
+    }
+    let core = Arc::clone(core);
+
+    drop(tokio::spawn(async move {
+        if let Some(handle) = core.worklist() {
+            let _reply =
+                crate::worklist_run::answer(handle, core.worklist_store(), core.events(), false)
+                    .await;
+        }
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(repo: &str, url: &str) -> Value {
+        json!({"repo":repo,"id":"1","title":"t","url":url,"status":"todo","labels":[],"blockedBy":[],"updatedAt":"x"})
+    }
+
+    fn read(url: &str) -> Vec<Read> {
+        vec![Read {
+            rows: vec![row("app", url)],
+            ..Read::default()
+        }]
+    }
+
+    fn held(store: &WorklistStore) -> (Value, Value) {
+        let doc = store.rows().expect("held");
+
+        (doc["at"].clone(), doc["rows"][0]["url"].clone())
+    }
+
+    #[test]
+    fn a_result_older_than_the_held_one_is_dropped() {
+        let store = WorklistStore::default();
+
+        let first = store.merge(&[], read("new"), 20);
+        let late = store.merge(&[], read("old"), 10);
+
+        assert_eq!(
+            (first, late, held(&store)),
+            (true, false, (json!(20), json!("new")))
+        );
+    }
+
+    #[test]
+    fn a_repo_that_failed_in_a_handed_result_keeps_its_held_rows() {
+        let (store, events) = (WorklistStore::default(), Events::default());
+        let body =
+            |at: i64, reads: Vec<Read>| json!({"at": at, "notes": [], "reads": reads}).to_string();
+        let failed = vec![Read {
+            failed: vec!["app".to_owned()],
+            ..Read::default()
+        }];
+
+        store.result(body(10, read("kept")).as_bytes(), &events);
+        let reply = store.result(body(20, failed).as_bytes(), &events);
+
+        assert_eq!(
+            (reply.status, reply.body, held(&store)),
+            (
+                200,
+                r#"{"served":20,"rows":1}"#.to_owned(),
+                (json!(20), json!("kept"))
+            )
+        );
+    }
+
+    #[test]
+    fn an_empty_store_asks_for_one_refresh_a_minute() {
+        let store = WorklistStore::default();
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+
+        let asked = [0, 59, 60].map(|secs| store.claim_refresh(at(secs)));
+        store.merge(&[], Vec::new(), 1);
+
+        assert_eq!(
+            (asked, store.claim_refresh(at(600))),
+            ([true, false, true], false)
+        );
+    }
+}

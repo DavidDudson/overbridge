@@ -1,9 +1,22 @@
 //! The refresh commands: they print nothing to stdout, write a cache under `<meta>`, report on stderr and set an exit code, so
 //! `ob` runs them as clients (like `check`) instead of as text commands.
 
+use serde_json::Value;
+
 use crate::env::Env;
 use crate::git::Git;
 use crate::prlist_refresh::Kind;
+
+pub struct Server<'a> {
+    pub fetch: &'a dyn Fn() -> Option<Value>,
+    pub hand: &'a dyn Fn(&Value) -> Option<usize>,
+}
+
+impl std::fmt::Debug for Server<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Server").finish_non_exhaustive()
+    }
+}
 
 /// How a refresh command ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,12 +61,20 @@ pub fn job_of(args: &[String]) -> Option<&'static str> {
 }
 
 /// Run `args` (the words after the program name); `log` receives each stderr line.
-pub fn run(env: &Env, git: &dyn Git, args: &[String], log: &mut dyn FnMut(&str)) -> Exit {
+pub fn run(
+    env: &Env,
+    git: &dyn Git,
+    args: &[String],
+    server: &Server<'_>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match words.as_slice() {
-        ["worklist", "refresh", rest @ ..] => crate::worklist_refresh::run(env, git, rest, log),
-        ["top", "refresh", rest @ ..] => crate::top_refresh::run(env, git, rest, log),
+        ["worklist", "refresh", rest @ ..] => {
+            crate::worklist_refresh::run(env, git, rest, server.hand, log)
+        }
+        ["top", "refresh", rest @ ..] => crate::top_refresh::run(env, git, rest, server.fetch, log),
         ["prs", "refresh", rest @ ..] => crate::prlist_refresh::run(env, Kind::Prs, rest, log),
         ["reviews", "refresh", rest @ ..] => {
             crate::prlist_refresh::run(env, Kind::Reviews, rest, log)

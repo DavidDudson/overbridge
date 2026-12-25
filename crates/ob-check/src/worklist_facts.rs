@@ -1,7 +1,5 @@
 //! The type and labels of a work item, from the work list cache: rows with repo, item, type and labels, where `repos` wins over `repo`.
 
-use std::path::Path;
-
 use serde_json::Value;
 
 use crate::record::ItemFacts;
@@ -99,12 +97,10 @@ pub(crate) fn facts_in(cache: &str, repo: &str, item: &str) -> Option<ItemFacts>
     })
 }
 
-pub(crate) fn facts_of(meta: &Path, repo: &str, item: &str) -> Option<ItemFacts> {
-    facts_in(
-        &std::fs::read_to_string(meta.join("worklist.json")).ok()?,
-        repo,
-        item,
-    )
+pub(crate) type Worklist = fn() -> Option<Value>;
+
+pub(crate) fn facts_of(cache: Option<&str>, repo: &str, item: &str) -> Option<ItemFacts> {
+    facts_in(cache?, repo, item)
 }
 
 #[cfg(test)]
@@ -126,6 +122,11 @@ mod tests {
 
     fn cache(rows: &str) -> String {
         format!(r#"{{"at":1,"rows":[{rows}],"notes":[]}}"#)
+    }
+
+    #[test]
+    fn an_unknown_work_list_gives_no_facts() {
+        assert_eq!(facts_of(None, "app", "7"), None);
     }
 
     #[rstest]

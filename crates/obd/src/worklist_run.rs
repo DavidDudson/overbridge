@@ -1,15 +1,3 @@
-//! `POST /refresh/worklist[?force=1]` answered in obd.
-//!
-//! One run per window however many panes ask: the plan (`ob_cli::plan_boards`), one cached read per
-//! board (key `Board::key`, 60 s, stale for 10 min after a failure, 4 at a time), then
-//! `<meta>/worklist.json` written from the merged reads. A failed read that has an earlier one
-//! serves it with a note; with none it adds a note and no rows, and the repo's last good rows stay
-//! in the cache. A GitHub read is refused while the rate gate is paused unless the refresh is
-//! forced, and a failed one feeds the gate. The reply is `{served: <ms>}`; `worklist` is published
-//! when it moves. A config not read here (`Fail::Unsupported`) is left to the upstream: `answer`
-//! returns none. The board cache keys are per process, and the reads run on blocking threads of
-//! this process.
-
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -19,13 +7,14 @@ use ob_cache::{Cache, GetOptions, Options};
 use ob_cli::env::Env;
 use ob_cli::git::Cli;
 use ob_cli::worklist_board::{CommandRunner, Ctx};
-use ob_cli::worklist_refresh::{Board, Read, finish_reads, plan_boards, read_board};
+use ob_cli::worklist_refresh::{Board, Read, plan_boards, read_board};
 use ob_cli::worklist_values::Values;
 use ob_gh::{RateBudget, RateGate};
 use serde_json::json;
 
 use crate::events::Events;
 use crate::handler::Reply;
+use crate::worklist_store::WorklistStore;
 
 /// The path of the route.
 pub(crate) const ROUTE: &str = "/refresh/worklist";
@@ -207,8 +196,7 @@ impl Inner {
         }
     }
 
-    /// The plan, every board, then the cache file; the time it was written.
-    async fn once(self: Arc<Self>, force: bool) -> Result<i64, String> {
+    async fn once(self: Arc<Self>, store: WorklistStore, force: bool) -> Result<i64, String> {
         let env = self.env.clone();
         let planned = tokio::task::spawn_blocking(move || plan_boards(&env, &Cli))
             .await
@@ -230,24 +218,22 @@ impl Inner {
             reads.push(task.await.map_err(|err| err.to_string())?);
         }
         let at = now_ms();
-        let env = self.env.clone();
-        let notes = plan.notes;
-        let wrote = tokio::task::spawn_blocking(move || finish_reads(&env, &notes, reads, at))
-            .await
-            .map_err(|err| err.to_string())?;
+        store.merge(&plan.notes, reads, at);
+        self.unsupported.store(false, Ordering::SeqCst);
 
-        self.unsupported.store(wrote.is_err(), Ordering::SeqCst);
-
-        wrote
-            .map(|_rows| at)
-            .map_err(|_unsupported| UNSUPPORTED.to_owned())
+        Ok(at)
     }
 }
 
 /// Answer one `POST /refresh/worklist`; none when the upstream must (a config not read here).
-pub(crate) async fn answer(handle: &WorklistHandle, events: &Events, force: bool) -> Option<Reply> {
-    let inner = Arc::clone(&handle.inner);
-    let fetch = move || -> Fetching<i64> { Box::pin(inner.once(force)) };
+pub(crate) async fn answer(
+    handle: &WorklistHandle,
+    store: &WorklistStore,
+    events: &Events,
+    force: bool,
+) -> Option<Reply> {
+    let (inner, store) = (Arc::clone(&handle.inner), store.clone());
+    let fetch = move || -> Fetching<i64> { Box::pin(inner.once(store, force)) };
     let opts = GetOptions::new(TTL_MS, STALE_MS);
     let opts = if force { opts.force() } else { opts };
 
@@ -286,28 +272,27 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn no_repos_write_an_empty_list_once_per_window() {
+    async fn no_repos_hold_an_empty_list_once_per_window() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("repos.toml"), "").expect("repos");
         let refresher = handle(dir.path());
         let events = Events::default();
+        let store = WorklistStore::default();
 
-        let (status, first) = served(answer(&refresher, &events, false).await);
-        let (_, again) = served(answer(&refresher, &events, false).await);
-        let written: Value = serde_json::from_str(
-            &std::fs::read_to_string(dir.path().join(".overbridge/worklist.json")).expect("cache"),
-        )
-        .expect("json");
+        let (status, first) = served(answer(&refresher, &store, &events, false).await);
+        let (_, again) = served(answer(&refresher, &store, &events, false).await);
+        let held = store.rows().expect("held");
 
         assert_eq!(status, 200);
         assert_eq!(first, again);
         assert_eq!(
             (
-                written["rows"].clone(),
-                written["notes"].clone(),
-                written["at"].clone()
+                held["rows"].clone(),
+                held["notes"].clone(),
+                held["at"].clone(),
+                dir.path().join(".overbridge/worklist.json").exists()
             ),
-            (json!([]), json!([]), first["served"].clone())
+            (json!([]), json!([]), first["served"].clone(), false)
         );
     }
 
@@ -317,7 +302,15 @@ mod tests {
         std::fs::write(dir.path().join("repos.toml"), "[repos]\nweb = 3").expect("repos");
 
         assert_eq!(
-            served(answer(&handle(dir.path()), &Events::default(), false).await),
+            served(
+                answer(
+                    &handle(dir.path()),
+                    &WorklistStore::default(),
+                    &Events::default(),
+                    false
+                )
+                .await
+            ),
             (0, Value::Null)
         );
     }

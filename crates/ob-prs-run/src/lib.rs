@@ -37,10 +37,19 @@ const MENTION_REFRESH_MS: i64 = 5 * 60_000;
 
 type Refresh = Task<Result<String, Failure>>;
 
+pub type Fetch = fn() -> Option<Value>;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Launch {
+    pub reviews: bool,
+    pub fetch: Fetch,
+}
+
 pub struct Machine<'mux> {
     env: Env,
     own: Vec<String>,
     mux: &'mux dyn Mux,
+    fetch: Fetch,
     runs: bound::Runs,
     refreshing: HashMap<&'static str, Refresh>,
     acting: Option<Task<Outcome>>,
@@ -67,11 +76,12 @@ const fn kind_of(table: Table) -> &'static str {
 
 impl<'mux> Machine<'mux> {
     #[must_use]
-    pub fn new(env: Env, own: Vec<String>, mux: &'mux dyn Mux) -> Self {
+    pub fn new(env: Env, own: Vec<String>, mux: &'mux dyn Mux, fetch: Fetch) -> Self {
         Self {
             env,
             own,
             mux,
+            fetch,
             runs: bound::Runs::default(),
             refreshing: HashMap::new(),
             acting: None,
@@ -369,6 +379,7 @@ impl Actions for Machine<'_> {
     fn silence(&mut self, rows: &[PrRow]) -> String {
         let at = u64::try_from(now()).unwrap_or_default();
         let mut said = String::new();
+        let held = (self.fetch)();
 
         for row in rows {
             let key = format!("{}#{}", row.repo, row.number);
@@ -378,7 +389,7 @@ impl Actions for Machine<'_> {
                 break;
             }
 
-            said = match ob_work::toggle_url(&self.env.meta(), &row.url, at) {
+            said = match ob_work::toggle_url(&self.env.meta(), held.as_ref(), &row.url, at) {
                 Ok(state) => format!("{state} {key}"),
                 Err(error) => format!("error: could not save the silence for {key}: {error}"),
             };
@@ -536,11 +547,12 @@ pub fn run(
     env: Env,
     own: Vec<String>,
     mux: &dyn Mux,
-    reviews: bool,
+    launch: Launch,
     err: &mut dyn std::io::Write,
 ) -> i32 {
+    let Launch { reviews, fetch } = launch;
     let first = if reviews { Table::Reviews } else { Table::Prs };
-    let mut pane = PrPane::new(Machine::new(env, own, mux), first);
+    let mut pane = PrPane::new(Machine::new(env, own, mux, fetch), first);
 
     if ob_pane::run(&mut pane, TICK_MS).is_err() {
         // a closed stderr cannot be reported anywhere

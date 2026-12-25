@@ -41,6 +41,7 @@ pub fn route(ported: &[Ported], args: &[OsString]) -> Route {
 pub const CLIENTS: &[Ported] = &[
     &["check"],
     &["shell"],
+    &["worklist", "show"],
     &["worklist", "refresh"],
     &["top", "refresh"],
     &["explore", "shell"],

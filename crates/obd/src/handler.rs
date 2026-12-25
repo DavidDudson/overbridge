@@ -35,6 +35,7 @@ use crate::version::{BuildId, PROTOCOL, parse_build_time, should_replace};
 use crate::view_run::{ViewHandle, view_of};
 use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle};
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
+use crate::worklist_store::{RESULT_ROUTE as WORKLIST_RESULT, WorklistStore};
 
 /// The handshake route.
 pub const HELLO: &str = "/v1/hello";
@@ -67,6 +68,7 @@ pub struct Core {
     top: OnceLock<TopHandle>,
     perf: OnceLock<PerfHandle>,
     usage: UsageStore,
+    worklist_store: WorklistStore,
     view: OnceLock<ViewHandle>,
     sweep: OnceLock<SweepHandle>,
     /// Tabs, agent panes and the session-end reaper.
@@ -119,6 +121,7 @@ impl Core {
             top: OnceLock::new(),
             perf: OnceLock::new(),
             usage: UsageStore::default(),
+            worklist_store: WorklistStore::default(),
             view: OnceLock::new(),
             sweep: OnceLock::new(),
             keep: OnceLock::new(),
@@ -251,6 +254,11 @@ impl Core {
     #[must_use]
     pub(crate) fn top(&self) -> Option<&TopHandle> {
         self.top.get()
+    }
+
+    #[must_use]
+    pub(crate) const fn worklist_store(&self) -> &WorklistStore {
+        &self.worklist_store
     }
 
     #[must_use]
@@ -445,6 +453,7 @@ pub enum Route {
     CiLogs,
     /// `POST /refresh/worklist`.
     Worklist,
+    WorklistResult,
     /// `POST /refresh/top/<ws>`.
     Top,
     /// `POST /refresh/perf`.
@@ -538,6 +547,7 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::GET, PR_CHECKS) if core.batch().is_some() => Some(Route::PrChecks),
         (&Method::POST, CI_LOGS) if core.ci().is_some() => Some(Route::CiLogs),
         (&Method::POST, WORKLIST) if core.worklist().is_some() => Some(Route::Worklist),
+        (&Method::POST, WORKLIST_RESULT) => Some(Route::WorklistResult),
         (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
         (&Method::GET, SWEEP) if core.sweep().is_some() => Some(Route::Sweep),
         _ => pane_route(core, method, path),

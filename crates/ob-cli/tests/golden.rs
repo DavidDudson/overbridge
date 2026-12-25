@@ -22,6 +22,16 @@ fn env(root: &str, name: Option<&str>) -> Fallible<Env> {
     })
 }
 
+fn shown(env: &Env) -> Fallible<Outcome> {
+    let cache = std::fs::read_to_string(env.root.join(".overbridge/worklist.json"))?;
+
+    Ok(Outcome::Done(ob_cli::worklist::show(
+        env,
+        &GitCli,
+        &serde_json::from_str(&cache)?,
+    )))
+}
+
 fn native(env: &Env, args: &[&str]) -> Outcome {
     let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
 
@@ -57,34 +67,14 @@ const CONFIG_CASES: &[(&str, &str)] = &[
     ("commands", "config-get-map.txt"),
 ];
 
-/// The golden case over the `worklist-root` fixture.
-const WORKLIST_CASES: &[(&[&str], &str)] = &[(&["worklist", "show"], "worklist-show.txt")];
-
-/// The wide fixture: float priorities, keys that sort differently by UTF-16 than by byte, a
-/// non-ASCII remote under a root `owners` layer, and flags after `show`, which are ignored.
-#[test]
-fn worklist_show_wide_shapes_print_what_typescript_prints() {
-    for args in [
-        &["worklist", "show"][..],
-        &["worklist", "show", "--extra", "--flags"][..],
-    ] {
-        assert_eq!(
-            native(&env("worklist-wide-root", None).unwrap(), args),
-            want("worklist-show-wide.txt").unwrap(),
-            "{args:?}"
-        );
-    }
-}
-
-#[test]
-fn worklist_show_prints_what_typescript_prints() {
-    for (args, file) in WORKLIST_CASES {
-        assert_eq!(
-            native(&env("worklist-root", None).unwrap(), args),
-            want(file).unwrap(),
-            "{args:?}"
-        );
-    }
+#[rstest]
+#[case::plain("worklist-root", "worklist-show.txt")]
+#[case::wide("worklist-wide-root", "worklist-show-wide.txt")]
+fn worklist_show_prints_what_typescript_prints(#[case] root: &str, #[case] file: &str) {
+    assert_eq!(
+        shown(&env(root, None).unwrap()).unwrap(),
+        want(file).unwrap()
+    );
 }
 
 #[test]
@@ -347,7 +337,6 @@ fn every_ported_command_has_a_golden_case() {
     let cased: Vec<Vec<&str>> = ROOT_CASES
         .iter()
         .map(|(args, _)| args.to_vec())
-        .chain(WORKLIST_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(CONFIG_CASES.iter().map(|_| vec!["config", "get"]))
         .chain(std::iter::once(vec!["config", "show"]))
         .chain(EXT_CASES.iter().map(|(args, _)| args.to_vec()))
@@ -366,6 +355,7 @@ fn every_ported_command_has_a_golden_case() {
 #[rstest]
 #[case::repo_add(&["repo", "add", "x", "y"])]
 #[case::worklist_refresh(&["worklist", "refresh"])]
+#[case::worklist_show(&["worklist", "show"])]
 #[case::help_word(&["help", "me"])]
 fn what_it_cannot_answer_is_left_to_typescript(#[case] args: &[&str]) {
     assert_eq!(native(&env("root", None).unwrap(), args), Outcome::Fallback);

@@ -790,6 +790,22 @@ fn silence_world() -> Res<(tempfile::TempDir, Env)> {
     Ok((dir, env))
 }
 
+struct Holding<'a>(&'a dyn ob_work::Server, PathBuf);
+
+impl ob_work::Server for Holding<'_> {
+    fn post(&self, path: &str, body: &str) -> Option<(u16, String)> {
+        self.0.post(path, body)
+    }
+
+    fn get(&self, path: &str) -> Option<(u16, String)> {
+        assert_eq!(path, "/view/worklist/rows", "the only read");
+
+        std::fs::read_to_string(&self.1)
+            .ok()
+            .map(|text| (200, text))
+    }
+}
+
 /// Run `silence <args>` at a fixed clock: the exit, stdout and stderr.
 fn silence(env: &Env, server: &dyn ob_work::Server, args: &[&str]) -> Res<(Exit, String, String)> {
     let words: Vec<String> = std::iter::once("silence")
@@ -797,10 +813,11 @@ fn silence(env: &Env, server: &dyn ob_work::Server, args: &[&str]) -> Res<(Exit,
         .map(str::to_owned)
         .collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
+    let server = Holding(server, env.meta().join("worklist.json"));
     let exit = ob_work::run_with(
         env,
         &words,
-        server,
+        &server,
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,
@@ -848,6 +865,45 @@ fn silence_toggle_writes_what_typescript_writes() -> Res<()> {
         .replace("@AT2@", "2026-12-16T12:48:24.901Z");
 
     assert_eq!(saved, want_saved);
+
+    Ok(())
+}
+
+#[test]
+fn silence_toggle_refuses_an_unlisted_url_while_the_work_list_is_unknown() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    let env = Env {
+        cwd: dir.path().to_path_buf(),
+        root: dir.path().to_path_buf(),
+        name: None,
+    };
+    let url = "https://github.com/acme/app/issues/9";
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = ob_work::run_with(
+        &env,
+        &["silence".to_owned(), "toggle".to_owned(), url.to_owned()],
+        &ob_work::NoServer,
+        &mut Io {
+            now_ms: 1_797_425_304_901,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+
+    assert_eq!(
+        (
+            exit,
+            String::from_utf8(err)?,
+            env.meta().join("silenced.json").exists()
+        ),
+        (
+            Exit::Code(1),
+            format!(
+                "overbridge: could not save the silence for {url}: the work list is unavailable\n"
+            ),
+            false
+        )
+    );
 
     Ok(())
 }

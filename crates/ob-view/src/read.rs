@@ -647,6 +647,7 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
 pub struct Settings {
     pub look: Registry,
     pub decorators: Vec<SidebarDecorator>,
+    pub worklist: Option<std::sync::Arc<Value>>,
 }
 
 impl Settings {
@@ -656,6 +657,7 @@ impl Settings {
         Self {
             look: look(root),
             decorators: decorators(root),
+            worklist: None,
         }
     }
 }
@@ -816,7 +818,7 @@ pub fn view_with(
             model(&top::top(input))
         }
         ("worklist", None) => {
-            let mut input = caches::worklist(meta);
+            let mut input = caches::worklist(settings.worklist.as_deref());
 
             input.facts = facts(&input.cache.rows);
             model(&worklist::worklist(input))
