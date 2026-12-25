@@ -64,7 +64,8 @@ comments
     "OVERBRIDGE_NAME": "pair",
     "OVERBRIDGE_ROOT": "@ROOT@",
     "TMPDIR": "@ROOT@/.overbridge/tmp/pair",
-    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/pair"
+    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/pair",
+    "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0"
   },
   "extraKnownMarketplaces": {
     "overbridge": {
@@ -288,7 +289,8 @@ comments
     "OVERBRIDGE_NAME": "pair",
     "OVERBRIDGE_ROOT": "@ROOT@",
     "TMPDIR": "@ROOT@/.overbridge/tmp/pair",
-    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/pair"
+    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/pair",
+    "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0"
   },
   "extraKnownMarketplaces": {
     "overbridge": {

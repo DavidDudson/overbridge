@@ -58,6 +58,7 @@ pub enum Command {
     NewerTurn,
     /// Open the file list.
     Files,
+    OpenHidden,
 }
 
 /// What the shell has to do after a command: the pane runs nothing itself.
@@ -144,6 +145,7 @@ pub fn command(key: &Key) -> Option<Command> {
         ("f", false, false) => Command::Follow,
         ("t", false, false) => Command::SwitchScope,
         ("l", false, false) => Command::Files,
+        ("enter", false, false) => Command::OpenHidden,
         // a shifted bracket arrives as itself with shift, or as the brace it types
         ("[", false, true) | ("{", false, _) => Command::OlderTurn,
         ("]", false, true) | ("}", false, _) => Command::NewerTurn,
@@ -186,6 +188,9 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
             state.set_mode(other, height);
         }
         Command::ToggleEverything => state.toggle_everything(height),
+        Command::OpenHidden => {
+            state.toggle_hidden(height);
+        }
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
         // the pane holds the scope, the turn and the file list, so it answers these itself

@@ -52,7 +52,7 @@ fn the_answers_match_the_typescript_gate() -> Outcome {
         ("too-long", Answer::TooLong),
     ] {
         assert_eq!(
-            prompt_output(answer),
+            prompt_output(answer, None),
             outputs[word].as_str().ok_or(word)?,
             "answer {word}"
         );
@@ -144,7 +144,10 @@ fn an_approved_prompt_is_allowed_once() -> Outcome {
 
     assert_eq!(
         (code, stdout),
-        (Some(0), format!("{}\n", prompt_output(Answer::Allowed)))
+        (
+            Some(0),
+            format!("{}\n", prompt_output(Answer::Allowed, None))
+        )
     );
 
     Ok(())
@@ -157,7 +160,29 @@ fn a_denied_prompt_tells_the_agent_to_carry_on() -> Outcome {
 
     assert_eq!(
         (code, stdout),
-        (Some(0), format!("{}\n", prompt_output(Answer::Declined)))
+        (
+            Some(0),
+            format!("{}\n", prompt_output(Answer::Declined, None))
+        )
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_denial_note_reaches_the_agent() -> Outcome {
+    let (_dir, root) = root_with(PROMPT_ON)?;
+    let (_, stdout) = gate(&root, BASH, |root| {
+        decide(root, r#"denied", "note": "open a PR instead"#);
+    })?;
+    let output: Value = serde_json::from_str(&stdout)?;
+    let message = output["hookSpecificOutput"]["decision"]["message"]
+        .as_str()
+        .ok_or("message")?;
+
+    assert!(
+        message.ends_with(" The user's note: open a PR instead"),
+        "{message}"
     );
 
     Ok(())
@@ -171,7 +196,10 @@ fn an_unanswered_prompt_times_out_and_is_audited() -> Outcome {
 
     assert_eq!(
         (code, stdout),
-        (Some(0), format!("{}\n", prompt_output(Answer::Timeout)))
+        (
+            Some(0),
+            format!("{}\n", prompt_output(Answer::Timeout, None))
+        )
     );
     assert_eq!(
         audit
@@ -217,7 +245,10 @@ fn a_call_too_long_to_show_is_declined_unstored() -> Outcome {
 
     assert_eq!(
         (code, stdout),
-        (Some(0), format!("{}\n", prompt_output(Answer::TooLong)))
+        (
+            Some(0),
+            format!("{}\n", prompt_output(Answer::TooLong, None))
+        )
     );
     assert!(stored(&root).is_none());
 

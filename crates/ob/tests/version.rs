@@ -10,7 +10,9 @@ fn the_flag_prints_the_name_and_a_release_version() -> Result<(), std::io::Error
         let version = text
             .strip_prefix("overbridge ")
             .and_then(|rest| rest.strip_suffix('\n'));
-        let parts: Vec<&str> = version.unwrap_or_default().split('.').collect();
+        let full = version.unwrap_or_default();
+        let core = full.split('-').next().unwrap_or_default();
+        let parts: Vec<&str> = core.split('.').collect();
 
         assert_eq!(out.status.code(), Some(0), "{flag}: {text:?}");
         assert!(

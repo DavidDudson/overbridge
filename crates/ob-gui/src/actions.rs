@@ -78,7 +78,12 @@ fn decision_key(call: &ActionCall) -> String {
         "once"
     };
 
-    format!("{}:{scope}", joined(call, &["id", "digest"]))
+    let key = format!("{}:{scope}", joined(call, &["id", "digest"]));
+
+    match call.args.get("note") {
+        Some(note) => format!("{key}:{}", digest(&word(note))),
+        None => key,
+    }
 }
 
 impl Actions {
@@ -227,6 +232,26 @@ mod tests {
     }
 
     const OK: &str = "{\"id\":\"act-1\",\"status\":\"ok\"}";
+
+    #[test]
+    fn a_noted_denial_is_not_answered_by_an_earlier_one() {
+        let denial = |note: Option<&str>| {
+            let mut args = serde_json::Map::new();
+            args.insert("id".to_owned(), "ab".into());
+            args.insert("digest".to_owned(), "d1".into());
+            if let Some(note) = note {
+                args.insert("note".to_owned(), note.into());
+            }
+            decision_key(&ActionCall {
+                action: "request-deny",
+                args,
+            })
+        };
+
+        assert_eq!(denial(None), "ab:d1:deny");
+        assert_ne!(denial(Some("use rg")), denial(None));
+        assert_ne!(denial(Some("use rg")), denial(Some("use fd")));
+    }
 
     #[test]
     fn a_plain_call_carries_no_token_and_each_post_has_its_own_key() {

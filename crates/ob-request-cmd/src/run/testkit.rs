@@ -141,6 +141,7 @@ pub(crate) fn store(rig: &Rig, edit: impl FnOnce(&mut Record)) -> Record {
         started_at: None,
         decided_at: None,
         refusal: None,
+        note: None,
         result: None,
     };
 
