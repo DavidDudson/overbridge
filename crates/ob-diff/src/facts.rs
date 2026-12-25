@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::js::{indent_of, trim};
-use crate::syntax::{Feature, Syntax, lex};
+use crate::syntax::{Feature, Syntax, lex, spanning_text};
 use crate::types::{DiffLine, Hunk, LineKind, Token, TokenKind};
 
 /// Above this many token pairs a block is not aligned and all of it counts as changed, which shows it.
@@ -21,6 +21,45 @@ pub(crate) struct Facts {
     /// The changed tokens on each line, in order: what the cross-block kinds read.
     pub(crate) old_tokens: HashMap<usize, Vec<Token>>,
     pub(crate) new_tokens: HashMap<usize, Vec<Token>>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Spans {
+    old: HashMap<usize, String>,
+    new: HashMap<usize, String>,
+}
+
+impl Spans {
+    pub(crate) fn differ(&self, removed: &[&DiffLine], added: &[&DiffLine]) -> bool {
+        let held = |lines: &[&DiffLine], side: &HashMap<usize, String>| {
+            lines
+                .iter()
+                .filter_map(|line| side.get(&line.no))
+                .filter(|text| !text.is_empty())
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+
+        held(removed, &self.old) != held(added, &self.new)
+    }
+}
+
+pub(crate) fn spans_of(syntax: Syntax, hunk: &Hunk) -> Spans {
+    let held = |skip: LineKind| {
+        let lines: Vec<&DiffLine> = hunk.lines.iter().filter(|line| line.kind != skip).collect();
+        let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+
+        lines
+            .iter()
+            .map(|line| line.no)
+            .zip(spanning_text(syntax, &texts))
+            .collect()
+    };
+
+    Spans {
+        old: held(LineKind::Added),
+        new: held(LineKind::Removed),
+    }
 }
 
 struct Placed {

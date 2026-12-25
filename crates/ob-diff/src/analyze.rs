@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::error::DiffError;
-use crate::facts::{Facts, facts_of};
+use crate::facts::{Facts, Spans, facts_of, spans_of};
 use crate::js::trim;
 use crate::lexer::{self, Lang, is_directive};
 use crate::patterns::{Patterns, patterns};
@@ -66,6 +66,7 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
                     keep,
                     syntax: None,
                     facts: None,
+                    spans: None,
                     hide_imports: false,
                 })
             };
@@ -83,6 +84,7 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
                         keep: &every_kind,
                         syntax: None,
                         facts: None,
+                        spans: None,
                         hide_imports: false,
                     }),
                 );
@@ -141,6 +143,7 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
                     keep,
                     syntax: syntax_of(&file.path),
                     facts: None,
+                    spans: None,
                     hide_imports: options.hide_imports,
                 }),
             )
@@ -175,6 +178,7 @@ struct Scope<'a> {
     /// `None` unless the file's noise is judged and its language is known.
     syntax: Option<Syntax>,
     facts: Option<&'a Facts>,
+    spans: Option<&'a Spans>,
     hide_imports: bool,
 }
 
@@ -192,8 +196,10 @@ fn analyze_hunks(scope: &Scope<'_>) -> Vec<AnalyzedHunk> {
         .iter()
         .map(|handle| {
             let facts = scope.syntax.and_then(|syntax| facts_of(syntax, handle));
+            let spans = scope.syntax.map(|syntax| spans_of(syntax, handle));
             let scope = Scope {
                 facts: facts.as_ref(),
+                spans: spans.as_ref(),
                 ..*scope
             };
 
@@ -493,6 +499,14 @@ fn facts_verdict(
 /// With token facts they own the comment call; without them the line patterns' guess stands.
 fn classify(scope: &Scope<'_>, block: &Block<'_>, next: &str, before: &[String]) -> Option<Noise> {
     let (pred, lang) = (scope.pred, scope.lang);
+
+    if block.paired()
+        && scope
+            .spans
+            .is_some_and(|spans| spans.differ(&block.removed_lines, &block.added_lines))
+    {
+        return None;
+    }
 
     if lexer::format_only(pred, &block.removed, &block.added, next, lang) {
         return Some(Noise::Format);
