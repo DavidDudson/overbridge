@@ -72,13 +72,13 @@ pub struct Request {
 }
 
 #[must_use]
-pub const fn tone_of(status: &PrStatus) -> Tone {
+pub const fn tone_of(status: PrStatus) -> Tone {
     match status {
         PrStatus::Merged => Tone::Merged,
         PrStatus::Mergeable => Tone::Good,
         PrStatus::Failing | PrStatus::Conflict => Tone::Bad,
         PrStatus::Pending | PrStatus::Blocked => Tone::Warn,
-        PrStatus::Closed | PrStatus::Unknown | PrStatus::Unrecognized(_) => Tone::Muted,
+        PrStatus::Closed | PrStatus::Unknown => Tone::Muted,
     }
 }
 
@@ -134,7 +134,7 @@ pub(crate) fn openable(url: &str) -> Option<&str> {
 }
 
 fn line_of(link: &TopLink) -> Line<'_> {
-    let tone = link.status.as_ref().map_or(Tone::Muted, tone_of);
+    let tone = link.status.map_or(Tone::Muted, tone_of);
     let (subject, label, badges) = match (&link.pr, &link.item) {
         (Some(pr), _) => (Subject::Pr, plain(&link.label), pr_badges(pr)),
         (None, Some(item)) => (Subject::Item, item_label(item), Vec::new()),
@@ -156,7 +156,7 @@ pub fn lines(top: &Top) -> Vec<Line<'_>> {
     top.links.iter().map(line_of).collect()
 }
 
-const fn pr_state(status: &PrStatus) -> PrState {
+const fn pr_state(status: PrStatus) -> PrState {
     match status {
         PrStatus::Merged => PrState::Merged,
         PrStatus::Mergeable => PrState::Mergeable,
@@ -165,7 +165,7 @@ const fn pr_state(status: &PrStatus) -> PrState {
         PrStatus::Pending => PrState::Pending,
         PrStatus::Blocked => PrState::Blocked,
         PrStatus::Closed => PrState::Closed,
-        PrStatus::Unknown | PrStatus::Unrecognized(_) => PrState::Unknown,
+        PrStatus::Unknown => PrState::Unknown,
     }
 }
 
@@ -197,7 +197,7 @@ fn header_pr(link: &TopLink, pr: &TopPr) -> HeaderPr {
         number: pr.number,
         title: plain(&pr.title),
         url: openable(&link.url).unwrap_or_default().to_owned(),
-        state: link.status.as_ref().map_or_default(pr_state),
+        state: link.status.map_or_default(pr_state),
         claimed: pr.claimed != Some(false),
         head: pr.head.clone(),
         draft: pr.draft,

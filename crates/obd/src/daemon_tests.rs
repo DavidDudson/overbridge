@@ -628,12 +628,13 @@ async fn the_perf_views_are_read_over_the_socket() {
         "/view/perf/2h",
         "/view/stats",
         "/view/usage",
+        "/view/machine",
     ] {
         statuses.push(call(&item.sock(), "GET", path, "", "").await.0);
     }
     task.abort();
 
-    assert_eq!(statuses, [200, 200, 404, 200, 200]);
+    assert_eq!(statuses, [200, 200, 404, 200, 200, 200]);
 }
 
 #[tokio::test]

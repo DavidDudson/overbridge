@@ -102,7 +102,11 @@ pub(crate) fn hidden_view(state: &DiffState, file: Option<usize>) -> Option<RowV
 }
 pub(crate) fn why_view(state: &DiffState, file: usize) -> Option<RowView> {
     let note = &state.focus().get(file)?.as_ref()?.note;
-    let text: Vec<&str> = reasons(note).into_iter().filter_map(safe_to_skip).collect();
+    let text: Vec<&str> = reasons(note)
+        .into_iter()
+        .copied()
+        .filter_map(safe_to_skip)
+        .collect();
     Some(RowView::Why {
         text: text.join(" "),
     })

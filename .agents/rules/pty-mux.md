@@ -5,7 +5,7 @@ paths:
   - "crates/obd/src/mux_run.rs"
 ---
 
-- Keep `ob-pty` toolkit-free and in layer 2 above `ob-config`. The host stays dumb: the caller builds the `Spawn`.
+- Keep `ob-pty` toolkit-free and in layer 3 above `ob-config`. The host stays dumb: the caller builds the `Spawn`.
 - Never write agent state here. It stays hook-driven.
 - Test the host over the scripted fake `PtyBackend`, not a real process, except in `tests/native.rs`.
 - `attach` returns the replay and the event channel under one lock. Keep it that way so no output is missed.

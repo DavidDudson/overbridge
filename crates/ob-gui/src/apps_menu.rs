@@ -80,7 +80,7 @@ fn row(app: &AppRow, many_repos: bool) -> Row {
         RunStatus::Starting => ("starting", true),
         RunStatus::Exited => ("exited", false),
         RunStatus::Stopped => ("stopped", false),
-        RunStatus::Unrecognized(_) => ("unknown", false),
+        RunStatus::Unknown => ("unknown", false),
     };
     let blocked = !on && !app.available;
 
@@ -133,8 +133,8 @@ pub(crate) fn uses(procs: &Procs, ws: &str) -> Option<String> {
     else {
         return Some("Using nothing".to_owned());
     };
-    let cpu = group.cpu_pct.as_f64()?;
-    let gigabytes = group.rss_kb.as_f64()? / 1024.0 / 1024.0;
+    let cpu = group.cpu_pct.get();
+    let gigabytes = group.rss_kb.get() / 1024.0 / 1024.0;
     let noun = if group.procs == 1 {
         "process"
     } else {

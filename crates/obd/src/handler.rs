@@ -1,8 +1,8 @@
 //! What the daemon answers, with no socket in sight: the version gate and each request's route.
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use hyper::Method;
@@ -18,6 +18,7 @@ use crate::diff_run::{DiffHandle, diff_of};
 use crate::events::Events;
 use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
 use crate::keep_run::KeepHandle;
+use crate::live::MachineStore;
 use crate::local_run::local_of;
 use crate::lsp_route;
 use crate::lsp_run::LspHandle;
@@ -69,6 +70,7 @@ pub struct Core {
     perf: OnceLock<PerfHandle>,
     usage: UsageStore,
     worklist_store: WorklistStore,
+    machine: Arc<MachineStore>,
     view: OnceLock<ViewHandle>,
     sweep: OnceLock<SweepHandle>,
     /// Tabs, agent panes and the session-end reaper.
@@ -122,6 +124,7 @@ impl Core {
             perf: OnceLock::new(),
             usage: UsageStore::default(),
             worklist_store: WorklistStore::default(),
+            machine: Arc::default(),
             view: OnceLock::new(),
             sweep: OnceLock::new(),
             keep: OnceLock::new(),
@@ -249,6 +252,11 @@ impl Core {
     #[must_use]
     pub(crate) const fn usage(&self) -> &UsageStore {
         &self.usage
+    }
+
+    #[must_use]
+    pub(crate) const fn machine(&self) -> &Arc<MachineStore> {
+        &self.machine
     }
 
     #[must_use]

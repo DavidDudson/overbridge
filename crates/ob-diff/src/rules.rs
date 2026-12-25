@@ -3,6 +3,10 @@
 //! They read changed tokens (text and grammar class), not line patterns, and never guess: `None` or `false` means "show
 //! it".
 
+use std::sync::LazyLock;
+
+use ob_glob::Paths;
+
 use crate::js::trim;
 use crate::lexer::is_word_char;
 use crate::patterns::Patterns;
@@ -177,12 +181,6 @@ fn base_of(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-fn ext_of(path: &str) -> String {
-    path.rfind('.')
-        .map_or(path, |idx| path.get(idx.saturating_add(1)..).unwrap_or(""))
-        .to_lowercase()
-}
-
 /// A schema or example file restates settings the code defines.
 #[must_use]
 pub fn is_mirror_file(path: &str) -> bool {
@@ -193,34 +191,20 @@ pub fn is_mirror_file(path: &str) -> bool {
         .any(|msg| base.contains(msg))
 }
 
-const DOCS_EXT: [&str; 5] = ["md", "mdx", "markdown", "rst", "adoc"];
+static DOCS: LazyLock<Paths> =
+    LazyLock::new(|| Paths::any_case(&["**/*.{md,mdx,markdown,rst,adoc}"]));
 
-const INSTRUCTION_FILES: [&str; 5] = [
-    "claude.md",
-    "agents.md",
-    "skill.md",
-    "gemini.md",
-    "copilot-instructions.md",
-];
+static RULE_FILES: LazyLock<Paths> =
+    LazyLock::new(|| Paths::any_case(&["**/*.mdc", "**/{.cursorrules,.windsurfrules}"]));
 
-const INSTRUCTION_DIRS: [&str; 10] = [
-    "skills",
-    ".claude",
-    ".agents",
-    ".cursor",
-    ".windsurf",
-    "prompt",
-    "prompts",
-    "commands",
-    "agents",
-    "rules",
-];
-
-/// Editor rule files that are instructions wherever they sit.
-const RULE_FILES: [&str; 2] = [".cursorrules", ".windsurfrules"];
-
-/// Cursor's rule format: always an instruction file.
-const RULE_EXT: &str = "mdc";
+static INSTRUCTION_DOCS: LazyLock<Paths> = LazyLock::new(|| {
+    Paths::any_case(&[
+        "**/{claude,agents,skill,gemini,copilot-instructions}.md",
+        "**/*.instructions.md",
+        "**/claude.{,*.}{md,mdx,markdown,rst,adoc}",
+        "**/{skills,.claude,.agents,.cursor,.windsurf,prompt,prompts,commands,agents,rules}/**",
+    ])
+});
 
 /// Said under the hidden list of a diff that changes an instruction file.
 pub const INSTRUCTIONS_NOTE: &str = "agent instructions are never hidden";
@@ -228,27 +212,7 @@ pub const INSTRUCTIONS_NOTE: &str = "agent instructions are never hidden";
 /// An instruction file changes agent behaviour, so no noise rule may hide it.
 #[must_use]
 pub fn is_instruction_file(path: &str) -> bool {
-    let base = base_of(path).to_lowercase();
-    let ext = ext_of(path);
-
-    if ext == RULE_EXT || RULE_FILES.contains(&base.as_str()) {
-        return true;
-    }
-
-    if !DOCS_EXT.contains(&ext.as_str()) {
-        return false;
-    }
-
-    if INSTRUCTION_FILES.contains(&base.as_str())
-        || base.ends_with(".instructions.md")
-        || base.starts_with("claude.")
-    {
-        return true;
-    }
-    let dirs = path.rsplit_once('/').map_or("", |(data, _)| data);
-
-    dirs.split('/')
-        .any(|data| INSTRUCTION_DIRS.contains(&data.to_lowercase().as_str()))
+    RULE_FILES.is_match(path) || DOCS.is_match(path) && INSTRUCTION_DOCS.is_match(path)
 }
 
 /// Renaming an instruction file away changes what the agent reads too.
@@ -263,5 +227,5 @@ pub(crate) fn touches_instructions(path: &str, old_path: &str) -> bool {
 /// Instruction files are not documentation.
 #[must_use]
 pub fn is_docs_file(path: &str) -> bool {
-    DOCS_EXT.contains(&ext_of(path).as_str()) && !is_instruction_file(path)
+    DOCS.is_match(path) && !is_instruction_file(path)
 }

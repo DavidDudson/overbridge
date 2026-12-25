@@ -7,7 +7,6 @@
 mod analyze;
 mod error;
 mod facts;
-mod glob;
 mod js;
 mod lexer;
 mod parse;

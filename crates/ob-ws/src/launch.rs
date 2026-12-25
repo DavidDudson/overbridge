@@ -366,7 +366,7 @@ pub fn resolve_settings(
             .find_map(|(launch, source)| {
                 flag_value((*launch)?, arg).map(|value| Setting {
                     value: Some(value),
-                    source: source.clone(),
+                    source: *source,
                 })
             })
             .unwrap_or(Setting {

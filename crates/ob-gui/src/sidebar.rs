@@ -42,7 +42,7 @@ fn main_ci(read: &ob_proto::gui::MainCi) -> Option<MainCi> {
         MainCiState::Passing => MainState::Passing,
         MainCiState::Failing => MainState::Failing,
         MainCiState::Running => MainState::Running,
-        MainCiState::Unrecognized(_) => return None,
+        MainCiState::Unknown => return None,
     };
 
     Some(MainCi {
@@ -238,7 +238,7 @@ impl Decorations {
     }
 
     fn sort_value(&self, id: &str, ws: &str) -> Option<f64> {
-        self.rows.get(ws)?.sort.get(id)?.as_f64()
+        self.rows.get(ws)?.sort.get(id).map(|sort| sort.get())
     }
 
     fn group_of(&self, id: &str, ws: &str) -> String {

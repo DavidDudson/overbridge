@@ -5101,6 +5101,7 @@ dependencies = [
  "ob-diff",
  "ob-fs",
  "ob-git",
+ "ob-glob",
  "ob-proto",
  "ob-shellview",
  "ob-spawn",
@@ -5183,6 +5184,7 @@ dependencies = [
 name = "ob-comments"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-glob",
  "ob-shellview",
  "regress",
 ]
@@ -5234,6 +5236,7 @@ name = "ob-diff"
 version = "0.1.0-dev"
 dependencies = [
  "indexmap",
+ "ob-glob",
  "pretty_assertions",
  "regex",
  "serde_json",
@@ -5935,6 +5938,7 @@ dependencies = [
 name = "ob-recommend"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-glob",
  "pretty_assertions",
  "serde",
  "serde_json",
@@ -6336,6 +6340,7 @@ dependencies = [
  "ob-findings",
  "ob-fs",
  "ob-gh",
+ "ob-glob",
  "ob-gui-diff",
  "ob-history",
  "ob-history-native",

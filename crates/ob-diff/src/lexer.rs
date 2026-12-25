@@ -1,6 +1,7 @@
 //! The language-agnostic lexer: per-language patterns, token normalisation and line-level noise tests (formatting,
 //! imports, comments, moved lines). When in doubt a block is signal.
 
+use ob_glob::{Paths, before_word_ext};
 use regex::Regex;
 use std::collections::BTreeSet;
 
@@ -173,49 +174,6 @@ pub(crate) fn lang_of(path: &str) -> &'static Lang {
     }
 }
 
-/// Dependency lockfiles by name: package managers that do not end theirs in `.lock`.
-const LOCKFILES: [&str; 14] = [
-    "package-lock.json",
-    "npm-shrinkwrap.json",
-    "pnpm-lock.yaml",
-    "bun.lockb",
-    "go.sum",
-    "gradle.lockfile",
-    "packages.lock.json",
-    "package.resolved",
-    "cabal.project.freeze",
-    "pubspec.lock",
-    ".terraform.lock.hcl",
-    "podfile.lock",
-    "deno.lock",
-    "mix.lock",
-];
-
-fn is_lockfile(path: &str) -> bool {
-    let base = path.rsplit('/').next().unwrap_or(path).to_lowercase();
-
-    let lock = std::path::Path::new(&base)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("lock"));
-
-    lock || LOCKFILES.contains(&base.as_str())
-}
-
-fn is_minified(path: &str) -> bool {
-    path.ends_with(".min.js") || path.ends_with(".min.css")
-}
-
-fn has_generated_extension(path: &str) -> bool {
-    path.ends_with(".pb.go")
-        || path.rsplit_once('.').is_some_and(|(stem, ext)| {
-            stem.ends_with(".generated")
-                && !ext.is_empty()
-                && ext
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-        })
-}
-
 const HEADER_LINES: usize = 10;
 
 /// An unchanged line in the first lines of a file that says so. A line the diff adds proves nothing: its author could write it.
@@ -229,27 +187,17 @@ fn has_generated_header(pred: &Patterns, file: &crate::FileDiff) -> bool {
     })
 }
 
-pub(crate) fn is_generated(pred: &Patterns, file: &crate::FileDiff, globs: &[String]) -> bool {
-    is_lockfile(&file.path)
-        || is_minified(&file.path)
-        || has_generated_extension(&file.path)
-        || pred.generated_dir.is_match(&file.path)
-        || globs
-            .iter()
-            .any(|group| crate::glob::matches(group, &file.path))
+pub(crate) fn is_generated(pred: &Patterns, file: &crate::FileDiff, config: &Paths) -> bool {
+    pred.lockfiles.is_match(&file.path)
+        || pred.generated.is_match(&file.path)
+        || before_word_ext(&file.path).is_some_and(|stem| pred.generated_stem.is_match(stem))
+        || config.is_match(&file.path)
         || has_generated_header(pred, file)
 }
 
 pub(crate) fn is_test_file(pred: &Patterns, path: &str) -> bool {
-    [
-        &pred.test_dir,
-        &pred.test_suffix,
-        &pred.test_dash,
-        &pred.test_py,
-        &pred.test_jvm,
-    ]
-    .iter()
-    .any(|re| re.is_match(path))
+    pred.test_path.is_match(path)
+        || before_word_ext(path).is_some_and(|stem| pred.test_stem.is_match(stem))
 }
 
 /// 'x' and "x" are the same token when neither needs an escape.
@@ -613,4 +561,82 @@ pub(crate) fn only_comments(
 /// A `[A-Za-z0-9_$]` character: what the rules treat as part of a word.
 pub(crate) const fn is_word_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'
+}
+#[cfg(test)]
+mod path_tests {
+    use super::is_test_file;
+    use crate::patterns::patterns;
+
+    #[test]
+    fn a_test_path_is_named_or_placed_as_one() {
+        let cases = [
+            ("tests/a.rs", true),
+            ("a/__tests__/b.js", true),
+            ("e2e/a", true),
+            ("a/spec/b/c.rb", true),
+            ("a_spec.rb", true),
+            ("spec/a.py", false),
+            ("tests", false),
+            ("a.test.ts", true),
+            ("a.stories.tsx", true),
+            ("a.test.ts.map", false),
+            ("a.test.t-s", false),
+            ("a_test.go", true),
+            ("a-tests.ts", true),
+            ("atest.go", false),
+            ("a/test_b.py", true),
+            ("test_.py", false),
+            ("FooTest.java", true),
+            ("FooTests.cs", true),
+            ("Foo.java", false),
+        ];
+
+        for (path, want) in cases {
+            assert_eq!(
+                is_test_file(patterns().expect("patterns"), path),
+                want,
+                "{path}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod generated_tests {
+    use crate::patterns::patterns;
+
+    #[test]
+    fn a_lockfile_or_build_output_is_generated() {
+        let cases = [
+            ("yarn.lock", true),
+            ("a/Cargo.LOCK", true),
+            (".lock", false),
+            ("a/Package-Lock.json", true),
+            (".terraform.lock.hcl", true),
+            ("dist/a.js", true),
+            ("a/__generated__/b", true),
+            ("dist", false),
+            ("a.min.js", true),
+            ("a.MIN.js", false),
+            ("a.pb.go", true),
+            ("a.generated.ts", true),
+            ("a.generated.ts.map", false),
+            ("a.generated", false),
+        ];
+
+        for (path, want) in cases {
+            assert_eq!(
+                {
+                    let pred = patterns().expect("patterns");
+
+                    pred.lockfiles.is_match(path)
+                        || pred.generated.is_match(path)
+                        || ob_glob::before_word_ext(path)
+                            .is_some_and(|stem| pred.generated_stem.is_match(stem))
+                },
+                want,
+                "{path}"
+            );
+        }
+    }
 }

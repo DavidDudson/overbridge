@@ -3,17 +3,23 @@
 use ob_cli::Env;
 use obd::pass;
 use obd::pressure::{describe_action, machine_line};
-use obd::pressure_state::{read_pressure, read_reclaim};
+use obd::pressure_state::{PressureState, read_pressure, read_reclaim};
 use obd::reclaim_run::{self, RunReport, iso};
-use serde_json::json;
+use serde_json::{Value, json};
 
-use crate::{Exit, Io, Stored, jsnum, scan};
+use crate::{Exit, Io, Machine, Stored, jsnum, scan};
 
 const USAGE: &str = "usage: overbridge reclaim [apply [--dry-run] | resume] [--json]";
 const OFF: &str = "reclaim: off (reclaim.enabled: false) or the process list could not be read. Nothing was changed";
 
 /// Run `args` (the words after `reclaim`).
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, stored: Stored<'_>) -> Exit {
+pub(crate) fn run(
+    env: &Env,
+    args: &[&str],
+    io: &mut Io<'_>,
+    stored: Stored<'_>,
+    machine: Machine<'_>,
+) -> Exit {
     let json = args.contains(&"--json");
     let text = match args.first().copied() {
         Some("resume") => resume(env),
@@ -24,12 +30,12 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, stored: Stored<'_>)
                 dry_run: args.contains(&"--dry-run"),
                 json,
             },
-            stored,
+            (stored, machine),
         ) {
             Ok(text) => text,
             Err(message) => return fail(io, &format!("overbridge reclaim apply: {message}")),
         },
-        None | Some("--json") => status(env, json),
+        None | Some("--json") => status(env, json, machine().as_ref()),
         Some(other) => {
             return fail(
                 io,
@@ -48,10 +54,17 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
     Exit::Code(1)
 }
 
-fn status(env: &Env, json: bool) -> String {
+fn measured(view: &Value) -> Option<PressureState> {
+    serde_json::from_value(view.get("pressure")?.clone()).ok()?
+}
+
+fn status(env: &Env, json: bool, view: Option<&Value>) -> String {
     let meta = env.meta();
     let state = read_reclaim(&meta);
-    let pressure = read_pressure(&meta);
+    let mut pressure = read_pressure(&meta);
+    if let Some(held) = view.and_then(measured) {
+        pressure.take_measured(&held);
+    }
     if json {
         let mut value = serde_json::to_value(&state).unwrap_or_default();
         if let Some(object) = value.as_object_mut() {
@@ -81,7 +94,13 @@ fn status(env: &Env, json: bool) -> String {
         )
     }));
     lines.push(pressure.last.as_ref().map_or_else(
-        || "machine: not sampled yet".to_owned(),
+        || {
+            view.map_or_else(
+                || "machine: unknown (the server is not answering)",
+                |_| "machine: not sampled yet",
+            )
+            .to_owned()
+        },
         |sample| format!("machine: {}", machine_line(sample)),
     ));
     lines.join("\n")
@@ -103,7 +122,12 @@ fn resume(env: &Env) -> String {
 }
 
 /// One pass now: the text to print, or why it could not run.
-fn apply(env: &Env, now_ms: u64, mode: Mode, stored: Stored<'_>) -> Result<String, pass::Failure> {
+fn apply(
+    env: &Env,
+    now_ms: u64,
+    mode: Mode,
+    (stored, machine): (Stored<'_>, Machine<'_>),
+) -> Result<String, pass::Failure> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -118,6 +142,7 @@ fn apply(env: &Env, now_ms: u64, mode: Mode, stored: Stored<'_>) -> Result<Strin
         procs: &procs,
         taken: None,
         previous: stored().as_ref(),
+        held: machine().as_ref().and_then(measured).as_ref(),
         // the clock is whole milliseconds, well inside what a float holds exactly
         now: now_ms.to_string().parse().unwrap_or(0.0),
         dry_run: mode.dry_run,

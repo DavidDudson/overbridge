@@ -28,7 +28,8 @@
         "approved",
         "changes",
         "commented",
-        "reapprove"
+        "reapprove",
+        "unknown"
       ],
       "type": "string"
     },
@@ -36,7 +37,8 @@
       "examples": [
         "success",
         "failure",
-        "pending"
+        "pending",
+        "unknown"
       ],
       "type": "string"
     },
@@ -92,7 +94,8 @@
         "initiative",
         "epic",
         "task",
-        "subtask"
+        "subtask",
+        "unknown"
       ],
       "type": "string"
     },
@@ -119,7 +122,8 @@
     "WorkLinkKind": {
       "examples": [
         "issue",
-        "pr"
+        "pr",
+        "unknown"
       ],
       "type": "string"
     },
@@ -180,7 +184,8 @@
       "examples": [
         "open",
         "draft",
-        "merged"
+        "merged",
+        "unknown"
       ],
       "type": "string"
     },
@@ -392,7 +397,8 @@
         "todo",
         "in-progress",
         "blocked",
-        "done"
+        "done",
+        "unknown"
       ],
       "type": "string"
     }

@@ -796,6 +796,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             next: next_tab(),
             worklist: worklist_cmd::fetch,
             remove: &remove,
+            machine: &top_cmd::machine_view,
             err: &mut stderr,
         },
     )
@@ -1478,6 +1479,7 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
             err: &mut stderr,
         },
         &stored_usage,
+        &top_cmd::machine_view,
     );
     std::io::stdout().flush().unwrap_or_default();
 

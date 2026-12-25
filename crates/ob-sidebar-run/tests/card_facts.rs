@@ -2,6 +2,8 @@
 
 #[cfg(test)]
 mod cases {
+    use std::rc::Rc;
+
     use ob_sidebar_run::{CardFactsInputs, CardFactsReader};
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
@@ -37,6 +39,12 @@ mod cases {
         }
 
         fn reader(&self) -> CardFactsReader<'static> {
+            self.reader_seeing(None)
+        }
+
+        fn reader_seeing(&self, view: Option<Value>) -> CardFactsReader<'static> {
+            let view = view.map(Rc::new);
+
             CardFactsReader::new(
                 self.dir.path().join("meta"),
                 self.dir.path().join("root"),
@@ -44,6 +52,7 @@ mod cases {
                     now_ms: Box::new(|| NOW),
                     head_time: Box::new(|_| Some(NOW - 432_000_000.0)),
                     idle_days: Box::new(|_| Some(3.0)),
+                    machine: Box::new(move || view.clone()),
                 },
             )
         }
@@ -128,13 +137,12 @@ mod cases {
             "meta/top/ws.json",
             &json!({ "prsOpen": "yes", "links": [], "at": 1 }),
         );
-        rig.json("meta/cpu-priority.json", &json!({ "at": 1, "workspaces": { "ws": { "class": "c", "nice": 1, "background": false, "procs": 1, "stuck": 2, "backgroundPids": [] } } }));
-        rig.json(
-            "meta/pressure.json",
-            &json!({ "asleep": [{ "ws": "ws", "pids": [1] }] }),
-        );
+        let view = json!({
+            "priority": { "at": 1, "workspaces": { "ws": { "class": "c", "nice": 1, "background": false, "procs": 1, "stuck": 2, "backgroundPids": [] } } },
+            "pressure": { "asleep": [{ "ws": "ws", "pids": [1] }] },
+        });
 
-        let facts = rig.reader().facts("ws", &record);
+        let facts = rig.reader_seeing(Some(view)).facts("ws", &record);
 
         assert_eq!(
             (

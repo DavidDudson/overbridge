@@ -26,7 +26,7 @@ pub fn reasons(note: &FileNote) -> Vec<&HideReason> {
     found
 }
 #[must_use]
-pub const fn safe_to_skip(reason: &HideReason) -> Option<&'static str> {
+pub const fn safe_to_skip(reason: HideReason) -> Option<&'static str> {
     Some(match reason {
         HideReason::Format => "Only spacing and line breaks changed.",
         HideReason::Imports => "Only import lines changed.",
@@ -46,7 +46,7 @@ pub const fn safe_to_skip(reason: &HideReason) -> Option<&'static str> {
         }
         HideReason::Modifiers => "Only export, readonly, declare or override changed.",
         HideReason::Mirrors => "Restates a setting that another changed file already names.",
-        HideReason::Unrecognized(_) => return None,
+        HideReason::Unknown => return None,
     })
 }
 
@@ -217,7 +217,7 @@ mod tests {
                     blocks: blocks
                         .iter()
                         .map(|reason| BlockNote {
-                            reason: reason.clone(),
+                            reason: *reason,
                             note: None,
                         })
                         .collect(),
@@ -355,7 +355,7 @@ mod tests {
         let mut own = focus("a.ts", true, &blocks).note;
         let from_blocks = reasons(&own)
             .into_iter()
-            .map(HideReason::as_str)
+            .map(|reason| reason.as_str())
             .collect::<Vec<_>>()
             .join(",");
         own.reason = Some(HideReason::Generated);
@@ -437,11 +437,7 @@ mod tests {
         state.set_focus(
             vec![
                 Some(focus("a.ts", true, &[Some(HideReason::Comments)])),
-                Some(focus(
-                    "Cargo.lock",
-                    true,
-                    &[Some(HideReason::Unrecognized("new".to_owned()))],
-                )),
+                Some(focus("Cargo.lock", true, &[Some(HideReason::Unknown)])),
             ],
             80,
         );

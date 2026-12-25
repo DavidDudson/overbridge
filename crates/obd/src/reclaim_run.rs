@@ -2,6 +2,7 @@
 //! history and the state files. The decisions are in `reclaim`, `pressure` and `reclaim_pass`.
 
 use crate::pass;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -272,6 +273,7 @@ pub fn measured(previous: Option<&usage::Snapshot>, now: f64) -> bool {
 pub struct RunReport {
     pub reclaim: Option<ReclaimReport>,
     pub machine: Option<PressureReport>,
+    pub pressure: Option<PressureState>,
 }
 
 /// What one reclaim pass reads: the process boundary, the environment and the clock, injected by the caller.
@@ -284,6 +286,7 @@ pub struct Pass<'a> {
     /// The tick's own usage sample; without it the shared process list is sampled in the pass.
     pub taken: Option<&'a Taken>,
     pub previous: Option<&'a usage::Snapshot>,
+    pub held: Option<&'a PressureState>,
     pub now: f64,
     pub dry_run: bool,
 }
@@ -314,6 +317,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         procs,
         taken,
         previous,
+        held,
         now,
         dry_run,
     } = *pass;
@@ -372,11 +376,17 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
 
     let (by_ws, fallback, class_count) = ranks(root, meta, snapshot);
     let class_rank = move |ws: &str| by_ws.get(ws).copied().unwrap_or(fallback);
+    let kept = RefCell::new(None);
     let store_pressure = |text_s: &PressureState| {
+        kept.replace(Some(text_s.clone()));
         if let Err(err) = write_pressure(meta, text_s) {
-            tracing::warn!(error = %err, "could not write pressure.json");
+            tracing::warn!(error = %err, "could not write reclaim.json");
         }
     };
+    let mut state = read_pressure(meta);
+    if let Some(held) = held {
+        state.take_measured(held);
+    }
     let outcome = pressure_pass(
         &PressureDeps {
             config: &config,
@@ -385,7 +395,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
             machine,
             class_rank: &class_rank,
             class_count,
-            state: read_pressure(meta),
+            state,
             now,
         },
         &os,
@@ -393,9 +403,12 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         dry_run,
         &store_pressure,
     );
+    let calm = matches!(outcome, PressureOutcome::NoMachine).then(PressureState::default);
+    let machine = kept_pressure(outcome, dry_run, &store_pressure);
     Ok(RunReport {
         reclaim,
-        machine: kept_pressure(outcome, dry_run, &store_pressure),
+        machine,
+        pressure: kept.into_inner().or(calm),
     })
 }
 

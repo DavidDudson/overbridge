@@ -1,14 +1,10 @@
-//! The machine-pressure loop's state file and the reclaimer's.
-//!
-//! These are `<meta>/pressure.json` and `<meta>/reclaim.json`. The server and sidebar read both, so
-//! keys are camelCase and whole numbers are integers. What is asleep is kept here, so a pass in a
-//! new process (or the server on exit) can resume it.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ob_fs::{LockPolicy, StateLock, SystemPace};
 use ob_history::num::js_number;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::reclaim;
 use crate::usage_record::{MachineRaw, MachineSample};
@@ -67,9 +63,17 @@ pub struct PressureState {
     pub reasons: Vec<String>,
 }
 
-/// `<meta>/pressure.json`.
+impl PressureState {
+    pub fn take_measured(&mut self, held: &Self) {
+        self.at = held.at;
+        self.prev.clone_from(&held.prev);
+        self.last.clone_from(&held.last);
+        self.reasons.clone_from(&held.reasons);
+    }
+}
+
 #[must_use]
-pub fn pressure_path(meta: &Path) -> PathBuf {
+pub fn legacy_pressure_path(meta: &Path) -> PathBuf {
     meta.join("pressure.json")
 }
 
@@ -77,6 +81,33 @@ pub fn pressure_path(meta: &Path) -> PathBuf {
 #[must_use]
 pub fn reclaim_path(meta: &Path) -> PathBuf {
     meta.join("reclaim.json")
+}
+
+pub(crate) fn read_doc(meta: &Path) -> Map<String, Value> {
+    fs::read_to_string(reclaim_path(meta))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn patch_doc(
+    meta: &Path,
+    change: impl FnOnce(&mut Map<String, Value>),
+) -> std::io::Result<()> {
+    let _lock = StateLock::acquire(
+        &meta.join("reclaim.lock"),
+        LockPolicy::default(),
+        &SystemPace,
+    )
+    .map_err(std::io::Error::other)?;
+    let mut doc = match fs::read_to_string(reclaim_path(meta)) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Map::new(),
+        Err(err) => return Err(err),
+    };
+
+    change(&mut doc);
+    write_atomic(&reclaim_path(meta), &serde_json::to_string(&doc)?)
 }
 
 /// Parse the file; a missing or malformed one is an empty state, so nothing stays asleep because of a bad file.
@@ -92,30 +123,45 @@ pub fn parse(text: &str) -> PressureState {
 
 #[must_use]
 pub fn read_pressure(meta: &Path) -> PressureState {
-    fs::read_to_string(pressure_path(meta))
-        .map_or_else(|_| PressureState::default(), |time| parse(&time))
+    read_doc(meta).get("pressure").map_or_else(
+        || {
+            fs::read_to_string(legacy_pressure_path(meta))
+                .map_or_else(|_| PressureState::default(), |text| parse(&text))
+        },
+        |held| parse(&held.to_string()),
+    )
 }
 
 fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
     ob_fs::write_atomic(file, text.as_bytes()).map_err(Into::into)
 }
 
-/// Write the machine-pressure state to `pressure.json`.
+/// Write the machine-pressure state to `reclaim.json`.
 ///
 /// # Errors
 ///
 /// Returns `Err` when the state cannot be serialised or written.
 pub fn write_pressure(meta: &Path, state: &PressureState) -> std::io::Result<()> {
-    write_atomic(&pressure_path(meta), &serde_json::to_string(state)?)
+    let mut held = serde_json::to_value(state)?;
+
+    if let Some(fields) = held.as_object_mut() {
+        for measured in ["at", "prev", "last", "reasons"] {
+            fields.remove(measured);
+        }
+    }
+    patch_doc(meta, |doc| {
+        doc.insert("pressure".to_owned(), held);
+    })?;
+    match fs::remove_file(legacy_pressure_path(meta)) {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
 }
 
 /// The reclaimer's streaks; a missing or malformed file is an empty state.
 #[must_use]
 pub fn read_reclaim(meta: &Path) -> reclaim::State {
-    fs::read_to_string(reclaim_path(meta))
-        .ok()
-        .and_then(|time| serde_json::from_str(&time).ok())
-        .unwrap_or_default()
+    serde_json::from_value(Value::Object(read_doc(meta))).unwrap_or_default()
 }
 
 /// Write the reclaimer state to `reclaim.json`.
@@ -124,7 +170,11 @@ pub fn read_reclaim(meta: &Path) -> reclaim::State {
 ///
 /// Returns `Err` when the state cannot be serialised or written.
 pub fn write_reclaim(meta: &Path, state: &reclaim::State) -> std::io::Result<()> {
-    write_atomic(&reclaim_path(meta), &serde_json::to_string(state)?)
+    let Value::Object(fields) = serde_json::to_value(state)? else {
+        return Err(std::io::Error::other("the reclaim state is not a mapping"));
+    };
+
+    patch_doc(meta, |doc| doc.extend(fields))
 }
 
 /// SIGCONT every recorded sleeper and forget them: obd's exit, a disabled loop. Returns the workspaces resumed.
@@ -151,4 +201,53 @@ pub fn resume_all(meta: &Path, cont: &dyn Fn(u32)) -> std::io::Result<Vec<String
         write_pressure(meta, &kept)?;
     }
     Ok(state.asleep.into_iter().map(|text| text.ws).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        reason = "a failing setup should panic with its message"
+    )]
+
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    #[test]
+    fn a_document_that_cannot_be_read_is_not_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = reclaim_path(dir.path());
+        fs::write(&path, [0xff, 0xfe]).unwrap();
+
+        let patched = patch_doc(dir.path(), |doc| {
+            doc.insert("background".to_owned(), Value::Null);
+        });
+
+        assert!(patched.is_err());
+        assert_eq!(fs::read(&path).unwrap(), [0xff, 0xfe]);
+    }
+
+    #[test]
+    fn a_sleeper_in_the_old_file_moves_into_the_reclaim_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path();
+        fs::write(
+            legacy_pressure_path(meta),
+            r#"{"level":2,"asleep":[{"ws":"w1","pids":[5]}],"reasons":["cpu"]}"#,
+        )
+        .unwrap();
+
+        write_pressure(meta, &read_pressure(meta)).unwrap();
+        let kept = read_pressure(meta);
+
+        assert_eq!(
+            (
+                kept.level,
+                kept.asleep.first().map(|each| each.pids.clone()),
+                kept.reasons,
+                legacy_pressure_path(meta).exists(),
+            ),
+            (2, Some(vec![5]), Vec::new(), false)
+        );
+    }
 }

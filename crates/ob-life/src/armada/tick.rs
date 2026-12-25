@@ -202,7 +202,7 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<Vec<(String, Fact)>, Failure
 fn room(ctx: &Ctx<'_>) -> Result<usize, Failure> {
     let max = usize::try_from(section(ctx)?.max_parallel).unwrap_or(usize::MAX);
 
-    Ok(cap_for(max, &read_pressure(&ctx.env.meta())))
+    Ok(cap_for(max, &read_pressure(ctx.obd)))
 }
 
 /// Tell `ws` something once; a next-stack message also thaws a blocked workspace.

@@ -27,6 +27,7 @@ mod cases {
                 now_ms: Box::new(|| NOW),
                 head_time: Box::new(|_| None),
                 idle_days: Box::new(|_| None),
+                machine: Box::new(|| None),
             },
         );
 

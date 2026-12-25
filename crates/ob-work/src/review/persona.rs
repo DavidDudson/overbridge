@@ -6,8 +6,6 @@ use std::collections::BTreeMap;
 use regress::Regex;
 use serde_json::Value;
 
-use super::glob::Glob;
-
 /// Which candidate files a `guard-files` match may take.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tests {
@@ -321,7 +319,7 @@ fn matches_any(path: &str, patterns: &[String]) -> Option<bool> {
     let mut found = false;
 
     for pattern in patterns {
-        found |= Glob::new(pattern)?.matches(path);
+        found |= ob_glob::bun(pattern)?.is_match(path);
     }
 
     Some(found)
@@ -330,7 +328,7 @@ fn matches_any(path: &str, patterns: &[String]) -> Option<bool> {
 fn is_test_file(path: &str) -> bool {
     TEST_GLOBS
         .iter()
-        .any(|pattern| Glob::new(pattern).is_some_and(|glob| glob.matches(path)))
+        .any(|pattern| ob_glob::bun(pattern).is_some_and(|glob| glob.is_match(path)))
 }
 
 pub(super) struct Verdict {

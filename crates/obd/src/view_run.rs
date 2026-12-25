@@ -26,7 +26,7 @@ use crate::view_extra;
 
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-const BUILT: [&str; 18] = [
+const BUILT: [&str; 19] = [
     "apps",
     "find",
     "sidebar",
@@ -45,6 +45,7 @@ const BUILT: [&str; 18] = [
     "perf",
     "procs",
     "usage",
+    "machine",
 ];
 
 /// The config sections a frontend may read from `GET /view/config/<section>`: the tunables of its
