@@ -4520,6 +4520,61 @@ mod tests {
     }
 
     #[gpui::test]
+    fn alt_r_opens_the_panel_beside_the_pane_on_the_selected_workspace(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        controller
+            .apply_sidebar(include_str!(
+                "../../../proto/fixtures/gui/gui-sidebar.full.json"
+            ))
+            .expect("reads the fixture");
+        let ws = controller.workspaces().cards()[0].ws.clone();
+        controller.open_workspace(&ws);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let reborrowed = &mut *window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        let rows = include_str!("../../../proto/fixtures/gui/gui-requests.full.json")
+            .replacen("\"ws1\"", "\"other\"", 1)
+            .replacen("\"ws1\"", &format!("\"{ws}\""), 1);
+        let shown = |shell: &Shell| {
+            (
+                shell.overlay.is_panel(),
+                shell.overlay.covers(),
+                shell.requests.waiting_in(&ws),
+                shell.requests.anchor(),
+            )
+        };
+
+        cx.simulate_keystrokes("alt-r");
+        shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
+        let opened = shell.read_with(cx, |shell, _| shown(shell));
+        cx.simulate_keystrokes("alt-r");
+        let closed = shell.read_with(cx, |shell, _| shell.overlay.is_panel());
+
+        assert_eq!((opened, closed), ((true, false, 1, 1), false));
+    }
+
+    #[gpui::test]
     fn a_workspace_tab_loads_its_column_and_a_new_agent_view_reloads_it(cx: &mut TestAppContext) {
         const DIFF: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}]}"#;
         let dir =
