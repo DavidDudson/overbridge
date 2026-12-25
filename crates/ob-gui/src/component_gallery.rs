@@ -50,7 +50,9 @@ use crate::removal;
 use crate::removal_view;
 use crate::sidebar::{Badge, block_name};
 use crate::state_plate::{PlateState, StatePlate};
-use crate::status_bar::{Limit, MainState, Server, StatusBar, StatusFacts};
+use ob_gui_api::MainState;
+
+use crate::status_bar::{Limit, Server, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
 use crate::terminals;
 use crate::thread::samples;

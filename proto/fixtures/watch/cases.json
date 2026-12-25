@@ -7613,13 +7613,13 @@
           "not a slug",
           "o2/b.c"
         ],
-        "query": "query{r0:repository(owner:\"o\",name:\"a\"){defaultBranchRef{name target{...on Commit{oid statusCheckRollup{contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}} r1:repository(owner:\"o2\",name:\"b.c\"){defaultBranchRef{name target{...on Commit{oid statusCheckRollup{contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}}}"
+        "query": "query{r0:repository(owner:\"o\",name:\"a\"){defaultBranchRef{name target{...on Commit{oid statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}} r1:repository(owner:\"o2\",name:\"b.c\"){defaultBranchRef{name target{...on Commit{oid statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}}}"
       },
       {
         "slugs": [
           "o/a"
         ],
-        "query": "query{r0:repository(owner:\"o\",name:\"a\"){defaultBranchRef{name target{...on Commit{oid statusCheckRollup{contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}}}"
+        "query": "query{r0:repository(owner:\"o\",name:\"a\"){defaultBranchRef{name target{...on Commit{oid statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}}}"
       },
       {
         "slugs": [],
