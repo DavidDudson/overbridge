@@ -5,6 +5,9 @@ use ob_gui_api::Token;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
     Silenced,
+    Added,
+    AddedWord,
+    RemovedWord,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Span {

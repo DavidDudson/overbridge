@@ -13,6 +13,25 @@
       ],
       "type": "string"
     },
+    "EpicProgress": {
+      "properties": {
+        "done": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "done",
+        "total"
+      ],
+      "type": "object"
+    },
     "Frees": {
       "description": "How much work waits on an item.",
       "properties": {
@@ -286,6 +305,16 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "epicProgress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EpicProgress"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "epicTitle": {

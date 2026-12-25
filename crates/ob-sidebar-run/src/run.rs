@@ -72,6 +72,7 @@ pub struct Io<'a> {
     /// Pings the server within the given wait, starting it if none answers.
     pub ping: Arc<Ping>,
     pub worklist: fn() -> Option<Value>,
+    pub list: fn(&str) -> Option<Value>,
     /// The server's `next` action; may block, so the pane runs it on a thread.
     pub next: Arc<dyn Fn() + Send + Sync>,
     /// Kills a workspace, unsaved work and all; returns why it was refused.
@@ -261,6 +262,7 @@ fn listing(root: &Path) -> Listing<'static> {
 #[derive(Clone, Copy)]
 struct Feeds<'a> {
     worklist: fn() -> Option<Value>,
+    list: fn(&str) -> Option<Value>,
     machine: &'a dyn Fn() -> Option<Value>,
 }
 
@@ -318,7 +320,7 @@ fn polling<'a>(
             }),
         },
     );
-    let badges = badges(&meta, Rc::clone(&listing), feeds.worklist);
+    let badges = badges(&meta, Rc::clone(&listing), feeds);
     let cards = RootCards::new(
         agent,
         card_facts,
@@ -400,11 +402,8 @@ fn reach<'a>(meta: &Path, listing: &Rc<Listing<'a>>) -> SourceReach<'a> {
     }
 }
 
-fn badges<'a>(
-    meta: &Path,
-    listing: Rc<Listing<'a>>,
-    worklist: fn() -> Option<Value>,
-) -> TabBadges<'a> {
+fn badges<'a>(meta: &Path, listing: Rc<Listing<'a>>, feeds: Feeds<'_>) -> TabBadges<'a> {
+    let Feeds { worklist, list, .. } = feeds;
     let (cache, requests, state, meta) = (
         meta.to_path_buf(),
         meta.to_path_buf(),
@@ -414,6 +413,7 @@ fn badges<'a>(
 
     TabBadges::new(BadgeSources {
         worklist: Box::new(worklist),
+        list: Box::new(list),
         read: Box::new(move |name| {
             let text = std::fs::read_to_string(cache.join(name)).ok()?;
 
@@ -478,6 +478,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     let mux = io.mux;
     let feeds = Feeds {
         worklist: io.worklist,
+        list: io.list,
         machine: io.machine,
     };
     let polling = polling(env, mux, &program, &meta, feeds).with_presence(presence(env, &io.ping));

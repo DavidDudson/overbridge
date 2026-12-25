@@ -184,6 +184,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     ));
     install_lsp(&daemon.core(), &cfg);
     install_diffs(&daemon.core(), &cfg);
+    install_thread(&daemon.core(), &cfg);
     let gui_watch = {
         let core = daemon.core();
 
@@ -272,12 +273,26 @@ fn action_host(root: &std::path::Path, base: Vec<String>) -> obd::action_run::Ac
 
 /// Answer `GET /view/diff/<ws>` and tell the frontends when a workspace's diff moves behind their back.
 fn install_diffs(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
-    let handle = obd::diff_run::DiffHandle::new(cfg.root.clone());
+    let handle =
+        obd::diff_run::DiffHandle::new(cfg.root.clone()).with_lists(core.prlists().clone());
     core.set_diffs(handle.clone());
     let events = std::sync::Arc::clone(core);
     tokio::spawn(obd::diff_run::watch(handle, move |key: &str| {
         events.events().publish(key);
     }));
+}
+
+fn install_thread(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
+    if !obd::thread_run::enabled(&cfg.root) {
+        return;
+    }
+    let events = std::sync::Arc::clone(core);
+    tokio::spawn(obd::thread_run::watch(
+        cfg.root.clone(),
+        move |key: &str| {
+            events.events().publish(key);
+        },
+    ));
 }
 
 fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {

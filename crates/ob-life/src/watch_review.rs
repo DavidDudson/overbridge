@@ -5,7 +5,7 @@ use ob_ws::LaunchRole;
 use std::cell::RefCell;
 
 use ob_fs::inbox::Notice;
-use ob_gh::{PrListKind, read_prlist};
+use ob_gh::{PrListCache, PrListKind};
 use ob_mux::TabFocus;
 use ob_proto::state::State;
 use ob_sweep::{
@@ -58,6 +58,16 @@ fn config_of(ctx: &Ctx<'_>) -> Result<ReviewEnvConfig, Failure> {
             .unwrap_or(Value::Null),
     )
     .map_err(|fault| Failure::say(format!("review-env: {fault}")))
+}
+
+pub(crate) fn held_list(ctx: &Ctx<'_>, kind: PrListKind) -> Option<PrListCache> {
+    let reply = ctx
+        .obd?
+        .call("GET", &format!("/view/prlist/{}", kind.name()), None)?;
+
+    serde_json::from_str(&reply.body)
+        .ok()
+        .filter(|_| reply.status == 200)
 }
 
 /// Ask obd to refresh the reviews list; whether it did. Without obd the cache's own age decides.
@@ -229,7 +239,7 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>, session: &dyn Session) -> Result<Value, Fa
     };
     let state: State = serde_json::from_value(root)
         .map_err(|fault| Failure::say(format!("state.json: {fault}")))?;
-    let cache = read_prlist(&ctx.env.meta(), PrListKind::Reviews);
+    let cache = held_list(ctx, PrListKind::Reviews).unwrap_or_default();
     let rows: Vec<ReviewRow> = cache
         .rows
         .iter()

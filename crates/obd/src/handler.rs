@@ -26,6 +26,7 @@ use crate::menu_run::menu_of;
 use crate::perf_run::{PerfHandle, ROUTE as PERF};
 use crate::perf_view::UsageStore;
 use crate::prlist_run::{PrListHandle, is_route};
+use crate::prlist_store::{self, PrListStore};
 use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
@@ -70,6 +71,7 @@ pub struct Core {
     perf: OnceLock<PerfHandle>,
     usage: UsageStore,
     worklist_store: WorklistStore,
+    prlists: PrListStore,
     machine: Arc<MachineStore>,
     view: OnceLock<ViewHandle>,
     sweep: OnceLock<SweepHandle>,
@@ -124,6 +126,7 @@ impl Core {
             perf: OnceLock::new(),
             usage: UsageStore::default(),
             worklist_store: WorklistStore::default(),
+            prlists: PrListStore::default(),
             machine: Arc::default(),
             view: OnceLock::new(),
             sweep: OnceLock::new(),
@@ -267,6 +270,11 @@ impl Core {
     #[must_use]
     pub(crate) const fn worklist_store(&self) -> &WorklistStore {
         &self.worklist_store
+    }
+
+    #[must_use]
+    pub const fn prlists(&self) -> &PrListStore {
+        &self.prlists
     }
 
     #[must_use]
@@ -462,6 +470,8 @@ pub enum Route {
     /// `POST /refresh/worklist`.
     Worklist,
     WorklistResult,
+    PrListRows,
+    PrListResult,
     /// `POST /refresh/top/<ws>`.
     Top,
     /// `POST /refresh/perf`.
@@ -556,6 +566,10 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::POST, CI_LOGS) if core.ci().is_some() => Some(Route::CiLogs),
         (&Method::POST, WORKLIST) if core.worklist().is_some() => Some(Route::Worklist),
         (&Method::POST, WORKLIST_RESULT) => Some(Route::WorklistResult),
+        (&Method::GET, item) if prlist_store::view_kind(item).is_some() => Some(Route::PrListRows),
+        (&Method::POST, item) if prlist_store::result_kind(item).is_some() => {
+            Some(Route::PrListResult)
+        }
         (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
         (&Method::GET, SWEEP) if core.sweep().is_some() => Some(Route::Sweep),
         _ => pane_route(core, method, path),
@@ -589,7 +603,10 @@ fn watch_hint_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
 
 /// The views that read the worktrees: a diff or the local-only work.
 fn reads_worktrees(path: &str) -> bool {
-    diff_of(path).is_some() || local_of(path).is_some() || menu_of(path).is_some()
+    diff_of(path).is_some()
+        || local_of(path).is_some()
+        || menu_of(path).is_some()
+        || path == crate::thread_run::PATH
 }
 
 /// Pick the route.

@@ -9,7 +9,6 @@
 //! TTL, and a back-off after a failure.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -66,7 +65,6 @@ impl PrListKind {
     }
 }
 
-/// `<meta>/prlist-<kind>.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrListCache {
@@ -88,31 +86,6 @@ pub struct PrListCache {
     /// Who `gh` is signed in as, for the reviews list: the login its read searched for, kept for a pane that must not ask `gh`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<String>,
-}
-
-/// The file of a list.
-#[must_use]
-pub(crate) fn prlist_path(meta: &Path, kind: PrListKind) -> PathBuf {
-    meta.join(format!("prlist-{}.json", kind.name()))
-}
-
-/// The stored list; a missing or unreadable file is an empty one.
-#[must_use]
-pub fn read_prlist(meta: &Path, kind: PrListKind) -> PrListCache {
-    std::fs::read_to_string(prlist_path(meta, kind))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
-}
-
-/// Store a list by rename.
-///
-/// # Errors
-/// The text of the I/O failure.
-pub fn write_prlist(meta: &Path, kind: PrListKind, cache: &PrListCache) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(cache).map_err(|err| err.to_string())?;
-    crate::files::write_atomic(&prlist_path(meta, kind), &format!("{text}\n"), 0o644)
-        .map_err(|err| err.to_string())
 }
 
 /// Whether a refresh may keep the cached rows: the probe matches what they were read after, and they are young and whole.

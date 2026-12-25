@@ -42,6 +42,10 @@
       "parent": "app#1",
       "epic": "app#1",
       "epicTitle": "epic",
+      "epicProgress": {
+        "done": 2,
+        "total": 3
+      },
       "level": "task",
       "initiative": "3",
       "initiativeTitle": "Payouts",

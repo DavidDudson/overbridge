@@ -4,7 +4,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
-use ob_work::{Exit, Io, run};
+use ob_work::{Exit, Io, run_with};
 use pretty_assertions::assert_eq;
 
 type Res<T> = Result<T, Box<dyn Error>>;
@@ -30,6 +30,22 @@ fn copy(from: &Path, to: &Path) -> Res<()> {
     Ok(())
 }
 
+struct Listed(PathBuf);
+
+impl ob_work::Server for Listed {
+    fn post(&self, _path: &str, _body: &str) -> Option<(u16, String)> {
+        None
+    }
+
+    fn get(&self, path: &str) -> Option<(u16, String)> {
+        let kind = path.strip_prefix("/view/prlist/")?;
+
+        std::fs::read_to_string(self.0.join(format!("prlist-{kind}.json")))
+            .ok()
+            .map(|text| (200, text))
+    }
+}
+
 /// What the command did over a copy of `source`, in the layout of `record.sh`: the exit, stderr, stdout and the record it wrote.
 fn did(source: &str, args: &[&str]) -> Res<String> {
     let dir = tempfile::tempdir()?;
@@ -43,9 +59,10 @@ fn did(source: &str, args: &[&str]) -> Res<String> {
     };
     let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let exit = run(
+    let exit = run_with(
         &env,
         &words,
+        &Listed(env.meta()),
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,
