@@ -204,7 +204,7 @@ fn name(value: &str) -> Cell {
 
 fn figure(value: Option<i64>, shown: String, token: Token) -> Cell {
     Cell {
-        value: value.map(|value| Value::Number(unsigned(value))),
+        value: value.map(|value| Value::Number(value.cast_unsigned() ^ (1 << 63))),
         text: shown,
         token,
     }
@@ -387,6 +387,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::table::TableState;
 
     const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
 
@@ -478,6 +479,33 @@ mod tests {
                 "full    git push",
                 "        Bash history stores only the leading words"
             ]
+        );
+    }
+
+    #[test]
+    fn context_sorts_runs_that_reclaimed_below_those_that_added_nothing() {
+        let mut perf = perf();
+        let base = perf.commands[0].clone();
+        perf.commands = [("some", -100), ("none", 0), ("most", -5000)]
+            .map(|(label, context)| PerfCommand {
+                label: label.to_owned(),
+                mean_context: Some(context),
+                ..base.clone()
+            })
+            .to_vec();
+        let columns = History::Commands.columns();
+        let mut state = TableState::default();
+        state.sort_by(columns, 7);
+
+        let shown = state.table(columns, History::Commands.rows(&perf));
+
+        assert_eq!(
+            shown
+                .rows
+                .iter()
+                .map(|row| row.cells[0].text.as_str())
+                .collect::<Vec<_>>(),
+            ["none", "some", "most"]
         );
     }
 
