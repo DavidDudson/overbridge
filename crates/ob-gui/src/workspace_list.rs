@@ -55,7 +55,7 @@ fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
         if let Some(reason) = choice.reason {
             item = item.disabled(reason);
         }
-        if choice.action == Action::Delete {
+        if choice.action == Action::Dismiss {
             entries.push(Entry::Separator);
             item = item.destructive();
         }

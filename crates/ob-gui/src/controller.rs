@@ -22,6 +22,7 @@ pub(crate) enum Outcome {
     /// Redraw or nothing: the state already changed.
     Idle,
     Quit,
+    Remove(String),
     /// A top-panel button was chosen; its `<repo>/<id>` key.
     Press(String),
     /// An orchestration tab was chosen, by its name.
@@ -619,6 +620,8 @@ impl Controller {
             return self.freeze();
         } else if action == Action::Delete {
             return self.kill();
+        } else if action == Action::Dismiss {
+            return self.on_selected(Outcome::Remove);
         } else if action == Action::Restart {
             return self.restart();
         } else if action == Action::Edit {
@@ -860,6 +863,7 @@ mod tests {
             (Action::Open, Outcome::PullRequest("c".to_owned())),
             (Action::Restart, Outcome::Act(relaunch_call("c"))),
             (Action::Freeze, Outcome::Act(icebox_call("c"))),
+            (Action::Dismiss, Outcome::Remove("c".to_owned())),
             (
                 Action::Delete,
                 Outcome::Notice("press d again to kill c; unsaved work is lost".to_owned()),

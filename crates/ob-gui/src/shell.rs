@@ -23,8 +23,10 @@ use ob_gui_api::{
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
-use ob_gui_views::{DiffTarget, FetchError, GuiViewsSection, ViewLine, start_call, std_duration};
-use ob_proto::gui::WorkRow;
+use ob_gui_views::{
+    ActionCall, DiffTarget, FetchError, GuiViewsSection, ViewLine, start_call, std_duration,
+};
+use ob_proto::gui::{LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::Actions;
@@ -58,6 +60,8 @@ use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice};
 use crate::proposals_host::{self, ProposalsHost};
 use crate::rail;
+use crate::removal;
+use crate::removal_view;
 use crate::requests_host::{Job, RequestsHost};
 use crate::review_host::{self, ReviewHost};
 use crate::screens::{self, SCREENS};
@@ -90,6 +94,8 @@ const NOTICES_BOTTOM: f32 = 68.0;
 /// The height of the strip over a diff that switches its scope.
 const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
 /// How long a bench run lets the window settle before its idle hold starts.
+const LOCAL_READ: Duration = Duration::from_secs(60);
+const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
@@ -105,6 +111,11 @@ fn hidden_label(files: usize, lines: u64) -> String {
 fn load_task(loader: Option<Loader>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
     cx.background_executor()
         .spawn(async move { loader.map(|loader| loader.load()) })
+}
+
+fn local_task(daemon: Daemon, ws: String, cx: &AsyncApp) -> Task<Result<LocalWork, String>> {
+    cx.background_executor()
+        .spawn(async move { removal::read(&daemon.within(LOCAL_READ), &ws) })
 }
 
 /// Hands a loaded diff to the shell; false once the shell is gone.
@@ -217,6 +228,7 @@ pub(crate) struct Shell {
     section: GuiViewsSection,
     /// Where actions the list keys ask for are posted.
     actions: Actions,
+    removing: Option<String>,
     /// A line under the workspace list: a prompt for the next key, or why an action failed.
     notice: Option<String>,
     /// The notices of workspaces that changed, over the window.
@@ -371,6 +383,7 @@ impl Shell {
             settings: launch.settings,
             section,
             actions: Actions::new(root_for_actions, actions_daemon),
+            removing: None,
             notice: None,
             focus,
             reported: false,
@@ -2042,6 +2055,100 @@ impl Shell {
     }
 
     /// Does what a key press asked of the window.
+    fn ask_removal(&mut self, ws: String, window: &Window, cx: &Context<'_, Self>) {
+        let Some(daemon) = self.daemon.clone() else {
+            self.notice = Some(format!("no server to ask what {ws} holds"));
+            return;
+        };
+        if self.removing.is_some() {
+            return;
+        }
+        self.removing = Some(ws.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let read = local_task(daemon, ws.clone(), cx).await;
+            this.update_in(cx, |shell, window, cx| {
+                shell.removing = None;
+                match read {
+                    Ok(work) => shell.show_removal(&ws, &work, window, cx),
+                    Err(message) => shell.notice = Some(message),
+                }
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn show_removal(
+        &self,
+        ws: &str,
+        work: &LocalWork,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let face = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| card.ws == ws)
+            .map_or_default(|card| card.face.clone());
+        let name = face
+            .item
+            .as_deref()
+            .map_or_else(|| ws.to_owned(), empty_state::item_name);
+        let removal = removal::removal(&name, face.title.as_deref(), work);
+        let answer = |call: ActionCall| {
+            let (shell, ws) = (cx.entity().downgrade(), ws.to_owned());
+            move |_: &mut Window, cx: &mut App| {
+                let _gone = shell.update(cx, |shell, cx| shell.send_removal(&ws, &call, cx));
+            }
+        };
+        let mut dialog = removal_view::dialog(&removal, &self.theme)
+            .on_confirm(answer(removal.confirm.call.clone()));
+        if let Some(lose) = removal.lose {
+            dialog = dialog.other(lose.label, answer(lose.call));
+        }
+        dialog.open(&self.theme, window, cx);
+    }
+
+    fn send_removal(&mut self, ws: &str, call: &ActionCall, cx: &mut Context<'_, Self>) {
+        let pending = match self.actions.prepare(call) {
+            Ok(pending) => pending.within(REMOVAL_LIMIT),
+            Err(message) => {
+                self.notice = Some(message);
+                cx.notify();
+                return;
+            }
+        };
+        let progress = format!("removing {ws}\u{2026}");
+        self.notice = Some(progress.clone());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let sent = cx
+                .background_executor()
+                .spawn(async move { pending.send() })
+                .await;
+            this.update(cx, |shell, cx| shell.removal_sent(sent, &progress, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn removal_sent(
+        &mut self,
+        sent: Result<(), String>,
+        progress: &str,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Err(message) = sent {
+            self.notice = Some(message);
+        } else if self.notice.as_deref() == Some(progress) {
+            self.notice = None;
+        }
+        cx.notify();
+    }
+
     fn carry_out(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
         match outcome {
             Outcome::Idle | Outcome::Tab(_) => {}
@@ -2056,6 +2163,7 @@ impl Shell {
             }
             Outcome::Press(button) => self.press_button(&button, cx),
             Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
+            Outcome::Remove(ws) => self.ask_removal(ws, window, cx),
             Outcome::Notice(message) => self.notice = Some(message),
             Outcome::Link(url) => cx.open_url(&url),
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),

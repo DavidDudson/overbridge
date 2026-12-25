@@ -163,6 +163,10 @@ impl Daemon {
     }
 
     /// The socket this daemon is reached on.
+    pub(crate) fn within(&self, limit: Duration) -> Self {
+        Self::new(self.sock.clone(), limit)
+    }
+
     pub(crate) fn sock(&self) -> &std::path::Path {
         &self.sock
     }

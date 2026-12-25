@@ -39,7 +39,7 @@ pub(crate) fn choices(card: &Card, listed: bool) -> [Choice; 6] {
         of("Restart agent", Action::Restart, frozen),
         of("Freeze", Action::Freeze, frozen),
         of("Thaw", Action::Freeze, thawed),
-        of("Remove workspace…", Action::Delete, None),
+        of("Remove workspace…", Action::Dismiss, None),
     ]
 }
 
