@@ -440,6 +440,7 @@ An armada runs an epic or a set of tickets: a list of items and what each waits 
 - Dev loop:
   - `loop-item`, the sole work-item entry point: scope gate, plan approval, implement, self-review, then PR and green build. `--no-pr` or `loop.pr: false` stops before the PR.
   - `scope-item`
+  - `plan`: asks every open design question, gathers a design (made with Claude Design when there is none), example API and schema shapes and a benchmark baseline, then publishes a one-page plan for approval. `loop-item` runs it before plan mode.
   - `propose-changes` (comments mode, only where comments need approval, replaces `comment-recommend`)
   - `pickup` (also picks up a PR by URL, number, item id or branch)
   - `merge-main`, which also rebases
@@ -1907,6 +1908,7 @@ Four audited commands give an agent the few privileged actions it needs. Each is
   - It takes no path. It can remove only `index.lock` in the git dir of this workspace's own worktree of that repo (found from the worktree's `.git` file, checked from both ends, without running git).
   - It removes it only when it is a plain file older than 60 s and no git process holds that worktree: none has its working directory, command line or `GIT_DIR`/`GIT_INDEX_FILE`/`GIT_WORK_TREE` there. A git whose working directory cannot be read counts as holding it (macOS cannot read it, so a running git there always blocks).
   - It re-checks just before the unlink.
+- `overbridge plan page <plan.json> [--check]` checks a plan manifest and writes `plan.html` beside it, for the agent to publish as an artifact. It refuses a `goal`, `architecture` or `pattern` that is empty or too long to skim, and open questions. It also refuses a `ui` change with no design, an `api` or `db` change with no example, and a `perf` change with no baseline of at least three runs. The manifest's files must sit in the workspace or its scratch folder.
 - `overbridge pr receipts <repo> <manifest.json> [--pr n] [--check]` checks the evidence a PR owes and publishes it. The manifest lists entries of kind `screenshot`, `recording`, `perf`, `transcript` or `diagram` ([format](../plugin/skills/ship-pr/receipts.md)).
   - It is refused while an entry has no evidence, an entry marked `changed` has no `before`, a benchmark has under three runs a side, misses a target or improves no metric, or a file looks like it holds a credential. `waived` records the user's acceptance of a gap. `--check` only reports.
   - Publishing writes the `receipts` [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts), adds `receipts-interactive` (before/after sliders) for still-image pairs, and puts screenshots, recordings and benchmarks in the PR body at the `<!-- receipts -->` marker or over an earlier block.

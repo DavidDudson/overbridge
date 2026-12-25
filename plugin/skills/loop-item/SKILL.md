@@ -19,7 +19,7 @@ Two modes, set per run:
 | full (default) | `ship-pr`: open the PR, then leave it to the watch |
 | stop before PR (`--no-pr`, or `loop.pr: false` in `overbridge.yml` / the root `config.yml`) | stop with the reviewed work committed on the claimed branch; push nothing and open no PR |
 
-Both modes stop for the user at the scope gate (`SPLIT`/`CLARIFY`) and at plan approval. They stop again only if the work outgrows its scope (step 6) or a review finding cannot be fixed (step 7). Plan approval is never skipped, and it continues straight into the work. The one exception is `loop.approve: auto` (default `ask`), for unwatched runs. The loop then treats its own plan and scope as approved. However, the scope gate still stops it.
+Both modes stop for the user at the scope gate (`SPLIT`/`CLARIFY`), at the planning questions and at plan approval. They stop again only if the work outgrows its scope (step 6) or a review finding cannot be fixed (step 7). Plan approval is never skipped, and it continues straight into the work. The one exception is `loop.approve: auto` (default `ask`), for unwatched runs. The loop then treats its own plan and scope as approved. However, the scope gate still stops it.
 
 This is the only item entry point. It chains other skills without redoing their steps: `scope-item` and `ship-pr`, plus `mob-review` when the `overbridge-review` plugin is installed. `ship-pr` itself needs that plugin unless `review.ship-pr` is `false`.
 
@@ -79,28 +79,35 @@ Read `claim.md` (beside this file) and follow it. It ends at step 5 here, or sto
 
 ## 5. Plan mode (STOP: the user approves)
 
-First record the criteria. Read `../workspace/tasks.md` (from this skill's folder): it holds the task commands, the resolutions and the finish rule. Then, for each acceptance criterion from step 2 that `overbridge task ls` does not list, run `overbridge task add "<item id> <letter>: <criterion>" --kind ac`. Do this before plan mode, which is read-only.
+Run the `plan` skill (`../plan/SKILL.md`) up to its approval step: it asks the open questions, gathers designs, example contracts and baselines, and publishes the plan page. Then record the criteria. Read `../workspace/tasks.md` (from this skill's folder): it holds the task commands, the resolutions and the finish rule. Then, for each acceptance criterion from step 2 that `overbridge task ls` does not list, run `overbridge task add "<item id> <letter>: <criterion>" --kind ac`. Do this before plan mode, which is read-only.
 
 Run `overbridge phase plan` so the sidebar shows the workspace as planning.
 
 `ext: plan`: use `ext.plan` from `skill begin` if present (what the plan must cover).
 
-Enter plan mode, in every mode and however the run started (typed, `overbridge start`, the orchestrator). Plan sections:
+Enter plan mode, in every mode and however the run started (typed, `overbridge start`, the orchestrator). The plan leads with what a person approves:
+
+- **Page**: the plan page's link, when the `plan` skill published one.
+- **Goal**: one sentence.
+- **Architecture**: the core idea in a few lines.
+- **Pattern**: the one being implemented, and where the code already uses it.
+- **Decisions**: each choice that is hard to undo, and what it rejected.
+
+Below them, the detail:
 
 - **Scope**: the scope verdict and its reason, so approving the plan approves the scope.
 - **Mode**: full, or stop before the PR.
-- **Goal**: one sentence.
 - **Acceptance criteria**: the lettered list, copied from the item.
-- **Assumptions**: every guess the plan rests on, one line each. Tag it `verified` (name the file or command), `asked` (the user's answer) or `assumed` (say what breaks if it is wrong). An `assumed` line a cheap look-up could settle is a defect: look it up. Move any `assumed` line that changes behaviour or scope to **Open questions**.
+- **Assumptions**: every guess the plan rests on, one line each. Tag it `verified` (name the file or command), `asked` (the user's answer) or `assumed` (say what breaks if it is wrong). An `assumed` line a cheap look-up could settle is a defect: look it up. Ask about any `assumed` line that changes behaviour or scope, as the `plan` skill says.
 - **Design**: the data shape and the one owner of each piece of state. When the change crosses a module or crate boundary, give two shapes and say why this one.
 - **Extension points**: what will vary next (languages, tools, keys, platforms). Say where a new case is added, and whether that is a data entry or a code edit. Prefer the data entry. `none: <reason>` is valid. Never add a table for a single case.
 - **Approach**: ordered steps, riskiest first. Name the files and modules touched.
 - **Receipts**: what the PR has to show, one line per entry: criterion, kind and what is captured, per the table in `../ship-pr/receipts.md`. A change to existing behaviour names its `before`. `none: <reason>` is valid.
 - **Not doing**: nearby work left alone on purpose.
 - **Test approach**: for each criterion, give the seam it is tested at, the test that proves it and its level. The levels are unit, integration and end to end. Or say why it is not worth a test. Name the tests you expect to keep: a repro that proves the change once is deleted, not committed. Use the repo's own commands from `overbridge config get commands.test` and `commands.typecheck` (unset means the repo has none). Run each through `overbridge check <repo> -- <command>`.
-- **Open questions**: anything you could not settle from the item.
+- **Open questions**: none. The `plan` skill's rounds settle them; an unattended run records its answers under **Assumptions**.
 
-With `config.loop.approve` = `auto`, skip the stop. Write the same sections as a text block headed "plan and scope self-approved (loop.approve: auto)". Keep its goal and approach for the PR body (never its assumptions, open questions or what it leaves undone), and carry straight on to step 6 in the same turn. This never overrides a `SPLIT` or `CLARIFY` from step 3.
+With `config.loop.approve` = `auto`, skip the stop. Write the same sections as a text block headed "plan and scope self-approved (loop.approve: auto)". Keep its goal, approach and page link for the PR body (never its assumptions, open questions or what it leaves undone), and carry straight on to step 6 in the same turn. This never overrides a `SPLIT` or `CLARIFY` from step 3.
 
 Otherwise do not implement before approval. When the user approves the plan and its scope, carry straight on to step 6 in the same turn. If they change the plan or reject it, revise and ask again.
 Keep the approved plan for the PR body's summary and the outgrown-scope check in step 6.
@@ -111,7 +118,7 @@ Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` f
 
 Then, however the plan was approved, add one task per step of its approach: `overbridge task add "<step>"`. Add `--after <id>` where a step needs an earlier one. A criterion the plan added or changed gets its own `--kind ac` task, and the one it replaces is resolved `obsolete`. A criterion a later stack layer delivers is resolved `blocked`, naming the layer; `task start` reopens it there.
 
-- Write the plan's receipts to `receipts.json` (`../ship-pr/receipts.md`) and capture every `before` first, while the old behaviour still runs.
+- Write the plan's receipts to `receipts.json` (`../ship-pr/receipts.md`) and capture every `before` first, while the old behaviour still runs. A `perf` receipt takes the plan's baseline as its `before` and its target as `target`.
 - Follow the plan's order, riskiest first.
 - `overbridge task start` each step as you begin it and resolve it as it ends. Resolve a criterion `done` only once its proof passes, with the proof in `--note`. A re-plan resolves dropped steps `obsolete` and adds the new ones.
 - Surgical diff: every changed line traces to an acceptance criterion or the plan. Do not tidy neighbouring code; mention unrelated problems in the report. Remove only what your change orphaned.
@@ -175,7 +182,7 @@ Full mode, one line: item id, branch, PR URL, build status ("left to the watch")
 ## Rules
 
 - With `--tech-debt`, file through `overbridge item create --tech-debt`, never a stray item. Measure in the step 1a investigation, do not guess. Do not ask before filing or before coding (the only stops are the scope gate and plan approval).
-- Never skip the scope gate, in any mode and however the run started. Never skip plan approval either, unless `loop.approve` is `auto`. Apart from those, do not stop to ask: not for the PR or the build.
+- Never skip the scope gate, in any mode and however the run started. Never skip plan approval either, unless `loop.approve` is `auto`. Apart from those and the `plan` skill's questions before approval, do not stop to ask: not for the PR or the build.
 - Never push or open the PR before the self-review, and never in stop-before-PR mode.
 - Write files and commands for the shell the user runs, and do not assume bash.
 - Put scratch files in the scratchpad or a `scratch-tree`, and remove the ones you made before the run ends. Leave nothing untracked in the worktree.

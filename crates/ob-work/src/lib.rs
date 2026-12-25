@@ -39,6 +39,7 @@ mod local_review;
 mod lsp;
 mod node_args;
 mod phase;
+mod plan_page;
 mod pr_act;
 mod pr_automerge;
 mod pr_checks;
@@ -101,6 +102,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr", "reply"],
     &["pr", "resolve"],
     &["pr", "receipts"],
+    &["plan", "page"],
     &["whoami"],
     &["phase"],
     &["task"],
@@ -228,6 +230,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["pr", "receipts", rest @ ..] if !pr_thread::shadowed(env, "receipts") => {
             pr_receipts::run(env, &GitCli, server, rest, io)
         }
+        ["plan", "page", rest @ ..] => plan_page::run(env, rest, io),
         ["item", rest @ ..] => match rest {
             [
                 "view" | "from-branch" | "branch" | "assigned" | "brief" | "create" | "edit"
@@ -371,6 +374,7 @@ mod tests {
                 "init",
                 "repo",
                 "scratch-tree",
+                "plan",
                 "stack",
                 "pr",
                 "prs",

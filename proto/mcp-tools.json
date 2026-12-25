@@ -1297,6 +1297,32 @@
     {
       "positionals": [
         {
+          "name": "manifest",
+          "description": "Path to the plan JSON manifest",
+          "required": true,
+          "example": "plan.json"
+        }
+      ],
+      "flags": [
+        {
+          "name": "check",
+          "description": "Only report the gaps; writes nothing",
+          "type": "boolean",
+          "example": true
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "plan_page",
+      "cli": [
+        "plan",
+        "page"
+      ],
+      "description": "Check a plan manifest is ready to approve (designs, example contracts, benchmark baselines, a short essence), then render it beside the manifest as plan.html for the artifact tool to publish."
+    },
+    {
+      "positionals": [
+        {
           "name": "id",
           "description": "Item id: a number or key",
           "required": true,

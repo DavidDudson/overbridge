@@ -20,7 +20,7 @@ const MAX_TEXT: u64 = 20 * 1024;
 const MAX_MANIFEST: u64 = 256 * 1024;
 
 /// Where a manifest's paths start, and the folders they may not leave.
-pub(super) struct Folder {
+pub(crate) struct Folder {
     base: PathBuf,
     roots: Vec<PathBuf>,
 }
@@ -32,7 +32,7 @@ impl Folder {
 
         if !self.roots.iter().any(|root| file.starts_with(root)) {
             return Err(Refusal(format!(
-                "receipts must be inside this workspace's folder or its scratch folder. {path} is not"
+                "files must be inside this workspace's folder or its scratch folder. {path} is not"
             )));
         }
         let size = std::fs::metadata(&file).map_err(|_why| unreadable())?.len();
@@ -56,6 +56,57 @@ impl Folder {
         }
 
         Ok(text)
+    }
+
+    pub(crate) fn open(env: &Env, ws: &str, path: &str) -> Result<(Self, String), Refusal> {
+        let roots = [env.root.join(ws), env.meta().join("tmp").join(ws)]
+            .iter()
+            .filter_map(|root| real_path(root))
+            .collect();
+        let mut folder = Self {
+            base: env.cwd.clone(),
+            roots,
+        };
+        let text = folder.text(path, MAX_MANIFEST)?;
+
+        if let Some(parent) = resolve(&env.cwd, Path::new(path)).parent() {
+            folder.base = parent.to_path_buf();
+        }
+
+        Ok((folder, text))
+    }
+
+    pub(crate) fn beside(&self, name: &str) -> PathBuf {
+        self.base.join(name)
+    }
+
+    pub(crate) fn picture(&self, path: &str) -> Result<Vec<u8>, Refusal> {
+        let (file, size) = self.file(path)?;
+        let refused = || {
+            Refusal(format!(
+                "{path} is not a PNG, JPEG, GIF, WebP or SVG picture of at most 10 MB"
+            ))
+        };
+
+        if size > MAX_IMAGE {
+            return Err(refused());
+        }
+        let bytes =
+            std::fs::read(&file).map_err(|_why| Refusal(format!("{path} cannot be read")))?;
+
+        if is_image(&bytes) {
+            return Ok(bytes);
+        }
+        if !bytes.starts_with(b"<svg") {
+            return Err(refused());
+        }
+        if std::str::from_utf8(&bytes).is_ok_and(holds_secret) {
+            return Err(Refusal(format!(
+                "{path} looks like it holds a credential: redact it"
+            )));
+        }
+
+        Ok(bytes)
     }
 
     /// The image or video at `path`.
@@ -166,21 +217,9 @@ fn is_video(head: &[u8]) -> bool {
 
 /// The manifest at `path` (from the current folder), with the folder its own paths start at.
 pub(super) fn load(env: &Env, ws: &str, path: &str) -> Result<(Folder, Manifest), Refusal> {
-    let roots = [env.root.join(ws), env.meta().join("tmp").join(ws)]
-        .iter()
-        .filter_map(|root| real_path(root))
-        .collect();
-    let mut folder = Folder {
-        base: env.cwd.clone(),
-        roots,
-    };
-    let text = folder.text(path, MAX_MANIFEST)?;
+    let (folder, text) = Folder::open(env, ws, path)?;
     let manifest: Manifest = serde_json::from_str(&text)
         .map_err(|why| Refusal(format!("{path} is not a receipts manifest: {why}")))?;
-
-    if let Some(parent) = resolve(&env.cwd, Path::new(path)).parent() {
-        folder.base = parent.to_path_buf();
-    }
 
     Ok((folder, manifest))
 }
