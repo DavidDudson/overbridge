@@ -1,8 +1,8 @@
 use std::io::Write;
 
 use ob_cli::Env;
-use ob_proto::gui::{TopEditor, TopMenu, TopMenuButton};
-use ob_top_cmd::{Action, Snapshot, TopPane, buttons, custom_labels};
+use ob_proto::gui::{TopEditor, TopKey, TopKeyAction, TopMenu, TopMenuButton, TopMenuPr};
+use ob_top_cmd::{Act, Action, Snapshot, TopPane, activate, buttons, custom_labels};
 
 use crate::host::{Machine, Parts, on_path, resolved};
 use crate::io::{RunIo, drive};
@@ -111,7 +111,19 @@ fn workspace(env: &Env, named: Option<String>) -> Option<String> {
     named.or_else(|| env.name.clone())
 }
 
-fn menu(snap: &Snapshot, kept: Option<String>, installed: &dyn Fn(&str) -> bool) -> TopMenu {
+fn menu(
+    snap: &Snapshot,
+    kept: Option<String>,
+    installed: &dyn Fn(&str) -> bool,
+    prs: &dyn Fn(&[String]) -> Vec<TopMenuPr>,
+) -> TopMenu {
+    let linked: Vec<String> = snap
+        .links
+        .iter()
+        .filter(|link| link.pr.is_some())
+        .map(|link| link.url.clone())
+        .collect();
+
     let editor = buttons(snap).into_iter().find_map(|button| {
         let Action::Editor { cmd, .. } = button.action else {
             return None;
@@ -140,7 +152,41 @@ fn menu(snap: &Snapshot, kept: Option<String>, installed: &dyn Fn(&str) -> bool)
                 label,
             })
             .collect(),
+        keys: keys(snap),
+        prs: prs(&linked),
     }
+}
+
+fn keys(snap: &Snapshot) -> Vec<TopKey> {
+    let app = |at: usize| {
+        let app = snap.apps.get(at)?;
+
+        Some((app.repo.clone(), app.id.clone()))
+    };
+
+    buttons(snap)
+        .into_iter()
+        .filter_map(|button| {
+            let key = button.key?;
+            let action = match activate(&button, snap)? {
+                Act::Open(url) => TopKeyAction::Open { url },
+                Act::Start(at) => app(at).map(|(repo, id)| TopKeyAction::Start { repo, id })?,
+                Act::Stop(at) => app(at).map(|(repo, id)| TopKeyAction::Stop { repo, id })?,
+                Act::Spawn(_)
+                | Act::Run(_)
+                | Act::Pane(_)
+                | Act::Cleanup
+                | Act::Ready { .. }
+                | Act::Merge(_)
+                | Act::Back => return None,
+            };
+
+            Some(TopKey {
+                key: key.to_string(),
+                action,
+            })
+        })
+        .collect()
 }
 
 /// The exit code; none for another command.
@@ -169,7 +215,7 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
             let never = |_: &str| false;
             let snap = System::new(env, &never, &|| None).snapshot(&ws, &workspace_scope(env, &ws));
 
-            match serde_json::to_string(&menu(&snap, (io.kept)(&ws), &on_path)) {
+            match serde_json::to_string(&menu(&snap, (io.kept)(&ws), &on_path, io.prs)) {
                 Ok(text) => {
                     say(io.out, &text);
 
@@ -261,9 +307,12 @@ mod tests {
             {"repo":"web","id":"age","label":"Age","side":"left","run":false,"env":{},"url":null,"text":"2d","color":null}]}"#,
         )?;
 
-        let got = menu(&snap, Some("w1 is not finished".to_owned()), &|name| {
-            name == "zeditor"
-        });
+        let got = menu(
+            &snap,
+            Some("w1 is not finished".to_owned()),
+            &|name| name == "zeditor",
+            &|_| Vec::new(),
+        );
 
         assert_eq!(
             serde_json::to_value(got)?,
@@ -277,6 +326,29 @@ mod tests {
                     {"key": "web/ci", "label": "web CI: green"},
                 ],
             })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_menu_keys_open_links_and_toggle_apps_as_the_pane_does() -> Result<(), serde_json::Error>
+    {
+        let snap: Snapshot = serde_json::from_str(
+            r#"{"ws":"w1","dir":"/w/w1","headline":null,"title":null,"usage":null,"ide":null,"editor":"zed","panes":null,"back":null,"cleanup":true,"message":null,"custom":[],
+            "links":[{"label":"api#3","url":"https://pr.test/3","status":null,"item":null}],
+            "apps":[{"repo":"api","id":"web","label":"Web","status":"stopped","available":true,"port":null,"url":null},
+            {"repo":"api","id":"db","label":"DB","status":"running","available":true,"port":5432,"url":null}]}"#,
+        )?;
+
+        let got = menu(&snap, None, &|_| false, &|_| Vec::new());
+
+        assert_eq!(
+            serde_json::to_value(got.keys)?,
+            serde_json::json!([
+                {"key": "p", "kind": "open", "url": "https://pr.test/3"},
+                {"key": "1", "kind": "start", "repo": "api", "id": "web"},
+                {"key": "2", "kind": "stop", "repo": "api", "id": "db"},
+            ])
         );
         Ok(())
     }

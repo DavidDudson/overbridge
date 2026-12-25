@@ -139,7 +139,7 @@ pub(crate) const CHORDS: [Chord; 20] = [
     ),
     chord("alt-x", "Close tab", is_close_tab),
     chord("alt-t", "Top pane", is_toggle_top),
-    chord("alt-n", "Turns panel", is_toggle_turns),
+    chord("alt-n", "Turns drawer", is_toggle_turns),
     chord("alt-escape", "Back to the list", is_leave),
     chord("alt-s", "Agent or shell", is_toggle_shell),
     chord("alt-d", "Diff", is_toggle_diff),

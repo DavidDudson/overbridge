@@ -36,6 +36,14 @@ fn top_refresh_served() -> ob_top_run::Serve {
 }
 
 pub(crate) fn usage_sample() -> Option<serde_json::Value> {
+    server_view("/view/usage")
+}
+
+pub(crate) fn machine_view() -> Option<serde_json::Value> {
+    server_view("/view/machine")
+}
+
+fn server_view(path: &str) -> Option<serde_json::Value> {
     let client = obd_client::Client::from_env(
         |key| std::env::var(key).ok(),
         rustix::process::getuid().as_raw(),
@@ -47,7 +55,7 @@ pub(crate) fn usage_sample() -> Option<serde_json::Value> {
         timeout: Some(std::time::Duration::from_secs(2)),
         body: None,
     };
-    let reply = client.call("GET", "/view/usage", &opts)?;
+    let reply = client.call("GET", path, &opts)?;
 
     serde_json::from_str(&reply.body)
         .ok()
@@ -71,6 +79,7 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
     let cleanable =
         |ws: &str| ob_life::workspace_cleanable(&env, ws, std::time::Duration::from_secs(5));
     let kept = |ws: &str| ob_life::cleanup_refusal(&env, ws, std::time::Duration::from_secs(5));
+    let prs = |urls: &[String]| ob_prs_run::menu_prs(&env, urls);
     let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
     let code = ob_top_run::run(
         &env,
@@ -84,6 +93,7 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
             cleanable: &cleanable,
             sample: &usage_sample,
             kept: &kept,
+            prs: &prs,
             terminal: std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
             out: &mut out,
             err: &mut err,

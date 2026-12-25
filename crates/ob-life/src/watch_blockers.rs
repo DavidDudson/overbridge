@@ -90,7 +90,12 @@ fn waiting_marks<'state>(
         specs
             .iter()
             .find(|spec| spec.name == repo)
-            .and_then(|spec| owner_repo(&spec.url))
+            .and_then(|spec| {
+                spec.url
+                    .parse::<GithubRepo>()
+                    .ok()
+                    .map(|repo| repo.to_string())
+            })
     };
 
     marks_waiting(state, slug_of, gone)
@@ -183,23 +188,4 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     }
 
     Ok(())
-}
-
-/// `owner/repo` of a GitHub remote url.
-pub(crate) fn owner_repo(url: &str) -> Option<String> {
-    url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    #[rstest::rstest]
-    #[case("git@github.com:o/r.git", Some("o/r"))]
-    #[case("https://github.com@github.com/o/r.git", Some("o/r"))]
-    #[case("https://github.com/o/r/", Some("o/r"))]
-    #[case("https://github.com/o/r/extra", None)]
-    #[case("https://example.com/o/r", None)]
-    #[case("https://notgithub.com/o/r", None)]
-    fn the_slug_is_the_github_owner_and_repo(#[case] url: &str, #[case] want: Option<&str>) {
-        assert_eq!(super::owner_repo(url).as_deref(), want);
-    }
 }

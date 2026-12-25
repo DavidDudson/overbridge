@@ -212,7 +212,7 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
             });
             respond(&mut stream, reply.status, &reply.body);
         }
-        ("POST", data::ACTION_PATH | data::LOG_PATH) => {
+        ("POST", data::ACTION_PATH | data::LOG_PATH | data::ENSURE_ROOT_PATH) => {
             let (status, body) = table
                 .get(path)
                 .map_or((202, "{}"), |reply| (reply.status, reply.body.as_str()));

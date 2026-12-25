@@ -1,47 +1,50 @@
-//! A narrow window has no turns column; Alt-N shows the turns where the top pane is.
-
 use ob_gui_api::metrics::size;
 
 /// At most.
 const TOP_SHARE: f32 = 0.45;
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum Turns {
-    Beside(f32),
-    /// While they have the keyboard.
-    InPlaceOfTop,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum TopRow {
-    Both { turns_width: f32 },
-    TopOnly,
-    TurnsOnly,
-}
-
-impl Turns {
-    pub(crate) const fn row(self, turns_focused: bool) -> TopRow {
-        match self {
-            Self::Beside(turns_width) => TopRow::Both { turns_width },
-            Self::InPlaceOfTop if turns_focused => TopRow::TurnsOnly,
-            Self::InPlaceOfTop => TopRow::TopOnly,
-        }
-    }
-}
 
 /// Logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Layout {
     pub(crate) sidebar: f32,
     pub(crate) top: f32,
-    pub(crate) turns: Turns,
     pub(crate) diff: Option<f32>,
+    pub(crate) panel: f32,
 }
 
 const DIFF_FILES: f32 = 372.0;
 
 pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
+}
+
+pub(crate) fn drawer_budget(height: f32, top: f32, header: u16) -> f32 {
+    (room_below(height, header) - top).clamp(0.0, top)
+}
+
+pub(crate) fn top_beside_drawer(height: f32, top: f32, header: u16) -> f32 {
+    let row = drawer_height(Some(1), f32::MAX) - drawer_height(None, 0.0);
+
+    top.min((room_below(height, header) - row).max(0.0))
+}
+
+fn room_below(height: f32, header: u16) -> f32 {
+    let chrome = size::TITLE_BAR + size::STATUS_BAR + size::PANE_HEADER;
+    let terminal = f32::from(size::MIN_TERMINAL);
+
+    height - f32::from(chrome) - f32::from(header) - drawer_height(None, 0.0) - terminal
+}
+
+pub(crate) fn drawer_height(rows: Option<usize>, budget: f32) -> f32 {
+    let row = f32::from(size::TOOL_ROW);
+    let pad = f32::from(size::DRAWER_PAD);
+    let body = rows.map_or(0.0, |count| {
+        let count = f32::from(u16::try_from(count).unwrap_or(u16::MAX));
+
+        count.mul_add(row, pad * 2.0).min(budget)
+    });
+
+    pad.mul_add(2.0, row) + body + 1.0
 }
 
 /// The configured list width and top pane height are upper limits.
@@ -60,17 +63,12 @@ pub(crate) fn layout(
     } else {
         f32::from(list_width)
     };
-    let turns = if narrow {
-        Turns::InPlaceOfTop
-    } else {
-        Turns::Beside(f32::from(size::TURNS).min((width - sidebar) / 2.0))
-    };
 
     Layout {
         sidebar,
         top: f32::from(top_height).min(height * TOP_SHARE),
-        turns,
         diff: (!narrow).then(|| f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0)),
+        panel: f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0),
     }
 }
 
@@ -85,30 +83,21 @@ mod tests {
         let cases = [
             (
                 (1280.0, 720.0, 360, 300),
-                (360.0, 300.0, Turns::Beside(420.0), Some(432.0)),
+                (360.0, 300.0, Some(432.0), 432.0),
             ),
             (
                 (1101.0, 800.0, 360, 300),
-                (360.0, 300.0, Turns::Beside(370.5), Some(370.5)),
+                (360.0, 300.0, Some(370.5), 370.5),
             ),
-            (
-                (1100.0, 800.0, 360, 300),
-                (272.0, 300.0, Turns::InPlaceOfTop, None),
-            ),
-            (
-                (800.0, 500.0, 360, 300),
-                (272.0, 225.0, Turns::InPlaceOfTop, None),
-            ),
-            (
-                (900.0, 800.0, 240, 200),
-                (240.0, 200.0, Turns::InPlaceOfTop, None),
-            ),
+            ((1100.0, 800.0, 360, 300), (272.0, 300.0, None, 414.0)),
+            ((800.0, 500.0, 360, 300), (272.0, 225.0, None, 264.0)),
+            ((900.0, 800.0, 240, 200), (240.0, 200.0, None, 330.0)),
         ];
-        for ((width, height, list, top), (sidebar, height_of_top, turns, diff)) in cases {
+        for ((width, height, list, top), (sidebar, height_of_top, diff, panel)) in cases {
             let expected = Layout {
+                panel,
                 sidebar,
                 top: height_of_top,
-                turns,
                 diff,
             };
             assert_eq!(
@@ -120,28 +109,33 @@ mod tests {
     }
 
     #[test]
-    fn the_rail_keeps_its_own_width_and_leaves_the_turns_the_rest() {
+    fn the_drawer_leaves_the_terminal_room() {
         let cases = [
-            (1280.0, 52.0, Turns::Beside(420.0)),
-            (800.0, 52.0, Turns::InPlaceOfTop),
+            (800.0, 300.0, 214.0),
+            (720.0, 300.0, 134.0),
+            (500.0, 225.0, 0.0),
+            (300.0, 135.0, 0.0),
         ];
-        for (width, sidebar, turns) in cases {
-            let sizes = layout(width, 800.0, 360, 300, true);
-            assert_eq!((sizes.sidebar, sizes.turns), (sidebar, turns), "{width}");
+        for (height, top, want) in cases {
+            let budget = drawer_budget(height, top, 28);
+            assert!((budget - want).abs() < f32::EPSILON, "{height}: {budget}");
         }
     }
 
     #[test]
-    fn a_narrow_window_shows_the_turns_while_they_have_the_keyboard() {
-        let beside = TopRow::Both { turns_width: 420.0 };
-        let cases = [
-            (Turns::Beside(420.0), false, beside),
-            (Turns::Beside(420.0), true, beside),
-            (Turns::InPlaceOfTop, false, TopRow::TopOnly),
-            (Turns::InPlaceOfTop, true, TopRow::TurnsOnly),
-        ];
-        for (turns, focused, expected) in cases {
-            assert_eq!(turns.row(focused), expected, "{turns:?} {focused}");
+    fn a_short_window_shrinks_the_top_pane_to_fit_one_turn() {
+        let cases = [(500.0, 225.0, 198.0), (800.0, 300.0, 300.0)];
+        for (height, top, want) in cases {
+            let fitted = top_beside_drawer(height, top, 0);
+            assert!((fitted - want).abs() < f32::EPSILON, "{height}: {fitted}");
         }
+        let body = drawer_budget(500.0, 198.0, 0);
+        assert!((body - 44.0).abs() < f32::EPSILON, "{body}");
+    }
+
+    #[test]
+    fn a_collapsed_list_takes_the_rail_width() {
+        let sidebar = layout(1280.0, 800.0, 360, 300, true).sidebar;
+        assert!((sidebar - 52.0).abs() < f32::EPSILON, "{sidebar}");
     }
 }

@@ -21,7 +21,7 @@ use serde_json::{Map, Value, json};
 use crate::args::parse;
 use crate::failure::Failure;
 use crate::heads::read_head_sha;
-use crate::hosted::SessionApi as _;
+use crate::hosted::SessionApi;
 use crate::hosted_net::SocketApi;
 use crate::inbox_wake::tell_blocker;
 use crate::layout::own_command;
@@ -31,6 +31,7 @@ use crate::rm::claims_of;
 use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
 use crate::rm_cache::{claimed_cache, has_merged, read_top_cache};
 use crate::rm_types::RemoveError;
+use crate::rm_unsaved::work_list;
 use crate::rm_unsaved::{Site, no_unsaved_work};
 use crate::state::{read_state_value, update_state, workspaces_of};
 use crate::{Ctx, Session};
@@ -118,16 +119,13 @@ impl SweepFacts for World<'_> {
     fn rm_ok(&self, ws: &str) -> Result<bool, PortError> {
         Ok(ob_guard::rm_allow::verdict(&self.env.root, &self.env.meta(), ws).is_ok())
     }
-
-    fn open_proposals(&self, ws: &str) -> Result<u64, PortError> {
-        Ok(u64::try_from(obd::open_proposals(&self.env.meta(), ws)).unwrap_or(u64::MAX))
-    }
 }
 
 /// Refreshes in this process the caches obd did not take.
 struct Refresher<'refresher> {
     env: &'refresher Env,
     served: BTreeSet<String>,
+    obd: Option<&'refresher SocketApi>,
 }
 
 impl Refresh for Refresher<'_> {
@@ -136,7 +134,13 @@ impl Refresh for Refresher<'_> {
             return;
         }
         // a cache that cannot be read again stays as it was
-        let _kept = ob_cli::top_refresh::run(self.env, &GitCli, &["--ws", ws], &mut |_line| {});
+        let _kept = ob_cli::top_refresh::run(
+            self.env,
+            &GitCli,
+            &["--ws", ws],
+            &|| work_list(self.obd.map(|api| -> &dyn SessionApi { api })),
+            &mut |_line| {},
+        );
     }
 }
 
@@ -480,6 +484,7 @@ pub(crate) fn run(
     let mut refresher = Refresher {
         env,
         served: serve_refresh(ctx.obd, &overdue),
+        obd: ctx.obd,
     };
     let outcome = sweep_merged(&state, now_ms, &alive, &world, &mut refresher);
 

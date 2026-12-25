@@ -31,6 +31,20 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+fn view_of(root: &Path) -> serde_json::Value {
+    let read = |name: &str| {
+        std::fs::read_to_string(root.join(".overbridge").join(name))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+    };
+
+    serde_json::json!({
+        "pressure": read("pressure.json"),
+        "priority": read("cpu-priority.json"),
+        "watch": read("watch-status.json"),
+    })
+}
+
 /// What a command printed over a copy of the fixture root, and how it exited.
 fn printed(args: &[&str]) -> (Exit, String, String) {
     let dir = tempfile::tempdir().unwrap();
@@ -39,7 +53,7 @@ fn printed(args: &[&str]) -> (Exit, String, String) {
     copy(&golden().join("root"), &root);
     let env = Env {
         cwd: root.clone(),
-        root,
+        root: root.clone(),
         name: Some("w".to_owned()),
     };
     let words: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
@@ -53,6 +67,7 @@ fn printed(args: &[&str]) -> (Exit, String, String) {
             err: &mut err,
         },
         &|| None,
+        &|| Some(view_of(&root)),
     );
 
     (
@@ -124,6 +139,7 @@ fn watch_words_print_and_write_what_typescript_does() {
                 err: &mut err,
             },
             &|| None,
+            &|| Some(view_of(&root)),
         );
         let printed = format!(
             "{}{}",

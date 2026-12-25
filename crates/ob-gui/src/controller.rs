@@ -1,5 +1,6 @@
 //! Pure, so bindings are tested without a window.
 
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
@@ -7,8 +8,7 @@ use ob_gui_api::{
     Action, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
 use ob_gui_views::{
-    ActionCall, Query, Ready, button_press_call, icebox_call, kill_call, relaunch_call, rows,
-    start_call, thaw_call,
+    ActionCall, Query, Ready, icebox_call, kill_call, relaunch_call, rows, start_call, thaw_call,
 };
 use ob_proto::gui::{Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
 
@@ -38,6 +38,13 @@ pub(crate) enum Outcome {
     More,
     Menu(More),
     Header(HeaderAction),
+    Diff,
+    Shell,
+    /// A key only the workspace's top menu can name.
+    TopKey {
+        ws: String,
+        key: String,
+    },
 }
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
@@ -101,6 +108,12 @@ pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "s";
 pub(crate) const MORE_COMMAND: &str = "window:more";
 
 pub(crate) const MORE_KEY: &str = ".";
+
+pub(crate) const DIFF_KEY: &str = "D";
+pub(crate) const SHELL_KEY: &str = "t";
+pub(crate) const BACK_KEY: &str = "b";
+pub(crate) const CLEAN_UP_KEY: &str = "C";
+pub(crate) const SHARED_LINK_KEYS: [&str; 2] = ["i", "w"];
 /// A moved cursor shows the hover card of its card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Peek {
@@ -150,6 +163,7 @@ pub(crate) struct Controller {
     column: Column,
     /// None once the server has attached every agent.
     restore: Option<Restore>,
+    needs_you: BTreeSet<String>,
     /// The work list's top items ready to start.
     suggested: Vec<WorkRow>,
     /// A key that a pane leaves reaches `press` too, so this says whether the list has the keyboard.
@@ -183,6 +197,7 @@ impl Controller {
             awaiting_button: false,
             column: Column::List,
             restore: None,
+            needs_you: BTreeSet::new(),
             suggested: Vec::new(),
             list_keyboard: true,
         }
@@ -237,20 +252,8 @@ impl Controller {
             if name == MORE_KEY {
                 return Some(Outcome::More);
             }
-            let ws = self.workspaces.focused().map(str::to_owned);
-            if ws.is_some()
-                && let Some(action) = HeaderAction::of_leader_key(&name)
-            {
-                return Some(Outcome::Header(action));
-            }
 
-            return Some(match ws {
-                Some(ws) if name.chars().count() == 1 => More::of_leader_key(&name).map_or_else(
-                    || Outcome::Act(button_press_call(&ws, &name)),
-                    Outcome::Menu,
-                ),
-                Some(_) | None => Outcome::Idle,
-            });
+            return Some(self.button_key(name));
         }
         if self
             .leader
@@ -263,6 +266,34 @@ impl Controller {
         }
 
         None
+    }
+
+    fn button_key(&self, name: String) -> Outcome {
+        if name == "escape" {
+            return Outcome::Idle;
+        }
+        let Some(ws) = self.workspaces.focused().map(str::to_owned) else {
+            return Outcome::Notice(format!("leader {name}: no workspace is open"));
+        };
+        if SHARED_LINK_KEYS.contains(&name.as_str()) {
+            return Outcome::TopKey { ws, key: name };
+        }
+        if let Some(action) = HeaderAction::of_leader_key(&name) {
+            return Outcome::Header(action);
+        }
+        if let Some(more) = More::of_leader_key(&name) {
+            return Outcome::Menu(more);
+        }
+        match name.as_str() {
+            DIFF_KEY => Outcome::Diff,
+            SHELL_KEY => Outcome::Shell,
+            BACK_KEY => Outcome::Notice(format!(
+                "leader {name}: the window has no other view to go back to"
+            )),
+            CLEAN_UP_KEY => Outcome::Menu(More::CleanUp),
+            _ if name.chars().count() == 1 => Outcome::TopKey { ws, key: name },
+            _ => Outcome::Notice(format!("leader {name}: no action")),
+        }
     }
 
     /// History keys do nothing while the list lacks the keyboard.
@@ -338,7 +369,7 @@ impl Controller {
     }
 
     /// Lets the held card move to where the server last put it.
-    fn release(&mut self) {
+    pub(crate) fn release(&mut self) {
         if self.held.take().is_some() {
             self.arrange();
         }
@@ -404,6 +435,7 @@ impl Controller {
             || decorations != self.decorations
             || sidebar.restore != self.restore;
         self.restore.clone_from(&sidebar.restore);
+        self.needs_you = sidebar::needs_you(&sidebar);
         self.latest = cards;
         self.decorations = decorations;
         self.drop_unoffered();
@@ -413,6 +445,10 @@ impl Controller {
         self.arrange();
 
         Ok((changed, self.states.take_in(&sidebar)))
+    }
+
+    pub(crate) const fn needs_you(&self) -> &BTreeSet<String> {
+        &self.needs_you
     }
 
     pub(crate) const fn restore(&self) -> Option<&Restore> {
@@ -774,9 +810,7 @@ mod tests {
         Action, Activity, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces,
         action_commands,
     };
-    use ob_gui_views::{
-        button_press_call, icebox_call, kill_call, relaunch_call, start_call, thaw_call,
-    };
+    use ob_gui_views::{icebox_call, kill_call, relaunch_call, start_call, thaw_call};
     use pretty_assertions::assert_eq;
 
     use super::{Controller, Leader, Outcome};
@@ -796,12 +830,23 @@ mod tests {
         controller.open_workspace("b");
         let keys = [
             ("e", Modifiers::NONE, Outcome::Menu(More::Editor)),
-            ("t", Modifiers::NONE, Outcome::Menu(More::Terminal)),
             ("x", Modifiers::SHIFT, Outcome::Menu(More::CleanUp)),
+            ("c", Modifiers::SHIFT, Outcome::Menu(More::CleanUp)),
+            ("d", Modifiers::SHIFT, Outcome::Diff),
+            ("t", Modifiers::NONE, Outcome::Shell),
             (
-                "1",
+                "b",
                 Modifiers::NONE,
-                Outcome::Act(button_press_call("b", "1")),
+                Outcome::Notice("leader b: the window has no other view to go back to".to_owned()),
+            ),
+            ("1", Modifiers::NONE, top_key("b", "1")),
+            ("p", Modifiers::NONE, top_key("b", "p")),
+            ("i", Modifiers::NONE, top_key("b", "i")),
+            ("w", Modifiers::NONE, top_key("b", "w")),
+            (
+                "enter",
+                Modifiers::NONE,
+                Outcome::Notice("leader enter: no action".to_owned()),
             ),
         ];
         for (name, modifiers, expect) in keys {
@@ -809,6 +854,13 @@ mod tests {
             let outcome = controller.leader_press(&key(name, modifiers));
 
             assert_eq!(outcome, Some(expect), "{name}");
+        }
+    }
+
+    fn top_key(ws: &str, key: &str) -> Outcome {
+        Outcome::TopKey {
+            ws: ws.to_owned(),
+            key: key.to_owned(),
         }
     }
 
@@ -1097,7 +1149,7 @@ mod tests {
             [
                 None,
                 Some(Outcome::Notice("leader: press a button key".to_owned())),
-                Some(Outcome::Act(button_press_call("b", "r"))),
+                Some(top_key("b", "r")),
                 None,
                 Some(Outcome::Notice("leader: press a button key".to_owned())),
                 Some(Outcome::Idle),

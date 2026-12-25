@@ -79,7 +79,6 @@ pub struct VerdictInput<'a> {
     /// Every claimed PR merged (`TopCache.merged` is set).
     pub merged: bool,
     pub now: u64,
-    pub open_proposals: u64,
     pub agent: AgentFacts,
 }
 
@@ -103,7 +102,6 @@ pub fn verdict_for(
         || error_holds(workspace, input.now)
         || !single_claim(workspace)
         || !input.merged
-        || input.open_proposals > 0
         || input.agent.working;
     if kept {
         return Ok(Verdict::Keep);
@@ -188,12 +186,6 @@ pub trait SweepFacts: AgentSource {
     ///
     /// The mark or git cannot be read.
     fn rm_ok(&self, ws: &str) -> Result<bool, PortError>;
-    /// Proposals still waiting on the user.
-    ///
-    /// # Errors
-    ///
-    /// The proposals cannot be counted.
-    fn open_proposals(&self, ws: &str) -> Result<u64, PortError>;
 }
 
 pub trait AgentSource {
@@ -264,7 +256,6 @@ fn check_one<F: SweepFacts, R: Refresh>(
         workspace,
         merged: facts.merged(ws)?,
         now,
-        open_proposals: facts.open_proposals(ws)?,
         agent: facts.agent(ws)?,
     };
     verdict_for(&input, alive, || facts.clean(ws))
@@ -485,13 +476,12 @@ mod tests {
         verdict_for(input, |_| false, || Ok(clean)).expect("a verdict")
     }
 
-    fn verdict(workspace: &Workspace, name: &str, merged: bool, proposals: u64) -> Verdict {
+    fn verdict(workspace: &Workspace, name: &str, merged: bool) -> Verdict {
         let input = VerdictInput {
             ws: name,
             workspace,
             merged,
             now: NOW,
-            open_proposals: proposals,
             agent: AgentFacts::default(),
         };
         run_verdict(&input, true)
@@ -503,7 +493,6 @@ mod tests {
             workspace,
             merged: true,
             now: NOW,
-            open_proposals: 0,
             agent: AgentFacts::default(),
         };
         run_verdict(&input, false)
@@ -511,7 +500,7 @@ mod tests {
 
     #[test]
     fn a_merged_clean_workspace_goes() {
-        assert_eq!(verdict(&ws(json!({})), "w1", true, 0), Verdict::Remove);
+        assert_eq!(verdict(&ws(json!({})), "w1", true), Verdict::Remove);
     }
 
     #[test]
@@ -520,14 +509,10 @@ mod tests {
     }
 
     #[rstest]
-    #[case::unmerged("w1", false, 0)]
-    #[case::open_proposals("w1", true, 1)]
-    #[case::orchestration_tab("@root", true, 0)]
-    fn kept(#[case] name: &str, #[case] merged: bool, #[case] proposals: u64) {
-        assert_eq!(
-            verdict(&ws(json!({})), name, merged, proposals),
-            Verdict::Keep
-        );
+    #[case::unmerged("w1", false)]
+    #[case::orchestration_tab("@root", true)]
+    fn kept(#[case] name: &str, #[case] merged: bool) {
+        assert_eq!(verdict(&ws(json!({})), name, merged), Verdict::Keep);
     }
 
     #[rstest]
@@ -536,7 +521,7 @@ mod tests {
     #[case::no_claim(json!({}), Verdict::Keep)]
     #[case::two_claims(json!({ "app": { "branch": "feat/1", "pr": 1 }, "lib": { "branch": "feat/2", "pr": 2 } }), Verdict::Keep)]
     fn claims_counted(#[case] repos: Value, #[case] want: Verdict) {
-        assert_eq!(verdict(&ws(json!({ "repos": repos })), "w1", true, 0), want);
+        assert_eq!(verdict(&ws(json!({ "repos": repos })), "w1", true), want);
     }
 
     #[rstest]
@@ -549,7 +534,6 @@ mod tests {
             workspace: &workspace,
             merged: true,
             now: NOW,
-            open_proposals: 0,
             agent: AgentFacts::default(),
         };
         assert_eq!(
@@ -571,13 +555,13 @@ mod tests {
         let workspace = ws(
             json!({ "removeError": "boom", "removeErrorAt": iso(NOW.saturating_sub(ago)), "removeFailures": failures }),
         );
-        assert_eq!(verdict(&workspace, "w1", true, 0), want);
+        assert_eq!(verdict(&workspace, "w1", true), want);
     }
 
     #[test]
     fn an_error_with_no_time_never_holds() {
         assert_eq!(
-            verdict(&ws(json!({ "removeError": "boom" })), "w1", true, 0),
+            verdict(&ws(json!({ "removeError": "boom" })), "w1", true),
             Verdict::Remove
         );
     }
@@ -595,7 +579,6 @@ mod tests {
             workspace: &workspace,
             merged: true,
             now: NOW,
-            open_proposals: 0,
             agent,
         };
         let want = if kept { Verdict::Keep } else { Verdict::Remove };
@@ -613,7 +596,6 @@ mod tests {
             workspace: &workspace,
             merged: true,
             now: NOW,
-            open_proposals: 0,
             agent: AgentFacts::default(),
         };
         assert_eq!(
@@ -712,9 +694,6 @@ mod tests {
         fn rm_ok(&self, _: &str) -> Result<bool, PortError> {
             Ok(self.rm_ok)
         }
-        fn open_proposals(&self, _: &str) -> Result<u64, PortError> {
-            Ok(0)
-        }
     }
 
     struct Failing;
@@ -737,9 +716,6 @@ mod tests {
         }
         fn rm_ok(&self, _: &str) -> Result<bool, PortError> {
             Err(PortError::new("git"))
-        }
-        fn open_proposals(&self, _: &str) -> Result<u64, PortError> {
-            Ok(0)
         }
     }
 
@@ -862,9 +838,6 @@ mod tests {
         }
         fn rm_ok(&self, _: &str) -> Result<bool, PortError> {
             Ok(false)
-        }
-        fn open_proposals(&self, _: &str) -> Result<u64, PortError> {
-            Ok(0)
         }
     }
 

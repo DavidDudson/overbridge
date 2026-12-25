@@ -1,82 +1,5 @@
 {
   "$defs": {
-    "AgentFile": {
-      "additionalProperties": true,
-      "description": "`agent/<ws>.json`: the agent's state, as the hook last wrote it.",
-      "properties": {
-        "action": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "actionSince": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "at": {
-          "description": "Epoch ms of the write; the reader judges staleness by it.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "bg": {
-          "description": "Pids of background shells.",
-          "items": {
-            "format": "uint64",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "type": [
-            "array",
-            "null"
-          ]
-        },
-        "goal": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "reason": {
-          "description": "The `SessionEnd` reason, with `end` only.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "since": {
-          "description": "Epoch ms the state began; the hook keeps it while the same state is rewritten.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "state": {
-          "$ref": "#/$defs/AgentState"
-        },
-        "tool": {
-          "description": "The tool a `waiting` state is blocked on.",
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "state"
-      ],
-      "type": "object"
-    },
     "AgentSettings": {
       "description": "What the workspace's agent starts on.",
       "properties": {
@@ -106,7 +29,8 @@
         "done",
         "bg",
         "waiting",
-        "end"
+        "end",
+        "unknown"
       ],
       "type": "string"
     },
@@ -136,9 +60,130 @@
       ],
       "type": "object"
     },
+    "RowAgent": {
+      "properties": {
+        "action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "actionSince": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "bg": {
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "goal": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "since": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/AgentState"
+        },
+        "tool": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "RowTurn": {
+      "properties": {
+        "compactedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "edits": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "errors": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "startedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Setting": {
       "description": "One launch setting; no value when the agent picks its own.",
       "properties": {
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "source": {
           "$ref": "#/$defs/SettingSource"
         },
@@ -159,7 +204,8 @@
         "workspace",
         "config",
         "role",
-        "default"
+        "default",
+        "unknown"
       ],
       "type": "string"
     },
@@ -324,60 +370,13 @@
         "bar"
       ],
       "type": "object"
-    },
-    "TurnSummary": {
-      "additionalProperties": true,
-      "description": "`agent/<ws>.turn.json`: the last turn's receipt, kept so the sidebar never scans history.",
-      "properties": {
-        "compactedAt": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "edits": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "endedAt": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "errors": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "startedAt": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      },
-      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "A workspace's agent file and last turn receipt.",
   "properties": {
     "agent": {
-      "$ref": "#/$defs/AgentFile"
+      "$ref": "#/$defs/RowAgent"
     },
     "browser": {
       "anyOf": [
@@ -415,7 +414,7 @@
     "turn": {
       "anyOf": [
         {
-          "$ref": "#/$defs/TurnSummary"
+          "$ref": "#/$defs/RowTurn"
         },
         {
           "type": "null"

@@ -31,11 +31,12 @@ pub enum Scenario {
     Restoring,
     /// One workspace per pane header case: no PR, draft, failing, stacked and multi-repo.
     Headers,
+    Orchestrator,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -52,6 +53,7 @@ impl Scenario {
         Self::Vacant,
         Self::Restoring,
         Self::Headers,
+        Self::Orchestrator,
     ];
 
     /// Used by `OB_GUI_STUB` and the palette.
@@ -74,6 +76,16 @@ impl Scenario {
             Self::Vacant => "vacant",
             Self::Restoring => "restoring",
             Self::Headers => "headers",
+            Self::Orchestrator => "orchestrator",
+        }
+    }
+
+    #[must_use]
+    pub const fn opens(self) -> Option<&'static str> {
+        if matches!(self, Self::Orchestrator) {
+            Some("@root")
+        } else {
+            None
         }
     }
 
@@ -105,7 +117,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers"
+            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator"
         );
     }
 }

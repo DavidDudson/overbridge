@@ -347,6 +347,7 @@ enum Marked {
     Dirty,
     AtAnotherCommit,
     Admin,
+    Proposals,
 }
 
 fn mark(world: &World, case: Marked) -> Res<()> {
@@ -379,6 +380,18 @@ fn mark(world: &World, case: Marked) -> Res<()> {
         marked.to_string(),
     )?;
 
+    if case == Marked::Proposals {
+        std::fs::create_dir_all(world.root.join(".overbridge/propose"))?;
+        std::fs::write(
+            world.root.join(".overbridge/propose/w1.json"),
+            serde_json::json!({"v": 1, "nextId": 2, "proposals": [{
+                "id": 1, "rev": 1, "dir": "/x", "file": "a", "kind": "comments",
+                "why": "w", "diff": "d", "applied": false, "status": "pending"
+            }]})
+            .to_string(),
+        )?;
+    }
+
     if case == Marked::Dirty {
         std::fs::write(world.root.join("w1/app/dirty.txt"), "hi")?;
     }
@@ -401,6 +414,11 @@ fn mark(world: &World, case: Marked) -> Res<()> {
 #[case::admin(
     "rmf-mark-admin",
     Marked::Admin,
+    "w1 is an orchestration, admin or review workspace, or has proposals waiting on you; not removed"
+)]
+#[case::proposals(
+    "rmf-mark-props",
+    Marked::Proposals,
     "w1 is an orchestration, admin or review workspace, or has proposals waiting on you; not removed"
 )]
 fn a_cleanup_mark_finishes_a_workspace_with_nothing_unsaved(

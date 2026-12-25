@@ -4,7 +4,7 @@
 use std::io::Write as _;
 use std::process::ExitCode;
 
-use ob_check::{Exit, run};
+use ob_check::{Exit, Sources, run};
 use ob_cli::Env;
 
 fn main() -> ExitCode {
@@ -18,7 +18,10 @@ fn main() -> ExitCode {
     let exit = run(
         &env,
         &args,
-        &lookup,
+        Sources {
+            vars: &lookup,
+            worklist: || None,
+        },
         &mut |line| drop(writeln!(err, "{line}")),
         &mut out,
     );

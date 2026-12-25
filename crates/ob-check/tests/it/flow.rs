@@ -1,7 +1,7 @@
 //! The plain check flow end to end: `flow::run` against a temp root with a state file and a git worktree, running real commands.
 
 use crate::support::Fixture;
-use ob_check::{Exit, run};
+use ob_check::{Exit, Sources, run};
 use ob_cli::Env;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -42,7 +42,10 @@ impl Flow for Fixture {
         let exit = run(
             &env,
             &words,
-            &lookup,
+            Sources {
+                vars: &lookup,
+                worklist: || None,
+            },
             &mut |line| log.push(line.to_owned()),
             &mut sink,
         );
@@ -361,4 +364,27 @@ fn changed_runs_each_command_and_prints_one_summary() {
     assert!(res.said("app:lint  pass"), "{:?}", res.log);
     assert!(res.said("1/2 passed"), "{:?}", res.log);
     assert!(res.said("  overbridge check app -- false"), "{:?}", res.log);
+}
+
+#[test]
+fn a_scoped_check_records_its_peak_memory_and_cpu_time() {
+    let file = Fixture::new("");
+    let report = file.root().join("probe");
+    if ob_checkq::cgroup::scoped(&["true".to_owned()], &report).is_none() {
+        return;
+    }
+    let script = counted(
+        &file,
+        "peak.sh",
+        "head -c 50000000 /dev/zero | tail | wc -c",
+    );
+    file.check(&["--", "sh", &script]);
+    let history = file.history();
+    let record = history.last().unwrap();
+
+    assert!(
+        record["peakBytes"].as_u64().unwrap() >= 40_000_000,
+        "{record}"
+    );
+    assert!(record["cpuMs"].is_u64(), "{record}");
 }

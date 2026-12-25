@@ -19,6 +19,7 @@ use ob_fs::SystemPace;
 use ob_fs::inbox::{Notice, push};
 use ob_launch::Supervised;
 use ob_proto::gui::Restore;
+use ob_proto::state::State;
 use ob_pty::holder::Listed;
 use ob_pty::policy::{AfterExit, ExitFacts, after_agent_exit, launch_args, restart_after};
 use ob_pty::supervise::{
@@ -306,6 +307,18 @@ pub(crate) fn next_step(
     }
 }
 
+fn being_removed(meta: &Path, ws: &str) -> bool {
+    std::fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<State>(&text).ok())
+        .and_then(|state| state.workspaces.get(ws).cloned())
+        .is_some_and(|workspace| {
+            ob_sweep::is_removing(&workspace, now_ms(), |pid| {
+                u32::try_from(pid).is_ok_and(ob_view::read::pid_alive)
+            })
+        })
+}
+
 /// Whether the user closed the session on purpose: the agent record says `end` for `prompt_input_exit`.
 #[must_use]
 pub fn ended_for_good(meta: &Path, ws: &str) -> bool {
@@ -404,7 +417,9 @@ async fn respawn(
     let id = &body.id;
     loop {
         tokio::time::sleep(restart.delay).await;
-        if !handle.supervised.lock().is_ok_and(|text| text.contains(id)) {
+        if !handle.supervised.lock().is_ok_and(|text| text.contains(id))
+            || being_removed(&sup.meta, &sup.ws)
+        {
             // the workspace was removed while the agent waited to start again
             return None;
         }
@@ -501,6 +516,9 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
         record_launcher(&sup, &id, child);
         let ended_to_relaunch = wait_for_exit(&session, &sup).await;
         clear_launcher(&sup.meta, &sup.ws, child);
+        if being_removed(&sup.meta, &sup.ws) {
+            break;
+        }
 
         let facts = ExitFacts {
             elapsed: started.elapsed(),
@@ -1114,6 +1132,58 @@ mod tests {
             !meta.join("agent").join("w.launcher.json").exists(),
             "the launcher file is withdrawn"
         );
+    }
+
+    #[tokio::test]
+    async fn an_agent_that_exits_while_its_workspace_is_removed_stays_down() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        std::fs::create_dir_all(&meta).unwrap();
+        let removing = json!({ "since": "2026-12-01T00:00:00Z", "pid": std::process::id() });
+        let state = json!({ "version": 1, "workspaces": {
+            "w": { "created": "now", "repos": {}, "removing": removing }
+        } });
+        std::fs::write(meta.join("state.json"), state.to_string()).unwrap();
+        let handle = SessionHandle::native();
+        let script = format!("echo run >> {}", out.display());
+        let body = spawn_body("w", &script, dir.path(), Some(&meta));
+
+        drop(answer(&handle, &Call::Spawn, body.as_bytes()));
+        tokio::time::timeout(Duration::from_secs(30), wait_idle(&handle))
+            .await
+            .unwrap();
+
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "run\n");
+    }
+
+    #[tokio::test]
+    async fn a_removal_that_starts_during_the_restart_delay_keeps_the_agent_down() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        std::fs::create_dir_all(&meta).unwrap();
+        let handle = SessionHandle::native();
+        let text = spawn_body("w", "true", dir.path(), None);
+        drop(answer(&handle, &Call::Spawn, text.as_bytes()));
+        while handle.host.get("w").is_ok_and(|session| session.running()) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        handle.supervised.lock().unwrap().insert("w".to_owned());
+        let removing = json!({ "since": "2026-12-01T00:00:00Z", "pid": std::process::id() });
+        let state = json!({ "version": 1, "workspaces": {
+            "w": { "created": "now", "repos": {}, "removing": removing }
+        } });
+        std::fs::write(meta.join("state.json"), state.to_string()).unwrap();
+        let body: SpawnBody =
+            serde_json::from_str(&spawn_body("w", "true", dir.path(), Some(&meta))).unwrap();
+        let sup = body.supervise.clone().unwrap();
+        let restart = Restart {
+            extra: Vec::new(),
+            streak: 0,
+            delay: Duration::ZERO,
+        };
+
+        assert!(respawn(&handle, &body, &sup, restart).await.is_none());
     }
 
     #[tokio::test]

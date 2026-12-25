@@ -22,7 +22,13 @@ mod cases {
         let store =
             json!({"items": {silenced: {"state": "silenced", "at": "2026-01-01T00:00:00Z"}}});
 
+        let held = files
+            .iter()
+            .find(|(file, _)| *file == "worklist.json")
+            .map(|(_, raw)| raw.clone());
+
         TabBadges::new(BadgeSources {
+            worklist: Box::new(move || held.clone()),
             read: Box::new(move |name| {
                 files
                     .iter()
@@ -118,6 +124,11 @@ mod cases {
         let badge = badges(vec![("worklist.json", rows)], "").read("@work", None);
 
         assert_eq!(glyphs(badge), strings(&[ALERT, PENDING, UNKNOWN, OK]));
+    }
+
+    #[test]
+    fn an_unknown_work_list_has_no_badge() {
+        assert_eq!(badges(Vec::new(), "").read("@work", None), None);
     }
 
     #[test]

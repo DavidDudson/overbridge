@@ -66,13 +66,14 @@ pub(crate) struct StatusFacts {
 
 pub(crate) fn running_apps(body: &str) -> Option<u32> {
     let apps: Apps = serde_json::from_str(body).ok()?;
-    let running = apps
-        .rows
+    u32::try_from(running_count(&apps)).ok()
+}
+
+pub(crate) fn running_count(apps: &Apps) -> usize {
+    apps.rows
         .iter()
         .filter(|app| app.status == RunStatus::Running)
-        .count();
-
-    u32::try_from(running).ok()
+        .count()
 }
 
 /// Windows not reset by `now` (epoch ms).

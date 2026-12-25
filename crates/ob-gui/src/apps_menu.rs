@@ -47,6 +47,10 @@ pub(crate) struct Row {
 }
 
 impl Row {
+    pub(crate) fn key(&self) -> (&str, &str, &str) {
+        (&self.workspace, &self.repo, &self.id)
+    }
+
     pub(crate) fn call(&self) -> ActionCall {
         ActionCall {
             action: self.toggle.action(),
@@ -74,13 +78,13 @@ impl Menu {
     }
 }
 
-fn row(app: &AppRow, many_repos: bool) -> Row {
+pub(crate) fn row(app: &AppRow, many_repos: bool) -> Row {
     let (state, on) = match app.status {
         RunStatus::Running => ("running", true),
         RunStatus::Starting => ("starting", true),
         RunStatus::Exited => ("exited", false),
         RunStatus::Stopped => ("stopped", false),
-        RunStatus::Unrecognized(_) => ("unknown", false),
+        RunStatus::Unknown => ("unknown", false),
     };
     let blocked = !on && !app.available;
 
@@ -133,8 +137,8 @@ pub(crate) fn uses(procs: &Procs, ws: &str) -> Option<String> {
     else {
         return Some("Using nothing".to_owned());
     };
-    let cpu = group.cpu_pct.as_f64()?;
-    let gigabytes = group.rss_kb.as_f64()? / 1024.0 / 1024.0;
+    let cpu = group.cpu_pct.get();
+    let gigabytes = group.rss_kb.get() / 1024.0 / 1024.0;
     let noun = if group.procs == 1 {
         "process"
     } else {
@@ -172,9 +176,10 @@ impl AppsMenu {
                 Err(_) => !std::mem::replace(&mut self.unreadable, true),
             },
             ViewKey::Procs => serde_json::from_str::<Procs>(text).is_ok_and(|procs| {
-                let changed = self.procs.as_ref() != Some(&procs);
+                let open = self.open_for.clone();
+                let before = open.as_deref().and_then(|ws| self.uses(ws));
                 self.procs = Some(procs);
-                changed
+                before != open.as_deref().and_then(|ws| self.uses(ws))
             }),
             ViewKey::Sidebar
             | ViewKey::Agent(_)
@@ -188,7 +193,8 @@ impl AppsMenu {
             | ViewKey::Proposals
             | ViewKey::Review
             | ViewKey::Held(_)
-            | ViewKey::Diff(_) => false,
+            | ViewKey::Diff(_)
+            | ViewKey::Thread => false,
         }
     }
 
@@ -333,7 +339,7 @@ mod tests {
         let mut menu = loaded();
         assert_eq!(menu.uses("w1"), None);
 
-        menu.apply(&ViewKey::Procs, &Ok(PROCS.to_owned()));
+        assert!(!menu.apply(&ViewKey::Procs, &Ok(PROCS.to_owned())));
 
         assert_eq!(
             menu.uses("w1").as_deref(),

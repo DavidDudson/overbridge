@@ -1,5 +1,5 @@
 //! Cost of one reclaim pass's decisions and state files: `reclaim::plan` and `pressure::plan` over the recorded five-group snapshot, then
-//! `reclaim.json` and `pressure.json` written, with the process's resident memory. Run: `cargo run --release -p obd --example reclaim_bench`.
+//! `reclaim.json` written, with the process's resident memory. Run: `cargo run --release -p obd --example reclaim_bench`.
 use std::io::Write as _;
 use std::time::Instant;
 

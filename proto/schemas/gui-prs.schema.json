@@ -252,6 +252,12 @@
     "kind": {
       "type": "string"
     },
+    "reviewEnv": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "rows": {
       "items": {
         "$ref": "#/$defs/PrRow"

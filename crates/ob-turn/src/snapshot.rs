@@ -329,6 +329,7 @@ pub fn turn_files(ws_dir: &Path, start: &Trees, end: &Trees, timeout: Duration) 
             "core.quotepath=off",
             "diff",
             "--numstat",
+            "-z",
             "--no-renames",
             "--no-ext-diff",
             &base,
@@ -340,7 +341,7 @@ pub fn turn_files(ws_dir: &Path, start: &Trees, end: &Trees, timeout: Duration) 
             continue;
         };
 
-        for line in text.split('\n') {
+        for line in text.split('\0') {
             if let Some((added, deleted, path)) = numstat_row(line) {
                 out.push(TurnFile {
                     repo: repo.clone(),

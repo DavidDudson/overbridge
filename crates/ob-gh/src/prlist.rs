@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-use crate::notif::{NotifAnswer, NotifState, NotifVerdict, is_quiet, watched_keys};
+use crate::notif::{NotifAnswer, NotifState, NotifVerdict, WatchKeys, is_quiet};
 use crate::probe::{
     MAX_PAGE_SIZE, Probe, REVIEW_PAGE_SIZE, combined_signature, page_size_for,
     review_search_string, search_query,
@@ -245,7 +245,11 @@ async fn notif_verdict<Deps: PrListDeps>(
         .iter()
         .filter(|node| !node.get("merged").and_then(Value::as_bool).unwrap_or(false))
         .collect();
-    let watched = watched_keys(open.iter().map(|row| url_of(row)));
+    let watched: BTreeSet<String> = open
+        .iter()
+        .map(|row| url_of(row))
+        .collect::<WatchKeys>()
+        .into();
     let off = !deps.conditional_poll();
     let unmatched = watched.len() < open.len();
     if off || open.is_empty() || unmatched || now < state.retry_at {

@@ -384,6 +384,7 @@ overbridge pr status                       # one JSON line: behind/conflicts, ch
 overbridge pr context                      # the PR's threads (text, path, line, hunk), reviews, failing checks with log tail and conflict facts, from the server's cache (see PR context bundle)
 overbridge gh issues 12 13 14 --repo o/r   # any number of issues and PRs in one cached GraphQL call; also gh pr-state, gh linked, gh prs, gh search (see Bulk GitHub reads)
 overbridge ci logs app --pr 42             # [--failed, the default, is accepted] the failing step output of the PR's failed checks: last 40 lines per step, no ANSI or timestamps, rerun hint. A failed job's log is cached by job id for good; --run <id> reads one run (cached once complete); --tail n sets the lines. Goes through the server's rate-limit gate when it runs
+overbridge find login                      # workspaces, claims, inbox events, requests and tasks holding every word
 overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a workspace re-bound from another claim
 overbridge release app
 overbridge shell app -- just test         # run a command in the repo's dev shell
@@ -915,7 +916,7 @@ there. With none set, the classes are `high`, `normal` (the default), and `low`.
 `check-queue.priority-rules` entry whose regexes all match, else from `check-queue.priority`, else the default
 class. A rule can set `branch` (the claimed branch), `item` (its work item id), `type` (the item's type, such as
 Jira's `Story`) and `label` (any one of its labels). A claim reads its item's type and labels from the `@work`
-list's cache, so a `type` or `label` rule matches only an item that list has read. An older overbridge rejects
+list, which the server holds, so a `type` or `label` rule matches only an item that list has read, and none with the server off. An older overbridge rejects
 `type` and `label` as unknown keys, so update every install that reads the config before adding one. A multi-repo workspace takes its repos' highest
 class; each check it queues records that class and its rank. For example:
 
@@ -1301,7 +1302,7 @@ starts the command in its own process group, so `timeout-seconds` stops everythi
 it leaves are not waited for. The run writes `<meta>/decorators/<id>.json`, read by every
 sidebar. With no `decorators`, nothing is read or run.
 
-Sidebars, not the server, start decorators because a decorator's input is the cards the sidebar gathered; of
+For the cards, sidebars, not the server, start decorators because a decorator's input is the cards the sidebar gathered; of
 what a card shows, the server's readers lack only the lane. Running them from the server, as a button's `status` runs,
 is a possible follow-up.
 
@@ -1315,7 +1316,9 @@ decorators run <id> [--list tickets|prs]` runs one by hand, unless another run h
 
 A decorator whose `lists` names `tickets` or `prs` runs once per list it names, each run on that list's rows, with its own
 record (`<meta>/decorators/<id>@<list>.json`; the cards keep `<id>.json`) and lock. The pane that shows the list starts it,
-as sidebars do for cards, so unshown lists run nothing. One command can serve several lists:
+as sidebars do for cards, so unshown lists run nothing. For the GUI work list the server starts the `tickets`
+decorators, in its own environment, when it reads the list; the GUI draws their columns before the title and their
+badges after it. One command can serve several lists:
 `OVERBRIDGE_DECORATOR_LIST` and the stdin's top key say which list's rows it was given.
 
 - **`tickets`**: stdin `{ "tickets": [ { "key", "id", "title", "status", "ready", "repo", "url", "type", "labels", "epic",
@@ -2172,7 +2175,7 @@ theme = "daylight"        # optional: darcula (default), daylight, contrast, or 
 leader = "ctrl-space"     # the window takes the same leader chord as tmux: then a top panel button key presses that button of the open tab; "off" binds none
 ```
 
-In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272 and drops the turns column: Alt-N shows the turns where the top pane is. The window does not go under 800x500.
+In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272. A line above the agent terminal gives the turn count and the current turn; Alt-N, or a click on it, opens the turns drawer under it with the latest three turns (`a` shows all). Each row has the prompt, time, context added, tool calls, checks and diff size. `space` shows a turn's files by repo, `enter` shows the diff, `e` opens the editor, `t` lists category totals, `m` and `c` switch the diff between everything and focused and add context, and `escape` closes. The window does not go under 800x500.
 
 Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer. Set these in the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
 
@@ -2581,7 +2584,7 @@ writer, not a dependency for drawing.
 
   A tree under `min-share` percent of the machine's CPU or memory is never a victim. The agent, overbridge, the multiplexer, the server, orchestration tabs, a workspace in the highest priority class (when there is more than one class) and anything named in `protect` (a workspace or a program) are never touched.
 
-  Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/pressure.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep.
+  Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/reclaim.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep.
 
   Each kill or sleep is put in the owning agent's inbox with the machine's numbers, the command and what to do next: for a check, lint, test or benchmark, do not rerun it locally: push and use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`, with the exact `overbridge check` line to queue once the machine is calm; for another process, tell the user with its command, size and options. Every step is a `reclaim` record in the workspace's history (`action` is `deprioritise`, `sleep`, `resume` or `kill`), shown under **Reclaimed** on the @perf dashboard with the time spent asleep, and a sleeping workspace's sidebar card reads `asleep · machine busy`. `machine.dry-run: true` (or `overbridge reclaim apply --dry-run`) only logs what it would do, to `<meta>/pressure.log`. `overbridge reclaim` shows the sleepers and the last sample.
 - **Reap.** Every minute the server runs `overbridge reap`. It kills the processes of workspaces that have no state

@@ -53,7 +53,6 @@ pub const PORTED: &[&[&str]] = &[
     &["status"],
     &["config"],
     &["ext"],
-    &["worklist", "show"],
     &["logs"],
     &["help"],
     &["-h"],
@@ -102,10 +101,6 @@ pub fn run_with_sections(
                 |failure| Outcome::Failed(failure.to_string()),
                 Outcome::Done,
             );
-        }
-        ["worklist", "show", ..] => {
-            return worklist::show(env, git)
-                .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
         ["logs", rest @ ..] => {
             return logs::run(env, rest)

@@ -2,8 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ob_proto::gui::{Ranking, WorkRow, Worklist};
-use ob_worklist::{Class, Wait, class_key, frees, key_of, rank};
+use ob_proto::gui::{Ranking, WorkDecor, WorkRow, Worklist};
+use ob_worklist::{Class, Ranked, Wait, class_key, frees, key_of, rank};
 use serde::Deserialize;
 
 /// `priority-classes` name and place (0 first).
@@ -22,6 +22,33 @@ pub struct Facts {
     /// By link.
     #[serde(default)]
     pub silenced: HashSet<String>,
+    #[serde(default)]
+    pub decor: Option<Decor>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct Decor {
+    #[serde(default)]
+    pub columns: Vec<String>,
+    #[serde(default)]
+    pub rows: HashMap<String, WorkDecor>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+#[must_use]
+pub fn ranked(rows: &[WorkRow], classes: Vec<Option<RowClass>>) -> Vec<Ranked> {
+    let classes: HashMap<_, _> = rows
+        .iter()
+        .zip(classes)
+        .filter_map(|(row, class)| {
+            let RowClass { name, rank } = class?;
+
+            Some((class_key(row), Class { name, rank }))
+        })
+        .collect();
+
+    rank(rows, &|row| classes.get(&class_key(row)).cloned())
 }
 
 /// Only the worklist view calls it.
@@ -44,24 +71,18 @@ pub fn worklist(input: Input) -> Worklist {
         facts,
         waits,
     } = input;
-    let classes: HashMap<_, _> = cache
-        .rows
-        .iter()
-        .zip(facts.classes)
-        .filter_map(|(row, class)| {
-            let RowClass { name, rank } = class?;
-
-            Some((class_key(row), Class { name, rank }))
-        })
-        .collect();
+    let mut decor = facts.decor.unwrap_or_default();
     let mut waiting = frees(&cache.rows, &waits);
-    let rows = rank(&cache.rows, &|row| classes.get(&class_key(row)).cloned())
+    let rows = ranked(&cache.rows, facts.classes)
         .into_iter()
         .map(|ranked| {
             let silenced = facts.silenced.contains(&ranked.row.url);
 
+            let key = key_of(&ranked.row);
+
             WorkRow {
-                frees: waiting.remove(&key_of(&ranked.row)),
+                frees: waiting.remove(&key),
+                decor: decor.rows.remove(&key),
                 ranking: Some(Ranking {
                     rank: ranked.rank,
                     ready: ranked.ready,
@@ -74,5 +95,14 @@ pub fn worklist(input: Input) -> Worklist {
         })
         .collect();
 
-    Worklist { rows, ..cache }
+    let mut notes = cache.notes;
+
+    notes.extend(decor.error);
+
+    Worklist {
+        rows,
+        notes,
+        columns: decor.columns,
+        ..cache
+    }
 }

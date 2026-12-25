@@ -4,6 +4,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use ob_glob::Paths;
+
 use crate::error::DiffError;
 use crate::facts::{Facts, Spans, facts_of, spans_of};
 use crate::js::trim;
@@ -32,13 +34,19 @@ type Pool = HashMap<String, usize>;
 /// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
 pub fn analyze(files: &[FileDiff], options: &FocusOptions) -> Result<Vec<AnalyzedFile>, DiffError> {
     let pred = patterns()?;
-    let mut analyzed = analyze_files(pred, files, options);
+    let generated = ob_glob::config(&options.generated);
+    let mut analyzed = analyze_files(pred, files, options, &generated);
     cross_block(pred, &mut analyzed, &options.keep);
 
     Ok(group_repeats(analyzed, &options.keep))
 }
 
-fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) -> Vec<AnalyzedFile> {
+fn analyze_files(
+    pred: &Patterns,
+    files: &[FileDiff],
+    options: &FocusOptions,
+    generated: &Paths,
+) -> Vec<AnalyzedFile> {
     let keep = &options.keep;
     let every_kind = HashSet::from(Noise::ALL);
 
@@ -90,7 +98,7 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
                 );
             }
 
-            if !file.binary && lexer::is_generated(pred, file, &options.generated) {
+            if !file.binary && lexer::is_generated(pred, file, generated) {
                 return plain(unless_kept(Noise::Generated), no_pools());
             }
 

@@ -16,6 +16,8 @@ use ob_terminal_gpui::{
 use crate::agent_attach;
 use crate::daemon::Daemon;
 
+pub(crate) const ORCHESTRATOR: &str = "@root";
+
 const COLUMNS: u16 = 80;
 const ROWS: u16 = 24;
 
@@ -141,6 +143,24 @@ impl Terminals {
         self.start(id, kind, &request(kind, cwd), cx);
     }
 
+    pub(crate) fn orchestrator_id() -> String {
+        session_id(ORCHESTRATOR, PaneKind::Claude)
+    }
+
+    pub(crate) fn ensure_orchestrator(&mut self, daemon: Option<&Daemon>, cx: &mut App) {
+        let id = Self::orchestrator_id();
+        if self.is_over(&id) || matches!(self.slots.get(&id), Some(Slot::Failed(_))) {
+            self.slots.remove(&id);
+        }
+        match self.agents.clone().or_else(|| daemon.cloned()) {
+            Some(daemon) => self.attach_agent(&daemon, (ORCHESTRATOR, id), cx),
+            None => {
+                self.slots
+                    .insert(id, Slot::Failed("no obd socket".to_owned()));
+            }
+        }
+    }
+
     /// Never starts a session: one made here would carry none of the workspace's launch arguments, environment or supervisor.
     /// While there is none the pane says so, and the next call tries again.
     fn attach_hosted(&mut self, id: &str, cx: &mut App) {
@@ -182,6 +202,10 @@ impl Terminals {
         });
         let made = opened.map_or_else(Slot::Failed, |pane| Slot::Live(Box::new(pane)));
         self.slots.insert(slot, made);
+    }
+
+    pub(crate) fn has_file(&self, workspace: &str, file: &Path) -> bool {
+        self.root.join(workspace).join(file).is_file()
     }
 
     /// Returns the session id. One editor runs per file: asking again for the same file returns the one still running.
@@ -283,6 +307,14 @@ impl Terminals {
         match self.slots.get(id)? {
             Slot::Live(pane) => Some(pane.focus_handle(cx)),
             Slot::Failed(_) => None,
+        }
+    }
+
+    pub(crate) fn hide_all(&self) {
+        for slot in self.slots.values() {
+            if let Slot::Live(pane) = slot {
+                pane.set_visible(false);
+            }
         }
     }
 

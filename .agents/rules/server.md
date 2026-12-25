@@ -13,7 +13,7 @@ paths:
 ---
 
 - Run one `obd` per root; `server.pid` is the single-instance lock. Remove only files that are still your own.
-- Make every server client fall back to its in-process path when the call returns `undefined`. Keep panes reading cache files, except the usage sample and perf views: keep both in obd's memory, serve them on `GET /view/usage` and `GET /view/perf`, and never write either to `<meta>`. With obd down, fold perf in the client and show usage as not measured.
+- Make every server client fall back to its in-process path when the call returns `undefined`. Keep panes reading cache files, except the usage sample, the perf views, the machine view and the work list: keep them in obd's memory, serve them on `GET /view/usage`, `/view/perf`, `/view/machine` (pressure, CPU priority, watch status, reap marks) and `/view/worklist/rows`, and never write them to `<meta>`. With obd down, fold perf in the client, show usage and the machine view as unknown, treat the work list as unknown, and let `start --many` and the armada tick run one start at a time. A host whose load cannot be read publishes a calm pressure state, never `null`.
 - Publish `procs` from the usage pass and `perf` from the rebuild, never from a file watch.
 - Pass `start: false` in tests that call a client so no test starts a real server.
 - Replace a server only when the client's build is newer (`OVERBRIDGE_BUILD_TIME`), or by release version when either side lacks a build time. Never treat a rev or dev version as newer, or side-by-side builds kill each other's server.
@@ -42,7 +42,7 @@ paths:
 - Own the watch tick only through `obd serve --watch-arg`. Take the single flight on `State.watch_pid` so two ticks never run; release it when the tick ends.
 - Reap: leave every process alone when the state is not a mapping. Count an unreadable workspace folder as held. Write `reap-pending.json` and `reap.log` as its readers expect.
 - Reclaim: store the state before running any step; continue stopped pids before killing a tree (TERM, grace, KILL); a dry run touches nothing. A browser panel (command line holds `--class=overbridge-browser-`) is killed whole before any other victim and is never stopped or reniced. On exit continue every recorded sleeper (`Ticker::retire`).
-- Write `reclaim.json`, `pressure.json`, `cpu-priority.json` and `watch-status.json` in the shape their readers expect.
+- Keep the restart state of pressure (counters, sleepers, paused) and CPU priority (background pids) in `reclaim.json`, under `pressure` and `background`; write it only through `patch_doc` (`pressure_state.rs`).
 - Keep `proto/fixtures/{webhook,reap,priority,reclaim,watch}/cases.json` the source of truth, edited by hand with the Rust rule; the `*_golden.rs` tests in `crates/obd/tests` replay them.
 - Keep `tests/prlist_points.rs` green: it pins the GitHub points of a simulated four hours (`crates/ob-gh/tests/fixtures/prlist-day.json`). A change in the calls fails it until `expected` is updated on purpose. REST costs no points.
 - Keep the GraphQL `query_cost` model identical in `ob-gh` and the test.
@@ -51,12 +51,13 @@ paths:
 - Keep the merge decision pure in `automerge.rs`: only a claimed or watched PR, and only through `prs act automerge`, which re-checks it live and never walks a stack.
 - Publish `prlist:<kind>`, `prs:<kind>`, `top:<ws>`, `worklist`, `perf` and `stats` only on a fresh read, never on a hit or stale value.
 - Publish `apps` from `apps_watch.rs`: an app's exit and readiness write no file. It therefore scans records, processes and ready checks every 2 s, only while an `/events` stream is open. Keep it free of git calls, and never ask a ready app again.
+- Publish `thread` from `thread_run.rs` by a 1 s stat of the `@root` transcript, which lives outside `<meta>`, only while `gui-chat.enabled`.
 - Watch the GUI files with inotify through `rustix` and add no crate for it. Batch each key once 50 ms after the first change of a burst.
 
 - Answer `/session/*` in `session_route.rs` (pure) and `session_run.rs` (I/O); never proxy it.
 - Obd's idle exit waits for `SessionHandle::busy`.
 - A supervised session writes `<meta>/agent/<ws>.launcher.json` with the agent's pid in both fields, so `stop` and `relaunch` signal the agent, never obd.
-- Only read agent state files. A relaunch request file wins over the restart policy. On one, rebuild the argv and launch env from state and config (`ob_launch::supervised`), never from the request file; if that fails, start the last argv.
+- Never restart an agent whose workspace is being removed. Only read agent state files. A relaunch request file wins over the restart policy. On one, rebuild the argv and launch env from state and config (`ob_launch::supervised`), never from the request file; if that fails, start the last argv.
 - Hold a `whenIdle` relaunch request until `ob_ws::turn_over`, whatever its age, send no prompt for it, and never let it bring back an agent someone else ended.
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
 - Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child. Adopt the holders found in `<meta>/holders` on start (`SessionHandle::begin_restore`, then `restore_held`). A restart of obd must leave the agents running.

@@ -99,6 +99,9 @@ impl ProposalsHost {
         } else {
             self.pane.key(key)
         };
+        if outcome == KeyOutcome::Consumed {
+            self.note = None;
+        }
         let calls = self.pane.take_call();
         let job = (!calls.is_empty()).then(|| self.job(calls));
 
@@ -107,6 +110,34 @@ impl ProposalsHost {
 
     pub(crate) const fn writing(&self) -> bool {
         self.pane.writing()
+    }
+
+    pub(crate) fn select_workspace(&mut self, ws: &str) {
+        self.pane.select_workspace(ws);
+    }
+
+    pub(crate) fn waiting_in(&self, ws: &str) -> usize {
+        self.pane.waiting_in(ws)
+    }
+
+    pub(crate) const fn wants_escape(&self) -> bool {
+        self.pane.wants_escape()
+    }
+
+    pub(crate) const fn cursor(&self) -> usize {
+        self.pane.cursor()
+    }
+
+    pub(crate) fn anchor(&self) -> usize {
+        if self.note.is_some() {
+            return self.pane.lines().len();
+        }
+
+        self.pane.anchor()
+    }
+
+    pub(crate) const fn seen_top(&mut self, top: usize) {
+        self.pane.seen_top(top);
     }
 
     /// Returns whether to redraw.

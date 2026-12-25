@@ -52,8 +52,8 @@ pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
 }
 
 /// Bad rows and non-text notes are dropped.
-pub(crate) fn worklist(meta: &Path) -> worklist::Input {
-    let raw = read_json(&meta.join("worklist.json"));
+pub(crate) fn worklist(held: Option<&Value>) -> worklist::Input {
+    let raw = held.cloned();
     let waits = raw
         .as_ref()
         .and_then(|raw| raw.get("waits")?.as_array())
@@ -72,11 +72,13 @@ pub(crate) fn worklist(meta: &Path) -> worklist::Input {
             || Worklist {
                 at: 0,
                 rows: Vec::new(),
+                columns: Vec::new(),
                 notes: Vec::new(),
             },
             |raw| Worklist {
                 at: raw.get("at").and_then(Value::as_u64).unwrap_or(0),
                 rows: rows_of::<WorkRow>(&raw),
+                columns: Vec::new(),
                 notes: raw
                     .get("notes")
                     .and_then(Value::as_array)
@@ -154,6 +156,7 @@ pub(crate) fn prs(meta: &Path, kind: &str) -> prs::Input {
         } else {
             Vec::new()
         },
+        review_env: None,
     }
 }
 

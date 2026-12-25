@@ -1,7 +1,6 @@
 //! `overbridge worklist` on this machine: the [`ob_worklist_cmd::Host`] of the Tickets pane.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -26,7 +25,6 @@ const REFRESH_LIMIT: Duration = Duration::from_secs(120);
 const START_LIMIT: Duration = Duration::from_secs(120);
 
 mod bound;
-mod decor;
 
 pub struct Machine {
     env: Env,
@@ -34,7 +32,11 @@ pub struct Machine {
     runs: bound::Runs,
     refresh: Option<(Child, Instant)>,
     classes: HashMap<ClassKey, Class>,
+    fetch: Fetch,
+    held: Option<serde_json::Value>,
 }
+
+pub type Fetch = fn() -> Option<serde_json::Value>;
 
 impl std::fmt::Debug for Machine {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -46,18 +48,16 @@ impl std::fmt::Debug for Machine {
 
 impl Machine {
     #[must_use]
-    pub fn new(env: Env, own: Vec<String>) -> Self {
+    pub fn new(env: Env, own: Vec<String>, fetch: Fetch) -> Self {
         Self {
             env,
             own,
             runs: bound::Runs::default(),
             refresh: None,
             classes: HashMap::new(),
+            fetch,
+            held: None,
         }
-    }
-
-    fn cache_path(&self) -> PathBuf {
-        self.env.meta().join("worklist.json")
     }
 
     fn command(&self, words: &[&str]) -> Option<Command> {
@@ -70,9 +70,9 @@ impl Machine {
     }
 }
 
-/// Empty when the file is missing or not a cache.
-fn read_cache(text: &str) -> (i64, Vec<WorkRow>, Vec<String>) {
-    let Ok(serde_json::Value::Object(cache)) = serde_json::from_str(text) else {
+/// Empty when the held list is missing or not a cache.
+fn read_cache(held: Option<&serde_json::Value>) -> (i64, Vec<WorkRow>, Vec<String>) {
+    let Some(serde_json::Value::Object(cache)) = held else {
         return (0, Vec::new(), Vec::new());
     };
     let (Some(serde_json::Value::Array(rows)), Some(serde_json::Value::Array(notes))) =
@@ -123,8 +123,18 @@ fn child_error(what: &str, stderr: &str, exit: Option<i32>) -> String {
 
 impl Source for Machine {
     fn read(&mut self) -> Cache {
-        let text = std::fs::read_to_string(self.cache_path()).unwrap_or_default();
-        let (at, rows, notes) = read_cache(&text);
+        let answer = (self.fetch)();
+        let unknown = answer.is_none();
+
+        if let Some(held) = answer {
+            self.held = Some(held);
+        }
+
+        let (at, rows, mut notes) = read_cache(self.held.as_ref());
+
+        if unknown {
+            notes.push("work list unavailable".to_owned());
+        }
         let facts = ob_work::worklist_facts(&self.env, &Cli, &rows);
 
         self.classes = rows
@@ -218,11 +228,9 @@ impl Refresher for Machine {
 
 impl Decorate for Machine {
     fn decorate(&mut self, list: &[Ranked]) -> Option<Decorated> {
-        let records = ob_work::decorate_list(&self.env, &self.own, "tickets", &|| {
-            (decor::tickets_input(list), decor::tickets_key(list))
-        })?;
+        let (decor, error) = ob_work::decorate_tickets(&self.env, &self.own, list)?;
 
-        Some(decor::decorated(&records))
+        Some(Decorated { decor, error })
     }
 }
 
@@ -299,15 +307,17 @@ impl Actions for Machine {
     fn silence(&mut self, url: &str, key: &str) -> String {
         let at = u64::try_from(now()).unwrap_or_default();
 
-        match ob_work::toggle_url(&self.env.meta(), url, at) {
+        let held = (self.fetch)();
+
+        match ob_work::toggle_url(&self.env.meta(), held.as_ref(), url, at) {
             Ok(state) => format!("{state} {key}"),
             Err(error) => format!("error: could not save the silence for {key}: {error}"),
         }
     }
 }
 
-pub fn run(env: Env, own: Vec<String>, err: &mut dyn std::io::Write) -> i32 {
-    let mut pane = Worklist::new(Machine::new(env, own));
+pub fn run(env: Env, own: Vec<String>, fetch: Fetch, err: &mut dyn std::io::Write) -> i32 {
+    let mut pane = Worklist::new(Machine::new(env, own, fetch));
 
     if ob_pane::run(&mut pane, TICK_MS).is_err() {
         // a closed stderr cannot be reported anywhere
@@ -321,7 +331,7 @@ pub fn run(env: Env, own: Vec<String>, err: &mut dyn std::io::Write) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{child_error, read_cache};
+    use super::{Env, Machine, Source as _, child_error, read_cache};
     use pretty_assertions::assert_eq;
 
     #[test]
@@ -329,7 +339,7 @@ mod tests {
         let text = r#"{"at": 5, "notes": ["jira down", 3], "rows": [
             {"repo":"app","id":"1","title":"t","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"x"},
             {"repo":"app","id":"2","status":"nonsense"}]}"#;
-        let (at, rows, notes) = read_cache(text);
+        let (at, rows, notes) = read_cache(serde_json::from_str(text).ok().as_ref());
 
         assert_eq!(
             (at, rows.len(), notes),
@@ -338,9 +348,34 @@ mod tests {
     }
 
     #[test]
+    fn an_unanswered_read_keeps_the_rows_in_memory_and_says_so() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let env = Env {
+            cwd: dir.path().to_path_buf(),
+            root: dir.path().to_path_buf(),
+            name: None,
+        };
+        let mut machine = Machine::new(env, Vec::new(), || None);
+        machine.held = Some(serde_json::json!({"at": 5, "notes": [], "rows": []}));
+
+        let cache = machine.read();
+
+        assert_eq!(
+            (cache.at, cache.notes),
+            (5, vec!["work list unavailable".to_owned()])
+        );
+    }
+
+    #[test]
     fn a_missing_or_misshapen_cache_is_empty() {
         for text in ["", "[]", r#"{"rows": []}"#, "not json"] {
-            assert_eq!(read_cache(text), (0, Vec::new(), Vec::new()), "{text}");
+            let held = serde_json::from_str(text).ok();
+
+            assert_eq!(
+                read_cache(held.as_ref()),
+                (0, Vec::new(), Vec::new()),
+                "{text}"
+            );
         }
     }
 

@@ -80,8 +80,12 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
             vec![
                 ViewKey::Sidebar,
                 ViewKey::Apps,
+                ViewKey::Procs,
+                ViewKey::Thread,
                 ViewKey::Prs(PrKind::Prs),
                 ViewKey::Prs(PrKind::Reviews),
+                ViewKey::Requests,
+                ViewKey::Proposals,
             ]
         },
         |ws| {
@@ -99,8 +103,6 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
 fn watched(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = views(ws);
     if ws.is_none() {
-        keys.push(ViewKey::Requests);
-        keys.push(ViewKey::Proposals);
         keys.push(ViewKey::Review);
         keys.extend([ViewKey::Stats, ViewKey::Worklist]);
     }
@@ -389,6 +391,16 @@ mod tests {
     }
 
     #[test]
+    fn requests_and_proposals_are_read_at_startup_so_their_buttons_show() {
+        let read = views(None);
+
+        assert_eq!(
+            [ViewKey::Requests, ViewKey::Proposals].map(|key| read.contains(&key)),
+            [true, true]
+        );
+    }
+
+    #[test]
     fn the_environment_names_the_socket() {
         assert_eq!(settings(&[("HOME", "/home/u")]), Settings { sock: None });
         assert_eq!(
@@ -425,6 +437,9 @@ mod tests {
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
         } else if path == "/view/config/gui-views"
             || path == "/view/apps"
+            || path == "/view/thread"
+            || path == "/view/requests"
+            || path == "/view/proposals"
             || path.starts_with("/view/prs")
         {
             out.write_all(b"HTTP/1.0 200 OK\r\n\r\n{}").expect("writes");
@@ -470,7 +485,15 @@ mod tests {
         let mut signals = Vec::new();
         while reads.len() < 2 {
             match link.events.recv_blocking().expect("an event") {
-                Event::Read(ViewKey::Apps | ViewKey::Prs(_), _) => {}
+                Event::Read(
+                    ViewKey::Apps
+                    | ViewKey::Procs
+                    | ViewKey::Thread
+                    | ViewKey::Prs(_)
+                    | ViewKey::Requests
+                    | ViewKey::Proposals,
+                    _,
+                ) => {}
                 Event::Read(key, body) => reads.push((key, body)),
                 Event::Stream(signal) => signals.push(signal),
                 Event::Note(text) => panic!("unexpected note {text}"),

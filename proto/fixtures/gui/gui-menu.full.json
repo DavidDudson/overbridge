@@ -13,5 +13,85 @@
       "key": "app/check",
       "label": "Run the check"
     }
+  ],
+  "keys": [
+    {
+      "key": "p",
+      "kind": "open",
+      "url": "https://github.com/acme/app/pull/7"
+    },
+    {
+      "key": "1",
+      "kind": "start",
+      "repo": "app",
+      "id": "web"
+    },
+    {
+      "key": "2",
+      "kind": "stop",
+      "repo": "app",
+      "id": "db"
+    }
+  ],
+  "prs": [
+    {
+      "url": "https://example.test/app/pull/7",
+      "reference": "o/app#7",
+      "head": "abc123",
+      "entries": [
+        {
+          "act": "update",
+          "label": "Update branch",
+          "refused": "checks running"
+        },
+        {
+          "act": "rerun",
+          "label": "Rerun failed checks",
+          "refused": "checks running"
+        },
+        {
+          "act": "auto",
+          "label": "Turn on auto-merge"
+        },
+        {
+          "act": "watch",
+          "label": "Pause watch"
+        },
+        {
+          "act": "wake",
+          "label": "Wake the workspace"
+        }
+      ]
+    },
+    {
+      "url": "https://example.test/o/app/pull/7",
+      "reference": "o/app#7",
+      "head": "abc123",
+      "entries": [
+        {
+          "act": "update",
+          "label": "Update branch",
+          "refused": "checks failing"
+        },
+        {
+          "act": "rerun",
+          "label": "Rerun failed checks"
+        },
+        {
+          "act": "auto",
+          "label": "Turn on auto-merge",
+          "refused": "checks failing"
+        },
+        {
+          "act": "watch",
+          "label": "Watch the PR"
+        },
+        {
+          "act": "wake",
+          "label": "Wake the workspace",
+          "refused": "o/app#7 is not watched, so it has no workspace to wake"
+        }
+      ]
+    }
   ]
 }

@@ -420,9 +420,13 @@ fn remote_slug(dir: &Path) -> Option<String> {
         .output()
         .ok()?;
 
-    out.status
-        .success()
-        .then(|| links::owner_repo(String::from_utf8_lossy(&out.stdout).trim()))?
+    out.status.success().then(|| {
+        String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .parse::<ob_ids::GithubRepo>()
+            .ok()
+            .map(|repo| repo.to_string())
+    })?
 }
 
 /// None on a non-zero exit or any stderr.

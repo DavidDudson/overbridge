@@ -152,7 +152,7 @@ pub fn row_key(work: &WorkRow) -> &str {
 const DIGIT_WIDTH: usize = 40;
 
 /// Digit runs padded, so text order is number order.
-fn natural_key(id: &str) -> String {
+pub(crate) fn natural_key(id: &str) -> String {
     let mut key = String::with_capacity(id.len().saturating_add(DIGIT_WIDTH));
     let mut digits = String::new();
     for ch in id.chars() {
@@ -271,6 +271,7 @@ mod tests {
             parent: None,
             epic: None,
             epic_title: None,
+            epic_progress: None,
             level: None,
             initiative: None,
             initiative_title: None,
@@ -282,6 +283,7 @@ mod tests {
             owner: None,
             pr: None,
             frees: None,
+            decor: None,
             ranking: None,
         }
     }
@@ -289,6 +291,7 @@ mod tests {
     fn list(rows: Vec<WorkRow>) -> Worklist {
         Worklist {
             at: 0,
+            columns: Vec::new(),
             rows,
             notes: Vec::new(),
         }

@@ -37,10 +37,13 @@ pub fn route(ported: &[Ported], args: &[OsString]) -> Route {
     }
 }
 
+pub const FIND: &[Ported] = &[&["find"]];
+
 /// Run with the process's stdout, stderr and exit code, not as text in and text out: `ob check`.
 pub const CLIENTS: &[Ported] = &[
     &["check"],
     &["shell"],
+    &["worklist", "show"],
     &["worklist", "refresh"],
     &["top", "refresh"],
     &["explore", "shell"],

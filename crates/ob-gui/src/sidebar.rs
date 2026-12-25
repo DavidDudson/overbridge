@@ -7,7 +7,7 @@ use ob_gui_api::{
 use ob_proto::gui::{
     MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ob_state::{Block, Group, Rank, natural, order};
 
@@ -17,6 +17,21 @@ pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
         .workspaces
         .iter()
         .map(|row| card(row, prs))
+        .collect()
+}
+
+pub(crate) fn needs_you(sidebar: &Sidebar) -> BTreeSet<String> {
+    sidebar
+        .workspaces
+        .iter()
+        .filter(|row| {
+            row.group
+                .as_deref()
+                .and_then(Group::from_key)
+                .is_some_and(|group| group.block() == Block::NeedsYou)
+        })
+        .flat_map(|row| [row.item_url.clone(), row.item.clone()])
+        .flatten()
         .collect()
 }
 
@@ -42,7 +57,7 @@ fn main_ci(read: &ob_proto::gui::MainCi) -> Option<MainCi> {
         MainCiState::Passing => MainState::Passing,
         MainCiState::Failing => MainState::Failing,
         MainCiState::Running => MainState::Running,
-        MainCiState::Unrecognized(_) => return None,
+        MainCiState::Unknown => return None,
     };
 
     Some(MainCi {
@@ -126,17 +141,37 @@ pub(crate) fn rail(cards: &[Card]) -> Rail<'_> {
         }
     }
 
-    let mut rest: Vec<(&str, Vec<Badge>)> = Vec::new();
+    Rail {
+        plates,
+        rest: by_block(states),
+    }
+}
+
+fn by_block(states: BTreeMap<Group, Vec<String>>) -> Vec<(&'static str, Vec<Badge>)> {
+    let mut blocks: Vec<(&str, Vec<Badge>)> = Vec::new();
+
     for (group, names) in states {
         let block = group.block().label();
         let badge = Badge { group, names };
-        match rest.last_mut() {
+        match blocks.last_mut() {
             Some((last, badges)) if *last == block => badges.push(badge),
-            Some(_) | None => rest.push((block, vec![badge])),
+            Some(_) | None => blocks.push((block, vec![badge])),
         }
     }
 
-    Rail { plates, rest }
+    blocks
+}
+
+pub(crate) fn fleet(cards: &[Card]) -> Vec<(&'static str, Vec<Badge>)> {
+    let mut states: BTreeMap<Group, Vec<String>> = BTreeMap::new();
+
+    for card in cards {
+        if let Some(group) = card.group.as_deref().and_then(Group::from_key) {
+            states.entry(group).or_default().push(card.ws.clone());
+        }
+    }
+
+    by_block(states)
 }
 
 fn rank(card: &Card) -> Option<Rank> {
@@ -238,7 +273,7 @@ impl Decorations {
     }
 
     fn sort_value(&self, id: &str, ws: &str) -> Option<f64> {
-        self.rows.get(ws)?.sort.get(id)?.as_f64()
+        self.rows.get(ws)?.sort.get(id).map(|sort| sort.get())
     }
 
     fn group_of(&self, id: &str, ws: &str) -> String {
@@ -536,8 +571,54 @@ mod tests {
 
     use super::{
         Arrangement, Badge, Decorations, ListSort, arranged, badges, block_name, block_of, buttons,
-        cards, rail, view_caption,
+        cards, fleet, needs_you, rail, view_caption,
     };
+
+    #[test]
+    fn only_the_work_of_a_workspace_that_needs_you_is_listed() -> Result<(), serde_json::Error> {
+        let row = |ws: &str, group: &str, item: &str| {
+            json!({"ws": ws, "agent": {"state": "idle"}, "repos": [], "iceboxed": false,
+                "blocked": false, "group": group, "item": item})
+        };
+        let sidebar: Sidebar = serde_json::from_value(json!({"workspaces": [
+            row("a", "waiting-for-input", "#1"),
+            row("b", "done", "#2"),
+        ]}))?;
+
+        assert_eq!(needs_you(&sidebar).into_iter().collect::<Vec<_>>(), ["#1"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_fleet_counts_every_state_in_block_order_whatever_the_heading() {
+        let cards = [
+            ("frozen", "iceboxed"),
+            ("idle", "idle"),
+            ("busy", "burning-tokens"),
+            ("asks", "waiting-for-input"),
+            ("unknown", "from-a-newer-server"),
+        ]
+        .map(|(ws, group)| {
+            let mut card = grouped(ws, group, None);
+            card.block = Some("decorated".to_owned());
+            card
+        });
+
+        let counted: Vec<_> = fleet(&cards)
+            .into_iter()
+            .map(|(block, badges)| (block, badges[0].names.join(",")))
+            .collect();
+
+        assert_eq!(
+            counted,
+            [
+                ("needs you", "asks".to_owned()),
+                ("active", "busy".to_owned()),
+                ("quiet", "idle".to_owned()),
+                ("frozen", "frozen".to_owned()),
+            ]
+        );
+    }
 
     #[test]
     fn the_rail_has_a_numbered_plate_per_card_that_needs_you_and_badges_for_the_rest() {

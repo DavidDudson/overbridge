@@ -1,5 +1,37 @@
 {
   "$defs": {
+    "BadgeColor": {
+      "examples": [
+        "red",
+        "green",
+        "yellow",
+        "blue",
+        "purple",
+        "cyan",
+        "grey",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "EpicProgress": {
+      "properties": {
+        "done": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "done",
+        "total"
+      ],
+      "type": "object"
+    },
     "Frees": {
       "description": "How much work waits on an item.",
       "properties": {
@@ -28,15 +60,38 @@
         "approved",
         "changes",
         "commented",
-        "reapprove"
+        "reapprove",
+        "unknown"
       ],
       "type": "string"
+    },
+    "WorkBadge": {
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BadgeColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
     },
     "WorkChecks": {
       "examples": [
         "success",
         "failure",
-        "pending"
+        "pending",
+        "unknown"
       ],
       "type": "string"
     },
@@ -69,6 +124,23 @@
       ],
       "type": "object"
     },
+    "WorkDecor": {
+      "properties": {
+        "badges": {
+          "items": {
+            "$ref": "#/$defs/WorkBadge"
+          },
+          "type": "array"
+        },
+        "fields": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "WorkGuess": {
       "description": "A \"blocked by\" link read from a description and confirmed by nobody.",
       "properties": {
@@ -92,7 +164,8 @@
         "initiative",
         "epic",
         "task",
-        "subtask"
+        "subtask",
+        "unknown"
       ],
       "type": "string"
     },
@@ -119,7 +192,8 @@
     "WorkLinkKind": {
       "examples": [
         "issue",
-        "pr"
+        "pr",
+        "unknown"
       ],
       "type": "string"
     },
@@ -180,7 +254,8 @@
       "examples": [
         "open",
         "draft",
-        "merged"
+        "merged",
+        "unknown"
       ],
       "type": "string"
     },
@@ -216,10 +291,30 @@
           },
           "type": "array"
         },
+        "decor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkDecor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "epic": {
           "type": [
             "string",
             "null"
+          ]
+        },
+        "epicProgress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EpicProgress"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "epicTitle": {
@@ -392,7 +487,8 @@
         "todo",
         "in-progress",
         "blocked",
-        "done"
+        "done",
+        "unknown"
       ],
       "type": "string"
     }
@@ -404,6 +500,12 @@
       "format": "uint64",
       "minimum": 0,
       "type": "integer"
+    },
+    "columns": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     },
     "notes": {
       "description": "One line per repo or project that could not be read.",

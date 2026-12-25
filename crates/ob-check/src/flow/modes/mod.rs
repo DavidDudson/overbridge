@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use ob_checkq::run::system_clock_ms;
 
-use super::{Exit, refused, run_plain, stopped};
+use super::{Exit, Sources, refused, run_plain, stopped};
 use crate::args::{self, Mode, ModeRun, Parsed};
 use crate::assertions::{Deps, GateMode, Settings, run_assertions};
 use crate::changed::{ChangedPlan, DEFAULT_TARGETS, cargo, check_changed};
@@ -23,6 +23,7 @@ mod pre_commit;
 #[cfg(test)]
 mod tests;
 
+use crate::worklist_facts::Worklist;
 use changed_run::Runner;
 
 /// How long the default branch lookup may run.
@@ -162,6 +163,7 @@ struct Plain<'run> {
     env: &'run Env,
     at: &'run Parsed,
     vars: &'run dyn Fn(&str) -> Option<String>,
+    worklist: Worklist,
     log: RefCell<&'run mut dyn FnMut(&str)>,
 }
 
@@ -179,8 +181,16 @@ impl Steps for Plain<'_> {
             ..self.at.clone()
         };
 
-        let Exit::Code(code) =
-            run_plain(self.env, &parsed, stdout, self.vars, *self.log.borrow_mut());
+        let Exit::Code(code) = run_plain(
+            self.env,
+            &parsed,
+            stdout,
+            Sources {
+                vars: self.vars,
+                worklist: self.worklist,
+            },
+            *self.log.borrow_mut(),
+        );
 
         code
     }
@@ -202,7 +212,7 @@ fn graph(
     env: &Env,
     args: &ModeRun,
     target: &str,
-    vars: &dyn Fn(&str) -> Option<String>,
+    sources: Sources<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
     let ws = args
@@ -238,7 +248,8 @@ fn graph(
     let steps = Plain {
         env,
         at: &args.at,
-        vars,
+        vars: sources.vars,
+        worklist: sources.worklist,
         log: RefCell::new(log),
     };
 
@@ -296,12 +307,7 @@ fn changed_since(dir: &Path, base: &str) -> Option<Vec<String>> {
 }
 
 /// The assertion gate first, then every changed project's checks and one summary.
-fn changed(
-    env: &Env,
-    args: &ModeRun,
-    vars: &dyn Fn(&str) -> Option<String>,
-    log: &mut dyn FnMut(&str),
-) -> Exit {
+fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(&str)) -> Exit {
     let target = args::locate(env, &args.at).and_then(|located| args::load(env, &located));
     let target = match target {
         Ok(found) => found,
@@ -365,7 +371,8 @@ fn changed(
         ws: &target.ws,
         repo: &target.repo,
         dir,
-        vars,
+        vars: sources.vars,
+        worklist: sources.worklist,
         log: RefCell::new(log),
         count: Cell::new(0),
         batch: format!("{}-{}", system_clock_ms(), std::process::id()),
@@ -381,13 +388,13 @@ fn changed(
 pub(super) fn run(
     env: &Env,
     args: &ModeRun,
-    vars: &dyn Fn(&str) -> Option<String>,
+    sources: Sources<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
     match &args.mode {
         Mode::Assertions => assertions(env, args, log),
-        Mode::GraphBuild(target) => graph(env, args, target, vars, log),
-        Mode::Changed => changed(env, args, vars, log),
-        Mode::PreCommit => pre_commit::run(env, args, vars, log),
+        Mode::GraphBuild(target) => graph(env, args, target, sources, log),
+        Mode::Changed => changed(env, args, sources, log),
+        Mode::PreCommit => pre_commit::run(env, args, sources, log),
     }
 }

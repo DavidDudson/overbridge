@@ -4,10 +4,12 @@
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, Fetch as _, FetchError, PerfPane, PrKind, PrsPane, ViewKey, ViewLine, WorklistPane,
+    ActionCall, Fetch as _, FetchError, Goto, PerfPane, PrKind, PrsPane, ViewKey, ViewLine,
+    WorklistPane,
 };
 
 use crate::daemon::Daemon;
+use crate::terminals::ORCHESTRATOR;
 use crate::top_host::Prefetched;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,12 +20,21 @@ pub(crate) enum Tab {
     Prs,
     /// `@requests`: what waits on the user's decision.
     Requests,
+    Running,
     /// `@perf`: the review statistics.
     Perf,
+    Orchestrator,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 4] = [Self::Work, Self::Prs, Self::Requests, Self::Perf];
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Work,
+        Self::Prs,
+        Self::Requests,
+        Self::Running,
+        Self::Perf,
+        Self::Orchestrator,
+    ];
 
     /// The tmux tab's name.
     pub(crate) const fn name(self) -> &'static str {
@@ -31,7 +42,9 @@ impl Tab {
             Self::Work => "@work",
             Self::Prs => "@prs",
             Self::Requests => "@requests",
+            Self::Running => "@running",
             Self::Perf => "@perf",
+            Self::Orchestrator => ORCHESTRATOR,
         }
     }
 
@@ -40,7 +53,9 @@ impl Tab {
             Self::Work => "Tickets",
             Self::Prs => "Pull Requests",
             Self::Requests => "Requests",
+            Self::Running => "Running",
             Self::Perf => "Perf",
+            Self::Orchestrator => "Orchestrator",
         }
     }
 
@@ -53,7 +68,8 @@ impl Tab {
             Self::Work => vec![ViewKey::Worklist],
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
             Self::Requests => vec![ViewKey::Requests],
-            Self::Perf => Vec::new(),
+            Self::Running => vec![ViewKey::Apps],
+            Self::Perf | Self::Orchestrator => Vec::new(),
         }
     }
 }
@@ -144,23 +160,41 @@ impl Tabs {
             | ViewKey::Held(_)
             | ViewKey::Proposals
             | ViewKey::Diff(_)
-            | ViewKey::Procs => false,
+            | ViewKey::Procs
+            | ViewKey::Thread => false,
         }
     }
 
-    pub(crate) const fn take_call(&mut self) -> Option<ActionCall> {
-        self.work.take_call()
+    pub(crate) fn take_call(&mut self) -> Option<(Tab, ActionCall)> {
+        if let Some(call) = self.work.take_call() {
+            return Some((Tab::Work, call));
+        }
+
+        self.prs.take_call().map(|call| (Tab::Prs, call))
     }
 
-    pub(crate) fn posted(&mut self, result: Result<(), String>) {
-        self.work.posted(result);
+    pub(crate) const fn take_open(&mut self) -> Option<Goto> {
+        self.prs.take_open()
+    }
+
+    pub(crate) fn reviews_waiting(&self) -> usize {
+        self.prs.waiting()
+    }
+
+    pub(crate) fn posted(&mut self, tab: Tab, result: Result<(), String>) {
+        match tab {
+            Tab::Prs => self.prs.posted(result),
+            Tab::Work | Tab::Requests | Tab::Running | Tab::Perf | Tab::Orchestrator => {
+                self.work.posted(result);
+            }
+        }
     }
     pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {
         match tab {
             Tab::Work => self.work.key(key),
             Tab::Prs => self.prs.key(key),
             Tab::Perf => self.perf.key(key),
-            Tab::Requests => KeyOutcome::Ignored,
+            Tab::Requests | Tab::Running | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
 
@@ -169,7 +203,7 @@ impl Tabs {
             Tab::Work => self.work.view(),
             Tab::Prs => self.prs.view(),
             Tab::Perf => self.perf.view(),
-            Tab::Requests => Vec::new(),
+            Tab::Requests | Tab::Running | Tab::Orchestrator => Vec::new(),
         }
     }
 }
@@ -197,7 +231,9 @@ mod tests {
                 "Tab: @work Tickets",
                 "Tab: @prs Pull Requests",
                 "Tab: @requests Requests",
+                "Tab: @running Running",
                 "Tab: @perf Perf",
+                "Tab: @root Orchestrator",
             ]
         );
         assert_eq!(
@@ -218,8 +254,8 @@ mod tests {
                 Tab::Work,
             ),
             (
-                ViewKey::Prs(PrKind::Prs),
-                include_str!("../../../proto/fixtures/gui/gui-prs.full.json"),
+                ViewKey::Prs(PrKind::Reviews),
+                include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json"),
                 Tab::Prs,
             ),
         ];

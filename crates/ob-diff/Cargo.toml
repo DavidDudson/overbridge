@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 indexmap.workspace = true
+ob-glob = { path = "../ob-glob" }
 regex.workspace = true
 thiserror.workspace = true
 

@@ -9,6 +9,7 @@ use super::{
 };
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
+use ob_checkq::cgroup::Usage;
 use ob_proto::history::NxStats;
 
 const DAEMON_ENV: &str = "NX_DAEMON";
@@ -114,7 +115,7 @@ fn queued_with(
 
 impl Session<'_, '_> {
     /// A run stopped by a signal, in the queue (`started` none) or running: kill its group, record it, leave the queue.
-    fn killed(&self, started: Option<i64>, exit: i32, run_pid: i64) {
+    fn killed(&self, started: Option<i64>, exit: i32, run_pid: i64, usage: Option<Usage>) {
         if run_pid > 0 {
             kill_group(run_pid, self.grace);
         }
@@ -136,6 +137,7 @@ impl Session<'_, '_> {
                 exit: i64::from(exit),
                 waits_ms: &waits_ms,
                 ended: Ended::Killed,
+                usage,
             },
         );
         queue::leave(self.dir, &self.me);
@@ -192,7 +194,7 @@ impl Session<'_, '_> {
         );
 
         if self.watcher.signo() != 0 {
-            self.killed(None, 128_i32.saturating_add(self.watcher.signo()), 0);
+            self.killed(None, 128_i32.saturating_add(self.watcher.signo()), 0, None);
 
             return Err(None);
         }
@@ -212,6 +214,7 @@ impl Session<'_, '_> {
                     nx: None,
                     limit_seconds: None,
                 },
+                usage: None,
             },
         );
         queue::leave(self.dir, &self.me);
@@ -252,6 +255,7 @@ impl Session<'_, '_> {
             capture: view || self.ctx.reuse,
             silent: view,
             keep_output: view,
+            usage_report: self.usage_report(),
         };
         let limits = Limits {
             timeout_seconds: plan.timeout_seconds,
@@ -263,6 +267,13 @@ impl Session<'_, '_> {
         };
 
         (spec, limits)
+    }
+
+    fn usage_report(&self) -> Option<PathBuf> {
+        let dir = self.ctx.meta.join("check-usage");
+        std::fs::create_dir_all(&dir).ok()?;
+
+        Some(std::path::absolute(dir).ok()?.join(file_name(&self.me)))
     }
 
     fn profile_file(&self) -> PathBuf {
@@ -322,6 +333,7 @@ impl Session<'_, '_> {
                 Some(started),
                 128_i32.saturating_add(self.watcher.signo()),
                 run_pid,
+                ran.ok().and_then(|finished| finished.usage),
             );
 
             return Err(None);
@@ -331,6 +343,7 @@ impl Session<'_, '_> {
             stop_message,
             tail,
             output,
+            usage,
             ..
         } = match ran {
             Ok(res) => res,
@@ -346,7 +359,7 @@ impl Session<'_, '_> {
         if let Some(message) = stop_message {
             log(&format!("overbridge check: {message}: {}", plan.command));
         }
-        self.record(started, ended, code, nx);
+        self.record((started, ended), code, nx, usage);
 
         Ok(Outcome {
             code,
@@ -356,7 +369,13 @@ impl Session<'_, '_> {
     }
 
     /// The history record of a finished run, its length in the estimates when it passed, and the ticket gone.
-    fn record(&self, started: i64, ended: i64, code: i32, nx: Option<Box<NxStats>>) {
+    fn record(
+        &self,
+        (started, ended): (i64, i64),
+        code: i32,
+        nx: Option<Box<NxStats>>,
+        usage: Option<Usage>,
+    ) {
         let (plan, meta) = (self.ctx.plan, self.ctx.meta);
         let waits_ms = record_waits(&self.waits.borrow());
         append_history(
@@ -371,6 +390,7 @@ impl Session<'_, '_> {
                     nx,
                     limit_seconds: Some(plan.timeout_seconds),
                 },
+                usage,
             },
         );
         record_outcome(

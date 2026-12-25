@@ -12,7 +12,7 @@ fn row_of(row: &WorkRow) -> Row {
         repos: row.repos.clone(),
         id: row.id.clone(),
         title: row.title.clone(),
-        status: serde_json::to_value(&row.status)
+        status: serde_json::to_value(row.status)
             .ok()
             .and_then(|status| status.as_str().map(str::to_owned))
             .unwrap_or_default(),
@@ -30,8 +30,10 @@ fn row_of(row: &WorkRow) -> Row {
 pub fn worklist_facts(env: &Env, git: &dyn Git, rows: &[WorkRow]) -> Facts {
     let urls: Vec<String> = rows.iter().map(|row| row.url.clone()).collect();
     let loaded: Vec<Row> = rows.iter().map(row_of).collect();
+    let held = serde_json::json!({ "at": 1, "rows": rows, "notes": [] });
 
     Facts {
+        decor: None,
         classes: classes(env, git, &loaded)
             .into_iter()
             .map(|class| {
@@ -41,7 +43,7 @@ pub fn worklist_facts(env: &Env, git: &dyn Git, rows: &[WorkRow]) -> Facts {
                 })
             })
             .collect(),
-        silenced: crate::silenced_among(&env.meta(), &urls),
+        silenced: crate::silenced_among(&env.meta(), Some(&held), &urls),
     }
 }
 
@@ -91,6 +93,7 @@ mod tests {
             parent: None,
             epic: None,
             epic_title: None,
+            epic_progress: None,
             level: None,
             initiative: None,
             initiative_title: None,
@@ -102,15 +105,11 @@ mod tests {
             owner: None,
             pr: None,
             frees: None,
+            decor: None,
             ranking: None,
         };
         let meta = root.join(".overbridge");
         std::fs::create_dir_all(&meta).expect("meta");
-        std::fs::write(
-            meta.join("worklist.json"),
-            serde_json::json!({"at": 1, "rows": [&row], "notes": []}).to_string(),
-        )
-        .expect("cache");
         std::fs::write(
             meta.join("silenced.json"),
             serde_json::json!({"items": {url: {"state": "silenced", "at": "2026-01-02T00:00:00Z"}}})

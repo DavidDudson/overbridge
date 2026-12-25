@@ -277,6 +277,7 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
     )
     .unwrap();
     put(&ws_dir.join("app"), "extra.txt", "a\nb\n").unwrap();
+    put(&ws_dir.join("app"), "q\"x.txt", "a\n").unwrap();
     close_turn(&meta, &ws_dir, "w", &opts).unwrap();
 
     let ring = ring::read(&meta, "w");
@@ -291,7 +292,11 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
 
     assert_eq!(
         files,
-        [("edit.txt", 2.0, 0.0), ("extra.txt", 2.0, 0.0)],
+        [
+            ("edit.txt", 2.0, 0.0),
+            ("extra.txt", 2.0, 0.0),
+            ("q\"x.txt", 1.0, 0.0)
+        ],
         "changed files, biggest first (ties keep git order)"
     );
     assert!(turn.ended_at.is_some(), "the turn is stamped when it ended");

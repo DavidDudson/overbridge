@@ -6,7 +6,8 @@ use ob_gui_api::{WORKSPACE_LIST, action_commands};
 
 use crate::chords::CHORDS;
 use crate::controller::{
-    HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY,
+    BACK_KEY, CLEAN_UP_KEY, DIFF_KEY, HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE,
+    SHELL_KEY, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY,
 };
 use crate::more_menu::More;
 use crate::pr_header::HeaderAction;
@@ -20,6 +21,7 @@ pub(crate) enum Place {
     Work,
     Reviews,
     Requests,
+    Running,
     Perf,
     Top,
     Turns,
@@ -46,15 +48,31 @@ const CLOSE: Row = row(&["q"], "Close");
 const WORK: &[Row] = &[
     DOWN,
     UP,
-    row(&["s"], "Sort"),
+    row(&["s"], "Sort by epic, priority or ticket"),
+    row(&["<", "["], "Sort by the column to the left"),
+    row(&[">", "]"], "Sort by the column to the right"),
+    row(&["S"], "Reverse the sort"),
+    row(&["r"], "Read the boards again"),
     row(&["x"], "Silence or un-silence"),
+    row(&["e"], "Group by epic"),
+    row(&["z"], "Fold or reopen the epic"),
+    row(&["Z"], "Fold or unfold all epics"),
     row(&["/"], "Filter"),
     row(&["1"], "High and up"),
     row(&["2"], "Can start"),
     row(&["3"], "Blocked"),
     CLOSE,
 ];
-const REVIEWS: &[Row] = &[DOWN, UP, row(&["tab"], "Yours or asked of you"), CLOSE];
+const REVIEWS: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["s"], "Sort"),
+    row(&["x"], "Silence or un-silence"),
+    row(&["o"], "Open on GitHub"),
+    row(&["enter"], "Open the review workspace"),
+    row(&["tab"], "Yours or asked of you"),
+    CLOSE,
+];
 const PERF: &[Row] = &[
     DOWN,
     UP,
@@ -80,10 +98,19 @@ const REQUESTS: &[Row] = &[
     row(&["escape"], "Cancel"),
     CLOSE,
 ];
-const PROPOSALS: &[Row] = &[
+const RUNNING: &[Row] = &[
     DOWN,
     UP,
-    row(&["enter"], "Review the proposal"),
+    row(&["enter"], "Open its address"),
+    row(&["s"], "Start or stop"),
+    row(&["g"], "Go to the workspace"),
+    CLOSE,
+];
+const PROPOSALS: &[Row] = &[
+    row(&["["], "Previous proposal"),
+    row(&["]"], "Next proposal"),
+    row(&["j", "down"], "Scroll the diff down"),
+    row(&["k", "up"], "Scroll the diff up"),
     row(&["a"], "Approve"),
     row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),
@@ -112,7 +139,14 @@ const TURNS: &[Row] = &[
     UP,
     row(&["l", "right"], "Unfold"),
     row(&["h", "left"], "Fold"),
+    row(&[" "], "Show or hide its files"),
     row(&["enter"], "Show its diff"),
+    row(&["e"], "Open the file in the editor"),
+    row(&["a"], "Show all turns or the latest three"),
+    row(&["t"], "Category totals"),
+    row(&["m"], "Diff: everything or focused"),
+    row(&["c"], "Diff: more context"),
+    row(&["escape"], "Close"),
 ];
 const DIFF: &[Row] = &[
     DOWN,
@@ -192,13 +226,14 @@ const COMPOSER: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 11] = [
+const PANES: [(Place, &str, &[Row]); 12] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Requests, "Requests", REQUESTS),
+    (Place::Running, "Running", RUNNING),
     (Place::Perf, "Perf", PERF),
     (Place::Top, "Top pane", TOP),
-    (Place::Turns, "Turns panel", TURNS),
+    (Place::Turns, "Turns drawer", TURNS),
     (Place::Diff, "Diff", DIFF),
     (Place::LocalReview, "Local review", LOCAL_REVIEW),
     (Place::Chunks, "Local review · chunks", CHUNKS),
@@ -283,6 +318,17 @@ fn window(leader: Option<&str>) -> Group {
             format!("{} {MORE_KEY}", key_label(leader)),
             "Open the More menu",
         ));
+        rows.extend(
+            [
+                ("leader:apps", "1-9", "Start or stop an app"),
+                ("leader:links", "i p u w c", "Open a pull request or link"),
+                ("leader:diff", DIFF_KEY, "Show or hide the diff"),
+                ("leader:shell", SHELL_KEY, "Show or hide the shell"),
+                ("leader:back", BACK_KEY, "Back, which the window has not"),
+                ("leader:clean-up", CLEAN_UP_KEY, "Clean up"),
+            ]
+            .map(|(id, key, does)| binding(id, format!("{} {key}", key_label(leader)), does)),
+        );
         rows.extend(More::KEYED.into_iter().filter_map(|more| {
             let key = more.leader_key()?;
             let keys = format!("{} {key}", key_label(leader));
@@ -377,6 +423,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::running::Running;
 
     /// Printable and named keys, plain and with Ctrl; letters and Tab also with Shift.
     fn presses() -> Vec<Key> {
@@ -444,6 +491,12 @@ mod tests {
                 taken(true, consumes(|| Box::new(RequestsPane::new(false)))),
             ),
             (
+                Place::Running,
+                taken(true, |key| {
+                    Running::default().key(key).0 == KeyOutcome::Consumed
+                }),
+            ),
+            (
                 Place::Perf,
                 taken(true, consumes(|| Box::new(PerfPane::default()))),
             ),
@@ -494,9 +547,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 14);
+        assert_eq!(from_window.len(), 15);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 14);
+        assert_eq!(from_diff.len(), 15);
     }
 
     #[test]

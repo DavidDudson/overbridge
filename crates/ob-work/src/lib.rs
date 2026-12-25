@@ -61,6 +61,7 @@ mod stack_policy;
 mod stack_verify;
 mod sync_main;
 mod task;
+mod ticket_decor;
 mod tty;
 pub mod turns;
 mod view;
@@ -76,6 +77,7 @@ pub use item::{ItemFacts, ItemNames, NameFault, branch_stamp};
 pub use prs_triage::{Claim as PrClaim, claims_of as pr_claims};
 pub use silence::{silenced_among, toggle_url};
 pub use skills::run as skills_lint;
+pub use ticket_decor::{decorate_tickets, worklist_decor};
 pub use worklist_facts::worklist_facts;
 
 /// The commands served here, as the leading words `ob` routes on.
@@ -190,6 +192,12 @@ impl Server for NoServer {
     }
 }
 
+pub(crate) fn held_worklist(server: &dyn Server) -> Option<serde_json::Value> {
+    let (status, body) = server.get("/view/worklist/rows")?;
+
+    serde_json::from_str(&body).ok().filter(|_| status == 200)
+}
+
 /// Run `args` (the words from the command name on) with no server to ask.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
     run_with(env, args, &NoServer, io)
@@ -286,7 +294,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["prs", "act", rest @ ..] => prs_act(env, rest, io),
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
-        ["view", rest @ ..] => view::run(env, rest, io),
+        ["view", rest @ ..] => view::run(env, server, rest, io),
         ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
         ["lsp", rest @ ..] => lsp::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),

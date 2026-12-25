@@ -15,7 +15,7 @@ use ob_cli::{Env, GitCli};
 use ob_proto::gui::{Restore, WorkRow};
 use ob_view::read::{Probe, Settings, ViewError, pid_alive, view_with};
 use ob_view::worklist::Facts;
-use ob_work::worklist_facts;
+use ob_work::{worklist_decor, worklist_facts};
 use serde_json::{Value, json};
 
 use crate::files::meta_dir;
@@ -26,8 +26,9 @@ use crate::view_extra;
 
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-const BUILT: [&str; 17] = [
+const BUILT: [&str; 19] = [
     "apps",
+    "find",
     "sidebar",
     "agent",
     "turns",
@@ -44,6 +45,7 @@ const BUILT: [&str; 17] = [
     "perf",
     "procs",
     "usage",
+    "machine",
 ];
 
 /// The config sections a frontend may read from `GET /view/config/<section>`: the tunables of its
@@ -134,7 +136,14 @@ fn facts_of(root: &Path, rows: &[WorkRow]) -> Facts {
         name: None,
     };
 
-    worklist_facts(&env, &GitCli, rows)
+    let mut facts = worklist_facts(&env, &GitCli, rows);
+    let own = [crate::export_run::ob_program()
+        .to_string_lossy()
+        .into_owned()];
+
+    facts.decor = worklist_decor(&env, &own, rows, &facts.classes);
+
+    facts
 }
 
 /// Add what the agent starts on to an `agent/<ws>` view; a workspace or config that cannot be read
@@ -204,7 +213,11 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
 }
 
 /// `rest` is what `view_of` gave.
-pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
+pub(crate) async fn answer(
+    handle: &ViewHandle,
+    rest: String,
+    worklist: Option<Arc<Value>>,
+) -> Option<Reply> {
     let spawn_path = format!("/{rest}");
 
     if let Some(name) = rest.strip_prefix("config/") {
@@ -224,13 +237,14 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
         let mut built = match rest.as_str() {
             "apps" => apps(&meta, &root),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
-            _ => view_with(
-                &meta,
-                &rest,
-                probe,
-                &Settings::of(&root_config(&root)),
-                &|rows| facts_of(&root, rows),
-            ),
+            _ => {
+                let mut settings = Settings::of(&root_config(&root));
+                settings.worklist = worklist;
+
+                view_with(&meta, &rest, probe, &settings, &|rows| {
+                    facts_of(&root, rows)
+                })
+            }
         };
         if let Ok(model) = &mut built {
             with_settings(&root, &meta, &rest, model);
@@ -266,6 +280,7 @@ mod tests {
                 view_of("/view/stats"),
                 view_of("/view/review"),
                 view_of("/view/proposals"),
+                view_of("/view/find/feat%2F7"),
                 view_of("/view/other"),
                 view_of("/status"),
             ],
@@ -278,6 +293,7 @@ mod tests {
                 Some("stats"),
                 Some("review"),
                 Some("proposals"),
+                Some("find/feat%2F7"),
                 None,
                 None
             ]
@@ -356,8 +372,12 @@ mod tests {
         std::fs::create_dir_all(&meta).expect("meta");
         std::fs::write(meta.join("state.json"), r#"{"version":1,"workspaces":{}}"#).expect("state");
         let handle = ViewHandle::new(dir.path());
-        let missing = answer(&handle, "turns/w9".to_owned()).await.expect("reply");
-        let sidebar = answer(&handle, "sidebar".to_owned()).await.expect("reply");
+        let missing = answer(&handle, "turns/w9".to_owned(), None)
+            .await
+            .expect("reply");
+        let sidebar = answer(&handle, "sidebar".to_owned(), None)
+            .await
+            .expect("reply");
 
         assert_eq!(
             (missing.status, missing.body, sidebar.status),

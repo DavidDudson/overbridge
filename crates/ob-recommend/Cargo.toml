@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_recommend"
 
 [dependencies]
+ob-glob = { path = "../ob-glob" }
 serde.workspace = true
 serde_json.workspace = true
 

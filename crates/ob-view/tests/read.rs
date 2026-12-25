@@ -25,14 +25,26 @@ fn put(meta: &Path, rel: &str, body: &Value) -> Res {
     fs::write(&file, body.to_string()).map_err(|err| err.to_string())
 }
 
+fn held(meta: &Path) -> Settings {
+    Settings {
+        worklist: fs::read_to_string(meta.join("worklist.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .map(std::sync::Arc::new),
+        ..Settings::of(&Value::Null)
+    }
+}
+
 fn get(meta: &Path, path: &str) -> Result<Value, ViewError> {
-    view(
+    view_with(
         meta,
         path,
         Probe {
             now_ms: NOW,
             alive: &|_| false,
         },
+        &held(meta),
+        &|_| Facts::default(),
     )
 }
 
@@ -704,7 +716,7 @@ fn a_cache_that_does_not_read_is_an_empty_view_and_a_bad_row_is_dropped() -> Res
         (
             json!({"ws": "ws1", "at": 0, "links": [], "buttons": []}),
             json!({"at": 7, "rows": [ranked], "notes": ["n"]}),
-            json!({"kind": "reviews", "at": 0, "rows": []}),
+            json!({"kind": "reviews", "at": 0, "rows": [], "reviewEnv": false}),
             Err("no view prs/other".to_owned()),
         )
     );
@@ -910,6 +922,33 @@ fn a_review_row_joins_its_environment_and_silence_from_the_meta_files() -> Res {
 }
 
 #[test]
+fn a_worklist_nobody_holds_is_empty_whatever_is_on_disk() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    put(
+        meta,
+        "worklist.json",
+        &json!({"at": 7, "rows": [], "notes": ["n"]}),
+    )?;
+
+    let model = view(
+        meta,
+        "worklist",
+        Probe {
+            now_ms: NOW,
+            alive: &|_| false,
+        },
+    )
+    .map_err(|err| err.to_string())?;
+
+    assert_eq!(
+        (&model["at"], &model["rows"], &model["notes"]),
+        (&json!(0), &json!([]), &json!([]))
+    );
+    Ok(())
+}
+
+#[test]
 fn the_worklist_is_ranked_over_the_facts_the_reader_is_given() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();
@@ -925,16 +964,10 @@ fn the_worklist_is_ranked_over_the_facts_the_reader_is_given() -> Res {
         &json!({"at": 7, "rows": [row("1"), row("2")], "notes": []}),
     )?;
 
-    let view = view_with(
-        meta,
-        "worklist",
-        probe,
-        &Settings::of(&Value::Null),
-        &|rows| Facts {
-            silenced: rows.iter().skip(1).map(|row| row.url.clone()).collect(),
-            ..Facts::default()
-        },
-    )
+    let view = view_with(meta, "worklist", probe, &held(meta), &|rows| Facts {
+        silenced: rows.iter().skip(1).map(|row| row.url.clone()).collect(),
+        ..Facts::default()
+    })
     .map_err(|err| err.to_string())?;
     let silenced: Vec<&Value> = field(&view, "rows")?
         .as_array()
@@ -982,25 +1015,19 @@ fn a_class_stays_with_its_own_row_when_two_share_a_key_and_labels() -> Res {
         &json!({"at": 7, "rows": [row("web"), row("app")], "notes": []}),
     )?;
 
-    let view = view_with(
-        meta,
-        "worklist",
-        probe,
-        &Settings::of(&Value::Null),
-        &|_| Facts {
-            classes: vec![
-                Some(RowClass {
-                    name: "urgent".to_owned(),
-                    rank: 0,
-                }),
-                Some(RowClass {
-                    name: "later".to_owned(),
-                    rank: 1,
-                }),
-            ],
-            ..Facts::default()
-        },
-    )
+    let view = view_with(meta, "worklist", probe, &held(meta), &|_| Facts {
+        classes: vec![
+            Some(RowClass {
+                name: "urgent".to_owned(),
+                rank: 0,
+            }),
+            Some(RowClass {
+                name: "later".to_owned(),
+                rank: 1,
+            }),
+        ],
+        ..Facts::default()
+    })
     .map_err(|err| err.to_string())?;
     let first = &field(&view, "rows")?[0];
 

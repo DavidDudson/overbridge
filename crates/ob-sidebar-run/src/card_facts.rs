@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use ob_sidebar::{
     CardFacts, FileText, HeadTarget, IdleFacts, MarkRepo, ReviewRecord, asleep_workspaces,
@@ -17,11 +18,13 @@ type Clock<'a> = dyn Fn() -> f64 + 'a;
 type HeadTime<'a> = dyn Fn(&Path) -> Option<f64> + 'a;
 /// The smallest `icebox.idle-days` among a workspace's repos.
 type IdleDays<'a> = dyn Fn(&str) -> Option<f64> + 'a;
+type Machine<'a> = dyn Fn() -> Option<Rc<Value>> + 'a;
 
 pub struct Inputs<'a> {
     pub now_ms: Box<Clock<'a>>,
     pub head_time: Box<HeadTime<'a>>,
     pub idle_days: Box<IdleDays<'a>>,
+    pub machine: Box<Machine<'a>>,
 }
 
 impl std::fmt::Debug for Inputs<'_> {
@@ -243,6 +246,9 @@ impl<'a> CardFactsReader<'a> {
                 .map(str::to_owned)
         };
 
+        let machine = (self.inputs.machine)();
+        let part = |key: &str| machine.as_ref().and_then(|view| view.get(key));
+
         CardFacts {
             idle_hint: if cache_fault.is_some() {
                 None
@@ -264,10 +270,9 @@ impl<'a> CardFactsReader<'a> {
             removal_blocked: text("removalBlocked"),
             cleanup: self.cleanup(ws, record),
             local_review: self.local_review(ws, record),
-            priority_stuck: json_at(&self.meta.join("cpu-priority.json"))
-                .is_some_and(|report| stuck_workspaces(&report).contains(ws)),
-            asleep: json_at(&self.meta.join("pressure.json"))
-                .is_some_and(|state| asleep_workspaces(&state).contains(ws)),
+            priority_stuck: part("priority")
+                .is_some_and(|report| stuck_workspaces(report).contains(ws)),
+            asleep: part("pressure").is_some_and(|state| asleep_workspaces(state).contains(ws)),
         }
     }
 }

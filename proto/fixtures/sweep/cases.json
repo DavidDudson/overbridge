@@ -15,8 +15,7 @@
         },
         "merged": true,
         "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
+        "now": 1797330615000
       },
       "verdict": "remove"
     },
@@ -35,8 +34,7 @@
         },
         "merged": false,
         "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
+        "now": 1797330615000
       },
       "verdict": "keep"
     },
@@ -55,8 +53,7 @@
         },
         "merged": true,
         "clean": false,
-        "now": 1797330615000,
-        "openProposals": 0
+        "now": 1797330615000
       },
       "verdict": "merged-unsaved"
     },
@@ -76,30 +73,9 @@
         },
         "merged": true,
         "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
+        "now": 1797330615000
       },
       "verdict": "remove"
-    },
-    {
-      "name": "open proposals keep it",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            }
-          }
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 1
-      },
-      "verdict": "keep"
     },
     {
       "name": "an orchestration tab is kept",
@@ -116,8 +92,7 @@
         },
         "merged": true,
         "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
+        "now": 1797330615000
       },
       "verdict": "keep"
     },
@@ -139,8 +114,7 @@
         },
         "merged": true,
         "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
+        "now": 1797330615000
       },
       "verdict": "remove"
     },
@@ -162,8 +136,7 @@
         },
         "merged": true,
         "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
+        "now": 1797330615000
       },
       "verdict": "keep"
     },
@@ -185,8 +158,7 @@
         },
         "merged": true,
         "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
+        "now": 1797330615000
       },
       "verdict": "remove"
     },
@@ -207,8 +179,7 @@
         },
         "merged": true,
         "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
+        "now": 1797330615000
       },
       "verdict": "remove"
     },
@@ -229,8 +200,7 @@
         },
         "merged": true,
         "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0
+        "now": 1797330615000
       },
       "verdict": "remove"
     }
