@@ -22,6 +22,7 @@ const THAW: &str = "thaw";
 const RELAUNCH: &str = "relaunch";
 /// The action that removes a workspace.
 const RM: &str = "rm";
+const RM_BACKUP: &str = "rm-backup";
 /// The action that opens the workspace of a work item.
 const START: &str = "start";
 
@@ -165,6 +166,19 @@ pub fn kill_call(workspace: &str) -> ActionCall {
             ("begin", Value::Bool(true)),
             ("cause", "kill".into()),
         ],
+    )
+}
+
+#[must_use]
+pub fn rm_call(workspace: &str) -> ActionCall {
+    ActionCall::new(RM, [("workspace", workspace.into())])
+}
+
+#[must_use]
+pub fn rm_backup_call(workspace: &str, digest: &str) -> ActionCall {
+    ActionCall::new(
+        RM_BACKUP,
+        [("workspace", workspace.into()), ("digest", digest.into())],
     )
 }
 

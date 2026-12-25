@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use ob_action::{Action, HUMAN_TOKEN_FILE, ROUTE, Request, Response, SCHEMA_VERSION, Status};
 use ob_gui_views::ActionCall;
@@ -114,6 +115,10 @@ impl Actions {
     /// # Errors
     /// There is no obd, a decision has no token to carry, obd refused, or the action did not go through.
     pub(crate) fn post(&mut self, call: &ActionCall) -> Result<(), String> {
+        self.prepare(call)?.send()
+    }
+
+    pub(crate) fn prepare(&mut self, call: &ActionCall) -> Result<Pending, String> {
         let action = Action::parse(call.action).ok_or("obd has no such action")?;
         let human_token = if action.needs_human() {
             Some(
@@ -143,7 +148,25 @@ impl Actions {
             env: BTreeMap::new(),
         };
         let body = serde_json::to_string(&request).map_err(|error| error.to_string())?;
-        let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
+        let daemon = self.daemon.clone().ok_or_else(no_daemon)?;
+
+        Ok(Pending { daemon, body })
+    }
+}
+
+pub(crate) struct Pending {
+    daemon: Daemon,
+    body: String,
+}
+
+impl Pending {
+    pub(crate) fn within(mut self, limit: Duration) -> Self {
+        self.daemon = self.daemon.within(limit);
+        self
+    }
+
+    pub(crate) fn send(self) -> Result<(), String> {
+        let Self { daemon, body } = self;
         let reply = daemon.call_with("POST", ROUTE, &body).map_err(|error| {
             format!("{error} (actions come from obd, started with --action-arg)")
         })?;
@@ -224,7 +247,7 @@ mod tests {
             }
         });
 
-        (Daemon::new(sock, std::time::Duration::from_secs(2)), posted)
+        (Daemon::new(sock, Duration::from_secs(2)), posted)
     }
 
     fn window(dir: &std::path::Path, daemon: &Daemon) -> Actions {
