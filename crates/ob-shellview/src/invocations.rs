@@ -70,7 +70,12 @@ static SHELL_C_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^-[a-z]*c[a-z]*$", 
 static SCRIPT_PATH: LazyLock<Regex> = LazyLock::new(|| re(r"[\\/]|\.[cm]?[jt]s$", ""));
 static SCRIPT_EXT: LazyLock<Regex> = LazyLock::new(|| re(r"\.[cm]?[jt]s$", ""));
 static SUBSTITUTIONS: LazyLock<Regex> = LazyLock::new(|| re(r"\$\(|[<>]\(|`|\)", "g"));
-static REDIRECTS: LazyLock<Regex> = LazyLock::new(|| re(r"\d*(?:>>?|<)&?\s*[^\s;&|()]+", "g"));
+static REDIRECTS: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?:\{\w+\}|\d*)(?:>>?|<<<|<<-?|<)&?[ \t]*[^ \t\n;&|()]+",
+        "g",
+    )
+});
 static OPERATORS: LazyLock<Regex> = LazyLock::new(|| re(r"&&|\|\||;|&|\||\n", "g"));
 static EDGE_QUOTE: LazyLock<Regex> = LazyLock::new(|| re(r#"^['"]|['"]$"#, "g"));
 
@@ -153,7 +158,7 @@ fn segments_of(cmd: &str) -> Vec<Vec<String>> {
         }
     }
 
-    if !script.unparsed {
+    if !script.unparsed && !script.odd_redirect {
         return script.commands;
     }
 
@@ -171,18 +176,35 @@ fn segments_of(cmd: &str) -> Vec<Vec<String>> {
 
     parts.push(flattened.get(last..).unwrap_or_default());
 
+    let blanks = |ch: char| ch == ' ' || ch == '\t';
+    let exact = parts
+        .iter()
+        .filter(|part| part.contains(|ch: char| is_ws(ch) && !blanks(ch)))
+        .map(|part| {
+            part.split(blanks)
+                .map(|word| replace_with(&EDGE_QUOTE, word, true, |_| String::new()))
+                .filter(|word| !word.is_empty())
+                .collect::<Vec<_>>()
+        });
     let cut = parts
         .iter()
         .map(|part| {
             trim(part)
                 .split(is_ws)
                 .map(|word| replace_with(&EDGE_QUOTE, word, true, |_| String::new()))
+                .map(|word| word.trim_start_matches('\\').to_owned())
                 .filter(|word| !word.is_empty())
+                .skip_while(|word| word == "!")
                 .collect::<Vec<_>>()
         })
         .filter(|words| !words.is_empty());
 
-    script.commands.into_iter().chain(cut).collect()
+    script
+        .commands
+        .into_iter()
+        .chain(cut)
+        .chain(exact)
+        .collect()
 }
 
 /// Returns (assignments, rest).
@@ -536,6 +558,22 @@ mod tests {
     }
 
     #[rstest]
+    #[case::spaced_dollar("X=$ rm x")]
+    #[case::equals_token("ls ==;rm x")]
+    #[case::match_token("echo =~ a;rm x")]
+    #[case::equals_then_and("ls == a&&rm x")]
+    #[case::named_descriptor("X=1 {v}>/dev/null rm x")]
+    #[case::named_descriptor_dup("{v}>&2 rm x")]
+    #[case::herestring_leads("<<<a rm x")]
+    #[case::negated_herestring("!<<<a rm x")]
+    #[case::comma_input_leads("<, rm x")]
+    #[case::negated_input_leads("!<$ rm x")]
+    #[case::redirect_to_form_feed(">\u{c}\nrm x")]
+    fn finds_the_hidden_program(#[case] cmd: &str) {
+        assert!(runs(cmd).iter().any(|run| run.0 == "rm"));
+    }
+
+    #[rstest]
     #[case::plain("git status", &[("git", &["status"][..])])]
     #[case::env_prefix("CI=1 FOO=a env -u X nx test", &[("nx", &["test"][..])])]
     #[case::chain("a 1 && b 2 | c", &[("a", &["1"][..]), ("b", &["2"][..]), ("c", &[][..])])]
@@ -558,7 +596,10 @@ mod tests {
     #[case::words_after_heredoc("git push <<E --force\nx\nE", &[("git", &["push", "--force"][..]), ("x", &[][..])])]
     #[case::substitution_as_flag_value("nice -n $(nproc) git push main", &[("git", &["push", "main"][..]), ("nproc", &[][..])])]
     #[case::quoted_assignment("MSG=\"run npx foo\"", &[])]
-    #[case::continued_assignment("FOO=bar\\\nbaz npx a", &[("baz", &["npx", "a"][..]), ("a", &[][..])])]
+    #[case::continued_assignment(
+        "FOO=bar\\\nbaz npx a",
+        &[("baz", &["npx", "a"][..]), ("a", &[][..]), ("baz", &["npx", "a"][..])]
+    )]
     #[case::comment_quotes("ls # '\nrm -rf x # '", &[("ls", &[][..]), ("rm", &["-rf", "x"][..])])]
     #[case::shell_heredoc("bash <<E\nrm x\nE", &[("rm", &["x"][..])])]
     #[case::nested_substitution(
