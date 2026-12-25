@@ -19,7 +19,9 @@ pub(crate) struct DiffColumn {
     pub(crate) px: f32,
     pub(crate) read: Option<String>,
     agent_seen: Option<String>,
-    pub(crate) task: Option<gpui::Task<()>>,
+    task: Option<gpui::Task<()>>,
+    loading: Option<String>,
+    again: bool,
     full: HashSet<String>,
     hidden: HashSet<String>,
     focused: Option<String>,
@@ -49,6 +51,35 @@ impl DiffColumn {
             self.agent_seen = Some(view);
         }
         stale
+    }
+
+    pub(crate) fn begin_load(&mut self, ws: &str) -> bool {
+        self.again = self.loading.as_deref() == Some(ws);
+        if self.again {
+            return false;
+        }
+        self.loading = Some(ws.to_owned());
+        true
+    }
+
+    pub(crate) fn run(&mut self, task: gpui::Task<()>) {
+        self.task = Some(task);
+    }
+
+    pub(crate) fn end_load(&mut self) -> bool {
+        self.loading = None;
+        std::mem::take(&mut self.again)
+    }
+
+    pub(crate) fn cancel_load(&mut self) {
+        self.task = None;
+        self.end_load();
+    }
+
+    pub(crate) fn load_failed(&mut self, ws: &str) {
+        if self.stale_after_turn(ws) {
+            self.agent_seen = None;
+        }
     }
 
     pub(crate) fn shown(&self, ws: &str, width: Width) -> Placement {
@@ -101,11 +132,6 @@ impl DiffColumn {
     pub(crate) fn blur(&mut self) {
         self.focused = None;
     }
-
-    pub(crate) fn forget(&mut self, ws: &str) {
-        self.close_full(ws);
-        self.hidden.remove(ws);
-    }
 }
 
 #[cfg(test)]
@@ -154,6 +180,33 @@ mod tests {
             .map(|(ws, view)| column.stale_after_agent(ws, view.to_owned()));
 
         assert_eq!(stale, [true, false, false, true]);
+    }
+
+    #[test]
+    fn a_read_during_a_load_asks_for_one_more_and_another_workspace_takes_over() {
+        let mut column = DiffColumn::default();
+
+        let started = ["a", "a", "a"].map(|ws| column.begin_load(ws));
+        let again = [column.end_load(), column.end_load()];
+        let switched = ["a", "b"].map(|ws| column.begin_load(ws));
+
+        assert_eq!(
+            (started, again, switched, column.end_load()),
+            ([true, false, false], [true, false], [true, true], false)
+        );
+    }
+
+    #[test]
+    fn a_failed_load_is_retried_by_the_same_agent_view() {
+        let mut column = DiffColumn {
+            read: Some("a".to_owned()),
+            ..DiffColumn::default()
+        };
+        column.stale_after_agent("a", "1".to_owned());
+
+        column.load_failed("a");
+
+        assert!(column.stale_after_agent("a", "1".to_owned()));
     }
 
     #[test]

@@ -96,6 +96,13 @@ const SHEET_STEP: f32 = 60.0;
 const NOTICES_RIGHT: f32 = 12.0;
 const NOTICES_BOTTOM: f32 = 68.0;
 const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
+
+const fn header_height(placement: Placement) -> u16 {
+    match placement {
+        Placement::Column => 2 * DIFF_HEADER,
+        Placement::Full | Placement::Hidden => DIFF_HEADER,
+    }
+}
 const LOCAL_READ: Duration = Duration::from_secs(60);
 const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
 const SETTLE: Duration = Duration::from_secs(3);
@@ -449,6 +456,10 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
+        if self.diff_return.contains(&workspace) {
+            self.notice = Some("close the open editor first".to_owned());
+            return;
+        }
         let Some(path) = self.diffs.file_path(&workspace, file) else {
             return;
         };
@@ -606,11 +617,22 @@ impl Shell {
     }
 
     fn reload_diff(&mut self, workspace: String, cx: &Context<'_, Self>) {
+        if !self.diff_column.begin_load(&workspace) {
+            return;
+        }
         let source = self.diffs.loader(&workspace);
-        self.diff_column.task = Some(cx.spawn(async move |this, cx| {
+        self.diff_column.run(cx.spawn(async move |this, cx| {
             let loaded = load_task(Some(source), cx).await;
             show_loaded(&this, &workspace, loaded, cx);
+            this.update(cx, |shell, cx| shell.finish_load(workspace, cx))
+                .unwrap_or_default();
         }));
+    }
+
+    fn finish_load(&mut self, workspace: String, cx: &Context<'_, Self>) {
+        if self.diff_column.end_load() {
+            self.reload_diff(workspace, cx);
+        }
     }
 
     /// True when the pane used the key.
@@ -626,6 +648,7 @@ impl Shell {
                 Effect::Edit { file, line } => self.edit_request = Some((file, line)),
                 Effect::Patch { action, patch } => {
                     self.switch_error = None;
+                    self.diff_column.cancel_load();
                     self.diff_error = self
                         .diffs
                         .apply(workspace, action, &patch)
@@ -667,14 +690,18 @@ impl Shell {
         }
         let changed = match loaded {
             Ok(loaded) => {
-                self.diff_error = None;
+                let recovered = self
+                    .diff_error
+                    .take_if(|(failed, _)| failed == workspace)
+                    .is_some();
                 let cleared = self
                     .switch_error
                     .take_if(|(failed, _)| failed == workspace)
                     .is_some();
-                self.diffs.install(workspace, loaded) || cleared
+                self.diffs.install(workspace, loaded) || cleared || recovered
             }
             Err(message) => {
+                self.diff_column.load_failed(workspace);
                 self.diff_error = Some((workspace.to_owned(), message));
                 true
             }
@@ -1500,7 +1527,7 @@ impl Shell {
         }
         // Whatever covers the tab would hide the pane the keyboard goes to.
         self.overlay = Overlay::None;
-        self.diff_column.forget(ws);
+        self.diff_column.close_full(ws);
         self.diff_error = None;
         self.focus_top(false);
         self.focus_turns(false);
@@ -2006,14 +2033,16 @@ impl Shell {
                         .unwrap_or_default();
                 });
         let context = context.map(|label| self.context_button(workspace, label, cx));
+        let height = header_height(self.placement(workspace));
         let header = div()
             .flex()
             .flex_row()
             .flex_wrap()
+            .overflow_hidden()
             .flex_none()
             .items_center()
             .gap(px(f32::from(space::S8)))
-            .min_h(px(f32::from(DIFF_HEADER)))
+            .h(px(f32::from(height)))
             .px(px(f32::from(space::S8)))
             .child(switch)
             .child(view_switch)
@@ -2635,7 +2664,7 @@ impl Shell {
                 height: u32::from(window.viewport_size().height)
                     .saturating_sub(u32::from(size::TITLE_BAR))
                     .saturating_sub(u32::from(size::PANE_HEADER))
-                    .saturating_sub(u32::from(DIFF_HEADER))
+                    .saturating_sub(u32::from(header_height(shown)))
                     .saturating_sub(u32::from(above)),
             });
         }
