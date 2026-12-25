@@ -1,5 +1,18 @@
 {
   "$defs": {
+    "BadgeColor": {
+      "examples": [
+        "red",
+        "green",
+        "yellow",
+        "blue",
+        "purple",
+        "cyan",
+        "grey",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "EpicProgress": {
       "properties": {
         "done": {
@@ -52,6 +65,27 @@
       ],
       "type": "string"
     },
+    "WorkBadge": {
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BadgeColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
     "WorkChecks": {
       "examples": [
         "success",
@@ -88,6 +122,23 @@
         "path",
         "body"
       ],
+      "type": "object"
+    },
+    "WorkDecor": {
+      "properties": {
+        "badges": {
+          "items": {
+            "$ref": "#/$defs/WorkBadge"
+          },
+          "type": "array"
+        },
+        "fields": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
       "type": "object"
     },
     "WorkGuess": {
@@ -239,6 +290,16 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "decor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkDecor"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "epic": {
           "type": [
@@ -439,6 +500,12 @@
       "format": "uint64",
       "minimum": 0,
       "type": "integer"
+    },
+    "columns": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     },
     "notes": {
       "description": "One line per repo or project that could not be read.",

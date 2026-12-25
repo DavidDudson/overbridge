@@ -283,6 +283,7 @@ mod tests {
             owner: None,
             pr: None,
             frees: None,
+            decor: None,
             ranking: None,
         }
     }
@@ -290,6 +291,7 @@ mod tests {
     fn list(rows: Vec<WorkRow>) -> Worklist {
         Worklist {
             at: 0,
+            columns: Vec::new(),
             rows,
             notes: Vec::new(),
         }

@@ -37,9 +37,11 @@ paths:
 - Give a new pane key a row in `key_groups.rs`, which the shortcuts sheet reads. A new pane is a `Place` and a case in its key test.
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
 - Show the `@root` terminal only on the Orchestrator screen, through obd's `/agent/ensure/@root`. It takes the keyboard while its screen is open, and opening a workspace leaves the screen.
+- On the Orchestrator screen, put the fleet strip (`rail::strip`, every state in `ob_state::Block` order) in the sidebar's place and show the list's status, prompt and notice beside the pane. A count opens the Fleet screen.
 - Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`. When a row cannot be ranked, order by block alone and keep the server's order inside one.
 - Head the workspace list with `ob_state::Block`, only `NeedsYou` open at start. A folded head shows one badge per `ob_state::Group`, drawn with `PlateState::of`. A row without a group gets no head.
-- A list key (sort, focus, compact, group) changes only how `sidebar::arranged` and `Workspaces` lay the cards out, and every card stays in the list. A decorator sort takes the wait's place in `ob_state::order`. A decorator grouping replaces the state heads with its group names, all open at start. obd reads cached decorator records and never runs a decorator.
+- A list key (sort, focus, compact, group) changes only how `sidebar::arranged` and `Workspaces` lay the cards out, and every card stays in the list. A decorator sort takes the wait's place in `ob_state::order`. A decorator grouping replaces the state heads with its group names, all open at start. For the workspaces list obd reads cached decorator records and never runs a decorator.
+- Serve the work list's decorator columns and badges from obd (`ob_work::worklist_decor`), which starts each due `tickets` decorator as it reads the view. Build its input and key only there, shared with the Tickets pane, so neither re-runs the other's.
 - Keep a hovered card's group and place until the pointer leaves it, the block folds or the workspace goes.
 - Prune tabs, count waiting agents and find the next one over every card, those in folded blocks too.
 - Keep logic in no-window modules with the tests (`rows.rs`, `keys.rs`, `palette.rs`, `grid.rs`, `controller.rs`, `TopHost`). Keep the element builders (`pane.rs`, `view.rs`) thin.

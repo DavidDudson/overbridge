@@ -84,6 +84,9 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
             vec![format!("agent:{ws}"), "sidebar".to_owned()]
         }),
         "decorators" if is_decorator_record(name) => vec!["sidebar".to_owned()],
+        "decorators" if name.ends_with("@tickets.json") || name.ends_with(".refresh.json") => {
+            vec!["worklist".to_owned()]
+        }
         "top" | "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
@@ -414,7 +417,9 @@ mod tests {
     #[case("top", "ws1.json", &["sidebar"])]
     #[case("decorators", "a.b.json", &["sidebar"])]
     #[case("decorators", "a.started.json", &[])]
-    #[case("decorators", "a@tickets.json", &[])]
+    #[case("decorators", "a@tickets.json", &["worklist"])]
+    #[case("decorators", "a@tickets.started.json", &[])]
+    #[case("decorators", "a.refresh.json", &["worklist"])]
     #[case("top", "ws1.json.tmp", &[])]
     #[case(
         "review-held",

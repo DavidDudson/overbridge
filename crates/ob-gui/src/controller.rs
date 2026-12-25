@@ -369,7 +369,7 @@ impl Controller {
     }
 
     /// Lets the held card move to where the server last put it.
-    fn release(&mut self) {
+    pub(crate) fn release(&mut self) {
         if self.held.take().is_some() {
             self.arrange();
         }
