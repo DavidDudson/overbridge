@@ -1,5 +1,4 @@
-//! The daemon's pass tick: every `PASS_TICK` it runs the due passes it owns on a blocking thread, one tick at a time, and
-//! keeps the marker file current so the TS server leaves those passes to it.
+//! The daemon's pass tick: every `PASS_TICK` it runs the due passes it owns on a blocking thread, one tick at a time.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -13,7 +12,7 @@ use ob_proc::{ProcCache, Procs};
 use tokio::runtime::Handle;
 
 use crate::job_record::{self, JobUse};
-use crate::pass::{self, Marker, TickDeps, clear_marker, due_passes, run_passes, write_marker};
+use crate::pass::{self, TickDeps, due_passes, run_passes};
 use crate::reclaim_run::{self, Taken};
 use crate::{priority_run, reap_run, usage_pass, usage_record};
 
@@ -186,27 +185,13 @@ fn release_due(last: &Mutex<HashMap<pass::Name, Duration>>, due: &[pass::Name]) 
 }
 
 impl Ticker {
-    /// Hand the passes back, and let go of what the reclaim loop holds stopped: a stopped tree has no one left to continue it.
+    /// Let go of what the reclaim loop holds stopped: a stopped tree has no one left to continue it.
     pub fn retire(&self) {
-        clear_marker(&self.meta, self.pid);
         if self.owned.contains(&pass::Name::Reclaim) {
             let resumed = reclaim_run::resume_sleepers(&self.meta, &Handle::current());
             if !resumed.is_empty() {
                 tracing::info!(workspaces = ?resumed, "continued what the reclaim loop held stopped");
             }
-        }
-    }
-
-    /// Publish the marker with a fresh heartbeat. The TS server hands the passes back once it is older than
-    /// `MARKER_MAX_AGE`, so it is written only after a tick that ran clean: ownership means obd is producing.
-    fn heartbeat(&self) {
-        let marker = Marker {
-            pid: self.pid,
-            passes: self.owned.clone(),
-            at: epoch_ms(),
-        };
-        if let Err(err) = write_marker(&self.meta, &marker) {
-            tracing::warn!(error = %err, "could not write the pass marker");
         }
     }
 
@@ -236,8 +221,6 @@ impl Ticker {
             };
             if failed > 0 {
                 release_due(&last, &due);
-            } else {
-                this.heartbeat();
             }
         });
     }

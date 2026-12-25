@@ -192,7 +192,7 @@ impl Daemon {
             }),
             export: passes
                 .contains(&crate::pass::Name::Export)
-                .then(|| crate::export_run::Live::new(meta_dir(&cfg.root), cfg.pid)),
+                .then(|| crate::export_run::Live::new(meta_dir(&cfg.root))),
             ticker: (!passes.is_empty()).then(|| {
                 Arc::new(crate::ticker::Ticker {
                     root: cfg.root.clone(),
@@ -347,14 +347,10 @@ impl Daemon {
             pid_file,
             bound_inode,
             ticker,
-            watch,
             ..
         } = self;
         if let Some(item) = &ticker {
             item.retire();
-        }
-        if let Some(entry) = &watch {
-            entry.retire();
         }
         core.drain();
         drop(listener);
