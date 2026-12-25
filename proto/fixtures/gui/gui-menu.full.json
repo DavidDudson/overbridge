@@ -14,6 +14,25 @@
       "label": "Run the check"
     }
   ],
+  "keys": [
+    {
+      "key": "p",
+      "kind": "open",
+      "url": "https://github.com/acme/app/pull/7"
+    },
+    {
+      "key": "1",
+      "kind": "start",
+      "repo": "app",
+      "id": "web"
+    },
+    {
+      "key": "2",
+      "kind": "stop",
+      "repo": "app",
+      "id": "db"
+    }
+  ],
   "prs": [
     {
       "url": "https://example.test/app/pull/7",
