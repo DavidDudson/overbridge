@@ -27,7 +27,8 @@ use crate::refresh::{cache_stale, claim};
 use crate::repl_chain::chain_advice_for;
 use crate::sandbox;
 use crate::session::{
-    clear_subagent, clear_subagents, continuing_end, mark_compact, mark_subagent, subagent_record,
+    clear_subagent, clear_subagents, continuing_end, mark_compact, mark_subagent, pause_subagents,
+    resume_subagent, subagent_record,
 };
 use crate::state::{
     Activity, Goal, State, activity_action, next_state, open_question, read_state, record_state,
@@ -398,8 +399,15 @@ fn bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
         track_bash_call(meta, ws, event, command, id);
     }
 
-    if matches!(event, "UserPromptSubmit" | "Stop" | "SessionEnd") {
-        tooling::clear_all(meta, ws);
+    match event {
+        "UserPromptSubmit" | "Stop" | "SessionEnd" | "Interrupt" => tooling::clear_all(meta, ws),
+        "PermissionDenied" => tooling::clear(meta, ws, id),
+        "PostToolBatch" => {
+            for refused in calls::batch_ids(input) {
+                tooling::clear(meta, ws, refused);
+            }
+        }
+        _ => {}
     }
 
     let received = turn::Event {
@@ -480,13 +488,19 @@ fn track_subagents(meta: &Path, ws: &str, event: &str, input: &Value) {
             str_field(input, "agent_type").unwrap_or(""),
         )),
         ("SubagentStop", Some(id)) => clear_subagent(meta, ws, id),
-        ("SessionStart", _) if !matches!(source, Some("resume" | "compact")) => {
+        ("PreToolUse", Some(id)) => resume_subagent(meta, ws, id),
+        ("Interrupt", _) => pause_subagents(meta, ws),
+        ("SessionStart", _) if source != Some("compact") => {
             clear_subagents(meta, ws);
         }
         ("SessionEnd", _) if !continuing_end(str_field(input, "reason")) => {
             clear_subagents(meta, ws);
         }
         _ => {}
+    }
+
+    if let Some(id) = calls::stopped_agent(event, input) {
+        clear_subagent(meta, ws, id);
     }
 }
 
@@ -558,7 +572,10 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
         None
     };
     let Some(next) = next_state(event, input, current) else {
-        if matches!(event, "SubagentStart" | "SubagentStop") {
+        if matches!(
+            event,
+            "SubagentStart" | "SubagentStop" | "PermissionDenied" | "PostToolBatch" | "Interrupt"
+        ) {
             drop(set_action(meta, ws, shown));
         }
 

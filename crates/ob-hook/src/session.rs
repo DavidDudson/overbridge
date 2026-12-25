@@ -45,6 +45,34 @@ pub(crate) fn mark_subagent(meta: &Path, ws: &str, id: &str, kind: &str) -> std:
     )
 }
 
+fn paused_dir(meta: &Path, ws: &str) -> PathBuf {
+    meta.join("agent").join(format!("{ws}.paused"))
+}
+
+pub(crate) fn pause_subagents(meta: &Path, ws: &str) {
+    let paused = paused_dir(meta, ws);
+    let Ok(entries) = fs::read_dir(sub_dir(meta, ws)) else {
+        return;
+    };
+
+    if plain_dir(&paused).is_err() {
+        return;
+    }
+
+    for entry in entries.flatten() {
+        drop(fs::rename(entry.path(), paused.join(entry.file_name())));
+    }
+}
+
+pub(crate) fn resume_subagent(meta: &Path, ws: &str, id: &str) {
+    let name = marker_name(id);
+
+    drop(fs::rename(
+        paused_dir(meta, ws).join(&name),
+        sub_dir(meta, ws).join(&name),
+    ));
+}
+
 /// Forget subagent `id`.
 pub(crate) fn clear_subagent(meta: &Path, ws: &str, id: &str) {
     drop(fs::remove_file(sub_dir(meta, ws).join(marker_name(id))));
@@ -53,6 +81,7 @@ pub(crate) fn clear_subagent(meta: &Path, ws: &str, id: &str) {
 /// Forget every subagent of `ws`.
 pub(crate) fn clear_subagents(meta: &Path, ws: &str) {
     drop(fs::remove_dir_all(sub_dir(meta, ws)));
+    drop(fs::remove_dir_all(paused_dir(meta, ws)));
 }
 
 /// A stopped subagent's cost, read from its own transcript.

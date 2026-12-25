@@ -87,6 +87,10 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value, now: u64
             }
 
             forget(meta, ws, input);
+
+            if let Some(id) = stopped_agent(event, input) {
+                forget_agent(&dir, &marker_name(id));
+            }
         }
         "UserPromptSubmit" => {
             drop(fs::remove_file(dir.join(STOPPED)));
@@ -96,8 +100,18 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value, now: u64
             forget_agent(&dir, MAIN);
             drop(plain_dir(&dir).and_then(|()| fs::write(dir.join(STOPPED), "")));
         }
+        "PermissionDenied" => forget(meta, ws, input),
+        "PostToolBatch" => {
+            for id in batch_ids(input) {
+                drop(fs::remove_file(dir.join(marker_name(id))));
+            }
+        }
+        "Interrupt" => {
+            drop(fs::remove_dir_all(&dir));
+            drop(plain_dir(&dir).and_then(|()| fs::write(dir.join(STOPPED), "")));
+        }
         "SubagentStop" if agent != MAIN => forget_agent(&dir, &agent),
-        "SessionStart" if !matches!(str_field(input, "source"), Some("resume" | "compact")) => {
+        "SessionStart" if str_field(input, "source") != Some("compact") => {
             drop(fs::remove_dir_all(dir));
         }
         "SessionEnd" if !continuing_end(str_field(input, "reason")) => {
@@ -105,6 +119,23 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value, now: u64
         }
         _ => {}
     }
+}
+
+pub(crate) fn batch_ids(input: &Value) -> impl Iterator<Item = &str> {
+    input
+        .get("tool_calls")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|call| str_field(call, "tool_use_id"))
+}
+
+pub(crate) fn stopped_agent<'a>(event: &str, input: &'a Value) -> Option<&'a str> {
+    if event != "PostToolUse" || str_field(input, "tool_name") != Some("TaskStop") {
+        return None;
+    }
+
+    str_field(input.get("tool_input")?, "task_id").filter(|id| !id.is_empty())
 }
 
 fn mark(dir: &Path, agent: &str, input: &Value, now: u64) -> std::io::Result<()> {

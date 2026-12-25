@@ -28,6 +28,9 @@ const HANDLED: &[&str] = &[
     "PostCompact",
     "SubagentStart",
     "SubagentStop",
+    "PermissionDenied",
+    "PostToolBatch",
+    "Interrupt",
 ];
 
 /// Route a payload.

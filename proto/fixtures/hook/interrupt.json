@@ -1,0 +1,18 @@
+{
+  "name": "interrupt",
+  "input": {
+    "hook_event_name": "Interrupt",
+    "source": "user",
+    "reason": "stop",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "agent/ws1.calls/.stopped": "",
+      "server.start": "",
+      "top/ws1.refresh": ""
+    }
+  }
+}

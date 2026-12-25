@@ -46,6 +46,7 @@ paths:
 - Keep writing `<meta>/inbox/<ws>.waiter`: it says the session can be woken, and the watch restarts one that has none.
 - `obd-client` is blocking and std-only. Every failure returns `None`/`false` so the caller takes its own path. Never panic or block past `timeout + 200 ms`.
 - Throttle server starts to one per 30 s across clients, by the mtime of `<meta>/server.start`. The throttle is spent even when the spawn fails.
+- Register a hook event for every way an open call or subagent marker in `calls.rs` and `session.rs` ends, refusals, interrupts and kills included.
 - Keep the recording order in `run.rs` and the file formats and key order in `state.rs`, `history.rs`, `edits.rs`, `classify.rs`: other readers parse them.
 - Replace a nudge rule's text and its case in `proto/fixtures/nudge/corpus.json` together; `src/corpus_tests.rs` replays every case. The corpus is edited by hand.
 - A new hook event or output file needs a case in `proto/fixtures/hook`; `tests/fixtures.rs` replays it byte for byte (times and ids masked).

@@ -1,0 +1,17 @@
+{
+  "name": "permission-denied",
+  "input": {
+    "hook_event_name": "PermissionDenied",
+    "tool_name": "Bash",
+    "tool_use_id": "t1",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "server.start": "",
+      "top/ws1.refresh": ""
+    }
+  }
+}

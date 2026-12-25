@@ -169,6 +169,13 @@ pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
         "PostToolUseFailure".to_owned(),
         json!([{ "matcher": "*", "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS)] }]),
     );
+    out.insert(
+        "PermissionDenied".to_owned(),
+        json!([{ "matcher": "*", "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS)] }]),
+    );
+    for event in ["PostToolBatch", "Interrupt"] {
+        out.insert(event.to_owned(), state.clone());
+    }
 
     Json::Object(out)
 }
@@ -341,7 +348,10 @@ mod tests {
                 "SessionEnd",
                 "PermissionRequest",
                 "PostToolUse",
-                "PostToolUseFailure"
+                "PostToolUseFailure",
+                "PermissionDenied",
+                "PostToolBatch",
+                "Interrupt"
             ]
         );
         assert_eq!(
