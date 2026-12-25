@@ -205,12 +205,31 @@ impl WorklistPane {
         let list = self.slot.model()?;
 
         self.shown(list).get(self.cursor).map(|row| {
-            let mut detail = work_detail::detail(list, row);
-            detail.lines.extend(self.starts.notes(row.work));
+            let mut detail = work_detail::detail(list, row, self.now_ms);
+            detail
+                .lines
+                .extend(self.starts.notes(row.work).into_iter().map(Into::into));
             detail.start = self.starts.buttons(row.work);
 
             detail
         })
+    }
+
+    pub fn select_key(&mut self, key: &str) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        let found = self
+            .shown(list)
+            .iter()
+            .position(|row| row_key(row.work) == key);
+        match found {
+            Some(index) => {
+                self.cursor = index;
+                self.refused = None;
+            }
+            None => self.refused = Some("that ticket is hidden by a filter or a fold".to_owned()),
+        }
     }
 
     pub fn sort_by(&mut self, column: &str) {
@@ -1501,7 +1520,7 @@ mod tests {
         let why = "! could not start app#7 in app: branch claimed by w2";
         assert_eq!(above(&pane), [why]);
         let panel = pane.detail().map_or_default(|detail| detail.lines);
-        assert_eq!(panel.last().map(|line| line.text.as_str()), Some(why));
+        assert_eq!(panel.last().map(|line| line.span.text.as_str()), Some(why));
 
         press(&mut pane, &["n"]);
         assert_eq!(pane.take_call(), Some(start_call("app", "7")));

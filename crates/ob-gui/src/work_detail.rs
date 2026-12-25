@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
@@ -14,6 +16,7 @@ pub(crate) fn work_detail(
     theme: &Theme,
     open: impl Fn(&str, &mut Window, &mut App) + 'static,
     start: impl Fn(&str, &mut Window, &mut App) + Clone + 'static,
+    jump: impl Fn(&str, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let single = detail.start.len() == 1;
     let starts = detail.start.into_iter().map(|offer| {
@@ -32,6 +35,8 @@ pub(crate) fn work_detail(
         };
         div().flex().child(button)
     });
+    let jump = Rc::new(jump);
+    let hull = rgb(theme.color(Token::Hull).hex());
     let button = detail.link.map(|link| {
         div().flex().child(
             Button::new("work-detail-open", "Open in browser", theme)
@@ -52,11 +57,21 @@ pub(crate) fn work_detail(
         .p(px(f32::from(space::S6)))
         .border_l_1()
         .border_color(rgb(theme.color(Token::Line).hex()))
-        .children(detail.lines.into_iter().map(|line| {
-            div()
+        .children(detail.lines.into_iter().enumerate().map(|(index, line)| {
+            let row = div()
                 .flex_none()
-                .text_color(rgb(theme.color(line.token).hex()))
-                .child(line.text)
+                .text_color(rgb(theme.color(line.span.token).hex()))
+                .child(line.span.text);
+            let Some(key) = line.jump else {
+                return row.into_any_element();
+            };
+            let jump = Rc::clone(&jump);
+
+            row.id(("work-detail-row", index))
+                .cursor_pointer()
+                .hover(move |style| style.bg(hull))
+                .on_click(move |_, window, cx| jump(&key, window, cx))
+                .into_any_element()
         }))
         .children(starts)
         .children(button)

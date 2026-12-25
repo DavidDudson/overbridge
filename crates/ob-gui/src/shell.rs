@@ -2775,21 +2775,7 @@ impl Shell {
         let table = self.work_rows(cx);
         let shell = cx.entity().downgrade();
         let grouper = shell.clone();
-        let starter = shell.clone();
-        let panel = detail_width
-            .zip(self.tabs.work().detail())
-            .map(|(width, detail)| {
-                let starter = starter.clone();
-                work_detail(
-                    detail,
-                    width,
-                    &self.theme,
-                    |link, _, cx| cx.open_url(link),
-                    move |repo, _, cx| {
-                        let _gone = starter.update(cx, |shell, cx| shell.start_ticket(repo, cx));
-                    },
-                )
-            });
+        let panel = detail_width.and_then(|width| self.work_panel(width, cx));
         let bar = work_bar(
             self.tabs.work().chips(),
             &self.work_filter,
@@ -2841,6 +2827,35 @@ impl Shell {
                 )
                 .into_any_element(),
         )
+    }
+
+    fn work_panel(&mut self, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let detail = self.tabs.work().detail()?;
+        let jumper = cx.entity().downgrade();
+        let starter = jumper.clone();
+
+        Some(work_detail(
+            detail,
+            width,
+            &self.theme,
+            |link, _, cx| {
+                cx.open_url(link);
+            },
+            move |repo, _, cx| {
+                let _gone = starter.update(cx, |shell, cx| shell.start_ticket(repo, cx));
+            },
+            move |key, _, cx| {
+                jumper
+                    .update(cx, |shell, cx| {
+                        shell.tabs.work().select_key(key);
+                        shell
+                            .work_scroll
+                            .scroll_to_item(shell.tabs.work().scroll_row());
+                        cx.notify();
+                    })
+                    .unwrap_or_default();
+            },
+        ))
     }
 
     fn orchestrator_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
