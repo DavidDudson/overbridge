@@ -439,6 +439,7 @@ impl Shell {
     }
 
     fn toggle_shell(&mut self) {
+        self.leave_orchestrator();
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
@@ -902,7 +903,12 @@ impl Shell {
 
     /// Starts its session on first use.
     fn focus_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.overlay == Overlay::Tab(Tab::Orchestrator) {
+            self.focus_overlay(window, cx);
+            return;
+        }
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            window.focus(&self.focus, cx);
             return;
         };
         let id = self.session_of(&workspace, cx);
@@ -1159,7 +1165,12 @@ impl Shell {
         self.over.full = None;
         match screen.tab {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
-            Some(_) => self.focus_overlay(window, cx),
+            Some(tab) => {
+                if tab == Tab::Orchestrator {
+                    self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
+                }
+                self.focus_overlay(window, cx);
+            }
             None => {
                 self.overlay = Overlay::None;
                 self.focus_pane(window, cx);
@@ -4440,8 +4451,12 @@ mod tests {
                 let button = cx.debug_bounds("ask-orchestrator").expect("a button");
                 cx.simulate_click(button.center(), gpui::Modifiers::default());
                 cx.run_until_parked();
+                let clicked = shell.read_with(cx, |shell, _| shell.open_tab());
+                cx.simulate_keystrokes("alt-1 f3");
+                cx.run_until_parked();
+                return (clicked, shell.read_with(cx, |shell, _| shell.open_tab()));
             }
-            shell.read_with(cx, |shell, _| shell.open_tab())
+            (shell.read_with(cx, |shell, _| shell.open_tab()), None)
         };
 
         let clicked = open(None, true);
@@ -4455,7 +4470,10 @@ mod tests {
         let _removed = std::fs::remove_dir_all(&dir);
         assert_eq!(
             (clicked, scenario),
-            (Some(Tab::Orchestrator), Some(Tab::Orchestrator))
+            (
+                (Some(Tab::Orchestrator), Some(Tab::Prs)),
+                (Some(Tab::Orchestrator), None)
+            )
         );
     }
 
