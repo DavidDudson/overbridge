@@ -47,7 +47,7 @@ pub use top::{
 };
 pub use top_pane::{ButtonView, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
-pub use turns_pane::{DiffTarget, TurnsPane};
+pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
 pub use worklist::{
     Chip, ChipState, Query, Ready, Row, Sort, chip_states, epic_text, has_epic, ready_of, row_key,
     rows, selected_after, ticket_rows,

@@ -6,11 +6,18 @@ use crate::top_host::TopHost;
 use crate::turns_host::TurnsHost;
 use crate::worker::Link;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Drawer {
+    Shut,
+    Open,
+    Focused,
+}
+
 /// Dropping it stops the threads.
 pub(crate) struct TopState {
     pub(crate) host: TopHost,
     pub(crate) turns: TurnsHost,
-    pub(crate) turns_focused: bool,
+    pub(crate) drawer: Drawer,
     pub(crate) scroll: ScrollHandle,
     pub(crate) turns_scroll: ScrollHandle,
     pub(crate) shown: Option<usize>,

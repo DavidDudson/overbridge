@@ -30,7 +30,7 @@ Multi-repo tmux workspaces for parallel Claude Code sessions.
 - **tmux tabs.** `overbridge up` opens a session whose first tab is the orchestration tab. It runs
   Claude in the overbridge root without the workspace guard, for work that spans workspaces, such as
   filing issues or starting workspaces. Then one tab per workspace: sidebar on the left,
-  top panel across the top, then the agent with the turns panel above it. The diff opens to the agent's right; a terminal
+  top panel across the top, then the agent with a turns summary line above it. The diff opens to the agent's right; a terminal
   opens from its top panel button. Each agent resumes with `--continue` when Claude has a
   transcript for its folder.
   `overbridge layout` prints the generated tmux command script.
@@ -2172,7 +2172,7 @@ theme = "daylight"        # optional: darcula (default), daylight, contrast, or 
 leader = "ctrl-space"     # the window takes the same leader chord as tmux: then a top panel button key presses that button of the open tab; "off" binds none
 ```
 
-In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272 and drops the turns column: Alt-N shows the turns where the top pane is. The window does not go under 800x500.
+In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272. A line above the agent terminal gives the turn count and the current turn; Alt-N, or a click on it, opens the turns drawer under it with the latest three turns (`a` shows all). Each row has the prompt, time, context added, tool calls, checks and diff size. `space` shows a turn's files by repo, `enter` shows the diff, `e` opens the editor, `t` lists category totals, `m` and `c` switch the diff between everything and focused and add context, and `escape` closes. The window does not go under 800x500.
 
 Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer. Set these in the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
 

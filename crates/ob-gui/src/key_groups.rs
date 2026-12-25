@@ -100,7 +100,14 @@ const TURNS: &[Row] = &[
     UP,
     row(&["l", "right"], "Unfold"),
     row(&["h", "left"], "Fold"),
+    row(&[" "], "Show or hide its files"),
     row(&["enter"], "Show its diff"),
+    row(&["e"], "Open the file in the editor"),
+    row(&["a"], "Show all turns or the latest three"),
+    row(&["t"], "Category totals"),
+    row(&["m"], "Diff: everything or focused"),
+    row(&["c"], "Diff: more context"),
+    row(&["escape"], "Close"),
 ];
 const DIFF: &[Row] = &[
     DOWN,
@@ -186,7 +193,7 @@ const PANES: [(Place, &str, &[Row]); 11] = [
     (Place::Requests, "Requests", REQUESTS),
     (Place::Perf, "Perf", PERF),
     (Place::Top, "Top pane", TOP),
-    (Place::Turns, "Turns panel", TURNS),
+    (Place::Turns, "Turns drawer", TURNS),
     (Place::Diff, "Diff", DIFF),
     (Place::LocalReview, "Local review", LOCAL_REVIEW),
     (Place::Chunks, "Local review · chunks", CHUNKS),

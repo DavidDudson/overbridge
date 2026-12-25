@@ -29,8 +29,8 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, GuiViewsSection, ViewLine, cleanup_call, start_call,
-    std_duration,
+    ActionCall, DiffTarget, FetchError, GuiViewsSection, TurnsIntent, ViewLine, cleanup_call,
+    start_call, std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -61,7 +61,7 @@ use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
 use crate::key_groups::Place;
 use crate::launch;
-use crate::layout::{Layout, TopRow, diff_files, layout};
+use crate::layout::{Layout, diff_files, layout};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
@@ -93,7 +93,7 @@ use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::title_bar::TitleBar;
 use crate::top_host::TopHost;
-use crate::top_state::TopState;
+use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::work_bar::work_bar;
@@ -939,7 +939,7 @@ impl Shell {
         self.top = Some(TopState {
             host,
             turns: TurnsHost::new(&ws),
-            turns_focused: false,
+            drawer: Drawer::Shut,
             scroll: ScrollHandle::new(),
             turns_scroll: ScrollHandle::new(),
             shown: None,
@@ -977,7 +977,9 @@ impl Shell {
     }
 
     fn turns_focused(&self) -> bool {
-        self.top.as_ref().is_some_and(|top| top.turns_focused)
+        self.top
+            .as_ref()
+            .is_some_and(|top| top.drawer == Drawer::Focused)
     }
 
     fn focus_turns(&mut self, focused: bool) {
@@ -985,7 +987,11 @@ impl Shell {
             self.diff_column.blur();
         }
         if let Some(top) = self.top.as_mut() {
-            top.turns_focused = focused;
+            if focused {
+                top.drawer = Drawer::Focused;
+            } else if top.drawer == Drawer::Focused {
+                top.drawer = Drawer::Open;
+            }
         }
     }
 
@@ -994,12 +1000,16 @@ impl Shell {
             return;
         }
         self.focus_top(false);
-        self.focus_turns(!self.turns_focused());
-        if self.turns_focused() {
-            window.focus(&self.focus, cx);
-        } else {
-            self.focus_tab(window, cx);
+        let shut = self.turns_focused();
+        if let Some(top) = self.top.as_mut() {
+            top.drawer = if shut { Drawer::Shut } else { Drawer::Focused };
         }
+        if shut {
+            self.focus_tab(window, cx);
+        } else {
+            window.focus(&self.focus, cx);
+        }
+        cx.notify();
     }
 
     /// A file the panel opened shows its workspace's diff.
@@ -1015,14 +1025,52 @@ impl Shell {
         let Some(top) = self.top.as_mut() else {
             return false;
         };
-        let (outcome, target) = top.turns.key(key);
-        if let Some(target) = target {
-            top.turns_focused = false;
-            self.show_turn_diff(&target);
-            window.focus(&self.focus, cx);
+        let (outcome, intent) = top.turns.key(key);
+        if let Some(intent) = intent {
+            self.run_turns_intent(intent, window, cx);
         }
 
         outcome == KeyOutcome::Consumed
+    }
+
+    fn run_turns_intent(
+        &mut self,
+        intent: TurnsIntent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match intent {
+            TurnsIntent::Diff(target) => {
+                self.focus_turns(false);
+                self.show_turn_diff(&target);
+                window.focus(&self.focus, cx);
+            }
+            TurnsIntent::Edit(target) => {
+                self.focus_turns(false);
+                let path = Path::new(&target.repo).join(&target.path);
+                self.edit_path(&target.ws, &path, window, cx);
+            }
+            TurnsIntent::ToggleEverything => {
+                if let Some(ws) = self.diff_on_screen() {
+                    let everything = self
+                        .diffs
+                        .get(&ws)
+                        .is_some_and(|pane| pane.state().everything());
+                    self.show_everything(&ws, !everything, window, cx);
+                }
+            }
+            TurnsIntent::ToggleContext => {
+                if let Some(ws) = self.diff_on_screen() {
+                    self.change_diff(&ws, window, cx, DiffPane::toggle_relaxed);
+                }
+            }
+            TurnsIntent::Close => {
+                if let Some(top) = self.top.as_mut() {
+                    top.drawer = Drawer::Shut;
+                }
+                self.focus_tab(window, cx);
+            }
+        }
     }
 
     /// Only when the focused tab is that workspace's.
@@ -3601,6 +3649,16 @@ impl Shell {
     }
 
     fn edit_workspace(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.edit_path(ws, Path::new("."), window, cx);
+    }
+
+    fn edit_path(
+        &mut self,
+        ws: &str,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         if !self.controller.open_workspace(ws) {
             return;
         }
@@ -3613,7 +3671,7 @@ impl Shell {
             };
             self.over.back.insert(ws.to_owned(), back);
         }
-        self.start_editor(ws, (Path::new("."), None), window, cx);
+        self.start_editor(ws, (path, None), window, cx);
     }
 
     fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
@@ -3750,20 +3808,39 @@ impl Shell {
         );
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| {
-            let rows = top.turns.lines();
-            if let Some(index) = rows.iter().position(|row| row.selected) {
+            let open = top.drawer != Drawer::Shut;
+            let summary = top.turns.summary(open);
+            let rows = open.then(|| top.turns.lines());
+            if let Some(index) = rows
+                .as_ref()
+                .and_then(|rows| rows.iter().position(|row| row.selected))
+            {
                 top.turns_scroll.scroll_to_item(index);
             }
-            (rows, top.turns_scroll.clone())
+            DrawerParts {
+                summary,
+                rows,
+                scroll: top.turns_scroll.clone(),
+            }
+        });
+        let turns = turns.map(|parts| {
+            let edge = edge_of(self.turns_focused());
+            turns_drawer(&self.theme, sizes.top, &parts, edge).child(
+                div()
+                    .id("turns-summary")
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(f32::from(size::ROW)))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
+            )
         });
         let down = self.link.down();
         let top = prepared.as_ref().map(|(view, note, scroll)| {
             top_view::top(view, note.as_deref(), down, scroll, &self.theme).into_any_element()
         });
-        let focus = TopFocus {
-            top: self.top_focused,
-            turns: self.turns_focused(),
-        };
         div()
             .flex_1()
             .min_h_0()
@@ -3780,8 +3857,11 @@ impl Shell {
                     .h_full()
                     .flex()
                     .flex_col()
-                    .children(top.map(|element| top_row(&self.theme, sizes, element, turns, focus)))
+                    .children(
+                        top.map(|element| top_row(&self.theme, sizes, element, self.top_focused)),
+                    )
                     .children(header)
+                    .children(turns)
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
     }
@@ -3959,53 +4039,19 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
     }
 }
 
-#[derive(Clone, Copy)]
-struct TopFocus {
-    top: bool,
-    turns: bool,
-}
-
 const fn edge_of(focused: bool) -> Token {
     if focused { Token::Focus } else { Token::Line }
 }
 
-/// A narrow window shows only one of the two.
-fn top_row(
-    theme: &Theme,
-    sizes: Layout,
-    top: AnyElement,
-    turns: Option<(Vec<ViewLine>, ScrollHandle)>,
-    focus: TopFocus,
-) -> Div {
-    let turns_edge = edge_of(focus.turns);
-    let mut edge = edge_of(focus.top);
-    let (main, column) = match (sizes.turns.row(focus.turns), turns) {
-        (TopRow::Both { turns_width }, turns) => (
-            top,
-            turns.map(|(rows, scroll)| {
-                turns_column(theme, &rows, &scroll, turns_edge)
-                    .w(px(turns_width))
-                    .flex_none()
-                    .border_l_1()
-            }),
-        ),
-        (TopRow::TurnsOnly, Some((rows, scroll))) => {
-            edge = turns_edge;
-            let turns = turns_column(theme, &rows, &scroll, turns_edge).w_full();
-            (turns.into_any_element(), None)
-        }
-        (TopRow::TopOnly | TopRow::TurnsOnly, _) => (top, None),
-    };
-
+fn top_row(theme: &Theme, sizes: Layout, top: AnyElement, focused: bool) -> Div {
     div()
         .h(px(sizes.top))
         .flex_none()
         .flex()
         .overflow_hidden()
         .border_b_1()
-        .border_color(rgb(theme.color(edge).hex()))
-        .child(div().flex_1().h_full().overflow_hidden().child(main))
-        .children(column)
+        .border_color(rgb(theme.color(edge_of(focused)).hex()))
+        .child(div().flex_1().h_full().overflow_hidden().child(top))
 }
 
 fn list_pointer(
@@ -4045,12 +4091,34 @@ fn list_pointer(
 }
 
 /// `edge` colours whatever border the caller adds.
-fn turns_column(theme: &Theme, rows: &[ViewLine], scroll: &ScrollHandle, edge: Token) -> Div {
+struct DrawerParts {
+    summary: ViewLine,
+    rows: Option<Vec<ViewLine>>,
+    scroll: ScrollHandle,
+}
+
+fn turns_drawer(theme: &Theme, max_height: f32, parts: &DrawerParts, edge: Token) -> Div {
     div()
-        .h_full()
+        .relative()
+        .w_full()
+        .flex_none()
+        .flex()
+        .flex_col()
         .overflow_hidden()
+        .border_b_1()
         .border_color(rgb(theme.color(edge).hex()))
-        .child(lines_view::scrolled(rows, theme, scroll))
+        .child(lines_view::listed(
+            std::slice::from_ref(&parts.summary),
+            theme,
+        ))
+        .children(parts.rows.as_deref().map(|rows| {
+            div()
+                .max_h(px(max_height))
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .child(lines_view::scrolled(rows, theme, &parts.scroll))
+        }))
 }
 
 fn on_first_frame(options: Options, started: Instant, cx: &App) {

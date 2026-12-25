@@ -112,11 +112,10 @@ values! {
     /// Shows how much of a usage limit is spent.
     USAGE_RING = 14,
     APP_ICON = 32,
-    /// At this width or less the work column is a tab and the turns column goes.
+    /// At this width or less the work column is a tab.
     NARROW = 1100,
     /// Sidebar maximum in a narrow window.
     SIDEBAR_NARROW = 272,
-    TURNS = 420,
     WINDOW_MIN_WIDTH = 800,
     WINDOW_MIN_HEIGHT = 500,
     /// Below this width the rail replaces the sidebar.
