@@ -40,6 +40,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         skip_queue_seconds: 0,
         load_settle_ms: 60_000,
         skip_min_runs: 3,
+        heavy_memory_floor_bytes: 0,
     };
     let clock = SystemClock;
     let host = SystemHost;
@@ -61,6 +62,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             rank: None,
             icon: None,
             heavy: None,
+            peak_bytes: None,
             run_pid: None,
             running_since_ms: None,
             hold: None,

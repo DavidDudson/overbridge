@@ -255,6 +255,8 @@ pub struct PerfWaits {
     pub heavy: Figure,
     pub load: Figure,
     pub cpu: Figure,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<Figure>,
     pub overhead: Figure,
     pub detached: Figure,
 }

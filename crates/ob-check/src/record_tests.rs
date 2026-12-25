@@ -86,6 +86,7 @@ fn ticket(command: &str, kind: Kind) -> Ticket {
         rank: None,
         icon: None,
         heavy: (kind == Kind::Heavy).then_some(true),
+        peak_bytes: None,
         run_pid: None,
         running_since_ms: None,
         hold: (kind == Kind::Held).then(|| ob_checkq::ticket::Hold {

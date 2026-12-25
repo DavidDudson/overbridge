@@ -65,6 +65,37 @@ pub fn with_run(
     store
 }
 
+#[must_use]
+pub fn peaks_file(dir: &Path) -> PathBuf {
+    dir.join("check-peaks.json")
+}
+
+#[must_use]
+pub fn peak_for(store: &Store, repo: &str, redacted_command: &str) -> Option<u64> {
+    if redacted_command.chars().count() >= REDACTED_MAX_CHARS {
+        return None;
+    }
+
+    store
+        .get(&store_key(repo, redacted_command))?
+        .iter()
+        .copied()
+        .max()
+}
+
+#[must_use]
+pub fn read_peaks(dir: &Path) -> Store {
+    read_store(&peaks_file(dir))
+}
+
+pub fn record_peak(dir: &Path, repo: &str, redacted_command: &str, bytes: u64, kept: usize) {
+    write_store(
+        &peaks_file(dir),
+        &with_run(read_peaks(dir), repo, redacted_command, bytes, kept),
+    )
+    .unwrap_or(());
+}
+
 /// The usual run time of exactly this command in `repo`; none before its first run, and for a
 /// command too long for its key to tell it from another that starts the same way.
 #[must_use]
@@ -85,7 +116,11 @@ pub fn recorded_for(store: &Store, repo: &str, redacted_command: &str) -> Option
 /// Keys with a value that is not a list of whole non-negative numbers are dropped.
 #[must_use]
 pub fn read_estimates(dir: &Path) -> Store {
-    let parsed = std::fs::read_to_string(estimates_file(dir))
+    read_store(&estimates_file(dir))
+}
+
+fn read_store(file: &Path) -> Store {
+    let parsed = std::fs::read_to_string(file)
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
 
@@ -105,18 +140,17 @@ pub fn read_estimates(dir: &Path) -> Store {
         .collect()
 }
 
-fn write_store(dir: &Path, store: &Store) -> std::io::Result<()> {
-    let file = estimates_file(dir);
+fn write_store(file: &Path, store: &Store) -> std::io::Result<()> {
     let text = serde_json::to_string(store).map_err(std::io::Error::other)?;
 
-    ob_fs::write_atomic(&file, format!("{text}\n").as_bytes()).map_err(Into::into)
+    ob_fs::write_atomic(file, format!("{text}\n").as_bytes()).map_err(Into::into)
 }
 
 /// Add a finished run. Two runs ending together can drop one sample, which an estimate can live with. Best effort.
 pub fn record_run_time(dir: &Path, repo: &str, redacted_command: &str, run_ms: u64, kept: usize) {
     // estimates are best effort: a failed write only loses a sample
     write_store(
-        dir,
+        &estimates_file(dir),
         &with_run(read_estimates(dir), repo, redacted_command, run_ms, kept),
     )
     .unwrap_or(());
@@ -132,7 +166,7 @@ pub fn seed_estimates(dir: &Path, runs: &[(String, String, u64)], kept: usize) {
         with_run(acc, repo, command, *ms, kept)
     });
     // estimates are best effort: a failed write only loses the seed
-    write_store(dir, &store).unwrap_or(());
+    write_store(&estimates_file(dir), &store).unwrap_or(());
 }
 
 /// When a check should start and finish, as ms from now; each field is none when it cannot be known.
@@ -313,6 +347,7 @@ mod tests {
             rank: Some(0),
             icon: None,
             heavy: None,
+            peak_bytes: None,
             run_pid: running_since.map(|_| pid),
             running_since_ms: running_since,
             hold: None,
@@ -361,6 +396,21 @@ mod tests {
         let long = "x".repeat(REDACTED_MAX_CHARS);
         let string = Store::from([(store_key("r", &long), vec![1])]);
         assert_eq!(recorded_for(&string, "r", &long), None);
+    }
+
+    #[test]
+    fn the_peak_is_the_highest_of_the_kept_runs() {
+        let dir = tempfile::tempdir().unwrap();
+
+        for bytes in [900, 500, 700] {
+            record_peak(dir.path(), "r", "build", bytes, 3);
+        }
+        assert_eq!(peak_for(&read_peaks(dir.path()), "r", "build"), Some(900));
+
+        record_peak(dir.path(), "r", "build", 600, 3);
+        let kept = read_peaks(dir.path());
+        assert_eq!(peak_for(&kept, "r", "build"), Some(700));
+        assert_eq!(peak_for(&kept, "r", "other"), None);
     }
 
     #[test]
