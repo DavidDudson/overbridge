@@ -12,7 +12,7 @@ use ob_gh::{
     is_fresh, list_stored, parse_context, read_stored, status_of, write_stored,
 };
 use pretty_assertions::assert_eq;
-use regex::Regex;
+use regress::Regex;
 use serde_json::{Value, json};
 
 fn fixtures() -> Value {
@@ -44,7 +44,7 @@ fn statuses_match_the_typescript_ones() {
         let fact_values = &case["facts"];
         let gates = fact_values["gates"]
             .as_str()
-            .map(|gate| Regex::new(&format!("(?i){gate}")).unwrap());
+            .map(|gate| Regex::with_flags(gate, "i").unwrap());
         let spent: HashMap<String, u32> = fact_values["spent"]
             .as_object()
             .unwrap()

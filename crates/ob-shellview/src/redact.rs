@@ -9,7 +9,18 @@ use crate::js::{self, group, replace_with, trim, utf16_prefix};
 const REDACTED_MAX_CHARS: usize = 500;
 
 const SECRET_FLAG: &str = r"--?[\w-]*(?:token|secret|passw|key|auth|cred)[\w-]*";
-const VALUE: &str = r#""[^"]*"|'[^']*'|[^\s'"]+"#;
+const VALUE: &str = r#""(?:[^"\\]|\\.)*"|'[^']*'|[^\s'"]+"#;
+
+macro_rules! key_shapes {
+    () => {
+        r"(?:(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}|npm_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{16,})"
+    };
+}
+
+pub const KEY_SHAPES: &str = key_shapes!();
+pub const JSON_SECRET: &str = r#"(["'][\w.-]*(?:token|secret|passw|api[_-]?key|private[_-]?key|credential)[\w.-]*["']\s*:\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s,}'"]+)"#;
+pub const USER_PASS: &str = r#"((?:^|\s)(?:-u|--user)(?:\s+|=)?)(?:"[^"\s]*:[^"]*"|'[^'\s]*:[^']*'|[^\s'"]*:(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s'"])*)"#;
+pub const SECRET_ARG: &str = r#"(--[\w-]*(?:token|secret|passw|api[_-]?key)[\w-]*(?:\s+|=))(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s'"-][^\s'"]*)"#;
 
 /// `$1` and `$2` in `to` are the match's groups.
 struct Redaction {
@@ -24,6 +35,9 @@ static REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
     };
 
     vec![
+        rule(JSON_SECRET, "gi", "$1***"),
+        rule(USER_PASS, "g", "$1***"),
+        rule(TOKEN_SHAPES, "g", "***"),
         rule(
             r#"(\b[a-z][a-z0-9+.-]{0,15}://)[^/\s@'"]+@"#,
             "gi",
@@ -55,7 +69,6 @@ static REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
             "g",
             "$1$2***",
         ),
-        rule(r#"(\s-u\s*)[^\s'"]*:[^\s'"]*"#, "g", "$1***"),
     ]
 });
 
@@ -67,6 +80,9 @@ static MESSAGE_REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
     };
 
     vec![
+        rule(JSON_SECRET, "$1***"),
+        rule(USER_PASS, "$1***"),
+        rule(SECRET_ARG, "$1***"),
         rule(r#"(\b[a-z][a-z0-9+.-]{0,15}://)[^/\s@'"]+@"#, "$1***@"),
         rule(
             r#"(authorization:?\s*)(?:(?:bearer|basic|token)\s+)?[^\s'"]+"#,
@@ -84,7 +100,11 @@ static MESSAGE_REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
 });
 
 /// Token shapes issued by forges, chat services, cloud providers and model APIs.
-const TOKEN_SHAPES: &str = r"\b(?:(?:gh[pousr]_|github_pat_|glpat-|sk-|xox[abprs]-)[A-Za-z0-9_-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16})";
+const TOKEN_SHAPES: &str = concat!(
+    r"\b(?:(?:gh[pousr]_|github_pat_|glpat-|sk-|xox[abprs]-)[A-Za-z0-9_-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}|",
+    key_shapes!(),
+    ")"
+);
 
 /// What makes a whole document unfit to publish: narrower than the redactions, since a false match refuses it.
 static SECRET_SHAPES: LazyLock<Vec<Regex>> = LazyLock::new(|| {

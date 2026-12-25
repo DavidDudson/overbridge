@@ -3,6 +3,7 @@
 use std::sync::LazyLock;
 
 use ob_shellview::js::{self, group, replace_with};
+use ob_shellview::{JSON_SECRET, KEY_SHAPES, SECRET_ARG, USER_PASS};
 use regress::{Match, Regex};
 
 const VALUE: &str = r#""[^"]*"|'[^']*'|[^\s'",;]+"#;
@@ -54,6 +55,10 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             "$1***",
         ),
         rule(r"\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}", "i", "$1 ***"),
+        rule(KEY_SHAPES, "", "***"),
+        rule(JSON_SECRET, "i", "$1***"),
+        rule(USER_PASS, "", "$1***"),
+        rule(SECRET_ARG, "i", "$1***"),
         Rule {
             re: js::re(&name, "i"),
             to: "$1$2***",
@@ -114,5 +119,17 @@ mod tests {
     )]
     fn blanks(#[case] text: &str, #[case] want: &str) {
         assert_eq!(redact_output(text), want);
+    }
+
+    #[rstest]
+    #[case::json(r#"sent {"token": "hunter2"}"#)]
+    #[case::user("curl -u bob:hunter2 x")]
+    #[case::quoted_user("curl --user 'bob:hunter2' x")]
+    #[case::flag("run --token hunter2")]
+    #[case::stripe("sk_live_hunter2hunter2hunter2")]
+    #[case::npm("npm_hunter2hunter2hunter2")]
+    #[case::google("AIzahunter2hunter2hunter2")]
+    fn leaks_nothing(#[case] text: &str) {
+        assert!(!redact_output(text).contains("hunter2"), "{}", redact_output(text));
     }
 }

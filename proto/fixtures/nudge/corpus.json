@@ -838,7 +838,7 @@
 {"path":"a.rs","patch":"@@ -1,1 +1,1 @@\n+let s = \"//\";\n","out":{"comments":[],"docs":false}},
 {"path":"a.ts","patch":"@@ -1,1 +1,2 @@\n+// Copyright 2024 Acme\n+const x = 1;\n","out":{"comments":[],"docs":false}},
 {"path":"a.ts","patch":"@@ -1,1 +1,2 @@\n+// SPDX-License-Identifier: MIT\n+// body\n","out":{"comments":[],"docs":false}},
-{"path":"a.ts","patch":"@@ -1,1 +1,2 @@\n+// @generated\n+const x = 1;\n","out":{"comments":[],"docs":false}},
+{"path":"a.ts","patch":"@@ -1,1 +1,2 @@\n+// @generated\n+const x = 1;\n","out":{"comments":[{"line":1,"text":"// @generated"}],"docs":false}},
 {"path":"a.ts","patch":"@@ -1,1 +1,11 @@\n+const a = 1;\n+const b = 2;\n+const c = 3;\n+const d = 4;\n+const e = 5;\n+const f = 6;\n+const g = 7;\n+const h = 8;\n+const i = 9;\n+const j = 10;\n+// late Copyright 2024\n","out":{"comments":[{"line":11,"text":"// late Copyright 2024"}],"docs":false}},
 {"path":"bun.lock","patch":"@@ -1,1 +1,1 @@\n+# x\n","out":{"comments":[],"docs":false}},
 {"path":"dist/a.js","patch":"@@ -1,1 +1,1 @@\n+// x\n","out":{"comments":[],"docs":false}},
