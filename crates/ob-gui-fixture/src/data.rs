@@ -550,8 +550,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 13]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 13]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 14]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 14]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 
