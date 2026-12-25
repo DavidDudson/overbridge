@@ -72,6 +72,39 @@ fn pr_hold(pr: &Value, default: &str, head: &str) -> Option<&'static str> {
     }
 }
 
+const THREADS: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved}}}}}";
+
+fn open_threads(gh: &dyn Gh, repo: &str, number: u64) -> Result<bool, String> {
+    let (owner, name) = repo.split_once('/').unwrap_or_default();
+    let reply = read(
+        gh,
+        &[
+            "api",
+            "graphql",
+            "-f",
+            &format!("query={THREADS}"),
+            "-f",
+            &format!("owner={owner}"),
+            "-f",
+            &format!("name={name}"),
+            "-F",
+            &format!("number={number}"),
+        ],
+    )?;
+    let threads = reply.pointer("/data/repository/pullRequest/reviewThreads");
+    let nodes = threads
+        .and_then(|found| found.get("nodes"))
+        .and_then(Value::as_array);
+    let all_read = threads.and_then(|found| found.pointer("/pageInfo/hasNextPage"))
+        == Some(&Value::Bool(false));
+
+    Ok(!all_read
+        || nodes.is_none_or(|list| {
+            list.iter()
+                .any(|thread| thread.get("isResolved") != Some(&Value::Bool(true)))
+        }))
+}
+
 pub(crate) fn hold(
     gh: &dyn Gh,
     checkout: &dyn Checkout,
@@ -99,12 +132,15 @@ pub(crate) fn hold(
             "-R",
             repo,
             "--json",
-            "state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,mergeStateStatus,reviewDecision",
+            "state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,mergeStateStatus,reviewDecision,author",
         ],
     )?;
 
     if let Some(why) = pr_hold(&pr, text(&settings, "/defaultBranchRef/name"), head) {
         return Err(why.to_owned());
+    }
+    if !text(&pr, "/author/login").eq_ignore_ascii_case(me) {
+        return Err("someone else wrote it".to_owned());
     }
     let children = read(
         gh,
@@ -124,6 +160,9 @@ pub(crate) fn hold(
 
     if children.as_array().is_none_or(|list| !list.is_empty()) {
         return Err("another PR is stacked on it".to_owned());
+    }
+    if open_threads(gh, repo, number)? {
+        return Err("a review thread is open".to_owned());
     }
     if candidate
         .worktree
@@ -169,7 +208,8 @@ mod tests {
     fn pr(change: (&str, Value)) -> Value {
         let mut pr = json!({
             "state": "OPEN", "isDraft": false, "isCrossRepository": false, "baseRefName": "main",
-            "headRefName": "feat/a", "headRefOid": "abc", "mergeStateStatus": "CLEAN", "reviewDecision": ""
+            "headRefName": "feat/a", "headRefOid": "abc", "mergeStateStatus": "CLEAN", "reviewDecision": "",
+            "author": { "login": "me" }
         });
         pr[change.0] = change.1;
         pr
@@ -179,7 +219,14 @@ mod tests {
     fn a_dirty_or_ahead_worktree_holds_unshipped_work() {
         let dir = tempfile::tempdir().expect("tempdir");
         let git = |args: &[&str]| {
-            let mut words = vec!["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+            let mut words = vec![
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ];
             words.extend(args);
             crate::git::run(dir.path(), &words).expect("git")
         };
@@ -197,6 +244,24 @@ mod tests {
         assert!(!GitCheckout.holds_unshipped(&dir.path().join("gone"), &pushed));
     }
 
+    fn threads(resolved: &[bool]) -> Value {
+        let nodes: Vec<Value> = resolved
+            .iter()
+            .map(|done| json!({ "isResolved": done }))
+            .collect();
+
+        json!({ "data": { "repository": { "pullRequest": {
+            "reviewThreads": { "pageInfo": { "hasNextPage": false }, "nodes": nodes }
+        } } } })
+    }
+
+    #[test]
+    fn an_open_thread_is_read_live() {
+        let gh = Script(RefCell::new(vec![threads(&[true, false])]));
+
+        assert_eq!(open_threads(&gh, "me/app", 1), Ok(true));
+    }
+
     #[rstest]
     #[case::ready("Me", ("state", json!("OPEN")), json!([]), false, None)]
     #[case::someone_elses_repo("org", ("state", json!("OPEN")), json!([]), false, Some("not a repo you own"))]
@@ -207,6 +272,7 @@ mod tests {
     #[case::changes_requested("me", ("reviewDecision", json!("CHANGES_REQUESTED")), json!([]), false, Some("waiting on a review"))]
     #[case::has_a_child("me", ("state", json!("OPEN")), json!([{ "number": 2 }]), false, Some("another PR is stacked on it"))]
     #[case::unpushed_work("me", ("state", json!("OPEN")), json!([]), true, Some("its worktree has work the PR does not"))]
+    #[case::another_author("me", ("author", json!({ "login": "dependabot" })), json!([]), false, Some("someone else wrote it"))]
     fn holds_back(
         #[case] owner: &str,
         #[case] change: (&str, Value),
@@ -219,6 +285,7 @@ mod tests {
             json!({ "owner": { "login": owner }, "defaultBranchRef": { "name": "main" } }),
             pr(change),
             children,
+            threads(&[true]),
         ]));
         let candidate = Candidate {
             repo: "me/app",

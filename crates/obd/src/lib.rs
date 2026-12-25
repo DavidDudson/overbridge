@@ -8,6 +8,7 @@
 pub mod action_run;
 mod agent_run;
 pub mod apps_watch;
+mod automerge;
 mod batch_run;
 mod button_run;
 mod ci_run;
@@ -18,7 +19,6 @@ mod daemon_beats;
 mod diff_notes;
 pub mod diff_run;
 mod diff_turn;
-mod automerge;
 pub mod events;
 mod export;
 mod export_run;

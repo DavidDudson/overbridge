@@ -1,13 +1,17 @@
-use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use ob_proto::state::State;
+use ob_proto::state::{State, Workspace};
 use serde_json::Value;
 
 use crate::files::meta_dir;
+use crate::watch_stacks::repo_slugs;
+
+type Slugs = BTreeMap<String, Option<String>>;
 
 const CHILD_LIMIT: Duration = Duration::from_mins(3);
 const RETRY_AFTER: Duration = Duration::from_mins(10);
@@ -23,7 +27,13 @@ impl Tried {
             .retain(|_, at| now.saturating_duration_since(*at) < RETRY_AFTER);
         let key = (candidate.reference.clone(), candidate.head.clone());
 
-        self.0.insert(key, now).is_none()
+        match self.0.entry(key) {
+            Entry::Vacant(slot) => {
+                slot.insert(now);
+                true
+            }
+            Entry::Occupied(_) => false,
+        }
     }
 }
 
@@ -77,35 +87,58 @@ struct Owned {
     worktree: Option<PathBuf>,
 }
 
-fn claimed(root: &Path, state: &State, row: &Value) -> Option<Owned> {
+fn skipped(name: &str, workspace: &Workspace) -> bool {
+    name.starts_with('@')
+        || workspace.review.is_some()
+        || workspace.admin.is_some()
+        || workspace.iceboxed.is_some()
+}
+
+fn claimed(root: &Path, state: &State, slugs: &Slugs, row: &Value) -> Option<Owned> {
     let (slug, branch) = (text(row, "repo"), text(row, "branch"));
-    let short = slug.rsplit('/').next().unwrap_or_default();
     let number = row.get("number").and_then(Value::as_u64)?;
+    let registered = |folder: &str| {
+        slugs
+            .get(folder)
+            .and_then(Option::as_deref)
+            .is_some_and(|known| known.eq_ignore_ascii_case(slug))
+    };
     let held = state
         .workspaces
         .iter()
-        .filter(|(name, workspace)| !name.starts_with('@') && workspace.review.is_none())
+        .filter(|(name, workspace)| !skipped(name, workspace))
         .find_map(|(name, workspace)| {
             workspace.repos.iter().find_map(|(folder, claim)| {
-                (folder.eq_ignore_ascii_case(short)
+                (registered(folder)
                     && claim.branch.as_deref() == Some(branch)
                     && claim.pr.is_none_or(|pr| pr == number))
                 .then(|| root.join(name).join(folder))
             })
         });
     let watched = state.watching.iter().flatten().any(|(_, entry)| {
-        entry.slug.eq_ignore_ascii_case(slug) && entry.pr == number && entry.branch == branch
+        entry.slug.eq_ignore_ascii_case(slug)
+            && entry.pr == number
+            && entry.branch == branch
+            && state
+                .workspaces
+                .get(&entry.ws)
+                .is_none_or(|workspace| !skipped(&entry.ws, workspace))
     });
 
     (held.is_some() || watched).then_some(Owned { worktree: held })
 }
 
 #[must_use]
-pub(crate) fn candidates(root: &Path, state: &State, rows: &[Value]) -> Vec<Candidate> {
+pub(crate) fn candidates(
+    root: &Path,
+    state: &State,
+    slugs: &Slugs,
+    rows: &[Value],
+) -> Vec<Candidate> {
     rows.iter()
         .filter(|row| ready(row) && !text(row, "head").is_empty())
         .filter_map(|row| {
-            let Owned { worktree } = claimed(root, state, row)?;
+            let Owned { worktree } = claimed(root, state, slugs, row)?;
 
             Some(Candidate {
                 reference: format!("{}#{}", text(row, "repo"), row.get("number")?.as_u64()?),
@@ -125,17 +158,22 @@ fn enabled(root: &Path) -> bool {
     })
 }
 
-fn due(root: &Path) -> Vec<Candidate> {
+fn current(root: &Path) -> Vec<Candidate> {
     if !enabled(root) {
         return Vec::new();
     }
     let state = std::fs::read_to_string(meta_dir(root).join("state.json"))
         .ok()
         .and_then(|body| serde_json::from_str::<State>(&body).ok());
-    let Some(state) = state else {
+    let (Some(state), Ok(slugs)) = (state, repo_slugs(root)) else {
         return Vec::new();
     };
-    let found = candidates(root, &state, &crate::landed::cached_rows(root));
+
+    candidates(root, &state, &slugs, &crate::landed::cached_rows(root))
+}
+
+fn due(root: &Path) -> Vec<Candidate> {
+    let found = current(root);
     let mut tried = TRIED.lock().unwrap_or_else(PoisonError::into_inner);
     let now = Instant::now();
 
@@ -170,18 +208,22 @@ async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
     tracing::info!("automerge {}: {said}", candidate.reference);
 }
 
-pub(crate) fn kick(root: PathBuf) {
-    let found = due(&root);
+async fn off_thread(root: &Path, read: fn(&Path) -> Vec<Candidate>) -> Vec<Candidate> {
+    let root = root.to_path_buf();
 
-    if found.is_empty() {
-        return;
-    }
-    let root = Arc::new(root);
+    tokio::task::spawn_blocking(move || read(&root))
+        .await
+        .unwrap_or_default()
+}
+
+pub(crate) fn kick(root: PathBuf) {
     tokio::spawn(async move {
         let program = crate::export_run::ob_program();
 
-        for candidate in &found {
-            merge(&program, &root, candidate).await;
+        for candidate in off_thread(&root, due).await {
+            if off_thread(&root, current).await.contains(&candidate) {
+                merge(&program, &root, &candidate).await;
+            }
         }
     });
 }
@@ -201,6 +243,10 @@ mod tests {
         .expect("state")
     }
 
+    fn slugs() -> Slugs {
+        Slugs::from([("app".to_owned(), Some("me/app".to_owned()))])
+    }
+
     fn row(key: &str, value: Value) -> Value {
         let mut row = json!({
             "repo": "me/app", "number": 1, "branch": "feat/a", "head": "abc",
@@ -218,12 +264,12 @@ mod tests {
     #[case::behind("mergeState", json!("BEHIND"), 0)]
     #[case::draft("draft", json!(true), 0)]
     #[case::bot_still_reviewing("bots", json!([{ "state": "reviewing" }]), 0)]
-    #[case::bot_rate_limited("bots", json!([{ "state": "rate-limited" }]), 1)]
+    #[case::bot_rate_limited("bots", json!([{ "state": "limited" }]), 1)]
     #[case::open_thread("botThreads", json!(1), 0)]
     #[case::changes_requested("decision", json!("CHANGES_REQUESTED"), 0)]
     #[case::unclaimed("branch", json!("feat/other"), 0)]
     fn picks_only_a_claimed_green_pr(#[case] key: &str, #[case] value: Value, #[case] want: usize) {
-        let found = candidates(Path::new("/ws"), &state(), &[row(key, value)]);
+        let found = candidates(Path::new("/ws"), &state(), &slugs(), &[row(key, value)]);
 
         assert_eq!(found.len(), want);
     }
@@ -240,7 +286,12 @@ mod tests {
         }))
         .expect("state");
 
-        let found = candidates(Path::new("/ws"), &state, &[row("ci", json!("success"))]);
+        let found = candidates(
+            Path::new("/ws"),
+            &state,
+            &slugs(),
+            &[row("ci", json!("success"))],
+        );
 
         assert_eq!(
             found,
@@ -250,6 +301,24 @@ mod tests {
                 worktree: None,
             }]
         );
+    }
+
+    #[rstest]
+    #[case::iceboxed(json!({ "iceboxed": { "since": "2026-01-01T00:00:00Z" }, "repos": { "app": { "branch": "feat/a" } } }), "me/app")]
+    #[case::another_owners_repo(json!({ "repos": { "app": { "branch": "feat/a" } } }), "them/app")]
+    fn leaves_a_pr_alone(#[case] workspace: Value, #[case] slug: &str) {
+        let state: State =
+            serde_json::from_value(json!({ "version": 1, "workspaces": { "w1": workspace } }))
+                .expect("state");
+
+        let found = candidates(
+            Path::new("/ws"),
+            &state,
+            &slugs(),
+            &[row("repo", json!(slug))],
+        );
+
+        assert_eq!(found, Vec::new());
     }
 
     #[rstest]
@@ -273,7 +342,7 @@ mod tests {
         let (mut tried, start) = (Tried::default(), Instant::now());
 
         assert!(tried.claim(&candidate, start));
-        assert!(!tried.claim(&candidate, start + Duration::from_secs(1)));
+        assert!(!tried.claim(&candidate, start + Duration::from_secs(599)));
         assert!(tried.claim(&candidate, start + RETRY_AFTER + Duration::from_secs(1)));
     }
 }

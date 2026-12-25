@@ -172,6 +172,9 @@ fn a_read_only_root_config_is_never_answered_with_guard_apply() {
     let Verdict::Block(reason) = verdict else {
         panic!("{verdict:?}");
     };
-    assert!(reason.contains("source that generates the file"), "{reason}");
+    assert!(
+        reason.contains("source that generates the file"),
+        "{reason}"
+    );
     assert!(!reason.contains("guard apply"), "{reason}");
 }
