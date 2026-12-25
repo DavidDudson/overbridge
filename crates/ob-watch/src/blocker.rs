@@ -455,6 +455,7 @@ mod tests {
             on_pr: Some(on(slug, pr)),
             gone: None,
             seen,
+            armada: None,
             extra: ob_proto::Extra::new(),
         }
     }

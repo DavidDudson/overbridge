@@ -407,6 +407,15 @@ Run `overbridge help` for every command.
     <repo>/                 worktree
 ```
 
+## Armada
+
+An armada runs an epic or a set of tickets: a list of items and what each waits on. overbridge starts a workspace for each unblocked item and the next ones as their blockers allow. The `armada` skill gathers the items, proposes missing dependencies and creates it once you agree.
+
+- `overbridge armada create <name> --file <json> [--mode merge|pr]`, `ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick`. A workspace's agent reports a block with `armada blocked --on <item> --why <text>`: the workspace is frozen and thawed when it can go on.
+- `merge` mode: an item starts once its blockers merge, and every PR targets the default branch.
+- `pr` mode: an item starts once its blocker's PR is up, on top of that branch. `stack.style: gh-stack` also links the PRs with `gh stack link`; `branch` only bases them; `none` follows merge rules. A stack is linear and at most `stack.max-depth` deep.
+- The watch runs it (`watch.enabled`). Root `config.yml` holds `armada.mode` and `armada.max-parallel`.
+
 ## Claude Code plugin
 
 `plugin/` skills:

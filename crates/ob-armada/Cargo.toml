@@ -1,0 +1,26 @@
+[package]
+name = "ob-armada"
+description = "Armadas: the pure model and scheduler that start a list of work items in dependency order"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_armada"
+
+[dependencies]
+ob-section = { path = "../ob-section" }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

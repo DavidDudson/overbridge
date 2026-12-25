@@ -311,6 +311,12 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         },
         None => "main".to_owned(),
     };
+    // a branch cut from another one syncs with that one
+    let default_branch = repo_name
+        .as_deref()
+        .zip(env.name.as_deref())
+        .and_then(|(repo, ws)| ob_cli::env::claim_base(&env.root, ws, repo))
+        .unwrap_or(default_branch);
     let branch = run_out(dir, &["branch", "--show-current"]).stdout;
     let layers: Vec<String> = repo_name
         .as_ref()

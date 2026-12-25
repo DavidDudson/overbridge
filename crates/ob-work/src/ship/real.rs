@@ -227,6 +227,15 @@ impl Lookup for Real<'_> {
             .map(str::to_owned)
     }
 
+    fn claimed_base(&self, repo: &str) -> Option<String> {
+        self.workspace()?
+            .get("repos")?
+            .get(repo)?
+            .get("base")?
+            .as_str()
+            .map(str::to_owned)
+    }
+
     fn stack_of(&self, branch: &str) -> Option<Vec<String>> {
         let repo = self.repo.as_deref()?;
         let stacks = read_stacks(&self.env.root.join(".bare").join(format!("{repo}.git")))?;

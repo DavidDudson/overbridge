@@ -22,6 +22,7 @@ const KINDS: &[&str] = &[
     "deliver",
     "local-review",
     "blockers",
+    "armada",
     "reviews",
     "prs",
     "wake-deliver",
@@ -76,6 +77,12 @@ fn effect(
     if kind == "blockers" {
         return crate::watch_blockers::tick(ctx)
             .map(|()| Value::Bool(true))
+            .map_err(said);
+    }
+    if kind == "armada" {
+        // two a beat keeps the effect inside the watch's time limit
+        return crate::armada::tick::once(ctx, None, 2)
+            .map(Value::from)
             .map_err(said);
     }
     if kind == "prs" {

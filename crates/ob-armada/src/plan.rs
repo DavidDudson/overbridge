@@ -1,0 +1,377 @@
+//! What to do next: start and thaw what is unblocked, and keep dependent PRs on their blockers.
+
+use crate::{Armada, Base, Item, Mode, Stacking, Status};
+
+/// The limits one pass works under.
+#[derive(Clone, Copy)]
+pub struct Limits<'repo> {
+    /// The most items with an agent working at once.
+    pub max_parallel: usize,
+    /// A repo's stacking and its most layers, `0` for no cap.
+    pub repo: &'repo dyn Fn(&str) -> (Stacking, u32),
+}
+
+impl std::fmt::Debug for Limits<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Limits")
+            .field("max_parallel", &self.max_parallel)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One thing to do. The caller records what succeeded on the item, so the next pass does not repeat it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// Open a workspace for `key`, on `base` when it has one, else on the default branch.
+    Start { key: String, base: Option<Base> },
+    /// Wake the frozen workspace of `key`.
+    Thaw { key: String, base: Option<Base> },
+    /// Link these PRs, bottom first, into a GitHub stack.
+    Link { key: String, prs: Vec<u64> },
+    /// The blocker in `from` landed: move `key` onto the default branch.
+    Retarget { key: String, from: Base },
+    /// The blocker of `key` has new commits.
+    Moved { key: String, to: Base },
+}
+
+/// Whether an item can go ahead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Ground {
+    Blocked,
+    /// From the default branch.
+    Default,
+    /// On an unmerged blocker's branch.
+    On(Base),
+}
+
+impl Ground {
+    fn base(self) -> Option<Base> {
+        match self {
+            Self::On(base) => Some(base),
+            Self::Blocked | Self::Default => None,
+        }
+    }
+}
+
+/// Everything to do now. A paused armada starts and thaws nothing, but still keeps open work in step.
+#[must_use]
+pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
+    let mut actions: Vec<Action> = armada
+        .items
+        .iter()
+        .filter_map(|item| follow(armada, item, limits))
+        .collect();
+
+    if armada.paused {
+        return actions;
+    }
+    let working = armada
+        .items
+        .iter()
+        .filter(|item| item.status == Status::Running)
+        .count();
+    let ready = armada
+        .items
+        .iter()
+        .filter(|item| item.status == Status::Pending)
+        .filter_map(|item| {
+            let ground = ground(armada, item, limits);
+
+            if ground == Ground::Blocked {
+                return None;
+            }
+            let (key, base) = (item.key(), ground.base());
+
+            Some(if item.workspace.is_some() {
+                Action::Thaw { key, base }
+            } else {
+                Action::Start { key, base }
+            })
+        });
+
+    actions.extend(ready.take(limits.max_parallel.saturating_sub(working)));
+
+    actions
+}
+
+/// Where `item` would go from, if anywhere.
+pub(crate) fn ground(armada: &Armada, item: &Item, limits: Limits<'_>) -> Ground {
+    let (stacking, max_depth) = (limits.repo)(&item.repo);
+    let stacks = armada.mode == Mode::Pr && stacking != Stacking::Off;
+    let mut open = Vec::new();
+
+    for after in &item.after {
+        let Some(blocker) = armada.item(after) else {
+            return Ground::Blocked;
+        };
+
+        if blocker.status.landed() {
+            continue;
+        }
+        if !stacks || blocker.status != Status::PrOpen {
+            return Ground::Blocked;
+        }
+        // another repo's PR unblocks but can never be a base
+        if blocker.repo == item.repo {
+            open.push(blocker);
+        }
+    }
+    match open.as_slice() {
+        [] => Ground::Default,
+        [parent] => {
+            let layers = chain(armada, parent).len().saturating_add(1);
+            let capped = max_depth > 0 && layers > usize::try_from(max_depth).unwrap_or(usize::MAX);
+
+            match (&parent.branch, capped) {
+                (Some(branch), false) => Ground::On(Base {
+                    parent: parent.key(),
+                    branch: branch.clone(),
+                    tip: parent.tip.clone(),
+                }),
+                (Some(_) | None, _) => Ground::Blocked,
+            }
+        }
+        [_, _, ..] => Ground::Blocked,
+    }
+}
+
+/// `top` and the unlanded items it is built on, bottom first.
+fn chain<'armada>(armada: &'armada Armada, top: &'armada Item) -> Vec<&'armada Item> {
+    let mut layers = vec![top];
+    let mut at = top;
+
+    while let Some(parent) = at
+        .base
+        .as_ref()
+        .and_then(|base| armada.item(&base.parent))
+        .filter(|parent| !parent.status.landed() && layers.len() < armada.items.len())
+    {
+        layers.push(parent);
+        at = parent;
+    }
+    layers.reverse();
+
+    layers
+}
+
+/// What keeps an already based item in step with its blocker.
+fn follow(armada: &Armada, item: &Item, limits: Limits<'_>) -> Option<Action> {
+    let base = item.base.as_ref()?;
+
+    if !matches!(item.status, Status::Running | Status::PrOpen) {
+        return None;
+    }
+    let parent = armada.item(&base.parent)?;
+
+    if parent.status.landed() {
+        return Some(Action::Retarget {
+            key: item.key(),
+            from: base.clone(),
+        });
+    }
+    if parent.tip.is_some() && parent.tip != base.tip {
+        return Some(Action::Moved {
+            key: item.key(),
+            to: Base {
+                tip: parent.tip.clone(),
+                ..base.clone()
+            },
+        });
+    }
+
+    link(armada, item, parent, limits)
+}
+
+/// Link the chain under `item`. Stacks are linear, so only the first dependent of a PR joins it.
+fn link(armada: &Armada, item: &Item, parent: &Item, limits: Limits<'_>) -> Option<Action> {
+    let (stacking, _) = (limits.repo)(&item.repo);
+    // a parent that is itself an unlinked dependent is a fork, or waits for its own link
+    let grounded = parent.base.is_none() || parent.linked;
+
+    let done = item.linked || item.link_failed;
+
+    if stacking != Stacking::GhStack || done || item.status != Status::PrOpen || !grounded {
+        return None;
+    }
+    let on_parent = |other: &&Item| {
+        other
+            .base
+            .as_ref()
+            .is_some_and(|base| base.parent == parent.key())
+    };
+    let taken = armada
+        .items
+        .iter()
+        .filter(on_parent)
+        .any(|other| other.linked);
+    let first = armada
+        .items
+        .iter()
+        .filter(on_parent)
+        .find(|other| other.status == Status::PrOpen)
+        .is_some_and(|other| other.key() == item.key());
+
+    if taken || !first {
+        return None;
+    }
+    let prs: Vec<u64> = chain(armada, item)
+        .iter()
+        .filter_map(|layer| layer.pr)
+        .collect();
+
+    (prs.len() > 1).then(|| Action::Link {
+        key: item.key(),
+        prs,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+    use crate::testing::{armada, put};
+
+    fn run(fleet: &Armada, stacking: Stacking, max_depth: u32, max_parallel: usize) -> Vec<String> {
+        let repo = move |_: &str| (stacking, max_depth);
+        let limits = Limits {
+            max_parallel,
+            repo: &repo,
+        };
+
+        plan(fleet, limits).iter().map(word).collect()
+    }
+
+    fn word(action: &Action) -> String {
+        let on = |base: &Option<Base>| {
+            base.as_ref()
+                .map_or_else(String::new, |base| format!(" on {}", base.branch))
+        };
+
+        match action {
+            Action::Start { key, base } => format!("start {key}{}", on(base)),
+            Action::Thaw { key, base } => format!("thaw {key}{}", on(base)),
+            Action::Link { key, prs } => format!("link {key} {prs:?}"),
+            Action::Retarget { key, .. } => format!("retarget {key}"),
+            Action::Moved { key, .. } => format!("moved {key}"),
+        }
+    }
+
+    const DIAMOND: &[(&str, &[&str])] =
+        &[("1", &[]), ("2", &["1"]), ("3", &["1"]), ("4", &["2", "3"])];
+    const CHAIN: &[(&str, &[&str])] = &[("1", &[]), ("2", &["1"]), ("3", &["2"])];
+
+    use Status::{Dropped, Merged, PrOpen, Running};
+
+    #[rstest]
+    #[case::only_the_root(Mode::Merge, &[], &["start app#1"])]
+    #[case::merge_waits_for_the_merge(Mode::Merge, &[("1", PrOpen)], &[])]
+    #[case::merge_unblocks(Mode::Merge, &[("1", Merged)], &["start app#2", "start app#3"])]
+    #[case::dropped_unblocks(Mode::Merge, &[("1", Dropped)], &["start app#2", "start app#3"])]
+    #[case::pr_bases_on_the_blocker(Mode::Pr, &[("1", PrOpen)], &["start app#2 on b1", "start app#3 on b1"])]
+    #[case::running_blocks(Mode::Pr, &[("1", Running)], &[])]
+    #[case::two_open_blockers_wait(Mode::Pr, &[("1", Merged), ("2", PrOpen), ("3", PrOpen)], &[])]
+    #[case::one_open_blocker_is_the_base(Mode::Pr, &[("1", Merged), ("2", Merged), ("3", PrOpen)], &["start app#4 on b3"])]
+    fn starts_what_is_unblocked(
+        #[case] mode: Mode,
+        #[case] states: &[(&str, Status)],
+        #[case] want: &[&str],
+    ) {
+        let mut fleet = armada(mode, DIAMOND);
+        for (id, status) in states {
+            put(&mut fleet, id, *status);
+        }
+
+        assert_eq!(run(&fleet, Stacking::Branch, 0, 4), want);
+    }
+
+    #[rstest]
+    #[case::no_stacking_waits_for_the_merge(Stacking::Off, 0, &[])]
+    #[case::depth_cap_waits(Stacking::Branch, 1, &[])]
+    #[case::within_the_cap(Stacking::Branch, 2, &["start app#2 on b1"])]
+    fn a_repo_can_hold_items_back(
+        #[case] stacking: Stacking,
+        #[case] max_depth: u32,
+        #[case] want: &[&str],
+    ) {
+        let mut fleet = armada(Mode::Pr, CHAIN);
+        put(&mut fleet, "1", PrOpen);
+
+        assert_eq!(run(&fleet, stacking, max_depth, 4), want);
+    }
+
+    #[test]
+    fn running_items_take_slots_and_a_held_one_is_thawed() {
+        let mut fleet = armada(Mode::Merge, &[("1", &[]), ("2", &[]), ("3", &[])]);
+        put(&mut fleet, "1", Running);
+        if let Some(item) = fleet.item_mut("app#2") {
+            item.workspace = Some("ws-2".to_owned());
+            item.held = true;
+        }
+
+        assert_eq!(run(&fleet, Stacking::Branch, 0, 2), ["thaw app#2"]);
+        fleet.paused = true;
+        assert_eq!(run(&fleet, Stacking::Branch, 0, 2), Vec::<String>::new());
+    }
+
+    /// `id` with an open PR, based on `parent`, whose current head it has seen.
+    fn based(fleet: &mut Armada, id: &str, parent: &str) {
+        put(fleet, id, PrOpen);
+        if let Some(item) = fleet.item_mut(&format!("app#{id}")) {
+            item.base = Some(Base {
+                parent: format!("app#{parent}"),
+                branch: format!("b{parent}"),
+                tip: Some(format!("t{parent}")),
+            });
+        }
+    }
+
+    #[rstest]
+    #[case::links_from_the_bottom(Stacking::GhStack, false, &["link app#2 [1, 2]"])]
+    #[case::plain_branches_are_not_linked(Stacking::Branch, false, &[])]
+    #[case::a_linked_chain_is_extended(Stacking::GhStack, true, &["link app#3 [1, 2, 3]"])]
+    fn links_a_chain_bottom_first(
+        #[case] stacking: Stacking,
+        #[case] linked: bool,
+        #[case] want: &[&str],
+    ) {
+        let mut fleet = armada(Mode::Pr, CHAIN);
+        put(&mut fleet, "1", PrOpen);
+        based(&mut fleet, "2", "1");
+        based(&mut fleet, "3", "2");
+        if let Some(item) = fleet.item_mut("app#2") {
+            item.linked = linked;
+        }
+
+        assert_eq!(run(&fleet, stacking, 0, 4), want);
+    }
+
+    #[test]
+    fn a_second_dependent_of_a_pr_is_not_linked() {
+        let mut fleet = armada(Mode::Pr, DIAMOND);
+        put(&mut fleet, "1", PrOpen);
+        based(&mut fleet, "2", "1");
+        based(&mut fleet, "3", "1");
+
+        assert_eq!(run(&fleet, Stacking::GhStack, 0, 0), ["link app#2 [1, 2]"]);
+    }
+
+    #[rstest]
+    #[case::blocker_landed(Merged, "t1", &["retarget app#2"])]
+    #[case::blocker_moved(PrOpen, "newer", &["moved app#2"])]
+    fn a_dependent_follows_its_blocker(
+        #[case] parent: Status,
+        #[case] tip: &str,
+        #[case] want: &[&str],
+    ) {
+        let mut fleet = armada(Mode::Pr, &[("1", &[]), ("2", &["1"])]);
+        put(&mut fleet, "1", parent);
+        based(&mut fleet, "2", "1");
+        if let Some(item) = fleet.item_mut("app#1") {
+            item.tip = Some(tip.to_owned());
+        }
+
+        assert_eq!(run(&fleet, Stacking::Branch, 0, 4), want);
+    }
+}

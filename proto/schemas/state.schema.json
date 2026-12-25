@@ -82,6 +82,13 @@
       "additionalProperties": true,
       "description": "What an iceboxed workspace waits on. A workspace block sets `on`, a PR block sets `on_pr` (stored as\n`onPr`, never `on`, because a build that predates PR blocks reads `on.ws` and would mark it gone).",
       "properties": {
+        "armada": {
+          "description": "The armada whose item it waits on; only that armada thaws it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "gone": {
           "anyOf": [
             {
@@ -129,6 +136,13 @@
       "additionalProperties": true,
       "description": "A repo's branch and PR claimed by a workspace.",
       "properties": {
+        "base": {
+          "description": "The branch this one was cut from and its PR targets, when not the default.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "branch": {
           "type": [
             "string",

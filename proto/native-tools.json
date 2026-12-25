@@ -418,6 +418,281 @@
     {
       "positionals": [
         {
+          "name": "name",
+          "description": "Armada name",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "file",
+          "description": "JSON file: {\"repo\": \"app\", \"items\": [{\"id\": \"1\", \"title\": \"...\", \"after\": [\"2\"]}]}",
+          "type": "string"
+        },
+        {
+          "name": "mode",
+          "description": "merge: a blocker must merge. pr: an open PR is enough, and work is based on its branch",
+          "type": "string",
+          "example": "pr"
+        }
+      ],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_create",
+      "cli": [
+        "armada",
+        "create"
+      ],
+      "description": "Record an armada: items and what each waits on. Refuses cycles, unknown ids and items another armada holds. Call only after the user agreed the list. Workspaces start on the next watch beat or armada_tick."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "armada_ls",
+      "cli": [
+        "armada",
+        "ls"
+      ],
+      "description": "List armadas and how many items of each landed."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name; all without it",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "json",
+          "description": "The stored records",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "armada_status",
+      "cli": [
+        "armada",
+        "status"
+      ],
+      "description": "Each item of an armada: state, workspace, PR and what it waits on."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name",
+          "required": true
+        },
+        {
+          "name": "id",
+          "description": "Work item id",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "repo",
+          "description": "Its repo",
+          "type": "string"
+        },
+        {
+          "name": "title",
+          "description": "Its title",
+          "type": "string"
+        },
+        {
+          "name": "after",
+          "description": "Comma-separated items it waits on",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_add",
+      "cli": [
+        "armada",
+        "add"
+      ],
+      "description": "Add an item to an armada."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name",
+          "required": true
+        },
+        {
+          "name": "item",
+          "description": "Item: repo#id, or the id when only one repo has it",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_drop",
+      "cli": [
+        "armada",
+        "drop"
+      ],
+      "description": "Take an item out of an armada; its workspace stays."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name",
+          "required": true
+        },
+        {
+          "name": "item",
+          "description": "Item: repo#id, or the id when only one repo has it",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "on",
+          "description": "Item it waits on",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_dep",
+      "cli": [
+        "armada",
+        "dep"
+      ],
+      "description": "Make an item of an armada wait on another."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name",
+          "required": true
+        },
+        {
+          "name": "item",
+          "description": "Item: repo#id, or the id when only one repo has it",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_retry",
+      "cli": [
+        "armada",
+        "retry"
+      ],
+      "description": "Put a stalled item back to pending."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_pause",
+      "cli": [
+        "armada",
+        "pause"
+      ],
+      "description": "Start and thaw nothing more for an armada."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_resume",
+      "cli": [
+        "armada",
+        "resume"
+      ],
+      "description": "Let a paused armada start again."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_rm",
+      "cli": [
+        "armada",
+        "rm"
+      ],
+      "description": "Forget an armada; its workspaces stay."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name; all without it",
+          "required": false
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_tick",
+      "cli": [
+        "armada",
+        "tick"
+      ],
+      "description": "Run one scheduling pass now: read PRs, then start, thaw, link and retarget."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "on",
+          "description": "Item of the armada this one waits on",
+          "type": "string"
+        },
+        {
+          "name": "why",
+          "description": "What is missing",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "armada_blocked",
+      "cli": [
+        "armada",
+        "blocked"
+      ],
+      "description": "A workspace agent's report that its armada item cannot go on until another lands. Commit and push first: it freezes the workspace, which thaws when the blocker allows."
+    },
+    {
+      "positionals": [
+        {
           "name": "workspace",
           "description": "Workspace name",
           "required": true
