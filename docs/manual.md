@@ -407,6 +407,18 @@ Run `overbridge help` for every command.
     <repo>/                 worktree
 ```
 
+## Automerge
+
+A workspace's PR is merged as soon as a fresh `@prs` read shows it ready, with no agent involved. All of these must hold:
+
+- The repo is owned by the account `gh` is signed in as, and the PR targets its default branch.
+- It is not a draft, every check passed and GitHub reports it `CLEAN`.
+- No review thread is open, no changes are requested and no bot review is in progress.
+- No open PR is stacked on it, and its worktree has nothing the PR lacks.
+
+Make the PR a draft to hold it. `watch.automerge: false` or `watch.enabled: false` turns automerge off. Without webhooks, a
+finished check is seen only at the next full list read.
+
 ## Armada
 
 An armada runs an epic or a set of tickets: a list of items and what each waits on. overbridge starts a workspace for each unblocked item and the next ones as their blockers allow. The `armada` skill gathers the items, proposes missing dependencies and creates it once you agree.
@@ -1110,6 +1122,7 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   nudge-thaw: false            # nudge an iceboxed workspace whose PR has needs, thawing it
   draft-hold-hours: 24         # leave a draft's conflicts, red CI and behind-base alone once it was last pushed this long ago (0: never)
   skip-main-red: true          # no CI trigger when every failing check is also red on the default branch
+  automerge: true              # merge a workspace's ready PR on repos you own (see Automerge below)
   landed-refresh: true         # refresh a workspace's PR chip as soon as its PR is seen merged/closed (list read, webhook, gh write), not at the 60 s poll
   conditional-poll: true       # ask GitHub's notification feed (a 304 is free) before the @prs probe; skip the probe while it is quiet
   reconcile-minutes: 5         # a quiet feed stands in for the probe at most this long before one real probe runs

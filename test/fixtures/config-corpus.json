@@ -13114,7 +13114,7 @@
     "kind": "root",
     "yaml": "watch:\n  enabled: 1\n  nudge: 1\n  idle-minutes: 0\n  reconcile-minutes: 2000\n  bots: ['(']\n  wat: 1\n",
     "expect": {
-      "err": "config.yml:\n  watch.wat: unknown key (allowed: enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, landed-refresh, reconcile-minutes, webhooks)\n  watch.enabled: expected true or false\n  watch.nudge: expected true or false\n  watch.bots[0]: not a valid regular expression: Invalid regular expression: missing )\n  watch.idle-minutes: expected a whole number from 1 up (got 0)\n  watch.reconcile-minutes: expected a whole number from 1 to 1440 (got 2000)"
+      "err": "config.yml:\n  watch.wat: unknown key (allowed: enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, landed-refresh, automerge, reconcile-minutes, webhooks)\n  watch.enabled: expected true or false\n  watch.nudge: expected true or false\n  watch.bots[0]: not a valid regular expression: Invalid regular expression: missing )\n  watch.idle-minutes: expected a whole number from 1 up (got 0)\n  watch.reconcile-minutes: expected a whole number from 1 to 1440 (got 2000)"
     }
   },
   {
@@ -13122,7 +13122,7 @@
     "kind": "root",
     "yaml": "watch: x\n",
     "expect": {
-      "err": "config.yml:\n  watch: expected a mapping with enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, landed-refresh, reconcile-minutes, webhooks"
+      "err": "config.yml:\n  watch: expected a mapping with enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, landed-refresh, automerge, reconcile-minutes, webhooks"
     }
   },
   {
@@ -40394,7 +40394,7 @@
     "kind": "root",
     "yaml": "{\"watch\":{\"nap\":1}}",
     "expect": {
-      "err": "config.yml:\n  watch.nap: unknown key (allowed: enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, landed-refresh, reconcile-minutes, webhooks)"
+      "err": "config.yml:\n  watch.nap: unknown key (allowed: enabled, idle-minutes, local-review, local-review-idle-minutes, bots, nudge, nudge-cooldown-minutes, nudge-max, nudge-thaw, draft-hold-hours, skip-main-red, conditional-poll, landed-refresh, automerge, reconcile-minutes, webhooks)"
     }
   },
   {
@@ -53904,6 +53904,223 @@
     "yaml": "{\"apps\":[{\"id\":\"web\",\"start\":\"x\",\"open\":\"maybe\"}]}",
     "expect": {
       "err": "f.yml:\n  apps[0].open: expected true or false"
+    }
+  },
+  {
+    "name": "root: watch.automerge off",
+    "kind": "root",
+    "yaml": "{\"watch\":{\"automerge\":false}}",
+    "expect": {
+      "ok": {
+        "file": "config.yml",
+        "owners": {},
+        "repos": {},
+        "skillExtensions": [],
+        "personaDirs": [],
+        "guard": {
+          "readPaths": [],
+          "readRootConfig": true,
+          "browserMcp": false,
+          "deny": [],
+          "requireCheck": [
+            "tsc",
+            "vue-tsc",
+            "eslint",
+            "oxlint",
+            "vitest",
+            "jest",
+            "nx",
+            "playwright",
+            "ng",
+            "ngc",
+            "ng-packagr",
+            "karma",
+            "cypress",
+            "webpack",
+            "vite",
+            "esbuild",
+            "rollup",
+            "rspack",
+            "turbo",
+            "storybook",
+            "bun test"
+          ],
+          "requireCheckScripts": [
+            "build",
+            "test",
+            "lint",
+            "typecheck",
+            "e2e",
+            "compile",
+            "check",
+            "verify",
+            "ci",
+            "tsc"
+          ]
+        },
+        "githubOrgs": [],
+        "checkClasses": [
+          {
+            "name": "high",
+            "icon": "󰜷"
+          },
+          {
+            "name": "normal",
+            "icon": "󰜋",
+            "default": true
+          },
+          {
+            "name": "low",
+            "icon": "󰜮",
+            "background": true
+          }
+        ],
+        "agent": "claude",
+        "agentRules": [],
+        "cpuPriority": true,
+        "reap": true,
+        "agentGate": {
+          "enabled": true,
+          "maxRunning": 6,
+          "maxCpuPercent": 85,
+          "waitSeconds": 600
+        },
+        "checkWake": {
+          "enabled": true,
+          "agentWaitSeconds": 30,
+          "iceboxAfterMinutes": 10
+        },
+        "agentLaunch": {},
+        "bundledMods": true,
+        "prices": {},
+        "perf": {
+          "idleDays": 7,
+          "liveExport": true,
+          "usageIntervalSeconds": 60
+        },
+        "logs": {
+          "level": "info",
+          "maxSize": 5242880,
+          "maxFiles": 5,
+          "maxTotal": 209715200,
+          "maxAge": 1209600000
+        },
+        "timeouts": {
+          "pass": 120,
+          "job": 600,
+          "refresh": 180,
+          "gh": 60,
+          "git": 30,
+          "query": 15
+        },
+        "watch": {
+          "enabled": true,
+          "idleMinutes": 10,
+          "localReview": true,
+          "localReviewIdleMinutes": 30,
+          "bots": [
+            {
+              "regex": "^coderabbitai$",
+              "flags": "i"
+            },
+            {
+              "regex": "^copilot-pull-request-reviewer$",
+              "flags": "i"
+            },
+            {
+              "regex": "^claude$",
+              "flags": "i"
+            }
+          ],
+          "nudge": true,
+          "nudgeCooldownMinutes": 30,
+          "nudgeMax": 3,
+          "nudgeThaw": false,
+          "draftHoldHours": 24,
+          "skipMainRed": true,
+          "conditionalPoll": true,
+          "landedRefresh": true,
+          "automerge": false,
+          "reconcileMinutes": 5,
+          "webhooks": {
+            "enabled": true,
+            "port": 47821,
+            "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
+            "secretCommand": [],
+            "maxBodyKb": 256,
+            "events": [
+              "pull_request",
+              "pull_request_review",
+              "pull_request_review_comment",
+              "issue_comment",
+              "check_suite",
+              "check_run",
+              "push"
+            ]
+          }
+        },
+        "reviewEnv": {
+          "enabled": false,
+          "maxActive": 3,
+          "includeTeams": false
+        },
+        "reclaim": {
+          "enabled": true,
+          "cpuPercent": 80,
+          "memoryPercent": 80,
+          "samples": 3,
+          "graceSeconds": 5,
+          "machine": {
+            "enabled": true,
+            "dryRun": false,
+            "cpuLimit": 90,
+            "memoryPercent": 92,
+            "memoryCritical": 97,
+            "swapRate": 500,
+            "psiMemory": 25,
+            "psiCpu": 0,
+            "samples": 3,
+            "clearSamples": 4,
+            "cooldownSeconds": 60,
+            "sleepMaxSeconds": 600,
+            "pause": true,
+            "pauseDieSeconds": 3600,
+            "minShare": 3,
+            "protect": []
+          }
+        },
+        "ghBulk": {
+          "enabled": true,
+          "metaTtlSeconds": 600,
+          "metaStaleSeconds": 3600,
+          "stateTtlSeconds": 20,
+          "stateSettledTtlSeconds": 120,
+          "searchTtlSeconds": 120,
+          "missingTtlSeconds": 60,
+          "immutableTtlSeconds": 0,
+          "lowRemaining": 300,
+          "maxEntries": 5000,
+          "nudge": true,
+          "windowSeconds": 120
+        },
+        "nativeTools": {
+          "mode": "ban",
+          "allow": []
+        },
+        "request": {
+          "enabled": true,
+          "allow": [],
+          "env": [],
+          "maxPending": 3,
+          "expirySeconds": 600,
+          "timeoutSeconds": 120,
+          "maxPerHour": 20,
+          "outputBytes": 65536,
+          "grantHours": 12,
+          "prompts": false,
+          "promptTimeoutSeconds": 300
+        }
+      }
     }
   }
 ]

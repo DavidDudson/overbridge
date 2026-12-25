@@ -1,0 +1,244 @@
+use std::collections::HashMap;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use ob_proto::state::State;
+use serde_json::Value;
+
+use crate::files::meta_dir;
+
+const CHILD_LIMIT: Duration = Duration::from_mins(3);
+const RETRY_AFTER: Duration = Duration::from_mins(10);
+
+static TRIED: LazyLock<Mutex<Tried>> = LazyLock::new(Mutex::default);
+
+#[derive(Debug, Default)]
+pub(crate) struct Tried(HashMap<(String, String), Instant>);
+
+impl Tried {
+    fn claim(&mut self, candidate: &Candidate, now: Instant) -> bool {
+        self.0
+            .retain(|_, at| now.saturating_duration_since(*at) < RETRY_AFTER);
+        let key = (candidate.reference.clone(), candidate.head.clone());
+
+        self.0.insert(key, now).is_none()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Candidate {
+    pub reference: String,
+    pub head: String,
+    pub worktree: Option<PathBuf>,
+}
+
+fn text<'row>(row: &'row Value, key: &str) -> &'row str {
+    row.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+fn on(row: &Value, key: &str) -> bool {
+    row.get(key)
+        .is_some_and(|value| value != &Value::Bool(false) && value != &Value::from(0))
+}
+
+fn ready(row: &Value) -> bool {
+    let reviewing = row
+        .get("bots")
+        .and_then(Value::as_array)
+        .is_some_and(|bots| {
+            bots.iter()
+                .any(|bot| matches!(text(bot, "state"), "reviewing" | "comments"))
+        });
+
+    text(row, "ci") == "success"
+        && text(row, "mergeState") == "CLEAN"
+        && !matches!(
+            text(row, "decision"),
+            "CHANGES_REQUESTED" | "REVIEW_REQUIRED"
+        )
+        && !reviewing
+        && [
+            "draft",
+            "merged",
+            "crossRepo",
+            "queued",
+            "autoMerge",
+            "checksCut",
+            "humanThreads",
+            "botThreads",
+        ]
+        .iter()
+        .all(|key| !on(row, key))
+}
+
+struct Owned {
+    worktree: Option<PathBuf>,
+}
+
+fn claimed(root: &Path, state: &State, row: &Value) -> Option<Owned> {
+    let (slug, branch) = (text(row, "repo"), text(row, "branch"));
+    let short = slug.rsplit('/').next().unwrap_or_default();
+    let number = row.get("number").and_then(Value::as_u64)?;
+    let held = state
+        .workspaces
+        .iter()
+        .filter(|(name, workspace)| !name.starts_with('@') && workspace.review.is_none())
+        .find_map(|(name, workspace)| {
+            workspace.repos.iter().find_map(|(folder, claim)| {
+                (folder.eq_ignore_ascii_case(short)
+                    && claim.branch.as_deref() == Some(branch)
+                    && claim.pr.is_none_or(|pr| pr == number))
+                .then(|| root.join(name).join(folder))
+            })
+        });
+    let watched = state.watching.iter().flatten().any(|(_, entry)| {
+        entry.slug.eq_ignore_ascii_case(slug) && entry.pr == number && entry.branch == branch
+    });
+
+    (held.is_some() || watched).then_some(Owned { worktree: held })
+}
+
+#[must_use]
+pub(crate) fn candidates(root: &Path, state: &State, rows: &[Value]) -> Vec<Candidate> {
+    rows.iter()
+        .filter(|row| ready(row) && !text(row, "head").is_empty())
+        .filter_map(|row| {
+            let Owned { worktree } = claimed(root, state, row)?;
+
+            Some(Candidate {
+                reference: format!("{}#{}", text(row, "repo"), row.get("number")?.as_u64()?),
+                head: text(row, "head").to_owned(),
+                worktree,
+            })
+        })
+        .collect()
+}
+
+fn enabled(root: &Path) -> bool {
+    ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).is_ok_and(|layers| {
+        let config = layers.to_json();
+        let off = |pointer| config.pointer(pointer) == Some(&Value::Bool(false));
+
+        !off("/watch/enabled") && !off("/watch/automerge")
+    })
+}
+
+fn due(root: &Path) -> Vec<Candidate> {
+    if !enabled(root) {
+        return Vec::new();
+    }
+    let state = std::fs::read_to_string(meta_dir(root).join("state.json"))
+        .ok()
+        .and_then(|body| serde_json::from_str::<State>(&body).ok());
+    let Some(state) = state else {
+        return Vec::new();
+    };
+    let found = candidates(root, &state, &crate::landed::cached_rows(root));
+    let mut tried = TRIED.lock().unwrap_or_else(PoisonError::into_inner);
+    let now = Instant::now();
+
+    found
+        .into_iter()
+        .filter(|candidate| tried.claim(candidate, now))
+        .collect()
+}
+
+async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
+    ob_meter::count_child();
+    let mut cmd = tokio::process::Command::new(program);
+
+    cmd.args(["prs", "act", "automerge", &candidate.reference, "--head"])
+        .arg(&candidate.head)
+        .env("OVERBRIDGE_ROOT", root)
+        .env("OVERBRIDGE_CALLER", "daemon")
+        .env_remove("OVERBRIDGE_NAME")
+        .current_dir(root)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    if let Some(dir) = &candidate.worktree {
+        cmd.arg("--worktree").arg(dir);
+    }
+    let said = match tokio::time::timeout(CHILD_LIMIT, cmd.output()).await {
+        Ok(Ok(out)) => String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        Ok(Err(err)) => format!("could not start: {err}"),
+        Err(_late) => "timed out".to_owned(),
+    };
+    tracing::info!("automerge {}: {said}", candidate.reference);
+}
+
+pub(crate) fn kick(root: PathBuf) {
+    let found = due(&root);
+
+    if found.is_empty() {
+        return;
+    }
+    let root = Arc::new(root);
+    tokio::spawn(async move {
+        let program = crate::export_run::ob_program();
+
+        for candidate in &found {
+            merge(&program, &root, candidate).await;
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+    use serde_json::json;
+
+    use super::*;
+
+    fn state() -> State {
+        serde_json::from_value(json!({
+            "version": 1,
+            "workspaces": { "w1": { "repos": { "app": { "branch": "feat/a" } } } }
+        }))
+        .expect("state")
+    }
+
+    fn row(key: &str, value: Value) -> Value {
+        let mut row = json!({
+            "repo": "me/app", "number": 1, "branch": "feat/a", "head": "abc",
+            "draft": false, "ci": "success", "decision": "", "mergeState": "CLEAN",
+            "bots": [{ "state": "none" }]
+        });
+        row[key] = value;
+        row
+    }
+
+    #[rstest]
+    #[case::green("ci", json!("success"), 1)]
+    #[case::pending("ci", json!("pending"), 0)]
+    #[case::no_checks("ci", json!("none"), 0)]
+    #[case::behind("mergeState", json!("BEHIND"), 0)]
+    #[case::draft("draft", json!(true), 0)]
+    #[case::bot_still_reviewing("bots", json!([{ "state": "reviewing" }]), 0)]
+    #[case::bot_rate_limited("bots", json!([{ "state": "rate-limited" }]), 1)]
+    #[case::open_thread("botThreads", json!(1), 0)]
+    #[case::changes_requested("decision", json!("CHANGES_REQUESTED"), 0)]
+    #[case::unclaimed("branch", json!("feat/other"), 0)]
+    fn picks_only_a_claimed_green_pr(#[case] key: &str, #[case] value: Value, #[case] want: usize) {
+        let found = candidates(Path::new("/ws"), &state(), &[row(key, value)]);
+
+        assert_eq!(found.len(), want);
+    }
+
+    #[test]
+    fn a_head_is_tried_once_until_the_retry_time() {
+        let candidate = Candidate {
+            reference: "me/app#1".to_owned(),
+            head: "abc".to_owned(),
+            worktree: None,
+        };
+        let (mut tried, start) = (Tried::default(), Instant::now());
+
+        assert!(tried.claim(&candidate, start));
+        assert!(!tried.claim(&candidate, start + Duration::from_secs(1)));
+        assert!(tried.claim(&candidate, start + RETRY_AFTER + Duration::from_secs(1)));
+    }
+}

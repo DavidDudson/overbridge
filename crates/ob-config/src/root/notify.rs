@@ -17,11 +17,13 @@ const WATCH_KEYS: &[&str] = &[
     "skip-main-red",
     "conditional-poll",
     "landed-refresh",
+    "automerge",
     "reconcile-minutes",
     "webhooks",
 ];
 
-const WATCH_BOOLS: [&str; 5] = [
+const WATCH_BOOLS: [&str; 6] = [
+    "automerge",
     "nudge",
     "nudge-thaw",
     "conditional-poll",
@@ -222,6 +224,9 @@ pub(super) fn parse_watch(
         "landedRefresh",
         not_false(raw, "landed-refresh").into(),
     );
+    if !not_false(raw, "automerge") {
+        put(&mut out, "automerge", false.into());
+    }
     put(
         &mut out,
         "reconcileMinutes",
