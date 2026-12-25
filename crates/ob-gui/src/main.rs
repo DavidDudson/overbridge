@@ -19,6 +19,7 @@ mod controller;
 mod controls;
 mod daemon;
 mod diffs;
+mod disconnected_banner;
 mod empty_state;
 mod fleet;
 mod fleet_tree;
@@ -43,6 +44,8 @@ mod removal_view;
 mod requests_host;
 mod review_host;
 mod screens;
+mod server_link;
+mod server_log;
 mod shell;
 mod sidebar;
 mod state_plate;
@@ -132,6 +135,7 @@ fn report_palette_open(controller: &Controller) {
         tabs: 0,
         waiting: 0,
         covered: false,
+        server: status_bar::Server::Connected,
         setup: palette_model::Setup::default(),
         commands,
         buttons,

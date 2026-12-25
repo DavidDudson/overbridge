@@ -5377,6 +5377,7 @@ dependencies = [
  "gpui",
  "gpui-component",
  "gpui_platform",
+ "jiff 1.1.1",
  "log",
  "ob-action",
  "ob-browser",
