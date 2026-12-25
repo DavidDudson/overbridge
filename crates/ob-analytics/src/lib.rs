@@ -13,6 +13,13 @@ mod schema;
     reason = "rusqlite's row closures return its error"
 )]
 mod summary;
+#[cfg_attr(
+    test,
+    expect(
+        clippy::result_large_err,
+        reason = "rusqlite's row closures return its error"
+    )
+)]
 mod upkeep;
 
 use std::path::{Path, PathBuf};
@@ -20,17 +27,19 @@ use std::time::SystemTime;
 
 pub use summary::{Summary, Total};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     Jobs,
     Calls,
+    Lines { dir: &'static str, ws: String },
 }
 
 impl Source {
-    const fn key(self) -> &'static str {
+    fn key(&self) -> String {
         match self {
-            Self::Jobs => "jobs",
-            Self::Calls => "calls",
+            Self::Jobs => "jobs".to_owned(),
+            Self::Calls => "calls".to_owned(),
+            Self::Lines { dir, ws } => format!("{dir}/{ws}"),
         }
     }
 }
@@ -104,7 +113,7 @@ impl Store {
 
     /// # Errors
     /// The log cannot be read or its rows cannot be stored.
-    pub fn ingest(&mut self, source: Source, log: &Path) -> Result<u64, AnalyticsError> {
+    pub fn ingest(&mut self, source: &Source, log: &Path) -> Result<u64, AnalyticsError> {
         ingest::ingest(&mut self.db, source, log)
     }
 

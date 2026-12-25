@@ -4,7 +4,7 @@ use std::path::Path;
 
 use ob_proto::history::{CallRecord, HistoryRecord, JobRecord};
 use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
 use crate::{AnalyticsError, Source};
@@ -24,7 +24,7 @@ fn hash(line: &[u8]) -> Vec<u8> {
     Sha256::digest(line).to_vec()
 }
 
-fn read_cursor(db: &Connection, source: Source) -> Result<Option<Cursor>, AnalyticsError> {
+fn read_cursor(db: &Connection, source: &Source) -> Result<Option<Cursor>, AnalyticsError> {
     let found = db
         .query_row(
             "SELECT offset, len, hash FROM cursor WHERE source = ?1",
@@ -135,7 +135,29 @@ fn insert_call(tx: &Transaction<'_>, row: &CallRecord) -> rusqlite::Result<usize
     )
 }
 
-fn insert(tx: &Transaction<'_>, source: Source, line: &[u8]) -> rusqlite::Result<usize> {
+#[derive(Deserialize)]
+struct Stamp {
+    at: f64,
+    kind: String,
+}
+
+fn insert_line(tx: &Transaction<'_>, dir: &str, ws: &str, line: &[u8]) -> rusqlite::Result<usize> {
+    let Ok(text) = std::str::from_utf8(line) else {
+        return Ok(0);
+    };
+    let Ok(stamp) = serde_json::from_str::<Stamp>(text) else {
+        return Ok(0);
+    };
+    tx.execute(
+        "INSERT INTO record (ts, dir, ws, kind, line) VALUES (CAST(?1 / 1000 AS INTEGER), ?2, ?3, ?4, ?5)",
+        params![stamp.at, dir, ws, stamp.kind, text.trim_end()],
+    )
+}
+
+fn insert(tx: &Transaction<'_>, source: &Source, line: &[u8]) -> rusqlite::Result<usize> {
+    if let Source::Lines { dir, ws } = source {
+        return insert_line(tx, dir, ws, line);
+    }
     match (source, serde_json::from_slice(line)) {
         (Source::Jobs, Ok(HistoryRecord::Job(row))) => insert_job(tx, &row),
         (Source::Calls, Ok(HistoryRecord::Call(row))) => insert_call(tx, &row),
@@ -145,7 +167,7 @@ fn insert(tx: &Transaction<'_>, source: Source, line: &[u8]) -> rusqlite::Result
 
 pub(crate) fn ingest(
     db: &mut Connection,
-    source: Source,
+    source: &Source,
     log: &Path,
 ) -> Result<u64, AnalyticsError> {
     let mut file = match File::open(log) {

@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 use crate::AnalyticsError;
 
-const MIGRATIONS: [&str; 2] = [
+const MIGRATIONS: [&str; 3] = [
 "
 CREATE TABLE cursor (
     source TEXT PRIMARY KEY,
@@ -91,7 +91,29 @@ CREATE TRIGGER call_daily AFTER INSERT ON call BEGIN
     VALUES (new.ts - new.ts % 86400, 'call', new.cmd, 1, coalesce(new.outcome, 'ok') != 'ok', coalesce(new.ms, 0), coalesce(new.ms, 0))
     ON CONFLICT (day, kind, name) DO UPDATE SET count = count + 1, errors = errors + excluded.errors, ms = ms + excluded.ms, max_ms = max(max_ms, excluded.max_ms);
 END;
-"];
+",
+"
+CREATE TABLE record (
+    ts INTEGER NOT NULL,
+    dir TEXT NOT NULL,
+    ws TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    line TEXT NOT NULL
+) STRICT;
+CREATE INDEX record_source ON record (dir, ws, ts);
+CREATE INDEX record_ts ON record (ts);
+CREATE TRIGGER record_hourly AFTER INSERT ON record BEGIN
+    INSERT INTO hourly (hour, kind, name, count, errors, ms, max_ms)
+    VALUES (new.ts - new.ts % 3600, 'record', new.kind, 1, 0, 0, 0)
+    ON CONFLICT (hour, kind, name) DO UPDATE SET count = count + 1;
+END;
+CREATE TRIGGER record_daily AFTER INSERT ON record BEGIN
+    INSERT INTO daily (day, kind, name, count, errors, ms, max_ms)
+    VALUES (new.ts - new.ts % 86400, 'record', new.kind, 1, 0, 0, 0)
+    ON CONFLICT (day, kind, name) DO UPDATE SET count = count + 1;
+END;
+",
+];
 
 pub(crate) fn create_private(path: &Path) -> std::io::Result<()> {
     OpenOptions::new()
