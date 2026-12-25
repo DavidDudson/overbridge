@@ -129,7 +129,7 @@ const FAKE_GH: &str = r#"#!/bin/sh
 echo "$*" >> "${0%/*}/gh.log"
 case "$1 $2" in
   "pr view") echo '{"mergedAt":"2026-01-02T00:00:00Z"}' ;;
-  "run list") echo '[{"databaseId":11,"status":"in_progress","createdAt":"2026-01-01T00:00:00Z"},{"databaseId":12,"status":"queued","createdAt":"2026-01-02T00:00:01Z"}]' ;;
+  "run list") echo '[{"databaseId":11,"event":"pull_request","status":"in_progress","createdAt":"2026-01-01T00:00:00Z"},{"databaseId":12,"event":"pull_request","status":"queued","createdAt":"2026-01-02T00:00:01Z"}]' ;;
 esac
 "#;
 
@@ -148,13 +148,13 @@ fn sweep_with_gh(world: &World) -> Res<(Ran, String)> {
     Ok((ran, log))
 }
 
-fn queue_check(world: &World) -> Res<std::process::Child> {
+fn queue_check(world: &World, queued_at_ms: u64) -> Res<std::process::Child> {
     let owner = std::process::Command::new("sleep").arg("60").spawn()?;
     let queue = world.root.join(".overbridge/check-queue");
     std::fs::create_dir_all(&queue)?;
     std::fs::write(
-        queue.join(format!("000000000000001-{}.json", owner.id())),
-        json!({ "pid": owner.id(), "ws": "w1", "queuedAtMs": 1 }).to_string(),
+        queue.join(format!("{queued_at_ms:015}-{}.json", owner.id())),
+        json!({ "pid": owner.id(), "ws": "w1", "queuedAtMs": queued_at_ms }).to_string(),
     )?;
 
     Ok(owner)
@@ -164,7 +164,8 @@ fn queue_check(world: &World) -> Res<std::process::Child> {
 fn a_fresh_merge_cancels_checks_and_older_runs_once() -> Res<()> {
     let world = world("")?;
     merged_w1(&world)?;
-    let mut owner = queue_check(&world)?;
+    let mut owner = queue_check(&world, 1)?;
+    let mut follow_up = queue_check(&world, now_ms()?)?;
     let reaper = std::thread::spawn(move || owner.wait());
 
     let (ran, first) = sweep_with_gh(&world)?;
@@ -172,6 +173,10 @@ fn a_fresh_merge_cancels_checks_and_older_runs_once() -> Res<()> {
 
     let ended = reaper.join().map_err(|_panic| "wait panicked")??;
     assert!(!ended.success());
+    let spared = follow_up.try_wait()?;
+    follow_up.kill()?;
+    follow_up.wait()?;
+    assert_eq!(spared, None);
     assert!(
         ran.err.contains("w1 merged: stopped 1 check(s)"),
         "{}",
@@ -191,7 +196,7 @@ fn a_merged_workspace_that_may_be_stacked_is_left_running(#[case] catalog: &str)
     let world = world("")?;
     merged_w1(&world)?;
     std::fs::write(world.root.join(".bare/app.git/gh-stack"), catalog)?;
-    let mut owner = queue_check(&world)?;
+    let mut owner = queue_check(&world, 1)?;
 
     let (_ran, log) = sweep_with_gh(&world)?;
 

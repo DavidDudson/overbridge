@@ -1,6 +1,7 @@
 use std::process::Command;
 
 use ob_checkq::run::stop_checks_for;
+use ob_gh::parse_utc;
 use ob_ids::GithubRepo;
 use ob_proto::state::State;
 use ob_stacks::{containing, local_stacks};
@@ -41,6 +42,23 @@ pub(crate) fn cancel_merged(
         if std::fs::read_to_string(&mark).is_ok_and(|done| done == heads) || stacked(ctx, &claims) {
             continue;
         }
+        let [claim] = claims.as_slice() else {
+            continue;
+        };
+        let Some(head) = merged.get(&claim.repo).and_then(Value::as_str) else {
+            continue;
+        };
+        let left = match left_running(ctx, claim, head) {
+            Ok(Some(left)) => left,
+            Ok(None) => continue,
+            Err(fault) => {
+                log(
+                    ctx,
+                    &format!("{ws}: not cancelling yet after the merge: {fault}"),
+                );
+                continue;
+            }
+        };
         if let Err(fault) =
             std::fs::create_dir_all(&marks).and_then(|()| std::fs::write(&mark, &heads))
         {
@@ -50,18 +68,7 @@ pub(crate) fn cancel_merged(
             );
             continue;
         }
-        match stop_checks_for(&ws, &ctx.env.meta().join("check-queue"), kill_grace_ms(ctx)) {
-            Ok(0) => {}
-            Ok(count) => log(ctx, &format!("{ws} merged: stopped {count} check(s)")),
-            Err(fault) => log(ctx, &format!("{ws}: {fault}")),
-        }
-        for claim in &claims {
-            if let Some(head) = merged.get(&claim.repo).and_then(Value::as_str)
-                && let Err(fault) = cancel_runs(ctx, &ws, claim, head)
-            {
-                log(ctx, &format!("{ws}: CI runs not cancelled: {fault}"));
-            }
-        }
+        cancel(ctx, &ws, &left);
     }
 }
 
@@ -74,14 +81,19 @@ fn stacked(ctx: &Ctx<'_>, claims: &[Claim]) -> bool {
     })
 }
 
-fn cancel_runs(ctx: &mut Ctx<'_>, ws: &str, claim: &Claim, head: &str) -> Result<(), String> {
+struct LeftRunning {
+    merged_ms: i64,
+    slug: String,
+    runs: Vec<u64>,
+}
+
+fn left_running(ctx: &Ctx<'_>, claim: &Claim, head: &str) -> Result<Option<LeftRunning>, String> {
     let (Some(branch), Some(pr)) = (claim.branch.as_deref(), claim.pr) else {
-        return Ok(());
+        return Ok(None);
     };
-    let spec =
-        get_repo(ctx, &claim.repo).map_err(|_unknown| format!("no repo '{}'", claim.repo))?;
+    let spec = get_repo(ctx, &claim.repo).map_err(|fault| fault.to_string())?;
     let Ok(slug) = spec.url.parse::<GithubRepo>() else {
-        return Ok(());
+        return Ok(None);
     };
     let slug = slug.to_string();
     let number = pr.to_string();
@@ -90,8 +102,11 @@ fn cancel_runs(ctx: &mut Ctx<'_>, ws: &str, claim: &Claim, head: &str) -> Result
         &["pr", "view", &number, "-R", &slug, "--json", "mergedAt"],
     )?;
     let Some(merged_at) = view.get("mergedAt").and_then(Value::as_str) else {
-        return Ok(());
+        return Ok(None);
     };
+    let merged_ms = parse_utc(merged_at)
+        .and_then(|ms| i64::try_from(ms).ok())
+        .ok_or_else(|| format!("unreadable mergedAt '{merged_at}'"))?;
     let listed = gh_json(
         ctx,
         &[
@@ -106,20 +121,34 @@ fn cancel_runs(ctx: &mut Ctx<'_>, ws: &str, claim: &Claim, head: &str) -> Result
             "--limit",
             "100",
             "--json",
-            "databaseId,status,createdAt",
+            "databaseId,status,createdAt,event",
         ],
     )?;
 
-    for run in superseded_runs(&listed, merged_at) {
-        let id = run.to_string();
+    Ok(Some(LeftRunning {
+        merged_ms,
+        runs: superseded_runs(&listed, merged_at),
+        slug,
+    }))
+}
 
-        match gh(ctx, &["run", "cancel", &id, "-R", &slug]) {
+fn cancel(ctx: &mut Ctx<'_>, ws: &str, left: &LeftRunning) {
+    let queue = ctx.env.meta().join("check-queue");
+
+    match stop_checks_for(ws, &queue, kill_grace_ms(ctx), left.merged_ms) {
+        Ok(0) => {}
+        Ok(count) => log(ctx, &format!("{ws} merged: stopped {count} check(s)")),
+        Err(fault) => log(ctx, &format!("{ws}: {fault}")),
+    }
+    for run in &left.runs {
+        let id = run.to_string();
+        let slug = &left.slug;
+
+        match gh(ctx, &["run", "cancel", &id, "-R", slug]) {
             Ok(_said) => log(ctx, &format!("{ws} merged: cancelled {slug} run {id}")),
             Err(fault) => log(ctx, &format!("{ws}: run {id} not cancelled: {fault}")),
         }
     }
-
-    Ok(())
 }
 
 fn gh(ctx: &Ctx<'_>, args: &[&str]) -> Result<String, String> {

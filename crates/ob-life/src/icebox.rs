@@ -523,8 +523,13 @@ pub(crate) fn freeze(
     }
     close_browsers(&host, &ctx.env.root, ws);
     if !for_checks {
-        stop_checks_for(ws, &ctx.env.meta().join("check-queue"), kill_grace_ms(ctx))
-            .map_err(|failed| Failure::say(failed.to_string()))?;
+        stop_checks_for(
+            ws,
+            &ctx.env.meta().join("check-queue"),
+            kill_grace_ms(ctx),
+            i64::MAX,
+        )
+        .map_err(|failed| Failure::say(failed.to_string()))?;
     }
     let handoff = write_handoff(
         &ctx.env.root,
