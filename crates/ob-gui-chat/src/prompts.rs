@@ -1,80 +1,55 @@
-//! What the agent waits on the user for: a tool permission, `AskUserQuestion` questions, a plan to approve.
-
 use serde_json::Value;
 
 use crate::cards::{ToolCall, field, summary_of};
 
-/// One option of a question.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
-    /// What the option is called.
     pub label: String,
-    /// What choosing it means; empty when the agent gave none.
+    /// Empty when the agent gave none.
     pub description: String,
 }
 
-/// One question of an `AskUserQuestion` call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
-    /// The short tag above the question.
     pub header: String,
-    /// The question.
     pub text: String,
-    /// The options, at least one.
+    /// At least one.
     pub options: Vec<Choice>,
-    /// Whether more than one may be picked.
     pub multi: bool,
 }
 
-/// What is asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Prompt {
-    /// May the tool run on `target`? `denial` is the guard's reason when it refused the call, with its
-    /// `overbridge request` hint, so the user sees why inline.
+    /// `denial` is the guard's reason when it refused the call, with its `overbridge request` hint.
     Permission {
-        /// The tool's name.
         tool: String,
-        /// What the call acts on.
         target: String,
-        /// The guard's refusal, when there was one.
         denial: Option<String>,
     },
-    /// The questions of one `AskUserQuestion` call, asked in order.
+    /// Asked in order.
     Questions(Vec<Question>),
-    /// The plan of an `ExitPlanMode` call, as the agent wrote it.
     Plan(String),
 }
 
-/// A prompt waiting for an answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pending {
-    /// The call that asks.
     pub id: String,
-    /// What it asks.
     pub prompt: Prompt,
 }
 
-/// What the user answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
-    /// Run the tool.
     Allow,
-    /// Do not run it.
     Deny,
-    /// For each question, the indexes of the options picked, ascending.
+    /// Per question, the picked option indexes, ascending.
     Picked(Vec<Vec<usize>>),
-    /// Go ahead with the plan.
     Approve,
-    /// Do not.
     Reject,
 }
 
-/// An answer and the call it belongs to; the shell carries it back to the agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reply {
-    /// The call that asked.
     pub id: String,
-    /// The answer.
     pub answer: Answer,
 }
 
@@ -108,8 +83,7 @@ fn question_of(question: &Value) -> Option<Question> {
 }
 
 impl Pending {
-    /// The prompt an `AskUserQuestion` or `ExitPlanMode` call makes; `None` for any other call, one with
-    /// nothing to ask, or one with a malformed question or option (an answer counts positions, so none may be dropped).
+    /// `None` for any call but `AskUserQuestion` or `ExitPlanMode`, one with nothing to ask, or one with a malformed question or option (an answer counts positions, so none may be dropped).
     #[must_use]
     pub fn from_call(call: &ToolCall) -> Option<Self> {
         let prompt = match call.name.as_str() {
@@ -136,7 +110,6 @@ impl Pending {
         })
     }
 
-    /// The permission prompt of `call`, with the guard's refusal when it gave one.
     #[must_use]
     pub fn permission(call: &ToolCall, denial: Option<&str>) -> Self {
         Self {

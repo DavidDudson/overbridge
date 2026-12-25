@@ -1,5 +1,3 @@
-//! What the window shows while there is no workspace to show: loading, or how to start one.
-
 use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, rgb};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Action, Theme, Token};
@@ -12,14 +10,12 @@ use crate::controller::OPEN_PALETTE;
 use crate::fonts::Typeset as _;
 use crate::tabs::Tab;
 
-/// The muted line at the head of an empty list.
 pub(crate) const LIST_HINT: &str = "Workspaces show up here, sorted by what needs you.";
 
 fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
     rgb(theme.color(token).hex())
 }
 
-/// A centred column under a title.
 fn centred(title: &'static str, theme: &Theme, body: impl IntoElement) -> Div {
     div()
         .size_full()
@@ -46,7 +42,7 @@ pub(crate) fn loading(theme: &Theme) -> Div {
     centred("Restoring your workspaces", theme, div())
 }
 
-/// An item's id as a line names it: a number takes its `#`.
+/// A number takes its `#`.
 pub(crate) fn item_name(id: &str) -> String {
     if id.chars().all(|letter| letter.is_ascii_digit()) {
         format!("#{id}")
@@ -55,7 +51,6 @@ pub(crate) fn item_name(id: &str) -> String {
     }
 }
 
-/// How many of the running agents the server has attached to, and which one it is on.
 pub(crate) fn restoring(theme: &Theme, restore: &Restore) -> Div {
     let count = format!("{} / {}", restore.done, restore.total);
     let gauge = ContextGauge::new(theme, restore.done, restore.total, count).count(theme);
@@ -79,7 +74,6 @@ pub(crate) fn restoring(theme: &Theme, restore: &Restore) -> Div {
     centred("Restoring your workspaces", theme, body)
 }
 
-/// The top items of the work list, each beside the number key that starts it.
 fn suggestions(
     theme: &Theme,
     items: &[WorkRow],
@@ -116,7 +110,6 @@ fn suggestions(
         }))
 }
 
-/// How to start a workspace and find the work list, above `open`, the button that shows the list.
 pub(crate) fn no_workspaces(
     theme: &Theme,
     items: &[WorkRow],

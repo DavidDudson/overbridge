@@ -1,5 +1,4 @@
-//! The sidebar collapsed to its rail, as GPUI elements: a plate per workspace that needs the user, then a count per
-//! state for the rest.
+//! A plate per workspace that needs the user, then a count per state for the rest.
 
 use std::rc::Rc;
 
@@ -19,21 +18,18 @@ use crate::state_plate::{PlateState, StatePlate};
 use crate::workspace_card::{CardLook, one_line};
 use crate::workspace_list::Pointer;
 
-/// A plate was clicked: its workspace opens.
 pub(crate) type Pick = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
 fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
     rgb(theme.color(token).hex())
 }
 
-/// Where a plate's workspace stands in the window.
 #[derive(Debug, Clone, Copy)]
 struct Standing {
     selected: bool,
     attaching: bool,
 }
 
-/// The plate's tooltip and accessible name.
 fn label(card: &Card, attaching: bool) -> String {
     let title = one_line(card.face.title.as_deref().unwrap_or(&card.ws));
 
@@ -106,7 +102,6 @@ fn count(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
     )
 }
 
-/// The scrolling column of the rail.
 pub(crate) fn plates(
     workspaces: &Workspaces,
     theme: &Theme,

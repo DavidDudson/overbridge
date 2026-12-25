@@ -1,4 +1,4 @@
-//! The real backend, against `sh` (never an agent): environment, cwd, exit code, input, process group.
+//! The real backend against `sh`, never an agent.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -58,7 +58,7 @@ fn runs_in_a_terminal_with_the_spec_env_cwd_and_reports_the_exit_code() {
 #[test]
 fn keystrokes_reach_the_child_and_term_ends_its_whole_group() {
     let dir = tempfile::tempdir().expect("tmp");
-    // the terminal closes only when every holder is gone, so the grandchild `sleep` ending is what ends the stream
+    // the stream ends only when every holder of the terminal, here the grandchild `sleep`, is gone
     let spec = sh(
         "sh -c 'read line; echo got:$line; sleep 60'; echo after",
         &[],

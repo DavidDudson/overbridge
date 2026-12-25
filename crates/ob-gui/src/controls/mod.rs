@@ -1,4 +1,4 @@
-//! The form controls screens are composed from. Each is one module, drawn from [`Theme`] tokens and shown in the gallery.
+//! Drawn from [`Theme`] tokens and shown in the gallery.
 
 pub(crate) mod button;
 pub(crate) mod checkbox;
@@ -15,14 +15,14 @@ use gpui::{
 use ob_gui_api::metrics::{radius, space};
 use ob_gui_api::{Theme, Token};
 
-/// The colour of `token` in `theme`; no token paints nothing.
+/// No token paints nothing.
 pub(crate) fn paint(theme: &Theme, token: Option<Token>) -> Hsla {
     token.map_or_else(transparent_black, |token| {
         rgb(theme.color(token).hex()).into()
     })
 }
 
-/// The ring's colour. On a primary fill `Focus` can equal the fill, so the label's colour takes its place.
+/// On a primary fill `Focus` can equal the fill, so the label's colour takes its place.
 pub(crate) const fn ring_token(fill: Option<Token>) -> Token {
     match fill {
         Some(Token::Primary) => Token::PrimaryInk,
@@ -30,16 +30,16 @@ pub(crate) const fn ring_token(fill: Option<Token>) -> Token {
     }
 }
 
-/// `control` under its 2px focus ring, drawn inside its edge so a scrolling parent cannot clip it.
+/// The 2px focus ring is drawn inside the edge so a scrolling parent cannot clip it.
 pub(crate) fn ringed(control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div {
-    // A column parent stretches its children. The frame inside this row keeps the control's width, and the ring with it.
+    // A column parent stretches its children; the frame inside this row keeps the control's width, and the ring's.
     div()
         .flex()
         .flex_none()
         .child(framed(div().relative().flex().flex_none(), control, ring))
 }
 
-/// As [`ringed`], for a field, which takes its parent's width.
+/// For a field, which takes its parent's width.
 pub(crate) fn ringed_field(control: impl gpui::IntoElement, ring: Option<Hsla>) -> Div {
     framed(div().relative().w_full(), control, ring)
 }
@@ -61,8 +61,8 @@ fn framed(frame: Div, control: impl gpui::IntoElement, ring: Option<Hsla>) -> Di
     }
 }
 
-/// The focus handle of a wrapper around a library widget that keeps its own to itself, and whether the keyboard has
-/// focus inside it. The wrapper tracks the handle.
+/// For a library widget that keeps its focus handle to itself: the wrapper tracks the returned handle. The flag says whether
+/// the keyboard has focus inside.
 pub(crate) fn focus_within(
     id: ElementId,
     window: &mut Window,

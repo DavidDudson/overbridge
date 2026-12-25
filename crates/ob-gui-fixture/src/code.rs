@@ -1,6 +1,4 @@
-//! What the gallery's code panes draw: a patch and the bytes a shell wrote.
-
-/// A patch with added, removed and unchanged lines, and one line whose words changed.
+/// One line has changed words.
 pub const DIFF_PATCH: &str = "diff --git a/src/planner/retry.rs b/src/planner/retry.rs
 --- a/src/planner/retry.rs
 +++ b/src/planner/retry.rs
@@ -16,7 +14,6 @@ pub const DIFF_PATCH: &str = "diff --git a/src/planner/retry.rs b/src/planner/re
  Err(Error::RateLimited)
 ";
 
-/// A test run as a terminal receives it, colour codes included.
 pub const TERMINAL_OUTPUT: &[u8] = b"\x1b[1;32m>\x1b[0m cargo test -p planner\r\n\
    \x1b[1;32mCompiling\x1b[0m planner v0.4.1\r\n\
     \x1b[1;32mFinished\x1b[0m test profile in 3.82s\r\n\

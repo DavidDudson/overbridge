@@ -1,30 +1,19 @@
-//! Colours: the theme's answer to what the terminal names symbolically.
-
 use ob_gui_api::{Theme, Token};
 use ob_terminal::Paint;
 
-/// First palette index of the 6x6x6 colour cube.
 const FIRST_CUBE: u8 = 16;
-/// First palette index of the grey ramp.
 const FIRST_GREY: u8 = 232;
-/// Channel values of the cube's six steps.
 const CUBE_LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
-/// Grey level of the ramp's first step, and the distance between steps.
 const GREY_START: u8 = 8;
 const GREY_STEP: u8 = 10;
 
-/// The colours a terminal pane draws with, as `0xRRGGBB`.
+/// `0xRRGGBB`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Palette {
-    /// Text colour.
     pub foreground: u32,
-    /// Background colour.
     pub background: u32,
-    /// Cursor colour.
     pub cursor: u32,
-    /// Selection background.
     pub selection: u32,
-    /// The 16 ANSI colours.
     pub ansi: [u32; 16],
 }
 
@@ -55,7 +44,6 @@ const fn pack(red: u8, green: u8, blue: u8) -> u32 {
 }
 
 impl Palette {
-    /// The colour a terminal paint stands for.
     #[must_use]
     pub fn resolve(&self, paint: Paint) -> u32 {
         match paint {
@@ -66,7 +54,7 @@ impl Palette {
         }
     }
 
-    /// The colour at a palette index, as the program asks for it (a colour query).
+    /// Answers a program's colour query.
     #[must_use]
     pub fn resolve_index(&self, index: usize) -> u32 {
         u8::try_from(index).map_or(self.foreground, |index| self.indexed(index))

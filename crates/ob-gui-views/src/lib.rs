@@ -1,9 +1,7 @@
 //! The data views of the GUI (top, PR triage, turns, requests, stats), free of any toolkit.
 //!
-//! A view reads the JSON the server already serves at `GET /view/<path>` and re-reads it when an `event: changed`
-//! frame names it: [`ViewKey`] maps the one to the other, [`Fetch`] is the injected transport, and [`Slot`] keeps
-//! the last model that read well. The panes (a later layer) implement `ob_gui_api::Pane` over the models; nothing
-//! here names a window system or polls.
+//! A view reads `GET /view/<path>` through [`Fetch`] and re-reads it when an `event: changed` frame names its [`ViewKey`]; [`Slot`]
+//! keeps the last model that read well. The panes implement `ob_gui_api::Pane`. Nothing here names a window system or polls.
 
 mod call;
 mod config;

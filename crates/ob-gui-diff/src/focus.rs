@@ -1,16 +1,13 @@
-//! What the focused view draws: the files and lines the noise analysis leaves to read, with context around them.
-
 use ob_diff::{DiffLine, FileDiff, Hunk, LineKind};
 use ob_diffview::{HunkId, Shown};
 use ob_proto::gui::{FileNote, HideReason, HunkNote};
 
-/// What the analysis says of one file, with its repo's context settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileFocus {
     pub note: FileNote,
     /// Unchanged lines kept on each side of a change.
     pub context: u32,
-    /// The same once the context is relaxed.
+    /// `context` once relaxed.
     pub relaxed_context: u32,
 }
 
@@ -28,8 +25,6 @@ pub fn reasons(note: &FileNote) -> Vec<&HideReason> {
     }
     found
 }
-
-/// What of each file the focused view draws.
 #[must_use]
 pub(crate) fn shown(files: &[FileDiff], focus: &[Option<FileFocus>], relaxed: bool) -> Vec<Shown> {
     files
@@ -63,7 +58,6 @@ fn changed(line: &DiffLine) -> bool {
     line.kind != LineKind::Context
 }
 
-/// How many changed lines of `hunk` a mask leaves out.
 fn left_out(hunk: &Hunk, mask: &[bool]) -> usize {
     hunk.lines
         .iter()
@@ -72,7 +66,6 @@ fn left_out(hunk: &Hunk, mask: &[bool]) -> usize {
         .count()
 }
 
-/// Whether the focused view leaves a changed line of the hunk out.
 #[must_use]
 pub(crate) fn hides_change(files: &[FileDiff], mask: &[Shown], id: HunkId) -> bool {
     let hunk = files.get(id.file).and_then(|file| file.hunks.get(id.hunk));
@@ -84,7 +77,6 @@ pub(crate) fn hides_change(files: &[FileDiff], mask: &[Shown], id: HunkId) -> bo
         .is_some_and(|(hunk, lines)| left_out(hunk, lines) > 0)
 }
 
-/// The files the focused view leaves out, and the changed lines it leaves out of them and the others.
 #[must_use]
 pub(crate) fn hidden(files: &[FileDiff], mask: &[Shown]) -> (usize, u64) {
     let (mut whole, mut lines) = (0_usize, 0_usize);
@@ -107,7 +99,7 @@ pub(crate) fn hidden(files: &[FileDiff], mask: &[Shown]) -> (usize, u64) {
     (whole, u64::try_from(lines).unwrap_or(u64::MAX))
 }
 
-/// Whether each line is in a change block the analysis hides. A block is a run of changed lines between context lines.
+/// True for lines in a change block the analysis hides; a block is a run of changed lines between context lines.
 fn noise(hunk: &Hunk, note: Option<&HunkNote>) -> Vec<bool> {
     let (mut block, mut inside) = (0_usize, false);
     hunk.lines
@@ -127,7 +119,7 @@ fn noise(hunk: &Hunk, note: Option<&HunkNote>) -> Vec<bool> {
         .collect()
 }
 
-/// The changed lines left to read and `context` unchanged lines on each side of them.
+/// Changed lines left to read, plus `context` unchanged lines on each side.
 fn hunk_lines(hunk: &Hunk, note: Option<&HunkNote>, context: usize) -> Vec<bool> {
     let noise = noise(hunk, note);
     let mut shown: Vec<bool> = hunk
@@ -147,8 +139,7 @@ fn hunk_lines(hunk: &Hunk, note: Option<&HunkNote>, context: usize) -> Vec<bool>
     shown
 }
 
-/// Marks up to `context` context lines after each shown change, walking `order`. A noise line resets
-/// nothing and uses up none of the distance.
+/// Marks up to `context` context lines after each shown change, walking `order`. A noise line resets nothing and uses up none of the distance.
 fn near(
     hunk: &Hunk,
     noise: &[bool],
@@ -186,7 +177,7 @@ mod tests {
     use crate::findings::Findings;
     use crate::state::{DiffState, Move};
 
-    /// An import swap, five unchanged lines, then a real change.
+    /// Import swap, five unchanged lines, then a real change.
     const DIFF: &str = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,7 +1,7 @@\n-import a\n+import b\n one\n two\n three\n four\n five\n-total = 1\n+total = 2\ndiff --git a/Cargo.lock b/Cargo.lock\n--- a/Cargo.lock\n+++ b/Cargo.lock\n@@ -1 +1 @@\n-x\n+y\n";
 
     fn focus(path: &str, hidden: bool, blocks: &[Option<HideReason>]) -> FileFocus {

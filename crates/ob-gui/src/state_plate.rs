@@ -1,4 +1,4 @@
-//! `StatePlate`: a workspace's state as a square. The ground stays plain; the icon and the outline tell the state.
+//! The ground stays plain; the icon and the outline tell the state.
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{App, IntoElement, ParentElement as _, RenderOnce, Styled, Window, div, px, rgb};
@@ -46,7 +46,6 @@ impl PlateState {
         Self::Iceboxed,
     ];
 
-    /// The plate of a sidebar group.
     pub(crate) const fn of(group: Group) -> Self {
         match group {
             Group::CommentProposals => Self::Comments,
@@ -96,7 +95,7 @@ impl PlateState {
         }
     }
 
-    /// The icon takes the outline's colour, except where the outline is the plain edge.
+    /// Takes the outline's colour, except where the outline is the plain edge.
     pub(crate) const fn ink(self) -> Token {
         match self {
             Self::Waiting => Token::InkBright,
@@ -141,7 +140,7 @@ impl StatePlate {
         }
     }
 
-    /// Writes `number` beside the icon, on the `Selected` ground when the workspace is the focused one.
+    /// The `Selected` ground marks the focused workspace.
     pub(crate) fn numbered(mut self, theme: &Theme, number: Option<usize>, selected: bool) -> Self {
         self.number = number.map(|number| (number, theme.color(Token::InkBright).hex()));
         if selected {
@@ -150,7 +149,6 @@ impl StatePlate {
         self
     }
 
-    /// Draws `icon` in place of the state's own.
     pub(crate) const fn icon(mut self, icon: Lucide) -> Self {
         self.icon = icon;
         self

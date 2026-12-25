@@ -1,98 +1,70 @@
-//! Keys to the bytes a program reads: xterm's legacy encoding, and the kitty keyboard protocol when it is on.
+//! Keys to program bytes: xterm's legacy encoding, or the kitty keyboard protocol when it is on.
 
 use crate::modes::{InputModes, KittyFlags};
 
-/// Shift, alt, control and super held with a key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Modifiers(u8);
 
 impl Modifiers {
-    /// Nothing held.
     pub const NONE: Self = Self(0);
-    /// Shift.
     pub const SHIFT: Self = Self(1);
-    /// Alt, or option.
     pub const ALT: Self = Self(2);
-    /// Control.
     pub const CONTROL: Self = Self(4);
-    /// Super, command or the logo key.
     pub const SUPER: Self = Self(8);
 
-    /// Both sets together.
     #[must_use]
     pub const fn with(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
 
-    /// Whether every modifier of `other` is held.
     #[must_use]
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
     }
 
-    /// Whether any modifier of `other` is held.
     #[must_use]
     pub const fn intersects(self, other: Self) -> bool {
         self.0 & other.0 != 0
     }
 
-    /// Whether nothing is held.
     #[must_use]
     pub const fn is_none(self) -> bool {
         self.0 == 0
     }
 
-    /// The number xterm and kitty write: one plus the bits.
+    /// As xterm and kitty write it: one plus the bits.
     const fn parameter(self) -> u8 {
         self.0.saturating_add(1)
     }
 }
 
-/// A key as the toolkit reports it, before any text it produced.
+/// Before any text it produced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
-    /// A key that prints: the character it has with no modifier held.
+    /// Its character with no modifier held.
     Char(char),
-    /// Enter or return.
     Enter,
-    /// Tab.
     Tab,
-    /// Backspace.
     Backspace,
-    /// Escape.
     Escape,
-    /// Arrow up.
     Up,
-    /// Arrow down.
     Down,
-    /// Arrow left.
     Left,
-    /// Arrow right.
     Right,
-    /// Home.
     Home,
-    /// End.
     End,
-    /// Page up.
     PageUp,
-    /// Page down.
     PageDown,
-    /// Insert.
     Insert,
-    /// Delete.
     Delete,
     /// F1 to F12.
     Function(u8),
 }
 
-/// Whether a key went down, repeated or came up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyKind {
-    /// Went down.
     Press,
-    /// Held long enough to repeat.
     Repeat,
-    /// Came up.
     Release,
 }
 
@@ -106,21 +78,16 @@ impl KeyKind {
     }
 }
 
-/// One key event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyEvent {
-    /// The key.
     pub key: Key,
-    /// What was held.
     pub modifiers: Modifiers,
-    /// The text the toolkit produced for it (shift, dead keys and the input method applied), if any.
+    /// From the toolkit, with shift, dead keys and the input method applied.
     pub text: Option<String>,
-    /// Down, repeat or up.
     pub kind: KeyKind,
 }
 
 impl KeyEvent {
-    /// A press with no modifier and no text.
     #[must_use]
     pub const fn press(key: Key) -> Self {
         Self {
@@ -131,7 +98,6 @@ impl KeyEvent {
         }
     }
 
-    /// A press of a printing key with the text it produced.
     #[must_use]
     pub fn typed(key: char, text: &str) -> Self {
         Self {
@@ -142,14 +108,12 @@ impl KeyEvent {
         }
     }
 
-    /// The same event with modifiers held.
     #[must_use]
     pub const fn with(mut self, modifiers: Modifiers) -> Self {
         self.modifiers = modifiers;
         self
     }
 
-    /// The same event with another kind.
     #[must_use]
     pub const fn of_kind(mut self, kind: KeyKind) -> Self {
         self.kind = kind;
@@ -159,8 +123,7 @@ impl KeyEvent {
 
 const ESC: u8 = 0x1b;
 
-/// The bytes to write to the program for a key event; empty when the event sends nothing (a release in legacy
-/// mode, or a key with no encoding).
+/// Empty when the event sends nothing (a release in legacy mode, or a key with no encoding).
 #[must_use]
 pub fn encode_key(event: &KeyEvent, modes: InputModes) -> Vec<u8> {
     if modes.kitty.any()
@@ -253,7 +216,7 @@ fn tilde_key(code: u8, held: Modifiers) -> Vec<u8> {
     }
 }
 
-/// The first number and the last character of a function key's CSI form: F1 to F4 are `1 P` to `1 S`, the rest `n ~`.
+/// F1 to F4 are `1 P` to `1 S`, the rest `n ~`.
 const fn function_code(number: u8) -> Option<(u8, char)> {
     match number {
         1 => Some((1, 'P')),
@@ -360,7 +323,7 @@ fn kitty_key(event: &KeyEvent, flags: KittyFlags) -> Option<Vec<u8>> {
     }
 }
 
-/// Text kitty may report with a key: printable, and not the product of a control or alt chord.
+/// Printable, and not the product of a control or alt chord.
 fn reportable_text(text: &str, held: Modifiers) -> bool {
     !text.is_empty()
         && !text.chars().any(char::is_control)
@@ -396,7 +359,7 @@ fn kitty_u(code: u32, event: &KeyEvent, reported: bool, text: Option<&str>) -> V
     format!("\x1b[{}u", fields.join(";")).into_bytes()
 }
 
-/// Arrows, editing keys and function keys keep their legacy form unless a modifier or an event type must be said.
+/// Arrows, editing keys and function keys keep their legacy form unless a modifier or event type must be said.
 fn kitty_functional(event: &KeyEvent, reported: bool) -> Option<Vec<u8>> {
     let kind = reported_kind(event, reported);
     if event.modifiers.is_none() && kind.is_none() {

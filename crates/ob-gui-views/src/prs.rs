@@ -1,39 +1,32 @@
-//! The PR triage pane: each PR's stage (what to do about it) and the list grouped by stage, what needs the user first.
+//! PRs grouped by stage (what to do about each), what needs the user first.
 //!
-//! The stages and their order are those of the terminal pane's `stageOf` in `src/pr-stage.ts`, so both panes agree,
-//! except its `gated` test: the model has no such field, so a gated PR with green checks shows as ready here.
+//! The model has no gated field, so a gated PR with green checks shows as ready.
 
 use ob_proto::gui::{PrRow, Prs};
 
 use crate::requests::Command;
 
-/// Where a PR stands, in the order the list shows them.
+/// In display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stage {
-    /// Conflicts with its base.
     Conflict,
-    /// A check failed.
     Failing,
     /// Changes requested or a human thread is open.
     Changes,
-    /// Behind its base.
     Behind,
-    /// A draft.
     Draft,
     /// Checks are running.
     Running,
     /// Waiting on a review.
     Review,
-    /// Nothing stands in the way.
     Ready,
     /// In the merge queue.
     Queued,
-    /// Merged.
     Merged,
 }
 
 impl Stage {
-    /// The heading of the section.
+    /// Section heading.
     #[must_use]
     pub const fn title(self) -> &'static str {
         match self {
@@ -51,17 +44,15 @@ impl Stage {
     }
 }
 
-/// The PRs at one stage, in the order the server sent them.
+/// PRs in server order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Section<'model> {
-    /// The stage.
     pub stage: Stage,
-    /// Its PRs.
     pub rows: Vec<&'model PrRow>,
 }
 
-/// The first stage that applies. Merged and queued win over everything; auto-merge does not, since it cannot finish
-/// while the PR is red, conflicting or blocked.
+/// The first stage that applies. Merged and queued win over everything; auto-merge does not, since it cannot finish while the PR
+/// is red, conflicting or blocked.
 #[must_use]
 pub fn stage_of(pr: &PrRow) -> Stage {
     let conflicted = pr.mergeable.as_deref() == Some("CONFLICTING")
@@ -93,20 +84,19 @@ pub fn stage_of(pr: &PrRow) -> Stage {
     }
 }
 
-/// One PR of a stack, with how many layers it sits above the bottom one.
+/// A PR of a stack.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layer<'model> {
-    /// The PR.
     pub row: &'model PrRow,
-    /// 0 for the bottom PR, one more for each layer it sits on.
+    /// 0 for the bottom PR, one more per layer.
     pub depth: usize,
 }
 
-/// Every stack of two or more PRs in `list`, each bottom first with branches following their parent.
+/// Stacks of two or more PRs, each bottom first with branches following their parent.
 ///
 /// A PR sits on another when its base is the other's head branch in the same repo. Merged PRs, PRs with no head branch and head
-/// branches that two PRs share link nothing. The row has no fork flag, so a fork's PR that shares a branch name with
-/// a listed one can link wrongly; the server's list is of one user's own repos.
+/// branches that two PRs share link nothing. The row has no fork flag, so a fork's PR sharing a branch name with a listed one
+/// can link wrongly; the server's list is of one user's own repos.
 #[must_use]
 pub fn stacks(list: &Prs) -> Vec<Vec<Layer<'_>>> {
     let open: Vec<&PrRow> = list
@@ -166,7 +156,7 @@ pub fn stacks(list: &Prs) -> Vec<Vec<Layer<'_>>> {
     out
 }
 
-/// The `overbridge` arguments that start a workspace on the PR of a row.
+/// `overbridge` arguments that start a workspace on the PR.
 #[must_use]
 pub fn start_workspace(pr: &PrRow) -> Command {
     Command(vec![
@@ -176,7 +166,7 @@ pub fn start_workspace(pr: &PrRow) -> Command {
     ])
 }
 
-/// The list grouped by stage, stages with no PR left out.
+/// Stages with no PR are left out.
 #[must_use]
 pub fn sections(list: &Prs) -> Vec<Section<'_>> {
     let mut staged: Vec<(Stage, &PrRow)> = list.rows.iter().map(|pr| (stage_of(pr), pr)).collect();

@@ -1,6 +1,4 @@
-//! Time the diff pane state on a synthetic 96k-row diff:
-//! `cargo run --release -p ob-gui-diff --example bench`. Every operation must fit the 16.7 ms frame the #590 spike
-//! scrolled in; the bench fails when one does not.
+//! `cargo run --release -p ob-gui-diff --example bench` on a synthetic 96k-row diff. Fails when an operation does not fit the 16.7 ms frame.
 
 use std::fmt::Write as _;
 use std::io::Write as _;

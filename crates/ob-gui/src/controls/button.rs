@@ -1,5 +1,3 @@
-//! `Button`: starts an action.
-
 use gpui::{
     App, ClickEvent, ElementId, FocusHandle, FontWeight, IntoElement, ParentElement as _,
     RenderOnce, SharedString, Styled as _, Window, div, px,
@@ -17,7 +15,7 @@ type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Variant {
-    /// The one default action of a view, the one Enter performs.
+    /// The view's one default action, performed by Enter.
     Primary,
     Secondary,
     /// A dismissal beside a primary.
@@ -26,7 +24,7 @@ pub(crate) enum Variant {
     Danger,
 }
 
-/// The tokens a button is painted with. No token paints nothing.
+/// No token paints nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Look {
     fill: Option<Token>,
@@ -94,7 +92,7 @@ pub(crate) struct Button {
 }
 
 impl Button {
-    /// A secondary button. `label` starts with a verb, in sentence case.
+    /// `label` starts with a verb, in sentence case.
     pub(crate) fn new(
         id: impl Into<ElementId>,
         label: impl Into<SharedString>,
@@ -124,7 +122,6 @@ impl Button {
         self
     }
 
-    /// The key that does the same, drawn after the label.
     pub(crate) fn hint(mut self, key: impl Into<SharedString>) -> Self {
         self.hint = Some(key.into());
         self
@@ -135,13 +132,13 @@ impl Button {
         self
     }
 
-    /// Draws the focus ring without focus, for the gallery.
+    /// For the gallery.
     pub(crate) const fn show_focus(mut self, show: bool) -> Self {
         self.show_focus = show;
         self
     }
 
-    /// Takes the keyboard through `handle`, so an overlay can start on it.
+    /// So an overlay can start on it.
     pub(crate) fn focus_handle(mut self, handle: &FocusHandle) -> Self {
         self.handle = Some(handle.clone());
         self

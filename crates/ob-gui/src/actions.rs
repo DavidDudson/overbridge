@@ -1,8 +1,6 @@
-//! The window's one way to ask obd for something: a [`ActionCall`] posted to `/v1/action`.
-//!
-//! The window runs nothing itself. A call that only a person may ask for (a decision) carries the human token obd keeps in its
-//! folder, and a decision's idempotency key names what the person was shown, so two frontends deciding the same thing are one
-//! decision to obd.
+//! Posts [`ActionCall`]s to obd's `/v1/action`; the window runs nothing itself. A decision only a person may make carries the
+//! human token from obd's folder, and its idempotency key names what the person was shown, so two frontends deciding the same
+//! thing are one decision to obd.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -14,17 +12,15 @@ use serde_json::Value;
 
 use crate::daemon::Daemon;
 
-/// The folder under the root where obd keeps its files, the token among them.
 const META: &str = ".overbridge";
 pub(crate) const DOWN: &str = "server disconnected";
 
-/// What a call to obd needs, and the count that keeps its keys apart.
 pub(crate) struct Actions {
     root: PathBuf,
     daemon: Option<Daemon>,
-    /// Calls sent so far: part of each idempotency key.
+    /// Part of each idempotency key.
     sent: u64,
-    /// Names this window among the ones that ran before it, so a reused pid does not repeat a key.
+    /// Keeps a reused pid from repeating a key.
     session: String,
 }
 
@@ -32,7 +28,7 @@ fn no_daemon() -> String {
     "no obd socket: actions are served by obd".to_owned()
 }
 
-/// A word of an id: what obd accepts in a key.
+/// Only what obd accepts in a key.
 fn word(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
@@ -44,7 +40,6 @@ fn word(value: &Value) -> String {
     }
 }
 
-/// The arguments of `call` named `names`, joined with colons.
 fn joined(call: &ActionCall, names: &[&str]) -> String {
     names
         .iter()
@@ -53,7 +48,7 @@ fn joined(call: &ActionCall, names: &[&str]) -> String {
         .join(":")
 }
 
-/// A short fixed digest of `text` (FNV-1a), so a note can be part of a key made only of word characters.
+/// FNV-1a digest, so a note can be part of a key made only of word characters.
 fn digest(text: &str) -> String {
     let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
@@ -62,8 +57,8 @@ fn digest(text: &str) -> String {
     format!("{hash:016x}")
 }
 
-/// The key of a decision, in the form the terminal frontend uses, so a repeat from any frontend is the first one's answer: a request is
-/// `<id>:<digest>:<once|workspace|deny>`. A proposal decision has no such key: each press is its own request.
+/// The terminal frontend's key form, so a repeat from any frontend gets the first answer: `<id>:<digest>:<once|workspace|deny>`.
+/// A proposal decision has no such key: each press is its own request.
 fn decision_key(call: &ActionCall) -> String {
     if call.action == "review-approve" {
         return format!(
@@ -104,17 +99,15 @@ impl Actions {
         }
     }
 
-    /// The secret obd made for a person's frontend; none when this user cannot read it.
+    /// None when this user cannot read obd's token.
     fn human_token(&self) -> Option<String> {
         let text = std::fs::read_to_string(self.root.join(META).join(HUMAN_TOKEN_FILE)).ok()?;
 
         Some(text.trim().to_owned()).filter(|token| !token.is_empty())
     }
 
-    /// Posts `call` and answers with what obd did.
-    ///
     /// # Errors
-    /// There is no obd, a decision has no token to carry, obd refused, or the action did not go through.
+    /// No obd, no token for a decision, a refusal by obd, or a failed action.
     pub(crate) fn post(&mut self, call: &ActionCall) -> Result<(), String> {
         self.prepare(call)?.send()
     }
@@ -133,8 +126,8 @@ impl Actions {
             None
         };
         self.sent = self.sent.saturating_add(1);
-        // a proposal id can come round again, and the daemon would answer it from the earlier decision
-        // every ship press is its own request: a shared key would answer later ones from the first
+        // A proposal id can come round again, and the daemon would answer it from the earlier decision.
+        // Every ship press is its own request: a shared key would answer later ones from the first.
         let repeats = !matches!(action, Action::ProposalDecide | Action::ShipRequest);
         let key = if action.needs_human() && repeats {
             decision_key(call)
@@ -238,7 +231,6 @@ mod tests {
             .unwrap_or_default();
     }
 
-    /// An obd that answers every action with `reply`, noting the bodies it was sent.
     fn fake_obd(dir: &std::path::Path, reply: &'static str) -> (Daemon, Arc<Mutex<Vec<Value>>>) {
         std::fs::create_dir_all(dir).expect("dir");
         let sock = dir.join("obd.sock");

@@ -1,7 +1,5 @@
-//! The wire of the PTY host on a unix socket: a bound socket, the accept loop and the idle exit.
-//!
-//! obd runs it over its own [`Host`] (never idle), so GUI terminals attach to the same sessions the HTTP routes serve. The host's
-//! single instance is obd's own lock.
+//! The PTY host on a unix socket. obd serves it over its own [`Host`] (never idle), so GUI terminals attach to
+//! the sessions the HTTP routes serve; obd's own lock is the single-instance lock.
 
 use std::fs;
 use std::io;
@@ -19,11 +17,10 @@ use crate::serve::connection;
 /// `sockaddr_un` holds 104 bytes on macOS (108 on Linux); stay under the smaller.
 const SOCKET_PATH_MAX: usize = 104;
 
-/// Bind `sock` (0600). A socket nobody answers on is a crashed daemon's and is replaced; a live one is never removed.
+/// Binds `sock` (0600), replacing a socket nobody answers on (a crashed daemon's), never a live one.
 ///
 /// # Errors
-///
-/// Returns `Err` when the path is too long for a socket, a live host answers on it, a stale socket cannot be removed, or the bind or chmod fails.
+/// The path is too long for a socket, a live host answers on it, a stale socket cannot be removed, or bind or chmod fails.
 pub fn bind(sock: &Path) -> io::Result<UnixListener> {
     if sock.as_os_str().len() >= SOCKET_PATH_MAX {
         return Err(io::Error::new(
@@ -52,14 +49,13 @@ pub fn bind(sock: &Path) -> io::Result<UnixListener> {
     Ok(listener)
 }
 
-/// When the daemon may leave: after `exit_after` of no running session and no open connection, checked every `check`.
+/// The daemon may leave after `exit_after` with no running session and no open connection, checked every `check`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Idle {
     pub check: Duration,
     pub exit_after: Duration,
 }
 
-/// Counts open connections; dropping it takes one off.
 struct Open(Arc<AtomicUsize>);
 
 impl Open {
@@ -76,7 +72,6 @@ impl Drop for Open {
     }
 }
 
-/// Look every `idle.check`; when nothing has run or been connected for `idle.exit_after`, stop the accept loop.
 fn watch_idle(host: &Host, open: &AtomicUsize, stop: &AtomicBool, sock: &Path, idle: Idle) {
     let mut quiet = 0_u32;
     loop {
@@ -88,7 +83,7 @@ fn watch_idle(host: &Host, open: &AtomicUsize, stop: &AtomicBool, sock: &Path, i
         }
         if idle.check.saturating_mul(quiet) >= idle.exit_after {
             stop.store(true, Ordering::SeqCst);
-            // the accept loop is blocked: one connection wakes it to see the flag
+            // wakes the blocked accept loop to see the flag
             drop(UnixStream::connect(sock));
 
             return;
@@ -96,14 +91,12 @@ fn watch_idle(host: &Host, open: &AtomicUsize, stop: &AtomicBool, sock: &Path, i
     }
 }
 
-/// Accept connections on `listener` until the idle watch ends the daemon, then remove the socket.
+/// Each connection has its own thread, so a slow or dead client holds up no one.
 ///
-/// Each connection is served on a thread of its own, so a slow or dead client holds up no one. Sessions run until they exit
-/// or the daemon is told to stop them; leaving idle never kills a running one, because a running session is not idle.
+/// Idle exit never kills a session: a running one is not idle.
 ///
 /// # Errors
-///
-/// Returns `Err` when a thread cannot be started or the socket cannot be removed on the way out.
+/// A thread cannot be started, or the socket cannot be removed on the way out.
 pub fn run(listener: &UnixListener, sock: &Path, host: &Arc<Host>, idle: Idle) -> io::Result<()> {
     let open = Arc::new(AtomicUsize::new(0));
     let stop = Arc::new(AtomicBool::new(false));

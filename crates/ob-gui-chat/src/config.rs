@@ -1,7 +1,4 @@
-//! The `gui-chat:` config section: whether the structured chat pane exists and how it draws.
-//!
-//! Only the root `config.yml` sets it, and the chat is off by default: the Claude pane stays the real `claude`
-//! TUI in a terminal until the cutover shows a need for structured chat (#590).
+//! The `gui-chat:` section, set only in the root `config.yml`. Off by default: the Claude pane stays the `claude` TUI in a terminal.
 
 use ob_section::{Reload, Scope, Section};
 use schemars::JsonSchema;

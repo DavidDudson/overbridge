@@ -1,13 +1,12 @@
-//! The turns pane: a workspace's turns as a tree (turn, repo, file) that opens and closes, newest turn first.
+//! A workspace's turns as a collapsible tree (turn, repo, file), newest first.
 //!
-//! The model is `ob_proto::gui::Turns`: per turn the time, the first line of the prompt and the files it changed. That
-//! is all the tree shows; tool calls and checks are not in the model and are not invented here.
+//! `ob_proto::gui::Turns` has no tool calls or checks; do not invent them here.
 
 use std::collections::BTreeSet;
 
 use ob_proto::gui::{Turn, TurnFile, Turns};
 
-/// Which turns of one workspace are open, by their start time. Another workspace starts with none open.
+/// Open turns by start time, for one workspace.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Open {
     ws: String,
@@ -15,8 +14,7 @@ pub struct Open {
 }
 
 impl Open {
-    /// Opens a closed turn of `ws` and closes an open one. A turn of another workspace than the last forgets the
-    /// last one's open turns.
+    /// Toggling in another workspace forgets the open turns of the last one.
     pub fn toggle(&mut self, ws: &str, at: u64) {
         if self.ws != ws {
             ws.clone_into(&mut self.ws);
@@ -27,63 +25,50 @@ impl Open {
         }
     }
 
-    /// Whether the turn of `ws` that started at `at` is open.
+    /// `at` is the turn start.
     #[must_use]
     pub fn is_open(&self, ws: &str, at: u64) -> bool {
         self.ws == ws && self.turns.contains(&at)
     }
 }
 
-/// One visible row of the tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row<'model> {
-    /// A turn: its first prompt line and what it changed in all.
     Turn {
-        /// The turn.
         turn: &'model Turn,
-        /// The prompt's first line without control characters, or a placeholder.
+        /// First prompt line without control characters, or a placeholder.
         prompt: String,
-        /// Whole milliseconds it ran; none while it runs.
+        /// None while it runs.
         took_ms: Option<u64>,
-        /// Lines added over every file.
+        /// Over every file.
         added: u64,
-        /// Lines deleted over every file.
+        /// Over every file.
         deleted: u64,
-        /// Whether its files show.
         open: bool,
     },
-    /// A repo of an open turn.
     Repo {
-        /// The repo.
         repo: &'model str,
-        /// Lines added in it.
         added: u64,
-        /// Lines deleted in it.
         deleted: u64,
     },
-    /// A file of an open turn.
     File {
-        /// The turn it belongs to.
         turn: &'model Turn,
-        /// The file.
         file: &'model TurnFile,
     },
 }
 
-/// What the shell hands to the diff pane to show one turn's change to a file.
+/// For the diff pane.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenDiff<'model> {
-    /// The workspace.
     pub ws: &'model str,
-    /// The repo.
     pub repo: &'model str,
-    /// The file, relative to the repo.
+    /// Relative to the repo.
     pub path: &'model str,
-    /// The start of the turn, which names the change.
+    /// Turn start, which names the change.
     pub turn_at: u64,
 }
 
-/// The diff to open for a file row; none for a turn or repo row.
+/// None for a turn or repo row.
 #[must_use]
 pub fn open_diff<'model>(model: &'model Turns, row: &Row<'model>) -> Option<OpenDiff<'model>> {
     match row {
@@ -123,7 +108,7 @@ fn totals<'model>(files: impl Iterator<Item = &'model TurnFile>) -> (u64, u64) {
     })
 }
 
-/// The visible rows: turns newest first, each followed by its repos and files when open.
+/// Turns newest first, open ones followed by repos and files.
 #[must_use]
 pub fn tree<'model>(model: &'model Turns, open: &Open) -> Vec<Row<'model>> {
     let mut out = Vec::new();

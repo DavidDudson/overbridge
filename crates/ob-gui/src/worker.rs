@@ -1,9 +1,7 @@
-//! The threads behind the top pane: the change stream, the reads it asks for, and the commands the pane's keys give.
-//!
-//! The window's thread never blocks on the socket or a child. One thread reads the changed keys from `GET /events` and reads the
-//! views they name; another carries out what the user asked (refresh, open a link, press a button). Both send what happened to the window
-//! as [`Event`]s on a channel the window waits on, so it redraws when a read arrived and at no other time. Dropping the [`Link`] ends both:
-//! the commands thread when its channel closes, the events thread at its next wait or frame.
+//! The window's thread never blocks on the socket or a child. One thread reads changed keys from `GET /events` and the views
+//! they name; another carries out what the user asked. Both send [`Event`]s on a channel the window waits on, so it redraws
+//! only when something arrives. Dropping the [`Link`] ends both: the commands thread when its channel closes, the events thread
+//! at its next wait or frame.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -21,32 +19,28 @@ use ob_section::Section as _;
 
 use crate::daemon::Daemon;
 
-/// How long the change stream may be silent before it counts as broken: three of the daemon's 15 s heartbeats.
+/// Three of the daemon's 15 s heartbeats.
 const STREAM_IDLE: Duration = Duration::from_secs(45);
 
-/// What the user asked, for the commands thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
-    /// Send this request, then read the pane's views again.
+    /// Send it, then read the pane's views again.
     Refresh(Request),
-    /// Open a web link.
+    /// A web link.
     Open(String),
-    /// Press the button with this `<repo>/<id>` key.
+    /// By its `<repo>/<id>` key.
     Press(String),
 }
 
-/// What happened, for the window.
 #[derive(Debug)]
 pub(crate) enum Event {
-    /// A view was read, or could not be.
     Read(ViewKey, Result<String, FetchError>),
-    /// A line for the pane's message row.
+    /// For the pane's message row.
     Note(String),
-    /// How the change stream stands; only the workspace list's threads tell it.
+    /// Only the workspace list's threads send this.
     Stream(Signal),
 }
 
-/// What the change stream did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Signal {
     Opened,
@@ -54,15 +48,14 @@ pub(crate) enum Signal {
     Closed,
 }
 
-/// Where the server is, from the environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Settings {
-    /// The server's socket; none when the launcher did not name one.
+    /// None when the launcher did not name one.
     pub(crate) sock: Option<PathBuf>,
 }
 
 impl Settings {
-    /// Reads `OB_GUI_SOCKET` through `value`.
+    /// `OB_GUI_SOCKET`.
     pub(crate) fn from_lookup(value: impl Fn(&str) -> Option<String>) -> Self {
         Self {
             sock: value("OB_GUI_SOCKET")
@@ -72,7 +65,7 @@ impl Settings {
     }
 }
 
-/// The window's end of the threads. Dropping it stops them.
+/// Dropping it stops the threads.
 #[derive(Debug)]
 pub(crate) struct Link {
     pub(crate) commands: mpsc::Sender<Command>,
@@ -80,7 +73,7 @@ pub(crate) struct Link {
     pub(crate) retry: mpsc::Sender<()>,
 }
 
-/// The views the threads read: the workspace list when there is no workspace, else the top pane of `ws`.
+/// The workspace list when `ws` is none, else its top pane.
 fn views(ws: Option<&str>) -> Vec<ViewKey> {
     ws.map_or_else(
         || {
@@ -100,7 +93,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
     )
 }
 
-/// The views whose change the threads announce: what they read, and for the workspace list also the requests.
+/// What the threads read, plus the requests for the workspace list.
 fn watched(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = views(ws);
     if ws.is_none() {
@@ -113,7 +106,7 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
     keys
 }
 
-/// Waits on a child so it never stays a zombie, without making the caller wait.
+/// So the child never stays a zombie, without making the caller wait.
 fn reap(mut child: Child) {
     std::thread::spawn(move || child.wait().unwrap_or_default());
 }
@@ -156,18 +149,18 @@ struct Worker {
     ws: Option<String>,
     section: GuiViewsSection,
     daemon: Daemon,
-    /// The same socket with the longer limit a button press gets: the server reads the config before it answers.
+    /// A longer time limit for button presses: the server reads the config before it answers.
     presser: Daemon,
     events: async_channel::Sender<Event>,
 }
 
 impl Worker {
-    /// Sends `event`; false once the window is gone.
+    /// False once the window is gone.
     fn tell(&self, event: Event) -> bool {
         self.events.send_blocking(event).is_ok()
     }
 
-    /// Reads `key` and sends the result; false once the window is gone.
+    /// False once the window is gone.
     fn read(&self, key: ViewKey) -> bool {
         let body = self.daemon.get(&key.path());
 
@@ -180,12 +173,12 @@ impl Worker {
             .all(|key| self.read(key))
     }
 
-    /// Tells how the change stream stands, for the status bar; false once the window is gone.
+    /// For the status bar; false once the window is gone.
     fn signal(&self, signal: Signal) -> bool {
         self.ws.is_some() || self.tell(Event::Stream(signal))
     }
 
-    /// Reads again what `update` names; false once the window is gone.
+    /// False once the window is gone.
     fn react(&self, update: Update) -> bool {
         self.signal(Signal::Frame) && self.reread(update)
     }
@@ -203,8 +196,8 @@ impl Worker {
         }
     }
 
-    /// Keeps a change stream open, with the wait between attempts growing while the server is away. The one `Feed` lives across
-    /// reconnects, so the server sends only what was missed. The wait ends when the window drops `stop`'s sender.
+    /// The wait between attempts grows while the server is away. One `Feed` lives across reconnects, so the server sends only what
+    /// was missed. The wait ends when the window drops `stop`'s sender.
     fn watch(&self, stop: &mpsc::Receiver<()>) {
         let mut backoff = Backoff::new(
             std_duration(self.section.reconnect_delay),
@@ -229,7 +222,7 @@ impl Worker {
         }
     }
 
-    /// One try at the change stream: whether it connected, or none once the window is gone. A failure is told to the pane.
+    /// Whether it connected; none once the window is gone. A failure is told to the pane.
     fn attempt(&self, feed: &mut Feed) -> Option<bool> {
         let gone = Cell::new(false);
         let opened = Cell::new(false);
@@ -267,8 +260,8 @@ impl Worker {
         }
     }
 
-    /// Asks the server to press the button `key` (`<repo>/<id>`) and says what came of it. The server resolves the config and runs the
-    /// command; a link it answers is opened here, since only this window can reach the user's desktop.
+    /// The server resolves the config and runs the command; a link it answers is opened here, since only this window can reach the
+    /// user's desktop.
     fn press(&self, key: &str) -> String {
         let Some(ws) = self.ws.as_deref() else {
             return format!("{key}: no workspace is open");
@@ -315,7 +308,7 @@ impl Worker {
     }
 }
 
-/// The `gui-views` section as the server serves it; the defaults when it cannot be read.
+/// Defaults when it cannot be read.
 pub(crate) fn load_section(sock: &Path) -> GuiViewsSection {
     let defaults = GuiViewsSection::default();
 
@@ -327,7 +320,7 @@ pub(crate) fn load_section(sock: &Path) -> GuiViewsSection {
         .unwrap_or(defaults)
 }
 
-/// The `gui-chat` section as the server serves it; the defaults (chat off) when it cannot be read.
+/// Defaults (chat off) when it cannot be read.
 pub(crate) fn load_chat(sock: &Path) -> ChatSection {
     Daemon::new(
         sock.to_path_buf(),
@@ -340,7 +333,7 @@ pub(crate) fn load_chat(sock: &Path) -> ChatSection {
     .unwrap_or_default()
 }
 
-/// Starts the threads for the pane of `ws`, or for the workspace list when `ws` is none; none when `settings` names no socket.
+/// None when `settings` names no socket.
 pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let sock = settings.sock.clone()?;
     let (commands, wanted) = mpsc::channel();
@@ -409,8 +402,7 @@ mod tests {
         assert_eq!(start(Some("w1"), &settings(&[])).map(|_| ()), None);
     }
 
-    /// Answers one connection of the fake list server: `/events` announces a change of the list at once and then stays open; the
-    /// first read of `/view/sidebar` gets `first` and every later one `later`.
+    /// `/events` announces a list change at once and stays open; the first read of `/view/sidebar` gets `first`, later ones `later`.
     fn answer_list(
         stream: std::os::unix::net::UnixStream,
         reads: &std::sync::atomic::AtomicUsize,
@@ -541,8 +533,7 @@ mod tests {
 
         closed.recv_timeout(limit).expect("a second attempt fails");
     }
-
-    /// Answers each connection with the next canned reply and returns the request lines it saw.
+    /// Returns the request lines it saw.
     fn answer_each(
         replies: Vec<&'static str>,
         sock: &Path,

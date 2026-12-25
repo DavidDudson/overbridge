@@ -1,12 +1,10 @@
-//! A detached holder per hosted session: the process that owns the terminal, so the host that asked for it can restart.
+//! A detached holder per hosted session owns the terminal, so the host (obd) can restart. obd talks to it through
+//! [`Holders`] and finds the survivors with [`adopt_all`].
 //!
-//! The holder runs a [`Spawn`] on a [`Backend`] (as a [`Session`], so the scrollback and the terminal modes live here), serves
-//! one unix socket and carries the owner's input, size and signals to the child. The owner (obd) talks to it through a
-//! [`Holders`], and after a restart finds the holders still running with [`adopt_all`]. The wire is the attach frames of
-//! [`ob_frame`] (tag 0 output, the first one the replay; tag 1 exit) plus a hello (tag 2, the child's pid) from the holder and
-//! input (tag 10), size (tag 11) and signal (tag 12) from the owner.
+//! Wire: the [`ob_frame`] attach frames (tag 0 output, the first one the replay; tag 1 exit), plus a hello (tag 2,
+//! the child's pid) from the holder, and input (tag 10), size (tag 11) and signal (tag 12) from the owner.
 //!
-//! The holder leaves once its child has exited and an owner has been told, or after [`LINGER`] with nobody to tell.
+//! A holder leaves once its child has exited and an owner was told, or after [`LINGER`] with nobody to tell.
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -34,16 +32,14 @@ const TAG_INPUT: u8 = 10;
 const TAG_RESIZE: u8 = 11;
 const TAG_SIGNAL: u8 = 12;
 const HEADER: usize = 5;
-/// How long an exited child's holder waits for an owner to be told before it leaves anyway.
 pub const LINGER: Duration = Duration::from_secs(600);
-/// How long a start waits for its holder to answer.
 const START_WAIT: Duration = Duration::from_secs(10);
 const HELLO_WAIT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(20);
 const READ_CHUNK: usize = 16 * 1024;
 
-/// The file stem of one holder of session `id`: a short hash of the id and the time, so the socket path stays short whatever the id
-/// and a holder that is leaving never removes the files of the one that replaced it.
+/// A hash of id and time: the socket path stays short whatever the id, and a leaving holder never removes its
+/// replacement's files.
 fn unique_stem(id: &str) -> String {
     let hash = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |acc, byte| {
         (acc ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
@@ -75,7 +71,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Finds whole frames on a stream, whatever the chunking.
+/// Whole frames from a stream, whatever the chunking.
 struct Wire {
     stream: UnixStream,
     buf: Vec<u8>,
@@ -89,7 +85,7 @@ impl Wire {
         }
     }
 
-    /// The next frame; none when the peer has gone.
+    /// None when the peer has gone.
     fn next(&mut self) -> io::Result<Option<(u8, Vec<u8>)>> {
         loop {
             let (frames, _) = parse(&self.buf);
@@ -127,7 +123,6 @@ struct SizeBody {
     cols: u16,
 }
 
-/// Serve one owner: hello, the replay, live output and the exit; its input, size and signals go to the child.
 fn serve_owner(session: &Arc<Session>, stream: UnixStream, told: &Sender<()>) -> io::Result<()> {
     let attached = session.attach();
     let mut out = stream.try_clone()?;
@@ -155,13 +150,12 @@ fn serve_owner(session: &Arc<Session>, stream: UnixStream, told: &Sender<()>) ->
         }
         io::Result::Ok(())
     })();
-    // a dropped attachment ends without an exit: close the socket so the owner reads the end instead of waiting on it
+    // a dropped attachment has no exit frame: close so the owner reads EOF instead of waiting
     drop(out.shutdown(Shutdown::Both));
 
     served
 }
 
-/// Carry the owner's frames to the child until it goes.
 fn drive(session: &Session, stream: UnixStream) {
     let mut wire = Wire::new(stream);
     while let Ok(Some((tag, payload))) = wire.next() {
@@ -188,24 +182,20 @@ fn drive(session: &Session, stream: UnixStream) {
     }
 }
 
-/// What a holder runs: the files it lives by and the terminal it starts.
 #[derive(Debug, Clone, Copy)]
 pub struct Holding<'a> {
     pub dir: &'a Path,
     pub stem: &'a str,
     pub size: Size,
     pub scrollback: usize,
-    /// How long it stays after its child exited with nobody to tell.
     pub linger: Duration,
 }
 
-/// Run the holder described by `hold`: start what its spec file says, serve the socket until the child has exited and an owner
-/// was told (or the linger passed), then remove its files.
+/// Removes its files once the child has exited and an owner was told, or the linger passed.
 ///
 /// # Errors
-///
-/// Returns `Err` when the spec cannot be read or the socket bound. A child that cannot start is written to the `.err` file the
-/// owner is waiting for.
+/// The spec cannot be read or the socket bound. A child that cannot start is written to the `.err` file the owner
+/// is waiting for.
 pub fn hold(backend: &dyn Backend, hold: &Holding<'_>) -> io::Result<()> {
     let Holding {
         dir,
@@ -235,7 +225,7 @@ pub fn hold(backend: &dyn Backend, hold: &Holding<'_>) -> io::Result<()> {
     thread::Builder::new()
         .name("ob-holder-accept".into())
         .spawn(move || accept(&listener, &serving, &told))?;
-    // the child's end, then the owner hearing it (or no one coming for it)
+    // wait for the exit, then for an owner to hear it (or the linger)
     while let Ok(event) = watching.events.recv() {
         if matches!(event, Event::Exit(_)) {
             break;
@@ -259,17 +249,16 @@ fn accept(listener: &UnixListener, session: &Arc<Session>, told: &Sender<()>) {
     }
 }
 
-/// Starts a holder process for a session: the one place that runs a program, so tests start the holder on a thread.
+/// The one place that runs a program, so tests start the holder on a thread.
 pub trait Launch: Send + Sync {
-    /// Start the holder of `stem` in `dir`, detached from the caller.
+    /// Detached from the caller.
     ///
     /// # Errors
-    ///
     /// The I/O error when it cannot be started.
     fn launch(&self, dir: &Path, stem: &str, size: Size, scrollback: usize) -> io::Result<()>;
 }
 
-/// A [`Backend`] whose terminals live in holders, so they outlive the process that holds this backend.
+/// Terminals live in holders, so they outlive this process.
 pub struct Holders {
     dir: PathBuf,
     scrollback: usize,
@@ -285,7 +274,7 @@ impl std::fmt::Debug for Holders {
 }
 
 impl Holders {
-    /// Holders keep their files in `dir` and `scrollback` bytes of output.
+    /// `dir` holds the holders' files; `scrollback` is in bytes.
     #[must_use]
     pub fn new(dir: &Path, scrollback: usize, launch: Box<dyn Launch>) -> Self {
         Self {
@@ -318,7 +307,7 @@ impl Backend for Holders {
         fs::write(id_path(&self.dir, &stem), id)?;
         let started = start_holder(self, &stem, size, &fail);
         if started.is_err() {
-            // nothing may adopt a holder that came too late, or find its spec
+            // a holder that came too late must not be adopted or find its spec
             for gone in [
                 spec_path(&self.dir, &stem),
                 id_path(&self.dir, &stem),
@@ -370,7 +359,7 @@ fn write_private(file: &Path, bytes: &[u8]) -> io::Result<()> {
     out.write_all(bytes)
 }
 
-/// Whether a holder in `dir` still answers for session `id`: its program runs even when no host is up to ask.
+/// Asks the holder itself: its program runs even when no host is up.
 #[must_use]
 pub fn held(dir: &Path, id: &str) -> bool {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -388,7 +377,7 @@ pub fn held(dir: &Path, id: &str) -> bool {
     })
 }
 
-/// The holders still running in `dir`, each as the session it holds. A holder nobody answers for is a crashed one: its files are removed.
+/// A holder nobody answers for has crashed: its files are removed.
 #[must_use]
 pub fn adopt_all(dir: &Path) -> Vec<(String, Spawned)> {
     listed(dir)
@@ -397,7 +386,7 @@ pub fn adopt_all(dir: &Path) -> Vec<(String, Spawned)> {
         .collect()
 }
 
-/// A holder's files in a holders folder, not yet asked whether it still runs.
+/// Not yet asked whether it still runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
     id: String,
@@ -405,14 +394,13 @@ pub struct Listed {
 }
 
 impl Listed {
-    /// The session it holds.
     #[must_use]
     pub fn id(&self) -> &str {
         &self.id
     }
 }
 
-/// The holders `dir` names, without connecting to any.
+/// Connects to none.
 #[must_use]
 pub fn listed(dir: &Path) -> Vec<Listed> {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -434,7 +422,7 @@ pub fn listed(dir: &Path) -> Vec<Listed> {
         .collect()
 }
 
-/// Join one listed holder. One nobody answers for is a crashed one: its files are removed.
+/// A holder nobody answers for has crashed: its files are removed.
 #[must_use]
 pub fn adopt(dir: &Path, holder: &Listed) -> Option<Spawned> {
     let stem = holder.stem.as_str();
@@ -454,7 +442,6 @@ struct Hello {
     pid: Option<u32>,
 }
 
-/// Join the holder on `sock`: its hello, then a terminal that reads and writes through it.
 fn connect(sock: &Path) -> io::Result<Spawned> {
     let stream = UnixStream::connect(sock)?;
     stream.set_read_timeout(Some(HELLO_WAIT))?;
@@ -506,7 +493,7 @@ impl Read for Output {
                     return Ok(0);
                 }
                 Ok(Some(_)) => {}
-                // a holder that went without an exit: the child's end is unknown
+                // gone without an exit frame: the child's end is unknown
                 Ok(None) | Err(_) => {
                     drop(self.exit.send(ExitInfo {
                         code: None,

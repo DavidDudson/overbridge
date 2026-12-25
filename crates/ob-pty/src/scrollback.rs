@@ -2,7 +2,6 @@
 
 use std::collections::VecDeque;
 
-/// A byte ring: pushing past the cap drops the oldest bytes.
 #[derive(Debug, Clone)]
 pub struct Scrollback {
     cap: usize,
@@ -41,7 +40,7 @@ impl Scrollback {
         self.bytes.extend(data.iter().skip(skipped));
     }
 
-    /// What is held, oldest first.
+    /// Oldest first.
     #[must_use]
     pub fn snapshot(&self) -> Vec<u8> {
         self.bytes.iter().copied().collect()
@@ -57,7 +56,6 @@ impl Scrollback {
         self.bytes.is_empty()
     }
 
-    /// Bytes pushed out since the start.
     #[must_use]
     pub const fn dropped(&self) -> u64 {
         self.dropped

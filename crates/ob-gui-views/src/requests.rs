@@ -1,71 +1,62 @@
-//! The requests pane: what waits on the user, and the two-step approval that is the only way to decide one.
+//! What waits on the user, and the two-step approval that is the only way to decide a request.
 //!
-//! Requests are user-only. [`Inbox::confirm`] refuses under an agent, and a decision needs three separate acts: pick a
-//! request (the whole of it is shown), pick approve or deny, confirm. A request that changed since it was shown
-//! (another digest, no longer waiting, expired) is refused, so the user never approves what they did not read. The
-//! decision itself is the `request-approve` or `request-deny` action, returned as an [`ActionCall`] for the shell to post;
-//! this module runs nothing. The agent's own text (`why`, the command) is shown with control characters escaped.
+//! Requests are user-only. [`Inbox::confirm`] refuses under an agent, and a decision needs three separate acts: pick a request
+//! (all of it is shown), pick approve or deny, confirm. A request that changed since it was shown (another digest, no longer
+//! waiting, expired) is refused, so the user never approves what they did not read. Nothing here runs: the decision is an
+//! [`ActionCall`] (`request-approve` or `request-deny`). Agent text (`why`, the command) is shown with control characters escaped.
 
 use ob_proto::gui::{RequestRow, RequestStatus, Requests};
 
 use crate::call::{ActionCall, request_approve_call, request_deny_call};
 use crate::key::is_hidden;
 
-/// The short form of an id shown in a list.
+/// Id length in the list.
 const SHORT_ID: usize = 8;
 
-/// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestLine<'model> {
-    /// The request.
     pub request: &'model RequestRow,
-    /// The first characters of its id.
     pub short_id: &'model str,
-    /// The command, shell-quoted and escaped, on one line.
+    /// Shell-quoted and escaped, one line.
     pub command: String,
-    /// Whether the user can still decide it.
+    /// The user can still decide it.
     pub actionable: bool,
 }
 
-/// Everything the user reads before deciding.
+/// What the user reads before deciding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Detail {
-    /// The command, shell-quoted and escaped.
+    /// Shell-quoted and escaped.
     pub command: String,
-    /// The folder it would run in, escaped.
+    /// Run folder, escaped.
     pub cwd: String,
-    /// The agent's reason, escaped. Never trusted.
+    /// Agent's reason, escaped. Never trusted.
     pub why: String,
-    /// What made the request tainted, escaped; empty when it is not.
+    /// Why it is tainted, escaped; empty when not.
     pub taint: Vec<String>,
 }
 
-/// What the user decided.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
-    /// Run it; `workspace` also lets the workspace run what it asks later without asking.
+    /// `workspace` also lets the workspace run what it asks later without asking.
     Approve {
-        /// Whether the approval covers the workspace.
         workspace: bool,
     },
-    /// Refuse it.
     Deny,
 }
 
-/// Why a decision did not go through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
-    /// An agent runs this process: requests are for the user.
+    /// Requests are for the user.
     UnderAgent,
-    /// Nothing was picked, or the choice was not made, before confirming.
+    /// Confirmed before picking or choosing.
     NotAsked,
-    /// The request is gone, was decided, or changed since it was shown.
+    /// Gone, decided, or changed since shown.
     Stale,
-    /// Its time ran out.
     Expired,
 }
 
-/// The `overbridge` arguments the PRs pane asks the shell to run.
+/// `overbridge` arguments the PRs pane asks the shell to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Command(pub Vec<String>);
 
@@ -84,14 +75,13 @@ enum Step {
     },
 }
 
-/// The approval state of the pane.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Inbox {
     step: Step,
 }
 
-/// `text` with control characters, line separators and invisible direction or format characters written as
-/// escapes, so it cannot move the cursor, fake a line or reorder what the user reads.
+/// Escapes control characters, line separators and invisible direction or format characters, so text cannot move the cursor,
+/// fake a line or reorder what the user reads.
 fn escaped(text: &str) -> String {
     text.chars()
         .flat_map(|ch| {
@@ -130,7 +120,7 @@ const fn waits(row: &RequestRow) -> bool {
     matches!(row.status, RequestStatus::Pending | RequestStatus::Manual)
 }
 
-/// The list, in the server's order (oldest first).
+/// Server order (oldest first).
 #[must_use]
 pub fn lines(model: &Requests) -> Vec<RequestLine<'_>> {
     model
@@ -145,7 +135,6 @@ pub fn lines(model: &Requests) -> Vec<RequestLine<'_>> {
         .collect()
 }
 
-/// What to show before the user decides `row`.
 #[must_use]
 pub fn detail(row: &RequestRow) -> Detail {
     Detail {
@@ -157,7 +146,7 @@ pub fn detail(row: &RequestRow) -> Detail {
 }
 
 impl Inbox {
-    /// Shows `row` in full. A request that no longer waits is not offered.
+    /// A request that no longer waits is not offered.
     pub fn review(&mut self, row: &RequestRow) {
         self.step = if waits(row) {
             Step::Reviewing {
@@ -169,7 +158,7 @@ impl Inbox {
         };
     }
 
-    /// Takes the choice for the request being reviewed; ignored when none is.
+    /// Ignored when none is being reviewed.
     pub fn choose(&mut self, choice: Choice) {
         if let Step::Reviewing { id, digest } = &self.step {
             self.step = Step::Confirming {
@@ -180,18 +169,17 @@ impl Inbox {
         }
     }
 
-    /// Drops what was picked.
     pub fn cancel(&mut self) {
         self.step = Step::Idle;
     }
 
-    /// Whether a request is being read or a choice is waiting for the user.
+    /// Reviewing a request or holding an unconfirmed choice.
     #[must_use]
     pub const fn reviewing(&self) -> bool {
         !matches!(self.step, Step::Idle)
     }
 
-    /// The choice waiting for the user's confirmation, to word the prompt.
+    /// The choice awaiting confirmation.
     #[must_use]
     pub const fn pending(&self) -> Option<Choice> {
         match &self.step {
@@ -200,11 +188,10 @@ impl Inbox {
         }
     }
 
-    /// The user confirmed. `model` is the list as it is now, `now_ms` the clock, `under_agent` whether an agent
-    /// runs this process. On success the state resets and the command is the one to run.
+    /// `model` is the list now. Success resets the state and returns the command to run.
     ///
     /// # Errors
-    /// [`Refusal`] says why nothing may run; the state resets except for `UnderAgent` and `NotAsked`.
+    /// [`Refusal`]; the state resets except for `UnderAgent` and `NotAsked`.
     pub fn confirm(
         &mut self,
         model: &Requests,

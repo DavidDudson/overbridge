@@ -1,5 +1,3 @@
-//! `StatusBar`: the window's bottom line. The server, `main` in each repo, running apps and the usage limits.
-
 use std::cell::Cell;
 use std::f32::consts::TAU;
 use std::rc::Rc;
@@ -24,7 +22,6 @@ use crate::overlays::tooltip;
 
 type OnOpen = Rc<dyn Fn(StatusTarget, &mut Window, &mut App)>;
 
-/// How CI stands on a repo's `main`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MainState {
     Passing,
@@ -32,7 +29,7 @@ pub(crate) enum MainState {
     Running,
 }
 
-/// The shape of a `main` mark, so no state is told by colour alone.
+/// So no state is told by colour alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mark {
     Dot,
@@ -48,14 +45,13 @@ const fn mark(state: MainState) -> (Mark, Token) {
     }
 }
 
-/// How much of one usage limit is spent, and when it resets (epoch ms).
+/// The reset time is epoch ms.
 pub(crate) struct Limit {
     pub(crate) name: SharedString,
     pub(crate) percent: u8,
     pub(crate) resets_at: u64,
 }
 
-/// How the window stands with the server.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Server {
     #[default]
@@ -66,7 +62,7 @@ pub(crate) enum Server {
 
 pub(crate) struct StatusFacts {
     pub(crate) server: Server,
-    /// When the server was last heard from; read on hover, so a frame needs no redraw.
+    /// Read on hover, so a frame needs no redraw.
     pub(crate) heard: Rc<Cell<Option<Instant>>>,
     pub(crate) mains: Vec<(SharedString, MainState)>,
     /// None while nothing counts the running apps, which leaves them out.
@@ -74,7 +70,7 @@ pub(crate) struct StatusFacts {
     pub(crate) limits: Vec<Limit>,
 }
 
-/// One meter for each usage window the server knows that has not reset by `now` (epoch ms).
+/// Windows not reset by `now` (epoch ms).
 pub(crate) fn limits(facts: &ServerFacts, now: u64) -> Vec<Limit> {
     [("5h", facts.five_hour), ("Week", facts.weekly)]
         .into_iter()
@@ -90,7 +86,7 @@ pub(crate) fn limits(facts: &ServerFacts, now: u64) -> Vec<Limit> {
         .collect()
 }
 
-/// `span` in its two-unit form, such as `2h10m`, cut to whole minutes from a minute up.
+/// Two units, such as `2h10m`, cut to whole minutes from a minute up.
 fn spelled(span: Duration) -> String {
     let secs = span.as_secs();
     let whole = if secs < 60 {
@@ -129,7 +125,7 @@ pub(crate) fn epoch_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// What was clicked. A repo or a limit is its place in [`StatusFacts`].
+/// A repo or a limit is its index in [`StatusFacts`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StatusTarget {
     Server,
@@ -163,7 +159,6 @@ impl StatusBar {
     }
 }
 
-/// What every item of a bar shares.
 struct Draw {
     theme: Theme,
     on_open: Option<OnOpen>,
@@ -181,7 +176,7 @@ impl Draw {
             })
     }
 
-    /// `item` with a tooltip whose text is made when the pointer asks for it.
+    /// The tooltip text is made when the pointer asks for it.
     fn tipped(&self, item: Stateful<Div>, text: impl Fn() -> String + 'static) -> Stateful<Div> {
         let theme = self.theme.clone();
         item.tooltip(move |window, cx| {
@@ -291,7 +286,7 @@ impl RenderOnce for StatusBar {
             .px(px(f32::from(space::S12)))
             .typeset(text::CAPTION)
             .text_color(draw.colour(Token::InkMuted))
-            // One row of our own: the library's two ends would clip the limits as fast as a long list of repos.
+            // The library's two ends would clip the limits as fast as a long repo list.
             .child(
                 row(space::S16)
                     .flex_1()

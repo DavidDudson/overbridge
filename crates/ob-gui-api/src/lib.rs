@@ -1,9 +1,4 @@
-//! The contract between the GUI shell and its panes, free of any toolkit and of I/O.
-//!
-//! A pane crate (terminal, diff, views, browser) implements [`Pane`] for the toolkit's element type; the shell
-//! (`ob-gui`) owns a [`Layout`] of [`PaneId`]s, asks it for the [`Rect`] of each pane, and routes keys and focus
-//! to the pane. Nothing here names a window system, so a toolkit change touches `ob-gui` and the panes' render
-//! functions only.
+//! The contract between the GUI shell and its panes. No toolkit, window system or I/O: a toolkit change touches only `ob-gui` and the panes' render functions.
 
 mod geometry;
 mod header;

@@ -1,5 +1,3 @@
-//! The screen: what a renderer would draw after known output.
-
 use std::time::{Duration, Instant};
 
 use ob_terminal::{

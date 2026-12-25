@@ -1,9 +1,4 @@
-//! The composer: the text the user is writing, as a `ob_gui_api::Pane` with no toolkit.
-//!
-//! It edits multi-line text, recalls what was sent before, queues a message written while a turn runs and
-//! releases it when the turn ends, and says what it wants as an [`Intent`] for the shell to carry out (send, interrupt,
-//! cycle the permission mode or the model). The shell owns the lists the cycles walk and the process that
-//! answers; the composer sends nothing itself. Sizes are character cells.
+//! The shell carries out each [`Intent`] and owns the lists the mode and model cycles walk; the composer sends nothing itself. Sizes are character cells.
 
 use std::collections::VecDeque;
 
@@ -12,37 +7,28 @@ use ob_gui_views::{Span, ViewLine};
 
 use crate::config::ChatSection;
 
-/// What the composer asks of the shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Intent {
-    /// Send this message.
     Send(String),
-    /// Stop the turn that runs.
     Interrupt,
-    /// Move to the next permission mode.
     CycleMode,
-    /// Move to the next model.
     CycleModel,
 }
 
-/// What to draw: the rows of the text, where the cursor is and how many messages wait.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComposerView {
-    /// The rows, wrapped to the width, the first behind `> `.
+    /// Wrapped to the width, the first behind `> `.
     pub lines: Vec<ViewLine>,
-    /// The cursor's row in `lines`.
     pub cursor_row: usize,
-    /// The cursor's column in its row, counting the prefix.
+    /// Counts the prefix.
     pub cursor_col: usize,
-    /// Messages written during a turn that wait for it to end.
     pub queued: usize,
-    /// What Tab would complete the `/command` or `@file` under the cursor to, best first.
+    /// Tab completions of the `/command` or `@file` under the cursor, best first.
     pub suggestions: Vec<String>,
 }
 
 const PREFIX: usize = 2;
 
-/// The text being written, the history of what was sent and the queue.
 #[derive(Debug)]
 pub struct Composer {
     chars: Vec<char>,
@@ -65,7 +51,6 @@ fn cells(size: u32) -> usize {
 }
 
 impl Composer {
-    /// An empty composer of `size`.
     #[must_use]
     pub fn new(section: &ChatSection, size: Size) -> Self {
         Self {
@@ -85,18 +70,17 @@ impl Composer {
         }
     }
 
-    /// The text so far.
     #[must_use]
     pub fn text(&self) -> String {
         self.chars.iter().collect()
     }
 
-    /// The oldest thing the composer asked for and the shell has not taken.
+    /// Oldest first.
     pub fn take_intent(&mut self) -> Option<Intent> {
         self.intents.pop_front()
     }
 
-    /// Tells the composer a turn started or ended. The end of a turn releases the oldest queued message.
+    /// The end of a turn releases the oldest queued message.
     pub fn set_busy(&mut self, busy: bool) {
         self.busy = busy;
         if !busy && let Some(message) = self.queue.pop_front() {
@@ -104,23 +88,21 @@ impl Composer {
         }
     }
 
-    /// The slash commands and skills the user may type, without the `/`.
+    /// Without the `/`.
     pub fn set_commands(&mut self, commands: Vec<String>) {
         self.commands = commands;
     }
 
-    /// The files an `@` may name, as paths.
     pub fn set_files(&mut self, files: Vec<String>) {
         self.files = files;
     }
 
-    /// Pastes an image the shell holds under `name`: the text gets a `[image: name]` placeholder the shell swaps for
-    /// the image when it sends the message.
+    /// The text gets a `[image: name]` placeholder, which the shell swaps for the image on send.
     pub fn paste_image(&mut self, name: &str) {
         self.paste(&format!("[image: {name}]"));
     }
 
-    /// Inserts pasted text at the cursor: line ends become `\n`, tabs spaces, other control characters go.
+    /// Line ends become `\n`, tabs spaces; other control characters go.
     pub fn paste(&mut self, text: &str) {
         let flat = text.replace("\r\n", "\n").replace('\r', "\n");
         let clean: Vec<char> = flat
@@ -150,7 +132,6 @@ impl Composer {
         self.cursor = from;
     }
 
-    /// Where the line holding `at` starts.
     fn line_start(&self, at: usize) -> usize {
         self.chars
             .get(..at)
@@ -158,7 +139,7 @@ impl Composer {
             .map_or(0, |newline| newline.saturating_add(1))
     }
 
-    /// Where the line holding `at` ends (at its newline, or the end of the text).
+    /// Its newline, or the end of the text.
     fn line_end(&self, at: usize) -> usize {
         self.chars
             .get(at..)
@@ -166,7 +147,7 @@ impl Composer {
             .map_or(self.chars.len(), |newline| at.saturating_add(newline))
     }
 
-    /// The `/command` (first word only) or `@file` word the cursor is in: where it starts and its name so far.
+    /// `/command` only as the first word. Returns its start and name so far.
     fn token(&self) -> Option<(usize, String)> {
         let before = self.chars.get(..self.cursor)?;
         let start = before
@@ -183,7 +164,7 @@ impl Composer {
         Some((start, name.to_owned()))
     }
 
-    /// What the word under the cursor may complete to, with its sigil: names that start with it, then names that contain it.
+    /// With the sigil: names starting with the word, then names containing it.
     fn suggestions(&self) -> Vec<String> {
         let Some((start, name)) = self.token() else {
             return Vec::new();
@@ -380,7 +361,7 @@ impl Composer {
         KeyOutcome::Consumed
     }
 
-    /// The rows of one logical line wrapped to `columns`, with one more row when the cursor can sit past a full one.
+    /// Adds a row when the cursor can sit past a full one.
     fn rows_of(line: &[char], columns: usize) -> Vec<String> {
         let rows = line
             .len()
@@ -438,7 +419,6 @@ impl Pane<ComposerView> for Composer {
     }
 }
 
-/// The row and column of the cursor `offset` characters into a line whose first row is row `first`.
 fn cursor_cell(offset: usize, columns: usize, first: usize) -> (usize, usize) {
     (
         first.saturating_add(offset.checked_div(columns).unwrap_or(0)),

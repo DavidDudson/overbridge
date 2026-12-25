@@ -1,4 +1,4 @@
-//! `Tooltip`: names an icon button or shows text cut short. It holds no link, button or the only copy of anything.
+//! For an icon button's name or text cut short. It holds no link, button or the only copy of anything.
 
 use gpui::{
     Anchor, AnyElement, AnyView, App, Div, ElementId, InteractiveElement as _, IntoElement,
@@ -14,10 +14,9 @@ use super::surface;
 use crate::controls::{focus_within, paint};
 use crate::fonts::Typeset as _;
 
-/// The height the focused tooltip needs under its control before it goes above instead.
+/// With less room than this under its control, the focused tooltip goes above.
 const ROOM: f32 = 32.0;
 
-/// The phrase and its optional hint, as both surfaces lay them out.
 fn content(label: SharedString, key: Option<SharedString>, theme: &Theme) -> Div {
     div()
         .flex()
@@ -29,7 +28,7 @@ fn content(label: SharedString, key: Option<SharedString>, theme: &Theme) -> Div
         .children(key.map(|key| KeyHint::new(&key, theme)))
 }
 
-/// The tooltip drawn in place: what keyboard focus shows, and the gallery.
+/// For keyboard focus and the gallery.
 pub(crate) fn tip(label: impl Into<SharedString>, key: Option<&str>, theme: &Theme) -> Div {
     let key = key.map(|key| SharedString::from(key.to_owned()));
     surface(div(), theme, radius::CONTROL)
@@ -39,7 +38,6 @@ pub(crate) fn tip(label: impl Into<SharedString>, key: Option<&str>, theme: &The
         .child(content(label.into(), key, theme))
 }
 
-/// The library's tooltip, under the pointer, dressed as [`tip`].
 pub(crate) fn hovered(
     label: SharedString,
     key: Option<SharedString>,
@@ -52,7 +50,7 @@ pub(crate) fn hovered(
     surface(tooltip, &dressed, radius::CONTROL).build(window, cx)
 }
 
-/// A control with its name: on hover after the usual delay, and at once while the keyboard is on it.
+/// Shows on hover after the usual delay, and at once while the keyboard is on the control.
 #[derive(IntoElement)]
 pub(crate) struct Tooltip {
     id: ElementId,
@@ -85,7 +83,7 @@ impl Tooltip {
         self
     }
 
-    /// Draws the focused tooltip without focus, for the gallery.
+    /// For the gallery.
     pub(crate) const fn show_focus(mut self, show: bool) -> Self {
         self.show = show;
         self
@@ -97,7 +95,7 @@ impl RenderOnce for Tooltip {
         let (handle, focused) = focus_within(self.id.clone(), window, cx);
         let bottom = window.use_keyed_state((self.id.clone(), "bottom"), cx, |_, _| 0.0_f32);
         let above = f32::from(window.viewport_size().height) - *bottom.read(cx) < ROOM;
-        // The anchor takes its place from a holder in the flow: on its own it would cover the control.
+        // The anchor takes its place from a holder in the flow; on its own it would cover the control.
         let shown = (self.show || focused).then(|| {
             let corner = if above {
                 Anchor::BottomLeft

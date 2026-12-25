@@ -1,5 +1,3 @@
-//! A terminal pane's session: a [`Screen`] kept in step with a program hosted by `ptyd`.
-
 use std::time::{Duration, Instant};
 
 use crate::client::Attachment;
@@ -7,18 +5,16 @@ use crate::client::{ExitInfo, PtydClient, SessionError, SpawnRequest};
 use crate::frame::Frame;
 use crate::screen::{Notice, Screen, ScreenConfig};
 
-/// What one [`Session::pump`] saw.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Pumped {
-    /// Output reached the screen, so it needs a new snapshot.
+    /// Needs a new snapshot.
     pub changed: bool,
-    /// What the terminal asked of the host, other than the replies the session already wrote back.
+    /// Without the replies the session already wrote back.
     pub notices: Vec<Notice>,
-    /// The session ended; set once, then the stream is over.
+    /// Set once; the stream is then over.
     pub exit: Option<ExitInfo>,
 }
 
-/// A program on `ptyd` and the screen that shows it.
 #[derive(Debug)]
 pub struct Session {
     client: PtydClient,
@@ -27,18 +23,17 @@ pub struct Session {
     attachment: Attachment,
     columns: u16,
     rows: u16,
-    /// Whether replies to queries in the replay are written: only for a session this client just started, whose
-    /// program has not been answered yet. A running one was answered by the previous client.
+    /// Only for a session this client just started, whose queries are unanswered; a running one was answered by the
+    /// previous client.
     answer_replay: bool,
-    /// The daemon sends the replay as the first output frame and none when its screen is empty, so a first frame
-    /// on a reattached session is taken for the replay even when it is live output.
+    /// The daemon sends the replay as the first output frame, none when its screen is empty, so a reattached
+    /// session's first frame counts as the replay even when it is live output.
     replay_pending: bool,
 }
 
 impl Session {
-    /// Attaches to the session `id`, starting it from `spawn` when it is not running.
-    ///
-    /// The terminal is resized to the pane right after the attach, so a program that draws inline redraws for it.
+    /// Starts `id` from `spawn` when not running. Resizes right after attaching, so a program that draws inline
+    /// redraws for the pane.
     ///
     /// # Errors
     /// [`SessionError`] when the daemon cannot be reached, refuses, or the stream breaks.
@@ -55,7 +50,7 @@ impl Session {
         Self::join(client, id, (spawn.columns, spawn.rows), (screen, fresh))
     }
 
-    /// Attaches to the running session `id` and never starts one: the daemon owns the program, this client only views it.
+    /// Never starts one: the daemon owns the program.
     ///
     /// # Errors
     /// [`SessionError::Daemon`] when no session called `id` runs; otherwise as [`Session::open`].
@@ -91,26 +86,22 @@ impl Session {
         })
     }
 
-    /// The screen, for a snapshot or a selection.
     #[must_use]
     pub const fn screen(&self) -> &Screen {
         &self.screen
     }
 
-    /// The screen, to select, scroll or read its modes.
     pub const fn screen_mut(&mut self) -> &mut Screen {
         &mut self.screen
     }
 
-    /// Writes bytes the host encoded (keys, a paste, a mouse report) to the program.
-    ///
     /// # Errors
     /// [`SessionError`] when the daemon cannot be reached or refuses.
     pub fn write(&self, bytes: &[u8]) -> Result<(), SessionError> {
         self.client.input(&self.id, bytes)
     }
 
-    /// Resizes the screen and the terminal; nothing is sent when the size did not change.
+    /// Sends nothing when the size did not change.
     ///
     /// # Errors
     /// [`SessionError`] when the daemon cannot be reached or refuses.
@@ -125,8 +116,8 @@ impl Session {
         Ok(())
     }
 
-    /// Waits up to `wait` for output, feeds it to the screen, answers the terminal's queries and returns what the
-    /// host must act on. Call it from the pane's reader thread, and again after a synchronized update's deadline.
+    /// Answers the terminal's queries. Call it from the pane's reader thread, and again after a synchronized
+    /// update's deadline.
     ///
     /// # Errors
     /// [`SessionError`] when the stream breaks before an exit frame, or the daemon refuses a reply.

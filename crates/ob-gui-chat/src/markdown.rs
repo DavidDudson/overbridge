@@ -1,16 +1,10 @@
-//! Markdown to styled, wrapped lines.
-//!
-//! The subset a chat answer uses: headings, bullets, numbered items, quotes, fenced code, `code`, **bold** and
-//! links. A line has colours but no weight, so bold shows as plain text and a heading in the accent colour. Text it
-//! does not know stays as written, and an open fence or marker (the answer is still streaming) renders as far as
-//! it goes, so a re-render of a growing text never fails.
+//! Subset: headings, bullets, numbered items, quotes, fenced code, `code`, **bold**, links. Lines have colours but no weight, so bold shows plain and headings in the accent colour. Unknown text stays as written, and an open fence or marker (still streaming) renders as far as it goes, so re-rendering a growing text never fails.
 
 use std::mem::take;
 
 use ob_gui_api::Token;
 use ob_gui_views::{Span, ViewLine};
 
-/// A run of text in one colour.
 struct Seg {
     text: String,
     token: Token,
@@ -25,7 +19,7 @@ impl Seg {
     }
 }
 
-/// Renders `text` in lines of at most `width` characters where a word allows it.
+/// `width` characters where a word allows.
 pub(crate) fn render(text: &str, width: usize) -> Vec<ViewLine> {
     let mut out: Vec<ViewLine> = Vec::new();
     let mut fenced = false;
@@ -46,7 +40,6 @@ pub(crate) fn render(text: &str, width: usize) -> Vec<ViewLine> {
     out
 }
 
-/// Wraps plain `text` (no markdown) in one colour behind a prefix.
 pub(crate) fn plain(
     text: &str,
     first: (&str, Token),
@@ -92,7 +85,6 @@ fn heading(raw: &str) -> Option<&str> {
     rest.strip_prefix(' ')
 }
 
-/// `1. text` as (`1. `, `text`).
 fn numbered(raw: &str) -> Option<(String, &str)> {
     let rest = raw.trim_start_matches(|ch: char| ch.is_ascii_digit());
     let digits = raw.len().saturating_sub(rest.len());
@@ -102,7 +94,6 @@ fn numbered(raw: &str) -> Option<(String, &str)> {
     (!number.is_empty()).then(|| (format!("{number}. "), tail))
 }
 
-/// Where `pattern` first occurs in `chars` at or after `from`.
 fn find(chars: &[char], from: usize, pattern: &[char]) -> Option<usize> {
     chars
         .windows(pattern.len().max(1))
@@ -117,7 +108,7 @@ fn text_of(chars: &[char], from: usize, to: usize) -> String {
         .map_or_default(|run| run.iter().collect())
 }
 
-/// The inline runs of one line: `code`, **bold** and \[links\](url) lose their markers; an unclosed marker stays.
+/// `code`, **bold** and \[links\](url) lose their markers; an unclosed marker stays.
 fn inline(text: &str) -> Vec<Seg> {
     let chars: Vec<char> = text.chars().collect();
     let mut segs: Vec<Seg> = Vec::new();
@@ -152,7 +143,6 @@ fn inline(text: &str) -> Vec<Seg> {
     segs
 }
 
-/// `[label](url)` at the start of `rest`: the label, in the link colour.
 fn link(rest: &[char]) -> Option<(Token, usize, usize, usize)> {
     let close = find(rest, 1, &[']', '('])?;
     let end = find(rest, close, &[')'])?;
@@ -160,7 +150,6 @@ fn link(rest: &[char]) -> Option<(Token, usize, usize, usize)> {
     Some((Token::Focus, 1, close, end.saturating_add(1)))
 }
 
-/// Greedy word wrap into lines of `width`, behind `first` on the first line and `indent` on the rest.
 struct Wrap {
     lines: Vec<ViewLine>,
     spans: Vec<Span>,
@@ -243,7 +232,7 @@ fn wrap(segs: &[Seg], first: (&str, Token), indent: &str, width: usize) -> Vec<V
     state.lines
 }
 
-/// The words of `segs`: pieces with no space between them stay together, so a word is never split at a colour change.
+/// Pieces with no space between stay together, so a colour change never splits a word.
 fn chunks(segs: &[Seg]) -> Vec<Vec<(String, Token)>> {
     let mut out: Vec<Vec<(String, Token)>> = Vec::new();
     let mut word: Vec<(String, Token)> = Vec::new();

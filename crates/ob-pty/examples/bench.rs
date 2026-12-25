@@ -1,5 +1,4 @@
-//! Idle cost of hosted sessions: starts N `cat` sessions and prints the host's RSS and CPU per session.
-//! Run: `cargo run --release -p ob-pty --example bench -- 20`
+//! Idle host cost per session (RSS, CPU) over N `cat` sessions. Run: `cargo run --release -p ob-pty --example bench -- 20`
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -10,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use ob_pty::{Host, Modes, NativePty, Size, Spawn};
 
-/// Wait out `span` on the wall clock: a benchmark idles on purpose.
+/// A benchmark idles on purpose.
 fn idle(span: Duration) {
     let Some(end) = Instant::now().checked_add(span) else {
         return;
@@ -83,7 +82,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Megabytes a second the mode tracker reads from busy TUI output (colour changes and cursor moves, with mode switches).
+/// MB/s the mode tracker reads from busy TUI output (colour changes, cursor moves, mode switches).
 fn tracker_throughput() -> u64 {
     let line = b"\x1b[38;2;10;20;30mhello world\x1b[0m \x1b[12;40H plain text between the sequences \x1b[?2004h\x1b[?2004l\r\n";
     let chunk: Vec<u8> = line.iter().copied().cycle().take(16 * 1024).collect();

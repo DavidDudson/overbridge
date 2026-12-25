@@ -1,7 +1,7 @@
-//! The requests pane: what waits on the user, with the two-step approval, built for `ob_gui_api::Pane`.
+//! What waits on the user, with the two-step approval.
 //!
-//! The pane decides nothing by itself. A confirmed decision is an [`ActionCall`] the shell posts to obd with the human token
-//! (`take_call`). Whether an agent runs this process and what time it is come from the shell, so the pane reads no clock.
+//! A confirmed decision is an [`ActionCall`] (`take_call`) the shell posts to obd with the human token. The shell says whether an
+//! agent runs this process and what time it is, so the pane reads no clock.
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::Requests;
@@ -46,8 +46,6 @@ const fn prompt_text(pending: Option<Choice>) -> &'static str {
         Some(Choice::Deny) => "deny? y confirms, esc cancels",
     }
 }
-
-/// The requests that wait on the user.
 #[derive(Debug)]
 pub struct RequestsPane {
     slot: Slot<Requests>,
@@ -70,7 +68,7 @@ const fn refusal_text(refusal: Refusal) -> &'static str {
 }
 
 impl RequestsPane {
-    /// An empty pane; `under_agent` is whether an agent runs this process.
+    /// `under_agent`: an agent runs this process.
     #[must_use]
     pub fn new(under_agent: bool) -> Self {
         Self {
@@ -85,13 +83,12 @@ impl RequestsPane {
         }
     }
 
-    /// The view this pane reads, which a `changed` frame names.
     #[must_use]
     pub const fn view_key() -> ViewKey {
         ViewKey::Requests
     }
 
-    /// Reads the requests again. Returns whether anything to draw changed.
+    /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let before = self.shown_id();
         let changed = self.slot.refresh(fetch, &Self::view_key());
@@ -110,12 +107,12 @@ impl RequestsPane {
         changed
     }
 
-    /// The time the shell reads, in milliseconds since the epoch, for the expiry of a request.
+    /// Milliseconds since the epoch, for request expiry.
     pub const fn set_now(&mut self, now_ms: u64) {
         self.now_ms = now_ms;
     }
 
-    /// The decision the user confirmed since the last call, once.
+    /// The confirmed decision, returned once.
     pub const fn take_call(&mut self) -> Option<ActionCall> {
         self.call.take()
     }
@@ -155,8 +152,6 @@ impl RequestsPane {
             call.args.insert("note".to_owned(), text.into());
         }
     }
-
-    /// The id of the request under the cursor.
     fn shown_id(&self) -> Option<String> {
         self.slot
             .model()?
@@ -194,7 +189,6 @@ impl RequestsPane {
         }
     }
 
-    /// The lines: the list, then what the user is deciding.
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();

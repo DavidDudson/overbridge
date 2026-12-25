@@ -1,5 +1,3 @@
-//! The workspace list as GPUI elements: a head per block and a card per workspace.
-
 use std::rc::Rc;
 
 use gpui::{
@@ -30,16 +28,12 @@ type Hover = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
 type Choose = Rc<dyn Fn(&str, Action, &mut Window, &mut App)>;
 type Listed = Rc<dyn Fn(&str, u64) -> bool>;
 
-/// What the pointer does in the list.
 #[derive(Clone)]
 pub(crate) struct Pointer {
-    /// A head was clicked: its block opens or folds.
     pub(crate) toggle: Toggle,
-    /// The pointer came onto a card (`true`) or left it.
+    /// `true` when the pointer came onto a card, `false` when it left.
     pub(crate) hover: Hover,
-    /// An entry of a card's context menu was chosen.
     pub(crate) choose: Choose,
-    /// Whether the address of this repo's pull request is known.
     pub(crate) listed: Listed,
     pub(crate) server: Server,
 }
@@ -67,14 +61,12 @@ fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
     entries
 }
 
-/// A block's head: its name, then how many cards it has while open, or a badge per state while folded.
+/// Shows the card count while open, or a badge per state while folded.
 pub(crate) struct Head<'a> {
     pub(crate) block: &'a str,
-    /// What the head says.
     pub(crate) name: String,
     pub(crate) open: bool,
     pub(crate) count: usize,
-    /// The keyboard is on it.
     pub(crate) ringed: bool,
     pub(crate) badges: Vec<Badge>,
 }
@@ -125,7 +117,7 @@ fn head_ink(block: &str) -> Token {
     .map_or(Token::InkBright, |(_, token)| token)
 }
 
-/// The head of one block, without its click.
+/// Without its click.
 pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> {
     let chevron = if head.open {
         Lucide::ChevronDown
@@ -175,27 +167,22 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
         .child(tail)
 }
 
-/// How far the window has got with the server's list of workspaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ListState {
-    /// No list has been read yet.
     Loading,
-    /// Why the list cannot be read.
     Failed(String),
     Ready,
 }
 
-/// What the window says in place of, or above, the cards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shown<'a> {
     Loading,
     Failed(&'a str),
     NoWorkspaces,
-    /// The server is still attaching to the running agents.
     Restoring(&'a Restore),
 }
 
-/// What to say for `state`, `empty` while the list holds no card; none when the cards speak for themselves.
+/// `empty`: the list holds no card. None when the cards speak for themselves.
 pub(crate) const fn shown<'a>(
     state: &'a ListState,
     empty: bool,
@@ -210,12 +197,11 @@ pub(crate) const fn shown<'a>(
     }
 }
 
-/// `head` with its keyboard ring.
 pub(crate) fn ring(head: impl IntoElement, ringed: bool, theme: &Theme) -> gpui::Div {
     ringed_field(head, ringed.then(|| ink(theme, Token::Focus).into()))
 }
 
-/// `floating` to the right of the card it is in, drawn over the rest of the window and kept inside it.
+/// To the right of its card, drawn over the rest of the window and kept inside it.
 fn beside(floating: AnyElement) -> gpui::Div {
     div()
         .absolute()
@@ -224,21 +210,18 @@ fn beside(floating: AnyElement) -> gpui::Div {
         .child(deferred(anchored().snap_to_window().child(floating)))
 }
 
-/// How the list is drawn.
 pub(crate) struct View<'a> {
-    /// The list has the keyboard, so its cursor is drawn.
+    /// The cursor is drawn only then.
     pub(crate) keyboard: bool,
     pub(crate) compact: bool,
-    /// The heads are decorator groups, written as the decorator wrote them.
+    /// Written as the decorator wrote them.
     pub(crate) grouped: bool,
-    /// What differs from the default view, said above the cards.
+    /// How the view differs from the default.
     pub(crate) caption: Option<String>,
-    /// The workspace whose hover card shows.
     pub(crate) peek: Option<&'a str>,
     pub(crate) scroll: &'a ScrollHandle,
 }
 
-/// A scrolling column of the blocks of `workspaces` and the cards of the open ones.
 pub(crate) fn list(
     workspaces: &Workspaces,
     restore: Option<&Restore>,

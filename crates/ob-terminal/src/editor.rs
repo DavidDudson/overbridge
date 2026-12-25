@@ -1,4 +1,4 @@
-//! Which editor "open in editor" runs and how it is told the line, as pure functions of what the host found.
+//! Which editor "open in editor" runs and how it is told the line, pure over what the host found.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -7,21 +7,17 @@ use thiserror::Error;
 
 use crate::client::SpawnRequest;
 
-/// Editors that take `+LINE FILE`.
+/// Take `+LINE FILE`.
 const PLUS_LINE: [&str; 6] = ["vi", "vim", "nvim", "nano", "emacs", "kak"];
-/// Editors that take `FILE:LINE`.
+/// Take `FILE:LINE`.
 const COLON_LINE: [&str; 2] = ["hx", "helix"];
 
-/// What the host found on the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorSetup {
-    /// The editor to run when it is installed.
+    /// Run when installed.
     pub preferred: String,
-    /// Whether `preferred` is on `PATH`.
     pub preferred_found: bool,
-    /// `$VISUAL`.
     pub visual: Option<String>,
-    /// `$EDITOR`.
     pub editor: Option<String>,
 }
 
@@ -38,7 +34,6 @@ impl EditorSetup {
     }
 }
 
-/// Neither the preferred editor nor `VISUAL` or `EDITOR` names a program.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("no editor: {preferred} is not installed and neither VISUAL nor EDITOR is set")]
 pub struct NoEditor {
@@ -58,8 +53,6 @@ fn named(value: Option<&String>) -> Option<Vec<String>> {
     (!words.is_empty()).then_some(words)
 }
 
-/// The command that opens `file` at `line`.
-///
 /// # Errors
 /// [`NoEditor`] when nothing is installed or configured.
 pub fn editor_argv(
@@ -91,7 +84,7 @@ pub fn editor_argv(
     Ok(words)
 }
 
-/// The request that runs `argv` in `cwd` with a terminal that does truecolor.
+/// With a truecolor terminal.
 #[must_use]
 pub fn editor_request(argv: Vec<String>, cwd: PathBuf, columns: u16, rows: u16) -> SpawnRequest {
     SpawnRequest {

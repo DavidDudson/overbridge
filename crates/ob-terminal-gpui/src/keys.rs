@@ -1,5 +1,3 @@
-//! GPUI keystrokes to the terminal's key events.
-
 use gpui::Keystroke;
 use ob_terminal::{Key, KeyEvent, KeyKind, Modifiers};
 
@@ -50,8 +48,7 @@ fn single_char(name: &str) -> Option<Key> {
     }
 }
 
-/// The terminal key event for a keystroke, or none for a key the terminal has no encoding for (a bare modifier).
-/// A release carries no text.
+/// None for a key with no encoding (a bare modifier). A release carries no text.
 #[must_use]
 pub fn key_event(keystroke: &Keystroke, kind: KeyKind) -> Option<KeyEvent> {
     let key = key_of(&keystroke.key)?;

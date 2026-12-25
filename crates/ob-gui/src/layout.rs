@@ -1,21 +1,17 @@
-//! What each part of the shell gets of a window: a narrow one has no turns column, and Alt-N shows the turns where the
-//! top pane is.
+//! A narrow window has no turns column; Alt-N shows the turns where the top pane is.
 
 use ob_gui_api::metrics::size;
 
-/// The share of the window's height the top pane takes at most.
+/// At most.
 const TOP_SHARE: f32 = 0.45;
 
-/// Where the turns are drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Turns {
-    /// A column of this width beside the top pane.
     Beside(f32),
-    /// Over the whole top pane, while they have the keyboard.
+    /// While they have the keyboard.
     InPlaceOfTop,
 }
 
-/// What the top row draws.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum TopRow {
     Both { turns_width: f32 },
@@ -33,7 +29,7 @@ impl Turns {
     }
 }
 
-/// The sizes of one frame, in logical pixels.
+/// Logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Layout {
     pub(crate) sidebar: f32,
@@ -41,7 +37,7 @@ pub(crate) struct Layout {
     pub(crate) turns: Turns,
 }
 
-/// The sizes for a window, with the configured list width and top pane height as upper limits.
+/// The configured list width and top pane height are upper limits.
 pub(crate) fn layout(
     width: f32,
     height: f32,

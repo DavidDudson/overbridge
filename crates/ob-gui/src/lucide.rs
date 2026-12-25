@@ -1,11 +1,11 @@
-//! The Lucide icons the app draws (ISC, `assets/lucide/LICENSE`). A new icon is its SVG in that folder and a row here.
+//! Lucide icons (ISC, `assets/lucide/LICENSE`). A new icon is its SVG in that folder and a row here.
 
 use gpui::SharedString;
 use gpui_component::IconNamed;
 
 macro_rules! lucide {
     ($($variant:ident => $file:literal,)*) => {
-        /// An icon by its Lucide name, for `gpui_component::Icon::new`.
+        /// By Lucide name, for `gpui_component::Icon::new`.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub(crate) enum Lucide {
             $($variant,)*
@@ -14,7 +14,6 @@ macro_rules! lucide {
         impl Lucide {
             pub(crate) const ALL: &[Self] = &[$(Self::$variant),*];
 
-            /// The path the asset source serves it under, and its drawing.
             pub(crate) const fn asset(self) -> (&'static str, &'static [u8]) {
                 match self {
                     $(Self::$variant => (

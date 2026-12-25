@@ -1,5 +1,3 @@
-//! The attach stream decoder: framing across chunks, limits and unknown tags.
-
 use ob_terminal::{Frame, FrameDecoder, FrameError};
 use pretty_assertions::assert_eq;
 

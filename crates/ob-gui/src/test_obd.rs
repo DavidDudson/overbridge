@@ -1,5 +1,5 @@
-//! A fake obd on a unix socket, for the tests of the shell's hosts: it answers every POST with one canned reply, every GET with
-//! another, and notes the bodies it was posted.
+//! A fake obd on a unix socket: it answers every POST with one canned reply and every GET with another, and notes the bodies
+//! posted.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::daemon::Daemon;
 
-/// Reads one request: its first line, and its body when the headers name one.
+/// Returns the first line, and the body when the headers name one.
 fn read_request(stream: &UnixStream) -> (String, Vec<u8>) {
     let mut reader = BufReader::new(stream.try_clone().expect("clones"));
     let mut head = String::new();
@@ -48,7 +48,7 @@ fn answer(mut stream: UnixStream, noted: &Mutex<Vec<Value>>, post: &str, get: &s
         .expect("writes");
 }
 
-/// An obd under `dir` that answers a POST with `post` and a GET with `get`; the bodies it was posted.
+/// Returns the bodies posted.
 pub(crate) fn fake_obd(
     dir: &Path,
     post: &'static str,

@@ -1,11 +1,10 @@
-//! What a card's context menu offers: pure, so it is tested without a window.
+//! Pure, so tested without a window.
 
 use ob_gui_api::{Action, Card};
 
 use crate::actions::DOWN;
 use crate::status_bar::Server;
-
-/// One entry of the menu; it shows the key the list binds to `action`.
+/// Shows the key the list binds to `action`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Choice {
     pub(crate) label: &'static str,
@@ -25,8 +24,7 @@ pub(crate) fn more(card: &Card, server: Server) -> [Choice; 1] {
             .or_else(|| card.iceboxed.then_some("frozen")),
     }]
 }
-
-/// The repo and number of the pull request a card opens: its first claim that has one.
+/// From the first claim that has one.
 pub(crate) fn pull_request(card: &Card) -> Option<(&str, u64)> {
     card.claims
         .iter()

@@ -1,4 +1,4 @@
-//! `TextField`: one line of free text such as a name, a path or a search.
+//! One line of free text such as a name, a path or a search.
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -14,14 +14,13 @@ use super::{paint, ringed_field};
 use crate::agent_status::AgentState;
 use crate::lucide::Lucide;
 
-/// Whether the text passes the caller's check.
 #[derive(Debug, Clone, Copy)]
 enum Validity {
     Valid,
     Invalid,
 }
 
-/// The outline of the field, and of its ring while it has focus.
+/// The field and its focus ring share it.
 const fn look(focused: bool, validity: Validity) -> (Token, Option<Token>) {
     let ring = if focused { Some(Token::Focus) } else { None };
     let border = match (validity, focused) {
@@ -45,7 +44,7 @@ pub(crate) struct TextField {
 }
 
 impl TextField {
-    /// `state` holds the text and the placeholder; the caller subscribes to it for changes.
+    /// `state` holds the text and placeholder; the caller subscribes to it for changes.
     pub(crate) fn new(
         state: &Entity<InputState>,
         label: impl Into<SharedString>,
@@ -84,7 +83,7 @@ impl TextField {
         self
     }
 
-    /// Draws the focus ring without focus, for the gallery.
+    /// For the gallery.
     pub(crate) const fn show_focus(mut self, show: bool) -> Self {
         self.show_focus = show;
         self

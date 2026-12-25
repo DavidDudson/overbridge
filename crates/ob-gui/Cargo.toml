@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 async-channel = "2"
-# the sink for GPUI's own adapter, surface and swapchain errors (already in the graph through gpui)
+# Sink for GPUI's own adapter, surface and swapchain errors.
 log = { version = "0.4", default-features = false }
 gpui = "0.3.0"
 gpui-component = "1.1.0"

@@ -1,5 +1,3 @@
-//! Session behaviour over a scripted terminal: attach, detach, reattach, exit, slow clients, the host registry.
-
 mod support;
 
 use std::fs;
@@ -22,7 +20,7 @@ fn start(fake: &FakePty) -> Result<Arc<Session>, error::Failure> {
     Session::start(fake, &spec(), Size::default(), CAP)
 }
 
-/// Wait until the pump has taken everything emitted so far: a probe client sees the last chunk after it is in the scrollback.
+/// A probe client sees the last chunk once it is in the scrollback.
 fn settle(session: &Session, fake: &support::Fake) -> Option<()> {
     let probe = session.attach();
     fake.emit(b"\0").ok()?;
@@ -165,8 +163,7 @@ fn a_client_that_stops_reading_is_dropped_not_waited_for() {
     for _ in 0..300 {
         fake.emit(b"x").expect("the pump is running");
     }
-    // The pump runs on its own thread: wait until it has taken all 300 chunks. A probe client like `settle` uses would
-    // itself overflow its 256-chunk queue if it attached while most of them were still pending.
+    // Wait for the pump to take all 300 chunks: a probe client like `settle`'s would overflow its 256-chunk queue.
     while session.attach().replay.len() < 300 {
         thread::yield_now();
     }
@@ -383,7 +380,7 @@ fn attaching_never_resizes_and_two_clients_get_one_reply_to_a_query() {
 
 const DEADLINE: Duration = Duration::from_secs(20);
 
-/// Runs the holder on a thread over the scripted terminal, where obd would start a process.
+/// Stands in for the process obd would start.
 struct OnThread(FakePty);
 
 impl Launch for OnThread {
@@ -419,7 +416,7 @@ fn until(mut done: impl FnMut() -> bool) -> bool {
     false
 }
 
-/// What the session shows a new client, until it contains `want`.
+/// Waits for a new client's replay to contain `want`.
 fn shown(session: &Session, want: &str) -> bool {
     let attached = session.attach();
     let mut seen = attached.replay;

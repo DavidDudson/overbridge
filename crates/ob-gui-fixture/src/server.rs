@@ -1,5 +1,3 @@
-//! The unix-socket half: obd's request shapes answered from a [`Table`].
-
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -11,9 +9,9 @@ use crate::data;
 use crate::reply::{Reply, Table};
 use crate::scenario::Scenario;
 
-/// The largest request head read; the GUI sends a few hundred bytes.
+/// The GUI sends a few hundred bytes.
 const MAX_HEAD: usize = 8 * 1024;
-/// How long the stream stays silent before a comment keeps it alive, as obd's heartbeat does.
+/// A silent stream gets a keep-alive comment, as obd's heartbeat does.
 const HEARTBEAT: Duration = Duration::from_secs(15);
 const HELLO_FRAME: &str = ": connected\n\nevent: hello\ndata: {\"schemaVersion\":1}\n\n";
 const HELLO_BODY: &str = "{\"version\":\"fixture\",\"protocol\":1}";
@@ -31,7 +29,7 @@ fn locked(shared: &Shared) -> std::sync::MutexGuard<'_, State> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A running fixture daemon. Dropping it removes its socket.
+/// Dropping it removes its socket.
 #[derive(Debug)]
 pub struct Server {
     sock: PathBuf,
@@ -47,14 +45,14 @@ impl std::fmt::Debug for State {
     }
 }
 
-/// The key a change frame names for a served path: `/view/top/w1` is `top:w1`, `/view/stats` is `stats`.
+/// `/view/top/w1` is `top:w1`, `/view/stats` is `stats`.
 fn changed_key(path: &str) -> Option<String> {
     let rest = path.strip_prefix("/view/")?;
     Some(rest.replacen('/', ":", 1))
 }
 
-/// The frame a new stream starts with: the current seq and, for each served view, the seq it last changed at. The window reads
-/// every view when it sees one, so a window that connects after a `switch` still shows the scenario.
+/// The current seq and each served view's last changed seq. The window reads every view on it, so one that connects after a
+/// `switch` still shows the scenario.
 fn snapshot_frame(state: &State) -> String {
     let keys: serde_json::Map<String, serde_json::Value> = state
         .table
@@ -68,7 +66,7 @@ fn snapshot_frame(state: &State) -> String {
 }
 
 impl State {
-    /// Adds a change stream and returns the snapshot frame it starts with, so no change falls between the two.
+    /// Returns the snapshot frame under the same lock, so no change falls between the two.
     fn subscribe(&mut self, stream: mpsc::Sender<String>) -> String {
         self.streams.push(stream);
 
@@ -82,10 +80,10 @@ fn changed_frame(key: &str, seq: u64) -> String {
 }
 
 impl Server {
-    /// Binds `sock` (replacing a stale file) and serves `scenario` on threads of its own.
+    /// Replaces a stale socket file at `sock` and serves on its own threads.
     ///
     /// # Errors
-    /// The error of binding the socket.
+    /// Binding the socket fails.
     pub fn start(sock: &Path, scenario: Scenario) -> std::io::Result<Self> {
         let _stale = std::fs::remove_file(sock);
         let listener = UnixListener::bind(sock)?;
@@ -109,19 +107,17 @@ impl Server {
         })
     }
 
-    /// The socket the GUI connects to.
     #[must_use]
     pub fn sock(&self) -> &Path {
         &self.sock
     }
 
-    /// The scenario now served.
     #[must_use]
     pub fn scenario(&self) -> Scenario {
         locked(&self.shared).scenario
     }
 
-    /// Serves `scenario` from now on and tells every open change stream that every view of it changed.
+    /// Tells every open change stream that every view changed.
     pub fn switch(&self, scenario: Scenario) {
         let mut state = locked(&self.shared);
         state.scenario = scenario;
@@ -147,7 +143,6 @@ impl Drop for Server {
     }
 }
 
-/// The method and path of a request head.
 fn request_line(head: &str) -> Option<(&str, &str)> {
     let mut words = head.lines().next()?.split(' ');
     let method = words.next()?;
@@ -156,7 +151,7 @@ fn request_line(head: &str) -> Option<(&str, &str)> {
     Some((method, target.split('?').next().unwrap_or(target)))
 }
 
-/// The request head up to its blank line, or none for a client that goes quiet or sends too much.
+/// None for a client that goes quiet or sends too much.
 fn read_head(stream: &mut UnixStream) -> Option<String> {
     stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
     let mut head = Vec::new();
@@ -213,7 +208,7 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
     }
 }
 
-/// The change stream: the hello frame, then what `switch` sends, with a comment while it is quiet.
+/// The hello frame, then what `switch` sends, with a comment while quiet.
 fn follow(mut stream: UnixStream, shared: &Shared) {
     let (tx, rx) = mpsc::channel();
     let snapshot = locked(shared).subscribe(tx);
@@ -251,7 +246,7 @@ mod tests {
         dir.join("s.sock")
     }
 
-    /// The status line and body of one HTTP/1.0 exchange.
+    /// Status line and body of one HTTP/1.0 exchange.
     fn call(sock: &Path, method: &str, path: &str) -> Option<(String, String)> {
         let mut stream = UnixStream::connect(sock).ok()?;
         stream

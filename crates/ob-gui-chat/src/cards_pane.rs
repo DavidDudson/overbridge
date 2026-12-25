@@ -1,5 +1,3 @@
-//! The cards pane: a conversation's tool calls as a cursor-driven list, built for `ob_gui_api::Pane`.
-
 use std::collections::BTreeSet;
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
@@ -7,14 +5,12 @@ use ob_gui_views::ViewLine;
 
 use crate::cards::{Card, ToolCall, card, header_line, hunk_body_lines, hunk_header_line};
 
-/// One hunk of an edit, which the shell shows in the diff pane.
+/// The shell shows it in the diff pane.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HunkTarget {
-    /// The call that made the edit.
     pub call_id: String,
-    /// Absolute path of the edited file.
+    /// Absolute.
     pub path: String,
-    /// Which hunk of the call's patch.
     pub hunk: usize,
 }
 
@@ -24,7 +20,6 @@ enum Row {
     Hunk(usize, usize),
 }
 
-/// The tool calls of one conversation.
 #[derive(Debug, Default)]
 pub struct CardsPane {
     cards: Vec<Card>,
@@ -34,13 +29,12 @@ pub struct CardsPane {
 }
 
 impl CardsPane {
-    /// An empty pane.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Replaces the cards with those of `calls`; `root` is the workspace folder. Returns whether anything to draw changed.
+    /// `root` is the workspace folder. Returns whether anything to draw changed.
     pub fn update(&mut self, calls: &[ToolCall], root: &str) -> bool {
         let cards: Vec<Card> = calls.iter().map(|call| card(call, root)).collect();
         if cards == self.cards {
@@ -52,7 +46,7 @@ impl CardsPane {
         true
     }
 
-    /// The hunk the user asked to see since the last call, once.
+    /// Returns it once.
     pub const fn take_target(&mut self) -> Option<HunkTarget> {
         self.wanted.take()
     }
@@ -76,7 +70,6 @@ impl CardsPane {
         self.cursor = self.cursor.saturating_add_signed(delta).min(last);
     }
 
-    /// The card under the cursor, whichever of its rows it is on.
     fn current(&self) -> Option<(usize, &Card)> {
         let index = match self.rows().get(self.cursor)? {
             Row::Card(index) | Row::Hunk(index, _) => *index,
@@ -127,7 +120,6 @@ impl CardsPane {
         }
     }
 
-    /// The lines of the list, with the cursor on one.
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         if self.cards.is_empty() {

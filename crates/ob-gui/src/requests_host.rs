@@ -1,6 +1,4 @@
-//! The requests pane as the shell holds it: the pane, and what a confirmed decision needs to reach obd.
-//!
-//! No window type here. A decision is a [`Job`] the shell runs off the window's thread; its [`Done`] comes back to
+//! No window types. A decision is a [`Job`] that the shell runs off the window's thread; its [`Done`] returns to
 //! [`RequestsHost::finish`], which shows why obd refused it and takes in the requests read afterwards.
 
 use std::path::PathBuf;
@@ -15,14 +13,13 @@ use crate::daemon::Daemon;
 use crate::proposals_host::is_text;
 use crate::top_host::Prefetched;
 
-/// A read, and a decision to post first when there is one: blocking, so it runs on a background thread.
+/// Blocking: run it on a background thread. Posts the decision, if any, before the read.
 pub(crate) struct Job {
     call: Option<ActionCall>,
     actions: Arc<Mutex<Actions>>,
     daemon: Option<Daemon>,
 }
 
-/// What a [`Job`] came to: why obd refused the decision, and the requests read after it.
 pub(crate) struct Done {
     note: Option<String>,
     body: Result<String, FetchError>,
@@ -45,7 +42,6 @@ impl Job {
     }
 }
 
-/// The requests pane and the line the shell adds under it.
 pub(crate) struct RequestsHost {
     pane: RequestsPane,
     actions: Arc<Mutex<Actions>>,
@@ -54,7 +50,7 @@ pub(crate) struct RequestsHost {
 }
 
 impl RequestsHost {
-    /// A pane that posts through `daemon`; `under_agent` is whether an agent runs this process.
+    /// `under_agent`: an agent runs this process.
     pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>, under_agent: bool) -> Self {
         Self {
             pane: RequestsPane::new(under_agent),
@@ -64,7 +60,7 @@ impl RequestsHost {
         }
     }
 
-    /// A read of the requests with no decision, for when the pane opens.
+    /// For when the pane opens.
     pub(crate) fn reader(&self) -> Job {
         Job {
             call: None,
@@ -99,8 +95,7 @@ impl RequestsHost {
     pub(crate) const fn writing(&self) -> bool {
         self.pane.writing()
     }
-
-    /// Takes in a read of the requests. Returns whether to redraw.
+    /// Returns whether to redraw.
     pub(crate) fn apply(&mut self, body: Result<String, FetchError>) -> bool {
         let fetch = Prefetched {
             path: ViewKey::Requests.path(),
@@ -110,13 +105,11 @@ impl RequestsHost {
         self.pane.refresh(&fetch)
     }
 
-    /// Takes in what a job came to.
     pub(crate) fn finish(&mut self, done: Done) {
         self.note = done.note;
         self.apply(done.body);
     }
 
-    /// What to draw: the pane's lines and the reason obd refused the last decision.
     pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
         let mut lines = self.pane.view();
         if let Some(note) = &self.note {

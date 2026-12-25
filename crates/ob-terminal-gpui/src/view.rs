@@ -1,5 +1,3 @@
-//! The terminal pane's GPUI view: paints a snapshot and reports input as [`TerminalEvent`]s.
-
 use std::ops::Range;
 
 use gpui::{
@@ -21,20 +19,17 @@ use crate::grid::{Metrics, advance_cells};
 use crate::keys::key_event;
 use crate::palette::Palette;
 
-/// How the pane looks. Every field has a default.
 #[derive(Debug, Clone)]
 pub struct TerminalConfig {
-    /// Monospace font family.
     pub font_family: SharedString,
-    /// Families tried for glyphs the main font lacks (symbols, emoji, CJK).
+    /// For glyphs the main font lacks (symbols, emoji, CJK).
     pub fallbacks: Vec<String>,
-    /// Text size in pixels.
+    /// Pixels.
     pub font_size: f32,
-    /// Row height in pixels.
+    /// Pixels.
     pub line_height: f32,
-    /// Whether contextual ligatures are drawn: only for a pane that runs an editor.
+    /// Only for a pane that runs an editor.
     pub ligatures: bool,
-    /// Colours.
     pub palette: Palette,
 }
 
@@ -58,60 +53,42 @@ impl Default for TerminalConfig {
     }
 }
 
-/// How a pointer event moved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PointerPhase {
-    /// A button went down.
     Down,
-    /// The pointer moved with a button held.
     Drag,
-    /// A button came up.
     Up,
 }
 
-/// What the view asks of its host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TerminalEvent {
-    /// A key went down, repeated or came up; encode it with `ob_terminal::encode_key`.
+    /// Encode with `ob_terminal::encode_key`.
     Key(KeyEvent),
-    /// Text the input method committed; write it as typed text.
+    /// Committed by the input method; write as typed text.
     Text(String),
-    /// The pane holds this many columns and rows now.
     Resize {
-        /// Width in cells.
         columns: u16,
-        /// Height in rows.
         rows: u16,
     },
-    /// The pointer did something over a cell.
     Pointer {
-        /// What happened.
         phase: PointerPhase,
-        /// The button.
         button: TermButton,
-        /// The cell.
         cell: CellPoint,
-        /// The half of the cell.
         side: CellSide,
-        /// Modifiers held.
         modifiers: Modifiers,
-        /// Clicks so far, one for a plain press.
+        /// One for a plain press.
         clicks: usize,
     },
-    /// The wheel moved; positive lines scroll down.
+    /// Positive lines scroll down.
     Scroll {
-        /// Whole rows.
         lines: i32,
-        /// The cell under the pointer.
         cell: CellPoint,
-        /// Modifiers held.
         modifiers: Modifiers,
     },
 }
 
 type Sink = Box<dyn FnMut(TerminalEvent)>;
 
-/// Where the grid sits in the window, and how big a cell is.
 #[derive(Clone, Copy)]
 struct Frame {
     left: f32,
@@ -152,7 +129,6 @@ impl Frame {
     }
 }
 
-/// The terminal pane's view.
 pub struct TerminalView {
     focus: FocusHandle,
     snapshot: Snapshot,
@@ -161,14 +137,14 @@ pub struct TerminalView {
     bounds: Bounds<Pixels>,
     grid: (u16, u16),
     preedit: String,
-    /// Where the last drag report was, so a move inside the same half cell is not reported again.
+    /// So a move inside the same half cell is not reported again.
     last_drag: Option<(CellPoint, CellSide)>,
     sink: Sink,
 }
 
 impl TerminalView {
-    /// A view that reports its events to `sink`. The sink runs inside the view's own update (a `Resize` arrives
-    /// while it paints), so it must not update this view: queue the event and act on it later.
+    /// `sink` runs inside the view's own update (a `Resize` arrives during paint), so it must not update this view:
+    /// queue the event and act on it later.
     pub fn new(
         cx: &mut Context<'_, Self>,
         config: TerminalConfig,
@@ -200,18 +176,16 @@ impl TerminalView {
         }
     }
 
-    /// The handle that decides whether keys reach this view.
     #[must_use]
     pub const fn focus_handle(&self) -> &FocusHandle {
         &self.focus
     }
 
-    /// Draws with `palette` from the next frame.
+    /// From the next frame.
     pub const fn set_palette(&mut self, palette: Palette) {
         self.config.palette = palette;
     }
 
-    /// Shows a new snapshot.
     pub fn set_snapshot(&mut self, snapshot: Snapshot, cx: &mut Context<'_, Self>) {
         self.snapshot = snapshot;
         cx.notify();
@@ -259,7 +233,7 @@ impl TerminalView {
         )
     }
 
-    /// Reports a key; false when the terminal has no use for it.
+    /// False when the terminal has no use for the key.
     fn key(&mut self, keystroke: &gpui::Keystroke, kind: KeyKind) -> bool {
         key_event(keystroke, kind).is_some_and(|event| {
             self.emit(TerminalEvent::Key(event));
@@ -368,7 +342,7 @@ fn color(palette: &Palette, paint: Paint) -> Hsla {
     Hsla::from(rgb(palette.resolve(paint)))
 }
 
-/// The face of a cell. Without ligatures the terminal shows the exact characters.
+/// Without ligatures the terminal shows the exact characters.
 fn face(config: &TerminalConfig, style: &Style) -> Font {
     Font {
         family: config.font_family.clone(),
@@ -460,20 +434,18 @@ fn paint_cursor(view: &TerminalView, frame: Frame, cursor: Cursor, window: &mut 
     }
 }
 
-/// Where a run goes, and how.
 #[derive(Clone, Copy)]
 struct Place {
     frame: Frame,
     row: usize,
-    /// Colour painted under each glyph's cells first.
+    /// Painted under each glyph's cells first.
     backdrop: Option<u32>,
-    /// Place each character on its own, taking the cells its glyph measures, even when the run has no wide ones.
+    /// Place each character by its measured cells even when the run has no wide ones.
     per_char: bool,
 }
 
-/// Paints one run. Glyphs sit on the cell grid: a run of single cell characters is shaped with each glyph forced to
-/// the cell width, so a fallback font's glyphs do not drift; a run with wide characters is placed character by
-/// character, each taking the cells its glyph measures.
+/// Keeps glyphs on the cell grid: a single-cell run forces each glyph to the cell width, so fallback fonts do not
+/// drift; a run with wide characters places each by the cells its glyph measures.
 fn paint_run(view: &TerminalView, place: Place, run: &Run, window: &mut Window, cx: &mut App) {
     let Place {
         frame,
@@ -519,8 +491,7 @@ fn paint_run(view: &TerminalView, place: Place, run: &Run, window: &mut Window, 
     }
 }
 
-/// Paints the box-drawing characters of a run of single cell characters as quads. Returns the run with those characters
-/// blanked, for the font to paint the rest; none when the run has no such character.
+/// Returns the run with those characters blanked for the font, or none when it has none.
 fn paint_box_drawing(
     view: &TerminalView,
     place: Place,

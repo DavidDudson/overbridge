@@ -1,4 +1,4 @@
-//! A scripted terminal: the test feeds output and ends the child; no process runs.
+//! A scripted terminal; no process runs.
 
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
@@ -22,7 +22,7 @@ impl Fake {
             .map_or(Ok(()), |out| out.send(bytes.to_vec()))
     }
 
-    /// The child exits but a descendant still holds the terminal: the output stream stays open.
+    /// A descendant still holds the terminal, so the output stream stays open.
     pub(crate) fn exit_leaving_stream_open(&self, code: i32) -> Result<(), SendError<ExitInfo>> {
         self.exit.send(ExitInfo {
             code: Some(code),
@@ -30,7 +30,7 @@ impl Fake {
         })
     }
 
-    /// The child exits: the output stream ends, then the wait returns.
+    /// The output stream ends, then the wait returns.
     pub(crate) fn finish(&mut self, code: i32) -> Result<(), SendError<ExitInfo>> {
         self.out = None;
         self.exit.send(ExitInfo {
@@ -104,7 +104,6 @@ impl Waiter for Wait {
     }
 }
 
-/// Hands each spawned fake to the test through `take`.
 #[derive(Clone, Default)]
 pub(crate) struct FakePty {
     made: Arc<Mutex<Vec<Fake>>>,

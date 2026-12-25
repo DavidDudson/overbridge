@@ -1,6 +1,5 @@
-//! Time the terminal model on a busy screen: `cargo run --release -p ob-terminal --example bench`.
-//! The budget is the 16.7 ms frame the GUI panes draw in (#590 spike); these numbers are what the model adds before
-//! a glyph is drawn. It exits 1 when a snapshot is over the frame.
+//! Time the terminal model adds on a busy screen before any glyph is drawn, against a 16.7 ms frame; exits 1 when
+//! a snapshot is over. Run: `cargo run --release -p ob-terminal --example bench`
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -18,7 +17,7 @@ const FRAME_BUDGET_MS: f64 = 16.7;
 const PAGE_BYTES: usize = 4096;
 const MIB: f64 = 1_048_576.0;
 
-/// A line of `COLUMNS` characters with a colour change every ten, like syntax highlighted output.
+/// A colour change every ten characters, like syntax highlighted output.
 fn coloured_line(seed: usize) -> std::io::Result<String> {
     let mut line = String::new();
     for chunk in 0..COLUMNS / 10 {

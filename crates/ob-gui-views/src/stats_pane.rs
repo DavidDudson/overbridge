@@ -1,5 +1,4 @@
-//! The stats pane: the findings tables with their rates, the reasons and the idle claims, built for
-//! `ob_gui_api::Pane`. Nothing here draws: the shell paints the [`ViewLine`]s.
+//! Findings tables with rates, reasons and idle claims.
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::Stats;
@@ -26,7 +25,6 @@ const SORTS: [(Column, &str); 6] = [
     (Column::Noise, "noise"),
 ];
 
-/// The review statistics.
 #[derive(Debug, Default)]
 pub struct StatsPane {
     slot: Slot<Stats>,
@@ -35,19 +33,18 @@ pub struct StatsPane {
 }
 
 impl StatsPane {
-    /// An empty pane; nothing shows until the first [`refresh`](Self::refresh).
+    /// Empty until the first [`refresh`](Self::refresh).
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// The view this pane reads, which a `changed` frame names.
     #[must_use]
     pub const fn view_key() -> ViewKey {
         ViewKey::Stats
     }
 
-    /// Reads the statistics again. Returns whether anything to draw changed.
+    /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         self.slot.refresh(fetch, &Self::view_key())
     }
@@ -59,7 +56,6 @@ impl StatsPane {
             .unwrap_or((Which::Sources, "sources"))
     }
 
-    /// The lines: tab strip, the table, the reasons and the idle claims.
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
@@ -83,7 +79,7 @@ impl StatsPane {
             ),
             Token::InkMuted,
         ));
-        // The key reads A to Z; every count reads biggest first.
+        // Key sorts A to Z; counts sort biggest first.
         let order = sort.map(|(column, _name)| (column, column != Column::Key));
         for row in table(stats, which, order) {
             out.push(stat_line(&row));
@@ -265,7 +261,7 @@ mod tests {
         assert_eq!(pane.key(&key), KeyOutcome::Consumed);
     }
 
-    /// Lines with their runs of spaces squeezed to one, so column widths do not matter.
+    /// Squeezes runs of spaces so column widths do not matter.
     fn squeezed(pane: &mut StatsPane) -> Vec<String> {
         pane.view()
             .iter()

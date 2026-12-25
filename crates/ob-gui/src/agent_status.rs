@@ -1,5 +1,4 @@
-//! `AgentStatus`: what an agent is doing, as a glyph and a word. Each glyph has its own silhouette, so a state never
-//! depends on its colour.
+//! Each glyph has its own silhouette, so a state never depends on its colour.
 
 use gpui::{
     App, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, div, px, rgb, svg,
@@ -65,7 +64,6 @@ impl AgentState {
         }
     }
 
-    /// The path the asset source serves the glyph under, and its drawing.
     pub(crate) const fn asset(self) -> (&'static str, &'static [u8]) {
         match self {
             Self::Running => glyph!("running"),
@@ -96,7 +94,7 @@ impl AgentStatus {
         }
     }
 
-    /// Leaves the word out, for a row whose label says what the glyph is about.
+    /// For a row whose label says what the glyph is about.
     pub(crate) const fn glyph_only(mut self) -> Self {
         self.word = false;
         self
