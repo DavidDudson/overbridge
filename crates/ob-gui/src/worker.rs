@@ -509,6 +509,39 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn a_retry_ends_the_wait_before_the_next_attempt() {
+        let (events, arrived) = async_channel::unbounded();
+        let sock = PathBuf::from("/nonexistent/s.sock");
+        let hour = ob_units::Duration::from(ob_units::Millis::from(3_600_000));
+        let worker = Worker {
+            ws: None,
+            section: GuiViewsSection {
+                reconnect_delay: hour,
+                reconnect_max: hour,
+                ..GuiViewsSection::default()
+            },
+            daemon: Daemon::new(sock.clone(), Duration::from_secs(2)),
+            presser: Daemon::new(sock, Duration::from_secs(2)),
+            events,
+        };
+        let (retry, stop) = mpsc::channel();
+        std::thread::spawn(move || worker.watch(&stop));
+        let (seen, closed) = mpsc::channel();
+        let is_closed = |event| matches!(event, Event::Stream(Signal::Closed));
+        std::thread::spawn(move || {
+            std::iter::from_fn(|| arrived.recv_blocking().ok())
+                .filter_map(|event| is_closed(event).then(|| seen.send(())))
+                .for_each(drop);
+        });
+        let limit = Duration::from_secs(1);
+        closed.recv_timeout(limit).expect("the first attempt fails");
+
+        retry.send(()).expect("the watch is waiting");
+
+        closed.recv_timeout(limit).expect("a second attempt fails");
+    }
+
     /// Answers each connection with the next canned reply and returns the request lines it saw.
     fn answer_each(
         replies: Vec<&'static str>,
