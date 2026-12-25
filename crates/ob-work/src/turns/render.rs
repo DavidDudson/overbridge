@@ -173,7 +173,7 @@ pub fn turns(
         );
 
         out.push(if index == selected {
-            inverse(&strip_ansi(&padded))
+            inverse(&strip_ansi(&padded).replace('\u{1b}', ""))
         } else {
             padded
         });

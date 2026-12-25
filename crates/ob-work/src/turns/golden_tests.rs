@@ -400,3 +400,31 @@ fn a_turn_shows_the_context_its_stop_records_added() {
     // newest first
     assert_eq!(cells, ["+1k", "−80k", "+12k", "—"]);
 }
+
+#[test]
+fn the_selected_row_drops_the_escape_of_a_cut_sequence() {
+    let entries = [RingTurn {
+        at: 1_000,
+        ended_at: Some(6_000),
+        ended: true,
+        prompt: Some("red \u{1b}[3\u{2026}".to_owned()),
+        files: Vec::new(),
+    }];
+    let entries = entries_of(&entries, &[], 10_000);
+    let expanded = BTreeSet::new();
+    let rows = rows_of(&entries, &expanded, &clock);
+    let view = View {
+        size: PaneSize {
+            width: 80,
+            height: 10,
+        },
+        top: 0,
+        note: None,
+    };
+
+    let lines = turns(&rows, &TurnsState::default(), &view, &clock);
+    let selected = strip_ansi(&lines[1]);
+
+    assert!(selected.contains("red [3"), "{selected:?}");
+    assert!(!selected.contains('\u{1b}'), "{selected:?}");
+}
