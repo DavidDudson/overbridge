@@ -200,6 +200,12 @@ impl Diffs {
         Ok(self.keep_folders(workspace, loaded))
     }
 
+    pub(crate) fn ensure(&mut self, workspace: &str) {
+        self.panes
+            .entry(workspace.to_owned())
+            .or_insert_with(|| DiffPane::new(Vec::new(), self.theme.clone(), pane_config()));
+    }
+
     /// Reloads its files each time it is asked to open.
     pub(crate) fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
         let shown = self.read(workspace)?;

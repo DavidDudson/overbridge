@@ -15,6 +15,7 @@ mod context_gauge;
 mod controller;
 mod controls;
 mod daemon;
+mod diff_column;
 mod diffs;
 mod disconnected_banner;
 mod empty_state;
