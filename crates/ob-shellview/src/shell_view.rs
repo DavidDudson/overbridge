@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 
 use regress::Regex;
 
+use crate::ast;
 use crate::comments::blank_comment_quotes;
 use crate::js::{self, group, is_match, re, replace_with, sub, trim, trim_end, words};
 
@@ -25,26 +26,13 @@ macro_rules! data_flags {
     };
 }
 
-macro_rules! quoted {
-    () => {
-        r#""(?:[^"\\]|\\[\s\S])*"|'[^']*'"#
-    };
-}
-
 static CODE_PIPE: LazyLock<Regex> = LazyLock::new(|| re(code_pipe!(), ""));
 static CODE_PIPE_AFTER: LazyLock<Regex> =
     LazyLock::new(|| re(concat!(r"^[^;&|\n]*", code_pipe!()), ""));
-static QUOTED: LazyLock<Regex> = LazyLock::new(|| re(quoted!(), "g"));
 static SUBSTITUTION: LazyLock<Regex> =
     LazyLock::new(|| re(r"\$\((?:[^()]|\([^()]*\))*\)|`[^`]*`", "g"));
 static SPLIT_BEFORE: LazyLock<Regex> = LazyLock::new(|| re(r"[;&|(`]|\$\(", "g"));
 static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| re(r"^\w+=", ""));
-static HEREDOC_OP: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        r#"(?<!<)<<(-?)\s*(?:'([^']*)'|"([^"]*)"|\\?([A-Za-z_]\w*))"#,
-        "g",
-    )
-});
 static BACKTICKED: LazyLock<Regex> = LazyLock::new(|| {
     re(
         concat!("(", data_flags!(), r#")(?:=|\s+)"((?:[^"\\]|\\[\s\S])*)""#),
@@ -52,24 +40,9 @@ static BACKTICKED: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 static ESCAPE: LazyLock<Regex> = LazyLock::new(|| re(r"\\[\s\S]", "g"));
-static ESCAPE_DOT: LazyLock<Regex> = LazyLock::new(|| re(r"\\.", "g"));
 static BACKTICK_PAIR: LazyLock<Regex> = LazyLock::new(|| re(r"`[^`]*`", ""));
-static FLAGGED: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        concat!("(", data_flags!(), r"(?:=|\s+))(", quoted!(), ")"),
-        "g",
-    )
-});
-static PRINTED: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        concat!(
-            r"((?:^|[;&|\n(]\s*)(?:echo|printf)\b)([^;&|\n]*)(",
-            code_pipe!(),
-            ")?"
-        ),
-        "g",
-    )
-});
+static DATA_FLAG_BEFORE: LazyLock<Regex> =
+    LazyLock::new(|| re(concat!(data_flags!(), r"(?:=|\s+)$"), ""));
 static CD: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r#"^\s*(?:[({]\s*)*(?:(?:builtin|command)\s+)?(?:cd|pushd)\s+(?:(?:-[LPe@n]+|--)\s+)*("[^"]*"|'[^']*'|(?:\$\([^()]*\)|[^\s;&|()<>])+)(?:\s*(?:\d*>>?|&>>?|<)&?\s*[^\s;&|()<>]+)*\s*[)}]*\s*$"#,
@@ -128,94 +101,33 @@ fn receives_code(before: &str, after: &str) -> bool {
     !seen
 }
 
-/// A `<<` inside an open quote is text.
-fn inside_quote(prefix: &str) -> bool {
-    // a command substitution opens a fresh quoting context
-    let sub_at = [prefix.rfind("$("), prefix.rfind('`')]
-        .into_iter()
-        .flatten()
-        .max();
-    let tail = sub_at.map_or(prefix, |index| js::from(prefix, index.saturating_add(1)));
-    let bare = replace_with(&ESCAPE_DOT, tail, true, |_| String::new());
-
-    bare.matches('\'').count() % 2 == 1 || bare.matches('"').count() % 2 == 1
-}
-
-/// A `<<-` heredoc ignores leading tabs.
-fn terminator_at(lines: &[&str], from: usize, word: &str, tabs: bool) -> Option<usize> {
-    lines
-        .iter()
-        .enumerate()
-        .skip(from)
-        .find(|(_, line)| {
-            (if tabs {
-                line.trim_start_matches('\t')
-            } else {
-                line
-            }) == word
-        })
-        .map(|(index, _)| index)
-}
-
-fn lines_in<'a>(lines: &'a [&'a str], from: usize, to: usize) -> &'a [&'a str] {
-    lines.get(from..to).unwrap_or_default()
-}
-
 /// Removes only data heredocs (`cat`, `python3 -`, `git commit -F -`); the terminator line stays.
+#[must_use]
 pub fn strip_heredocs(cmd: &str) -> String {
-    let lines: Vec<&str> = cmd.split('\n').collect();
-    let mut out: Vec<&str> = Vec::new();
-    let mut index = 0;
+    let Some(found) = ast::heredocs(cmd) else {
+        return cmd.to_owned();
+    };
+    let mut data: Vec<std::ops::Range<usize>> = Vec::new();
 
-    while let Some(&line) = lines.get(index) {
-        out.push(line);
+    for heredoc in found {
+        let head = cmd.get(..heredoc.operator.start).unwrap_or_default();
+        let before = head
+            .rfind('\n')
+            .map_or(head, |index| js::from(head, index.saturating_add(1)));
+        let tail = js::from(cmd, heredoc.operator.end);
+        let after = tail.split('\n').next().unwrap_or_default();
 
-        let mut next = index.saturating_add(1);
-        let mut stop = false;
-
-        for op in HEREDOC_OP.find_iter(line) {
-            let before = sub(line, 0, op.start());
-            let earlier = out.get(..out.len().saturating_sub(1)).unwrap_or_default();
-            let prefix = if earlier.is_empty() {
-                before.to_owned()
-            } else {
-                format!("{}\n{before}", earlier.join("\n"))
-            };
-
-            // quote state runs across lines: an earlier open quote makes this << text
-            if inside_quote(&prefix) {
-                continue;
-            }
-
-            let word = group(&op, line, 2)
-                .or_else(|| group(&op, line, 3))
-                .or_else(|| group(&op, line, 4))
-                .unwrap_or("");
-            let tabs = group(&op, line, 1) == Some("-");
-
-            let Some(end) = terminator_at(&lines, next, word, tabs) else {
-                stop = true;
-                break;
-            };
-
-            if receives_code(before, js::from(line, op.end())) {
-                out.extend_from_slice(lines_in(&lines, next, end));
-            }
-
-            out.extend(lines.get(end).copied());
-            next = end.saturating_add(1);
+        if !receives_code(before, after) {
+            data.push(heredoc.body_rows);
         }
-
-        if stop {
-            out.extend_from_slice(lines.get(index.saturating_add(1)..).unwrap_or_default());
-
-            break;
-        }
-
-        index = next;
     }
 
-    out.join("\n")
+    cmd.split('\n')
+        .enumerate()
+        .filter(|(row, _)| !data.iter().any(|rows| rows.contains(row)))
+        .map(|(_, line)| line)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Command substitutions are kept, since they run.
@@ -248,37 +160,46 @@ pub fn backticked_data(cmd: &str) -> Option<String> {
     })
 }
 
+fn blank_where(text: &str, pick: impl Fn(&ast::Quoted) -> bool) -> String {
+    let Some(found) = ast::quoted(text) else {
+        return text.to_owned();
+    };
+    let mut out = String::new();
+    let mut done = 0;
+
+    for quoted in found {
+        if quoted.span.start < done || !pick(&quoted) {
+            continue;
+        }
+
+        out.push_str(text.get(done..quoted.span.start).unwrap_or_default());
+        out.push_str(&blank(text.get(quoted.span.clone()).unwrap_or_default()));
+        done = quoted.span.end;
+    }
+
+    out.push_str(js::from(text, done));
+    out
+}
+
 /// Removes data heredoc bodies, message flag values and `echo`/`printf` strings.
 #[must_use]
 pub fn shell_view(cmd: &str) -> String {
-    let stripped = blank_comment_quotes(&strip_heredocs(cmd));
+    let stripped = strip_heredocs(cmd);
+    let blanked = blank_where(&stripped, |quoted| {
+        let before = stripped.get(..quoted.span.start).unwrap_or_default();
 
-    let flagged = replace_with(&FLAGGED, &stripped, true, |found| {
-        let flag = group(found, &stripped, 1).unwrap_or("");
-        let span = group(found, &stripped, 2).unwrap_or("");
-
-        format!("{flag}{}", blank(span))
-    });
-
-    replace_with(&PRINTED, &flagged, true, |found| {
-        let all = group_all(found, &flagged);
-        let head = group(found, &flagged, 1).unwrap_or("");
-        let rest = group(found, &flagged, 2).unwrap_or("");
+        if is_match(&DATA_FLAG_BEFORE, before) {
+            return true;
+        }
 
         // text piped to a shell runs
-        if found.group(3).is_some() {
-            all.to_owned()
-        } else {
-            format!(
-                "{head}{}",
-                replace_with(&QUOTED, rest, true, |quoted| blank(group_all(quoted, rest)))
-            )
-        }
-    })
-}
+        quoted.command.as_ref().is_some_and(|(name, end)| {
+            matches!(name.as_str(), "echo" | "printf")
+                && !is_match(&CODE_PIPE_AFTER, js::from(&stripped, *end))
+        })
+    });
 
-fn group_all<'a>(found: &regress::Match, text: &'a str) -> &'a str {
-    text.get(found.range()).unwrap_or("")
+    blank_comment_quotes(&blanked)
 }
 
 /// The folder a leading `cd` in one simple command moves to, as written; none for no `cd`, an option-only one or a
@@ -308,32 +229,52 @@ pub fn cd_unresolved(piece: &str) -> bool {
 /// For the path scan only: a quoted phrase is no path, so it is blanked.
 #[must_use]
 pub fn path_view(view: &str) -> String {
-    replace_with(&QUOTED, view, true, |found| {
-        let span = group_all(found, view);
+    blank_where(view, |quoted| {
+        let span = view.get(quoted.span.clone()).unwrap_or_default();
         let inner = sub(span, 1, span.len().saturating_sub(1));
         let first = words(trim(inner)).next().unwrap_or("");
 
         if !is_match(&HAS_WS, inner)
             || is_match(&ROOTED, first)
             || is_match(&PARENT, first)
-            || is_match(&AFTER_REDIRECT, sub(view, 0, found.start()))
+            || is_match(&AFTER_REDIRECT, sub(view, 0, quoted.span.start))
         {
-            return span.to_owned();
+            return false;
         }
 
         // a phrase piped into a shell runs
-        if is_match(&CODE_PIPE_AFTER, js::from(view, found.end())) {
-            return span.to_owned();
+        if is_match(&CODE_PIPE_AFTER, js::from(view, quoted.span.end)) {
+            return false;
         }
 
-        let previous = words(trim_end(sub(view, 0, found.start())))
+        let previous = words(trim_end(sub(view, 0, quoted.span.start)))
             .last()
             .unwrap_or("");
 
-        if is_match(&SCRIPT_CARRIER, previous) {
-            span.to_owned()
-        } else {
-            blank(span)
-        }
+        !is_match(&SCRIPT_CARRIER, previous)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::{shell_view, strip_heredocs};
+
+    #[rstest]
+    #[case::inexact_terminator("cat <<'PY'\nx\nPY & ls", "cat <<'PY'\nx\nPY & ls")]
+    #[case::blank_body("cat <<E\n\nE", "cat <<E\nE")]
+    #[case::code_receiver("bash <<E\nrm x\nE", "bash <<E\nrm x\nE")]
+    fn strips(#[case] cmd: &str, #[case] want: &str) {
+        assert_eq!(strip_heredocs(cmd), want);
+    }
+
+    #[rstest]
+    #[case::pipe_inside_quotes("echo 'a | bash' > f", "echo '' > f")]
+    #[case::piped_to_a_shell("echo 'rm x' | sh", "echo 'rm x' | sh")]
+    #[case::assignment_is_not_an_argument("X=\"q v\" printf a", "X=\"q v\" printf a")]
+    #[case::unparsed("echo 'x", "echo 'x")]
+    fn views(#[case] cmd: &str, #[case] want: &str) {
+        assert_eq!(shell_view(cmd), want);
+    }
 }

@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use tree_sitter::{Node, Parser, Tree};
 
 use crate::split::Refused;
@@ -195,6 +197,117 @@ fn refusal(node: Node<'_>, source: &str) -> Option<Refused> {
         "heredoc_redirect" => Some(Refused::Redirection),
         _ => None,
     }
+}
+
+pub(crate) struct Heredoc {
+    pub(crate) operator: Range<usize>,
+    pub(crate) body_rows: Range<usize>,
+}
+
+fn heredoc_of(redirect: Node<'_>, source: &str) -> Option<Heredoc> {
+    let kids = children(redirect);
+    let find = |kind: &str| kids.iter().copied().find(|child| child.kind() == kind);
+    let start = find("heredoc_start")?;
+    let end = find("heredoc_end")?;
+    let delimiter = unquote(text(start, source));
+    let line = source.split('\n').nth(end.start_position().row)?;
+    let dashed = text(redirect, source).starts_with("<<-");
+    let closing = if dashed {
+        line.trim_start_matches('\t')
+    } else {
+        line
+    };
+
+    if closing != delimiter {
+        return None;
+    }
+
+    let mut from = find("heredoc_body").map_or_else(
+        || end.start_position().row,
+        |body| body.start_position().row,
+    );
+    let after_operator = start.start_position().row.saturating_add(1);
+
+    let lines: Vec<_> = source.split('\n').collect();
+
+    while from > after_operator
+        && lines
+            .get(from.saturating_sub(1))
+            .is_some_and(|above| above.trim().is_empty())
+    {
+        from = from.saturating_sub(1);
+    }
+
+    Some(Heredoc {
+        operator: redirect.start_byte()..start.end_byte(),
+        body_rows: from.max(after_operator)..end.start_position().row,
+    })
+}
+
+fn sound_tree(source: &str) -> Option<Tree> {
+    tree_of(source).filter(|tree| !tree.root_node().has_error())
+}
+
+pub(crate) fn heredocs(source: &str) -> Option<Vec<Heredoc>> {
+    let tree = sound_tree(source)?;
+    let mut out = Vec::new();
+    let mut pending = vec![tree.root_node()];
+
+    while let Some(node) = pending.pop() {
+        if node.kind() == "heredoc_redirect" {
+            out.push(heredoc_of(node, source)?);
+        }
+
+        if node.kind() != "heredoc_body" {
+            pending.extend(children(node).into_iter().rev());
+        }
+    }
+
+    Some(out)
+}
+
+pub(crate) struct Quoted {
+    pub(crate) span: Range<usize>,
+    pub(crate) command: Option<(String, usize)>,
+}
+
+fn command_of(node: Node<'_>, source: &str) -> Option<(String, usize)> {
+    let mut at = node;
+
+    while let Some(parent) = at.parent() {
+        match parent.kind() {
+            "command" => {
+                let name = parent.child_by_field_name("name")?;
+
+                return Some((unquote(text(name, source)), parent.end_byte()));
+            }
+            "command_substitution" | "process_substitution" | "variable_assignment" => {
+                return None;
+            }
+            _ => at = parent,
+        }
+    }
+
+    None
+}
+
+pub(crate) fn quoted(source: &str) -> Option<Vec<Quoted>> {
+    let tree = sound_tree(source)?;
+    let mut out = Vec::new();
+    let mut pending = vec![tree.root_node()];
+
+    while let Some(node) = pending.pop() {
+        if matches!(node.kind(), "string" | "raw_string") {
+            out.push(Quoted {
+                span: node.byte_range(),
+                command: command_of(node, source),
+            });
+        }
+
+        pending.extend(children(node).into_iter().rev());
+    }
+
+    Some(out)
 }
 
 fn walk(source: &str, depth: usize, script: &mut Script) {
