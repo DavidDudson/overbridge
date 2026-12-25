@@ -96,6 +96,11 @@ impl WorklistPane {
         chip_states(self.slot.model(), &self.chips)
     }
 
+    #[must_use]
+    pub fn filter(&self) -> &str {
+        &self.query.filter
+    }
+
     pub const fn take_filter_focus(&mut self) -> bool {
         std::mem::replace(&mut self.wants_filter, false)
     }

@@ -2919,6 +2919,68 @@ mod tests {
         );
     }
 
+    #[gpui::test]
+    fn the_ticket_filter_takes_typing_until_escape_or_enter(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.toggle_tab(Tab::Work, window, cx));
+        });
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("/");
+        cx.run_until_parked();
+        cx.simulate_input("label:ui");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        let entered = shell.update(cx, |shell, _| shell.tabs.work().filter().to_owned());
+        cx.simulate_input("x");
+        cx.run_until_parked();
+        let after_enter = shell.update(cx, |shell, _| shell.tabs.work().filter().to_owned());
+
+        cx.simulate_keystrokes("/");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let escaped = shell.update(cx, |shell, cx| {
+            (
+                shell.tabs.work().filter().to_owned(),
+                shell.work_filter.read(cx).value().to_string(),
+            )
+        });
+
+        assert_eq!(
+            (entered, after_enter, escaped),
+            (
+                "label:ui".to_owned(),
+                "label:ui".to_owned(),
+                (String::new(), String::new())
+            )
+        );
+    }
+
     #[test]
     fn what_focus_leaves_out_is_counted_in_files_and_lines() {
         assert_eq!(
