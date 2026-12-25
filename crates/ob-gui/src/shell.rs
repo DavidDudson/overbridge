@@ -29,15 +29,16 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, GuiViewsSection, ViewLine, start_call, std_duration,
+    ActionCall, DiffTarget, FetchError, GuiViewsSection, ViewLine, cleanup_call, start_call,
+    std_duration,
 };
-use ob_proto::gui::{LocalWork, WorkRow};
+use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{Actions, DOWN};
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
-use crate::card_menu::{Choice as MenuChoice, more, pull_request};
+use crate::card_menu::pull_request;
 use crate::changes::Change;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_waiting,
@@ -59,9 +60,11 @@ use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
 use crate::key_groups::Place;
+use crate::launch;
 use crate::layout::{Layout, TopRow, diff_files, layout};
 use crate::lines_view;
 use crate::lucide::Lucide;
+use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::options::Options;
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
@@ -117,6 +120,7 @@ const fn header_height(placement: Placement) -> u16 {
 const APP_LIMIT: Duration = Duration::from_secs(60);
 const LOCAL_READ: Duration = Duration::from_secs(60);
 const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
+const MENU_READ: Duration = Duration::from_secs(40);
 const SETTLE: Duration = Duration::from_secs(3);
 /// Wait after the idle hold before a bench run prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
@@ -290,6 +294,8 @@ pub(crate) struct Shell {
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
     more: MoreMenu,
+    top_menu: Option<(String, Result<TopMenu, String>)>,
+    cleanup_armed: Option<(String, Instant)>,
     over: DiffOver,
     /// The key handler opens it.
     edit_request: Option<(usize, Option<usize>)>,
@@ -395,6 +401,8 @@ impl Shell {
             tab_actions,
             diff_column: DiffColumn::default(),
             more: MoreMenu::default(),
+            top_menu: None,
+            cleanup_armed: None,
             over: DiffOver::default(),
             edit_request: None,
             diff_error: None,
@@ -1628,6 +1636,7 @@ impl Shell {
             && self.controller.workspaces().focused() == Some(ws.as_str())
         {
             self.controller.apply_top(text).unwrap_or_default();
+            self.read_menu(ws, cx);
         }
         if self.top.as_mut().is_some_and(|top| top.host.apply(event)) {
             cx.notify();
@@ -1849,6 +1858,7 @@ impl Shell {
             commands,
             buttons,
             header: &self.header_entries(),
+            more: &workspaces.focused().map_or_default(|ws| self.more_rows(ws)),
         });
         let palette = cx.new(|cx| {
             CommandPalette::new(model.groups, self.recents.clone(), &self.theme, window, cx)
@@ -1902,6 +1912,11 @@ impl Shell {
                 self.carry_out(outcome, window, cx);
             }
             Choice::Header(action) => self.header_action(action, cx),
+            Choice::More(what) => {
+                if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
+                    self.more_action(&ws, &what, window, cx);
+                }
+            }
             // Numbered by the list as it is now, which may differ from what the entry showed.
             Choice::Workspace(ws) => match self.number_of(&ws) {
                 Some(number) => self.replay(&format!("alt-{number}"), window, cx),
@@ -2673,6 +2688,11 @@ impl Shell {
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
             Outcome::More => self.open_more(window, cx),
+            Outcome::Menu(what) => {
+                if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
+                    self.more_action(&ws, &what, window, cx);
+                }
+            }
             Outcome::Header(action) => self.header_action(action, cx),
         }
     }
@@ -2685,22 +2705,17 @@ impl Shell {
             self.notice = Some("no agent pane is showing".to_owned());
             return;
         }
-        let focused = self.controller.workspaces().focused();
-        let Some(card) = self
-            .controller
-            .workspaces()
-            .cards()
-            .iter()
-            .find(|card| Some(card.ws.as_str()) == focused)
-        else {
+        let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
+        self.read_menu(&ws, cx);
         let shell = cx.entity().downgrade();
-        let entries: Vec<Entry> = more(card, self.link.state())
+        let leader = self.controller.leader_name();
+        let entries: Vec<Entry> = self
+            .more_rows(&ws)
             .into_iter()
-            .map(|choice| more_entry(&card.ws, choice, shell.clone()))
+            .flat_map(|row| more_entry(&ws, row, leader.as_deref(), &shell))
             .collect();
-        let ws = card.ws.clone();
         let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
             shell.more.open = None;
             cx.notify();
@@ -2715,12 +2730,120 @@ impl Shell {
         cx.notify();
     }
 
-    fn restart_from_more(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let outcome = self.controller.restart_of(ws);
+    fn more_rows(&self, ws: &str) -> Vec<MoreRow> {
+        let cards = self.controller.workspaces().cards();
+        let Some(card) = cards.iter().find(|card| card.ws == ws) else {
+            return Vec::new();
+        };
+        let header = self.header();
+        let menu = self.top_menu.as_ref().filter(|(read, _)| read == ws);
+
+        more_menu::rows(&Facts {
+            card,
+            server: self.link.state(),
+            header: &header,
+            menu: menu.map(|(_, menu)| menu),
+            armed: more_menu::armed(self.cleanup_armed.as_ref(), ws, Instant::now()),
+        })
+    }
+
+    fn read_menu(&self, ws: &str, cx: &Context<'_, Self>) {
+        let Some(daemon) = self.daemon.clone() else {
+            return;
+        };
+        let ws = ws.to_owned();
+        cx.spawn(async move |this, cx| {
+            let asked = ws.clone();
+            let read = cx
+                .background_executor()
+                .spawn(async move { more_menu::read(&daemon.within(MENU_READ), &asked) })
+                .await;
+            this.update(cx, |shell, cx| shell.menu_read(ws, read, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn menu_read(&mut self, ws: String, read: Result<TopMenu, String>, cx: &mut Context<'_, Self>) {
+        if self.controller.workspaces().focused() == Some(ws.as_str()) {
+            self.top_menu = Some((ws, read));
+            cx.notify();
+        }
+    }
+
+    fn more_from_menu(
+        &mut self,
+        ws: &str,
+        what: &More,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.notice = None;
-        self.carry_out(outcome, window, cx);
-        self.focus_pane(window, cx);
+        self.more_action(ws, what, window, cx);
+        if *what != More::CleanUp {
+            self.focus_pane(window, cx);
+        }
         cx.notify();
+    }
+
+    fn more_action(
+        &mut self,
+        ws: &str,
+        what: &More,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let rows = self.more_rows(ws);
+        let Some(row) = rows.into_iter().find(|row| row.what == *what) else {
+            return;
+        };
+        if let Some(reason) = row.reason {
+            let why = row.note.unwrap_or(reason);
+            self.notice = Some(format!("{}: {why}", row.label));
+            return;
+        }
+        let menu = self
+            .top_menu
+            .as_ref()
+            .filter(|(read, _)| read == ws)
+            .and_then(|(_, menu)| menu.as_ref().ok())
+            .cloned();
+        match what {
+            More::Editor => self.notice = menu.and_then(|menu| open_editor(menu).err()),
+            More::Terminal => self.notice = menu.and_then(|menu| open_terminal(&menu.dir).err()),
+            More::Item => {
+                let cards = self.controller.workspaces().cards();
+                let url = cards.iter().find(|card| card.ws == ws).and_then(item_url);
+                if let Some(url) = url {
+                    cx.open_url(url);
+                }
+            }
+            More::Button(key) => self.press_button(key, cx),
+            More::Restart => {
+                let outcome = self.controller.restart_of(ws);
+                self.carry_out(outcome, window, cx);
+            }
+            More::Ready => match pr_merge::draft_call(&self.header()) {
+                Ok(call) => self.notice = self.actions.post(&call).err(),
+                Err(reason) => self.notice = Some(reason.to_owned()),
+            },
+            More::Freeze => {
+                let outcome = self.controller.freeze_of(ws);
+                self.carry_out(outcome, window, cx);
+            }
+            More::CleanUp => self.clean_up_press(ws, window, cx),
+        }
+    }
+
+    fn clean_up_press(&mut self, ws: &str, window: &Window, cx: &mut Context<'_, Self>) {
+        if more_menu::armed(self.cleanup_armed.as_ref(), ws, Instant::now()) {
+            self.cleanup_armed = None;
+            self.notice = self.actions.post(&cleanup_call(ws)).err();
+            return;
+        }
+        self.cleanup_armed = Some((ws.to_owned(), Instant::now()));
+        self.notice = Some(format!("press Clean up again to remove {ws}"));
+        cx.defer_in(window, Self::open_more);
     }
 
     fn framed_pane(&mut self, ws: &str, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
@@ -3730,20 +3853,49 @@ struct MoreMenu {
     was_open: bool,
 }
 
-fn more_entry(ws: &str, choice: MenuChoice, shell: WeakEntity<Shell>) -> Entry {
-    let ws = ws.to_owned();
-    let item = Item::new(choice.label)
-        .key(choice.action.key())
-        .on_click(move |window, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.restart_from_more(&ws, window, cx);
-            });
-        });
+fn open_editor(menu: TopMenu) -> Result<(), String> {
+    let mut argv = menu.editor.ok_or("no editor set")?.argv;
+    argv.push(menu.dir.clone());
 
-    Entry::Item(match choice.reason {
-        Some(reason) => item.disabled(reason),
-        None => item,
-    })
+    launch::detached(&argv, &menu.dir)
+}
+
+fn open_terminal(dir: &str) -> Result<(), String> {
+    let named = std::env::var("TERMINAL").ok();
+
+    launch::detached(&launch::terminal(named.as_deref()), dir)
+}
+
+fn more_entry(
+    ws: &str,
+    row: MoreRow,
+    leader: Option<&str>,
+    shell: &WeakEntity<Shell>,
+) -> Vec<Entry> {
+    let (ws, shell, what) = (ws.to_owned(), shell.clone(), row.what);
+    let mut item = Item::new(row.label);
+    if let Some((leader, key)) = leader.zip(what.leader_key()) {
+        item = item.key(&format!("{leader} {key}"));
+    }
+    let separated = matches!(what, More::Restart | More::CleanUp);
+    if what == More::CleanUp {
+        item = item.destructive();
+    }
+    if let Some(reason) = row.reason {
+        item = item.disabled(reason);
+    }
+    let item = item.on_click(move |window, cx| {
+        let _gone = shell.update(cx, |shell, cx| {
+            shell.more_from_menu(&ws, &what, window, cx);
+        });
+    });
+
+    separated
+        .then_some(Entry::Separator)
+        .into_iter()
+        .chain([Entry::Item(item)])
+        .chain(row.note.map(|note| Entry::Header(note.into())))
+        .collect()
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {

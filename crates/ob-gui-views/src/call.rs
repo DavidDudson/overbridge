@@ -154,6 +154,18 @@ pub fn rm_call(workspace: &str) -> ActionCall {
 }
 
 #[must_use]
+pub fn cleanup_call(workspace: &str) -> ActionCall {
+    ActionCall::new(
+        RM,
+        [
+            ("workspace", workspace.into()),
+            ("begin", true.into()),
+            ("cause", "cleanup".into()),
+        ],
+    )
+}
+
+#[must_use]
 pub fn rm_backup_call(workspace: &str, digest: &str) -> ActionCall {
     ActionCall::new(
         RM_BACKUP,

@@ -23,7 +23,7 @@ mod turns_pane;
 mod worklist;
 
 pub use call::{
-    ActionCall, Verdict, button_press_call, icebox_call, kill_call, proposal_decide_call,
+    ActionCall, Verdict, button_press_call, cleanup_call, icebox_call, kill_call, proposal_decide_call,
     relaunch_call, review_approve_call, rm_backup_call, rm_call, send_call, ship_request_call,
     silence_toggle_call, start_call, thaw_call, thaw_prompt_call,
 };

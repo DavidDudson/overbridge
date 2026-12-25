@@ -7,12 +7,13 @@ use ob_gui_api::{
     Action, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
 use ob_gui_views::{
-    ActionCall, Query, Ready, button_press_call, icebox_call, kill_call, relaunch_call, rows,
+    ActionCall, Query, Ready, icebox_call, kill_call, relaunch_call, rows,
     start_call, thaw_call,
 };
 use ob_proto::gui::{Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
 
 use crate::changes::{Change, States};
+use crate::more_menu::{More, item_url};
 use crate::pr_header::HeaderAction;
 use crate::sidebar::{self, Arrangement, Decorations, ListSort};
 use crate::workspace_list::{self, ListState, Shown};
@@ -35,6 +36,7 @@ pub(crate) enum Outcome {
     Editor(String),
     PullRequest(String),
     More,
+    Menu(More),
     Header(HeaderAction),
 }
 
@@ -243,9 +245,10 @@ impl Controller {
             }
 
             return Some(match ws {
-                Some(ws) if name.chars().count() == 1 => {
-                    Outcome::Act(button_press_call(&ws, &name))
-                }
+                Some(_) if name.chars().count() == 1 => More::of_leader_key(&name).map_or_else(
+                    || Outcome::Notice(format!("no button on {name}")),
+                    Outcome::Menu,
+                ),
                 Some(_) | None => Outcome::Idle,
             });
         }
@@ -639,9 +642,7 @@ impl Controller {
         let Some(card) = card else {
             return Outcome::Idle;
         };
-        let url = card.face.item_url.as_deref();
-
-        url.filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+        item_url(card)
             .map_or_else(
                 || Outcome::Notice(format!("no item link for {}", card.ws)),
                 |url| Outcome::Link(url.to_owned()),
@@ -664,6 +665,14 @@ impl Controller {
         self.workspaces
             .selected()
             .map_or(Outcome::Idle, |card| outcome(card.ws.clone()))
+    }
+
+    pub(crate) fn freeze_of(&self, ws: &str) -> Outcome {
+        self.workspaces
+            .cards()
+            .iter()
+            .find(|card| card.ws == ws)
+            .map_or(Outcome::Idle, freeze_card)
     }
 
     fn restart(&self) -> Outcome {
@@ -699,16 +708,9 @@ impl Controller {
 
     /// Thaws a frozen one.
     fn freeze(&self) -> Outcome {
-        let Some(card) = self.workspaces.selected() else {
-            return Outcome::Idle;
-        };
-        let call = if card.iceboxed {
-            thaw_call(&card.ws)
-        } else {
-            icebox_call(&card.ws)
-        };
-
-        Outcome::Act(call)
+        self.workspaces
+            .selected()
+            .map_or(Outcome::Idle, freeze_card)
     }
 
     /// The first press arms and the second, with nothing between, kills.
@@ -745,6 +747,16 @@ fn of_selected(action: Action) -> Option<OfSelected> {
         .map(|(_, outcome)| outcome)
 }
 
+fn freeze_card(card: &Card) -> Outcome {
+    let call = if card.iceboxed {
+        thaw_call(&card.ws)
+    } else {
+        icebox_call(&card.ws)
+    };
+
+    Outcome::Act(call)
+}
+
 fn restart_card(card: &Card) -> Outcome {
     if card.iceboxed {
         return Outcome::Notice(format!("{} is frozen; thaw it first", card.ws));
@@ -764,17 +776,40 @@ mod tests {
         action_commands,
     };
     use ob_gui_views::{
-        button_press_call, icebox_call, kill_call, relaunch_call, start_call, thaw_call,
+        icebox_call, kill_call, relaunch_call, start_call, thaw_call,
     };
     use pretty_assertions::assert_eq;
 
     use super::{Controller, Leader, Outcome};
+    use crate::more_menu::More;
     use crate::workspace_list::ListState;
 
     fn key(name: &str, modifiers: Modifiers) -> Key {
         Key {
             name: name.to_owned(),
             modifiers,
+        }
+    }
+
+    #[test]
+    fn a_leader_key_runs_its_more_entry_without_a_top_pane() {
+        let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+        controller.open_workspace("b");
+        let keys = [
+            ("e", Modifiers::NONE, Outcome::Menu(More::Editor)),
+            ("t", Modifiers::NONE, Outcome::Menu(More::Terminal)),
+            ("x", Modifiers::SHIFT, Outcome::Menu(More::CleanUp)),
+            (
+                "1",
+                Modifiers::NONE,
+                Outcome::Notice("no button on 1".to_owned()),
+            ),
+        ];
+        for (name, modifiers, expect) in keys {
+            controller.leader_press(&key("space", Modifiers::CTRL));
+            let outcome = controller.leader_press(&key(name, modifiers));
+
+            assert_eq!(outcome, Some(expect), "{name}");
         }
     }
 
@@ -1063,7 +1098,7 @@ mod tests {
             [
                 None,
                 Some(Outcome::Notice("leader: press a button key".to_owned())),
-                Some(Outcome::Act(button_press_call("b", "r"))),
+                Some(Outcome::Notice("no button on r".to_owned())),
                 None,
                 Some(Outcome::Notice("leader: press a button key".to_owned())),
                 Some(Outcome::Idle),

@@ -58,6 +58,27 @@ pub(crate) fn target(header: &Header) -> Result<Target, &'static str> {
         .ok_or("the server named no head commit")
 }
 
+pub(crate) fn draft_call(header: &Header) -> Result<ActionCall, &'static str> {
+    let pr = lead(header).ok_or("no pull request")?;
+    if !pr.claimed {
+        return Err("not claimed by this workspace");
+    }
+    if pr.state == PrState::Merged {
+        return Err("already merged");
+    }
+    if pr.state == PrState::Closed {
+        return Err("closed");
+    }
+    let reference = reference(&pr.url).ok_or("no pull request")?;
+    let action = if pr.draft { "pr-ready" } else { "pr-draft" };
+    let args = std::iter::once(("ref", reference))
+        .chain(pr.head.clone().map(|head| ("head", head)))
+        .map(|(key, value)| (key.to_owned(), Value::from(value)))
+        .collect();
+
+    Ok(ActionCall { action, args })
+}
+
 pub(crate) const fn refusal(server: Server, under_agent: bool) -> Option<&'static str> {
     match server {
         _ if under_agent => Some("only a person can merge"),

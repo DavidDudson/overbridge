@@ -10,6 +10,7 @@ use crate::actions::DOWN;
 use crate::controller::{MORE_COMMAND, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND};
 use crate::key_groups::{self, Binding, Place};
 use crate::overlays::command_palette::{Entry, Group};
+use crate::more_menu::{More, Row as MoreRow};
 use crate::pr_header::HeaderAction;
 use crate::screens::{SCREENS, key_label};
 use crate::shell::SHORTCUTS;
@@ -28,6 +29,7 @@ pub(crate) enum Choice {
     Command(Target),
     Workspace(String),
     Header(HeaderAction),
+    More(More),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +74,7 @@ pub(crate) struct State<'a> {
     pub(crate) commands: &'a [Command],
     pub(crate) buttons: &'a [Command],
     pub(crate) header: &'a [HeaderEntry],
+    pub(crate) more: &'a [MoreRow],
 }
 
 #[derive(Debug)]
@@ -224,6 +227,21 @@ impl Builder {
         }
     }
 
+    fn more(&mut self, rows: &[MoreRow], leader: Option<&str>) {
+        for row in rows {
+            if matches!(row.what, More::Button(_)) {
+                continue;
+            }
+            let key = leader
+                .zip(row.what.leader_key())
+                .map(|(leader, key)| format!("{} {key}", key_label(leader)));
+            let id = format!("key:{}", row.what.id());
+            self.actions
+                .push(entry(&id, &row.label, key, row.reason.clone()));
+            self.choices.insert(id, Choice::More(row.what.clone()));
+        }
+    }
+
     fn commands(&mut self, commands: &[Command], reason: Option<&str>) {
         for command in commands {
             let Target::Button(button) = &command.target else {
@@ -260,6 +278,7 @@ pub(crate) fn model(state: &State<'_>) -> Model {
         builder.sidebar_without_chord();
     }
     builder.header(state.header, state.leader);
+    builder.more(state.more, state.leader);
     builder.commands(state.commands, None);
     let refused = if state.server == Server::Disconnected {
         Some(DOWN)
@@ -329,6 +348,7 @@ pub(crate) fn keystroke(key: &str) -> Option<Keystroke> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::sync::LazyLock;
 
     use ob_gui_api::key_name;
     use pretty_assertions::assert_eq;
@@ -364,6 +384,18 @@ mod tests {
         },
     ];
 
+    static MORE: LazyLock<Vec<MoreRow>> = LazyLock::new(|| {
+        More::KEYED
+            .into_iter()
+            .map(|what| MoreRow {
+                label: what.title().to_owned(),
+                what,
+                reason: None,
+                note: None,
+            })
+            .collect()
+    });
+
     fn state<'a>(here: Place, workspaces: &'a [(&'a str, bool)]) -> State<'a> {
         State {
             here,
@@ -380,6 +412,7 @@ mod tests {
             commands: &[],
             buttons: &[],
             header: &HEADER,
+            more: &MORE,
         }
     }
 
@@ -536,7 +569,8 @@ mod tests {
                 | Choice::List(_)
                 | Choice::Command(_)
                 | Choice::Workspace(_)
-                | Choice::Header(_) => None,
+                | Choice::Header(_)
+                | Choice::More(_) => None,
             })
             .filter(|key| {
                 keystroke(key).map(|stroke| key_name(&key_of(&stroke))) != Some((*key).clone())
