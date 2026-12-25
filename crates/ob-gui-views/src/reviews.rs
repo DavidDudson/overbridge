@@ -145,6 +145,34 @@ fn merge_span(pr: &PrRow) -> Option<Span> {
     Some(Span::new(text, token))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewTarget {
+    pub repo: String,
+    pub number: u64,
+    pub order: Option<u32>,
+    pub ci: Option<(String, Token)>,
+    pub updated: String,
+}
+
+pub(crate) fn targets(pr: &PrRow) -> Vec<ReviewTarget> {
+    let target = |repo: &str, number, order, ci: Option<&str>| ReviewTarget {
+        repo: repo.to_owned(),
+        number,
+        order,
+        ci: ci_span(ci).map(|span| (span.text, span.token)),
+        updated: pr.updated_at.clone(),
+    };
+    if pr.change.is_empty() {
+        return vec![target(&pr.repo, pr.number, None, pr.ci.as_deref())];
+    }
+    let mut ordered: Vec<&PrChange> = pr.change.iter().collect();
+    ordered.sort_by_key(|entry| entry.order.unwrap_or(u32::MAX));
+    ordered
+        .into_iter()
+        .map(|entry| target(&entry.repo, entry.number, entry.order, entry.ci.as_deref()))
+        .collect()
+}
+
 fn counted(count: u64, noun: &str) -> String {
     let plural = if count == 1 { "" } else { "s" };
 

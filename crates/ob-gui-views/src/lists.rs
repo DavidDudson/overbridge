@@ -13,7 +13,7 @@ use crate::fetch::Fetch;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::prs::sections;
-use crate::reviews::{Bucket, Sort, arranged, change_lines, row_lines};
+use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
@@ -569,6 +569,14 @@ impl PrsPane {
 
     fn selected(&self) -> Option<&PrRow> {
         self.ordered().get(self.cursor).copied()
+    }
+
+    #[must_use]
+    pub fn review_targets(&self) -> Vec<ReviewTarget> {
+        if self.yours {
+            return Vec::new();
+        }
+        self.selected().map_or_default(targets)
     }
 
     fn reselect(&mut self, url: Option<&str>) {

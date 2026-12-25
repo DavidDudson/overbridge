@@ -1,4 +1,12 @@
 use ob_diff::{FileDiff, FileStatus, LineKind};
+use ob_gui_api::Token;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrHead {
+    pub order: Option<u32>,
+    pub number: u64,
+    pub ci: Option<(String, Token)>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoSection {
@@ -7,6 +15,21 @@ pub struct RepoSection {
     pub error: Option<String>,
     /// Repos hold consecutive files, in section order.
     pub files: usize,
+    pub head: Option<PrHead>,
+}
+
+#[must_use]
+pub fn head_parts(name: &str, head: Option<&PrHead>) -> Vec<(Token, String)> {
+    let order = head.and_then(|head| head.order);
+    let number = head.map(|head| (Token::InkMuted, format!("#{}", head.number)));
+    let ci = head.and_then(|head| head.ci.as_ref());
+    order
+        .map(|order| (Token::InkMuted, order.to_string()))
+        .into_iter()
+        .chain([(Token::InkBright, name.to_owned())])
+        .chain(number)
+        .chain(ci.map(|(text, token)| (*token, text.clone())))
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +39,7 @@ pub enum ListRow {
         files: usize,
         /// First line only.
         error: Option<String>,
+        head: Option<PrHead>,
     },
     File {
         /// The file's number in the diff.
@@ -76,6 +100,7 @@ pub fn list_rows(files: &[FileDiff], repos: &[RepoSection]) -> Vec<ListRow> {
             name: repo.name.clone(),
             files: repo.files,
             error: repo.error.as_deref().map(first_line),
+            head: repo.head.clone(),
         });
         rows.extend(
             numbered
@@ -109,7 +134,39 @@ mod tests {
             name: name.to_owned(),
             error: error.map(str::to_owned),
             files,
+            head: None,
         }
+    }
+
+    #[test]
+    fn a_pr_header_reads_order_repo_number_then_ci() {
+        let head = PrHead {
+            order: Some(2),
+            number: 7,
+            ci: Some(("CI passed".to_owned(), Token::StatusDone)),
+        };
+        let bare = PrHead {
+            order: None,
+            number: 7,
+            ci: None,
+        };
+
+        assert_eq!(
+            head_parts("acme/app", Some(&head)),
+            [
+                (Token::InkMuted, "2".to_owned()),
+                (Token::InkBright, "acme/app".to_owned()),
+                (Token::InkMuted, "#7".to_owned()),
+                (Token::StatusDone, "CI passed".to_owned()),
+            ]
+        );
+        assert_eq!(
+            head_parts("acme/app", Some(&bare)),
+            [
+                (Token::InkBright, "acme/app".to_owned()),
+                (Token::InkMuted, "#7".to_owned()),
+            ]
+        );
     }
 
     #[test]
@@ -131,6 +188,7 @@ mod tests {
             name: name.to_owned(),
             files,
             error: error.map(str::to_owned),
+            head: None,
         };
         let file = |file, status, path: &str, added, removed| ListRow::File {
             file,
