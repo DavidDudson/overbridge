@@ -32,7 +32,7 @@ access to other workspaces and direct branch switching. Do not work around it.
   makes a throwaway detached worktree (never `git worktree add`).
 - A change to the root `config.yml` (a guard rule that keeps blocking you, a default the user asks for) is a proposal, never a
   hand edit or a workaround. Read it with the Read tool, then run `overbridge guard propose --why <reason> --diff <unified diff of config.yml>` (tool `guard_propose`).
-  The user applies it, or changes its source when the reply says config.yml is read-only. For a blocked command, use `overbridge request`. The `@requests` tab lists requests, not proposals.
+  The user applies it. For a blocked command, use `overbridge request`. The `@requests` tab lists requests, not proposals.
 - `overbridge icebox <workspace>` pauses a workspace you will not touch for a while (no process, no tab; claims stay).
   Commit and push first. `overbridge thaw <workspace>` brings it back.
 - One workspace per work item. For a different item, do not switch this one. Run
