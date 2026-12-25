@@ -6,7 +6,7 @@ use std::path::Path;
 
 use ob_cli::{Env, Git};
 use ob_gh::{PrStatus, StatusFacts, WatchState, status_of};
-use regex::{Regex, RegexBuilder};
+use regress::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -70,9 +70,7 @@ pub(crate) fn gates_regex(patterns: &[String]) -> Result<Option<Regex>, ReadErro
         .collect::<Vec<_>>()
         .join("|");
 
-    RegexBuilder::new(&joined)
-        .case_insensitive(true)
-        .build()
+    Regex::with_flags(&joined, "i")
         .map(Some)
         .map_err(ReadError::of)
 }
@@ -447,9 +445,9 @@ mod tests {
         assert!(matches!(gates_regex(&[]), Ok(None)));
         assert_eq!(
             found.map(|regex| (
-                regex.is_match("LINT"),
-                regex.is_match("unit test"),
-                regex.is_match("build")
+                regex.find("LINT").is_some(),
+                regex.find("unit test").is_some(),
+                regex.find("build").is_some()
             )),
             Some((true, true, false))
         );
@@ -479,7 +477,7 @@ mod tests {
 
         let found = gates_of(&env, &target).ok().flatten();
 
-        assert_eq!(found.map(|regex| regex.is_match("LINT")), matched);
+        assert_eq!(found.map(|regex| regex.find("LINT").is_some()), matched);
     }
 
     #[rstest]
