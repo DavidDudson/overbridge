@@ -5,6 +5,7 @@ use ob_worklist::{
     step_column,
 };
 
+use crate::epics::EpicHead;
 use crate::lines::{Mark, Span, ViewLine};
 use crate::worklist::{Ready, Row, epic_text, has_epic, natural_key};
 
@@ -28,6 +29,7 @@ pub struct WorkTable {
     pub above: Vec<ViewLine>,
     pub heads: Vec<TableHead>,
     pub rows: Vec<ViewLine>,
+    pub groups: Vec<EpicHead>,
     pub below: Vec<ViewLine>,
 }
 

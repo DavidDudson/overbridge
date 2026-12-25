@@ -814,6 +814,8 @@ pub struct WorkRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub epic_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epic_progress: Option<EpicProgress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<WorkLevel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initiative: Option<String>,
@@ -911,6 +913,12 @@ pub struct WorkComment {
     pub line: Option<u64>,
     /// Cut to its first 300 characters.
     pub body: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EpicProgress {
+    pub done: usize,
+    pub total: usize,
 }
 
 /// How much work waits on an item.

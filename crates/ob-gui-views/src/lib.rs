@@ -5,6 +5,7 @@
 
 mod call;
 mod config;
+mod epics;
 mod fetch;
 mod key;
 mod lines;
@@ -30,6 +31,7 @@ pub use call::{
     silence_toggle_call, start_call, thaw_call, thaw_prompt_call,
 };
 pub use config::{GuiViewsSection, std_duration};
+pub use epics::EpicHead;
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};

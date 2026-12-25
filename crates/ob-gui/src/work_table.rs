@@ -7,10 +7,12 @@ use gpui::{
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{Mark, Span, TableHead, ViewLine, WorkTable};
+use ob_gui_views::{EpicHead, Mark, Span, TableHead, ViewLine, WorkTable};
 
 use crate::lines_view;
 use crate::lucide::Lucide;
+
+type OnFold = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
 fn shares(heads: &[TableHead]) -> Vec<f32> {
     let total: f32 = heads.iter().map(|head| f32::from(head.weight)).sum();
@@ -29,14 +31,55 @@ fn title(head: &TableHead) -> String {
     }
 }
 
+fn epic_heading(head: &EpicHead, theme: &Theme, fold: OnFold) -> AnyElement {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    let key = head.key.clone();
+    let chevron = if head.open {
+        Lucide::ChevronDown
+    } else {
+        Lucide::ChevronRight
+    };
+
+    div()
+        .id(SharedString::from(format!("work-epic-{key}")))
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(f32::from(space::S6)))
+        .px(px(f32::from(space::S6)))
+        .border_b_1()
+        .border_color(paint(Token::Line))
+        .hover(|style| style.bg(paint(Token::Hull)))
+        .on_click(move |_, window, cx| fold(&key, window, cx))
+        .child(
+            Icon::new(chevron)
+                .with_size(px(f32::from(size::ICON)))
+                .text_color(paint(Token::InkMuted)),
+        )
+        .child(
+            div()
+                .text_color(paint(Token::InkBright))
+                .child(head.title.clone()),
+        )
+        .child(div().flex_1())
+        .child(
+            div()
+                .text_color(paint(Token::InkMuted))
+                .child(head.summary.clone()),
+        )
+        .into_any_element()
+}
+
 pub(crate) fn work_table(
     table: &WorkTable,
     theme: &Theme,
     scroll: &ScrollHandle,
     sort: impl Fn(&'static str, &mut Window, &mut App) + 'static,
+    fold: impl Fn(&str, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let sort = Rc::new(sort);
+    let fold: OnFold = Rc::new(fold);
     let widths = shares(&table.heads);
     let cell = |share: f32| {
         div()
@@ -97,6 +140,15 @@ pub(crate) fn work_table(
             )
         };
 
+    let mut body: Vec<AnyElement> = table
+        .rows
+        .iter()
+        .map(|line| row(line).into_any_element())
+        .collect();
+    for head in table.groups.iter().rev() {
+        body.insert(head.before, epic_heading(head, theme, Rc::clone(&fold)));
+    }
+
     div()
         .flex()
         .flex_col()
@@ -112,7 +164,7 @@ pub(crate) fn work_table(
                 .min_h_0()
                 .overflow_y_scroll()
                 .track_scroll(scroll)
-                .children(table.rows.iter().map(row)),
+                .children(body),
         )
         .child(lines_view::listed(&table.below, theme))
         .into_any_element()

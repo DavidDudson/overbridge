@@ -7,11 +7,26 @@ use ob_gui_api::{
 use ob_proto::gui::{
     MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ob_state::{Block, Group, Rank, natural, order};
 
 /// In the server's order; `arranged` puts them in list order.
+pub(crate) fn needs_you(sidebar: &Sidebar) -> BTreeSet<String> {
+    sidebar
+        .workspaces
+        .iter()
+        .filter(|row| {
+            row.group
+                .as_deref()
+                .and_then(Group::from_key)
+                .is_some_and(|group| group.block() == Block::NeedsYou)
+        })
+        .flat_map(|row| [row.item_url.clone(), row.item.clone()])
+        .flatten()
+        .collect()
+}
+
 pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
     sidebar
         .workspaces

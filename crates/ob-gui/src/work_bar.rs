@@ -7,13 +7,29 @@ use ob_gui_api::metrics::{size, space};
 use ob_gui_views::{Chip, ChipState};
 
 use crate::controls::button::{Button, Variant};
+use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::text_field::TextField;
 use crate::lucide::Lucide;
+
+pub(crate) fn group_switch(
+    by_epic: bool,
+    theme: &Theme,
+    group: impl Fn(bool, &mut Window, &mut App) + 'static,
+) -> SegmentedControl {
+    SegmentedControl::new(
+        "work-group",
+        ["What to do next", "By epic"],
+        usize::from(by_epic),
+        theme,
+    )
+    .on_select(move |index, window, cx| group(index == 1, window, cx))
+}
 
 pub(crate) fn work_bar(
     chips: [ChipState; 3],
     filter: &Entity<InputState>,
     theme: &Theme,
+    switch: SegmentedControl,
     toggle: impl Fn(Chip, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let toggle = Rc::new(toggle);
@@ -41,6 +57,7 @@ pub(crate) fn work_bar(
         .items_center()
         .gap(px(f32::from(space::S6)))
         .p(px(f32::from(space::S6)))
+        .child(switch)
         .children(buttons)
         .child(div().flex_1())
         .child(
