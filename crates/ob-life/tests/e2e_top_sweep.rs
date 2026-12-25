@@ -184,15 +184,13 @@ fn a_fresh_merge_cancels_checks_and_older_runs_once() -> Res<()> {
     Ok(())
 }
 
-#[test]
-fn a_merged_workspace_on_a_stack_is_left_running() -> Res<()> {
+#[rstest::rstest]
+#[case::on_a_stack(r#"{"schemaVersion":1,"stacks":[{"trunk":{"branch":"main"},"branches":[{"branch":"feat/x"}]}]}"#)]
+#[case::unreadable_catalog("not json")]
+fn a_merged_workspace_that_may_be_stacked_is_left_running(#[case] catalog: &str) -> Res<()> {
     let world = world("")?;
     merged_w1(&world)?;
-    std::fs::write(
-        world.root.join(".bare/app.git/gh-stack"),
-        json!({ "schemaVersion": 1, "stacks": [{ "trunk": { "branch": "main" }, "branches": [{ "branch": "feat/x" }] }] })
-            .to_string(),
-    )?;
+    std::fs::write(world.root.join(".bare/app.git/gh-stack"), catalog)?;
     let mut owner = queue_check(&world)?;
 
     let (_ran, log) = sweep_with_gh(&world)?;
