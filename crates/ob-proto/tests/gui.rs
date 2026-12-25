@@ -51,6 +51,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-stats" => round_trip::<Stats>(&json, &file),
             "gui-perf" => round_trip::<ob_proto::gui::perf::Perf>(&json, &file),
             "gui-procs" => round_trip::<ob_proto::gui::perf::Procs>(&json, &file),
+            "gui-check-queue" => round_trip::<ob_proto::gui::check_queue::CheckQueue>(&json, &file),
             "gui-turns" => round_trip::<Turns>(&json, &file),
             "gui-requests" => round_trip::<Requests>(&json, &file),
             "gui-proposals" => round_trip::<Proposals>(&json, &file),

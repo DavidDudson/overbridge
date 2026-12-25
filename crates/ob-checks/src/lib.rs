@@ -2,6 +2,7 @@
 
 mod moves;
 mod queue;
+mod queue_model;
 mod recent;
 mod text;
 
@@ -10,6 +11,7 @@ pub use queue::{
     CheckRow, ChecksView, QueueEstimates, check_rows, is_queue_order, moved_overrides,
     queue_columns, queue_estimates, render_checks,
 };
+pub use queue_model::{LiveQueue, live_queue, moved_by_id, queue_model, ticket_pids};
 pub use recent::{
     ContextCall, RECENT_WINDOW_MS, RecentCheck, recent_columns, recent_key, recent_totals,
     render_recent,
