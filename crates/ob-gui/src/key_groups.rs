@@ -106,6 +106,7 @@ const DIFF: &[Row] = &[
     row(&["Z"], "Fold all"),
     row(&["e"], "Expand all"),
     row(&["m"], "Unified or split"),
+    row(&["enter"], "Open or close a hidden file"),
     row(&["a"], "Focused or everything"),
     row(&["c"], "Relaxed context"),
     row(&["v"], "Select lines"),

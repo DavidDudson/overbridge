@@ -4,7 +4,7 @@
 use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
 use ob_diffview::{HunkId, Mode, Row, Span, SpanCache, line_of};
 use ob_gui_api::Token;
-use ob_gui_diff::{Findings, HeldMark, Tier};
+use ob_gui_diff::{DiffState, Findings, HeldMark, Tier, reasons};
 
 use crate::syntax::{Colour, Syntax};
 
@@ -80,11 +80,54 @@ pub struct Cell {
     pub finding: Option<Flag>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HiddenFile {
+    pub path: String,
+    pub why: String,
+    pub added: usize,
+    pub removed: usize,
+    pub open: bool,
+}
+
+pub(crate) fn hidden_view(state: &DiffState, file: Option<usize>) -> Option<RowView> {
+    let Some(at) = file else {
+        return Some(RowView::Hidden { file: None });
+    };
+    let diff = state.files().get(at)?;
+    let note = &state.focus().get(at)?.as_ref()?.note;
+    let why: Vec<&str> = reasons(note).iter().map(|reason| reason.as_str()).collect();
+    let mut why = why.join(", ");
+    if let Some(same) = &note.same_as {
+        why = format!("{why} (same as {same})");
+    }
+    let count = |kind| {
+        diff.hunks
+            .iter()
+            .flat_map(|hunk| &hunk.lines)
+            .filter(|line| line.kind == kind)
+            .count()
+    };
+    Some(RowView::Hidden {
+        file: Some(HiddenFile {
+            path: diff.path.clone(),
+            why,
+            added: count(LineKind::Added),
+            removed: count(LineKind::Removed),
+            open: state.is_open(at),
+        }),
+    })
+}
+
 /// A row ready to draw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowView {
     /// Lines the focused view left out.
-    Gap { lines: usize },
+    Gap {
+        lines: usize,
+    },
+    Hidden {
+        file: Option<HiddenFile>,
+    },
     /// A file header.
     File {
         /// The folder of the path with its slash, led by the old path for a rename; empty at the top of the repo.
@@ -322,6 +365,7 @@ fn flagged(mut view: RowView, file: usize, path: &str, findings: &Findings) -> R
         | RowView::Hunk { .. }
         | RowView::Gap { .. }
         | RowView::Note { .. }
+        | RowView::Hidden { .. }
         | RowView::Outside => {}
     }
     view
@@ -367,6 +411,7 @@ pub fn row_view(
 ) -> Option<RowView> {
     let file = match *row {
         Row::Note { note: at, .. } => return findings.get(at).map(|held| note(held, "")),
+        Row::Hidden { .. } => return None,
         Row::Loose { note: None } => return Some(RowView::Outside),
         Row::Loose { note: Some(at) } => {
             return findings
@@ -383,7 +428,7 @@ pub fn row_view(
     };
     let path = files.get(file)?.path.as_str();
     let view = match *row {
-        Row::Note { .. } | Row::Loose { .. } => return None,
+        Row::Note { .. } | Row::Loose { .. } | Row::Hidden { .. } => return None,
         Row::File { file } => file_header(files.get(file)?),
         Row::Hunk { id, folded } => RowView::Hunk {
             header: files.get(id.file)?.hunks.get(id.hunk)?.header.clone(),
@@ -524,7 +569,8 @@ mod tests {
                 | RowView::Hunk { .. }
                 | RowView::Note { .. }
                 | RowView::Outside
-                | RowView::Split { .. } => None,
+                | RowView::Split { .. }
+                | RowView::Hidden { .. } => None,
             })
             .collect();
         assert_eq!(
@@ -629,7 +675,8 @@ mod tests {
             | RowView::Hunk { .. }
             | RowView::Line { .. }
             | RowView::Gap { .. }
-            | RowView::Split { .. } => None,
+            | RowView::Split { .. }
+            | RowView::Hidden { .. } => None,
         });
         let notes: Vec<&str> = rows
             .iter()
@@ -640,7 +687,8 @@ mod tests {
                 | RowView::Hunk { .. }
                 | RowView::Line { .. }
                 | RowView::Gap { .. }
-                | RowView::Split { .. } => None,
+                | RowView::Split { .. }
+                | RowView::Hidden { .. } => None,
             })
             .collect();
         let marked: Vec<(usize, Flag, bool)> = rows
@@ -655,7 +703,8 @@ mod tests {
                 | RowView::Outside
                 | RowView::Hunk { .. }
                 | RowView::Line { .. }
-                | RowView::Gap { .. } => None,
+                | RowView::Gap { .. }
+                | RowView::Hidden { .. } => None,
             })
             .collect();
         let flag = |tier, keep| Flag { tier, keep };
