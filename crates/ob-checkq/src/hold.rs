@@ -162,6 +162,7 @@ mod tests {
             rank: None,
             icon: None,
             heavy: None,
+            peak_bytes: None,
             run_pid: None,
             running_since_ms: None,
             hold: Some(Hold {

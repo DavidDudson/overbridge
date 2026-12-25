@@ -11,6 +11,8 @@ pub struct Server<'a> {
     pub fetch: &'a dyn Fn() -> Option<Value>,
     pub ready: &'a dyn Fn() -> Result<(), String>,
     pub hand: &'a dyn Fn(&Value) -> Result<usize, String>,
+    pub list: &'a dyn Fn(&str) -> Result<Option<Value>, String>,
+    pub hand_list: &'a dyn Fn(&str, &Value) -> Result<usize, String>,
 }
 
 impl std::fmt::Debug for Server<'_> {
@@ -76,9 +78,11 @@ pub fn run(
             crate::worklist_refresh::run(env, git, rest, server, log)
         }
         ["top", "refresh", rest @ ..] => crate::top_refresh::run(env, git, rest, server.fetch, log),
-        ["prs", "refresh", rest @ ..] => crate::prlist_refresh::run(env, Kind::Prs, rest, log),
+        ["prs", "refresh", rest @ ..] => {
+            crate::prlist_refresh::run(env, Kind::Prs, rest, server, log)
+        }
         ["reviews", "refresh", rest @ ..] => {
-            crate::prlist_refresh::run(env, Kind::Reviews, rest, log)
+            crate::prlist_refresh::run(env, Kind::Reviews, rest, server, log)
         }
         _ => Exit::Fallback,
     }

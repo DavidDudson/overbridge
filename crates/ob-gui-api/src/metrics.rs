@@ -106,6 +106,7 @@ values! {
     RAIL = 52,
     DIFF_PANEL = 432,
     DETAIL_PANEL = 300,
+    AGENT_LIST = 560,
     TRACK = 5,
     TRACK_GAP = 1,
     TAB_UNDERLINE = 3,

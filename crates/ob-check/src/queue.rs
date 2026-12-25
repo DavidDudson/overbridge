@@ -9,7 +9,8 @@ use std::thread;
 
 use ob_checkq::estimate::{eta_slots, eta_summary, queue_etas, read_estimates};
 use ob_checkq::gate::{
-    self, Gate, Machine, decide, effective_cpu_percent, heavy_slot_full, unsettled_load,
+    self, Gate, Machine, decide, effective_cpu_percent, heavy_slot_full, holds_heavy, memory_left,
+    unsettled_load,
 };
 use ob_checkq::run::{reap, system_clock_ms};
 use ob_checkq::ticket::{
@@ -45,6 +46,8 @@ impl Clock for SystemClock {
     }
 }
 
+const BYTES_PER_MB: u64 = 1024 * 1024;
+
 /// Every core's idle and total time so far, summed; two of them give the share the CPU was busy in between.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CpuTimes {
@@ -58,6 +61,7 @@ pub trait Host {
     /// The 1-minute load average.
     fn load1(&self) -> f64;
     fn cpu_times(&self) -> CpuTimes;
+    fn memory_available_bytes(&self) -> Option<u64>;
     /// The pids among `pids` whose process is alive and not a zombie.
     fn pids_alive(&self, pids: &[i64]) -> HashSet<i64>;
 }
@@ -91,9 +95,26 @@ impl Host for SystemHost {
         )
     }
 
+    fn memory_available_bytes(&self) -> Option<u64> {
+        fs::read_to_string("/proc/meminfo")
+            .ok()
+            .and_then(|text| parse_mem_available(&text))
+    }
+
     fn pids_alive(&self, pids: &[i64]) -> HashSet<i64> {
         pids_alive_in(Path::new("/proc"), pids)
     }
+}
+
+#[must_use]
+pub fn parse_mem_available(text: &str) -> Option<u64> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("MemAvailable:"))?
+        .split_whitespace()
+        .next()?
+        .parse::<u64>()
+        .ok()
+        .map(|kib| kib.saturating_mul(1024))
 }
 
 /// The first field of `/proc/loadavg`.
@@ -200,6 +221,7 @@ pub enum WaitCause {
     Heavy,
     Load,
     Cpu,
+    Memory,
     Overhead,
     Detached,
 }
@@ -215,6 +237,7 @@ impl WaitCause {
             Self::Heavy => "heavy",
             Self::Load => "load",
             Self::Cpu => "cpu",
+            Self::Memory => "memory",
             Self::Overhead => "overhead",
             Self::Detached => "detached",
         }
@@ -265,6 +288,7 @@ pub fn wait_cause_of(gate: Gate, ahead: &[&Ticket], slot_full: bool) -> Option<W
         Gate::Heavy => Some(WaitCause::Heavy),
         Gate::Load => Some(WaitCause::Load),
         Gate::Cpu => Some(WaitCause::Cpu),
+        Gate::Memory => Some(WaitCause::Memory),
     }
 }
 
@@ -341,12 +365,19 @@ struct Reason {
 }
 
 /// What is running, and which machine limit holds the start back (the CPU's when that is the gate, else the load's).
-fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'_>) -> Reason {
+fn reason_for(
+    gate: Gate,
+    me: &Ticket,
+    live: &[Ticket],
+    machine: &Machine,
+    cfg: &WaitConfig<'_>,
+) -> Reason {
     let Machine {
         load1,
         cores,
         cpu_percent,
         now_ms: now,
+        ..
     } = *machine;
     let limit = cores * cfg.settings.max_load_percent / 100.0;
     let running: Vec<&Ticket> = live.iter().filter(|task| task.is_running()).collect();
@@ -373,13 +404,19 @@ fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'
     );
     let over_cpu = format!("{busy}, max-cpu-percent {}", cfg.settings.max_cpu_percent);
 
+    let over_machine = match gate {
+        Gate::Cpu => over_cpu,
+        Gate::Memory => format!(
+            "available memory less this check's recorded peak is {} MB, under heavy-memory-floor-mb {}",
+            memory_left(me, &running, cfg.settings, machine).unwrap_or(0) / BYTES_PER_MB,
+            cfg.settings.heavy_memory_floor_bytes / BYTES_PER_MB,
+        ),
+        Gate::Start | Gate::Queue | Gate::Parallel | Gate::Heavy | Gate::Load => over_load,
+    };
+
     Reason {
         running_now,
-        over_machine: if gate == Gate::Cpu {
-            over_cpu
-        } else {
-            over_load
-        },
+        over_machine,
     }
 }
 
@@ -407,16 +444,19 @@ pub fn wait_for_start(
         }
 
         let now = env.clock.now_ms();
-        let slot_full = heavy_slot_full(&live, cfg.settings);
-        let ahead = blockers_of(me, &live, comparator_for(&live, &overrides), slot_full);
         let load1 = env.host.load1();
         let cpu_percent = read_cpu();
         let machine = Machine {
             load1,
             cores,
             cpu_percent,
+            memory_available_bytes: env.host.memory_available_bytes(),
             now_ms: now,
         };
+        let slot_full = heavy_slot_full(&live, cfg.settings);
+        let ahead = blockers_of(me, &live, comparator_for(&live, &overrides), |task| {
+            holds_heavy(task, &live, cfg.settings, &machine)
+        });
         let gate = decide(me, &live, cfg.settings, &machine, &overrides);
 
         if let Some(open) = last {
@@ -439,8 +479,8 @@ pub fn wait_for_start(
         let Reason {
             running_now,
             over_machine,
-        } = reason_for(gate, &live, &machine, cfg);
-        let machine_gate = matches!(gate, Gate::Load | Gate::Cpu);
+        } = reason_for(gate, me, &live, &machine, cfg);
+        let machine_gate = matches!(gate, Gate::Load | Gate::Cpu | Gate::Memory);
 
         if now >= cfg.deadline_ms {
             let wait_seconds = cfg.wait_seconds;
@@ -562,6 +602,10 @@ mod tests {
             }
         }
 
+        fn memory_available_bytes(&self) -> Option<u64> {
+            None
+        }
+
         fn pids_alive(&self, pids: &[i64]) -> HashSet<i64> {
             pids.iter()
                 .copied()
@@ -581,6 +625,7 @@ mod tests {
             skip_queue_seconds: 0,
             load_settle_ms: 60_000,
             skip_min_runs: 3,
+            heavy_memory_floor_bytes: 0,
         }
     }
 
@@ -595,6 +640,7 @@ mod tests {
             rank: Some(0),
             icon: None,
             heavy: None,
+            peak_bytes: None,
             run_pid: running_since.map(|_| pid),
             running_since_ms: running_since,
             hold: None,
@@ -851,6 +897,7 @@ mod tests {
     #[case::heavy(Gate::Heavy, true, WaitCause::Heavy)]
     #[case::load(Gate::Load, false, WaitCause::Load)]
     #[case::cpu(Gate::Cpu, false, WaitCause::Cpu)]
+    #[case::memory(Gate::Memory, false, WaitCause::Memory)]
     fn gate_to_cause(#[case] gate: Gate, #[case] slot_full: bool, #[case] expected: WaitCause) {
         let mut heavy = ticket(1, 1, None);
         heavy.heavy = Some(true);
@@ -894,6 +941,14 @@ mod tests {
     #[case("x 1 1", None)]
     fn loadavg(#[case] text: &str, #[case] expected: Option<f64>) {
         assert_eq!(parse_loadavg(text), expected);
+    }
+
+    #[test]
+    fn available_memory_reads_in_bytes() {
+        let text = "MemTotal:  16000 kB\nMemAvailable:    4000 kB\n";
+
+        assert_eq!(parse_mem_available(text), Some(4_096_000));
+        assert_eq!(parse_mem_available("MemTotal: 1 kB\n"), None);
     }
 
     #[test]
