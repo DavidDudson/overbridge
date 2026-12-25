@@ -23,6 +23,8 @@ const INITIATIVE_LOOKUPS: usize = 3;
 
 const BLOCKED_BATCH: usize = 50;
 
+const NO_RESULT: &str = "No result found";
+
 fn priority_of(name: &str) -> Option<i64> {
     match js_trim(name).to_lowercase().as_str() {
         "highest" | "blocker" | "critical" => Some(0),
@@ -257,6 +259,7 @@ fn epic_of<'a>(issue: &Info, known: &'a HashMap<String, Info>, depth: usize) -> 
     }
 }
 
+/// Tickets on one side of `issue`'s blocking links that are still open.
 fn open_linked(issue: &Value, side: &str) -> Result<Vec<String>, Fail> {
     let links = match issue.pointer("/fields/issueLinks") {
         None | Some(Value::Null) => return Ok(Vec::new()),
@@ -326,13 +329,26 @@ pub(crate) fn follow_blocked(ctx: &Ctx<'_>, walk: &mut Walk<String>) -> Result<(
         let size = BLOCKED_BATCH
             .min(walk.queue.len())
             .min(MAX_OUTSIDE.saturating_sub(followed));
-        let keys = walk.queue.drain(..size).collect::<Vec<_>>().join(",");
+        let batch: Vec<String> = walk.queue.drain(..size).collect();
 
         followed = followed.saturating_add(size);
-        let jql = format!("project IS NOT EMPTY AND key in ({keys})");
+        let jql = format!(
+            "project IS NOT EMPTY AND statusCategory != Done AND key in ({})",
+            batch.join(",")
+        );
+        let issues = match search(ctx, &jql, "the blocked tickets") {
+            Err(Fail::Failed(why)) if why.contains(NO_RESULT) => Vec::new(),
+            found => found?,
+        };
+        let mut open = HashSet::new();
 
-        for issue in search(ctx, &jql, "the blocked tickets")? {
-            take_blocked(walk, &issue)?;
+        for issue in &issues {
+            take_blocked(walk, issue)?;
+            open.extend(issue.get("key").and_then(Value::as_str));
+        }
+
+        for key in batch.iter().filter(|key| !open.contains(key.as_str())) {
+            walk.finished(key);
         }
     }
 
@@ -360,6 +376,7 @@ struct Listing<'a> {
     known: HashMap<String, Info>,
 }
 
+/// `jira issue list`'s tickets for `jql`, as the JSON array it prints.
 fn search(ctx: &Ctx<'_>, jql: &str, what: &str) -> Result<Vec<Value>, Fail> {
     let cmd: Vec<String> = ["jira", "issue", "list", "--jql", jql, "--raw"]
         .map(str::to_owned)
@@ -747,13 +764,21 @@ mod tests {
         let listed = json!([
             linked("ENG-1", "outwardIssue", "OPS-2", "To Do"),
             linked("ENG-5", "outwardIssue", "OPS-9", "Done"),
+            linked("ENG-6", "outwardIssue", "OPS-4", "Cancelled"),
         ]);
         let outside = json!([linked("OPS-2", "outwardIssue", "OPS-3", "To Do")]);
         let runner = Fake {
             replies: vec![
                 ("currentUser", ok(&listed.to_string())),
-                ("key in (OPS-2)", ok(&outside.to_string())),
-                ("key in (OPS-3)", ok("[]")),
+                ("key in (OPS-2,OPS-4)", ok(&outside.to_string())),
+                (
+                    "key in (OPS-3)",
+                    Out {
+                        ok: false,
+                        stdout: String::new(),
+                        stderr: "No result found for given query".to_owned(),
+                    },
+                ),
             ],
             calls: RefCell::new(Vec::new()),
         };
@@ -768,10 +793,7 @@ mod tests {
 
         assert_eq!(
             walk.waits("ENG"),
-            [
-                json!({"repo":"ENG","blocker":"ENG-1","blocked":"OPS-2"}),
-                json!({"repo":"ENG","blocker":"OPS-2","blocked":"OPS-3"}),
-            ]
+            [json!({"repo":"ENG","blocker":"ENG-1","blocked":"OPS-2"}),]
         );
     }
 

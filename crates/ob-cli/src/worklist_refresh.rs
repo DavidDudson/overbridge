@@ -1360,11 +1360,12 @@ mod tests {
                 let walking = cmd.join(" ").contains("key in (");
                 let listed = json!([{"key":"ENG-1","fields":{"issueLinks":[{"type":{"name":"Blocks"},"outwardIssue":{"key":"OPS-2"}}]}}]);
                 let ok = !(walking && self.walk_fails);
+                let found = json!([{"key":"OPS-2","fields":{}}]);
 
                 Out {
                     ok,
                     stdout: if walking {
-                        "[]".to_owned()
+                        found.to_string()
                     } else {
                         listed.to_string()
                     },

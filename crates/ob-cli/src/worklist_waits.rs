@@ -53,6 +53,10 @@ impl<T> Walk<T> {
         }
     }
 
+    pub(crate) fn finished(&mut self, key: &str) {
+        self.edges.retain(|(_, to)| to != key);
+    }
+
     pub(crate) fn limits(&self) -> Vec<String> {
         let capped = self.capped.then(|| {
             format!("more than {MAX_OUTSIDE} tickets wait outside the list, counting stopped there")
