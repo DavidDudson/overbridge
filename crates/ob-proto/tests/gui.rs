@@ -70,6 +70,21 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
 }
 
 #[test]
+fn a_figure_prints_a_whole_value_as_an_integer_and_never_a_non_number() {
+    for (value, text) in [
+        (3.0, "3"),
+        (-2.0, "-2"),
+        (0.25, "0.25"),
+        (1e16, "1e+16"),
+        (f64::NAN, "0"),
+        (f64::INFINITY, "0"),
+    ] {
+        let figure = ob_proto::gui::Figure::from(value);
+        assert_eq!(serde_json::to_string(&figure).unwrap(), text);
+    }
+}
+
+#[test]
 fn a_field_a_newer_server_adds_is_ignored() {
     let json = serde_json::json!({ "key": "top:ws1", "added": true });
     let changed: Changed = serde_json::from_value(json).unwrap();

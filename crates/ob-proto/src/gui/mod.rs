@@ -11,7 +11,10 @@ use serde::{Deserialize, Serialize};
 use crate::agent::{AgentState, TurnSummary};
 use crate::state::{EnvStatus, TaskKind};
 
+mod figure;
 pub mod perf;
+
+pub use figure::Figure;
 
 open_enum! {
     /// A PR's classified state.
@@ -495,7 +498,7 @@ pub struct SidebarRow {
 #[serde(rename_all = "camelCase")]
 pub struct RowDecor {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub sort: BTreeMap<String, serde_json::Number>,
+    pub sort: BTreeMap<String, Figure>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group: BTreeMap<String, String>,
 }
