@@ -852,7 +852,7 @@ fn with_gates(env: &Env, cfg: &Config, rows: Vec<Value>) -> Result<Vec<Value>, B
     let lookup = ob_config::gate_lookup(&cfg.layers, &env.root, |pattern| {
         let compiled = pattern
             .is_ascii()
-            .then(|| Regex::with_flags(pattern, "i").ok())
+            .then(|| Regex::with_flags(pattern, ob_config::gate_flags(pattern)).ok())
             .flatten();
 
         refused.set(refused.get() || compiled.is_none());

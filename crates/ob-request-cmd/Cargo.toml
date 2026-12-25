@@ -20,6 +20,7 @@ ob-proc = { path = "../ob-proc" }
 ob-request-policy = { path = "../ob-request-policy" }
 ob-termtext = { path = "../ob-termtext" }
 getrandom.workspace = true
+ob-shellview = { path = "../ob-shellview" }
 regex.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
@@ -28,6 +29,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
+rstest.workspace = true
 tempfile.workspace = true
 
 [lints]

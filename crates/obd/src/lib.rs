@@ -35,6 +35,7 @@ pub mod lsp_life;
 pub mod lsp_route;
 pub mod lsp_run;
 mod machine_darwin;
+mod main_ci;
 pub mod mux_run;
 pub mod pass;
 mod perf_run;

@@ -79,8 +79,7 @@ pub(crate) fn stop_upstream(upstream: Option<&Upstream>, ours: bool) {
     }
 }
 
-/// The passes this daemon holds in its marker: the export only while `perf.live-export` leaves it on, since the TS server
-/// stands down for any pass the marker names.
+/// The passes this daemon runs: the export only while `perf.live-export` leaves it on.
 #[must_use]
 pub(crate) fn owned_passes(
     asked: &[crate::pass::Name],

@@ -3,6 +3,11 @@
 use ob_diff::{DiffLine, FileDiff, LineKind};
 use ob_diffview::HunkId;
 
+use crate::list::{RepoSection, repo_of};
+use crate::review::flat_line;
+
+const QUOTED_CHARS: usize = 80;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Old,
@@ -11,6 +16,7 @@ pub enum Side {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Comment {
+    pub repo: String,
     pub path: String,
     pub side: Side,
     pub no: usize,
@@ -30,30 +36,82 @@ const fn side_of(kind: LineKind) -> Side {
     }
 }
 
-impl Comments {
-    /// False when the line is not there or the body is blank.
-    pub fn add(&mut self, files: &[FileDiff], id: HunkId, line: usize, body: &str) -> bool {
-        if body.trim().is_empty() {
-            return false;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Typed {
+    Writing,
+    Save,
+    Cancel,
+}
+
+pub fn type_into(body: &mut String, name: &str, typed: Option<&str>) -> Typed {
+    match name {
+        "escape" => return Typed::Cancel,
+        "enter" => return Typed::Save,
+        "backspace" => {
+            body.pop();
         }
-        let Some(diff) = files.get(id.file) else {
-            return false;
-        };
-        let Some(found) = diff
-            .hunks
-            .get(id.hunk)
-            .and_then(|hunk| hunk.lines.get(line))
-        else {
-            return false;
-        };
-        self.items.push(Comment {
+        _ => body.extend(
+            typed
+                .into_iter()
+                .flat_map(str::chars)
+                .filter(|ch| !ch.is_control()),
+        ),
+    }
+    Typed::Writing
+}
+
+fn repo_name(repos: &[RepoSection], file: usize) -> &str {
+    repo_of(repos, file).map_or("", |repo| repo.name.as_str())
+}
+
+impl Comments {
+    #[must_use]
+    pub fn draft(
+        &self,
+        files: &[FileDiff],
+        repos: &[RepoSection],
+        id: HunkId,
+        line: usize,
+    ) -> Option<Comment> {
+        let diff = files.get(id.file)?;
+        let found = diff.hunks.get(id.hunk)?.lines.get(line)?;
+        let held = self
+            .items
+            .iter()
+            .find(|item| locate(files, repos, item) == Some((id, line)));
+        Some(held.cloned().unwrap_or_else(|| Comment {
+            repo: repo_name(repos, id.file).to_owned(),
             path: diff.path.clone(),
             side: side_of(found.kind),
             no: found.no,
             text: found.text.clone(),
-            body: body.to_owned(),
-        });
-        true
+            body: String::new(),
+        }))
+    }
+
+    pub fn save(&mut self, mut comment: Comment) {
+        let body = comment.body.trim().to_owned();
+        comment.body = body;
+        let same = |item: &Comment| {
+            (&item.repo, &item.path, item.side, item.no, &item.text)
+                == (
+                    &comment.repo,
+                    &comment.path,
+                    comment.side,
+                    comment.no,
+                    &comment.text,
+                )
+        };
+        let held = self.items.iter().position(same);
+        if comment.body.is_empty() {
+            if let Some(at) = held {
+                self.items.remove(at);
+            }
+        } else if let Some(item) = held.and_then(|at| self.items.get_mut(at)) {
+            *item = comment;
+        } else {
+            self.items.push(comment);
+        }
     }
 
     pub fn remove(&mut self, index: usize) -> bool {
@@ -71,20 +129,84 @@ impl Comments {
 
     /// In comment order; `None` for an outdated one.
     #[must_use]
-    pub fn locate_all(&self, files: &[FileDiff]) -> Vec<Option<(HunkId, usize)>> {
-        self.items.iter().map(|item| locate(files, item)).collect()
+    pub fn locate_all(
+        &self,
+        files: &[FileDiff],
+        repos: &[RepoSection],
+    ) -> Vec<Option<(HunkId, usize)>> {
+        self.items
+            .iter()
+            .map(|item| locate(files, repos, item))
+            .collect()
+    }
+
+    pub fn drop_outdated(&mut self, files: &[FileDiff], repos: &[RepoSection]) {
+        self.items
+            .retain(|item| locate(files, repos, item).is_some());
+    }
+
+    pub fn remove_sent(&mut self, sent: &[Comment]) {
+        self.items.retain(|item| !sent.contains(item));
+    }
+
+    #[must_use]
+    pub fn request(&self, files: &[FileDiff], repos: &[RepoSection]) -> Option<String> {
+        if self.items.is_empty() {
+            return None;
+        }
+        let asks: Vec<String> = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let repo = if item.repo.is_empty() {
+                    String::new()
+                } else {
+                    format!("{}/", item.repo)
+                };
+                let removed = match item.side {
+                    Side::Old => "removed ",
+                    Side::New => "",
+                };
+                let quoted: String = item.text.trim().chars().take(QUOTED_CHARS).collect();
+                let found = locate(files, repos, item).and_then(|(id, line)| {
+                    let hunk = files.get(id.file)?.hunks.get(id.hunk)?;
+                    Some(hunk.lines.get(line)?.no)
+                });
+                let gone = if found.is_none() {
+                    " (not in the diff shown)"
+                } else {
+                    ""
+                };
+                format!(
+                    "({}) {repo}{} {removed}line {}{gone} [{quoted}]: {}",
+                    index.saturating_add(1),
+                    item.path,
+                    found.unwrap_or(item.no),
+                    item.body
+                )
+            })
+            .collect();
+        Some(flat_line(&format!(
+            "The user's comments on the diff. {}",
+            asks.join(" ")
+        )))
     }
 }
 
 /// Same file, side and text, nearest the old number.
 #[must_use]
-pub fn locate(files: &[FileDiff], comment: &Comment) -> Option<(HunkId, usize)> {
+pub fn locate(
+    files: &[FileDiff],
+    repos: &[RepoSection],
+    comment: &Comment,
+) -> Option<(HunkId, usize)> {
     let same_line =
         |text: &DiffLine| side_of(text.kind) == comment.side && text.text == comment.text;
     files
         .iter()
         .enumerate()
-        .filter(|(_, diff)| diff.path == comment.path)
+        .filter(|(file, diff)| diff.path == comment.path && repo_name(repos, *file) == comment.repo)
         .flat_map(|(file, diff)| {
             diff.hunks
                 .iter()
@@ -147,8 +269,22 @@ mod tests {
     fn comment_on_added_line() -> Comments {
         let mut comments = Comments::default();
         let at = HunkId { file: 0, hunk: 0 };
-        assert!(comments.add(&files(BEFORE), at, 2, "why caps?"));
+        add(&mut comments, &files(BEFORE), at, 2, "why caps?");
         comments
+    }
+
+    fn add(comments: &mut Comments, files: &[FileDiff], id: HunkId, line: usize, body: &str) {
+        let mut draft = comments.draft(files, &[], id, line).expect("a line");
+        draft.body = body.to_owned();
+        comments.save(draft);
+    }
+
+    fn bodies(comments: &Comments) -> Vec<&str> {
+        comments
+            .items()
+            .iter()
+            .map(|item| item.body.as_str())
+            .collect()
     }
 
     #[test]
@@ -165,14 +301,14 @@ mod tests {
 
     #[test]
     fn comment_follows_its_line_when_the_number_moves() {
-        let found = comment_on_added_line().locate_all(&files(SHIFTED));
+        let found = comment_on_added_line().locate_all(&files(SHIFTED), &[]);
         assert_eq!(found, vec![Some((HunkId { file: 0, hunk: 0 }, 2))]);
     }
 
     #[test]
     fn comment_is_outdated_when_its_text_is_gone() {
         assert_eq!(files(REWRITTEN).len(), 1);
-        let found = comment_on_added_line().locate_all(&files(REWRITTEN));
+        let found = comment_on_added_line().locate_all(&files(REWRITTEN), &[]);
         assert_eq!(found, vec![None]);
     }
 
@@ -195,10 +331,10 @@ mod tests {
         let at = HunkId { file: 0, hunk: 0 };
         // lines: 0 ctx "}" no 1, 1 added "}" no 2, 2 ctx mid, 3 removed "}" no 3, 4 added "}" no 4, 5 end
         let mut comments = Comments::default();
-        assert!(comments.add(&repeated, at, 4, "the last one"));
-        assert!(comments.add(&repeated, at, 3, "the removed one"));
+        add(&mut comments, &repeated, at, 4, "the last one");
+        add(&mut comments, &repeated, at, 3, "the removed one");
         assert_eq!(
-            comments.locate_all(&repeated),
+            comments.locate_all(&repeated, &[]),
             vec![Some((at, 4)), Some((at, 3))]
         );
     }
@@ -207,21 +343,96 @@ mod tests {
     fn remove_drops_only_that_comment() {
         let mut comments = comment_on_added_line();
         let at = HunkId { file: 0, hunk: 0 };
-        assert!(comments.add(&files(BEFORE), at, 1, "second"));
+        add(&mut comments, &files(BEFORE), at, 1, "second");
         assert!(comments.remove(0));
-        let bodies: Vec<&str> = comments
-            .items()
-            .iter()
-            .map(|item| item.body.as_str())
-            .collect();
-        assert_eq!(bodies, vec!["second"]);
+        assert_eq!(bodies(&comments), vec!["second"]);
     }
 
     #[test]
-    fn add_refuses_a_missing_line_and_remove_a_missing_comment() {
+    fn saving_the_same_line_edits_it_and_a_blank_body_removes_it() {
+        let mut comments = comment_on_added_line();
+        let at = HunkId { file: 0, hunk: 0 };
+        let moved = files(SHIFTED);
+        let held = comments.draft(&moved, &[], at, 2).map(|draft| draft.body);
+        assert_eq!(held.as_deref(), Some("why caps?"));
+        add(&mut comments, &moved, at, 2, " lower case ");
+        assert_eq!(bodies(&comments), vec!["lower case"]);
+        add(&mut comments, &moved, at, 2, "  ");
+        assert_eq!(bodies(&comments), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_comment_stays_in_its_own_repo() {
+        let both = files(&format!("{BEFORE}{BEFORE}"));
+        let repos = ["app", "lib"].map(|name| RepoSection {
+            name: name.to_owned(),
+            error: None,
+            files: 1,
+        });
+        let at = HunkId { file: 1, hunk: 0 };
         let mut comments = Comments::default();
-        assert!(!comments.add(&files(BEFORE), HunkId { file: 0, hunk: 0 }, 9, "x"));
-        assert!(!comments.add(&files(BEFORE), HunkId { file: 4, hunk: 0 }, 0, "x"));
+        let mut draft = comments.draft(&both, &repos, at, 2).expect("a line");
+        draft.body = "why caps?".to_owned();
+        comments.save(draft);
+        assert_eq!(comments.locate_all(&both, &repos), vec![Some((at, 2))]);
+        assert_eq!(
+            comments.request(&both, &repos).as_deref(),
+            Some("The user's comments on the diff. (1) lib/a.rs line 2 [TWO]: why caps?")
+        );
+    }
+
+    #[test]
+    fn the_request_is_one_line_and_names_a_removed_line() {
+        let mut comments = Comments::default();
+        assert_eq!(comments.request(&[], &[]), None);
+        let at = HunkId { file: 0, hunk: 0 };
+        add(&mut comments, &files(BEFORE), at, 1, "keep\nthis\u{1b}[2J");
+        add(&mut comments, &files(BEFORE), at, 2, "why");
+        assert_eq!(
+            comments.request(&files(BEFORE), &[]).as_deref(),
+            Some(
+                "The user's comments on the diff. (1) a.rs removed line 2 [two]: keep this [2J (2) a.rs line 2 [TWO]: why"
+            )
+        );
+    }
+
+    #[test]
+    fn typing_fills_the_body_until_enter_or_escape() {
+        let mut body = String::new();
+        let typed = [
+            ("h", Some("H")),
+            ("i", Some("i")),
+            ("space", Some(" ")),
+            ("backspace", None),
+            ("shift", None),
+        ]
+        .map(|(name, text)| type_into(&mut body, name, text));
+        assert_eq!((typed, body.as_str()), ([Typed::Writing; 5], "Hi"));
+        assert_eq!(type_into(&mut body, "enter", None), Typed::Save);
+        assert_eq!(type_into(&mut body, "escape", None), Typed::Cancel);
+    }
+
+    #[test]
+    fn the_request_names_where_a_line_is_now() {
+        let comments = comment_on_added_line();
+        assert_eq!(
+            comments.request(&files(SHIFTED), &[]).as_deref(),
+            Some("The user's comments on the diff. (1) a.rs line 12 [TWO]: why caps?")
+        );
+        assert_eq!(
+            comments.request(&files(REWRITTEN), &[]).as_deref(),
+            Some(
+                "The user's comments on the diff. (1) a.rs line 2 (not in the diff shown) [TWO]: why caps?"
+            )
+        );
+    }
+
+    #[test]
+    fn a_missing_line_has_no_draft_and_a_missing_comment_no_removal() {
+        let mut comments = Comments::default();
+        let at = |file| HunkId { file, hunk: 0 };
+        assert_eq!(comments.draft(&files(BEFORE), &[], at(0), 9), None);
+        assert_eq!(comments.draft(&files(BEFORE), &[], at(4), 0), None);
         assert!(!comments.remove(0));
     }
 }

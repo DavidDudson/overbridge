@@ -61,6 +61,15 @@ fn gates_pattern(patterns: &[String]) -> Option<String> {
     })
 }
 
+#[must_use]
+pub fn gate_flags(pattern: &str) -> &'static str {
+    if pattern.contains(r"\p") || pattern.contains(r"\P") {
+        "iu"
+    } else {
+        "i"
+    }
+}
+
 /// Looked up once per slug. `compile` builds the caller's matcher (case insensitive), or none when its engine rejects the
 /// alternation, so every caller keeps the engine whose matching it must equal.
 pub fn gate_lookup<'a, Message: Clone + 'a>(

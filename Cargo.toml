@@ -113,6 +113,9 @@ globset = { version = "0.4", default-features = false }
 
 granit-parser = { version = "3.1", default-features = false, features = ["std", "error_messages"] }
 
+tree-sitter = { version = "0.27", default-features = false, features = ["std"] }
+tree-sitter-bash = { version = "0.25", default-features = false }
+
 # ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences), so JS patterns keep their meaning.
 regress = { version = "0.12", default-features = false, features = ["std"] }
 
