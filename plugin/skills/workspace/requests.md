@@ -6,6 +6,8 @@ When a command you need is blocked and there is no other way to do the work, do 
 overbridge request --why "<what it is for, and why you cannot do it yourself>" -- <program> <args...>
 ```
 
+- Add `--reaches "<what it touches, and what it leaves alone>"` and `--undo "<how to reverse it, or that you cannot>"` when you know. The user reads both labelled as unverified, so state only what you checked.
+
 - The command is an argv list with no shell: no pipes, `&&`, `$(...)`, globs or `~`. Give each argument as it should reach the program.
 - It waits up to 100 seconds for the user. Exit status: the command's own, 75 still pending, 76 expired, 77 refused or denied. `overbridge request wait <id>` waits again, and `--no-wait` skips the first wait.
 - A refusal says why. These can never be requested, so do not retry them in another form:
