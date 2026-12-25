@@ -1,5 +1,5 @@
-//! Why a `Read` of a missing file failed and where the file probably is: `src/missing-path.ts`. Pure over a `PathFs`. The cause is a fixed class, so
-//! history can count causes without keeping a path.
+//! Why a `Read` of a missing file failed and where the file probably is. Pure over a `PathFs`. The
+//! cause is a fixed class, so history can count causes without keeping a path.
 
 use std::path::Path;
 
@@ -191,7 +191,7 @@ fn relative_hit(path: &str, scope: &PathScope, fs: &dyn PathFs) -> Option<Missin
         .map(|candidate| Missing {
             cause: Cause::Relative,
             hint: format!(
-                "Relative path `{path}` is read from {}; it exists at {candidate}. Pass absolute paths.",
+                "Relative path `{path}` is read from {}. It exists at {candidate}. Pass absolute paths.",
                 scope.cwd
             ),
         })
@@ -204,7 +204,6 @@ fn nearest_folder_missing(
     scope: &PathScope,
     fs: &dyn PathFs,
 ) -> Missing {
-    // walk up to the folder that exists
     let mut dir = dirname(abs);
 
     while dir != dirname(&dir) && !fs.exists(&dir) {
@@ -240,7 +239,7 @@ fn nearest_folder_missing(
         return Missing {
             cause: forced.unwrap_or(cause),
             hint: format!(
-                "Not found; nearest folder that does is {dir} (holds: {shown_or_nothing}).{advice}"
+                "Not found. The nearest existing folder is {dir} (holds: {shown_or_nothing}).{advice}"
             ),
         };
     }
@@ -250,7 +249,7 @@ fn nearest_folder_missing(
     if let Some(close) = nearest(&basename(abs), &scanned) {
         return Missing {
             cause: forced.unwrap_or(Cause::Near),
-            hint: format!("Not found; did you mean {}?", join(&[&dir, close])),
+            hint: format!("Not found. Did you mean {}?", join(&[&dir, close])),
         };
     }
 
@@ -274,14 +273,14 @@ fn gone_shape(abs: &str, scope: &PathScope) -> (Cause, &'static str) {
     {
         return (
             Cause::GoneScratch,
-            " Scratch files do not outlive a cleanup: regenerate it or search with Glob instead of retrying.",
+            " A cleanup removes scratch files. Regenerate the file or search with Glob. Do not retry.",
         );
     }
 
     if abs.split('/').any(|part| GENERATED_DIRS.contains(&part)) {
         return (
             Cause::GoneGenerated,
-            " It is build output: run the build, or search the source with Grep instead of retrying.",
+            " It is build output. Run the build, or search the source with Grep. Do not retry.",
         );
     }
 
@@ -327,7 +326,7 @@ pub(crate) fn missing_path(path: &str, scope: &PathScope, fs: &dyn PathFs) -> Op
         return Some(Missing {
             cause: forced.unwrap_or(Cause::Outside),
             hint: format!(
-                "{abs} does not exist and is outside the workspace ({}); reads there are refused. Use a path inside the workspace.",
+                "{abs} does not exist and is outside the workspace ({}). Reads there are refused. Use a path inside the workspace.",
                 scope.roots.first().map_or("", String::as_str)
             ),
         });

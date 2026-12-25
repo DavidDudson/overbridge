@@ -1,14 +1,11 @@
-//! The root `watch` block as the tick reads it (`WatchConfig` in `src/project-config.ts`).
-
 use regress::Regex;
 use serde_json::Value;
 
-/// The `nudge*` keys of the `watch` block.
 #[derive(Debug, Clone, Copy)]
 pub struct NudgeConfig {
     /// Idle workspaces with needs are nudged.
     pub enabled: bool,
-    /// Minutes before the same need-set is sent again.
+    /// Minutes before the same need-set is resent.
     pub cooldown_minutes: u64,
     /// Sends of one need-set before the PR is flagged.
     pub max: u64,
@@ -16,26 +13,22 @@ pub struct NudgeConfig {
     pub thaw: bool,
 }
 
-/// What one tick needs of the `watch` settings.
 #[derive(Debug, Clone)]
 pub struct WatchConfig {
-    /// The watch is on.
     pub enabled: bool,
-    /// Minutes a watched workspace idles before it is removed.
+    /// Idle minutes before a watched workspace is removed.
     pub idle_minutes: u64,
     /// Logins whose reviews and comments are feedback.
     pub bots: Vec<Regex>,
-    /// The nudge keys of the block.
     pub nudge: NudgeConfig,
     /// Hours a draft waits after its last push.
     pub draft_hold_hours: i64,
-    /// Red checks that are also red on the default branch do not trigger.
+    /// Checks also red on the default branch do not trigger.
     pub skip_main_red: bool,
 }
 
 impl WatchConfig {
-    /// From the camel-cased JSON of `RootLayers::to_json()["watch"]`, which always holds every key; a missing or odd one reads as
-    /// the default.
+    /// From camel-cased `RootLayers::to_json()["watch"]`; a missing or odd key reads as default.
     #[must_use]
     pub fn from_json(json: &Value) -> Self {
         let flag =

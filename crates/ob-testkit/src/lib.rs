@@ -1,4 +1,4 @@
-//! Helpers for tests across the workspace. Depend on this only from `[dev-dependencies]`.
+//! Depend on this only from `[dev-dependencies]`.
 
 pub mod laws;
 
@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use tempfile::TempDir;
 
-/// The repository root, found from this crate's manifest folder (`crates/ob-testkit`).
 pub fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
@@ -15,27 +14,23 @@ pub fn repo_root() -> PathBuf {
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }
 
-/// A path under `proto/fixtures`, the corpus shared with the TypeScript tests.
+/// Under `proto/fixtures`.
 #[must_use]
 pub fn fixture(rel: &str) -> PathBuf {
     repo_root().join("proto").join("fixtures").join(rel)
 }
 
-/// Read and parse a JSON file; the error names the path.
-///
 /// # Errors
-///
-/// Returns the path and cause as text when the file cannot be read or is not valid JSON.
+/// The file cannot be read or is not valid JSON; the text names the path.
 pub fn read_json(path: &Path) -> Result<Value, String> {
     let text = std::fs::read_to_string(path).map_err(|err| format!("{}: {err}", path.display()))?;
     serde_json::from_str(&text).map_err(|err| format!("{}: {err}", path.display()))
 }
 
-/// A fresh empty folder, removed on drop.
+/// Removed on drop.
 ///
 /// # Errors
-///
-/// Returns the cause as text when the folder cannot be created.
+/// The folder cannot be created.
 pub fn temp_dir() -> Result<TempDir, String> {
     tempfile::tempdir().map_err(|err| err.to_string())
 }

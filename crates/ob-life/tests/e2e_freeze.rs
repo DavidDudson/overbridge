@@ -89,7 +89,7 @@ fn pruning_deletes_only_what_git_ignores_and_keeps_the_rest_with_its_reason() ->
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert!(
-        ran.out.starts_with("iceboxed w1; handoff at "),
+        ran.out.starts_with("iceboxed w1. The handoff is at "),
         "{}",
         ran.out
     );
@@ -136,7 +136,7 @@ fn dropping_removes_the_worktree_and_records_the_branch_for_thaw() -> Res<()> {
         "feat/x"
     );
     assert!(
-        handoff.contains("was run and recreated the worktrees;"),
+        handoff.contains("was run and recreated the worktrees."),
         "{handoff}"
     );
     assert_eq!(windows(&server), ["@root"]);
@@ -158,7 +158,7 @@ fn a_drop_that_would_lose_ignored_files_is_refused_before_anything_changes() -> 
         (ran.code, ran.err.as_str()),
         (
             1,
-            "overbridge: w1: --drop-worktree would delete ignored files git does not track: app/node_modules/; move them out, or list them in icebox.prune and pass --prune"
+            "overbridge: w1: --drop-worktree would delete ignored files git does not track: app/node_modules/. Move them out, or list them in icebox.prune and pass --prune"
         )
     );
     assert_eq!(

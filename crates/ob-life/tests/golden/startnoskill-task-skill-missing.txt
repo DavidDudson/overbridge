@@ -1,5 +1,5 @@
 exit 1
-overbridge: the new tab's claude would not have the overbridge skills, so a command such as /loop-item would be unknown:
+overbridge: the new tab's claude would lack the overbridge skills, so commands such as /loop-item would be unknown:
 the 'gh-stack' skill is not installed, and the overbridge skills depend on it. Install it (a skill folder with gh-stack/SKILL.md under @ROOT@/claude-config/skills).
 --- state
 {

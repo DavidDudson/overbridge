@@ -1,7 +1,7 @@
 //! Pass and failure stores, tree and input stamps, replay lines and output tails.
 //!
-//! `check-passes.json` and `check-failures.json` hold one compact JSON line, written to a temp file and renamed. Git reads
-//! sit behind [`Worktree`] so the stamps stay pure. A store keeps the order of its file, oldest entry first.
+//! `check-passes.json` and `check-failures.json` hold one compact JSON line, written to a temp file
+//! and renamed. Git reads sit behind [`Worktree`] so the stamps stay pure. A store keeps the order of its file, oldest entry first.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -132,8 +132,7 @@ fn parse_failure(val: &Value) -> Option<Failure> {
     })
 }
 
-/// The entries of the object in `file` that `parse` accepts; empty when it is missing, not an object or unreadable,
-/// since a lost entry only costs a rerun.
+/// The entries of the object in `file` that `parse` accepts; empty when it is missing, not an object or unreadable, since a lost entry only costs a rerun.
 fn read_store<Elem>(file: &Path, parse: fn(&Value) -> Option<Elem>) -> Store<Elem> {
     let parsed = std::fs::read(file)
         .ok()
@@ -176,7 +175,6 @@ pub fn entry_key(repo: &str, dir: &str, command: &str) -> String {
     hex(&Sha256::digest(json(&[repo, dir, command]).as_bytes()))
 }
 
-/// The lowercase hex of `bytes`.
 fn hex(bytes: &[u8]) -> String {
     bytes
         .iter()
@@ -247,7 +245,8 @@ pub fn record_success(meta: &Path, entry: Entry<'_>, pass: Pass, cache: &Cache) 
 
 /// The failure to replay for exactly `command` in `repo`, if it is younger than its kind's limit.
 ///
-/// The command runs from repo-relative `dir` on `tree`; `stamp` is the tree and the current time. A passing rerun on the same stamp is a pass, which is answered before this is read.
+/// The command runs from repo-relative `dir` on `tree`; `stamp` is the tree and the current time. A
+/// passing rerun on the same stamp is a pass, which is answered before this is read.
 #[must_use]
 pub fn failed_on<'a>(
     store: &'a FailureStore,
@@ -270,7 +269,7 @@ pub const fn cacheable_exit(code: i64) -> bool {
     code == 1 || code == 2
 }
 
-/// Whether `tail` matches one of the cache's network-failure patterns, ASCII-case-insensitively as a JS `/i` regex without `u` does.
+/// Whether `tail` matches one of the cache's network-failure patterns, ignoring ASCII case only.
 #[must_use]
 pub fn network_failure(tail: &str, cache: &Cache) -> bool {
     js::is_match(
@@ -306,7 +305,7 @@ pub fn replay_line(exit: i64, age_ms: i64, scope: ReplayScope, command: &str) ->
     let minutes = age_ms.max(0).saturating_add(30_000) / 60_000;
 
     format!(
-        "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit {exit} {minutes} min ago on {}; ignored files and the environment are not compared: {command}",
+        "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit {exit} {minutes} min ago on {}. Ignored files and the environment are not compared: {command}",
         scope.text()
     )
 }
@@ -338,7 +337,8 @@ pub fn record_failure(meta: &Path, entry: Entry<'_>, failure: Option<Failure>, c
     write_atomic(&failures_file(meta), &text, true).unwrap_or(());
 }
 
-/// What a failed check was, from its command by a rough word match: the class `history --by failures` shows.
+/// What a failed check was, from its command by a rough word match: the class
+/// `history --by failures` shows.
 #[must_use]
 pub fn check_kind(command: &str) -> &'static str {
     let ch = command.to_lowercase();
@@ -457,8 +457,8 @@ pub fn refs_in(command: &str) -> Vec<String> {
 
 /// The stamp of a command that names git refs.
 ///
-/// It is `tree` plus what each ref resolves to, so a moved ref (a fetch) is another stamp.
-/// None, so no reuse, when the command names no ref (a ref flag with no ref) or a ref does not resolve. Call it only for a command matching [`reads_a_ref`].
+/// It is `tree` plus what each ref resolves to, so a moved ref (a fetch) is another stamp. None, so
+/// no reuse, when the command names no ref (a ref flag with no ref) or a ref does not resolve. Call it only for a command matching [`reads_a_ref`].
 pub fn ref_stamp(
     tree: &str,
     command: &str,
@@ -489,8 +489,8 @@ pub trait InputsDeps {
 
 /// The git and filesystem reads of a worktree.
 ///
-/// `ls_files` is `git ls-files -z --cached --others --exclude-standard` run in `dir` (none when
-/// it fails or its output is too large), and a file under `dir` (none when unreadable). The real one bounds the git call.
+/// `ls_files` is `git ls-files -z --cached --others --exclude-standard` run in `dir` (none when it
+/// fails or its output is too large), and a file under `dir` (none when unreadable). The real one bounds the git call.
 pub trait Worktree {
     fn ls_files(&self, dir: &str) -> Option<String>;
     fn read(&self, dir: &str, path: &str) -> Option<Vec<u8>>;
@@ -499,8 +499,9 @@ pub trait Worktree {
 /// The stamp of the files `globs` match.
 ///
 /// It is a digest of the globs, then each matching path with its content digest, in path order.
-/// None when nothing matches, since a misspelt glob would otherwise reuse a pass forever. `salt` goes into the digest: the pass store
-/// is shared by every workspace, and a command's effect (an install) lives in its own worktree, so the worktree path is the salt.
+/// None when nothing matches, since a misspelt glob would otherwise reuse a pass forever. `salt`
+/// goes into the digest: the pass store is shared by every workspace, and a command's effect (an
+/// install) lives in its own worktree, so the worktree path is the salt.
 pub fn inputs_stamp(globs: &[String], deps: &dyn InputsDeps, salt: &str) -> Option<String> {
     let matchers: Vec<glob::Glob> = globs
         .iter()
@@ -571,9 +572,9 @@ pub fn worktree_inputs_stamp(dir: &str, globs: &[String], git: &dyn Worktree) ->
     inputs_stamp(globs, &WorktreeDeps { dir, paths, git }, dir)
 }
 
-/// Bun's `Glob.match` over a whole path: `*` and `?` stay inside a segment, `**` as a whole segment crosses them (and may be
-/// empty), `[...]` classes with `!` or `^` negation, `{a,b}` alternatives (nested), `\` escapes and a leading `!` that negates.
-/// Dotfiles are matched like any other. A pattern with an unclosed `[` or `{` matches nothing.
+/// Glob match over a whole path: `*` and `?` stay inside a segment, `**` as a whole segment crosses
+/// them (and may be empty), `[...]` classes with `!` or `^` negation, `{a,b}` alternatives
+/// (nested), `\` escapes and a leading `!` that negates. Dotfiles are matched like any other. A pattern with an unclosed `[` or `{` matches nothing.
 pub(crate) mod glob {
     use ob_shellview::js;
 

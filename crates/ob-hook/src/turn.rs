@@ -1,4 +1,4 @@
-//! `<meta>/agent/<ws>.turn.json`: the last turn's receipt (`recordTurn`). Only the events this crate handles change it.
+//! `<meta>/agent/<ws>.turn.json`: the last turn's receipt. Only the events this crate handles change it.
 
 use std::fs;
 use std::path::Path;
@@ -37,7 +37,7 @@ fn change(event: &str, tool: Option<&str>, source: Option<&str>) -> Option<Chang
     }
 }
 
-/// The numeric fields of the old file, in the order `turnFrom` reads them.
+/// The numeric fields of the old file, in read order.
 fn read(file: &Path) -> Vec<(&'static str, u64)> {
     let raw: Option<Value> = fs::read(file)
         .ok()

@@ -1,5 +1,3 @@
-//! The root config's `hooks.<name>` commands, run in a repo's worktree (`runHooksReport` in `src/hooks.ts`).
-
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -8,10 +6,9 @@ use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
 
 use crate::item::item_id_of;
 
-/// How many trailing characters of a failed hook's output go into the failure report.
+/// Characters of a failed hook's output kept for the report.
 const OUTPUT_TAIL_CHARS: usize = 400;
 
-/// The points of a workspace's life a hook can run at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hook {
     PostAdd,
@@ -21,7 +18,7 @@ pub enum Hook {
 }
 
 impl Hook {
-    /// The key under `hooks` and the value of `OVERBRIDGE_HOOK`.
+    /// Also the value of `OVERBRIDGE_HOOK`.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -33,7 +30,6 @@ impl Hook {
     }
 }
 
-/// What a hook is told about the worktree it runs in.
 #[derive(Clone, Copy, Debug)]
 pub struct HookContext<'ctx> {
     pub ws: &'ctx str,
@@ -42,18 +38,19 @@ pub struct HookContext<'ctx> {
     pub pr: Option<u64>,
 }
 
-/// How the hooks ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Report {
     pub ok: bool,
-    /// The failed hook's command and the tail of its stderr; empty when every hook passed.
+    /// Command and stderr tail; empty when every hook passed.
     pub detail: String,
 }
 
-/// `<repoDir>/overbridge.yml` with the root layers applied; a registered repo's remote owner picks its `owners` layer.
+/// `<repo_dir>/overbridge.yml` with the root layers applied.
+///
+/// A registered repo's remote owner picks its `owners` layer.
 ///
 /// # Errors
-/// An unreadable file, bad YAML, or an invalid config.
+/// An unreadable file, bad YAML or an invalid config.
 pub fn repo_config(root: &Path, repo_dir: &Path, repo: &str) -> Result<Json, ConfigError> {
     let layers = load_root_layers(&root.join("config.yml"))?;
     let owner = ob_config::registry(root)
@@ -69,7 +66,7 @@ pub fn repo_config(root: &Path, repo_dir: &Path, repo: &str) -> Result<Json, Con
     )
 }
 
-/// Control characters (escape codes, newlines) become one space each run, so a hook's output can sit on one sidebar line.
+/// So hook output fits on one sidebar line.
 fn one_line(text: &str) -> String {
     let mut out = String::new();
     let mut gap = false;
@@ -101,16 +98,15 @@ fn tail(text: &str) -> String {
         .collect()
 }
 
-/// Where hooks run and how to say what they print.
 #[derive(Clone, Copy, Debug)]
 pub struct Site<'site> {
     pub root: &'site Path,
     pub worktree: &'site Path,
-    /// The command that runs overbridge, as `OVERBRIDGE_SELF`.
+    /// As `OVERBRIDGE_SELF`.
     pub own: &'site str,
 }
 
-/// Where a hook run reports: `log` for what runs and why one failed, `err` for what the hooks print.
+/// `log` gets what runs and why one failed, `err` what the hooks print.
 pub struct Sinks<'sinks> {
     pub log: &'sinks mut dyn Write,
     pub err: &'sinks mut dyn Write,
@@ -122,10 +118,10 @@ impl std::fmt::Debug for Sinks<'_> {
     }
 }
 
-/// Run the `hooks.<name>` commands for `ctx.repo` in the site's worktree.
+/// Runs the `hooks.<name>` commands for `ctx.repo` in the site's worktree.
 ///
-/// Each runs with `sh -c` and its stdout sent to stderr. Stops at the first failure. A config that cannot be read skips the
-/// hooks with a line to the log.
+/// Each runs with `sh -c`, stdout to stderr, stopping at the first failure. An unreadable config skips the hooks with a
+/// log line.
 pub fn run(site: &Site<'_>, hook: Hook, ctx: &HookContext<'_>, sinks: &mut Sinks<'_>) -> Report {
     let Site {
         root,
@@ -158,7 +154,6 @@ pub fn run(site: &Site<'_>, hook: Hook, ctx: &HookContext<'_>, sinks: &mut Sinks
             list.iter().filter_map(Json::as_str).collect()
         });
 
-    // nothing to run: skip building the environment
     if commands.is_empty() {
         return passed;
     }
@@ -233,7 +228,7 @@ mod tests {
 
     use super::{Hook, HookContext, Report, Sinks, Site, one_line, run};
 
-    /// A root whose `config.yml` is `hooks` and a worktree whose `overbridge.yml` is `repo`; hooks are root-only config.
+    /// Hooks are root-only config.
     fn repo_with(hooks: &str, repo: &str) -> (tempfile::TempDir, std::path::PathBuf) {
         let root = tempfile::tempdir().unwrap();
         let tree = root.path().join("w1").join("app");

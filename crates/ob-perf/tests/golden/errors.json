@@ -266,7 +266,7 @@
    "out": [
     "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Internal errors · 1h · by count ▼ \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────╮\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[2mcomponent         ▼count     ws  last seen  message                                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mno internal errors recorded: the engine reports what it catches and what crashes                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno internal errors recorded. The engine reports what it catches and what crashes                \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",

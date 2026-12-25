@@ -1,4 +1,4 @@
-//! Cycling the list's views: the sort, the group view and the card layout (`src/decorators.ts`, `src/sidebar-card.ts`).
+//! Cycling the list's views: the sort, the group view and the card layout.
 
 use crate::sort::SidebarSort;
 

@@ -56,7 +56,7 @@ w1/.overbridge/handoffs/<stamp>-icebox.md
 --- file w1/.overbridge/handoffs/<stamp>-icebox.md
 # Handoff: w1 paused
 
-Next: `overbridge thaw w1` was run and recreated the worktrees; check each PR and branch, then carry on
+Next: `overbridge thaw w1` was run and recreated the worktrees. Check each PR and branch, then continue
 Reason: icebox
 Workspace: w1
 

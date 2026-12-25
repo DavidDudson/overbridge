@@ -1,5 +1,5 @@
-//! Refuse-once for a whole read of a long Rust or TypeScript file ("refuse-once"): the first such
-//! Read is answered with the outline-first advice and does not run; the identical repeat passes.
+//! Refuse-once: the first whole Read of a long Rust or TypeScript file is answered with the
+//! outline-first advice and does not run; the identical repeat passes.
 //!
 //! It is off unless every gate holds, and any doubt means no refusal:
 //! - the nudge is on (`OVERBRIDGE_LSP_NUDGE`) and `OVERBRIDGE_NO_LSP_REFUSE` is not set;
@@ -78,7 +78,7 @@ fn message(path: &str, lang: &str) -> String {
     let name = if lang == "rust" { "Rust" } else { "TypeScript" };
 
     format!(
-        "`{path}` is a long {name} file. Outline first: the `LSP` tool with operation `documentSymbol` on it lists its types and functions with line ranges, then Read just the part you need with offset and limit. Need the whole file? Repeat this exact Read and it will pass. This is asked once per file, and again after ten quiet minutes."
+        "`{path}` is a long {name} file. Outline it first with the `LSP` tool, operation `documentSymbol`. It lists types and functions with line ranges. Then Read only the part you need with offset and limit. If you need the whole file, repeat this exact Read. It will pass. This is asked once per file, and again after ten quiet minutes."
     )
 }
 
@@ -181,7 +181,7 @@ mod tests {
         let second = refusal(env.dir.path(), "ws", &input, NOW + 1, Tuning::default());
 
         assert!(first.is_some_and(
-            |text| text.contains("documentSymbol") && text.contains("Repeat this exact Read")
+            |text| text.contains("documentSymbol") && text.contains("repeat this exact Read")
         ));
         assert_eq!(second, None);
     }

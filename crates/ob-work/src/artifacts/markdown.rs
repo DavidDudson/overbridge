@@ -1,4 +1,4 @@
-//! Markdown as styled screen lines: `renderMarkdown` and `wrapText` of the TypeScript viewer.
+//! Markdown as styled screen lines.
 
 use regex::Regex;
 

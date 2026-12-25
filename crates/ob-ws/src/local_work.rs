@@ -1,7 +1,8 @@
-//! What of a workspace exists only on this machine, read once for the view and for the backup before a removal.
+//! A workspace's work that exists only on this machine, for the view and the pre-removal backup.
 //!
-//! Each repo's files are snapshot into a tree through a throwaway index, so the lists, their line counts, the digest and
-//! whatever a backup commits all come from one object. A git read that fails blocks the repo; it never reads as clean.
+//! One tree per repo, from a throwaway index, feeds lists, counts, digest and backup commits.
+//!
+//! A failed git read blocks the repo; it never reads as clean.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -13,17 +14,16 @@ use ob_turn::snapshot::{Options, worktree_tree};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
-/// The mode of a commit held as a tree entry: a submodule or a nested repository.
+/// A submodule or nested repository.
 const GITLINK: &str = "160000";
 
-/// The git reads of one worktree, each under a time limit; `None` when git cannot tell.
+/// Each read is time-limited; `None` when git cannot tell.
 pub trait LocalGit {
     fn output(&self, wt: &Path, args: &[&str]) -> Option<String>;
-    /// The tree of the files as they are on disk, untracked ones included; the worktree's index stays untouched.
+    /// Includes untracked files; leaves the worktree's index untouched.
     fn tree(&self, wt: &Path) -> Option<String>;
 }
 
-/// The `git` command line.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemLocalGit;
 
@@ -37,16 +37,15 @@ impl LocalGit for SystemLocalGit {
     }
 }
 
-/// A repo a workspace holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalClaim {
     pub repo: String,
     pub pr: Option<u64>,
-    /// The default branch `repos.toml` names for the repo; the bare clone's `HEAD` when it names none.
+    /// From `repos.toml`, else the bare clone's `HEAD`.
     pub base: Option<String>,
 }
 
-/// One repo's work, and the commit and tree it was read from (`None` when git could not say).
+/// The commit and tree it was read from are `None` when git could not say.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
     pub work: RepoLocalWork,
@@ -54,7 +53,7 @@ pub struct Snapshot {
     pub tree: Option<String>,
 }
 
-/// The claims of `ws` in `state.json` under `meta`, in repo name order; `None` when no such workspace can be read.
+/// In repo name order; `None` when the workspace cannot be read.
 #[must_use]
 pub fn local_claims(meta: &Path, ws: &str) -> Option<Vec<LocalClaim>> {
     let text = std::fs::read_to_string(meta.join("state.json")).ok()?;
@@ -82,7 +81,7 @@ pub fn local_claims(meta: &Path, ws: &str) -> Option<Vec<LocalClaim>> {
     Some(claims)
 }
 
-/// `repos.toml` beside the state folder; empty when it cannot be read.
+/// Empty when unreadable.
 fn configured_branches(meta: &Path) -> toml::Table {
     meta.parent()
         .and_then(|root| std::fs::read_to_string(root.join("repos.toml")).ok())
@@ -90,7 +89,7 @@ fn configured_branches(meta: &Path) -> toml::Table {
         .unwrap_or_default()
 }
 
-/// Reads every claimed repo under the workspace folder `dir`; a claim without a worktree holds nothing.
+/// A claim without a worktree holds nothing.
 #[must_use]
 pub fn snapshots(git: &impl LocalGit, dir: &Path, claims: &[LocalClaim]) -> Vec<Snapshot> {
     claims
@@ -100,7 +99,6 @@ pub fn snapshots(git: &impl LocalGit, dir: &Path, claims: &[LocalClaim]) -> Vec<
         .collect()
 }
 
-/// The view of `ws` from its snapshots.
 #[must_use]
 pub fn local_work(ws: &str, snapshots: Vec<Snapshot>) -> LocalWork {
     LocalWork {
@@ -113,7 +111,6 @@ pub fn local_work(ws: &str, snapshots: Vec<Snapshot>) -> LocalWork {
     }
 }
 
-/// SHA-256 over each repo's name, commit and tree.
 #[must_use]
 pub fn digest(snapshots: &[Snapshot]) -> String {
     let mut hasher = Sha256::new();
@@ -169,7 +166,7 @@ fn snapshot(git: &impl LocalGit, wt: &Path, claim: &LocalClaim) -> Snapshot {
     Snapshot { work, head, tree }
 }
 
-/// Fills the lists of `work`; the error is why a backup cannot hold the repo.
+/// The error is why a backup cannot hold the repo.
 fn fill(
     git: &impl LocalGit,
     wt: &Path,
@@ -213,7 +210,7 @@ fn fill(
     if names_gitlink(&raw) {
         return Err("a submodule or nested repository changed".to_owned());
     }
-    // removing the worktree deletes the submodule's object store, and with it a commit only the backup would name
+    // Removing the worktree deletes the submodule's object store, and with it a commit only the backup would name.
     let history = read(&[
         "log",
         "--no-show-signature",
@@ -249,7 +246,6 @@ fn fill(
     )
 }
 
-/// Whether a `--raw -z` diff holds a submodule or nested repository.
 fn names_gitlink(raw: &str) -> bool {
     raw.split('\0')
         .map(str::trim_start)
@@ -262,15 +258,14 @@ fn names_gitlink(raw: &str) -> bool {
         })
 }
 
-/// Unmerged paths lose their merge state in a commit, a submodule's own changes are not in the tree at all, and neither is
-/// a staged change whose file on disk is back at `HEAD` or gone (`changed` holds the paths the tree differs in).
+/// A commit would lose unmerged state; the tree holds no submodule changes, nor a staged change whose file is back at `HEAD` or gone (`changed`: paths that differ).
 fn check_status(status: &str, changed: &BTreeSet<&str>) -> Result<(), String> {
     status
         .split('\0')
         .try_for_each(|record| check_record(record, changed))
 }
 
-/// One record of `status --porcelain=v2`: `1 XY sub mH mI mW hH hI path`.
+/// `1 XY sub mH mI mW hH hI path`.
 fn check_record(record: &str, changed: &BTreeSet<&str>) -> Result<(), String> {
     let mut words = record.splitn(9, ' ');
     let (kind, state, sub) = (words.next(), words.next(), words.next());
@@ -296,7 +291,6 @@ fn check_record(record: &str, changed: &BTreeSet<&str>) -> Result<(), String> {
     Ok(())
 }
 
-/// How many commits past the default branch a remote already has.
 fn pushed_commits(
     git: &impl LocalGit,
     wt: &Path,
@@ -322,7 +316,6 @@ fn pushed_commits(
     Some(ahead.saturating_sub(u64::try_from(unpushed).ok()?))
 }
 
-/// The records of `log -z --format=%H%x00%s`.
 fn commits(log: &str) -> Vec<LocalCommit> {
     let mut fields = log.split('\0');
     let mut commits = Vec::new();
@@ -339,7 +332,7 @@ fn commits(log: &str) -> Vec<LocalCommit> {
     commits
 }
 
-/// The records of `diff --numstat -z --no-renames`; `-` (a binary file) is no count.
+/// `-` (binary) is no count.
 fn files(numstat: &str) -> Vec<LocalFile> {
     numstat
         .split('\0')

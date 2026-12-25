@@ -304,7 +304,7 @@
     }
    ],
    "ok": false,
-   "out": "o/r#7 has new commits since the feedback was prepared (abc123 -> def456); wait for the refresh or pass --force",
+   "out": "o/r#7 has new commits since the feedback was prepared (abc123 -> def456). Wait for the refresh, or pass --force",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
   },
   {
@@ -365,7 +365,7 @@
    },
    "calls": [],
    "ok": false,
-   "out": "rv1 was already posted; check the PR before sending again, or pass --force",
+   "out": "rv1 was already posted. Check the PR before you send again, or pass --force",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"posted\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
   },
   {
@@ -564,7 +564,7 @@
     }
    ],
    "ok": false,
-   "out": "the review may not have been sent (server error); check the PR before trying again",
+   "out": "the review may not have been sent (server error). Check the PR before you try again",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
   },
   {
@@ -670,7 +670,7 @@
     }
    ],
    "ok": false,
-   "out": "the review may not have been sent (HTTP 500 boom); check the PR before trying again",
+   "out": "the review may not have been sent (HTTP 500 boom). Check the PR before you try again",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
   },
   {
@@ -715,7 +715,7 @@
     }
    ],
    "ok": false,
-   "out": "the review may not have been sent (no reply from gh); check the PR before trying again",
+   "out": "the review may not have been sent (no reply from gh). Check the PR before you try again",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
   },
   {
@@ -761,7 +761,7 @@
     }
    ],
    "ok": false,
-   "out": "the review may not have been sent (HTTP 422 line); check the PR before trying again",
+   "out": "the review may not have been sent (HTTP 422 line). Check the PR before you try again",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
   },
   {
@@ -776,7 +776,7 @@
    },
    "calls": [],
    "ok": false,
-   "out": "nothing is held for rv1: the review has not been prepared yet",
+   "out": "nothing is held for rv1. The review has not been prepared yet",
    "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
   },
   {

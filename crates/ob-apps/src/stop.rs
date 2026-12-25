@@ -11,10 +11,8 @@ const STOP_GRACE_MS: u64 = 5_000;
 const KILL_GRACE_MS: u64 = 2_000;
 const STOP_POLL_MS: u64 = 50;
 
-/// Why an app could not be stopped.
 #[derive(Debug, Error)]
 pub enum StopError {
-    /// The app's own `stop` command failed; `said` is what it printed.
     #[error("{id}: stop command failed (exit {code}): {said}")]
     Command {
         id: Box<str>,
@@ -23,7 +21,7 @@ pub enum StopError {
     },
 }
 
-/// End the group of `pid`: `SIGTERM`, then `SIGKILL` once the grace is over.
+/// `SIGKILL` once the grace after `SIGTERM` is over.
 pub fn kill_group(host: &dyn Host, pid: u32) {
     host.signal_group(pid, false);
     let mut waited = 0;
@@ -47,7 +45,7 @@ pub fn kill_group(host: &dyn Host, pid: u32) {
 /// The record id of a repo's browser panel (`overbridge browser open`); no app id starts with `@`.
 const BROWSER_RECORD_ID: &str = "@browser";
 
-/// End the process group a record names and remove the record; false when `repo` has no record for `id`.
+/// False when `repo` has no record for `id`.
 pub fn kill_recorded(host: &dyn Host, root: &Path, ws: &str, repo: &str, id: &str) -> bool {
     let Some(record) = read_record(root, ws, repo, id) else {
         return false;
@@ -59,7 +57,7 @@ pub fn kill_recorded(host: &dyn Host, root: &Path, ws: &str, repo: &str, id: &st
     true
 }
 
-/// End the browser panel of every repo of `ws`, from its record alone. The workspace's own folder may be gone already.
+/// Works from the records alone: the workspace's folder may be gone already.
 pub fn close_browsers(host: &dyn Host, root: &Path, ws: &str) {
     let Ok(repos) = std::fs::read_dir(root.join(ws).join(".overbridge").join("apps")) else {
         return;
@@ -72,7 +70,7 @@ pub fn close_browsers(host: &dyn Host, root: &Path, ws: &str) {
     }
 }
 
-/// The repo and record of the live browser panel of `ws`, the first repo by name when several run; none when no record names a living pid.
+/// The first repo by name when several run; none when no record names a living pid.
 #[must_use]
 pub fn open_browser(
     root: &Path,
@@ -94,7 +92,7 @@ pub fn open_browser(
     })
 }
 
-/// Stop `found` in `ws` under the workspaces folder `root`; false when it has no record, so nothing ran.
+/// False when it has no record, so nothing ran.
 ///
 /// # Errors
 /// The app's `stop` command failed; its record and process stay.

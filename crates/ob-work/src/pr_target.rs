@@ -1,5 +1,4 @@
-//! The PR a `pr <sub>` command reads: `[<repo>] [--pr <n>] [--ws <name>]` and the workspace's claim, shared by `pr checks`,
-//! `pr context` and `pr status`.
+//! The PR a `pr <sub>` command reads (`[<repo>] [--pr <n>] [--ws <name>]` and the claim), shared by `pr checks`, `context` and `status`.
 
 use std::path::PathBuf;
 
@@ -117,10 +116,9 @@ pub(crate) fn parse_with(
 
 /// The PR to read: the named repo of the workspace (or its only one with a PR) and its HEAD when the claim holds it.
 pub(crate) fn resolve(env: &Env, git: &dyn Git, flags: &Flags) -> Result<Target, Refusal> {
-    let ws =
-        flags.ws.as_deref().or(env.name.as_deref()).ok_or_else(|| {
-            Refusal::new("not inside a workspace; cd into one or pass --ws <name>")
-        })?;
+    let ws = flags.ws.as_deref().or(env.name.as_deref()).ok_or_else(|| {
+        Refusal::new("not inside a workspace. Either cd into one or pass --ws <name>")
+    })?;
     let all = claims(env, ws).ok_or_else(|| Refusal::new(format!("no workspace '{ws}'")))?;
     let candidates: Vec<_> = all
         .iter()
@@ -134,7 +132,7 @@ pub(crate) fn resolve(env: &Env, git: &dyn Git, flags: &Flags) -> Result<Target,
         return Err(Refusal::new(flags.repo.as_ref().map_or_else(
             || {
                 format!(
-                    "{ws} has {} candidate repos; name one: overbridge pr checks <repo>",
+                    "{ws} has {} candidate repos. Name one: overbridge pr checks <repo>",
                     candidates.len()
                 )
             },
@@ -150,7 +148,7 @@ pub(crate) fn resolve(env: &Env, git: &dyn Git, flags: &Flags) -> Result<Target,
             Refusal::new(flags.pr.as_ref().map_or_else(
                 || {
                     format!(
-                        "{ws}/{name} has no PR recorded; run overbridge pr {name}, or pass --pr <number>"
+                        "{ws}/{name} has no PR recorded. Run overbridge pr {name}, or pass --pr <number>"
                     )
                 },
                 |text| format!("--pr takes a PR number, not '{text}'"),

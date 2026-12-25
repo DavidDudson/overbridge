@@ -1,4 +1,4 @@
-//! The text of the call views: one table per `--by` view, padded the way the TypeScript command prints it.
+//! The text of the call views: one padded table per `--by` view.
 
 use crate::call_views::{
     CallRow, ScriptTally, chain_tallies, failure_tallies, gate_tallies, output_tallies,
@@ -222,7 +222,7 @@ fn script_lines(rows: &[&CallRow], limit: usize) -> Vec<String> {
 
 fn gate_lines(rows: &[&CallRow]) -> Vec<String> {
     let mut out = vec![
-        "Bash calls that commit or push, alone or in a chain; a chained call counts under each (whole-call time; a hook's share is not separable; after check ignores edits since the check)".to_owned(),
+        "Bash calls that commit or push, alone or in a chain. A chained call counts under each (whole-call time. A hook's share is not separable. After check ignores edits since the check)".to_owned(),
         "  calls   total    p50    p95  after check  time after  call".to_owned(),
     ];
     let body = gate_tallies(rows)

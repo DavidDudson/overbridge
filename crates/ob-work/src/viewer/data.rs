@@ -1,5 +1,5 @@
-//! What the diff viewer shows, read from git: each claimed repo's changed files as the focused analysis sees them, and the lines
-//! to draw for them. The layout of rows is in `rows` and `step`.
+//! The diff viewer's data from git: each claimed repo's changed files as the focused analysis sees them, and their
+//! lines. Row layout is in `rows` and `step`.
 
 use std::path::{Path, PathBuf};
 
@@ -13,7 +13,7 @@ use ob_turn::ring;
 use ob_turn::snapshot::read_start;
 
 use crate::diff_git::DiffGit;
-use crate::diff_render::{Place, Render, ignores_comments, pick_tool, render_repo};
+use crate::diff_render::{MIN_SPLIT_WIDTH, Place, Render, ignores_comments, render_repo};
 use crate::diff_show::{Settings, branch_base, read_raw, repos_of, settings_for};
 
 use super::marks::{self, Mark};
@@ -91,8 +91,8 @@ pub(super) fn same_ms(at: f64, ms: i64) -> bool {
     at.to_string() == ms.to_string()
 }
 
-/// What each claimed repo's diff compares: the merge base and the worktree, or in the turn scope the tree recorded when the last
-/// prompt began and the tree now (the pinned turn's trees when the view names one). A repo with no recorded turn start is left out.
+/// Per claimed repo, what to diff: merge base to worktree; in turn scope, the tree at the last prompt to the tree
+/// now (or the pinned turn's trees). Repos with no recorded turn start are omitted.
 pub(super) fn diff_targets(deps: &Deps<'_>, view: &DiffView) -> Vec<Target> {
     let meta = deps.meta();
     let pinned = view.at.filter(|_| view.turn).and_then(|at| {
@@ -171,7 +171,7 @@ pub(super) fn empty_message(deps: &Deps<'_>, view: &DiffView) -> String {
     if read_start(&meta, deps.ws).is_some() {
         "no changes in the last turn".to_owned()
     } else {
-        "no turn recorded yet: send a prompt first".to_owned()
+        "no turn recorded yet. Send a prompt first".to_owned()
     }
 }
 
@@ -288,12 +288,10 @@ pub(super) struct Doc {
     pub(super) starts: Vec<usize>,
 }
 
-/// Below this many columns the two cells and the divider of a split row cannot all show, so the inline rows are used.
-const MIN_SPLIT_WIDTH: usize = 5;
-
-/// The whole diff as lines `width` columns wide. Focused: the mini diff's rows, `diff.context` lines (or the relaxed count) around each
-/// change. Full: difftastic for each file (delta or git when it is missing). The split layout shows both sides side by side, the
-/// inline one in a single column.
+/// The whole diff as lines `width` columns wide.
+///
+/// Focused: the mini diff's rows with `diff.context` lines (or the relaxed count). Full: every change of each
+/// file. Split shows sides side by side, inline in one column.
 pub(super) fn build_doc(
     deps: &Deps<'_>,
     files: &[LoadedFile],
@@ -302,7 +300,6 @@ pub(super) fn build_doc(
     layout: Layout,
 ) -> Doc {
     let split = layout == Layout::Split;
-    let tool = pick_tool(deps.git);
     let mut doc = Doc::default();
 
     for loaded in files {
@@ -336,16 +333,16 @@ pub(super) fn build_doc(
                     loaded.settings.context
                 }),
                 ignore_comments: loaded.ignore_comments,
+                headers: false,
             };
             let place = Place {
                 dir: &at.dir,
                 base: &at.base,
                 target: at.against.as_deref(),
             };
-            let text = render_repo(deps.git, &place, tool, &render);
-            let body = sgr_only(&text);
+            let body = render_repo(deps.git, &place, &render);
 
-            if text.trim().is_empty() {
+            if body.trim().is_empty() {
                 doc.lines.push(format!("{DIM}(no content change){RESET}"));
             } else {
                 doc.lines

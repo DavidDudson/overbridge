@@ -25,7 +25,7 @@ pub(super) struct Stored<'a> {
     pub(super) pass_dir: &'a str,
 }
 
-/// `replay` of `checkOnce`: the exit code of a check that already passed, or failed, on exactly this content, and which.
+/// The exit code of a check that already passed, or failed, on exactly this content, and which.
 pub(super) fn replay(
     meta: &Path,
     plan: &Plan,

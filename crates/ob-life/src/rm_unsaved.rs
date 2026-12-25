@@ -1,5 +1,4 @@
-//! The check before a removal: does the workspace hold work that would be lost (`refuseUnsavedWork` of `src/commands.ts`, and
-//! `noUnsavedWork` of `src/top.ts`).
+//! The check before a removal: does the workspace hold work that would be lost.
 
 use std::io::Write;
 
@@ -18,8 +17,7 @@ pub(crate) struct Site<'site> {
     pub(crate) claims: &'site [Claim],
 }
 
-/// The merged PR heads of the cache, unless a claim has moved since it was built (`claimedCache`): what it says of the old branch says
-/// nothing of the new one.
+/// The cache's merged PR heads, unless a claim moved since it was built (it then describes the old branch).
 fn merged_heads(site: &Site<'_>) -> Option<Record> {
     let cache = claimed_cache(read_top_cache(&site.env.meta(), site.ws), site.claims);
 
@@ -32,7 +30,7 @@ fn merged_heads(site: &Site<'_>) -> Option<Record> {
     }
 }
 
-/// `mergedClean`: nothing uncommitted or stashed, and each merged repo's HEAD is in its PR's head commit.
+/// Nothing uncommitted or stashed, and each merged repo's HEAD is in its PR's head commit.
 fn merged_clean(site: &Site<'_>, git: &Git, heads: &Record) -> bool {
     for claim in site.claims {
         let wt = tree(&site.env.root, site.ws, &claim.repo);
@@ -57,7 +55,7 @@ fn merged_clean(site: &Site<'_>, git: &Git, heads: &Record) -> bool {
     true
 }
 
-/// `gitClean`: no repo holds uncommitted changes, unpushed commits or a stash.
+/// No repo holds uncommitted changes, unpushed commits or a stash.
 pub(crate) fn git_clean(site: &Site<'_>, git: &Git) -> bool {
     site.claims.iter().all(|claim| {
         let wt = tree(&site.env.root, site.ws, &claim.repo);
@@ -68,7 +66,7 @@ pub(crate) fn git_clean(site: &Site<'_>, git: &Git) -> bool {
     })
 }
 
-/// `noUnsavedWork`, with the cache read now.
+/// Whether removing the workspace loses no work, with the cache read now.
 pub(crate) fn no_unsaved_work(site: &Site<'_>, git: &Git) -> bool {
     merged_heads(site).map_or_else(
         || git_clean(site, git),
@@ -76,8 +74,8 @@ pub(crate) fn no_unsaved_work(site: &Site<'_>, git: &Git) -> bool {
     )
 }
 
-/// Read the PRs again, as `refreshTop` does: a stale cache hides a squash merge. One that cannot be read leaves the old cache, as a flaky
-/// network does for TypeScript, and says so on `err`.
+/// Re-read the PRs, since a stale cache hides a squash merge. An unreadable PR keeps the old cache and notes it on
+/// `err`.
 pub(crate) fn refresh(site: &Site<'_>, err: &mut dyn Write) {
     match ob_cli::top_refresh::run(
         site.env,
@@ -89,7 +87,7 @@ pub(crate) fn refresh(site: &Site<'_>, err: &mut dyn Write) {
         Exit::Code(_) | Exit::Fallback => {
             drop(writeln!(
                 err,
-                "could not read the pull requests of {} again; using what was cached",
+                "could not read the pull requests of {} again. Using what was cached",
                 site.ws
             ));
         }

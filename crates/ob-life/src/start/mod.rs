@@ -1,5 +1,5 @@
-//! `overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude]`: the work item gets its own
-//! workspace, or its existing one is shown.
+//! `overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude]`: the work item gets its own workspace, or its existing one
+//! is shown.
 //!
 //! `overbridge start <repo> --task <slug> --prompt <text>` does the same for work with no item yet.
 //!
@@ -41,7 +41,7 @@ mod stack;
 
 const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude]";
 
-/// How long a git call may run: `RUN_TIMEOUT_MS` of `src/util.ts`.
+/// How long a git call may run.
 const GIT_LIMIT: Duration = Duration::from_mins(15);
 
 /// The branch prefix of work with no item yet.
@@ -168,7 +168,7 @@ fn start_branch(
     if !stamped {
         if held.is_none() && probe.exists(&plain) {
             return Err(Failure::say(format!(
-                "branch {plain} already exists and no workspace holds {}; branch.unique is never, so pass --unique for a new branch",
+                "branch {plain} already exists and no workspace holds {}. branch.unique is never, so pass --unique for a new branch",
                 item.id
             )));
         }
@@ -184,7 +184,7 @@ fn start_branch(
     // a holder is joined, not given a new branch
     if held.is_none() && probe.exists(&stamped) {
         return Err(Failure::say(format!(
-            "branch {stamped} already exists; try again in a minute"
+            "branch {stamped} already exists. Try again in a minute"
         )));
     }
 
@@ -192,7 +192,7 @@ fn start_branch(
         log(
             ctx,
             &format!(
-                "branch {plain} exists and no workspace holds it, so starting {stamped}; to carry it on: overbridge checkout {} {plain}",
+                "branch {plain} exists and no workspace holds it, so starting {stamped}. To continue it, run: overbridge checkout {} {plain}",
                 spec.name
             ),
         );
@@ -201,10 +201,11 @@ fn start_branch(
     Ok(stamped)
 }
 
-/// Move workspace `ws`'s claim on `repo` from `claim` to the item's `branch`, in place. A task branch is the base, so its commits and
-/// uncommitted changes carry over, and it is deleted afterwards when the item branch holds everything it had (`git branch -d` refuses
-/// otherwise, and the branch is kept). Any other claim must be clean, since the item's branch then starts from the default branch and nothing
-/// carries over.
+/// Moves `ws`'s claim on `repo` from `claim` to the item's `branch`, in place.
+///
+/// A task branch is the base: commits and uncommitted changes carry over, and it is deleted if the item branch
+/// holds all it had (else `git branch -d` refuses and it is kept). Any other claim must be clean, since the
+/// item's branch starts from the default branch.
 fn rebind(
     ctx: &mut Ctx<'_>,
     (ws, repo): (&str, &str),
@@ -226,7 +227,7 @@ fn rebind(
             let on = old.map_or_else(String::new, |name| format!(" on {name}"));
 
             return Err(Failure::say(format!(
-                "{ws}/{repo} has uncommitted changes or unpushed commits{on}; commit and push them, or run without --here"
+                "{ws}/{repo} has uncommitted changes or unpushed commits{on}. Commit and push them, or run without --here"
             )));
         }
     }
@@ -247,7 +248,10 @@ fn rebind(
         if git_ok(ctx, &tree, &["branch", "-d", name]) {
             log(ctx, &format!("deleted {name}"));
         } else {
-            log(ctx, &format!("kept {name}: it has commits not on {branch}"));
+            log(
+                ctx,
+                &format!("kept {name} because it has commits not on {branch}"),
+            );
         }
     }
     log(ctx, &format!("{ws}/{repo} now on {id}"));
@@ -264,8 +268,7 @@ enum Name<'open> {
     From(&'open str),
 }
 
-/// What `open_workspace` is asked for: the workspace, the repo it holds and the branch it claims; its first message; the agent
-/// a new one gets; and the `gh stack` it is given, when it holds one.
+/// `open_workspace`'s request. `agent` applies to a new workspace.
 #[derive(Clone, Copy)]
 struct Opened<'open> {
     name: Name<'open>,
@@ -296,8 +299,7 @@ impl<'open> Opened<'open> {
     }
 }
 
-/// The name the agent of a `start` is chosen for: `name` when its workspace is for `topic`, else one no workspace has, so an
-/// unrelated workspace of that name does not lend the new one its agent.
+/// `name` if its workspace is for `topic`, else an unused name, so an unrelated workspace does not lend its agent.
 fn agent_name(ctx: &Ctx<'_>, name: &str, topic: &str) -> Result<String, Failure> {
     let ours = read_state_value(ctx)?.is_some_and(|state| {
         state
@@ -328,8 +330,7 @@ fn joinable(
 /// A workspace's name, the branch it claims and, when it already existed, its record.
 type Claimed = (String, String, Option<serde_json::Map<String, Value>>);
 
-/// The workspace for `at`: a live one that already has its claim, to join (with its record), else a new one, just created under a
-/// name no workspace and no branch has had.
+/// A live workspace that already has `at`'s claim (joined), else a new one under a name no workspace or branch has had.
 fn claim_name(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<Claimed, Failure> {
     let (Name::Exact(base) | Name::From(base)) = at.name;
 
@@ -378,8 +379,7 @@ fn claim_name(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<Claimed, Failure> {
     Err(Failure::say(already_exists(base)))
 }
 
-/// Create a workspace holding `repo` on `branch` and open its tab in the background, or show the tab of the one that already has that
-/// claim, since you asked for it.
+/// Creates a workspace holding `repo` on `branch` with a background tab, or shows the tab of the one already claiming it.
 fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
     let Opened {
         repo,
@@ -398,7 +398,7 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         if let Some(asked) = agent.filter(|asked| *asked != runs) {
             log(
                 ctx,
-                &format!("{name} runs {runs}; --agent {asked} applies only to a new workspace"),
+                &format!("{name} runs {runs}. --agent {asked} applies only to a new workspace"),
             );
         }
 
@@ -510,7 +510,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
             rebind(ctx, (ws, repo), (id, &branch), claim)?;
 
             if flags.prompt.is_some_and(|text| !text.is_empty()) {
-                log(ctx, &format!("{ws} already has its agent; prompt not sent"));
+                log(ctx, &format!("{ws} already has its agent. Prompt not sent"));
             }
             drop(writeln!(ctx.out, "{ws}"));
 
@@ -570,8 +570,7 @@ fn refuse(parsed: &Parsed) -> Result<(), Failure> {
 
 const TASK_USAGE: &str = "usage: overbridge start <repo> --task <slug> --prompt <text>";
 
-/// `overbridge start <repo> --task <slug> --prompt <text>`: work with no item yet, such as filing a ticket or a spike. The workspace is
-/// named `slug` and holds `repo` on a new claimed `task/<slug>` branch; its agent starts with `prompt`, since there is no item to read.
+/// `start --task`: workspace `slug` holds `repo` on a new claimed `task/<slug>` branch; its agent starts with `prompt`.
 fn start_task(
     ctx: &mut Ctx<'_>,
     (repo, slug): (&str, &str),
@@ -586,7 +585,7 @@ fn start_task(
 
     if prompt.trim().is_empty() {
         return Err(Failure::say(
-            "a task needs --prompt: say what the workspace's Claude should do",
+            "a task needs --prompt. Say what the workspace's Claude should do",
         ));
     }
     let runs = agent_for(ctx, slug, flags.agent)?;
@@ -672,7 +671,7 @@ fn start_stack(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
     )
 }
 
-/// `overbridge start`. No TypeScript handler is left to take over, so a state file the Rust cannot read is said here.
+/// `overbridge start`. There is no fallback, so an unreadable state file is reported here.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     run_modes(ctx, words).map_err(|failure| match failure {
         Failure::Fallback => Failure::say("state.json is unreadable or not shaped as expected"),

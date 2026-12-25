@@ -1,6 +1,8 @@
-//! `overbridge pr reply|resolve <thread-id>`: answer or resolve a review thread that a bot opened, on a PR this workspace claims. Thread ids come from the
-//! GraphQL listing in the pickup skill. A thread any other person wrote in is refused, and so is a review environment's
-//! workspace, which posts nothing. Every run is in the workspace's history (refusals too); the reply text is not.
+//! `overbridge pr reply|resolve <thread-id>`: answers or resolves a bot-opened review thread on a PR this
+//! workspace claims; ids come from the pickup skill's GraphQL listing.
+//!
+//! Threads any other person wrote in are refused, as are review-environment workspaces, which post nothing.
+//! Every run, refusals too, is in the workspace's history; the reply text is not.
 
 mod facts;
 mod real;
@@ -25,9 +27,9 @@ use ob_gh::GhOut;
 
 /// GitHub's limit on a comment body.
 const MAX_BODY: usize = 65_536;
-/// The largest: four times a comment.
 /// What sits between the reply text and the audit marker in the posted body.
 const SEPARATOR: &str = "\n\n";
+/// The largest: four times a comment.
 const BODY_FILE_MAX: u64 = 262_144;
 const USAGE: &str = "usage: overbridge pr reply <thread-id> (--body <text> | --body-file <file|->)\n       overbridge pr resolve <thread-id>";
 
@@ -155,7 +157,7 @@ pub(crate) fn act(host: &dyn Host, req: &Request<'_>, record: Record<'_>) -> Res
         ));
     }
     if host.is_review(req.ws) {
-        return Err(refused(record, id, "this is a review environment: nothing is posted to GitHub from here; hold the feedback and the user posts it".to_owned()));
+        return Err(refused(record, id, "this is a review environment: nothing is posted to GitHub from here. Hold the feedback. The user posts it".to_owned()));
     }
     let text = reply_text(req.op, req.body).map_err(|Refusal(why)| refused(record, id, why))?;
     let thread = read_thread(host, id).map_err(|Refusal(why)| refused(record, id, why))?;
@@ -228,7 +230,7 @@ fn body_file_refusal(env: &Env, ws: &str, path: &str) -> Option<String> {
         .any(|root| file.starts_with(root))
     {
         return Some(format!(
-            "--body-file must be inside this workspace's folder or its scratch folder; {path} is not"
+            "--body-file must be inside this workspace's folder or its scratch folder. {path} is not"
         ));
     }
     let Ok(meta) = std::fs::metadata(&file) else {

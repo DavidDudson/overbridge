@@ -1,4 +1,4 @@
-//! `check --pre-commit`: the repo's pre-commit tools over what the branch changed, as one plain check (`checkPreCommitCmd`).
+//! `check --pre-commit`: the repo's pre-commit tools over what the branch changed, as one plain check.
 
 use std::path::Path;
 
@@ -69,7 +69,7 @@ fn read_passes(file: &Path) -> Map<String, Value> {
     }
 }
 
-/// `branchBase`: the layer below the branch in its gh stack, else `origin/<default>`.
+/// The layer below the branch in its gh stack, else `origin/<default>`.
 fn branch_base(env: &Env, dir: &Path, repo: &str) -> Result<String, BaseError> {
     let branch = git_text(dir, &["branch", "--show-current"]).unwrap_or_default();
     let layers = ob_stacks::stack_branches(&env.root, repo, &branch);
@@ -106,7 +106,7 @@ pub(super) fn run(
         .and_then(Value::as_str);
     let Some(replacement) = pre_commit_replacement(&target.dir, skip, configured, &git_text) else {
         log(&format!(
-            "overbridge check --pre-commit: commits in {} run its pre-commit hook as usual (there is none, `pre-commit.skip` is false, or nothing replaces it), so there is nothing to run",
+            "overbridge check --pre-commit: nothing to run. Commits in {} run its pre-commit hook as usual (there is none, `pre-commit.skip` is false, or nothing replaces it)",
             target.repo
         ));
 
@@ -126,7 +126,7 @@ pub(super) fn run(
             return refused(
                 log,
                 &format!(
-                    "overbridge check --pre-commit: '{command}' is not one simple command, so overbridge check cannot run it; set `pre-commit.run` in overbridge.yml to one command, such as a package script"
+                    "overbridge check --pre-commit: '{command}' is not one simple command, so overbridge check cannot run it. Set `pre-commit.run` in overbridge.yml to one command, such as a package script"
                 ),
             );
         }
@@ -174,7 +174,7 @@ pub(super) fn run(
 
     if code == 0 && !settled {
         log(
-            "overbridge check --pre-commit: the tools changed files; commit them, and the next run checks the new commit",
+            "overbridge check --pre-commit: the tools changed files. Commit them. The next run checks the new commit",
         );
     }
     let next = passes_after(

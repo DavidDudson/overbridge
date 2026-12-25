@@ -1,8 +1,7 @@
-//! `overbridge app [<id> [start|stop|restart|status|log]] [--repo name] [--ws name] [--no-wait]`: the apps the repos of this workspace declare in
-//! their `overbridge.yml`, started detached in a process group of their own.
+//! `overbridge app [<id> [start|stop|restart|status|log]] [--repo name] [--ws name] [--no-wait]`: apps declared in
+//! this workspace's repos' `overbridge.yml`, started detached in their own process group.
 //!
-//! Everything that touches the machine goes through [`Host`], so the command's rules are tested with a fake. Every shape of the command
-//! line is answered here: a failure is worded as `overbridge: <message>` with exit 1, as the TypeScript command worded it.
+//! Machine access goes through [`Host`]. A failure is `overbridge: <message>`, exit 1.
 
 use ob_argv::{Opt, parse};
 use ob_cli::Env;
@@ -27,7 +26,7 @@ const EXPLORE_TAB: &str = "@explore";
 const READY_TIMEOUT_MS: u64 = 60_000;
 const POLL_MS: u64 = 250;
 
-/// How a command stopped before it was done: the line TypeScript prints after `overbridge: `.
+/// How a command stopped before it was done: the line printed after `overbridge: `.
 struct Fail(String);
 
 type Done<T = ()> = Result<T, Fail>;
@@ -246,7 +245,7 @@ const OPTIONS: [Opt; 3] = [
     },
 ];
 
-/// `state.json` as TypeScript reads it: a file that is missing holds no workspaces.
+/// `state.json`: a file that is missing holds no workspaces.
 fn read_state(env: &Env) -> Done<Value> {
     let odd = |what: &str| Fail(format!("state.json: {what}"));
 
@@ -281,7 +280,7 @@ fn on_feature_branch(env: &Env, func: &Found) -> Result<bool, Fail> {
     };
     let Some(default) = default_branch(env, &git, &func.repo) else {
         return fail(format!(
-            "unknown repo '{0}'; register it with `overbridge repo add {0} <url>`",
+            "unknown repo '{0}'. Register it with `overbridge repo add {0} <url>`",
             func.repo
         ));
     };
@@ -312,7 +311,7 @@ fn run_words(env: &Env, host: &dyn Host, words: &[String], io: &mut Io<'_>) -> D
         .or_else(|| env.name.clone())
         .filter(|name| !name.is_empty());
     let Some(ws) = ws else {
-        return fail("not inside a workspace; cd into one or pass --ws <name>");
+        return fail("not inside a workspace. Either cd into one or pass --ws <name>");
     };
     let state = read_state(env)?;
     let all = state

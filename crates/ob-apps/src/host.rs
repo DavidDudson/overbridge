@@ -1,4 +1,4 @@
-//! The machine an app runs on, as four small traits ([`Procs`], [`Probe`], [`Shell`], [`Pace`]) and the real one, [`System`].
+//! The machine an app runs on: [`Procs`], [`Probe`], [`Shell`], [`Pace`] and the real [`System`].
 
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs as _};
@@ -6,54 +6,44 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-/// How an app is asked whether it is up.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ready {
-    /// Any answer to a GET on `url` (its `{port}` filled in).
+    /// Any answer to a GET, with `{port}` filled in.
     Http(String),
-    /// A connection to `port`, else the app's own port.
+    /// The app's own port when `None`.
     Tcp(Option<u16>),
 }
 
-/// What an app asks of the processes: who lives, and the signals that end a group.
 pub trait Procs {
-    /// The process exists and is not a zombie.
+    /// A zombie does not count.
     fn alive(&self, pid: u32) -> bool;
-    /// Some process of the group is still there.
     fn group_alive(&self, pgid: u32) -> bool;
-    /// `SIGTERM`, or `SIGKILL` when `kill`, to the whole group.
+    /// `SIGKILL` when `kill`, else `SIGTERM`.
     fn signal_group(&self, pgid: u32, kill: bool);
 }
 
-/// What an app asks of the network.
 pub trait Probe {
-    /// Nothing listens on the port now.
     fn port_free(&self, port: u16) -> bool;
-    /// The app answers its ready check.
     fn ready(&self, ready: &Ready, port: Option<u16>) -> bool;
 }
 
-/// What an app asks of the shell: commands run to their end and an app started detached.
 pub trait Shell {
-    /// `sh -c cmd` in `cwd`, run to its end: the exit code and, with no `log`, what it printed (stderr, else stdout); none when it could not start.
+    /// Through `sh -c`: the exit code and, with no `log`, what it printed (stderr, else stdout); none when it could not start.
     fn run(&self, cmd: &str, cwd: &Path, log: Option<&Path>) -> Option<(i32, String)>;
-    /// `sh -c cmd` in a process group of its own, output to `log`: its pid.
+    /// Through `sh -c`, in a process group of its own, output to `log`.
     fn spawn(&self, cmd: &str, cwd: &Path, log: &Path) -> Option<u32>;
 }
 
-/// What an app asks of the clock and the desktop.
 pub trait Pace {
     fn sleep_ms(&self, ms: u64);
     fn now_ms(&self) -> u64;
     fn open_browser(&self, url: &str);
 }
 
-/// Everything an app asks of the machine.
 pub trait Host: Procs + Probe + Shell + Pace {}
 
 impl<T: Procs + Probe + Shell + Pace> Host for T {}
 
-/// The real machine.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct System;
 
@@ -202,7 +192,7 @@ fn open_log_append(log: &Path) -> Option<std::fs::File> {
     std::fs::OpenOptions::new().append(true).open(log).ok()
 }
 
-/// `http://host[:port][/path]` answered at all within a second: any status counts.
+/// Any status within a second counts.
 fn http_answers(url: &str) -> bool {
     if url.starts_with("https://") {
         return https_answers(url);
@@ -241,7 +231,7 @@ fn http_answers(url: &str) -> bool {
     }
 }
 
-/// `https://…` answered at all within a second: any status counts, a redirect is not followed (what `curl` does by default).
+/// Any status within a second counts; a redirect is not followed (what `curl` does by default).
 fn https_answers(url: &str) -> bool {
     Command::new("curl")
         .args([
@@ -260,7 +250,6 @@ fn https_answers(url: &str) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-/// Replace `{port}` in a command or url.
 #[must_use]
 pub fn with_port(text: &str, port: Option<u16>) -> String {
     // built in two pieces: a literal `{port}` reads as a format string to clippy

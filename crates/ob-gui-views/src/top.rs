@@ -4,6 +4,7 @@
 //! from the tracker and the PRs is stripped of control characters before it is shown. Nothing here runs a command:
 //! an [`Action`] is a value the shell carries out.
 
+use ob_gui_api::{Header, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, Priority, Reviewer};
 use ob_proto::gui::{PrStatus, Top, TopButton, TopItem, TopLink, TopPr};
 
 use crate::key::{plain, workspace};
@@ -166,6 +167,60 @@ pub fn lines(top: &Top) -> Vec<Line<'_>> {
     top.links.iter().map(line_of).collect()
 }
 
+fn header_pr(pr: &TopPr) -> HeaderPr {
+    HeaderPr {
+        number: pr.number,
+        title: plain(&pr.title),
+        draft: pr.draft,
+        stack: pr.stack.clone(),
+        layer: pr.layer.map(|layer| HeaderLayer {
+            number: layer.number,
+            of: layer.of,
+        }),
+        reviewers: pr
+            .reviewers
+            .iter()
+            .flatten()
+            .map(|reviewer| Reviewer {
+                name: plain(&reviewer.name),
+                state: plain(&reviewer.state),
+            })
+            .collect(),
+        checks: pr.checks.as_ref().map(|checks| HeaderChecks {
+            passed: checks.passed,
+            pending: checks.pending,
+            failing: checks.failing.iter().map(|name| plain(name)).collect(),
+        }),
+    }
+}
+
+/// What the pane header says of the workspace.
+#[must_use]
+pub fn header(top: &Top) -> Header {
+    let mut repos: Vec<HeaderRepo> = Vec::new();
+    for pr in top.links.iter().filter_map(|link| link.pr.as_ref()) {
+        let repo = plain(&pr.repo);
+        let found = header_pr(pr);
+        match repos.iter_mut().find(|entry| entry.repo == repo) {
+            Some(entry) => entry.prs.push(found),
+            None => repos.push(HeaderRepo {
+                repo,
+                prs: vec![found],
+            }),
+        }
+    }
+
+    Header {
+        item: top.item.as_deref().map(plain),
+        title: top.title.as_deref().map(plain),
+        priority: top.priority.as_ref().map(|found| Priority {
+            name: plain(&found.name),
+            icon: plain(&found.icon),
+        }),
+        repos,
+    }
+}
+
 fn button_line(button: &TopButton) -> ButtonLine<'_> {
     let fallback = button.key.rsplit('/').next().unwrap_or(&button.key);
     let text = button.text.as_deref().filter(|text| !text.is_empty());
@@ -235,6 +290,100 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    type Pr<Name> = (u64, bool, Option<(u32, u32)>, Option<(u64, u64)>, Vec<Name>);
+
+    fn shape(top: &Top) -> Vec<(String, Vec<Pr<String>>)> {
+        header(top)
+            .repos
+            .into_iter()
+            .map(|repo| {
+                let prs = repo.prs.into_iter().map(|pr| {
+                    let checks = pr.checks.as_ref();
+
+                    (
+                        pr.number,
+                        pr.draft,
+                        pr.layer.map(|layer| (layer.number, layer.of)),
+                        checks.map(|found| (found.passed, found.pending)),
+                        checks.map_or_default(|found| found.failing.clone()),
+                    )
+                });
+
+                (repo.repo, prs.collect())
+            })
+            .collect()
+    }
+
+    #[rstest]
+    #[case::no_pr(include_str!("../../../proto/fixtures/gui/gui-top.bare.json"), vec![])]
+    #[case::draft(
+        include_str!("../../../proto/fixtures/gui/gui-top.draft.json"),
+        vec![("app", vec![(7, true, None, None, vec![])])]
+    )]
+    #[case::failing(
+        include_str!("../../../proto/fixtures/gui/gui-top.failing.json"),
+        vec![("app", vec![(7, false, None, Some((13, 0)), vec!["lint"])])]
+    )]
+    #[case::stacked(
+        include_str!("../../../proto/fixtures/gui/gui-top.stacked.json"),
+        vec![("app", vec![
+            (7, false, Some((1, 2)), None, vec![]),
+            (8, false, Some((2, 2)), Some((2, 1)), vec![]),
+        ])]
+    )]
+    #[case::repos(
+        include_str!("../../../proto/fixtures/gui/gui-top.repos.json"),
+        vec![
+            ("app", vec![(7, false, None, Some((3, 0)), vec![])]),
+            ("lib", vec![(3, false, None, Some((1, 0)), vec!["test", "build"])]),
+        ]
+    )]
+    fn the_header_has_one_entry_per_repo_with_its_prs(
+        #[case] text: &str,
+        #[case] want: Vec<(&str, Vec<Pr<&str>>)>,
+    ) {
+        let top: Top = serde_json::from_str(text).expect("fixture parses");
+        let want: Vec<(String, Vec<Pr<String>>)> = want
+            .into_iter()
+            .map(|(repo, prs)| {
+                let prs = prs
+                    .into_iter()
+                    .map(|(number, draft, layer, checks, failing)| {
+                        let failing = failing.into_iter().map(str::to_owned).collect();
+
+                        (number, draft, layer, checks, failing)
+                    });
+
+                (repo.to_owned(), prs.collect())
+            })
+            .collect();
+
+        assert_eq!(shape(&top), want);
+    }
+
+    #[test]
+    fn the_header_names_the_item_and_its_priority_and_keeps_reviewers() {
+        let text = include_str!("../../../proto/fixtures/gui/gui-top.draft.json");
+        let got = header(&serde_json::from_str(text).expect("fixture parses"));
+
+        assert_eq!(
+            (got.item, got.title, got.priority.map(|found| found.name)),
+            (
+                Some("ENG-1".to_owned()),
+                Some("do it".to_owned()),
+                Some("high".to_owned())
+            )
+        );
+        assert_eq!(
+            got.repos[0].prs[0].reviewers,
+            [Reviewer {
+                name: "Copilot".to_owned(),
+                state: "none".to_owned()
+            }]
+        );
+        assert_eq!(got.repos[0].prs[0].title, "feat: x");
     }
 
     #[test]

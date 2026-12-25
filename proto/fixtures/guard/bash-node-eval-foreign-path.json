@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "/w/ws2/x is outside workspace ws1; only /w/ws1 is accessible"
+    "reason": "/w/ws2/x is outside workspace ws1. Only /w/ws1 is accessible"
   }
 }

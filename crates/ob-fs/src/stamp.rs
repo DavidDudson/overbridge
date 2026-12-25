@@ -1,12 +1,10 @@
-//! The mtime cache: re-read and re-parse a file only when its stamp changed (`cachedRead` in `src/gauge.ts`).
-
 use std::collections::HashMap;
 use std::fmt;
 use std::fs;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-/// What identifies one version of a file: modification time (ns), inode and size.
+/// `mtime` is in nanoseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stamp {
     mtime_sec: i64,
@@ -16,7 +14,6 @@ pub struct Stamp {
 }
 
 impl Stamp {
-    /// The stamp of `path`, or `None` when it cannot be read.
     #[must_use]
     pub fn of(path: &Path) -> Option<Self> {
         fs::metadata(path).ok().map(|meta| Self {
@@ -33,14 +30,13 @@ struct Entry<T> {
     value: Option<T>,
 }
 
-/// A cache of one parser's results by path. A file that is missing or does not parse reads as `None`.
+/// A missing or unparsable file reads as `None`.
 pub struct ReadCache<T, P> {
     parse: P,
     entries: HashMap<PathBuf, Entry<T>>,
 }
 
 impl<T, P: Fn(&str) -> Option<T>> ReadCache<T, P> {
-    /// An empty cache that turns file text into `T` with `parse`.
     pub fn new(parse: P) -> Self {
         Self {
             parse,
@@ -48,7 +44,6 @@ impl<T, P: Fn(&str) -> Option<T>> ReadCache<T, P> {
         }
     }
 
-    /// The parsed file, re-read only when its stamp differs from the cached one.
     pub fn read(&mut self, path: &Path) -> Option<&T> {
         let Some(stamp) = Stamp::of(path) else {
             self.entries.remove(path);

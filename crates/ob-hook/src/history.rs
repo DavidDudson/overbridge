@@ -1,4 +1,4 @@
-//! `<meta>/history/<ws>.jsonl`: the Claude record of each hook event (`claudeRecord`, `enrichCall`, `fileStore.append`).
+//! `<meta>/history/<ws>.jsonl`: the Claude record of each hook event.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ use crate::util::{cut, private_dir, str_field, test};
 /// A history file is cut to its newest half once it passes this size.
 pub(crate) const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
-/// The events `CLAUDE_EVENTS` records that this crate handles.
+/// The recorded events this crate handles.
 const RECORDED: &[&str] = &[
     "SessionStart",
     "UserPromptSubmit",
@@ -60,7 +60,7 @@ pub(crate) fn is_not_found_error(error: Option<&str>) -> bool {
     test(&NOT_FOUND, error.unwrap_or(""))
 }
 
-/// Append `record` to `path` and cut the file to its newest half when it passes `max` bytes (`fileStore`).
+/// Append `record` to `path`, cutting the file to its newest half past `max` bytes.
 pub(crate) fn append_trim(path: &Path, record: &Value, max: u64) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         private_dir(dir)?;

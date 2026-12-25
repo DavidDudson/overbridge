@@ -14,15 +14,13 @@ use crate::patch::try_patch;
 use crate::store::{Proposal, Status, read, read_config, write};
 use crate::view::describe;
 
-/// The exit code for a call an agent or an admin workspace may not make.
 const REFUSED: i32 = 77;
 
-/// The first eight characters of an id.
 fn short(id: &str) -> &str {
     id.get(..8).unwrap_or(id)
 }
 
-/// Write `text` to `file` readable by the owner alone, replacing what is there.
+/// Readable by the owner alone, replacing what is there.
 fn put(file: &Path, text: &str) -> Result<(), Failure> {
     let failed = |err: std::io::Error| Failure::new(err.to_string());
     let mut out = fs::OpenOptions::new()
@@ -37,15 +35,14 @@ fn put(file: &Path, text: &str) -> Result<(), Failure> {
     fs::set_permissions(file, fs::Permissions::from_mode(0o600)).map_err(failed)
 }
 
-/// What taking the decision lock found.
 enum Claim {
-    /// The proposal is still open: hold the lock until the decision is written.
+    /// Hold the lock until the decision is written.
     Held(StateLock),
-    /// Another terminal decided it first: say so.
+    /// Another terminal decided it first.
     Settled(Reply),
 }
 
-/// Take the lock every decision is made under, then look again: another terminal may have decided `found` while the user was reading.
+/// Looks again under the lock, as another terminal may have decided `found` while the user was reading.
 fn claim(env: &Env<'_>, found: &Proposal) -> Result<Claim, Failure> {
     let lock = StateLock::acquire(
         &env.meta.join("proposals").join("decide.lock"),
@@ -67,7 +64,7 @@ fn claim(env: &Env<'_>, found: &Proposal) -> Result<Claim, Failure> {
     })
 }
 
-/// Replace the root config with `text`, through a scratch file beside it so a reader never sees half of it.
+/// Through a scratch file so a reader never sees half of it.
 fn replace_config(config_file: &Path, text: &str) -> Result<(), Failure> {
     let failed = |err: std::io::Error| Failure::new(err.to_string());
     let target = fs::canonicalize(config_file).map_err(failed)?;
@@ -87,7 +84,6 @@ fn replace_config(config_file: &Path, text: &str) -> Result<(), Failure> {
     saved
 }
 
-/// The diff the stored patch makes now, or the reason it no longer does.
 fn shown(env: &Env<'_>, found: &Proposal) -> Result<Option<String>, Failure> {
     let Some(patch) = found.patch.as_deref() else {
         return Ok(None);
@@ -100,8 +96,7 @@ fn shown(env: &Env<'_>, found: &Proposal) -> Result<Option<String>, Failure> {
     }))
 }
 
-/// What a person reads of a proposal, as the lowercase hex SHA-256 of its diff (empty when it has none): a decision made in a frontend
-/// carries it, so a proposal that changed since it was shown decides nothing.
+/// Lowercase hex SHA-256 of the diff (empty when there is none): a frontend decision carries it, so a proposal that changed since it was shown decides nothing.
 #[must_use]
 pub(crate) fn digest_of(diff: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -113,7 +108,6 @@ pub(crate) fn digest_of(diff: &str) -> String {
         .collect()
 }
 
-/// How a decision was confirmed: at the terminal, or by the frontend that showed the diff with this digest.
 #[derive(Clone, Copy)]
 enum Confirmed<'seen> {
     Asked,
@@ -159,7 +153,7 @@ fn apply(env: &Env<'_>, found: &Proposal, how: Confirmed<'_>) -> Result<Reply, F
     let Some(patch) = found.patch.as_deref() else {
         return Ok(Reply::said(
             1,
-            "that proposal has no patch yet: an admin workspace drafts it with `overbridge guard draft`",
+            "that proposal has no patch yet. An admin workspace drafts it with `overbridge guard draft`",
         ));
     };
     let before = read_config(env.config_file)?;
@@ -205,7 +199,7 @@ fn apply(env: &Env<'_>, found: &Proposal, how: Confirmed<'_>) -> Result<Reply, F
     if read_config(env.config_file)? != before {
         return Ok(Reply::said(
             1,
-            "overbridge guard apply: the root config.yml changed while you were reading: run apply again",
+            "overbridge guard apply: the root config.yml changed while you were reading. Run apply again",
         ));
     }
     let proposals = env.meta.join("proposals");
@@ -239,20 +233,18 @@ fn apply(env: &Env<'_>, found: &Proposal, how: Confirmed<'_>) -> Result<Reply, F
     ))
 }
 
-/// The refusal of a call an agent or an admin workspace makes.
 fn refused(env: &Env<'_>, word: &str) -> Option<Reply> {
     (env.under_agent || env.admin).then(|| {
         Reply::said(
             REFUSED,
             &format!(
-                "overbridge guard {word}: applying and rejecting rule changes is the user's: run it from a terminal outside Claude, in no admin workspace"
+                "overbridge guard {word}: only the user applies or rejects a rule change. Run it from a terminal outside Claude, not in an admin workspace"
             ),
         )
     })
 }
 
-/// `guard apply-shown <id> <digest>` or `guard reject-shown <id> <digest>`: the daemon's half of a decision a person confirmed in a frontend,
-/// bound to the diff they read. Refused under an agent like `apply`; the confirmation is the frontend's.
+/// `guard apply-shown <id> <digest>` or `reject-shown`: the daemon's half of a decision confirmed in a frontend, bound to the diff read; refused under an agent like `apply`.
 pub(crate) fn decide_shown(env: &Env<'_>, word: &str, rest: &[String]) -> Reply {
     if let Some(refusal) = refused(env, word) {
         return refusal;
@@ -288,7 +280,6 @@ pub(crate) fn decide_shown(env: &Env<'_>, word: &str, rest: &[String]) -> Reply 
     done.unwrap_or_else(|failure| Reply::thrown(&failure.0))
 }
 
-/// `guard apply <id>` or `guard reject <id>`.
 pub(crate) fn decide(env: &Env<'_>, word: &str, rest: &[String]) -> Reply {
     if let Some(refusal) = refused(env, word) {
         return refusal;
@@ -332,7 +323,7 @@ mod tests {
 
     use super::*;
 
-    /// The digest a user approves is bound to the diff they saw: FIPS 180-2 SHA-256 of `abc`.
+    /// FIPS 180-2 SHA-256 of `abc`.
     #[test]
     fn digest_is_lowercase_sha256_hex() {
         assert_eq!(

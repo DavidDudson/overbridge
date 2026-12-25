@@ -1,6 +1,6 @@
-//! `overbridge history`: which view an argument list asks for, and the text or JSON it prints (`src/main.ts`, `src/history-cli.ts`).
+//! `overbridge history`: which view an argument list asks for, and the text or JSON it prints.
 //!
-//! The views fold the history files in `<meta>/history`. A view this module does not fold yet is [`Ran::NotPorted`].
+//! The views fold the history files in `<meta>/history`. A view this module does not fold is [`Ran::NotPorted`].
 
 use std::path::Path;
 
@@ -20,30 +20,30 @@ use crate::report::{
     command_line, denial_table_lines, field, merge_denials, repo_lines, summary_lines, text,
 };
 use crate::{
-    blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, usage_view,
+    asks, blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, usage_view,
 };
 use crate::{perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary};
 
 pub use crate::error::USAGE;
 
-/// Every `--by` the TypeScript command accepts.
-const VIEWS: [&str; 27] = [
+/// Every accepted `--by`.
+const VIEWS: [&str; 28] = [
     "repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors",
     "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "context", "patterns",
-    "output", "retries", "repl", "chains", "failures", "scripts", "gates", "",
+    "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks", "",
 ];
 
 /// The views folded here (`hooks` and `lsp` have their own modules).
-const PORTED: [&str; 18] = [
+const PORTED: [&str; 19] = [
     "repo", "commands", "total", "hooks", "lsp", "calls", "cache", "blocked", "context", "jobs",
-    "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine",
+    "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks",
 ];
 
-/// `gapMsFor(60)`: the usage gap when no deps file says otherwise.
+/// The usage gap when no deps file says otherwise.
 const DEFAULT_USAGE_GAP_MS: f64 = 150_000.0;
 
-/// Whether this crate answers `view` (`--by`, none for the per-workspace summary): it folds the view, or the TypeScript
-/// command would reject it. A view that only the TypeScript command folds is not.
+/// Whether this crate answers `view` (`--by`, none for the per-workspace summary): it folds the view, or rejects it as unknown.
+/// A known view it does not fold is not answered.
 #[must_use]
 pub fn ported(view: Option<&str>) -> bool {
     view.is_none_or(|val| PORTED.contains(&val) || is_call_view(Some(val)) || !VIEWS.contains(&val))
@@ -86,7 +86,7 @@ pub struct Plan {
     pub(crate) tool: Tool,
 }
 
-/// Checks `o` as the TypeScript command does; the error is what it throws.
+/// Checks `o`.
 ///
 /// # Errors
 /// The usage line, with a note when a duration or size did not parse or a filter has no view to apply to.
@@ -149,7 +149,7 @@ pub struct Printed {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Ran {
     Printed(Printed),
-    /// The view is folded by the TypeScript command only.
+    /// The view is not folded by this crate.
     NotPorted,
 }
 
@@ -330,6 +330,20 @@ fn by_jobs(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
     out
 }
 
+/// `--by asks`: every question put to the user and what came back.
+fn by_asks(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
+    let found = asks::read(env.meta, opts.ws.as_deref(), since);
+    let mut out = Printed::default();
+    if opts.json {
+        out.out = format!("{}\n", pretty(&Value::Array(found)));
+    } else if found.is_empty() {
+        out.out.push_str("no asks recorded\n");
+    } else {
+        lines(&mut out.out, &asks::lines(&found, env.now));
+    }
+    out
+}
+
 /// `--by errors`: the internal errors the engine recorded, one row per fingerprint.
 fn by_errors(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
     let records = store::read_records(&env.meta.join("engine-errors"), "@engine", 0.0);
@@ -447,7 +461,7 @@ pub struct ReviewWindow<'a> {
     pub json: bool,
 }
 
-/// `reviewStatsText` without its findings half: the reviewer report over the review records of the last `days`, kept to `ws` and `repo`.
+/// The reviewer report (no findings half) over the review records of the last `days`, kept to `ws` and `repo`.
 ///
 /// # Errors
 /// A history reader thread panicked.
@@ -711,6 +725,9 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
         .map_or(0.0, |head| (-head).mul_add(3_600_000.0, env.now));
     if by == Some("jobs") {
         return Ok(Ran::Printed(by_jobs(opts, env, since)));
+    }
+    if by == Some("asks") {
+        return Ok(Ran::Printed(by_asks(opts, env, since)));
     }
     if by == Some("errors") {
         return Ok(Ran::Printed(by_errors(opts, env, since)));

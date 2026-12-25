@@ -96,7 +96,7 @@ fn default_of(root: &Path, repo: Option<&str>) -> Result<String, Refusal> {
         .and_then(|repos| repos.get(name))
         .ok_or_else(|| {
             Refusal(format!(
-                "unknown repo '{name}'; register it with `overbridge repo add {name} <url>`"
+                "unknown repo '{name}'. Register it with `overbridge repo add {name} <url>`"
             ))
         })?;
 
@@ -356,7 +356,7 @@ mod tests {
         assert_eq!(
             default_of(root.path(), Some("gone")),
             Err(Refusal(
-                "unknown repo 'gone'; register it with `overbridge repo add gone <url>`".to_owned()
+                "unknown repo 'gone'. Register it with `overbridge repo add gone <url>`".to_owned()
             ))
         );
     }

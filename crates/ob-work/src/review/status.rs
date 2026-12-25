@@ -1,6 +1,4 @@
-//! `overbridge review status <dir>`: which reviewers of a panel have written their output (`src/review-status.ts`).
-//!
-//! A missing or unreadable plan is `overbridge: <message>` and exit 1.
+//! `overbridge review status <dir>`: which panel reviewers have written output. A missing or unreadable plan is `overbridge: <message>`, exit 1.
 
 use std::path::Path;
 

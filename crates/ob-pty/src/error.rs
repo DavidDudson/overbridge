@@ -12,7 +12,7 @@ pub enum Failure {
     Ended,
     #[error("a session named {0} is already running")]
     Exists(String),
-    #[error("the session is controlled by {0:?}; this client may only view")]
+    #[error("the session is controlled by {0:?}. This client may only view")]
     Controlled(String),
     #[error("no session named {0}")]
     Unknown(String),

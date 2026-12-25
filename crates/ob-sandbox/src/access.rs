@@ -1,28 +1,22 @@
-//! What a tool call reaches for: the hosts, ports, paths, programs and tools in it. Only targets are kept, never arguments.
+//! What a tool call reaches for. Only targets are kept, never arguments.
 
 use serde_json::Value;
 
 use crate::config::Kind;
 
-/// Where the call runs: enough to tell the workspace's own folders from the rest of the machine.
 #[derive(Debug, Clone, Copy)]
 pub struct Ctx<'a> {
-    /// The workspaces root.
     pub root: &'a str,
-    /// The workspace the agent is bound to.
     pub ws: &'a str,
-    /// The user's home folder.
     pub home: &'a str,
 }
 
 impl Ctx<'_> {
-    /// The workspace's folder.
     #[must_use]
     pub fn ws_dir(&self) -> String {
         format!("{}/{}", self.root.trim_end_matches('/'), self.ws)
     }
 
-    /// The workspace's scratch folder.
     #[must_use]
     pub fn scratch(&self) -> String {
         format!(
@@ -33,13 +27,12 @@ impl Ctx<'_> {
     }
 }
 
-/// One thing a call reaches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Access {
     pub(crate) kind: Kind,
-    /// A host (`host` or `host:port`), `host:port` on this machine, a normalised path, a program name or a tool name.
+    /// A `host` or `host:port` (also on this machine), normalised path, program name or tool name.
     pub(crate) target: String,
-    /// The program that reached it, for a Bash call.
+    /// For a Bash call.
     pub(crate) program: Option<String>,
 }
 
@@ -53,7 +46,7 @@ impl Access {
     }
 }
 
-/// Programs whose first plain argument is a host.
+/// Their first plain argument is a host.
 const HOST_ARG: [&str; 19] = [
     "curl",
     "wget",
@@ -76,14 +69,12 @@ const HOST_ARG: [&str; 19] = [
     "nmap",
 ];
 
-/// Git subcommands that reach the remote.
 const GIT_REMOTE: [&str; 6] = ["clone", "fetch", "pull", "push", "ls-remote", "submodule"];
 
 const REMOTE_HOST: &str = "git-remote";
 const GH_HOST: &str = "api.github.com";
 const SEARCH_TARGET: &str = "web-search";
 
-/// A URL's parts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Url {
     scheme: String,
@@ -127,7 +118,6 @@ fn parse_authority(scheme: &str, auth: &str) -> Option<Url> {
     })
 }
 
-/// Every `scheme://authority` in `text`.
 fn urls(text: &str) -> Vec<Url> {
     let mut out = Vec::new();
     let mut rest = text;
@@ -205,7 +195,6 @@ fn url_access(url: &Url, program: Option<&str>) -> Access {
     host_access(&url.host, url.port, Some(&url.scheme), program)
 }
 
-/// A bare `host`, `host:port` or `user@host:path` word as a host access.
 fn bare_host(word: &str, program: Option<&str>, lenient: bool) -> Option<Access> {
     let word = word.trim_matches(|ch| matches!(ch, '"' | '\''));
 
@@ -234,7 +223,7 @@ fn bare_host(word: &str, program: Option<&str>, lenient: bool) -> Option<Access>
         .then(|| host_access(&host, port, None, program))
 }
 
-/// `scp`-style `user@host:path`: a host only when a colon follows it.
+/// A host only when a colon follows.
 fn scp_host(word: &str, program: Option<&str>) -> Option<Access> {
     let (user, rest) = word.split_once('@')?;
     let (host, _) = rest.split_once(':')?;
@@ -248,7 +237,6 @@ fn scp_host(word: &str, program: Option<&str>) -> Option<Access> {
     .then(|| host_access(&host.to_ascii_lowercase(), None, None, program))
 }
 
-/// `localhost:3000`-style words.
 fn local_word(word: &str, program: Option<&str>) -> Option<Access> {
     let word = word.trim_matches(|ch| matches!(ch, '"' | '\''));
     let (host, tail) = word.split_once(':')?;
@@ -258,7 +246,7 @@ fn local_word(word: &str, program: Option<&str>) -> Option<Access> {
         .then(|| host_access(host, digits.parse().ok(), None, program))
 }
 
-/// `path` as an absolute path with `.` and `..` folded; `None` for a relative one.
+/// None for a relative path.
 fn normalise_path(path: &str, home: &str) -> Option<String> {
     let full = if path == "~" {
         home.to_owned()
@@ -312,13 +300,12 @@ fn push_unique(out: &mut Vec<Access>, access: Access) {
     }
 }
 
-/// Where a command runs: the call's context and its working folder.
 struct Place<'a> {
     ctx: &'a Ctx<'a>,
     cwd: &'a str,
 }
 
-/// What one argument of `program` reaches. `positional` is true until the first host argument is taken.
+/// `positional` is true until the first host argument is taken.
 fn arg_accesses(
     out: &mut Vec<Access>,
     arg: &str,
@@ -409,7 +396,7 @@ fn fs_path(input: &Value, key: &str, ctx: &Ctx<'_>) -> Option<Access> {
     normalise_path(&joined, ctx.home).map(|path| Access::new(Kind::Fs, path, None))
 }
 
-/// Everything the tool call `input` (a hook payload) reaches, as targets. A call that only uses overbridge's own tools reaches nothing.
+/// `input` is a hook payload. A call that only uses overbridge's own tools reaches nothing.
 #[must_use]
 pub(crate) fn accesses(input: &Value, ctx: &Ctx<'_>) -> Vec<Access> {
     let tool = input.get("tool_name").and_then(Value::as_str).unwrap_or("");

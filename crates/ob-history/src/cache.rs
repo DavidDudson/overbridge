@@ -177,7 +177,6 @@ fn reuse_lines(records: &[&Record], limit: usize) -> Vec<String> {
     out
 }
 
-/// The tallies as the JSON the TypeScript command prints.
 #[must_use]
 pub(crate) fn to_json(records: &[&Record]) -> Value {
     Value::Array(tallies(records).iter().map(Tally::to_json).collect())

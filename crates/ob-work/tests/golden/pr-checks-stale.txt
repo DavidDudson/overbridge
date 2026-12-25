@@ -1,6 +1,6 @@
 exit 0
 gh 
 --- out
-[{"name":"GitHub's head bbbbbbb is not local HEAD aaaaaaa: push it, or wait for the next read","state":"PENDING","bucket":"pending","link":"https://github.com/o/r/pull/7"}]
+[{"name":"GitHub's head bbbbbbb is not local HEAD aaaaaaa. Push it, or wait for the next read","state":"PENDING","bucket":"pending","link":"https://github.com/o/r/pull/7"}]
 --- err
-GitHub's head bbbbbbb is not local HEAD aaaaaaa: push it, or wait for the next read
+GitHub's head bbbbbbb is not local HEAD aaaaaaa. Push it, or wait for the next read

@@ -1,4 +1,4 @@
-//! What brings a watched workspace back and what it is told (`triggersFor`, `markFired`, `promptFor` of `src/watch.ts`).
+//! What brings a watched workspace back and what it is told.
 
 use ob_proto::state::{WatchEntry, WatchFired};
 use regress::Regex;
@@ -10,7 +10,7 @@ use crate::hold::{DraftHold, fails_only_with_main};
 /// Marks a prompt as the watch's, so a turn it started is known as such.
 pub const WATCH_MARKER: &str = "overbridge watch:";
 
-/// How every watch task ends: the watch brings the workspace back if CI fails again, so nobody waits on it.
+/// Ends every watch task: the watch brings the workspace back if CI fails again, so nobody waits on it.
 pub const PUSH_AND_STOP: &str = "Then push and stop.";
 
 /// What brings a watched workspace back.
@@ -277,9 +277,9 @@ pub fn wants_of(triggers: &[Trigger]) -> Wants {
 
 /// The task the agent gets.
 ///
-/// Review feedback goes to `/pickup`, which also syncs a conflicting branch and gets CI
-/// green; a conflict alone to `/merge-main`; failed CI alone to a plain request. Each says why, so the agent knows what woke it,
-/// names the stack layer to move to when `layer` is given, and ends at the push. A `digest` follows the task.
+/// Review feedback goes to `/pickup`, which also syncs a conflicting branch and gets CI green; a conflict alone to
+/// `/merge-main`; failed CI alone to a plain request. Each says why, names the stack layer to move to when `layer` is
+/// given, and ends at the push. A `digest` follows the task.
 #[must_use]
 pub fn prompt_for(
     triggers: &[Trigger],
@@ -302,7 +302,7 @@ pub fn prompt_for(
     let mv = layer
         .map_or_default(|layer| {
             format!(
-                " `{}` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for {}, then start.",
+                " `{}` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for {}. Then start.",
                 layer.branch, layer.repo
             )
         });
@@ -613,7 +613,7 @@ mod tests {
                 Some(&layer)
             ),
             format!(
-                "/merge-main (overbridge watch: merge conflict on {URL}). `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Then push and stop."
+                "/merge-main (overbridge watch: merge conflict on {URL}). `feat-2` is a layer of your stack. Move to it with `gh stack up` or `gh stack down`. Record it with the `pr_record` tool for r. Then start. Then push and stop."
             )
         );
         assert_eq!(

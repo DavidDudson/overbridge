@@ -1,4 +1,4 @@
-//! overbridge prs: the Pull Requests tab's rows and the stacks folded in them. Pure: no clock, no terminal, no files.
+//! Pure: no clock, terminal or files.
 
 mod anim;
 mod checklist;

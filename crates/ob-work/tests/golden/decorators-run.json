@@ -276,7 +276,7 @@
    "out-board.json": "{}"
   },
   "stdout": "",
-  "stderr": "overbridge decorators: no input for 'board@prs' yet; the pane showing the prs writes it when the decorator is due\n",
+  "stderr": "overbridge decorators: no input for 'board@prs' yet. The pane that shows the prs writes it when the decorator is due\n",
   "code": 1,
   "after": {}
  },
@@ -317,7 +317,7 @@
    ".overbridge/decorators/lint.input.json"
   ],
   "stdout": "",
-  "stderr": "overbridge decorators: no input for 'lint' yet; the pane showing the workspaces writes it when the decorator is due\n",
+  "stderr": "overbridge decorators: no input for 'lint' yet. The pane that shows the workspaces writes it when the decorator is due\n",
   "code": 1,
   "after": {}
  },
@@ -416,7 +416,7 @@
    ".overbridge/decorators/lint.input.json"
   ],
   "stdout": "",
-  "stderr": "overbridge decorators: no input for 'lint' yet; the pane showing the workspaces writes it when the decorator is due\n",
+  "stderr": "overbridge decorators: no input for 'lint' yet. The pane that shows the workspaces writes it when the decorator is due\n",
   "code": 1,
   "after": {}
  },

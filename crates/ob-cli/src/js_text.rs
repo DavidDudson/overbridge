@@ -1,4 +1,4 @@
-//! What JavaScript prints and compares, for the commands that must match the TypeScript output byte for byte.
+//! What JavaScript prints and compares, for output that must match it byte for byte.
 
 use std::cmp::Ordering;
 

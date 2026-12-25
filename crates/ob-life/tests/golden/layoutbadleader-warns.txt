@@ -1,6 +1,6 @@
 exit 0
 layout: generated tmux script
-overbridge: repos.toml: keys.leader must be "off", or "ctrl-" or "alt-" and then "space" or a free letter (not ctrl-c, d, z, h, i, j, l, m or alt-w), such as "ctrl-space"; using the default leader
+overbridge: repos.toml: keys.leader must be "off", or "ctrl-" or "alt-" and then "space" or a free letter (not ctrl-c, d, z, h, i, j, l, m or alt-w), such as "ctrl-space". Using the default leader
 --- out
 "new-session" "-d" "-s" "ob-golden-none" "-n" "@root" "-c" "@ROOT@" "ob claude @root"
 "select-pane" "-t" "ob-golden-none:0" "-T" "@root · claude"

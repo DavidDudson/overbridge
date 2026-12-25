@@ -1,4 +1,4 @@
-//! `ob-history perf`: compute every perf view and write `perf.json`, the Rust twin of `refreshPerf` (`src/perf-cache.ts`).
+//! `ob-history perf`: compute every perf view and write `perf.json`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use crate::perf;
 pub struct Request {
     /// The meta directory holding `history`, `usage-history` and `engine-errors`.
     pub meta: PathBuf,
-    /// The deps file the TypeScript side wrote.
+    /// The deps file.
     pub deps: PathBuf,
     /// Epoch ms the views are computed for.
     pub now_ms: f64,
@@ -35,7 +35,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), HistoryError> {
     })
 }
 
-/// Compute the views and write them; the file is what `JSON.stringify(views)` gives.
+/// Compute the views and write them as compact JSON.
 ///
 /// # Errors
 /// The deps file is unreadable or not the deps shape, or the output cannot be written.

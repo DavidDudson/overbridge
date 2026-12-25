@@ -1,4 +1,4 @@
-//! What a workspace's top cache says of its PRs (`stacksOf`, `prsOf` and `checksOf` of `src/sidebar.ts`).
+//! What a workspace's top cache says of its PRs.
 
 use std::collections::BTreeMap;
 
@@ -53,8 +53,8 @@ fn is_claimed(pr: &LinkPr) -> bool {
     pr.claimed != Some(false)
 }
 
-/// The glyph of the group a PR has reached, read from its status alone: a draft or a run of checks is remote, a mergeable, merged,
-/// conflicting or behind PR is landing, the rest waits on people.
+/// The glyph of the group a PR has reached, read from its status alone: a draft or a run of checks
+/// is remote, a mergeable, merged, conflicting or behind PR is landing, the rest waits on people.
 fn group_glyph(status: Option<&str>, pr: &LinkPr) -> &'static str {
     if matches!(status, Some("merged" | "mergeable" | "conflict")) || pr.behind == Some(true) {
         LAND

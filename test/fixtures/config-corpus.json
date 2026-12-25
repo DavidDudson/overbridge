@@ -2692,7 +2692,7 @@
     "kind": "repo",
     "yaml": "shell:\n  enter: e\n  key: [a]\n",
     "expect": {
-      "err": "f.yml:\n  shell.key: needs shell.env: the key only invalidates a cached env"
+      "err": "f.yml:\n  shell.key: needs shell.env. The key only invalidates a cached env"
     }
   },
   {
@@ -3382,7 +3382,7 @@
     "kind": "repo",
     "yaml": "check-queue:\n  priority-rules:\n    - { priority: high }\n",
     "expect": {
-      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)"
+      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label. A rule with none matches every claim (use check-queue.priority for that)"
     }
   },
   {
@@ -3398,7 +3398,7 @@
     "kind": "repo",
     "yaml": "check-queue:\n  priority-rules:\n    - { priority: high, type: null, label: null }\n",
     "expect": {
-      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)"
+      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label. A rule with none matches every claim (use check-queue.priority for that)"
     }
   },
   {
@@ -8607,7 +8607,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -8851,7 +8851,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -9096,7 +9096,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -9330,7 +9330,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -9543,7 +9543,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -9812,7 +9812,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -9897,7 +9897,7 @@
     "kind": "root",
     "yaml": "agent-rules:\n  - { agent: nope, parent: ['#4', ' 5 '] }\n  - { agent: claude }\n  - x\n  - { agent: claude, wat: 1, labels: [a] }\n",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0].agent: expected one of claude (got \"nope\")\n  agent-rules[0].parent[0]: \"#4\" names no repo; write a GitHub issue as owner/repo#4, since the rules apply to every repo\n  agent-rules[0].parent[1]: \" 5 \" names no repo; write a GitHub issue as owner/repo#5, since the rules apply to every repo\n  agent-rules[1]: set at least one of priority, labels, parent; the top-level agent is the default for every item\n  agent-rules[2]: expected a mapping with agent and at least one of priority, labels, parent\n  agent-rules[3].wat: unknown key (allowed: agent, priority, labels, parent)"
+      "err": "config.yml:\n  agent-rules[0].agent: expected one of claude (got \"nope\")\n  agent-rules[0].parent[0]: \"#4\" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#4\n  agent-rules[0].parent[1]: \" 5 \" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#5\n  agent-rules[1]: set at least one of priority, labels, parent. The top-level agent is the default for every item\n  agent-rules[2]: expected a mapping with agent and at least one of priority, labels, parent\n  agent-rules[3].wat: unknown key (allowed: agent, priority, labels, parent)"
     }
   },
   {
@@ -10055,7 +10055,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -10304,7 +10304,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -10528,7 +10528,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -10780,7 +10780,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -10996,7 +10996,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -11213,7 +11213,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -11446,7 +11446,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -11662,7 +11662,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -11894,7 +11894,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -12110,7 +12110,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -12341,7 +12341,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -12573,7 +12573,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -12805,7 +12805,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -13029,7 +13029,7 @@
           "landedRefresh": false,
           "reconcileMinutes": 9,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -13340,6 +13340,222 @@
     }
   },
   {
+    "name": "watch webhooks on unless disabled",
+    "kind": "root",
+    "yaml": "watch:\n  webhooks:\n    port: 5000\n",
+    "expect": {
+      "ok": {
+        "file": "config.yml",
+        "owners": {},
+        "repos": {},
+        "skillExtensions": [],
+        "personaDirs": [],
+        "guard": {
+          "readPaths": [],
+          "readRootConfig": true,
+          "browserMcp": false,
+          "deny": [],
+          "requireCheck": [
+            "tsc",
+            "vue-tsc",
+            "eslint",
+            "oxlint",
+            "vitest",
+            "jest",
+            "nx",
+            "playwright",
+            "ng",
+            "ngc",
+            "ng-packagr",
+            "karma",
+            "cypress",
+            "webpack",
+            "vite",
+            "esbuild",
+            "rollup",
+            "rspack",
+            "turbo",
+            "storybook",
+            "bun test"
+          ],
+          "requireCheckScripts": [
+            "build",
+            "test",
+            "lint",
+            "typecheck",
+            "e2e",
+            "compile",
+            "check",
+            "verify",
+            "ci",
+            "tsc"
+          ]
+        },
+        "githubOrgs": [],
+        "checkClasses": [
+          {
+            "name": "high",
+            "icon": "󰜷"
+          },
+          {
+            "name": "normal",
+            "icon": "󰜋",
+            "default": true
+          },
+          {
+            "name": "low",
+            "icon": "󰜮",
+            "background": true
+          }
+        ],
+        "agent": "claude",
+        "agentRules": [],
+        "cpuPriority": true,
+        "reap": true,
+        "agentGate": {
+          "enabled": true,
+          "maxRunning": 6,
+          "maxCpuPercent": 85,
+          "waitSeconds": 600
+        },
+        "checkWake": {
+          "enabled": true,
+          "agentWaitSeconds": 30,
+          "iceboxAfterMinutes": 10
+        },
+        "agentLaunch": {},
+        "bundledMods": true,
+        "prices": {},
+        "perf": {
+          "idleDays": 7,
+          "liveExport": true,
+          "usageIntervalSeconds": 60
+        },
+        "logs": {
+          "level": "info",
+          "maxSize": 5242880,
+          "maxFiles": 5,
+          "maxTotal": 209715200,
+          "maxAge": 1209600000
+        },
+        "timeouts": {
+          "pass": 120,
+          "job": 600,
+          "refresh": 180,
+          "gh": 60,
+          "git": 30,
+          "query": 15
+        },
+        "watch": {
+          "enabled": true,
+          "idleMinutes": 10,
+          "localReview": true,
+          "localReviewIdleMinutes": 30,
+          "bots": [
+            {
+              "regex": "^coderabbitai$",
+              "flags": "i"
+            },
+            {
+              "regex": "^copilot-pull-request-reviewer$",
+              "flags": "i"
+            },
+            {
+              "regex": "^claude$",
+              "flags": "i"
+            }
+          ],
+          "nudge": true,
+          "nudgeCooldownMinutes": 30,
+          "nudgeMax": 3,
+          "nudgeThaw": false,
+          "draftHoldHours": 24,
+          "skipMainRed": true,
+          "conditionalPoll": true,
+          "landedRefresh": true,
+          "reconcileMinutes": 5,
+          "webhooks": {
+            "enabled": true,
+            "port": 5000,
+            "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
+            "secretCommand": [],
+            "maxBodyKb": 256,
+            "events": [
+              "pull_request",
+              "pull_request_review",
+              "pull_request_review_comment",
+              "issue_comment",
+              "check_suite",
+              "check_run",
+              "push"
+            ]
+          }
+        },
+        "reviewEnv": {
+          "enabled": false,
+          "maxActive": 3,
+          "includeTeams": false
+        },
+        "reclaim": {
+          "enabled": true,
+          "cpuPercent": 80,
+          "memoryPercent": 80,
+          "samples": 3,
+          "graceSeconds": 5,
+          "machine": {
+            "enabled": true,
+            "dryRun": false,
+            "cpuLimit": 90,
+            "memoryPercent": 92,
+            "memoryCritical": 97,
+            "swapRate": 500,
+            "psiMemory": 25,
+            "psiCpu": 0,
+            "samples": 3,
+            "clearSamples": 4,
+            "cooldownSeconds": 60,
+            "sleepMaxSeconds": 600,
+            "pause": true,
+            "pauseDieSeconds": 3600,
+            "minShare": 3,
+            "protect": []
+          }
+        },
+        "ghBulk": {
+          "enabled": true,
+          "metaTtlSeconds": 600,
+          "metaStaleSeconds": 3600,
+          "stateTtlSeconds": 20,
+          "stateSettledTtlSeconds": 120,
+          "searchTtlSeconds": 120,
+          "missingTtlSeconds": 60,
+          "immutableTtlSeconds": 0,
+          "lowRemaining": 300,
+          "maxEntries": 5000,
+          "nudge": true,
+          "windowSeconds": 120
+        },
+        "nativeTools": {
+          "mode": "ban",
+          "allow": []
+        },
+        "request": {
+          "enabled": true,
+          "allow": [],
+          "env": [],
+          "maxPending": 3,
+          "expirySeconds": 600,
+          "timeoutSeconds": 120,
+          "maxPerHour": 20,
+          "outputBytes": 65536,
+          "grantHours": 12,
+          "prompts": false,
+          "promptTimeoutSeconds": 300
+        }
+      }
+    }
+  },
+  {
     "name": "watch webhooks bad",
     "kind": "root",
     "yaml": "watch:\n  webhooks:\n    enabled: 1\n    port: 80\n    secret-env: 'abc def'\n    events: [nope]\n    wat: 1\n",
@@ -13491,7 +13707,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -13723,7 +13939,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -13941,7 +14157,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -14157,7 +14373,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -14397,7 +14613,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -14613,7 +14829,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -14845,7 +15061,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -15063,7 +15279,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -15303,7 +15519,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -15545,7 +15761,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -15769,7 +15985,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -15993,7 +16209,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -16244,7 +16460,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -16460,7 +16676,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -16730,7 +16946,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -16970,7 +17186,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -17194,7 +17410,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -17410,7 +17626,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -17652,7 +17868,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -17876,7 +18092,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -18092,7 +18308,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -22720,7 +22936,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -22958,7 +23174,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -23053,7 +23269,7 @@
     "kind": "root",
     "yaml": "request:\n  allow:\n    - [git, status]\n    - [bash, -c, ls]\n    - [sudo, ls]\n    - [git, push, --force]\n    - [rm, -rf, x]\n    - []\n    - [gh, auth, login]\n",
     "expect": {
-      "err": "config.yml:\n  request.allow[1]: can never be requested: bash: a shell interpreter runs text the approval cannot show\n  request.allow[2]: can never be requested: a command with sudo never runs from a request: it is shown to the user, who runs it themselves\n  request.allow[3]: can never be requested: git push --force is not allowed (force, delete, mirror, prune and custom programs are the user's)\n  request.allow[4]: can never be requested: recursive rm never runs from a request\n  request.allow[5]: can never be requested: the request has no command\n  request.allow[6]: can never be requested: gh auth handles credentials, aliases or settings: the user's"
+      "err": "config.yml:\n  request.allow[1]: can never be requested: bash: a shell interpreter runs text the approval cannot show\n  request.allow[2]: can never be requested: a command with sudo never runs from a request. It is shown to the user, who runs it themselves\n  request.allow[3]: can never be requested: git push --force is not allowed (force, delete, mirror, prune and custom programs are the user's)\n  request.allow[4]: can never be requested: recursive rm never runs from a request\n  request.allow[5]: can never be requested: the request has no command\n  request.allow[6]: can never be requested: gh auth handles credentials, aliases or settings: the user's"
     }
   },
   {
@@ -23069,7 +23285,7 @@
     "kind": "root",
     "yaml": "request:\n  max-pending: 4\n  allow:\n    - [make, test]\n    - [cat, ~/.ssh/id_rsa]\n",
     "expect": {
-      "err": "config.yml:\n  request.allow[0]: can never be requested: make: a build or task runner runs code the repository defines: use overbridge check"
+      "err": "config.yml:\n  request.allow[0]: can never be requested: make: a build or task runner runs code the repository defines. Use overbridge check"
     }
   },
   {
@@ -23323,7 +23539,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -24138,7 +24354,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -24372,7 +24588,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -24588,7 +24804,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -24852,7 +25068,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -26195,7 +26411,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -26895,7 +27111,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -32074,7 +32290,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -32290,7 +32506,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -32407,7 +32623,7 @@
     "kind": "root",
     "yaml": "{\"agent-rules\":[{\"agent\":\"claude\"}]}",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0]: set at least one of priority, labels, parent; the top-level agent is the default for every item"
+      "err": "config.yml:\n  agent-rules[0]: set at least one of priority, labels, parent. The top-level agent is the default for every item"
     }
   },
   {
@@ -32415,7 +32631,7 @@
     "kind": "root",
     "yaml": "{\"agent-rules\":[{\"agent\":\"claude\",\"label\":[\"x\"]}]}",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0].label: unknown key, did you mean 'labels'?\n  agent-rules[0]: set at least one of priority, labels, parent; the top-level agent is the default for every item"
+      "err": "config.yml:\n  agent-rules[0].label: unknown key, did you mean 'labels'?\n  agent-rules[0]: set at least one of priority, labels, parent. The top-level agent is the default for every item"
     }
   },
   {
@@ -32423,7 +32639,7 @@
     "kind": "root",
     "yaml": "{\"agent-rules\":[{\"agent\":\"claude\",\"labels\":\"tech-debt\"}]}",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0].labels: expected a list of strings\n  agent-rules[0]: set at least one of priority, labels, parent; the top-level agent is the default for every item"
+      "err": "config.yml:\n  agent-rules[0].labels: expected a list of strings\n  agent-rules[0]: set at least one of priority, labels, parent. The top-level agent is the default for every item"
     }
   },
   {
@@ -32431,7 +32647,7 @@
     "kind": "root",
     "yaml": "{\"agent-rules\":[{\"agent\":\"claude\",\"parent\":[\"#42\"]}]}",
     "expect": {
-      "err": "config.yml:\n  agent-rules[0].parent[0]: \"#42\" names no repo; write a GitHub issue as owner/repo#42, since the rules apply to every repo"
+      "err": "config.yml:\n  agent-rules[0].parent[0]: \"#42\" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#42"
     }
   },
   {
@@ -39006,7 +39222,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -39214,7 +39430,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -39430,7 +39646,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 15,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -39861,7 +40077,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -40077,7 +40293,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -40349,7 +40565,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -40601,7 +40817,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -40841,7 +41057,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -41065,7 +41281,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -41281,7 +41497,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -41497,7 +41713,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -41713,7 +41929,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -44246,7 +44462,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -44463,7 +44679,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -45643,7 +45859,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -46562,7 +46778,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -48252,7 +48468,7 @@
     "kind": "repo",
     "yaml": "{\"shell\":{\"enter\":\"e\",\"key\":[\"a\"]}}",
     "expect": {
-      "err": "f.yml:\n  shell.key: needs shell.env: the key only invalidates a cached env"
+      "err": "f.yml:\n  shell.key: needs shell.env. The key only invalidates a cached env"
     }
   },
   {
@@ -48936,7 +49152,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -49856,7 +50072,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -50431,7 +50647,7 @@
           "landedRefresh": true,
           "reconcileMinutes": 5,
           "webhooks": {
-            "enabled": false,
+            "enabled": true,
             "port": 47821,
             "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
             "secretCommand": [],
@@ -52062,7 +52278,7 @@
     "kind": "repo",
     "yaml": "{\"check-queue\":{\"priority-rules\":[{\"priority\":\"high\"}]}}",
     "expect": {
-      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)"
+      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label. A rule with none matches every claim (use check-queue.priority for that)"
     }
   },
   {
@@ -52202,7 +52418,7 @@
     "kind": "repo",
     "yaml": "{\"check-queue\":{\"priority-rules\":[{\"priority\":\"high\",\"type\":null,\"label\":null}]}}",
     "expect": {
-      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)"
+      "err": "f.yml:\n  check-queue.priority-rules[0]: needs branch, item, type or label. A rule with none matches every claim (use check-queue.priority for that)"
     }
   },
   {

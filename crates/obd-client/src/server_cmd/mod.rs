@@ -377,7 +377,7 @@ fn stop_server(host: &dyn Host, escalate: bool, out: &mut dyn Write) -> bool {
 
     let gone = if host.alive(pid) {
         if escalate {
-            say(out, &format!("server {pid} did not exit; killing it"));
+            say(out, &format!("server {pid} did not exit. Killing it"));
             host.kill(pid);
             wait_gone(
                 host,
@@ -455,7 +455,7 @@ pub(crate) fn run(host: &dyn Host, args: &[&str], out: &mut dyn Write) -> Result
             if !stop_server(host, force, out) {
                 say(
                     out,
-                    "server did not stop in time; it may be busy. `overbridge server stop --force` kills it",
+                    "server did not stop in time. It may be busy. `overbridge server stop --force` kills it",
                 );
                 return Ok(1);
             }
@@ -481,7 +481,7 @@ pub(crate) fn run(host: &dyn Host, args: &[&str], out: &mut dyn Write) -> Result
             } else {
                 say(
                     out,
-                    "server did not come back; run `overbridge serve` to see why",
+                    "server did not come back. Run `overbridge serve` to see why",
                 );
                 Ok(1)
             }
@@ -705,7 +705,7 @@ mod tests {
         assert_eq!(code, Ok(1));
         assert_eq!(
             text,
-            "server did not stop in time; it may be busy. `overbridge server stop --force` kills it\n"
+            "server did not stop in time. It may be busy. `overbridge server stop --force` kills it\n"
         );
         assert_eq!(polite.clock.get(), 15_000);
 
@@ -715,7 +715,7 @@ mod tests {
             ran(&forced, &["stop", "--force"]),
             (
                 Ok(0),
-                "server 42 did not exit; killing it\nserver stopped\n".to_owned()
+                "server 42 did not exit. Killing it\nserver stopped\n".to_owned()
             )
         );
         assert_eq!(
@@ -744,7 +744,7 @@ mod tests {
             ran(&host, &["restart"]),
             (
                 Ok(1),
-                "server did not come back; run `overbridge serve` to see why\n".to_owned()
+                "server did not come back. Run `overbridge serve` to see why\n".to_owned()
             )
         );
     }

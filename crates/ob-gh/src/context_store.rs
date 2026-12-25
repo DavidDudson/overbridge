@@ -1,6 +1,7 @@
-//! The server's PR context bundles: one [`PrContext`] per PR, served until it is stale.
-//! Pure over injected reads (GraphQL, the item store's probe, CI logs, git, the files), so the fake-clock tests need no network and
-//! no disk. Single flight per PR; a rate-limit pause or a failed read serves the held bundle as stale instead of failing.
+//! The server's PR context bundles: one [`PrContext`] per PR, served until stale, single flight per PR; a
+//! rate-limit pause or failed read serves the held bundle as stale.
+//!
+//! Pure over injected reads (GraphQL, item store probe, CI logs, git, files), so tests need no network or disk.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -379,7 +380,8 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
                     Err(why) => check.log_error = Some(why),
                 }
             } else {
-                check.log_error = Some("not a GitHub Actions check: no log to read".into());
+                check.log_error =
+                    Some("not a GitHub Actions check, so there is no log to read".into());
             }
             failing.push(check);
         }

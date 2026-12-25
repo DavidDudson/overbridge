@@ -1,7 +1,7 @@
-//! The `life:` config section: the tunables of the workspace lifecycle commands (the cleanup report's limits, what `rm` waits for and `start --many`'s pacing).
+//! The `life:` config section: lifecycle command tunables (cleanup report limits, `rm` waits, `start --many` pacing).
 //!
-//! Every default is written as a literal and `defaults_are_pinned` pins them. Only the root `config.yml` sets it: the limits bound what a scan
-//! spawns, so a repo file must not loosen them.
+//! Defaults are literals pinned by `defaults_are_pinned`. Only the root `config.yml` sets it: the limits bound what a scan spawns, so a repo file
+//! must not loosen them.
 
 use ob_section::{Reload, Scope, Section};
 use ob_units::{Duration, Millis};
@@ -189,7 +189,7 @@ impl Section for LifeSection {
 }
 
 impl LifeSection {
-    /// This section from the root `config.yml` under `root`; the defaults when there is none.
+    /// From the root `config.yml` under `root`; defaults if there is none.
     ///
     /// # Errors
     /// The file does not parse, or its section does not fit.
@@ -203,10 +203,10 @@ impl LifeSection {
         Self::from_config(&top)
     }
 
-    /// This section from the root config's top-level mapping; the defaults when it is absent.
+    /// From the root config's top-level mapping; defaults if absent.
     ///
     /// # Errors
-    /// The value does not fit: an unknown key, a wrong type, a bad unit or a count below 1.
+    /// An unknown key, a wrong type, a bad unit or a count below 1.
     pub fn from_config(root: &serde_json::Value) -> Result<Self, ob_section::SectionError> {
         let section = <Self as Section>::load(root)?;
         let zero = [

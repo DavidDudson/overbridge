@@ -1,4 +1,4 @@
-//! The root config's price table and what a usage record costs at it (`src/prices.ts`).
+//! The root config's price table and what a usage record costs at it.
 
 use serde::Deserialize;
 
@@ -86,7 +86,7 @@ pub fn usage_cost(usage: &Usage, prices: Option<&Prices>) -> Option<f64> {
     tokens_cost(&usage.tokens, &prices.price_for(model)?)
 }
 
-/// `CostTotals`: dollars of the turns (or subagents) that could be priced, and how many could not.
+/// Dollars of the turns (or subagents) that could be priced, and how many could not.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CostTotals {
     /// Total of the priced records.
@@ -98,7 +98,7 @@ pub struct CostTotals {
 }
 
 impl CostTotals {
-    /// `addCost`: add one record's cost (none = unpriced).
+    /// Add one record's cost (none = unpriced).
     pub fn add(&mut self, usd: Option<f64>) {
         match usd {
             None => self.unpriced += 1.0,
@@ -109,14 +109,12 @@ impl CostTotals {
         }
     }
 
-    /// `addCostTotals`: add another total in.
     pub fn merge(&mut self, from: &Self) {
         self.usd += from.usd;
         self.priced += from.priced;
         self.unpriced += from.unpriced;
     }
 
-    /// As `JSON.stringify` writes it.
     #[must_use]
     pub fn to_json(&self) -> serde_json::Value {
         let mut meta = serde_json::Map::new();

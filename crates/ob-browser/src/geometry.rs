@@ -1,6 +1,5 @@
 //! Where the browser window goes: a tmux pane's cells turned into a pixel rectangle on the screen.
 
-/// A rectangle in screen pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
     pub left: i32,
@@ -9,14 +8,13 @@ pub struct Rect {
     pub height: u32,
 }
 
-/// The size of one terminal cell in pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CellSize {
     pub width: u32,
     pub height: u32,
 }
 
-/// A pane's place in the terminal grid, in cells counted from the terminal's top left.
+/// In cells, from the terminal's top left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PaneCells {
     pub column: u32,
@@ -31,14 +29,11 @@ fn offset(origin: i32, cells: u32, size: u32) -> i32 {
     origin.saturating_add(pixels)
 }
 
-/// What is left of `length` pixels after `start` of them are used.
 const fn room(length: u32, start: u32) -> u32 {
     length.saturating_sub(start)
 }
 
-/// The window rectangle of `pane`, given the terminal window's pixel rectangle `terminal`.
-///
-/// The result never leaves `terminal`: a pane that runs past its edge is cut, and one that starts outside it is empty.
+/// Never leaves `terminal`: a pane past its edge is cut, one starting outside it is empty.
 #[must_use]
 pub fn pane_rect(terminal: Rect, cell: CellSize, pane: PaneCells) -> Rect {
     let left = pane.column.saturating_mul(cell.width);

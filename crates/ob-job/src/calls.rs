@@ -1,7 +1,6 @@
-//! Call rows: one `call` history line per overbridge call.
+//! One `call` history line per overbridge call, for usage and latency (`history --by calls`, the Stats tab).
 //!
-//! Usage and latency of every command can be queried later (`history --by calls`, the Stats tab). A row holds the command words that name the command and the names of the flags,
-//! never a value, a positional or any text of the call.
+//! A row holds the command words and flag names, never a value, a positional or any text of the call.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
@@ -13,11 +12,10 @@ use ob_proto::history::{CallCaller, CallOutcome, CallRecord, CallSurface, Histor
 use ob_proto::tools::Table;
 use serde_json::Number;
 
-/// Call rows are small and old ones matter little: past this the older half is dropped.
+/// Past this the older half of the call rows is dropped.
 const CALLS_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
-/// The first words of calls that are not worth a row: the hooks run on every tool call and have their own records, and the
-/// panes and the server run for a whole session, so their time says nothing about latency.
+/// Hooks run on every tool call and have their own records; panes and the server run all session, so their time says nothing about latency.
 const UNRECORDED: [&str; 12] = [
     "guard",
     "permission-gate",
@@ -33,16 +31,14 @@ const UNRECORDED: [&str; 12] = [
     "local-review-pane",
 ];
 
-/// The longest word or flag name a row keeps.
 const WORD_MAX: usize = 32;
 
-/// The file every call of the root appends to.
 #[must_use]
 pub fn path(meta: &Path) -> PathBuf {
     meta.join("calls").join("calls.jsonl")
 }
 
-/// What a call's words say about it, without any value.
+/// Holds no values.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Shape {
     cmd: Vec<String>,
@@ -58,7 +54,6 @@ fn is_word(text: &str) -> bool {
             .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
 }
 
-/// The flag name of `word` (`--json`, from `--json=1`) when it is a long flag with a plain name.
 fn flag_name(word: &str) -> Option<&str> {
     let name = word.split('=').next()?;
     let bare = name.strip_prefix("--")?;
@@ -66,10 +61,10 @@ fn flag_name(word: &str) -> Option<&str> {
     is_word(bare).then_some(name)
 }
 
-/// The shape of a call with arguments `words` (the program name left out).
+/// `words` omits the program name.
 ///
-/// The command is the longest run of leading plain words that is one of `table`'s CLI paths, else the first word when it
-/// reads as a command name. Words after `--` belong to the command being run and count as one.
+/// The command is the longest run of leading plain words that is a CLI path of `table`, else the first word when it reads as a command name.
+/// Words after `--` belong to the command being run and count as one.
 #[must_use]
 fn shape(words: &[String], table: &Table) -> Shape {
     let mut parts = words.split(|word| word == "--");
@@ -97,7 +92,7 @@ fn shape(words: &[String], table: &Table) -> Shape {
         .max_by_key(Vec::len)
         .unwrap_or_default();
     if cmd.is_empty() {
-        // only a first word that is no flag's value: `--ws name status` names no command
+        // Only a first word that is no flag's value: `--ws name status` names no command.
         cmd = head
             .first()
             .filter(|word| is_word(word))
@@ -120,7 +115,7 @@ fn shape(words: &[String], table: &Table) -> Shape {
     }
 }
 
-/// The shape of a call against the committed tools table; none when the table cannot be read.
+/// None when the table cannot be read.
 #[must_use]
 fn shape_of(words: &[String]) -> Option<Shape> {
     static TABLE: std::sync::OnceLock<Option<Table>> = std::sync::OnceLock::new();
@@ -131,10 +126,9 @@ fn shape_of(words: &[String]) -> Option<Shape> {
         .map(|table| shape(words, table))
 }
 
-/// Who made the call: `OVERBRIDGE_CALLER` when a launcher names itself, the daemon when it runs an action, an agent under
-/// Claude Code, else a person at a terminal (`interactive`) or a script.
+/// `OVERBRIDGE_CALLER` when a launcher names itself, the daemon when it runs an action, an agent under Claude Code, else `interactive` or a script.
 fn caller(get: impl Fn(&str) -> Option<String>, interactive: bool) -> CallCaller {
-    // a launcher's name is inherited by everything it starts, so an agent or the daemon's action fork wins over it
+    // A launcher's name is inherited by everything it starts, so an agent or the daemon's action fork wins over it.
     let inherited = get("OVERBRIDGE_ACTION_LOCAL").is_some()
         || get("CLAUDECODE").is_some()
         || get("CLAUDE_CODE_ENTRYPOINT").is_some();
@@ -163,7 +157,7 @@ fn caller(get: impl Fn(&str) -> Option<String>, interactive: bool) -> CallCaller
     }
 }
 
-/// How an exit code reads: `124` and `137` are the check queue's time and stall kills.
+/// `124` and `137` are the check queue's time and stall kills.
 #[must_use]
 const fn outcome_of(exit: i32) -> CallOutcome {
     match exit {
@@ -173,7 +167,6 @@ const fn outcome_of(exit: i32) -> CallOutcome {
     }
 }
 
-/// A finished call.
 #[derive(Debug, Clone)]
 struct Call {
     at: u64,
@@ -183,11 +176,10 @@ struct Call {
     ws: Option<String>,
     shape: Shape,
     route: Option<CallRoute>,
-    /// The exit code; none when the process was replaced before it ended, and then `ms` is only the time to the replacement.
+    /// None when the process was replaced before it ended; `ms` is then only the time to the replacement.
     exit: Option<i32>,
 }
 
-/// The row of `call`.
 #[must_use]
 fn record(call: Call) -> CallRecord {
     CallRecord {
@@ -206,8 +198,7 @@ fn record(call: Call) -> CallRecord {
     }
 }
 
-/// Append `record` as one line (a single `write` on an `O_APPEND` handle, so concurrent callers never interleave). Past
-/// `max_bytes` the older half is dropped.
+/// A single `write` on an `O_APPEND` handle, so concurrent callers never interleave. Past `max_bytes` the older half is dropped.
 ///
 /// # Errors
 /// Returns the I/O error when the directory cannot be created, the row cannot be written or the trimmed file cannot be rewritten.
@@ -239,19 +230,17 @@ fn append(meta: &Path, record: CallRecord, max_bytes: u64) -> io::Result<()> {
     Ok(())
 }
 
-/// Set to the tool server's pid on the CLI it runs for a call, so the call is one row, not two. Only the server's direct child
-/// honours it: whatever that child starts records its own calls.
+/// The tool server's pid, set on the CLI it runs so the call is one row, not two.
+/// Only its direct child honours it; whatever that child starts records its own calls.
 pub const RECORDED_VAR: &str = "OVERBRIDGE_CALL_RECORDED";
 
-/// Set to `off` to stop recording calls.
+/// `off` stops recording calls.
 const SWITCH_VAR: &str = "OVERBRIDGE_CALLS";
 
-/// Whether the tool server that set `var` is `parent`.
 fn recorded_by(var: Option<&str>, parent: u32) -> bool {
     var.is_some_and(|text| text == parent.to_string())
 }
 
-/// A call of the CLI that has finished, as the process saw it.
 #[derive(Debug, Clone)]
 pub struct Finished<'a> {
     pub words: &'a [String],
@@ -263,10 +252,9 @@ pub struct Finished<'a> {
     pub exit: Option<i32>,
 }
 
-/// Append the row of a finished CLI call to the calls file of `meta`, unless its command is one of the unrecorded ones. A
-/// failure changes nothing: the call's own exit code is the answer.
+/// Unrecorded commands are skipped. A failure changes nothing: the call's own exit code is the answer.
 pub fn note(meta: &Path, get: impl Fn(&str) -> Option<String>, done: Finished<'_>) {
-    // the tool server runs this CLI as a child and has already written the call's row
+    // The tool server runs this CLI as a child and has already written the row.
     if recorded_by(
         get(RECORDED_VAR).as_deref(),
         std::os::unix::process::parent_id(),
@@ -295,11 +283,11 @@ pub fn note(meta: &Path, get: impl Fn(&str) -> Option<String>, done: Finished<'_
         exit: done.exit,
     });
 
-    // a full disk cannot be reported anywhere, and the command already ran
+    // A full disk cannot be reported anywhere, and the command already ran.
     append(meta, row, CALLS_MAX_BYTES).unwrap_or_default();
 }
 
-/// Append the row of one tool call (`words` are the CLI words the tool runs, started `started` ago) of an agent's tool server.
+/// The row of one tool call from an agent's tool server; `words` are the CLI words the tool runs.
 pub fn note_mcp(
     meta: &Path,
     ws: Option<String>,
@@ -329,7 +317,7 @@ pub fn note_mcp(
         exit: Some(exit),
     });
 
-    // a full disk cannot be reported anywhere, and the call already ran
+    // A full disk cannot be reported anywhere, and the call already ran.
     append(meta, row, CALLS_MAX_BYTES).unwrap_or_default();
 }
 

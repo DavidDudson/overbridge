@@ -1,5 +1,3 @@
-//! `decorators`: the sidebar decorator commands and which lists they apply to.
-
 use crate::js::{Obj, stringify};
 use crate::problems::Problems;
 use serde_json::{Value, json};
@@ -21,8 +19,7 @@ const MAX_DECORATOR_TIMEOUT_SECONDS: f64 = 120.0;
 
 const DEFAULT_DECORATOR_REFRESH_SECONDS: i64 = 60;
 
-/// `parseDecorators`: the root `decorators` list, `None` when it is absent or names none.
-/// An entry with a problem is left out and the problem reported, with the TypeScript text.
+/// `None` when absent or naming none. An entry with a problem is left out and reported.
 pub(super) fn parse_decorators(pred: &mut Problems, raw: Option<&Value>) -> Option<Value> {
     let list = raw.filter(|val| !val.is_null())?;
     let Value::Array(list) = list else {
@@ -105,7 +102,7 @@ pub(super) fn parse_decorators(pred: &mut Problems, raw: Option<&Value>) -> Opti
     (!out.is_empty()).then_some(Value::Array(out))
 }
 
-/// A decorator's `lists`: each one of `DECORATOR_LISTS`, once, and at least one; `None` (the default) when unset or wrong.
+/// Each one of `DECORATOR_LISTS`, once, at least one; `None` (the default) when unset or wrong.
 fn decorator_lists(pred: &mut Problems, raw: Option<Vec<String>>, at: &str) -> Option<Vec<String>> {
     let raw = raw?;
 

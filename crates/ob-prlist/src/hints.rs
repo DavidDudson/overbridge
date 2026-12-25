@@ -1,5 +1,4 @@
-//! The webhook hints: `<meta>/watch-hints.jsonl`, appended by the receiver and taken whole by the
-//! next PR list refresh.
+//! `<meta>/watch-hints.jsonl`: appended by the webhook receiver, taken whole by the next PR list refresh.
 
 use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -7,10 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-/// A hint older than this is dropped: the reconcile poll has long since covered it.
+/// Older hints are dropped: the reconcile poll covers them.
 pub const HINT_MAX_AGE_MS: u64 = 15 * 60_000;
 
-/// `<meta>/watch-hints.jsonl`, which `src/watch-hints.ts` takes whole on the next PR list refresh.
 #[must_use]
 pub fn hints_path(meta: &Path) -> PathBuf {
     meta.join("watch-hints.jsonl")
@@ -30,7 +28,7 @@ fn append(path: &Path, text: &str) -> std::io::Result<()> {
         .write_all(text.as_bytes())
 }
 
-/// Whether a line of the hints file is a hint young enough to count: an object with a `repo` and an `at`.
+/// An object with `repo` and `at`, young enough to count.
 fn young_hint(line: &str, now: u64) -> bool {
     let Ok(Value::Object(opts)) = serde_json::from_str::<Value>(line) else {
         return false;
@@ -43,11 +41,10 @@ fn young_hint(line: &str, now: u64) -> bool {
     repo && at.is_some_and(|at| now.saturating_sub(at) <= HINT_MAX_AGE_MS)
 }
 
-/// Take the hints the webhook receiver appended and count the young ones.
+/// Counts the young hints, including those left from an earlier take.
 ///
-/// Those left from an earlier take are included. The live
-/// file is renamed first, so a hint appended meanwhile lands in a fresh file and none is lost or read twice; the taken file
-/// stays until [`drop_hints`].
+/// The live file is renamed first, so a hint appended meanwhile lands in a fresh file and none is lost or read twice;
+/// the taken file stays until [`drop_hints`].
 #[must_use]
 pub fn take_hints(meta: &Path, now: u64) -> usize {
     let live = hints_path(meta);
@@ -64,7 +61,7 @@ pub fn take_hints(meta: &Path, now: u64) -> usize {
     })
 }
 
-/// Delete the hints [`take_hints`] counted, once the read they asked for is written.
+/// Call once the read the hints asked for is written.
 pub fn drop_hints(meta: &Path) {
     let _gone = std::fs::remove_file(taken_path(meta)).is_ok();
 }

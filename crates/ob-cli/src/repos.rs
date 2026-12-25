@@ -6,11 +6,10 @@ use regress::Regex;
 use crate::env::Env;
 use crate::table;
 
-/// `repoOwner` read through the root `owners` layers (`ownerOf`).
+/// The lower-cased GitHub owner of the remote of `repo`, read through the root `owners` layers.
 ///
-/// It is the lower-cased GitHub owner of the remote of `repo`, none when
-/// no layer needs one, the repo is not registered or its remote is not on GitHub. The outer none is a registry or remote this does
-/// not judge as TypeScript does (TOML, a non-ASCII URL): the caller leaves the command to TypeScript.
+/// None when no layer needs one, the repo is not registered or its remote is not on GitHub. The
+/// outer None is a registry or remote this cannot judge (TOML, a non-ASCII URL).
 pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<String>> {
     if layers
         .to_json()
@@ -30,7 +29,7 @@ pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<Str
         return Some(None);
     };
 
-    // loadRepos throws on a repo with no url, and repoOwner answers none for the lot
+    // one repo with no url means no owner for any
     let urls: Option<Vec<(&str, &str)>> = repos
         .iter()
         .map(|(name, spec)| {
@@ -60,7 +59,7 @@ pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<Str
     )
 }
 
-/// The registry table, or None when `repos.toml` is one TypeScript must judge.
+/// The registry table, or None for a `repos.toml` this cannot judge.
 #[must_use]
 pub fn list(env: &Env) -> Option<String> {
     let text = match std::fs::read_to_string(env.root.join("repos.toml")) {

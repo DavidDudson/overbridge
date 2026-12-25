@@ -1,8 +1,8 @@
-//! `overbridge start <repo> <id>... --many`'s scheduling: one start per item, in parallel up to a cap that follows the machine-pressure
-//! state, one table of outcomes, and no half-made workspace left by a failure.
+//! `overbridge start <repo> <id>... --many` scheduling: parallel starts capped by machine pressure, one outcome
+//! table, no half-made workspace after a failure.
 //!
-//! Pure over [`Deps`], so the tests run it on a virtual clock. The real deps spawn `overbridge start` children and read
-//! `<meta>/pressure.json` (see `start::many`).
+//! Pure over [`Deps`]; the real ones spawn `overbridge start` children and read `<meta>/pressure.json` (see
+//! `start::many`).
 
 use std::collections::BTreeSet;
 
@@ -12,7 +12,7 @@ const LEVEL_DEPRIORITISED: u32 = 1;
 /// The pressure loop's rung that stopped workspaces.
 const LEVEL_STOPPED: u32 = 2;
 
-/// What the machine-pressure loop says, as far as `start --many` cares. The loop itself is not read.
+/// What `start --many` reads of the machine-pressure loop.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Pressure {
     /// Highest rung of the current episode: 0 none, 1 deprioritised, 2 stopped, 3 killed.
@@ -80,7 +80,7 @@ impl Outcome {
         Self::new(
             id,
             Status::Skipped,
-            Some("machine under pressure; not started".to_owned()),
+            Some("machine under pressure. Not started".to_owned()),
         )
     }
 }
@@ -100,9 +100,9 @@ pub(crate) struct WorkspaceFault(pub(crate) String);
 
 /// The children the scheduler starts.
 pub(crate) trait Launcher {
-    /// Start the child for `id`, item number `at` of the batch. It never fails: a crash is a result with `success` false.
+    /// Start the child for `id`, item `at` of the batch. It never fails: a crash is a result with `success` false.
     fn launch(&mut self, at: usize, id: &str);
-    /// Wait up to `limit_ms` for a child to end and give every one that has (none when none did). A limit of 0 only collects.
+    /// Wait up to `limit_ms` for a child to end and give every one that has. A limit of 0 only collects.
     fn wait(&mut self, limit_ms: u64) -> Vec<(usize, StartResult)>;
 }
 
@@ -197,9 +197,10 @@ struct Batch<'run> {
     queue_held_from: Option<u64>,
 }
 
-/// Start every id, at most [`cap_for`] at a time (looked at again before each launch, so a machine that turns hot slows the rest and one
-/// that stopped or killed something holds them for `wait_ms`, after which they are skipped). A failure never stops the others; the
-/// workspace it may have left half-made, if it did not exist `before`, is removed.
+/// Start every id, at most [`cap_for`] at a time, checked before each launch; once the pressure loop has
+/// stopped or killed something, hold for `wait_ms`, then skip.
+///
+/// A failure never stops the others; a half-made workspace that did not exist `before` is removed.
 pub(crate) fn run_batch(
     ids: &[String],
     before: &BTreeSet<String>,
@@ -287,7 +288,7 @@ impl Batch<'_> {
                 .saturating_sub(now)
         });
 
-        // the gap only spaces launches out: it is not a pressure wait, and the first start never pays it
+        // the gap is not a pressure wait, and the first start never pays it
         if gap_left > 0 {
             let done = self.deps.wait(gap_left.min(self.options.poll_ms));
 
@@ -309,8 +310,7 @@ impl Batch<'_> {
         }
     }
 
-    /// A deep check queue holds the next launch (never the first), up to `wait_ms`, then the batch goes on: this is courtesy, not a
-    /// gate. True when it held.
+    /// A deep check queue holds the next launch (never the first) up to `wait_ms`, then goes on. True when it held.
     fn hold_for_queue(&mut self) -> bool {
         if self.options.max_queue_waiting == 0 || self.last_launch.is_none() {
             return false;
@@ -363,13 +363,13 @@ impl Batch<'_> {
             return outcome;
         };
 
-        // a start that died after creating its workspace (a killed child) must not leave it; one that existed before is not ours
+        // a start that died after creating its workspace must not leave it; one that existed before is not ours
         match self.deps.workspaces() {
             Err(fault) => {
                 let said = outcome.detail.take().unwrap_or_default();
 
                 outcome.detail = Some(format!(
-                    "{said}; could not check for a half-made workspace: {fault}"
+                    "{said}. Could not check for a half-made workspace: {fault}"
                 ));
             }
             Ok(now) if !self.before.contains(&name) && now.contains(&name) => {
@@ -379,7 +379,7 @@ impl Batch<'_> {
                         let said = outcome.detail.take().unwrap_or_default();
 
                         outcome.detail = Some(format!(
-                            "{said}; could not remove half-made {name}: {fault}"
+                            "{said}. Could not remove half-made {name}: {fault}"
                         ));
                     }
                 }
@@ -644,7 +644,7 @@ mod tests {
         assert_eq!(statuses(&rows), vec![Status::Skipped; 2]);
         assert_eq!(
             rows[0].detail.as_deref(),
-            Some("machine under pressure; not started")
+            Some("machine under pressure. Not started")
         );
         assert_eq!((fake.now, fake.launches.len()), (3000, 0));
     }
@@ -747,7 +747,7 @@ mod tests {
         assert_eq!(statuses(&rows), vec![Status::Failed, Status::Started]);
         assert_eq!(
             rows[0].detail.as_deref(),
-            Some("1 broke; could not check for a half-made workspace: state.json is unreadable")
+            Some("1 broke. Could not check for a half-made workspace: state.json is unreadable")
         );
         assert_eq!(fake.removed, Vec::<String>::new());
     }
@@ -764,7 +764,7 @@ mod tests {
         assert_eq!(rows[0].cleaned, None);
         assert_eq!(
             rows[0].detail.as_deref(),
-            Some("1 broke; could not remove half-made ws-1: it has work")
+            Some("1 broke. Could not remove half-made ws-1: it has work")
         );
     }
 
@@ -803,7 +803,7 @@ mod tests {
 
         assert_eq!(
             render(&rows),
-            "12  started gh-app-12\n5   failed: it broke (removed half-made gh-app-5)\n7   skipped: machine under pressure; not started\n1 started, 1 failed, 1 skipped"
+            "12  started gh-app-12\n5   failed: it broke (removed half-made gh-app-5)\n7   skipped: machine under pressure. Not started\n1 started, 1 failed, 1 skipped"
         );
     }
 }

@@ -1,7 +1,5 @@
-//! The running turns pane.
-//!
-//! What it shows, where the cursor is, and what a key does. Everything it reads or changes outside itself goes through [`Host`], so a
-//! test drives it with a scripted terminal and a fake host.
+//! The running turns pane: what it shows, the cursor and keys. All outside reads and changes go through
+//! [`Host`], so tests use a scripted terminal and a fake host.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -27,7 +25,7 @@ const TICK_MS: u64 = 250;
 const CATEGORIES_ROWS: usize = 12;
 
 /// The text shown when no turn has run yet.
-const EMPTY: &str = "  no turns yet: they appear once the agent has been prompted";
+const EMPTY: &str = "  no turns yet. They appear once the agent has been prompted";
 
 /// Not worth a note: the pane keeps working without it.
 fn ignore<T>(_outcome: T) {}

@@ -12,7 +12,7 @@ use ob_spawn::wait_within;
 
 /// How long a `git` call that stamps a tree may run.
 const GIT_TIMEOUT_MS: u64 = 10_000;
-/// How long a `git` call that reads the repo may run (`DEFAULT_TIMEOUT_SECONDS.git`).
+/// How long a `git` call that reads the repo may run (the default `git` timeout).
 const GIT_QUERY_TIMEOUT_MS: u64 = 30_000;
 /// The largest `git ls-files` listing read.
 const LS_FILES_MAX_BYTES: usize = 256 * 1024 * 1024;
@@ -75,7 +75,7 @@ pub(super) fn worktree_tree(dir: &Path) -> Option<String> {
     tree
 }
 
-/// `resolveRef`: the commit `reference` names in `dir`.
+/// The commit `reference` names in `dir`.
 pub(super) fn resolve_ref(dir: &Path, reference: &str) -> Option<String> {
     let mut cmd = git_in(dir);
     cmd.args(["rev-parse", "--verify", "--quiet"])
@@ -86,7 +86,6 @@ pub(super) fn resolve_ref(dir: &Path, reference: &str) -> Option<String> {
         .filter(|string| !string.is_empty())
 }
 
-/// The real `git ls-files` and file reads of a worktree.
 pub(super) struct GitWorktree;
 
 impl Worktree for GitWorktree {

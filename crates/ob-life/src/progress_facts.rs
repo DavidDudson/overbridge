@@ -1,4 +1,4 @@
-//! Forgetting a workspace's progress facts (`clearLocalFacts` of `src/progress-facts.ts`).
+//! Forgetting a workspace's progress facts.
 
 use std::convert::Infallible;
 
@@ -7,11 +7,10 @@ use serde_json::{Value, json};
 
 use crate::Ctx;
 
-/// The version `src/progress-facts.ts` writes next to the facts.
+/// The version written next to the facts.
 const FACTS_VERSION: u64 = 2;
 
-/// Drop `ws`'s facts under the writers' lock, so new work on the workspace does not inherit the last item's checks and reviews. Best
-/// effort, as TypeScript is: the bar is a view.
+/// Drop `ws`'s facts under the writers' lock so new work inherits no checks or reviews. Best effort: the bar is a view.
 pub(crate) fn clear_local_facts(ctx: &Ctx<'_>, ws: &str) {
     let folder = ctx.env.meta().join("progress");
     let file = folder.join(format!("{ws}.json"));

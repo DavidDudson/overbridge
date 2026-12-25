@@ -1,5 +1,5 @@
-//! `start --many` over real child processes: a fake `overbridge` program stands in for the children, over a real fixture root, so the
-//! scheduling, the config section, the timeout and the cleanup of a half-made workspace run for real.
+//! `start --many` with a fake `overbridge` as the children over a real fixture root: scheduling, config
+//! section, timeout and half-made workspace cleanup run for real.
 
 mod common;
 mod exe;
@@ -10,8 +10,10 @@ use pretty_assertions::assert_eq;
 use serde_json::Value;
 use tmux::{Server, args};
 
-/// A program for the children: `start <repo> <id>` notes how many are running, takes `TAKES` seconds and prints `gh-app-<id>` (item 5
-/// makes its workspace first and then hangs when `hang` exists); `rm <name>` drops the workspace from `state.json`.
+/// The child program.
+///
+/// `start <repo> <id>` notes how many are running, takes `TAKES` seconds and prints `gh-app-<id>` (item 5 makes
+/// its workspace, then hangs when `hang` exists); `rm <name>` drops it from `state.json`.
 fn fake_self(world: &World) -> Res<String> {
     let root = world.root.to_string_lossy().into_owned();
     let path = world.root.join("fake-ob");
@@ -143,7 +145,7 @@ fn a_stopped_machine_starts_no_child_and_skips_every_item() -> Res<()> {
     assert_eq!(ran.code, 1);
     assert_eq!(
         ran.out,
-        "5   skipped: machine under pressure; not started\n6   skipped: machine under pressure; not started\n0 started, 0 failed, 2 skipped"
+        "5   skipped: machine under pressure. Not started\n6   skipped: machine under pressure. Not started\n0 started, 0 failed, 2 skipped"
     );
     assert!(!world.root.join("started.log").exists());
 

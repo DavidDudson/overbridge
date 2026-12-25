@@ -450,7 +450,7 @@
   "kind": "markdown",
   "parsed": {
    "ok": false,
-   "error": "the diff names no file: it needs --- and +++ headers"
+   "error": "the diff names no file. It needs --- and +++ headers"
   }
  },
  {

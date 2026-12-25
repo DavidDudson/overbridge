@@ -2,42 +2,38 @@
 
 use crate::config::{BrowserConfig, BrowserMode};
 
-/// Milliseconds a launched browser may take to paint before it is given up on.
+/// A launched browser that has not painted within this many milliseconds is given up on.
 pub const LAUNCH_TIMEOUT_MS: u64 = 30_000;
 
-/// Where the browser is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
-    /// No process.
     Closed,
-    /// Launched at `since_ms`, not yet painted. `hide` is a Hide that arrived meanwhile.
-    Starting { since_ms: u64, hide: bool },
-    /// Shown over the diff slot.
+    /// `hide` is a Hide that arrived before the first paint.
+    Starting {
+        since_ms: u64,
+        hide: bool,
+    },
     Visible,
-    /// Alive but concealed since `since_ms`.
-    Hidden { since_ms: u64 },
+    Hidden {
+        since_ms: u64,
+    },
 }
 
-/// What happened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
-    /// The app answered its ready check.
+    /// The ready check passed.
     AppReady,
-    /// The user or an agent asked for the browser.
     Open,
-    /// The browser painted its first frame.
     Ready,
     Show,
     Hide,
     /// The app stopped, or the workspace is being removed.
     Close,
-    /// The process is gone without being asked.
     Crashed,
-    /// Time passed; the clock is the caller's.
+    /// The clock is the caller's.
     Tick,
 }
 
-/// What the caller must do now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {
     Launch,
@@ -46,7 +42,6 @@ pub enum Effect {
     Terminate,
 }
 
-/// The lifecycle of one workspace's browser.
 #[derive(Debug, Clone, Copy)]
 pub struct Host {
     config: BrowserConfig,
@@ -67,7 +62,6 @@ impl Host {
         self.phase
     }
 
-    /// Applies `event` at `now_ms` and returns the effect to run.
     pub fn step(&mut self, event: Event, now_ms: u64) -> Option<Effect> {
         let launching = Phase::Starting {
             since_ms: now_ms,

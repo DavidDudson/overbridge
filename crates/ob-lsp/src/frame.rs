@@ -2,31 +2,25 @@
 
 use thiserror::Error;
 
-/// The largest body a frame may announce. A server that announces more is broken or hostile; the decoder refuses it instead of
-/// buffering without bound.
+/// A server announcing more is broken or hostile: the decoder refuses it instead of buffering without bound.
 const MAX_BODY: usize = 64 * 1024 * 1024;
 
-/// The header and body are split by this byte sequence.
 const HEADER_END: &[u8] = b"\r\n\r\n";
 
-/// The header name that carries the body length, compared without case.
+/// Compared without case.
 const LENGTH_HEADER: &str = "content-length";
 
-/// A frame the decoder cannot read.
 #[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]
 pub enum FrameError {
-    /// The header block has no `Content-Length` line, or its value is not a number.
+    /// No `Content-Length` line, or its value is not a number.
     #[error("frame header has no usable Content-Length")]
     MissingLength,
-    /// The header announces a body over the cap.
     #[error("frame announces {0} bytes, over the cap")]
     TooLong(usize),
-    /// The body is not UTF-8.
     #[error("frame body is not UTF-8")]
     NotUtf8,
 }
 
-/// One message as bytes on the wire.
 #[must_use]
 pub fn encode(body: &str) -> Vec<u8> {
     let mut out = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
@@ -35,20 +29,18 @@ pub fn encode(body: &str) -> Vec<u8> {
     out
 }
 
-/// Collects bytes as they arrive and hands back every whole message.
 #[derive(Debug, Default)]
 pub struct Decoder {
     buffer: Vec<u8>,
 }
 
 impl Decoder {
-    /// An empty decoder.
     #[must_use]
     pub const fn new() -> Self {
         Self { buffer: Vec::new() }
     }
 
-    /// Add `bytes` and return the bodies that are now complete, oldest first. A partial frame stays buffered.
+    /// Bodies come oldest first; a partial frame stays buffered.
     ///
     /// # Errors
     /// A [`FrameError`] when the header is unusable, the body is too long, or it is not UTF-8. The stream is then out of step

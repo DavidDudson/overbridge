@@ -1,5 +1,5 @@
-//! `ob-work` against the TypeScript CLI's output: the files in `tests/golden` are what `overbridge` prints over the
-//! fixture root there (frozen; edit them by hand).
+//! `ob-work` against `tests/golden`: what `overbridge` prints over the fixture root there (frozen; edit by
+//! hand).
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -132,7 +132,7 @@ fn printed(world: &World, args: &[&str]) -> Res<String> {
     Ok(String::from_utf8(out)?)
 }
 
-/// The commands the golden files cover, as the arguments and the file holding what TypeScript prints.
+/// The commands the golden files cover, as the arguments and the file holding what they print.
 const CASES: &[(&[&str], &str)] = &[
     (&["whoami"], "whoami.txt"),
     (&["ahead"], "ahead.txt"),
@@ -417,8 +417,8 @@ fn commit_file(dir: &Path, file: &str) -> Res<()> {
     Ok(())
 }
 
-/// The stack `l1 <- l2 <- top` in `w/app` as the TypeScript run was recorded: `l1` equals origin, origin's `l2` is one
-/// commit ahead, and `top` (checked out) is unpushed.
+/// The stack `l1 <- l2 <- top` in `w/app`: `l1` equals origin, origin's `l2` is one ahead, `top` (checked
+/// out) is unpushed.
 fn stack_world() -> Res<World> {
     let ws_w = world()?;
     let (origin, work, other) = (
@@ -529,7 +529,7 @@ fn stack_verify_stops_a_stack_past_max_depth() -> Res<()> {
         concat!(
             r#"{"ok":false,"layers":[{"branch":"l1","action":"keep","applied":false,"drops":0},"#,
             r#"{"branch":"l2","action":"fast-forward","applied":true,"drops":0}],"#,
-            r#""depth":"the stack has 3 layers; max-depth is 2: squash the top 2 layers into layer 2 before pushing (stack.on-depth is squash)"}"#,
+            r#""depth":"the stack has 3 layers and max-depth is 2. Before you push, squash the top 2 layers into layer 2 (stack.on-depth is squash)"}"#,
             "\n"
         )
     );
@@ -665,7 +665,7 @@ fn skill_failures_print_what_typescript_prints() -> Res<()> {
     Ok(())
 }
 
-/// A route added without a golden case would answer natively unchecked against TypeScript.
+/// A route added without a golden case would go unchecked.
 #[test]
 fn every_route_has_a_golden_case() {
     let cased: Vec<&str> = CASES
@@ -673,14 +673,14 @@ fn every_route_has_a_golden_case() {
         .filter_map(|(args, _)| args.first().copied())
         .chain([
             "phase",
-            // `task` has no TypeScript command: it is pinned by the unit tests in src/task/tests.rs
+            // `task` is pinned by the unit tests in src/task/tests.rs
             "task",
             // `inbox` is replayed from tests/golden/inbox.json by tests/inbox.rs
             "inbox",
             "gh",
             "stack",
             "verify",
-            // `stack policy` has no TypeScript command: its tests are in src/stack_policy.rs and the depth stop of `stack verify` below
+            // `stack policy` tests are in src/stack_policy.rs and the depth stop of `stack verify` below
             "policy",
             "silence",
             "init",
@@ -688,8 +688,8 @@ fn every_route_has_a_golden_case() {
             "add",
             "diff",
             "focus",
-            // `diff open` opens a desktop link, so its links are literals in src/diff_open.rs, checked against `open-file.ts`; `diff panel` is
-            // replayed from tests/golden/diff-panel-file.txt by the unit test in src/diff_panel.rs
+            // `diff open`'s links are literals in src/diff_open.rs (it opens a desktop link); `diff panel`
+            // replays tests/golden/diff-panel-file.txt in the unit test in src/diff_panel.rs
             "open",
             "panel",
             "--toggle",
@@ -709,15 +709,14 @@ fn every_route_has_a_golden_case() {
             // `explore sync` runs over a real bare clone in tests/explore_sync.rs
             "explore",
             "sync",
-            // `view` has no TypeScript command: the server served these models. Its inputs and outputs are the frozen
-            // fixtures replayed by crates/ob-view/tests, and the route by the unit test in src/view.rs
+            // `view` fixtures are replayed by crates/ob-view/tests, the route by the unit test in src/view.rs
             "view",
             // `pr reply|resolve` are replayed from tests/golden/pr-thread by the unit test in src/pr_thread/tests.rs
             "reply",
             "resolve",
             // `pr receipts` is pinned by the unit tests in src/pr_receipts/tests.rs
             "receipts",
-            // `item view|from-branch|branch|assigned|brief` are replayed from tests/golden/item by the unit test in src/item/tests.rs;
+            // `item view|from-branch|branch|assigned|brief` replay tests/golden/item in src/item/tests.rs;
             // `item create|edit|close` are pinned command by command in src/item/write_tests.rs
             "item",
             "close",
@@ -743,10 +742,10 @@ fn every_route_has_a_golden_case() {
             "coderabbit",
             // `prs triage` is replayed from tests/golden/prs-triage by tests/prs_triage.rs
             "triage",
-            // `lsp` has no TypeScript command: its queries are pinned by the unit tests in src/lsp.rs
+            // `lsp` queries are pinned by the unit tests in src/lsp.rs
             "lsp",
             "diagnostics",
-            // `whip plan` has no TypeScript command: its verdicts are pinned by the unit tests in src/whip_plan.rs
+            // `whip plan` verdicts are pinned by the unit tests in src/whip_plan.rs
             "whip",
             "plan",
             // `review stats|outcome|aggregate` are replayed from tests/golden/review-*.json by the unit tests in src/review
@@ -755,7 +754,7 @@ fn every_route_has_a_golden_case() {
             "aggregate",
             // `turns` is pinned by the unit tests in src/turns
             "turns",
-            // `browser` has no TypeScript golden: its command-line and record behaviour are pinned by the unit tests in src/browser/tests.rs
+            // `browser` command-line and record behaviour are pinned in src/browser/tests.rs
             "browser",
             // `artifacts` is replayed from tests/golden/artifacts by the unit test in src/artifacts/tests.rs
             "artifacts",

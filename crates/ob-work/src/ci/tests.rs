@@ -1,5 +1,5 @@
-//! `ci rerun|logs` against the output the TypeScript printed: `tests/golden/ci/<case>.{world.json,out}` hold what `ciRerunMain` and `ciLogs` printed over the replies in the
-//! world file, which this replays through a fake of the process boundary (the checks read, `gh run rerun`, the log reads).
+//! `ci rerun|logs` against recorded TypeScript output (`tests/golden/ci/<case>.{world.json,out}`) over a fake process boundary (checks
+//! read, `gh run rerun`, log reads).
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -263,7 +263,7 @@ fn stderr_of(args: &[&str]) -> (i32, String) {
 }
 
 #[rstest]
-#[case(&["wait", "app", "--pr", "7"], "overbridge: nothing waits on CI: push and stop")]
+#[case(&["wait", "app", "--pr", "7"], "overbridge: nothing waits on CI. Push, then stop.")]
 #[case(&[], "overbridge: usage: overbridge ci rerun [repo]")]
 #[case(&["nope"], "overbridge: usage: overbridge ci rerun [repo]")]
 #[case(&["rerun", "a", "b"], "overbridge: usage: overbridge ci rerun [repo]")]
@@ -273,8 +273,8 @@ fn stderr_of(args: &[&str]) -> (i32, String) {
 #[case(&["logs", "--tail=x1"], "overbridge: --tail takes a number of lines, not 'x1'\n")]
 #[case(&["logs", "--run", "12x"], "overbridge: --run takes a run id and excludes --pr\n")]
 #[case(&["logs", "--run", "12", "--pr", "3"], "overbridge: --run takes a run id and excludes --pr\n")]
-#[case(&["logs", "--run", "12"], "overbridge: not inside a workspace; cd into one or pass --ws <name>\n")]
-#[case(&["rerun", "--check", "x"], "overbridge: not inside a workspace; cd into one or pass --ws <name>\n")]
+#[case(&["logs", "--run", "12"], "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n")]
+#[case(&["rerun", "--check", "x"], "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n")]
 fn a_bad_command_line_is_refused_in_typescripts_words(#[case] args: &[&str], #[case] start: &str) {
     let (code, text) = stderr_of(args);
 

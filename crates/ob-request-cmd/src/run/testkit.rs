@@ -1,5 +1,3 @@
-//! Shared by the runner and submit tests: a folder tree with one workspace, one executable and a meta folder, and a runner whose spawn is a fake.
-
 use std::cell::RefCell;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -14,7 +12,6 @@ use crate::store::{Finished, Limits, Record, Status, argv_key_of, digest_of};
 pub(crate) const NOW: i64 = 1_800_000_000_000;
 pub(crate) const ID: &str = "0e1bb5907c140f1bd29db31b0a160e1c";
 
-/// A workspaces root with one workspace and folder, a bin folder with one executable, and a meta folder.
 pub(crate) struct Rig {
     pub(crate) root: PathBuf,
     pub(crate) bin: PathBuf,
@@ -59,7 +56,7 @@ pub(crate) fn finished(exit: Option<i64>, output: &str) -> Finished {
     }
 }
 
-/// Run `then` with a runner whose spawn records its input and returns `result`.
+/// Its spawn records the input and returns `result`.
 pub(crate) fn with_runner<Out>(
     rig: &Rig,
     result: &Finished,
@@ -68,7 +65,7 @@ pub(crate) fn with_runner<Out>(
     with_allowed(rig, result, &[], then)
 }
 
-/// Like `with_runner`, with `allow` as the root config's `request.allow`.
+/// `allow` is the root config's `request.allow`.
 pub(crate) fn with_allowed<Out>(
     rig: &Rig,
     result: &Finished,
@@ -125,7 +122,7 @@ pub(crate) fn strings(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
-/// A pending request file for workspace w1, with the digest its content carries.
+/// For workspace w1, with the matching digest.
 pub(crate) fn store(rig: &Rig, edit: impl FnOnce(&mut Record)) -> Record {
     let mut record = Record {
         id: ID.to_owned(),

@@ -1,5 +1,4 @@
-//! How a card's facts look: PR health icons, the tab badge, the context gauge, the last-turn receipt and the title tone
-//! (`card-look.ts`, `pr-look.ts`, `tab-badge.ts`, `gauge.ts` and the duration of `history-report.ts`).
+//! How card facts look: PR health icons, the tab badge, the context gauge, the last-turn receipt and the header tone.
 
 use ob_state::Gauge;
 use ob_state::Group;
@@ -18,7 +17,7 @@ enum Health {
 }
 
 impl Health {
-    /// The icon, its pulsing twin, the colour and the rank of the health (`HEALTH_LOOK`).
+    /// The icon, its pulsing twin, the colour and the rank of the health.
     const fn look(self) -> (&'static str, &'static str, Color, i64) {
         match self {
             Self::Conflict => ("\u{f0241}", "\u{f0238}", Color::Red, 0),
@@ -28,7 +27,7 @@ impl Health {
         }
     }
 
-    /// The health a claimed PR in `status` has; none for a PR that is merged, closed or unread, which no chip describes (`prHealthInput`).
+    /// None for a PR that is merged, closed or unread, which no chip describes.
     fn of_status(status: &str) -> Option<Self> {
         match status {
             "conflict" => Some(Self::Conflict),
@@ -69,7 +68,7 @@ pub struct TabBadge {
 }
 
 impl TabBadge {
-    /// The colour of the whole status line: the worst icon's, grey when nothing is listed (`badgeColor`).
+    /// The colour of the whole status line: the worst icon's, grey when nothing is listed.
     #[must_use]
     pub fn color(&self) -> Color {
         self.icons.first().map_or(Color::Grey, |icon| {
@@ -78,7 +77,7 @@ impl TabBadge {
     }
 }
 
-/// The badge of a list of PR statuses, one health icon each (`badgeOf`).
+/// One health icon per PR status.
 pub(crate) fn badge_of_statuses<'a>(statuses: impl Iterator<Item = &'a str>) -> TabBadge {
     let mut icons: Vec<BadgeIcon> = statuses
         .filter_map(Health::of_status)
@@ -138,7 +137,7 @@ fn fit_text(text: &str, width: usize) -> String {
     out
 }
 
-/// `a` and `b` taking turns every half second (`alternate`).
+/// `first` and `second` taking turns every half second.
 pub(crate) fn alternate<'a>(first: &'a str, second: &'a str, now: f64) -> &'a str {
     if (now / 500.0).floor() % 2.0 == 0.0 {
         first
@@ -147,7 +146,7 @@ pub(crate) fn alternate<'a>(first: &'a str, second: &'a str, now: f64) -> &'a st
     }
 }
 
-/// The icons as a status line fitted to `width` columns; what does not fit becomes `+N`. A pulsing icon alternates between two glyphs when `animated` (`badgeText`).
+/// The icons as a status line fitted to `width` columns; what does not fit becomes `+N`. A pulsing icon alternates between two glyphs when `animated`.
 #[must_use]
 pub fn badge_text(badge: &TabBadge, width: usize, now: f64, animated: bool) -> String {
     if badge.count == 0 {
@@ -184,7 +183,7 @@ pub fn badge_text(badge: &TabBadge, width: usize, now: f64, animated: bool) -> S
     out
 }
 
-/// `▕███░░▏62%`, with a trailing ` ↻` after a compaction (`gaugeText`).
+/// `▕███░░▏62%`, with a trailing ` ↻` after a compaction.
 #[must_use]
 pub fn gauge_text(gauge: Gauge) -> String {
     let filled =
@@ -209,14 +208,14 @@ pub struct Receipt {
     pub errors: u64,
 }
 
-/// A span as the reports write it: `850ms`, `4.2s`, `3m05s`, `1h02m` (`duration` of `src/history-report.ts`).
+/// `850ms`, `4.2s`, `3m05s`, `1h02m`.
 fn report_duration(ms: f64) -> String {
     if ms < 1000.0 {
         return format!("{}ms", whole(ms.round()));
     }
 
     if ms < 10_000.0 {
-        // toFixed rounds an exact tie up, where the formatter rounds it to even
+        // an exact tie rounds up; the formatter would round it to even
         let tie = (ms % 500.0 - 250.0).abs() < f64::EPSILON;
         let tenths = if tie {
             whole((ms + 50.0) / 100.0)
@@ -242,7 +241,7 @@ fn report_duration(ms: f64) -> String {
     }
 }
 
-/// `last turn 2m14s · 3 edits · 1 error`; a count of zero is left out (`receiptText`).
+/// `last turn 2m14s · 3 edits · 1 error`; a count of zero is left out.
 #[must_use]
 pub fn receipt_text(receipt: &Receipt) -> String {
     let count =
@@ -268,8 +267,8 @@ pub(crate) enum Tone {
     Dim,
 }
 
-/// The header tone of `group`, so one colour means one thing: bold red a failure and bold yellow anything else
-/// that waits on you, blue an agent burning tokens, dim the rest.
+/// The header tone of `group`, so one colour means one thing: bold red a failure and bold
+/// yellow anything else that waits on you, blue an agent burning tokens, dim the rest.
 pub(crate) const fn group_tone(group: Group) -> Tone {
     match group {
         Group::Stuck | Group::CiFailing | Group::Conflict => Tone::Bold(Color::Red),
@@ -288,7 +287,7 @@ pub(crate) const fn group_tone(group: Group) -> Tone {
     }
 }
 
-/// The CI state of an expanded card's worst PR: its rank and words (`CI_RANK`).
+/// The CI state of an expanded card's worst PR: its rank and words.
 pub(crate) fn ci_rank(status: &str) -> Option<(u8, &'static str)> {
     match status {
         "failing" => Some((3, "failing")),

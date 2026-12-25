@@ -1,5 +1,5 @@
-//! What starts a workspace's agent: its argv, folder and env (`agentInvocation`, `firstLaunch` and `agentSpawnSpec` of `src/commands.ts`).
-//! The builder is `ob-launch`, which `obd` also runs; its tests replay `tests/golden/agent-invocation.json`, recorded from the TypeScript `agentInvocation` before the TypeScript supervisor was deleted.
+//! A workspace agent's argv, folder and env. The builder is `ob-launch`, which `obd` also runs; its tests replay
+//! `tests/golden/agent-invocation.json`.
 
 pub use ob_launch::{AgentInvocation, InvocationError, Vars};
 
@@ -10,9 +10,8 @@ use crate::Io;
 use crate::failure::Failure;
 use crate::{Ctx, ctx_of};
 
-/// What starts `ws`'s agent with `extra` after its launch layers' arguments (`agentInvocation`).
-///
-/// `process_env` is the env the agent will be started over, which the dev shell's env and the git hooks are worked out from.
+/// `ws`'s agent start with `extra` after its launch layers' arguments. The dev shell env and git hooks are worked out from `process_env`, the env
+/// the agent starts over.
 ///
 /// # Errors
 /// The workspace or the root config cannot be read, a file cannot be written, or a repo's config or dev shell fails.
@@ -33,7 +32,7 @@ pub fn agent_invocation(
     .map_err(InvocationError::of)
 }
 
-/// The agent's first launch (`firstLaunch`): `--continue` stays only when the agent has a conversation to resume.
+/// The first launch: `--continue` stays only with a conversation to resume.
 ///
 /// # Errors
 /// As [`agent_invocation`].

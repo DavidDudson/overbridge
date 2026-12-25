@@ -1,36 +1,29 @@
-//! The numbers a `stack:` section resolves to: the intensity preset with each `thresholds` override applied.
-
 use serde::Serialize;
 
 use crate::config::{Intensity, OnDepth, StackSection, Style};
 
-/// What a repo's stack rules come to. A `0` size means that rule is off.
+/// A `0` size means that rule is off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Policy {
-    /// How a stack is built.
     pub style: Style,
-    /// The most layers of one stack; 0 is unlimited.
+    /// 0 is unlimited.
     pub max_depth: u32,
-    /// What happens past the cap.
     pub on_depth: OnDepth,
-    /// The preset the numbers started from.
     pub intensity: Intensity,
     /// At most this many changed lines stays one PR with several commits.
     pub single_pr_lines: u32,
-    /// The size a layer aims for.
     pub target_lines: u32,
-    /// A layer below this many lines merges into a neighbour.
+    /// Below this, a layer merges into a neighbour.
     pub min_lines: u32,
-    /// A layer above this many lines must be split.
+    /// Above this, a layer must be split.
     pub max_lines: u32,
-    /// A layer above this many files must be split.
+    /// Above this many files, a layer must be split.
     pub max_files: u32,
-    /// Independent changes become sibling PRs on the default branch.
     pub siblings: bool,
 }
 
-/// One intensity's numbers: single-pr, target, min, max lines, max files, siblings.
+/// Returns single-pr, target, min and max lines, max files, siblings.
 const fn preset(level: Intensity) -> (u32, u32, u32, u32, u32, bool) {
     match level {
         Intensity::Off => (0, 0, 0, 0, 0, false),
@@ -41,7 +34,6 @@ const fn preset(level: Intensity) -> (u32, u32, u32, u32, u32, bool) {
 }
 
 impl Policy {
-    /// The section's preset with its overrides applied.
     #[must_use]
     pub fn of(section: &StackSection) -> Self {
         let (single, target, min, max, files, siblings) = preset(section.intensity);

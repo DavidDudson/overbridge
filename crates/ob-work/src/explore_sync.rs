@@ -1,8 +1,7 @@
-//! `overbridge explore sync <repo>`: bring the @explore checkout of a repo to the tip of its default branch.
+//! `overbridge explore sync <repo>`: bring a repo's @explore checkout to its default branch tip.
 //!
-//! The twin of `syncExplore` and `syncPlan` in the deleted `src/explore.ts` code: fetch (cloning the bare repo first when it is
-//! missing), then add a missing checkout, move a clean one to the tip, or leave local edits and commits alone and say so on
-//! stderr. A note is not a failure: the exit is 0. A git call that fails is worded as TypeScript's `must` did and exits 1.
+//! Fetch (cloning a missing bare repo first), then add a missing checkout, move a clean one, or leave local edits
+//! and commits alone with a stderr note (exit 0). A failed git call exits 1.
 
 use std::path::Path;
 use std::time::Duration;
@@ -16,7 +15,7 @@ use crate::{Exit, Io};
 /// The checkout lives under this workspace-like folder of the root.
 const EXPLORE_TAB: &str = "@explore";
 
-/// What one git call may take: `run` of TypeScript allowed a quarter of an hour.
+/// What one git call may take.
 const LIMIT: Duration = Duration::from_mins(15);
 
 /// What a sync does.
@@ -38,7 +37,7 @@ struct Facts {
     on_default_branch: bool,
 }
 
-/// `syncPlan`: add a missing checkout, move a clean one to the tip, and leave local edits or commits alone.
+/// Add a missing checkout, move a clean one to the tip, and leave local edits or commits alone.
 const fn plan(facts: Facts) -> Step {
     if !facts.exists {
         Step::Add
@@ -57,7 +56,7 @@ struct Spec {
     default_branch: Option<String>,
 }
 
-/// `getRepo`: the repo's entry in `repos.toml`. Every entry is checked, as `loadRepos` does.
+/// The repo's entry in `repos.toml`. Every entry is checked, not only this one.
 fn spec_of(env: &Env, repo: &str) -> Result<Spec, Failed> {
     let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
         Ok(text) => text,
@@ -91,12 +90,12 @@ fn spec_of(env: &Env, repo: &str) -> Result<Spec, Failed> {
 
     found.ok_or_else(|| {
         Failed(format!(
-            "unknown repo '{repo}'; register it with `overbridge repo add {repo} <url>`"
+            "unknown repo '{repo}'. Register it with `overbridge repo add {repo} <url>`"
         ))
     })
 }
 
-/// A git call that must succeed, worded as `must` worded it.
+/// A git call that must succeed.
 fn must(dir: &Path, args: &[&str]) -> Result<(), Failed> {
     let mut words = vec!["-C", dir.to_str().unwrap_or_default()];
 
@@ -187,9 +186,11 @@ fn sync(env: &Env, repo: &str, io: &mut Io<'_>) -> Result<Option<String>, Failed
             Ok((!moved.ok)
                 .then(|| format!("{repo}: could not move to {tip}: {}", out_text(&moved))))
         }
-        Step::KeepDirty => Ok(Some(format!("{repo} has local changes; left where it is"))),
+        Step::KeepDirty => Ok(Some(format!(
+            "{repo} has local changes. Left it where it is"
+        ))),
         Step::KeepAhead => Ok(Some(format!(
-            "{repo} has commits not on {tip}; left where it is"
+            "{repo} has commits not on {tip}. Left it where it is"
         ))),
     }
 }

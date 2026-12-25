@@ -1,6 +1,6 @@
-//! The apps a repo declares in `overbridge.yml`, their records, and starting and stopping them (`src/apps.ts`).
+//! The apps a repo declares in `overbridge.yml`, their records, and starting and stopping them.
 //!
-//! Everything that touches the machine goes through [`Host`], so the rules are tested with a fake.
+//! The machine is reached only through [`Host`], so tests use a fake.
 
 mod host;
 mod spec;

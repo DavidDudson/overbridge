@@ -1,26 +1,22 @@
 //! CDP over `--remote-debugging-pipe`: NUL-terminated JSON messages, no websocket and no HTTP.
-//!
-//! [`encode`] writes one request; [`Decoder`] takes whatever bytes a read returned (half a message, three messages)
-//! and hands back the complete ones.
 
 use serde_json::{Value, json};
 
 /// The largest message accepted: a screencast frame is a base64 JPEG of a few megabytes.
 pub const MAX_MESSAGE_BYTES: usize = 32 * 1024 * 1024;
 
-/// What the browser sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
-    /// The answer to the request with this id.
     Response {
         id: u64,
         outcome: Result<Value, String>,
     },
-    /// A domain event such as `Page.screencastFrame`.
-    Event { method: String, params: Value },
+    Event {
+        method: String,
+        params: Value,
+    },
 }
 
-/// A message that cannot be used.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum DecodeError {
     #[error("message is not JSON: {0}")]
@@ -31,15 +27,12 @@ pub enum DecodeError {
     TooLong,
 }
 
-/// One request, ready to write to the browser's input pipe.
 #[must_use]
 pub fn encode(id: u64, method: &str, params: &Value) -> Vec<u8> {
     encode_in(id, method, params, None)
 }
 
-/// One request for a page session, or for the browser itself when there is none.
-///
-/// `session` is a flat session id from `Target.attachedToTarget`; Page, Input and Runtime commands only work inside one.
+/// `session` is a flat session id from `Target.attachedToTarget`; Page, Input and Runtime commands only work inside one. None addresses the browser.
 #[must_use]
 pub fn encode_in(id: u64, method: &str, params: &Value, session: Option<&str>) -> Vec<u8> {
     let mut bytes = session
@@ -53,7 +46,6 @@ pub fn encode_in(id: u64, method: &str, params: &Value, session: Option<&str>) -
     bytes
 }
 
-/// Reassembles messages from pipe reads.
 #[derive(Debug, Default)]
 pub struct Decoder {
     pending: Vec<u8>,
@@ -67,8 +59,7 @@ impl Decoder {
         Self::default()
     }
 
-    /// Takes a read and returns every message it completed. A bad message is an `Err` in its place and the rest
-    /// still decode; a message over the cap is dropped to its terminator.
+    /// A bad message is an `Err` in its place and the rest still decode; a message over the cap is dropped to its terminator.
     pub fn push(&mut self, bytes: &[u8]) -> Vec<Result<Message, DecodeError>> {
         let mut out = Vec::new();
         let mut parts = bytes.split(|byte| *byte == 0).peekable();

@@ -1,18 +1,15 @@
-//! The Pull Requests pane's keys (`src/prlist-run.ts`): how the two tables share the height, where the cursor goes across
-//! them, and what a panel key or a watch key does to a row. Pure: a key returns the step the host carries out.
+//! Pure: a key returns the step the host carries out.
 
 use crate::row::PrRow;
 use crate::stage::{PrAction, actions_of};
 use crate::ui::WatchMark;
 
-/// One of the pane's two tables: my PRs above the reviews asked of me.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Table {
     Prs,
     Reviews,
 }
 
-/// A value for each table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pair {
     pub prs: usize,
@@ -28,7 +25,6 @@ impl Pair {
     }
 }
 
-/// A key that moves the cursor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Nav {
     Down,
@@ -37,7 +33,6 @@ pub enum Nav {
     Bottom,
 }
 
-/// Which table has the cursor, and its row there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cursor {
     pub focus: Table,
@@ -46,9 +41,8 @@ pub struct Cursor {
 
 /// The lines of `total` each table gets, top first.
 ///
-/// Both fit: the PRs take what they need and the reviews the rest.
-/// Otherwise a table that needs less than half keeps what it needs and the other takes what is left; else they split it.
-/// A pane too short for both frames shows only the `focus` table.
+/// Both fit: the PRs take what they need and the reviews the rest. Else a table needing under half keeps its need and
+/// the other takes what is left, or they split evenly. A pane too short for both frames shows only `focus`.
 #[must_use]
 pub const fn split_height(total: usize, need: Pair, min: Pair, focus: Table) -> (usize, usize) {
     if total < min.prs.saturating_add(min.reviews) {
@@ -126,22 +120,18 @@ const fn focus_len(lengths: Pair, focus: Table) -> usize {
     lengths.of(focus)
 }
 
-/// An action waiting for its confirmation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pending {
     pub action: PrAction,
     pub row: PrRow,
 }
 
-/// What one key did to the panel's actions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyStep {
-    /// What waits for a confirmation after this key.
     pub pending: Option<Pending>,
-    /// The action to run now.
     pub run: Option<Pending>,
     pub message: Option<String>,
-    /// Whether the key meant something to the panel; an unhandled key falls through to the pane's own keys.
+    /// False lets the key fall through to the pane's own keys.
     pub handled: bool,
 }
 
@@ -156,7 +146,6 @@ impl KeyStep {
     }
 }
 
-/// The footer text while a merge waits for its confirmation.
 fn confirm_prompt(row: &PrRow) -> String {
     format!(
         "merge {}#{}? y/enter to confirm, any other key cancels",
@@ -164,7 +153,7 @@ fn confirm_prompt(row: &PrRow) -> String {
     )
 }
 
-/// The key's panel action for `row` (`m`, `y`, `u`, `R`, `A`), when the row's stage allows it.
+/// Keys `m`, `y`, `u`, `R`, `A`, only when the row's stage allows them.
 #[must_use]
 pub fn action_for_key(key: &str, row: Option<&PrRow>) -> Option<PrAction> {
     let row = row.filter(|row| !PrRow::flag(row.merged))?;
@@ -174,10 +163,8 @@ pub fn action_for_key(key: &str, row: Option<&PrRow>) -> Option<PrAction> {
         .find(|action| action.key().0 == key)
 }
 
-/// One key of the panel's actions.
-///
-/// A merge asks first (`y` or enter confirms, any other key cancels) and acts on the row
-/// as the list holds it then (`current`), so a PR that has since moved, or lost the stage that allows the action, is not touched.
+/// A merge needs `y` or enter and acts on the row as the list then holds it, so a moved or stage-changed PR is left
+/// alone.
 #[must_use]
 pub fn key_step(
     pending: Option<&Pending>,
@@ -247,10 +234,9 @@ pub fn key_step(
     }
 }
 
-/// What a watch key does to a row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WatchStep {
-    /// The `overbridge watch` arguments to run and the progress to show meanwhile.
+    /// `overbridge watch` arguments and the progress to show meanwhile.
     Run {
         args: Vec<String>,
         progress: String,
@@ -258,7 +244,7 @@ pub enum WatchStep {
     Message(String),
 }
 
-/// What a watch key (`w` pauses or resumes, `W` wakes) does to `row`; none for another key or a merged row.
+/// `w` pauses or resumes, `W` wakes; none for another key or a merged row.
 #[must_use]
 pub fn watch_key_step(
     key: &str,

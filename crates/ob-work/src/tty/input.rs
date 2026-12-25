@@ -1,4 +1,4 @@
-//! Keys, wheel notches and mouse events from a raw terminal with SGR mouse reporting on: twin of `decodeViewerInput`.
+//! Keys, wheel notches and mouse events from a raw terminal with SGR mouse reporting on.
 
 use super::style::ESC;
 

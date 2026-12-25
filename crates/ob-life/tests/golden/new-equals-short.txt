@@ -1,5 +1,5 @@
 exit 1
-overbridge: unknown repo '=docs'; register it with `overbridge repo add =docs <url>`
+overbridge: unknown repo '=docs'. Register it with `overbridge repo add =docs <url>`
 --- state
 {
   "version": 1,

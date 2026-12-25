@@ -1,6 +1,5 @@
-//! Where a check goes when the queue view moves it.
+//! Moves in the queue view.
 
-/// How the queue view moves a waiting check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Move {
     Up,
@@ -28,7 +27,7 @@ pub fn moved_index(length: usize, index: usize, step: Move) -> Option<usize> {
     (target <= last && target != index).then_some(target)
 }
 
-/// `keys` in ascending order with each tie nudged above the key before it, so every check keeps a distinct key.
+/// `keys` ascending, each tie nudged above the key before it, so every check keeps a distinct key.
 #[must_use]
 pub fn spread_keys(keys: &[i64]) -> Vec<i64> {
     let mut sorted = keys.to_vec();

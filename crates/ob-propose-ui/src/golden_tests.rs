@@ -1,4 +1,4 @@
-//! The screens, keys, word marks and input decoding equal what the TypeScript pane produced (`tests/golden/ui.json`).
+//! The screens, keys, word marks and input decoding equal the goldens (`tests/golden/ui.json`).
 
 use ob_propose::{Batch, read_batch};
 use serde_json::{Value, json};

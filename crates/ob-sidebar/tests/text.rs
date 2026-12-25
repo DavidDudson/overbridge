@@ -1,4 +1,4 @@
-//! The card text against what the TypeScript printed (`tests/golden/text.json`).
+//! The card text, against `tests/golden/text.json`.
 
 #[cfg(test)]
 mod cases {

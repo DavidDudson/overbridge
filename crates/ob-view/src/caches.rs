@@ -1,8 +1,4 @@
-//! The cache files behind `GET /view/top/<ws>`, `/view/worklist` and `/view/prs/<kind>`, read into the inputs of the builders
-//! (`readTopCache`, `readWorklist` and `readPrList` of the TypeScript side).
-//!
-//! A file that is missing, unreadable or misshapen reads as the empty cache, as it does there. The top cache is checked as a
-//! whole by its types; the worklist and the PR list keep the rows that read and drop the others.
+//! A missing or misshapen file reads as empty; the top cache is checked whole, the worklist and PR list drop bad rows.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -20,7 +16,6 @@ fn read_json(file: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(file).ok()?).ok()
 }
 
-/// The rows of `value` that read as `Row`.
 fn rows_of<Row: serde::de::DeserializeOwned>(value: &Value) -> Vec<Row> {
     value
         .get("rows")
@@ -32,7 +27,6 @@ fn rows_of<Row: serde::de::DeserializeOwned>(value: &Value) -> Vec<Row> {
         })
 }
 
-/// `<meta>/top/<ws>.json`; the empty cache when it does not read.
 pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
     let cache = read_json(&meta.join("top").join(format!("{ws}.json")))
         .and_then(|raw| serde_json::from_value::<Cache>(raw).ok())
@@ -40,6 +34,8 @@ pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
             at: 0,
             headline: None,
             title: None,
+            priority: None,
+            priority_icon: None,
             links: Vec::new(),
             buttons: Ordered::default(),
             message: None,
@@ -53,7 +49,7 @@ pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
     }
 }
 
-/// `<meta>/worklist.json`; no rows when it does not read. A row that does not read is dropped, and so is a note that is not text.
+/// Bad rows and non-text notes are dropped.
 pub(crate) fn worklist(meta: &Path) -> worklist::Input {
     let cache = read_json(&meta.join("worklist.json"))
         .filter(|raw| {
@@ -87,7 +83,7 @@ pub(crate) fn worklist(meta: &Path) -> worklist::Input {
     }
 }
 
-/// The row of `slug#pr` in `<meta>/prlist-reviews.json`, with the time the list was read.
+/// The review list's row, with the time the list was read.
 pub(crate) fn review_row(meta: &Path, slug: &str, pr: u64) -> Option<Listed> {
     let raw = read_json(&meta.join("prlist-reviews.json"))?;
     let row = raw.get("rows")?.as_array()?.iter().find(|row| {
@@ -98,7 +94,7 @@ pub(crate) fn review_row(meta: &Path, slug: &str, pr: u64) -> Option<Listed> {
                 .is_some_and(|repo| repo.eq_ignore_ascii_case(slug))
     })?;
     let mut listed: Listed = serde_json::from_value(row.clone()).ok()?;
-    // a failed refresh keeps the old rows but moves `at`, so it says nothing about when they were read
+    // A failed refresh keeps old rows but moves `at`, so it says nothing about when they were read.
     let failed = raw.get("error").is_some_and(|error| !error.is_null());
     listed.at = raw
         .get("at")
@@ -129,7 +125,6 @@ pub(crate) fn sidebar_checks(meta: &Path) -> Vec<CheckIn> {
     checks
 }
 
-/// `<meta>/prlist-<kind>.json`; no rows when it does not read.
 pub(crate) fn prs(meta: &Path, kind: &str) -> prs::Input {
     let raw = read_json(&meta.join(format!("prlist-{kind}.json")));
 
@@ -149,14 +144,14 @@ pub(crate) fn prs(meta: &Path, kind: &str) -> prs::Input {
     }
 }
 
-/// `silenced.json` and `mentions.json`; a file that does not read silences nothing.
+/// An unreadable file silences nothing.
 fn silence(meta: &Path) -> Silence {
     let read = |name: &str| read_json(&meta.join(name)).unwrap_or_default();
 
     Silence::new(read("silenced.json"), read("mentions.json"))
 }
 
-/// The review environments of `state.json`, each with what it holds; a record that does not read is dropped.
+/// Unreadable records are dropped.
 fn review_envs(meta: &Path) -> Vec<prs::Env> {
     let Some(state) = read_json(&meta.join("state.json")) else {
         return Vec::new();

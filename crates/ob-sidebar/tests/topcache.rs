@@ -1,4 +1,4 @@
-//! The top cache file's checks against the TypeScript (`tests/golden/topcache.json`).
+//! The top cache file's checks, against `tests/golden/topcache.json`.
 
 #[cfg(test)]
 mod cases {

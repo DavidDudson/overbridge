@@ -1,15 +1,15 @@
-//! JavaScript semantics the TypeScript validator relies on: number formatting, key order, string coercion.
+//! JavaScript semantics the validator's results and messages follow.
 
 use serde_json::{Map, Number, Value};
 
-/// `target[key] = value` for a value this module built as an object; a target that is not one is left as it is.
+/// A target that is not an object is left as it is.
 pub(crate) fn put(target: &mut Value, key: &str, value: Value) {
     if let Value::Object(map) = target {
         map.insert(key.to_owned(), value);
     }
 }
 
-/// `target[path[0]][path[1]]... = value` for objects this module built; a path that leaves them is left as it is.
+/// A path that leaves the objects is left as it is.
 pub(crate) fn put_in(target: &mut Value, path: &[&str], value: Value) {
     match path.split_first() {
         None => *target = value,
@@ -23,23 +23,18 @@ pub(crate) fn put_in(target: &mut Value, path: &[&str], value: Value) {
     }
 }
 
-/// A parsed config value: what `Json` is in `src/util.ts`.
 pub type Json = Value;
 pub(crate) type Obj = Map<String, Value>;
 
-/// `Number.MAX_SAFE_INTEGER`.
 pub(crate) const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
 
-/// Why a YAML text was not turned into a value.
 pub(crate) enum YamlFault {
-    /// The text is not YAML.
     Invalid(String),
-    /// The text uses a scalar the two YAML readers resolve differently, so native code leaves it to TypeScript.
+    /// The two YAML readers resolve this scalar differently, so native code defers.
     Quirk(&'static str),
 }
 
-/// A non-finite float (`.inf`, `.nan`) is a number in Bun's YAML reader, and JSON has no such number, so native
-/// code leaves it to TypeScript.
+/// `.inf` and `.nan` are numbers in Bun's YAML reader and JSON has none, so native code defers.
 fn yaml_quirk(text: &str) -> Option<&'static str> {
     text.lines()
         .filter(|line| !line.trim_start().starts_with('#'))
@@ -109,7 +104,7 @@ pub(crate) fn is_int(file: f64) -> bool {
     file.is_finite() && file.fract() == 0.0
 }
 
-/// A JSON number the way JS holds it.
+/// As JS holds it.
 pub(crate) fn num_json(file: f64) -> Value {
     exact_i64(file).map_or_else(
         || Number::from_f64(file).map_or(Value::Null, Value::Number),
@@ -117,7 +112,7 @@ pub(crate) fn num_json(file: f64) -> Value {
     )
 }
 
-/// The integer a whole float below `MAX_SAFE` stands for: a double prints its whole part in full, so it reads back exactly.
+/// A double prints its whole part in full, so a whole float below `MAX_SAFE` reads back exactly.
 pub(crate) fn exact_i64(file: f64) -> Option<i64> {
     if is_int(file) && file.abs() < MAX_SAFE {
         format!("{file:.0}").parse().ok()
@@ -183,7 +178,7 @@ pub(crate) fn to_js_string(value: &Value) -> String {
     }
 }
 
-/// A canonical array index: JS lists these first, ascending, in `Object.keys`.
+/// JS lists canonical array indexes first, ascending, in `Object.keys`.
 fn array_index(key: &str) -> Option<u64> {
     let canonical = key == "0"
         || (!key.starts_with('0')
@@ -212,7 +207,7 @@ pub(crate) fn js_keys(map: &Obj) -> Vec<&String> {
         .collect()
 }
 
-/// A value that is present and not null.
+/// Present and not null.
 pub(crate) fn def<'a>(obj: &'a Obj, key: &str) -> Option<&'a Value> {
     obj.get(key).filter(|val| !val.is_null())
 }
@@ -258,7 +253,7 @@ fn distance(left: &str, right: &str) -> usize {
     row.last().copied().unwrap_or_default()
 }
 
-/// The allowed key closest to `key`, if it is plausibly a typo of it.
+/// Only if `key` is plausibly a typo of it.
 pub(crate) fn suggest<'a>(key: &str, allowed: &[&'a str]) -> Option<&'a str> {
     let lower = key.to_lowercase();
     let mut best: Option<&str> = None;
@@ -278,13 +273,13 @@ pub(crate) fn suggest<'a>(key: &str, allowed: &[&'a str]) -> Option<&'a str> {
     if best_distance <= limit { best } else { None }
 }
 
-/// Syntax the `regex` crate accepts but a JS `RegExp` rejects or reads differently: native code cannot judge it.
+/// Syntax the `regex` crate accepts but a JS `RegExp` rejects or reads differently.
 const RUST_ONLY: [&str; 15] = [
     "(?P", "(?i", "(?m", "(?s", "(?x", "(?u", "(?-", "[[:", "\\A", "\\z", "\\Z", "\\<", "\\>",
     "\\h", "\\x{",
 ];
 
-/// Whether native code can tell that JS accepts `source`; a no here defers to TypeScript, and is not proof JS rejects it.
+/// A no here defers, and is not proof JS rejects `source`.
 pub(crate) fn regex_compiles(source: &str) -> bool {
     !RUST_ONLY.iter().any(|item| source.contains(item)) && regex::Regex::new(source).is_ok()
 }

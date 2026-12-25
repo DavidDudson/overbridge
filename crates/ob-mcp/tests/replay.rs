@@ -1,5 +1,4 @@
-//! The recorded transcripts in `proto/fixtures/mcp` (made by the TypeScript server with a fake CLI) replayed through this one:
-//! every reply must match in value and in key order, which is what the wire carries.
+//! Replies must match the fixtures in value and in key order, which the wire carries.
 
 use std::io;
 
@@ -50,7 +49,6 @@ fn fake_of(case: &Json) -> Option<Ran> {
     })
 }
 
-/// Reply text with the spill folder and generated ids normalised, as the recorder did.
 fn normalised(reply: &Json, tmp: &str) -> io::Result<String> {
     let uuid = Regex::new("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
         .map_err(io::Error::other)?;
@@ -107,7 +105,7 @@ fn replay(case: &Json) -> io::Result<(Vec<String>, Vec<String>, String)> {
     Ok((got, expect.iter().map(Json::stringify).collect(), name))
 }
 
-/// Both texts from the first character where they part, cut short: whole replies can be 30 000 characters.
+/// Cut short: replies can be 30 000 characters.
 fn first_difference(got: &str, want: &str) -> String {
     let at = got
         .chars()

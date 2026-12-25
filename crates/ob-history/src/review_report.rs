@@ -1,7 +1,5 @@
-//! `overbridge history --by reviews`: what each mob-review reviewer found over the window.
-//!
-//! This is `statsReport` of `src/review-metrics.ts`
-//! and `reviewStats` of `src/review-stats.ts`), over the panels `reviews::panels_since` enriches.
+//! `overbridge history --by reviews`: what each mob-review reviewer found over the window, over the
+//! panels `reviews::panels_since` enriches.
 
 use std::collections::HashMap;
 
@@ -284,7 +282,7 @@ fn reviewer_metrics(panels: &[&Value]) -> Vec<Metrics> {
     rows
 }
 
-/// `reviewerMetrics(latestPanels(panels))` as the metrics' JSON, one per reviewer in report order.
+/// The metrics' JSON, one per reviewer in report order, over the newest panel per reviewed tree.
 pub(crate) fn reviewer_rows(panels: &[(String, Value)]) -> Vec<Value> {
     reviewer_metrics(&latest(panels))
         .iter()
@@ -447,7 +445,7 @@ fn render_metrics(rows: &[Metrics]) -> Vec<String> {
     out
 }
 
-/// `statsReport` over `panels` (every review record of the window, enriched): the report as JSON or text.
+/// The report over `panels` (every review record of the window, enriched), as JSON or text.
 #[must_use]
 pub(crate) fn report(panels: &[(String, Value)], days: f64, json: bool) -> String {
     let latest = latest(panels);

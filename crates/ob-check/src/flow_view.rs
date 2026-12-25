@@ -1,4 +1,4 @@
-//! What a view run (`--quiet`, `--tail`, `--grep`) prints of a finished check, as the TypeScript text.
+//! What a view run (`--quiet`, `--tail`, `--grep`) prints of a finished check.
 
 use crate::args::{self, Parsed};
 

@@ -1,11 +1,11 @@
 //! The wake tick's rules.
 //!
-//! Which finished batches are ready, what a lost run is, the text delivered to the agent and stored in its inbox, and what a
-//! workspace's queued checks call for now. Pure; `obd` does the I/O. Replayed from `proto/fixtures/wake/cases.json`.
+//! Which finished batches are ready, what a lost run is, the text delivered to the agent and stored
+//! in its inbox, and what a workspace's queued checks call for now. Pure; `obd` does the I/O. Replayed from `proto/fixtures/wake/cases.json`.
 
 use crate::wake::{Batch, Check, Entry, GAVE_UP, Outcome, Pending, Settled};
 
-/// `LOST_AFTER_MS` is in [`crate::wake`]; a delivery refused this often gives up.
+/// A delivery refused this often gives up.
 pub const GIVE_UP_ATTEMPTS: u64 = 8;
 /// A delivery older than this since the batch finished gives up.
 pub const GIVE_UP_AFTER_MS: u64 = 60 * 60_000;
@@ -152,9 +152,9 @@ pub fn report(batches: &[Batch]) -> String {
                 });
             let why = match result.map(|result| result.outcome) {
                 Some(Outcome::NotRun) => {
-                    "\nit never ran: the queue stayed busy too long, or files changed before its turn; run it again"
+                    "\nit never ran. The queue stayed busy too long, or files changed before its turn. Run it again"
                 }
-                Some(Outcome::Lost) => "\nits detached run ended without a result; run it again",
+                Some(Outcome::Lost) => "\nits detached run ended without a result. Run it again",
                 _ => "",
             };
 
@@ -201,7 +201,7 @@ pub fn prompt(batches: &[Batch], report_path: &str, marker: &str) -> String {
     };
 
     format!(
-        "{head}{next} When a check says it is queued, end your turn again: the result is delivered here."
+        "{head}{next} If a check says it is queued, end your turn again. The result is delivered here."
     )
 }
 

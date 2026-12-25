@@ -1,8 +1,7 @@
-//! One language server child over stdio: spawn, handshake, requests, notifications and the diagnostics it publishes.
+//! One language server child over stdio: spawn, handshake, requests, notifications and published diagnostics.
 //!
-//! Blocking on purpose. obd runs a server's conversation on its own thread; a request waits on a channel with a deadline, so
-//! nothing here sleeps or polls. Messages the server sends that nobody asked for (status, diagnostics, requests for
-//! configuration) are handled while a request waits, so the one pipeline stays single-flight.
+//! Blocking on purpose: obd runs each server's conversation on its own thread and a request waits on a channel with a
+//! deadline, so nothing sleeps or polls. Unasked messages are handled while a request waits, keeping it single-flight.
 
 use std::collections::HashMap;
 use std::io::{Read, Write as _};
@@ -18,51 +17,39 @@ use thiserror::Error;
 use crate::frame::{Decoder, encode};
 use crate::ready::{Readiness, Tracker};
 
-/// How many bytes the reader asks the pipe for at once.
 const READ_CHUNK: usize = 64 * 1024;
 
-/// What can go wrong talking to a server.
 #[derive(Debug, Error)]
 pub enum ClientError {
-    /// The server program could not be started.
     #[error("cannot start {program}: {source}")]
     Spawn {
-        /// The program that failed to start.
         program: String,
-        /// The operating system's reason.
         source: std::io::Error,
     },
-    /// Writing to the server failed, usually because it has exited.
+    /// Usually because the server has exited.
     #[error("cannot write to the server: {0}")]
     Write(#[from] std::io::Error),
-    /// The server did not answer inside the deadline.
     #[error("no answer from the server within {0:?}")]
     Timeout(Duration),
-    /// The server closed its output.
     #[error("the server has exited")]
     Exited,
-    /// The server answered with an error object.
     #[error("the server returned an error: {0}")]
     Server(String),
 }
 
-/// A published diagnostics list and when it arrived.
 #[derive(Debug, Clone)]
 struct Published {
     items: Vec<Value>,
     at: Instant,
 }
 
-/// The diagnostics a server last published for one file, and how long ago.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
-    /// The LSP diagnostic objects.
     pub items: Vec<Value>,
     /// Time since the server published them.
     pub age: Duration,
 }
 
-/// A running server and the conversation with it.
 #[derive(Debug)]
 pub struct Client {
     child: Child,
@@ -74,7 +61,7 @@ pub struct Client {
 }
 
 impl Client {
-    /// Start `program` with `args`, working in `root`. The handshake is a separate step ([`Client::initialize`]).
+    /// The handshake is a separate step ([`Client::initialize`]).
     ///
     /// # Errors
     /// [`ClientError::Spawn`] when the program cannot start.
@@ -106,35 +93,32 @@ impl Client {
         })
     }
 
-    /// The server's process id, for resource readings.
     #[must_use]
     pub fn pid(&self) -> u32 {
         self.child.id()
     }
 
-    /// Kill the process and reap it, with no goodbye. For a server that never finished its handshake.
+    /// No goodbye: for a server that never finished its handshake.
     pub fn kill(mut self) {
         drop(self.child.kill());
         drop(self.child.wait());
     }
 
-    /// Whether the process still runs.
     pub fn alive(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
     }
 
-    /// Where the server is in its start.
     #[must_use]
     pub const fn readiness(&self) -> Readiness {
         self.tracker.state()
     }
 
-    /// Count a server that sends no status notification as ready once its handshake is done. Call it after `initialize`.
+    /// For a server that sends no status notification; call it after `initialize`.
     pub const fn assume_ready(&mut self) {
         self.tracker.assume_ready();
     }
 
-    /// The handshake: `initialize`, then `initialized`. `options` is the server's own initialization options.
+    /// `options` is the server's own initialization options.
     ///
     /// # Errors
     /// Any [`ClientError`] from the exchange.
@@ -162,15 +146,13 @@ impl Client {
         Ok(answer)
     }
 
-    /// Send a notification.
-    ///
     /// # Errors
     /// [`ClientError::Write`] when the server is gone.
     pub fn notify(&mut self, method: &str, params: &Value) -> Result<(), ClientError> {
         self.send(&json!({"jsonrpc": "2.0", "method": method, "params": params}))
     }
 
-    /// Send a request and wait for its answer, handling whatever else the server says meanwhile.
+    /// Handles whatever else the server says meanwhile.
     ///
     /// # Errors
     /// [`ClientError::Timeout`] past `deadline`, [`ClientError::Server`] for an error answer, [`ClientError::Exited`] when the
@@ -195,7 +177,7 @@ impl Client {
         }
     }
 
-    /// Wait until the server reports itself ready. Returns how long it took.
+    /// Returns how long it took.
     ///
     /// # Errors
     /// [`ClientError::Timeout`] if it is not ready by `deadline`; [`ClientError::Server`] if it reports an error state.
@@ -218,7 +200,7 @@ impl Client {
         }
     }
 
-    /// Wait for any message for up to `window` and handle it. `true` when one arrived, `false` on a quiet window.
+    /// `true` when a message arrived, `false` on a quiet window.
     ///
     /// # Errors
     /// [`ClientError::Exited`] when the server closes its output.
@@ -230,7 +212,6 @@ impl Client {
         }
     }
 
-    /// The diagnostics last published for `uri` and how long ago they arrived.
     #[must_use]
     pub fn diagnostics(&self, uri: &str) -> Option<(&[Value], Duration)> {
         self.diagnostics
@@ -238,8 +219,8 @@ impl Client {
             .map(|published| (published.items.as_slice(), published.at.elapsed()))
     }
 
-    /// The diagnostics for `uri`, waiting up to `wait` for a list published at or after `since`. Past the wait it answers with
-    /// the last list the server published, whose `age` says how stale it is, or none when it never published one.
+    /// Waits up to `wait` for a list published at or after `since`, then answers with the last one, whose `age` says
+    /// how stale it is, or none when the server never published one.
     ///
     /// # Errors
     /// [`ClientError::Exited`] when the server closes its output while waiting.
@@ -269,7 +250,7 @@ impl Client {
         }))
     }
 
-    /// Ask the server to exit and reap it. A server that ignores the request is killed.
+    /// A server that ignores the request is killed.
     pub fn shutdown(mut self, deadline: Duration) {
         if self.request("shutdown", &Value::Null, deadline).is_ok() {
             drop(self.notify("exit", &Value::Null));
@@ -285,7 +266,6 @@ impl Client {
         Ok(())
     }
 
-    /// Take one message, fold it into the state, answer it if the server asked something, and return it.
     fn receive(&mut self, until: Instant, deadline: Duration) -> Result<Value, ClientError> {
         let remaining = until.saturating_duration_since(Instant::now());
         let message = match self.incoming.recv_timeout(remaining) {
@@ -327,7 +307,7 @@ impl Client {
         );
     }
 
-    /// A request from the server (it has an id and a method) gets a neutral answer, or the server waits on us forever.
+    /// A request from the server (id and method) gets a neutral answer, or the server waits on us forever.
     fn answer_server_request(&mut self, message: &Value) -> Result<(), ClientError> {
         let (Some(id), Some(method)) = (
             message.get("id"),
@@ -349,7 +329,7 @@ impl Client {
     }
 }
 
-/// `start` plus `span`, or `start` itself when the sum overflows (a deadline that far away is already over for our purposes).
+/// An overflowing sum gives `start`: a deadline that far away is already over for our purposes.
 fn deadline_from(start: Instant, span: Duration) -> Instant {
     start.checked_add(span).unwrap_or(start)
 }
@@ -361,8 +341,7 @@ fn answer_of(message: &Value) -> Result<Value, ClientError> {
     )
 }
 
-/// Read the server's output until it closes, sending each decoded message. A frame error ends the stream, which the client
-/// reports as the server having exited.
+/// A frame error ends the stream, which the client reports as the server having exited.
 fn read_messages(mut stdout: impl Read, sender: &mpsc::Sender<Value>) {
     let mut decoder = Decoder::new();
     let mut chunk = vec![0_u8; READ_CHUNK];
@@ -386,7 +365,7 @@ fn read_messages(mut stdout: impl Read, sender: &mpsc::Sender<Value>) {
     }
 }
 
-/// A `file://` URI for an absolute path, with the characters a URI reserves escaped.
+/// Escapes the characters a URI reserves; `path` must be absolute.
 #[must_use]
 pub fn file_uri(path: &Path) -> String {
     let mut uri = String::from("file://");

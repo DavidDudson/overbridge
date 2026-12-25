@@ -1,7 +1,7 @@
-//! `rm <ws> --backup <digest>`: push what exists only on this machine to backup branches, then remove the workspace.
+//! `rm <ws> --backup <digest>`: pushes what exists only on this machine to backup branches, then removes the workspace.
 //!
-//! The digest is the one `GET /view/local/<ws>` listed, so what is pushed is what was seen. Nothing is removed unless every
-//! push is confirmed on the remote, and the files are read once more when the agent is gone.
+//! The digest is `GET /view/local/<ws>`'s, so what is pushed is what was seen. Nothing is removed unless every push is confirmed on the remote;
+//! files are re-read once the agent is gone.
 
 use std::path::Path;
 use std::time::Duration;
@@ -46,7 +46,7 @@ pub(crate) fn remove_backed_up(
 
     if digest(&found) != seen {
         return Err(failed(format!(
-            "the files of {ws} changed since they were listed; nothing was removed (read the list again)"
+            "the files of {ws} changed since they were listed. Nothing was removed (read the list again)"
         )));
     }
 
@@ -55,7 +55,7 @@ pub(crate) fn remove_backed_up(
         .find_map(|one| Some((&one.work.repo, one.work.blocked.as_ref()?)))
     {
         return Err(failed(format!(
-            "{ws}/{repo} cannot be backed up: {why}; nothing was removed"
+            "{ws}/{repo} cannot be backed up: {why}. Nothing was removed"
         )));
     }
 
@@ -72,7 +72,7 @@ pub(crate) fn remove_backed_up(
         }
 
         Err(failed(format!(
-            "the files of {ws} changed after the backup; its worktrees are kept, but its agent was stopped (reopen it with: overbridge tab {ws})"
+            "the files of {ws} changed after the backup. Its worktrees are kept, but its agent was stopped (reopen it with: overbridge tab {ws})"
         )))
     };
 
@@ -91,7 +91,7 @@ fn refuse_held(env: &Env, ws: &str) -> Result<(), RemoveError> {
     HELD.iter()
         .find(|(key, _)| record.get(key).is_some_and(|mark| !mark.is_null()))
         .map_or(Ok(()), |(_, what)| {
-            Err(failed(format!("{ws} is {what}; nothing was removed")))
+            Err(failed(format!("{ws} is {what}. Nothing was removed")))
         })
 }
 
@@ -118,7 +118,7 @@ fn push_all(
             };
 
             failed(format!(
-                "backing up {ws}/{repo} failed: {why}; nothing was removed{kept}"
+                "backing up {ws}/{repo} failed: {why}. Nothing was removed{kept}"
             ))
         })?;
         pushed.push(format!("{repo}: {branch}"));

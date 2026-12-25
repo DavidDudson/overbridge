@@ -1,5 +1,5 @@
-//! `overbridge review approve <workspace> <since>`: hide a workspace's local-review mark from every frontend's list until it is marked
-//! again. The daemon runs it for the `review-approve` action; the mark stays in `state.json` under `reviewApproved`.
+//! `overbridge review approve <workspace> <since>` (obd's `review-approve` action): hide a local-review mark from every frontend until
+//! re-marked. The mark stays in `state.json` under `reviewApproved`.
 
 use ob_cli::Env;
 use serde_json::{Map, Value};
@@ -11,8 +11,7 @@ use crate::state::update_state;
 const USAGE: &str = "usage: overbridge review approve <workspace> <since>";
 const USER_ONLY: &str = "approving a review is the user's: run this from a terminal outside Claude";
 
-/// `state` with the mark of `ws` approved at `since`. An icebox is listed by when it froze, so a mark made before then is approved
-/// by its own time, which a thaw keeps.
+/// Approve `ws`'s mark at `since`. An icebox is listed by freeze time, so an earlier mark is approved by its own time, which a thaw keeps.
 fn approve_in(state: &mut Value, ws: &str, since: &str) {
     let approved = state
         .get("workspaces")

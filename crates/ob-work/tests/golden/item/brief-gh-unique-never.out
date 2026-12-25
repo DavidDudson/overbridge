@@ -1,1 +1,1 @@
-{"ok":false,"step":"branch","error":"branch 12-fix-the-thing already exists and no workspace holds it; branch.unique is never","done":["item","branch","prs"],"next":"overbridge item branch 12 --title 'Fix the thing'"}
+{"ok":false,"step":"branch","error":"branch 12-fix-the-thing already exists and no workspace holds it. branch.unique is never","done":["item","branch","prs"],"next":"overbridge item branch 12 --title 'Fix the thing'"}

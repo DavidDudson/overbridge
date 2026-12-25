@@ -1,5 +1,3 @@
-//! the agent block: rules, gate, launch environment, check wake and native tools.
-
 use super::{AGENT_KINDS, Block, block, default_agent_gate, default_check_wake, unwrap_or};
 use crate::js::{Obj, def, js_keys, put, to_js_string};
 use crate::problems::Problems;
@@ -58,7 +56,7 @@ pub(super) fn parse_agent_rules(pred: &mut Problems, raw: Option<&Value>) -> Vec
             let digits = ticket.strip_prefix('#').unwrap_or(ticket);
 
             if !digits.is_empty() && digits.bytes().all(|second| second.is_ascii_digit()) {
-                pred.add(&format!("{at}.parent[{jdx}]"), &format!("\"{id}\" names no repo; write a GitHub issue as owner/repo#{digits}, since the rules apply to every repo"));
+                pred.add(&format!("{at}.parent[{jdx}]"), &format!("\"{id}\" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#{digits}"));
             }
         }
 
@@ -66,7 +64,7 @@ pub(super) fn parse_agent_rules(pred: &mut Problems, raw: Option<&Value>) -> Vec
             pred.add(
                 &at,
                 &format!(
-                    "set at least one of {}; the top-level agent is the default for every item",
+                    "set at least one of {}. The top-level agent is the default for every item",
                     RULE_CRITERIA.join(", ")
                 ),
             );
@@ -246,7 +244,7 @@ pub(super) fn parse_agent_launch(pred: &mut Problems, raw: Option<&Value>) -> Va
     Value::Object(out)
 }
 
-/// Why `name` cannot be a model name; the same rule as `ob_ws::model_fault`.
+/// The same rule as `ob_ws::model_fault`.
 fn model_name_fault(name: &str) -> Option<&'static str> {
     let mut chars = name.chars();
     let fits = chars
@@ -311,7 +309,7 @@ pub(super) fn parse_agent_roles(pred: &mut Problems, raw: Option<&Value>) -> Opt
     Some(Value::Object(out))
 }
 
-/// The valid entries of an `agent-launch.<kind>.env` mapping; a bad name or value is reported at `at`.
+/// A bad name or value is reported at `at`.
 fn env_pairs(pred: &mut Problems, env: &Obj, at: &str) -> Obj {
     let mut pairs = Obj::new();
 

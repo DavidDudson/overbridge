@@ -1,12 +1,13 @@
-//! Terminal text of the diff viewer: display widths, clipping, and the colour sequences a changed file may carry
-//! (a file can hold OSC 52 clipboard writes, title changes and cursor movement, none of which may reach the terminal).
+//! Diff viewer terminal text: display widths, clipping, and colour sequences from changed files.
+//!
+//! Those may hold OSC 52 clipboard writes, title changes and cursor movement that must not reach the terminal.
 
 pub(super) const ESC: char = '\u{1b}';
-pub(super) const RESET: &str = "\u{1b}[0m";
+pub(crate) const RESET: &str = "\u{1b}[0m";
 pub(super) const RED: &str = "\u{1b}[31m";
 pub(super) const GREEN: &str = "\u{1b}[32m";
-pub(super) const BOLD: &str = "\u{1b}[1m";
-pub(super) const DIM: &str = "\u{1b}[2m";
+pub(crate) const BOLD: &str = "\u{1b}[1m";
+pub(crate) const DIM: &str = "\u{1b}[2m";
 
 /// Starts a frame that replaces the whole screen: colours reset, no autowrap, every cell blank.
 pub(super) const FRAME_START: &str = "\u{1b}[0m\u{1b}[?7l\u{1b}[2J";
@@ -189,7 +190,7 @@ pub(super) fn sgr_len(text: &str) -> Option<usize> {
 }
 
 /// The text with every escape or control character but the colour sequences removed.
-pub(super) fn sgr_only(text: &str) -> String {
+pub(crate) fn sgr_only(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
 
@@ -254,8 +255,7 @@ pub(super) fn clip_ansi(text: &str, width: usize) -> String {
     out
 }
 
-/// Walks the text cell by cell, calling the visitor for every colour sequence (not a character, width 0) and every printable
-/// character with its first column and width.
+/// Visits each cell: colour sequences (flagged, width 0) and printable characters with first column and width.
 pub(super) fn walk_cells(text: &str, mut each: impl FnMut(&str, bool, usize, usize)) {
     let mut col = 0_usize;
     // where the last printable character began: a zero-width one (a joiner, a variation selector) belongs to it

@@ -1,5 +1,5 @@
 exit 0
-PR #7 is part of stack #70; install gh-stack to pull every layer
+PR #7 is part of stack #70. Install gh-stack to pull every layer
 w2/app → feat/layer-b (PR #7)
 --- state
 {

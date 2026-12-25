@@ -1,22 +1,19 @@
-//! One finding: where, which rule and what to do.
-
 use std::fmt;
 
-/// A rule breach, printed as `path:line rule-id message` so editors and `rg` can follow it.
+/// Printed as `path:line rule-id message`, so editors and `rg` can follow it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Violation {
-    /// File the finding is in, relative to the repo root.
+    /// Relative to the repo root.
     pub path: String,
-    /// 1-based line.
+    /// 1-based.
     pub line: usize,
-    /// Stable rule id, such as `bare-primitive`.
+    /// Stable rule id.
     pub rule: &'static str,
     /// What is wrong and how to fix it.
     pub message: String,
 }
 
 impl Violation {
-    /// A finding at `path:line`.
     pub fn new(path: &str, line: usize, rule: &'static str, message: impl Into<String>) -> Self {
         Self {
             path: path.to_owned(),

@@ -1,5 +1,3 @@
-//! Inserting the chosen comments into a file's text: `insertComments` of `src/comment-recommend.ts`.
-
 use std::collections::BTreeMap;
 
 use crate::failure::Failure;
@@ -52,11 +50,10 @@ fn refusal(source: &str, file: &str, mine: &[&Row]) -> Option<String> {
         .then(|| format!("{file}:1: a comment cannot go above the shebang line"))
 }
 
-/// `source` with each chosen row of `file` inserted as a comment line above its line, indented as that line is.
+/// Each comment takes its line's indent.
 ///
 /// # Errors
-///
-/// A row past the last line of the file, or above a shebang line.
+/// A row past the last line, or above a shebang.
 pub(crate) fn insert_comments(source: &str, file: &str, chosen: &[Row]) -> Result<String, Failure> {
     let mine: Vec<&Row> = chosen
         .iter()

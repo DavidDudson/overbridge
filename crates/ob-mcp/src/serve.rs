@@ -1,7 +1,4 @@
-//! The stdio loop: one JSON-RPC message per line in, one per line out.
-//!
-//! Requests run on their own threads, as the TypeScript
-//! server's promises do, so a slow call does not hold up a ping and replies come in completion order.
+//! Each request runs on its own thread, so a slow call does not hold up a ping and replies come in completion order.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
@@ -98,8 +95,7 @@ fn answer<Writer: Write>(
 /// Serve `input` until it closes, then stop the cancellable calls and wait for the rest.
 ///
 /// # Errors
-///
-/// Returns the I/O error when reading a line from `input` fails.
+/// Reading a line from `input` fails.
 pub fn serve<Ret: BufRead, Writer: Write + Send>(
     server: &Server,
     who: Who,
@@ -190,7 +186,6 @@ mod tests {
         }
     }
 
-    /// A writer both the test and the server can see.
     #[derive(Clone, Default)]
     struct Sink(Arc<Mutex<Vec<u8>>>);
 

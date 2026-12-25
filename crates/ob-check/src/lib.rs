@@ -1,4 +1,4 @@
-//! `ob check`: `overbridge check`, queued, gated and recorded.
+//! `overbridge check`: queued, gated and recorded.
 
 pub mod args;
 pub mod flow;

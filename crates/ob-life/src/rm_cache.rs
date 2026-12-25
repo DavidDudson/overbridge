@@ -1,4 +1,4 @@
-//! The top cache a removal reads (`readTopCache`, `claimedCache`, `sidebarLabel` and `prFateOf` of `src/top.ts` and `src/cleanup-log.ts`).
+//! The top cache a removal reads.
 
 use std::path::Path;
 
@@ -8,7 +8,7 @@ use crate::rm_types::Claim;
 
 pub(crate) type Record = Map<String, Value>;
 
-/// Which kind of value a cache field must hold when it is present (`OPTIONAL_FIELDS`).
+/// Which kind of value a cache field must hold when it is present.
 #[derive(Clone, Copy)]
 enum Kind {
     Text,
@@ -42,7 +42,7 @@ fn fits(kind: Kind, value: &Value) -> bool {
     }
 }
 
-/// `topCacheFault` is none: every field the panes read has the right type, and `links` and `at` are there.
+/// Whether every field the panes read has the right type, and `links` and `at` are there.
 fn is_top_cache(cache: &Record) -> bool {
     OPTIONAL_FIELDS
         .iter()
@@ -51,7 +51,7 @@ fn is_top_cache(cache: &Record) -> bool {
         && cache.get("at").is_some_and(Value::is_number)
 }
 
-/// `topCacheFault`: why a parsed cache file is not a top cache, or none when every field the panes read has the right type.
+/// Why a parsed cache file is not a top cache, or none when every field the panes read has the right type.
 pub(crate) fn top_cache_fault(raw: &Value) -> Option<String> {
     let Some(cache) = raw.as_object() else {
         return Some(format!(
@@ -125,7 +125,7 @@ pub(crate) fn claimed_cache(mut cache: Record, claims: &[Claim]) -> Record {
     cache
 }
 
-/// Whether the cache says every claimed PR merged (`cache.merged !== undefined`).
+/// Whether the cache says every claimed PR merged.
 pub(crate) fn has_merged(cache: &Record) -> bool {
     cache.contains_key("merged")
 }
@@ -135,7 +135,7 @@ pub(crate) fn has_open_pr(cache: &Record) -> bool {
     cache.get("prsOpen") == Some(&Value::Bool(true))
 }
 
-/// What the PRs of a finished workspace came to (`prFateOf`).
+/// What the PRs of a finished workspace came to.
 pub(crate) fn pr_fate(cache: &Record) -> Option<&'static str> {
     if has_merged(cache) {
         Some("merged")
@@ -146,7 +146,7 @@ pub(crate) fn pr_fate(cache: &Record) -> Option<&'static str> {
     }
 }
 
-/// `stripConventional`: a title without its conventional-commit prefix, or itself when nothing is left.
+/// A title without its conventional-commit prefix, or itself when nothing is left.
 fn strip_conventional(title: &str) -> String {
     const TYPES: [&str; 11] = [
         "feat", "fix", "chore", "docs", "style", "refactor", "perf", "test", "build", "ci",
@@ -175,7 +175,7 @@ fn strip_conventional(title: &str) -> String {
     }
 }
 
-/// What the sidebar shows for a workspace (`sidebarLabel`): the item's title with no id and no conventional prefix, else its name.
+/// What the sidebar shows for a workspace: the item's title with no id and no conventional prefix, else its name.
 pub(crate) fn sidebar_label(ws: &str, cache: &Record) -> String {
     let headline = cache.get("headline").and_then(Value::as_str);
     let from_headline = || {

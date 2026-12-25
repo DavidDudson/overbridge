@@ -1,10 +1,10 @@
-//! The mode flags of `check`: `--changed`, `--assertions`, `--pre-commit` and `--graph-build`, checked as `runCheck` of `src/main.ts` does.
+//! The mode flags of `check`: `--changed`, `--assertions`, `--pre-commit` and `--graph-build`.
 
 use ob_shellview::js;
 
 use super::{Flags, Mode, ModeRun, Parse, Parsed, USAGE, compile_grep, positive};
 
-/// The mode flag that was given: the first of `--pre-commit`, `--assertions`, `--changed` and `--graph-build`.
+/// The first given of `--pre-commit`, `--assertions`, `--changed` and `--graph-build`.
 pub(super) fn of(flags: &Flags) -> Option<Mode> {
     if flags.on("pre-commit") {
         Some(Mode::PreCommit)
@@ -17,7 +17,6 @@ pub(super) fn of(flags: &Flags) -> Option<Mode> {
     }
 }
 
-/// `splitList`: comma-separated, trimmed, empty entries dropped.
 fn split_list(list: &str) -> Vec<String> {
     list.split(',')
         .map(|item| js::trim(item).to_owned())
@@ -29,7 +28,6 @@ fn refuse(text: &str) -> Parse {
     Parse::Refuse(format!("{text}\n{USAGE}"))
 }
 
-/// `checkConflicts`.
 fn conflict(flags: &Flags, has_command: bool) -> Option<&'static str> {
     let graph = flags.graph_build.is_some();
 
@@ -52,11 +50,11 @@ fn conflict(flags: &Flags, has_command: bool) -> Option<&'static str> {
     None
 }
 
-/// `checkView`: `--fresh` and the view flags are for a plain check.
+/// `--fresh` and the view flags are for a plain check only.
 fn view_refusal(flags: &Flags) -> Option<Parse> {
     if flags.on("fresh") {
         return Some(refuse(
-            "--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache",
+            "--fresh applies only to a plain check -- <cmd>. --changed, --assertions, --pre-commit and --graph-build take --force where they cache",
         ));
     }
     let tail = match flags.tail.as_deref().map(positive) {
@@ -77,11 +75,10 @@ fn view_refusal(flags: &Flags) -> Option<Parse> {
     }
 
     (flags.on("quiet") || tail || flags.grep.is_some()).then(|| {
-        refuse("--quiet, --tail and --grep apply to a plain check -- <cmd>; --changed, --pre-commit and --graph-build print their own summary")
+        refuse("--quiet, --tail and --grep apply to a plain check -- <cmd>. --changed, --pre-commit and --graph-build print their own summary")
     })
 }
 
-/// Everything `runCheck` decides about a mode run before it starts.
 pub(super) fn parse(flags: Flags, mode: Mode, has_command: bool) -> Parse {
     if let Some(done) = view_refusal(&flags) {
         return done;

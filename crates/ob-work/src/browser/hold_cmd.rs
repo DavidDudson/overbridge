@@ -1,6 +1,8 @@
-//! The three commands behind an agent's `DevTools` session: `hold` owns the browser's debugging pipe, `mcp` starts
-//! `chrome-devtools-mcp` for one workspace, and `attach` is the "browser" that `DevTools` MCP launches, which only relays to
-//! the workspace's socket. None of them is a native tool: an agent cannot open or close the panel.
+//! An agent's `DevTools` session for one workspace.
+//!
+//! `hold` owns the browser's debugging pipe, `mcp` starts `chrome-devtools-mcp`, and `attach`, the "browser"
+//! `DevTools` MCP launches, only relays to the workspace's socket. None is a native tool: an agent cannot open
+//! or close the panel.
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
@@ -33,8 +35,7 @@ fn socket_arg<'a>(args: &[&'a str]) -> Option<&'a str> {
     args.get(at.saturating_add(1)).copied()
 }
 
-/// `browser hold --socket <path> -- <program> <args…>`: runs the browser with its pipe and serves it on the socket
-/// until the browser exits. `browser open` starts this, detached.
+/// `browser hold --socket <path> -- <program> <args…>`: serves the browser's pipe on the socket until it exits. `browser open` starts it detached.
 pub(crate) fn hold(args: &[&str], io: &mut Io<'_>) -> Exit {
     let (Some(socket), Some(at)) = (socket_arg(args), args.iter().position(|word| *word == "--"))
     else {
@@ -69,8 +70,8 @@ pub(crate) fn hold(args: &[&str], io: &mut Io<'_>) -> Exit {
     Exit::Code(0)
 }
 
-/// `browser attach --socket <path>`: stdin is what `DevTools` MCP writes to the browser, stdout what it reads from it. The
-/// wrapper script `mcp` writes points the browser's fds 3 and 4 at them.
+/// `browser attach --socket <path>`: stdin is what `DevTools` MCP writes to the browser, stdout what it reads. The wrapper `mcp` writes points
+/// fds 3 and 4 at them.
 pub(crate) fn attach(args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(socket) = socket_arg(args) else {
         return Exit::Fallback;
@@ -137,7 +138,7 @@ pub(crate) fn mcp(machine: &dyn Machine, target: &Target<'_>, io: &mut Io<'_>) -
     if !target.drive {
         return say(
             io,
-            "driving the browser panel is off: the root config.yml needs `guard.browser-mcp: true`",
+            "driving the browser panel is off. The root config.yml needs `guard.browser-mcp: true`",
         );
     }
 
@@ -147,7 +148,7 @@ pub(crate) fn mcp(machine: &dyn Machine, target: &Target<'_>, io: &mut Io<'_>) -
             return say(
                 io,
                 &format!(
-                    "the browser panel is not open for {} ({} is missing): the user opens it first",
+                    "the browser panel is not open for {} ({} is missing). The user opens it first",
                     target.ws,
                     path.display()
                 ),

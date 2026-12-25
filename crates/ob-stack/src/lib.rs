@@ -1,6 +1,9 @@
-//! Stack behaviour: how stacks are built (`style`), how deep they go (`max-depth`) and how hard to push work into
-//! them (`intensity`). The `config` module is the `stack:` section; `policy` resolves it to numbers; `plan` turns
-//! measured layers into PRs and `steps` turns those into the branch and base topology a style calls for.
+//! Stack behaviour: how stacks are built (`style`), how deep they go (`max-depth`) and how hard to push work into them
+//! (`intensity`).
+//!
+//! `config` is the `stack:` section, `policy` resolves it to numbers, `plan` makes PRs from measured layers and `steps`
+//! the
+//! branch and base topology.
 
 mod config;
 mod plan;

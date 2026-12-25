@@ -117,7 +117,7 @@ fn expand(root: &Path, dir: &str, home: &str) -> PathBuf {
     }
 }
 
-/// `path.join`'s normalisation: no `.`, `..` or doubled separators.
+/// Lexical normalisation: no `.`, `..` or doubled separators.
 fn normalize(part: &Path) -> PathBuf {
     absolute(Path::new("/"), part)
 }

@@ -167,7 +167,7 @@ impl<H: Host> Pane<H> {
         if !self.still_current(review) {
             if let Some(open) = self.review.as_mut() {
                 open.notice = format!(
-                    "{ws} changed since this review opened (a commit, PR or cleared mark): r reloads the diff"
+                    "{ws} changed since this review opened (a commit, PR or cleared mark). Press r to reload the diff"
                 );
             }
 
@@ -240,7 +240,7 @@ impl<H: Host> Pane<H> {
             self.notice = format!("thawing {}…", row.ws);
             self.job = Some(Job::Thaw(row.ws));
         } else {
-            self.notice = format!("{} is not iceboxed: its tab is open", row.ws);
+            self.notice = format!("{} is not iceboxed. Its tab is open", row.ws);
         }
     }
 

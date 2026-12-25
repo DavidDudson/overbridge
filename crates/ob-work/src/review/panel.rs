@@ -1,4 +1,4 @@
-//! The panel of a plan (`selectPanel` in `src/review-plan.ts`): candidates from config or every persona, minus `review.exclude`, then each guard.
+//! The panel of a plan: candidates from config or every persona, minus `review.exclude`, then each guard.
 
 use std::collections::BTreeMap;
 
@@ -79,7 +79,7 @@ struct Parsed<'a> {
     errors: Vec<String>,
 }
 
-/// Why the panel could not be chosen: a message TypeScript words (the caller leaves the command to it), or a glob this port cannot read.
+/// Why the panel could not be chosen: an input the command refuses, or a glob it cannot compile.
 pub(super) enum Refusal {
     Unknown,
     Glob,

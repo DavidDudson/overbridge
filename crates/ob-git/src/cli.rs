@@ -1,5 +1,4 @@
-//! The `git` CLI backend: every call is bounded by a time limit, and a failure to spawn, a timeout or a
-//! non-zero exit reads as "git could not tell".
+//! The `git` CLI backend: every call has a time limit, and a spawn failure, timeout or non-zero exit reads as "git could not tell".
 
 use std::io::Read as _;
 use std::path::Path;
@@ -13,13 +12,12 @@ use ob_spawn::wait_within;
 use crate::prune::Tracked;
 use crate::{GitRead, GitWrite, Numstat, parse_numstat};
 
-/// How long the output may stay unread once `git` has exited or been killed.
+/// How long output may stay unread once `git` has exited or been killed.
 const READ_GRACE: Duration = Duration::from_secs(1);
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// What a finished git call printed.
 #[derive(Debug)]
 pub(crate) struct Run {
     pub(crate) ok: bool,
@@ -27,13 +25,11 @@ pub(crate) struct Run {
 }
 
 impl Run {
-    /// Output with surrounding whitespace removed, as `src/proc.ts` `run` returns it.
     pub(crate) fn text(&self) -> &str {
         self.stdout.trim()
     }
 }
 
-/// Runs the `git` CLI with a time limit per call.
 #[derive(Debug, Clone, Copy)]
 pub struct CliGit {
     timeout: Duration,
@@ -53,7 +49,7 @@ impl CliGit {
         Self { timeout }
     }
 
-    /// Stdout of `git args` in `wt` when it exits 0; `None` when it cannot run, fails or runs out of time.
+    /// `None` when it cannot run, fails or times out.
     #[must_use]
     pub fn output(&self, wt: &Path, args: &[&str]) -> Option<String> {
         self.run_in(wt, args)
@@ -68,14 +64,14 @@ impl CliGit {
     fn run_ok(&self, wt: &Path, args: &[&str]) -> bool {
         self.run_in(wt, args).is_some_and(|output| output.ok)
     }
-    /// Whether `path` (repo-relative, no pathspec magic) is ignored by git. `check-ignore` takes no pathspec magic, so the caller refused the characters that would trigger it.
+    /// `path` is repo-relative. `check-ignore` takes no pathspec magic, so the caller refused the characters that would trigger it.
     #[must_use]
     pub fn is_ignored(&self, wt: &Path, path: &str) -> bool {
         self.run_in(wt, &["check-ignore", "-q", "--", path])
             .is_some_and(|run| run.ok)
     }
 
-    /// Whether git tracks `path`, read as a literal path.
+    /// Read as a literal path.
     #[must_use]
     pub fn tracked(&self, wt: &Path, path: &str) -> Tracked {
         match self.run_in(wt, &["--literal-pathspecs", "ls-files", "--", path]) {
@@ -85,7 +81,7 @@ impl CliGit {
         }
     }
 
-    /// The ignored, untracked top-level entries of `wt` as git lists them (a folder ends in `/`); `None` when git cannot list them.
+    /// Top-level entries only; a folder ends in `/`. `None` when git cannot list them.
     #[must_use]
     pub fn ignored_untracked(&self, wt: &Path) -> Option<Vec<String>> {
         let run = self
@@ -111,7 +107,7 @@ impl CliGit {
     }
 }
 
-/// Spawn `git`, wait at most `timeout` and kill it past that. `None` when it could not run or ran out of time.
+/// Killed past `timeout`; `None` when it could not run or timed out.
 fn exec(cwd: Option<&Path>, args: &[&str], timeout: Duration) -> Option<Run> {
     let mut cmd = Command::new("git");
     cmd.args(args)
@@ -133,7 +129,7 @@ fn exec(cwd: Option<&Path>, args: &[&str], timeout: Duration) -> Option<Run> {
         tx.send(read.then_some(buf)).unwrap_or_default();
     });
     let status = wait_within(&mut child, timeout);
-    // a descendant that inherited stdout can hold the pipe open after git is gone: stop waiting for it
+    // a descendant that inherited stdout can hold the pipe open after git is gone
     let buf = rx.recv_timeout(READ_GRACE).ok()??;
 
     Some(Run {
@@ -310,7 +306,7 @@ impl GitRead for CliGit {
     }
 }
 
-/// A `status --porcelain` rename or copy record (`R  new`, ` C new`) is followed by its source path as a record of its own.
+/// A `status --porcelain` rename or copy record (`R  new`, ` C new`) is followed by its source path as its own record.
 fn diff_args<'a>(mode: &'a str, base: &'a str, target: Option<&'a str>) -> Vec<&'a str> {
     let mut args = vec![
         "-c",

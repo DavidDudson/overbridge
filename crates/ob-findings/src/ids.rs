@@ -1,6 +1,6 @@
-//! A finding's id: the same reviewer, place and text always give the same one, so recording a finding twice stores it once.
+//! The same reviewer, place and text always give the same id, so recording a finding twice stores it once.
 
-/// FNV-1a over UTF-16 units, 32 bits, as 8 hex digits (`fnv` in `src/review-record.ts`).
+/// FNV-1a over UTF-16 units, 32 bits, 8 hex digits.
 fn fnv(units: impl Iterator<Item = u16>) -> String {
     let mut hash: u32 = 0x811c_9dc5;
 
@@ -12,7 +12,7 @@ fn fnv(units: impl Iterator<Item = u16>) -> String {
     format!("{hash:08x}")
 }
 
-/// `b-` and the hash of the reviewer and place, then four digits of the hash of the first 240 units of the text.
+/// `b-`, the hash of reviewer and place, then four digits of the hash of the first 240 units of the text.
 pub(crate) fn bot_id(source: &str, reviewer: &str, file: &str, line: &str, text: &str) -> String {
     let place = format!("{source}:{reviewer}\0bot\0{file}\0{line}");
     let words = "t\0x\0"

@@ -1,3 +1,3 @@
-Bash calls that commit or push, alone or in a chain; a chained call counts under each (whole-call time; a hook's share is not separable; after check ignores edits since the check)
+Bash calls that commit or push, alone or in a chain. A chained call counts under each (whole-call time. A hook's share is not separable. After check ignores edits since the check)
   calls   total    p50    p95  after check  time after  call
   none

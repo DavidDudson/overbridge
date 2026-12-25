@@ -1,4 +1,4 @@
-//! The check queue view (`checkRows`, `queueColumns`, `movedOverrides` and `renderChecks` of `src/checks.ts`).
+//! The check queue view.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,7 +16,7 @@ use crate::CHECKS_CHROME;
 use crate::moves::{Move, moved_index, spread_keys};
 use crate::text::{column, icon_cell};
 
-const EMPTY: &str = "no checks queued; `overbridge check <repo> -- <cmd>` queues one";
+const EMPTY: &str = "no checks queued. `overbridge check <repo> -- <cmd>` queues one";
 const LEGEND: &str = "j/k select   g/G ends   </> column   d kill   v view   S asc/desc   r refresh   q quit   K/J T/B reorder";
 
 const ICON_COLUMNS: usize = 2;
@@ -26,27 +26,26 @@ const STATE_COLUMNS: usize = 9;
 const EST_COLUMNS: usize = 7;
 const ETA_COLUMNS: usize = 13;
 
-/// One check as the check queue view lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckRow {
     pub ticket: Ticket,
     /// Sort key under the current overrides.
     pub key: i64,
     pub running: bool,
-    /// Where the check is in queue order: running first, then the waiting in the order they start.
+    /// Position in queue order: running first, then the waiting in start order.
     pub order: usize,
-    /// When it should start and finish, from past run times.
+    /// Expected start and finish, from past run times.
     pub eta: Option<Eta>,
 }
 
-/// The queue view's estimates: each ticket's ETA by file name, and when the queue should be empty.
+/// Each ticket's ETA by file name, and when the queue should be empty.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueueEstimates {
     pub etas: BTreeMap<String, Eta>,
     pub clear_ms: Option<u64>,
 }
 
-/// Estimates for a live queue from past run times; `max_parallel` caps the lanes when known.
+/// `max_parallel` caps the lanes when known.
 #[must_use]
 pub fn queue_estimates(
     running: &[Ticket],
@@ -71,7 +70,7 @@ pub fn queue_estimates(
     }
 }
 
-/// Running checks first, then the waiting ones in the order they will start; both lists are already in queue order.
+/// Running first, then waiting in start order; both lists must already be in queue order.
 #[must_use]
 pub fn check_rows(
     running: &[Ticket],
@@ -112,7 +111,7 @@ fn eta_ms(row: &CheckRow) -> Option<u64> {
     }
 }
 
-/// The queue view's columns. `state` sorts by how long the check has been running or waiting; `est` and `eta` come from the estimates.
+/// `state` sorts by time running or waiting; `est` and `eta` come from the estimates.
 #[must_use]
 pub fn queue_columns() -> [Column<CheckRow>; 7] {
     [
@@ -178,14 +177,14 @@ pub fn queue_columns() -> [Column<CheckRow>; 7] {
     ]
 }
 
-/// True when `sort` leaves the queue in the order it will run, so a check can be moved.
+/// True when `sort` shows run order, so a check can be moved.
 #[must_use]
 pub fn is_queue_order(sort: Option<SortState>) -> bool {
     sort.is_none_or(|state| state.column == "queue" && !state.desc)
 }
 
-/// The overrides after moving `rows[selected]`: the waiting checks take the same keys in their new order, so a move
-/// never needs a key between two others. None when the check is running or already there.
+/// The overrides after moving `rows[selected]`: waiting checks take the same keys in the new order,
+/// so no key is needed between two others. None when the check is running or already there.
 #[must_use]
 pub fn moved_overrides(
     rows: &[CheckRow],
@@ -220,14 +219,13 @@ pub fn moved_overrides(
     Some(out)
 }
 
-/// What the frame needs to know about the list on screen.
 #[derive(Debug, Clone, Default)]
 pub struct ChecksView<'a> {
     /// The window's label for the title, "24h" when absent.
     pub window_label: Option<&'a str>,
     /// The active filter's words ("slow > 1m"); empty for none.
     pub filter_note: &'a str,
-    /// Runs read before the filter, to show "shown of total".
+    /// Runs before the filter, for "shown of total".
     pub total: Option<usize>,
     pub selected: usize,
     pub offset: usize,
@@ -235,7 +233,7 @@ pub struct ChecksView<'a> {
     pub width: usize,
     pub message: &'a str,
     pub now: i64,
-    /// The sort in force, for the header marker.
+    /// Marked in the header.
     pub sort: Option<SortState>,
 }
 
@@ -304,7 +302,7 @@ fn paint_row(text: &str, row: &CheckRow) -> String {
     format!("{}{}", colorize(icon, Color::Purple), base(rest))
 }
 
-/// The bottom border's estimate: when the queue as a whole should be empty.
+/// The bottom border's estimate of when the queue empties.
 fn queue_done_text(estimates: &QueueEstimates) -> String {
     estimates
         .clear_ms
@@ -314,7 +312,7 @@ fn queue_done_text(estimates: &QueueEstimates) -> String {
         })
 }
 
-/// The footer line: an error in red, any other message in bold, else the keys.
+/// An error in red, another message in bold, else the keys.
 pub(crate) fn footer(message: &str, legend: &str, inner: usize) -> String {
     if message.starts_with("error: ") {
         colorize(&fit(message, inner), Color::Red)
@@ -325,7 +323,7 @@ pub(crate) fn footer(message: &str, legend: &str, inner: usize) -> String {
     }
 }
 
-/// The check queue view as screen rows; `rows` are already in the order on screen.
+/// `rows` must already be in screen order.
 #[must_use]
 pub fn render_checks(
     rows: &[CheckRow],

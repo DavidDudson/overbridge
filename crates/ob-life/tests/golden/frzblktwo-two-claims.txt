@@ -1,7 +1,7 @@
 exit 0
 
 --- out
-blocked w2 on w1; handoff at @ROOT@/w2/.overbridge/handoffs/<stamp>-icebox.md; it thaws when w1 merges
+blocked w2 on w1. The handoff is at @ROOT@/w2/.overbridge/handoffs/<stamp>-icebox.md. It thaws when w1 merges
 --- state
 {
   "version": 1,
@@ -64,7 +64,7 @@ w2/.overbridge/handoffs/<stamp>-icebox.md
 --- file w2/.overbridge/handoffs/<stamp>-icebox.md
 # Handoff: w2 paused
 
-Next: You are blocked on w1; overbridge thaws you when it merges. If you were thawed by hand, check whether it has, then carry on
+Next: You are blocked on w1. overbridge thaws you when it merges. If you were thawed by hand, check if it has merged. Then continue
 Reason: icebox
 Workspace: w2
 

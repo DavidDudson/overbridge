@@ -1,7 +1,8 @@
 //! `cargo xtask release-next <last-tag>`: the next release version, from the conventional commits on stdin.
 //!
-//! The release workflow pipes `git log --format=%B%x00 <last-tag>..HEAD` in; each NUL ends one commit message.
-//! `fix` and `perf` release a patch, `feat` a minor, and a `!` after the type or a `BREAKING CHANGE:` line a major.
+//! Stdin is `git log --format=%B%x00 <last-tag>..HEAD`: each NUL ends one message. `fix` and `perf` release a patch,
+//! `feat` a
+//! minor, a `!` or a `BREAKING CHANGE:` line a major.
 
 use thiserror::Error;
 
@@ -10,18 +11,15 @@ use thiserror::Error;
 #[error("release: {0:?} is not a vX.Y.Z tag")]
 pub(crate) struct BadTag(String);
 
-/// How far a commit moves the version; the largest bump of the range wins.
+/// The largest bump of the range wins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Bump {
-    /// `fix` or `perf`.
     Patch,
-    /// `feat`.
     Minor,
-    /// A breaking change.
     Major,
 }
 
-/// The type of a conventional subject (`feat(scope)!: x` gives `feat`) and whether it carries a `!`.
+/// The subject's type and whether it carries a `!`: `feat(scope)!: x` gives `feat` and true.
 fn parse_subject(subject: &str) -> Option<(&str, bool)> {
     let (head, _) = subject.split_once(':')?;
     let (head, bang) = head
@@ -32,7 +30,6 @@ fn parse_subject(subject: &str) -> Option<(&str, bool)> {
     (!kind.is_empty() && kind.chars().all(|ch| ch.is_ascii_lowercase())).then_some((kind, bang))
 }
 
-/// The bump one commit message asks for, if any.
 fn bump_of(message: &str) -> Option<Bump> {
     let subject = message.lines().next().unwrap_or_default();
     let breaking_note = message.lines().any(|line| {
@@ -71,10 +68,9 @@ fn parse_version(tag: &str) -> Result<[u64; 3], BadTag> {
     Ok(version)
 }
 
-/// The next version, without the `v`, or `None` when no commit since `last_tag` releases.
-///
-/// `manifest` is the version the root `Cargo.toml` declares. When it is ahead of `last_tag` (a deliberate jump, or a bump committed by a release
-/// that did not finish), the next release is that version, whatever the commits ask.
+/// The next version without the `v`; `None` when no commit since `last_tag` releases. A `manifest` (root `Cargo.toml`)
+/// version ahead of `last_tag` (a deliberate jump or
+/// an unfinished release) wins over the commits.
 ///
 /// # Errors
 /// `last_tag` is not `vX.Y.Z`.

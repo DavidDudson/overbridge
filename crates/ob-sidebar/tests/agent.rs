@@ -1,4 +1,4 @@
-//! The agent record and the card built from it, against the TypeScript (`tests/golden/agent.json`).
+//! The agent record and the card built from it, against `tests/golden/agent.json`.
 
 #[cfg(test)]
 mod cases {

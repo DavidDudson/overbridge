@@ -1,5 +1,3 @@
-//! Model build cost: the p50 of parse, build and serialize over a fixed input, for a sidebar of 25 workspaces, a
-//! list of 50 PRs and a ring of 50 turns. The TypeScript figures for the same inputs come from `bun tools/bench-gui-model.ts`.
 use std::io::Write as _;
 use std::time::Instant;
 
@@ -60,7 +58,6 @@ fn turns_text() -> String {
     format!(r#"{{"ws":"ws1","ring":[{}]}}"#, ring.join(","))
 }
 
-/// The p50 and p95 in microseconds of parsing `text` as `In`, building and serializing, and the bytes written.
 fn measure<In: DeserializeOwned, Out: Serialize>(
     text: &str,
     build: impl Fn(In) -> Out,

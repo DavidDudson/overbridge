@@ -1,8 +1,7 @@
-//! Animation frames as functions of the clock, so a frame costs no timer (`src/anim.ts`).
+//! Animation frames are functions of the clock, so a frame costs no timer.
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-/// One braille spinner frame, one column wide, turning every 100 ms.
 pub(crate) fn spinner(now_ms: i64) -> &'static str {
     let step = usize::try_from(now_ms.div_euclid(100)).unwrap_or(0);
 
@@ -12,7 +11,6 @@ pub(crate) fn spinner(now_ms: i64) -> &'static str {
         .unwrap_or("⠋")
 }
 
-/// `first` and `second` taking turns every half second.
 pub(crate) const fn alternate<'frame>(
     first: &'frame str,
     second: &'frame str,

@@ -1,5 +1,3 @@
-//! The runner against a real folder tree and a fake program: what is judged again at approval, what is recorded, and the real spawn.
-
 use pretty_assertions::assert_eq;
 
 use super::testkit::{ID, NOW, clock, finished, lines, rig, store, strings, with_runner};
@@ -343,7 +341,7 @@ fn a_git_whose_repository_config_runs_a_program_is_stopped() {
             Plan::Stop { reason, .. } => assert_eq!(
                 reason,
                 format!(
-                    "this repository's own git config sets {key}, which runs a program: the user must look at it first"
+                    "this repository's git config sets {key}, which runs a program. The user must check it first."
                 )
             ),
             Plan::Run { .. } => panic!("{key} ran"),

@@ -1,7 +1,6 @@
 //! `overbridge worklist refresh`: read every registered repo's board into `<meta>/worklist.json`.
 //!
-//! The cache and the notes keep the layout the TypeScript pane reads. Input this does not judge (an odd config, a reply
-//! of an unexpected shape, a `gh` token in the environment) is refused before the cache is written.
+//! Input that cannot be judged (an odd config, a reply of an unexpected shape, a `gh` token in the environment) is refused before the cache is written.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -33,7 +32,7 @@ struct Pm {
     statuses: Option<Vec<String>>,
 }
 
-/// `RepoBoard`: what the plan reads of one repo.
+/// What the plan reads of one repo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RepoBoard {
     repo: String,
@@ -42,7 +41,7 @@ struct RepoBoard {
     columns: Columns,
 }
 
-/// `BoardSource`: one board read.
+/// One board read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Source {
     Github {
@@ -73,7 +72,7 @@ impl Source {
     }
 }
 
-/// `slugFromUrl`: `/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/`.
+/// `/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/`.
 fn slug_from_url(url: &str) -> Option<String> {
     url.match_indices("github.com").find_map(|(at, host)| {
         let rest = url.get(at.saturating_add(host.len())..)?;
@@ -220,7 +219,7 @@ fn filter_by_org(sources: Vec<Source>, orgs: &[String]) -> Vec<Source> {
         .collect()
 }
 
-/// What a plan's reads returned: `SourceRead`.
+/// What a plan's reads returned.
 #[derive(Debug, Default, Clone)]
 pub struct Read {
     /// The work rows read.
@@ -306,10 +305,10 @@ pub struct Plan {
     pub notes: Vec<String>,
 }
 
-/// `planWorklist` for a server: `Err(Fail::Unsupported)` is a config this port leaves to TypeScript.
+/// The reads of one refresh, for a server.
 ///
 /// # Errors
-/// [`Fail::Unsupported`] when the config or repo list is one this port does not read.
+/// [`Fail::Unsupported`] when the config or repo list cannot be read here.
 pub fn plan_boards(env: &Env, git: &dyn Git) -> Result<Plan, Fail> {
     let (sources, notes) = plan(env, git)?;
 
@@ -319,17 +318,16 @@ pub fn plan_boards(env: &Env, git: &dyn Git) -> Result<Plan, Fail> {
     })
 }
 
-/// `readSource` for one board of a plan.
+/// Reads one board of a plan.
 #[must_use]
 pub fn read_board(ctx: &Ctx<'_>, board: &Board, facts: bool) -> Read {
     read_source(ctx, &board.0, facts)
 }
 
-/// `finishWorklist`: write `<meta>/worklist.json` from the plan's notes and the reads, keeping the last good rows of a failed repo.
-/// Returns the number of rows written.
+/// Writes `<meta>/worklist.json` from the plan's notes and the reads, keeping the last good rows of a failed repo. Returns the number of rows written.
 ///
 /// # Errors
-/// [`Fail::Unsupported`] when the earlier cache holds a row this port cannot rewrite byte for byte, or the file cannot be written.
+/// [`Fail::Unsupported`] when the earlier cache holds a row that cannot be rewritten byte for byte, or the file cannot be written.
 pub fn finish_reads(
     env: &Env,
     plan_notes: &[String],
@@ -364,7 +362,7 @@ pub fn finish_reads(
     Ok(count)
 }
 
-/// `readSource`: a source that fails adds a note and no rows.
+/// A source that fails adds a note and no rows.
 fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
     let mut unread = None;
     let rows: Rows = match state {
@@ -482,7 +480,6 @@ fn read_beside(ctx: &Ctx<'_>, state: &Source, mut rows: Vec<Value>, facts: bool)
 fn why(fail: &Fail) -> &str {
     match fail {
         Fail::Failed(why) => why.lines().next().unwrap_or(""),
-        // TypeScript's note is the JavaScript engine's text for the shape; this one names the cause
         Fail::Unsupported => UNREADABLE_REPLY,
     }
 }
@@ -490,7 +487,7 @@ fn why(fail: &Fail) -> &str {
 /// The note of a source whose reply is not the shape the reader expects.
 const UNREADABLE_REPLY: &str = "unexpected reply shape";
 
-/// `isWorkRow`: every field present has its type.
+/// Every field present has its type.
 fn is_work_row(value: &Value) -> bool {
     let Some(opts) = value.as_object() else {
         return false;
@@ -541,7 +538,7 @@ fn has_float(value: &Value) -> bool {
     }
 }
 
-/// `readWorklist().rows`: the cached rows that are work rows; none for a missing or unusable file.
+/// The cached rows that are work rows; none for a missing or unusable file.
 fn previous_rows(path: &Path) -> Vec<Value> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Vec::new();
@@ -559,7 +556,7 @@ fn previous_rows(path: &Path) -> Vec<Value> {
         .cloned()
         .collect();
 
-    // a row this port cannot rewrite byte for byte is not carried over, so the refresh that replaces it can run
+    // a row that cannot be rewritten byte for byte is not carried over, so the refresh that replaces it can run
     if kept.iter().any(has_float) {
         return Vec::new();
     }
@@ -619,7 +616,7 @@ fn keep_last_good(previous: Vec<Value>, fresh: Vec<Value>, failed: &[String]) ->
     rows
 }
 
-/// `writeWorklist`: a temp file renamed over the cache.
+/// A temp file renamed over the cache.
 fn write_cache(meta: &Path, cache: &Value) -> bool {
     let Ok(mut text) = serde_json::to_string_pretty(cache) else {
         return false;
@@ -635,7 +632,7 @@ fn object<'a>(value: &'a Value, key: &str) -> Option<&'a serde_json::Map<String,
     value.get(key).and_then(Value::as_object)
 }
 
-/// A string member that is not empty: TypeScript tests these for truthiness.
+/// A string member that is not empty.
 fn text_of(opts: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
     opts.get(key).and_then(Value::as_str).map(str::to_owned)
 }
@@ -678,7 +675,7 @@ struct Head<'a> {
     name: &'a str,
 }
 
-/// `committedConfig`: Ok(Err(note)) is a config that does not load.
+/// Ok(Err(note)) is a config that does not load.
 fn committed(
     git: &dyn Git,
     head: &Head<'_>,
@@ -702,7 +699,7 @@ fn committed(
     }
 }
 
-/// `planWorklist`: the reads a refresh makes, and the notes for repos whose config cannot be read.
+/// The reads a refresh makes, and the notes for repos whose config cannot be read.
 fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
     let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
         Ok(ticket) => ticket,
@@ -771,10 +768,9 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
     Ok((filter_by_org(sources, &orgs), notes))
 }
 
-/// What `refresh` says when a config, cache or reply is of a shape this port does not read. TypeScript wrote the engine's
-/// own error text there.
+/// What `refresh` says when a config, cache or reply is of a shape that is not read.
 const UNSUPPORTED: &str =
-    "refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written";
+    "refresh stopped: a config, cache or reply has an unreadable shape. Nothing was written";
 
 fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<String, Fail> {
     let (sources, plan_notes) = plan(env, git)?;
@@ -836,7 +832,7 @@ pub fn run_with(
     }
 }
 
-/// `overbridge worklist refresh`; the words after it are ignored, as TypeScript ignores them.
+/// `overbridge worklist refresh`; the words after it are ignored.
 pub fn run(env: &Env, git: &dyn Git, _args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
     let now = || {
         std::time::SystemTime::now()

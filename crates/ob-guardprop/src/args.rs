@@ -5,7 +5,6 @@ use crate::failure::Failure;
 /// Flags that take the next word as their value, even when it starts with `-`: a unified diff starts with `---`.
 const VALUE_FLAGS: [&str; 3] = ["--why", "--patch", "--diff"];
 
-/// What the flags and words of one command say.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Parsed {
     pub(crate) why: Option<String>,
@@ -14,7 +13,7 @@ pub(crate) struct Parsed {
     pub(crate) words: Vec<String>,
 }
 
-/// `--diff <text>` as `--diff=<text>`.
+/// Joins `--diff <text>` into `--diff=<text>`.
 fn joined(args: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::with_capacity(args.len());
     let mut pending: Option<&str> = None;
@@ -56,7 +55,6 @@ fn set(parsed: &mut Parsed, name: &str, value: String) {
     }
 }
 
-/// One `--name` or `--name=value` word.
 fn long_flag(parsed: &mut Parsed, word: &str, allowed: &[&str]) -> Result<(), Failure> {
     let body = word.get(2..).unwrap_or_default();
     let (name, value) = body
@@ -76,7 +74,7 @@ fn long_flag(parsed: &mut Parsed, word: &str, allowed: &[&str]) -> Result<(), Fa
     Ok(())
 }
 
-/// Read `args`: the `allowed` flags (without dashes), and, when `words_ok`, words that are not flags.
+/// `allowed` flags have no dashes; `words_ok` permits words that are not flags.
 pub(crate) fn parse(args: &[String], allowed: &[&str], words_ok: bool) -> Result<Parsed, Failure> {
     let mut parsed = Parsed::default();
     let mut only_words = false;

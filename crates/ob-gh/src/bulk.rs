@@ -1,7 +1,7 @@
-//! The server's item store (port of `GhBulk` in `src/gh-bulk.ts`).
+//! The server's item store.
 //!
-//! `read` splits a request into hits, stale entries (served while one refetch runs) and misses; every miss of a repo that
-//! starts within one window goes out as one query. Pure over the injected [`GraphQl`] transport, clock and gate.
+//! `read` splits a request into hits, stale entries (served while one refetch runs) and misses; a repo's misses
+//! starting within one window go out as one query. Pure over [`GraphQl`], clock and gate.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -423,8 +423,8 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         drop(state);
     }
 
-    /// Drop what a write may have changed: `numbers` are forgotten, and with none every open PR's live state is marked
-    /// stale. Returns how many entries it touched.
+    /// Drop what a write may have changed: forget `numbers`, or with none mark every open PR's live state stale.
+    /// Returns entries touched.
     #[must_use]
     pub fn invalidate(&self, repo: &str, numbers: &[u64]) -> usize {
         let mut state = self.lock();
@@ -628,7 +628,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         BulkReply { items, error }
     }
 
-    /// A cached list (PRs of branches, or a search): one query each, held `search_ttl_ms`.
+    /// A cached PR list (of branches, or a search): one query each, held `search_ttl_ms`.
     ///
     /// # Errors
     /// The load's error, or the pause's reason, when nothing is held to serve instead.
@@ -773,7 +773,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         Ok(())
     }
 
-    /// Run one query, note its cost, and parse its reply. A failure reaches the rate gate through the transport.
+    /// Run one query, note its cost and parse the reply; a failure reaches the rate gate through the transport.
     ///
     /// # Errors
     /// The failure's text.

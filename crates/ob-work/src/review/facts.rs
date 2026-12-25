@@ -1,7 +1,7 @@
-//! `<meta>/progress/<ws>.json`: what a workspace's own checks and reviews found, for the progress bar (`src/progress-facts.ts`).
+//! `<meta>/progress/<ws>.json`: what a workspace's checks and reviews found, for the progress bar.
 //!
-//! The `markedAt` write that `review mark` makes and the clear that `phase plan` makes are here. A write is best effort, as in TypeScript: the bar is a view, and a mark
-//! must not fail because of it. The writers' lock is the same path TypeScript makes a folder at, so a held lock of either kind stops the other.
+//! Holds `review mark`'s `markedAt` write and `phase plan`'s clear. Writes are best effort, so a mark never
+//! fails on the bar.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -16,14 +16,14 @@ pub(super) fn path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("progress").join(format!("{ws}.json"))
 }
 
-/// What the TypeScript parser makes of one field.
+/// What parsing makes of one field.
 enum Field {
     /// Misshapen: dropped.
     Dropped,
     Kept(Value),
 }
 
-/// A whole number JavaScript prints as TypeScript wrote it. None for any other number, which this port leaves to TypeScript.
+/// A whole number as JavaScript prints it. None for any other number.
 fn whole(value: &Value) -> Option<Value> {
     value
         .as_i64()
@@ -43,7 +43,7 @@ fn numbers(raw: &Map<String, Value>, keys: &[&str]) -> Option<Map<String, Value>
     Some(found)
 }
 
-/// One check's `okAt` and `failAt`, in that order, when they are numbers. None: a number this port does not print as JavaScript does.
+/// One check's numeric `okAt` and `failAt`, in that order. None: a number that does not print as JavaScript prints it.
 fn outcome(raw: &Value) -> Option<Field> {
     let Some(raw) = raw.as_object() else {
         return Some(Field::Dropped);
@@ -84,8 +84,7 @@ fn review(raw: &Map<String, Value>) -> Option<Field> {
     numbers(found, &["at", "findings", "fixed"]).map(|kept| Field::Kept(Value::Object(kept)))
 }
 
-/// The facts of `raw` as TypeScript's parser keeps them: misshapen fields dropped one by one. None when a number is not one this port prints
-/// the way JavaScript does.
+/// The facts of `raw`, dropping misshapen fields singly. None when a number does not print as JavaScript prints it.
 fn parsed(raw: &Value) -> Option<Map<String, Value>> {
     let mut facts = Map::new();
     let Some(raw) = raw.as_object() else {
@@ -133,8 +132,11 @@ const fn lock_policy() -> LockPolicy {
     )
 }
 
-/// Add `fixed` to the last panel's fixed count in `ws`'s facts under the writers' lock; a workspace with no panel recorded is left as it is. False when the facts
-/// hold a number this port does not print as JavaScript does (nothing is written then, and TypeScript makes the write); a lock or a write that fails is best effort.
+/// Add `fixed` to the last panel's fixed count in `ws`'s facts under the writers' lock; no recorded panel, no
+/// change.
+///
+/// False (nothing written) when a number does not print as JavaScript prints it; a failed lock or write is best
+/// effort.
 pub(super) fn record_fixed(meta: &Path, ws: &str, fixed: u64) -> bool {
     let file = path(meta, ws);
     let lock = PathBuf::from(format!("{}.lock", file.display()));
@@ -166,8 +168,8 @@ pub(super) fn record_fixed(meta: &Path, ws: &str, fixed: u64) -> bool {
     known
 }
 
-/// Set `markedAt` in `ws`'s facts under the writers' lock. False when the facts hold a number this port does not print as JavaScript does
-/// (nothing is written then, and TypeScript makes the write); a lock that cannot be taken or a file that cannot be written is best effort.
+/// Set `markedAt` in `ws`'s facts under the writers' lock. False (nothing written) when a number does not print as JavaScript prints it;
+/// a failed lock or write is best effort.
 pub(super) fn record_marked(meta: &Path, ws: &str, at_ms: u64) -> bool {
     let file = path(meta, ws);
     let lock = PathBuf::from(format!("{}.lock", file.display()));

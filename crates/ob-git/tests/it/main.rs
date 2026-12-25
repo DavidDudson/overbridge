@@ -1,4 +1,4 @@
-//! One test crate for the git reads: the shared fixture is used by every module, so nothing in it is dead.
+//! One test crate, so nothing in the shared fixture is dead code.
 
 mod diff_reads;
 mod parity;

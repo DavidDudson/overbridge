@@ -7,67 +7,59 @@ use serde_json::{Map, Value};
 
 use crate::{BODY_MAX, SCHEMA_VERSION};
 
-/// What a frontend can ask the daemon to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Action {
     Start,
     Rm,
-    /// Push a workspace's local-only work to backup branches, then remove it.
+    /// Pushes local-only work to backup branches, then removes.
     RmBackup,
     Icebox,
     Thaw,
-    /// Restart one workspace's agent on its handoff, resuming the session.
+    /// Restarts on the handoff, resuming the session.
     Relaunch,
     Send,
-    /// Run a pending request the user was shown (a human decision).
+    /// Puts a signed ship request in a workspace's inbox; its agent runs it without asking (a human decision). obd does it itself: no command does.
+    ShipRequest,
+    /// A human decision, on a pending request the user was shown.
     RequestApprove,
-    /// Deny a pending request the user was shown (a human decision).
+    /// A human decision, on a pending request the user was shown.
     RequestDeny,
-    /// Write the root config change a person was shown (a human decision).
+    /// A human decision: writes the root config change a person was shown.
     ProposalApply,
-    /// Reject the root config change a person was shown (a human decision).
+    /// A human decision: rejects the root config change a person was shown.
     ProposalReject,
-    /// Start an app of a workspace's repo.
     AppStart,
-    /// Stop an app of a workspace's repo.
     AppStop,
-    /// Press one of the top pane's buttons by its key.
     ButtonPress,
-    /// Run the `run` command of one configured button, found by its id in the repo config (a human decision: a button may deploy).
+    /// The `run` of a button, by its id in the repo config. A human decision: a button may deploy.
     ButtonRun,
-    /// Pause or resume the watch of a pull request.
     WatchToggle,
-    /// Turn a draft pull request ready for review.
     PrReady,
-    /// Turn a pull request back to draft.
     PrDraft,
-    /// Merge a pull request at the head commit the person was shown (a human decision).
+    /// At the head commit the person was shown (a human decision).
     PrMerge,
-    /// Approve, deny or ask for a change to a proposal at the revision the person was shown (a human decision).
+    /// At the revision the person was shown (a human decision).
     ProposalDecide,
-    /// Rerun one failed check of a PR, within the flake budget.
+    /// Reruns one failed check of a PR, within the flake budget.
     CiRerun,
-    /// Choose the layout every sidebar draws, or clear the choice.
     LayoutChoose,
-    /// Press the claude, terminal or diff button of a workspace's tab.
     LayoutPane,
-    /// Set the model or effort one workspace's agent starts on, from its next turn.
+    /// Model or effort; takes effect from the next turn.
     Model,
-    /// Stage, unstage or revert one hunk of a workspace repo's diff.
     DiffPatch,
-    /// Hide a workspace's local-review mark from every frontend's review list until it is marked again (a human decision).
+    /// Hides the mark from every frontend's review list until it is marked again (a human decision).
     ReviewApprove,
-    /// Record the rows a pane needs and fit every panel height to them.
+    /// Records the rows a pane needs, then fits every panel height.
     FitHeights,
-    /// Bring every tab's widths back to the layout.
+    /// Brings every tab's widths back to the layout.
     FitWidths,
-    /// Go to the next tab that needs the user (the sidebar's next-tab key).
+    /// The sidebar's next-tab key: the next tab that needs the user.
     Next,
 }
 
-/// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 29] = [
+/// `parse` looks for a name in this order.
+const ALL: [Action; 30] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -75,6 +67,7 @@ const ALL: [Action; 29] = [
     Action::Thaw,
     Action::Relaunch,
     Action::Send,
+    Action::ShipRequest,
     Action::RequestApprove,
     Action::RequestDeny,
     Action::ProposalApply,
@@ -100,13 +93,12 @@ const ALL: [Action; 29] = [
 ];
 
 impl Action {
-    /// The action named `name`.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
         ALL.into_iter().find(|action| action.name() == name)
     }
 
-    /// The name on the wire, which is also the command it runs.
+    /// Also the command it runs.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -117,6 +109,7 @@ impl Action {
             Self::Thaw => "thaw",
             Self::Relaunch => "relaunch",
             Self::Send => "send",
+            Self::ShipRequest => "ship-request",
             Self::RequestApprove => "request-approve",
             Self::RequestDeny => "request-deny",
             Self::ProposalApply => "proposal-apply",
@@ -142,12 +135,13 @@ impl Action {
         }
     }
 
-    /// Whether only a person may ask for it: the request must carry the human token, which no agent holds.
+    /// The request must carry the human token, which no agent holds.
     #[must_use]
     pub const fn needs_human(self) -> bool {
         matches!(
             self,
-            Self::RequestApprove
+            Self::ShipRequest
+                | Self::RequestApprove
                 | Self::RequestDeny
                 | Self::ProposalApply
                 | Self::ProposalReject
@@ -159,7 +153,6 @@ impl Action {
     }
 }
 
-/// One action request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
@@ -169,26 +162,23 @@ pub struct Request {
     pub args: Map<String, Value>,
     pub idempotency_key: String,
     pub client_id: String,
-    /// The secret a person's frontend reads from the daemon's folder; the daemon checks it for [`Action::needs_human`] actions.
+    /// Read by a person's frontend from the daemon's folder; checked for [`Action::needs_human`] actions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub human_token: Option<String>,
-    /// The folder the caller stands in: the command runs there, so it sees the workspace the caller is bound to.
+    /// The command runs here, so it sees the workspace the caller is bound to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
-    /// The caller's identity variables (only [`CARRIED_ENV`] names): the command runs as the same workspace.
+    /// Only [`CARRIED_ENV`] names: the command runs as the caller's workspace.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env: BTreeMap<String, String>,
 }
 
-/// The environment variables a request may carry to the command it starts.
 pub const CARRIED_ENV: [&str; 2] = ["OVERBRIDGE_NAME", "OVERBRIDGE_TAB"];
 
-/// A path or value fit to hand to a child: bounded and free of control characters.
 fn plain_text(text: &str, limit: usize) -> bool {
     !text.is_empty() && text.len() <= limit && !text.chars().any(char::is_control)
 }
 
-/// The caller's folder and variables, refused unless they are plain and named.
 fn refuse_scene(request: &Request) -> Result<(), Refusal> {
     if let Some(cwd) = &request.cwd
         && !(plain_text(cwd, 4096) && cwd.starts_with('/'))
@@ -204,7 +194,6 @@ fn refuse_scene(request: &Request) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Where an action stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
@@ -214,7 +203,6 @@ pub enum Status {
     Running,
 }
 
-/// The answer to an action: the id of the run, how it ended and what the command said.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Response {
     pub id: String,
@@ -225,7 +213,7 @@ pub struct Response {
     pub error: String,
 }
 
-/// Why a request is refused, with the HTTP status the daemon answers it with.
+/// `status` is the HTTP status the daemon answers with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
     pub status: u16,
@@ -273,7 +261,7 @@ fn slug_part(part: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
-/// `owner/repo#number`: the reference `watch toggle` and `prs act` take.
+/// `owner/repo#number`, as `watch toggle` and `prs act` take it.
 fn pr_ref<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     let reference = args.get(key).and_then(Value::as_str);
     reference
@@ -289,7 +277,6 @@ fn pr_ref<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusa
         .ok_or_else(|| refused(400, format!("args.{key} must look like owner/repo#number")))
 }
 
-/// A whole number argument, as the digits it is written with.
 fn count(args: &Map<String, Value>, key: &str) -> Result<String, Refusal> {
     args.get(key)
         .and_then(Value::as_u64)
@@ -297,7 +284,6 @@ fn count(args: &Map<String, Value>, key: &str) -> Result<String, Refusal> {
         .ok_or_else(|| refused(400, format!("args.{key} must be a whole number")))
 }
 
-/// One button key: a single visible character that is not a dash.
 fn button_key<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     args.get(key)
         .and_then(Value::as_str)
@@ -311,7 +297,6 @@ fn button_key<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Re
         .ok_or_else(|| refused(400, format!("args.{key} must be one key")))
 }
 
-/// The head commit a merge or ready is pinned to: hexadecimal.
 fn head_sha<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     args.get(key)
         .and_then(Value::as_str)
@@ -323,7 +308,7 @@ fn head_sha<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refu
         .ok_or_else(|| refused(400, format!("args.{key} must be a commit hash")))
 }
 
-/// The text of `send`, after `--` when it starts with a dash.
+/// The text goes after `--` when it starts with a dash.
 fn push_typed(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     let typed = free_text(args, "text")?;
     if typed.starts_with('-') {
@@ -333,7 +318,7 @@ fn push_typed(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     Ok(())
 }
 
-/// Text typed by a person: a leading dash is fine where the receiving command takes it as a value or after `--`.
+/// A leading dash is fine where the receiving command takes the text as a value or after `--`.
 fn free_text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     match args.get(key).and_then(Value::as_str) {
         Some(value) if !value.trim().is_empty() && value.len() <= BODY_MAX / 2 => Ok(value),
@@ -355,7 +340,7 @@ fn text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal>
     }
 }
 
-/// The known keys of `args`; any other key is refused so a typo never runs a different command.
+/// Unknown keys are refused so a typo never runs a different command.
 fn only(args: &Map<String, Value>, known: &[&str]) -> Result<(), Refusal> {
     args.keys()
         .find(|key| !known.contains(&key.as_str()))
@@ -364,8 +349,6 @@ fn only(args: &Map<String, Value>, known: &[&str]) -> Result<(), Refusal> {
         })
 }
 
-/// The checks every request passes before it runs: the schema version, the action name, and who is asking.
-///
 /// # Errors
 /// A 409 for another schema version, a 400 for an empty key or client, an unknown action or bad arguments.
 pub fn refuse(request: &Request) -> Result<Action, Refusal> {
@@ -397,7 +380,6 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
     Ok(action)
 }
 
-/// The arguments of the top pane's actions, pushed after their command words.
 fn top_args(
     action: Action,
     args: &Map<String, Value>,
@@ -472,6 +454,7 @@ fn top_args(
         | Action::Thaw
         | Action::Relaunch
         | Action::Send
+        | Action::ShipRequest
         | Action::RequestApprove
         | Action::RequestDeny
         | Action::ProposalApply
@@ -489,7 +472,7 @@ fn top_args(
     Ok(())
 }
 
-/// The hunk patch of `diff patch`: text for `git apply`, which starts with `diff` or `---`, so a dash is fine after its flag.
+/// Text for `git apply` starts with `diff` or `---`, so a dash is fine after its flag.
 fn patch_text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     match args.get(key).and_then(Value::as_str) {
         Some(value) if !value.is_empty() && value.len() <= BODY_MAX / 2 => Ok(value),
@@ -517,7 +500,6 @@ fn diff_patch_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<
     Ok(())
 }
 
-/// The word `layout choose` takes: a sidebar layout or `clear`.
 fn layout_arg(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["layout"])?;
     match args.get("layout").and_then(Value::as_str) {
@@ -589,7 +571,7 @@ fn ci_rerun_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<()
     Ok(())
 }
 
-/// `%<digits>`, as tmux names a pane.
+/// As tmux names a pane.
 #[must_use]
 pub fn is_pane_id(text: &str) -> bool {
     text.strip_prefix('%').is_some_and(|digits| {
@@ -609,7 +591,7 @@ fn fit_heights_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result
     Ok(())
 }
 
-/// The causes a frontend may credit a begun removal to.
+/// Causes a frontend may credit a begun removal to.
 const RM_CAUSES: [&str; 3] = ["cleanup", "kill", "watching"];
 
 /// `rm <workspace> --backup <digest>`.
@@ -648,7 +630,6 @@ fn rm_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refu
     Ok(())
 }
 
-/// The words of the command an action runs.
 fn command_words(action: Action) -> Vec<String> {
     match action {
         Action::RequestApprove => vec!["request".to_owned(), "approve-shown".to_owned()],
@@ -668,6 +649,7 @@ fn command_words(action: Action) -> Vec<String> {
         | Action::Thaw
         | Action::Relaunch
         | Action::Send
+        | Action::ShipRequest
         | Action::Model
         | Action::Next => {
             vec![action.name().to_owned()]
@@ -710,6 +692,10 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Model => model_args(args, &mut line)?,
         Action::FitHeights => fit_heights_args(args, &mut line)?,
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
+        Action::ShipRequest => {
+            only(args, &["workspace"])?;
+            line.push(word(args, "workspace")?.to_owned());
+        }
         Action::ReviewApprove => {
             only(args, &["workspace", "since"])?;
             line.push(word(args, "workspace")?.to_owned());
@@ -766,10 +752,8 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
     Ok(line)
 }
 
-/// The action a command line stands for, when it is exactly one the daemon can run: the inverse of [`argv`].
-///
-/// Anything else (another flag, a missing word, a command that is not an action) is `None`, so the caller runs it itself and
-/// reports its own usage error.
+/// The inverse of [`argv`]: `None` for anything else (another flag, a missing word, a command that is not an action),
+/// so the caller runs it itself and reports its own usage error.
 #[must_use]
 pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     if let Some(found) = top_from_words(words).or_else(|| fit_from_words(words)) {
@@ -832,7 +816,6 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     Some((action, args))
 }
 
-/// The top pane's commands, whose first words are not the action's name.
 fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     let line: Vec<&str> = words.iter().map(String::as_str).collect();
     let mut args = Map::new();
@@ -915,7 +898,7 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     Some((action, args))
 }
 
-/// `widths` and `layout fit <pane id> <rows>`, the fit commands the tmux hooks and the top pane run.
+/// The fit commands the tmux hooks and the top pane run.
 fn fit_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     let line: Vec<&str> = words.iter().map(String::as_str).collect();
     let mut args = Map::new();
@@ -932,7 +915,6 @@ fn fit_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     Some((action, args))
 }
 
-/// `[]` or `["--prompt", text]` into `args.prompt`; any other flags are `None`.
 fn prompt_flag(args: &mut Map<String, Value>, flags: &[&str]) -> Option<()> {
     match flags {
         [] => Some(()),
@@ -997,6 +979,7 @@ mod tests {
     #[case("model", json!({"workspace": "w1", "effort": "default"}), &["model", "w1", "--effort", "default", "--when-idle"])]
     #[case("model", json!({"workspace": "w1", "model": "default", "effort": "low"}), &["model", "w1", "default", "--effort", "low", "--when-idle"])]
     #[case("next", json!({}), &["next"])]
+    #[case("ship-request", json!({"workspace": "w1"}), &["ship-request", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("fit-heights", json!({"pane": "%7", "rows": 12}), &["layout", "fit", "%7", "12"])]
     #[case("fit-widths", json!({}), &["widths"])]
@@ -1165,6 +1148,7 @@ mod tests {
     fn a_human_action_is_never_forwarded_from_words() {
         let words = ["request-deny", "ab12", "d1"].map(str::to_owned);
         assert_eq!(from_words(&words), None);
+        assert_eq!(from_words(&["ship-request", "w1"].map(str::to_owned)), None);
     }
 
     #[rstest]

@@ -6,7 +6,6 @@ use serde_json::{Map, Value, json};
 
 use crate::host::{Host, Ready, with_port};
 
-/// One app of a repo's config.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spec {
     pub id: String,
@@ -21,7 +20,6 @@ pub struct Spec {
     pub feature_branch: bool,
 }
 
-/// What an app's record file holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Record {
     pub pid: u32,
@@ -29,7 +27,6 @@ pub struct Record {
     pub started_at_ms: u64,
 }
 
-/// An app's state, as the command prints it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Stopped,
@@ -61,7 +58,7 @@ impl Spec {
     }
 }
 
-/// The name an app is drawn with: the config's `label`, else its id.
+/// The config's `label`, else the id.
 #[must_use]
 pub fn label_of(app: &Value, id: &str) -> String {
     app.get("label")
@@ -70,7 +67,7 @@ pub fn label_of(app: &Value, id: &str) -> String {
         .to_owned()
 }
 
-/// Where a browser reaches an app: its ready url with the recorded port, else `localhost` on that port.
+/// The ready url with the recorded port, else `localhost` on that port.
 #[must_use]
 pub fn url_of(ready_url: Option<&str>, port: Option<u16>) -> Option<String> {
     ready_url.map_or_else(
@@ -79,7 +76,7 @@ pub fn url_of(ready_url: Option<&str>, port: Option<u16>) -> Option<String> {
     )
 }
 
-/// The apps of a resolved repo config, or None when one is not in the shape the schema allows.
+/// None when one is not in the shape the schema allows.
 #[must_use]
 pub fn specs_of(config: &Value) -> Option<Vec<Spec>> {
     let apps = config.get("apps")?.as_array()?;
@@ -87,9 +84,7 @@ pub fn specs_of(config: &Value) -> Option<Vec<Spec>> {
     apps.iter().map(spec_of).collect()
 }
 
-/// The apps of a resolved repo config as far as stopping one needs them.
-///
-/// Every app counts, whatever its `when` and its readiness probe (neither changes whether a recorded process is alive).
+/// Every app counts, whatever its `when` and readiness probe: neither changes whether a recorded process is alive.
 /// An entry with no id or no `dir` is not an app and is left out.
 #[must_use]
 pub fn stoppable_of(config: &Value) -> Vec<Spec> {
@@ -116,7 +111,7 @@ pub fn stoppable_of(config: &Value) -> Vec<Spec> {
         .collect()
 }
 
-/// A readiness probe, or None for one not in the shape the schema allows.
+/// None for a probe not in the shape the schema allows.
 fn ready_of(rec: &Value) -> Option<Ready> {
     Some(match rec.get("kind")?.as_str()? {
         "http" => {
@@ -167,7 +162,6 @@ pub fn spec_of(app: &Value) -> Option<Spec> {
     })
 }
 
-/// A repo's apps in a workspace.
 #[derive(Debug, Clone)]
 pub struct Found {
     pub repo: String,
@@ -190,7 +184,7 @@ pub fn log_path(root: &Path, ws: &str, repo: &str, id: &str) -> PathBuf {
     apps_dir(root, ws, repo).join(format!("{id}.log"))
 }
 
-/// The record of an app, none when it is missing or names a pid a group signal must not reach (0 and 1).
+/// None when missing, or when it names a pid a group signal must not reach (0 and 1).
 #[must_use]
 pub fn read_record(root: &Path, ws: &str, repo: &str, id: &str) -> Option<Record> {
     let raw: Value =

@@ -1,5 +1,5 @@
-//! The group a card sits in: `ob_state`'s grouping over the card the server sent, plus what only the sidebar knows (a failed
-//! read, a kept merge, a stalled stop, a local review waiting).
+//! The group a card sits in: `ob_state`'s grouping over the card the server sent, plus what only
+//! the sidebar knows (a failed read, a kept merge, a stalled stop, a local review waiting).
 
 use ob_proto::agent::AgentState;
 use ob_state::{Block, Group, GroupFacts, Rank, busy_headline, rank_of};
@@ -24,7 +24,7 @@ impl Lane {
     }
 }
 
-/// Whether the agent is at rest (`isResting` of `src/watch.ts`).
+/// Whether the agent is at rest.
 pub(crate) const fn is_resting(state: Option<&AgentState>) -> bool {
     matches!(
         state,

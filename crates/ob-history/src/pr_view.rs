@@ -1,4 +1,4 @@
-//! The text of `overbridge history --by prs` (`prLines` and `cycleLines` of `src/history-report.ts`).
+//! The text of `overbridge history --by prs`.
 
 use serde_json::Value;
 
@@ -7,9 +7,9 @@ use crate::report::{duration, field, pad_end, text};
 
 /// What the text says with no PR row.
 pub(crate) const NO_PRS: &str =
-    "no PRs linked yet: they appear after `ob stats export` or a workspace removal reads them";
+    "no PRs linked yet. They appear after `ob stats export` or a workspace removal reads them";
 
-/// `ago(ms)` of the PR views: `n/a` or the duration.
+/// `n/a` or the duration.
 fn span(row: &Value, key: &str) -> String {
     row.get(key)
         .and_then(Value::as_f64)

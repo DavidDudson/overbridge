@@ -185,7 +185,7 @@ pub fn diagnostics_reply(answer: &Answer) -> (u16, Value) {
 const MAX_LOCATIONS: usize = 100;
 
 const REFERENCES_CAVEAT: &str =
-    "server view, confirm with text search before delete or signature change";
+    "server view. Before delete or signature change, confirm with text search";
 
 /// The HTTP status and body of an answer to `method`. Every body carries `state`.
 #[must_use]

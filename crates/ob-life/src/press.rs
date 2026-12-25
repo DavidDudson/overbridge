@@ -1,8 +1,8 @@
 //! `top press <key> [--ws name]`: queue a button key for the top panel of a tab.
 //!
-//! The press is one `<ms> <key>` line appended to `<meta>/top-press/<tab>`, which the panel of that tab watches and empties.
-//! The tab is `--ws`, else the multiplexer's current tab. Unlike TypeScript, which read `top`'s options before the action, the
-//! options are read after `press`: `top --ws x press k` is not served.
+//! One `<ms> <key>` line appended to `<meta>/top-press/<tab>`, which that tab's panel watches and empties.
+//! The tab is `--ws`, else the multiplexer's current one. Options are read after `press`: `top --ws x press
+//! k` is not served.
 
 use std::io::Write as _;
 
@@ -30,7 +30,7 @@ pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         .value("ws")
         .map(str::to_owned)
         .or_else(|| ctx.mux.current_tab())
-        .ok_or_else(|| Failure::say("not on a tab; pass --ws"))?;
+        .ok_or_else(|| Failure::say("not on a tab. Pass --ws"))?;
 
     if key.chars().count() != 1 || !PRESS_KEYS.contains(key.as_str()) {
         return Err(Failure::say(format!(

@@ -1,6 +1,7 @@
-//! The PR context bundle: everything an agent rebuilds by hand when it picks a PR up, read once and kept so a later read costs no
-//! GitHub call. Pure: the query, its parser, the conflict reader over an injected git, the freshness rule.
-//! `context_store.rs` keeps the bundles and `status.rs` reads them.
+//! The PR context bundle: what an agent needs to pick up a PR, read once so later reads cost no GitHub call.
+//!
+//! Pure: query, parser, conflict reader (injected git), freshness rule. `context_store.rs` keeps bundles,
+//! `status.rs` reads them.
 
 use ob_prlist::is_rabbit_check;
 use serde::{Deserialize, Serialize};
@@ -385,7 +386,7 @@ fn reviewer_of(number: &Value) -> Option<ContextReviewer> {
     })
 }
 
-/// One reply of `context_query`. A PR GitHub does not have is an error, so it is never cached as empty.
+/// One reply of `context_query`; a missing PR is an error, so never cached as empty.
 ///
 /// # Errors
 /// GitHub's own message, or that it has no such PR.
@@ -501,10 +502,9 @@ fn unknown(reason: String) -> ConflictFacts {
     }
 }
 
-/// Behind and ahead of the base, and the files a merge of the base into the head would conflict in.
+/// Behind/ahead of the base and the files a base merge would conflict in, by commit id on the clone's objects.
 ///
-/// Measured by commit id on the
-/// clone's own objects, so no ref has to be current and no worktree is touched; commits missing from the clone say so.
+/// No ref need be current and no worktree is touched; commits missing from the clone say so.
 pub async fn conflict_of<Gql: Git + Sync>(
     git: &Gql,
     base_sha: &str,
@@ -609,11 +609,10 @@ const fn older(at: u64, now: u64, max: u64) -> bool {
     now.saturating_sub(at) > max || at.saturating_sub(now) > max
 }
 
-/// Whether `bundle` still answers (`dirty`: a write the server knows of since it was read).
+/// Whether `bundle` still answers (`dirty`: a write the server knows of since the read).
 ///
-/// A write drops it and a finished PR never
-/// expires. Otherwise it is served for `UNPROBED_TTL_MS`, and past that only while the store, having looked at the PR since the
-/// bundle was read, still sees the same head, update time and check state.
+/// A write drops it; a finished PR never expires. Otherwise served for `UNPROBED_TTL_MS`, past that only while
+/// the store, having looked at the PR since the read, sees the same head, update time and check state.
 #[must_use]
 pub fn is_fresh(bundle: &PrContext, probe: Option<&ContextProbe>, dirty: bool, now: u64) -> bool {
     if dirty {

@@ -1,4 +1,4 @@
-//! What the views read besides history, handed over by the TypeScript side as one JSON file (config and links stay in TypeScript).
+//! What the views read besides history, handed over by the caller as one JSON file (config and links are the caller's).
 
 use ob_proto::gui::TaskCounts;
 use serde::Deserialize;

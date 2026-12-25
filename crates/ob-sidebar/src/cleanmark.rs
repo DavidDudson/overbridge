@@ -1,5 +1,4 @@
-//! The agent's cleanup mark and local review, read against the worktrees (`markLive`, `markText` and `readHeadSha` of
-//! `src/cleanup-mark.ts`, the review part of `parseLocalFacts` in `src/progress-facts.ts`).
+//! The agent's cleanup mark and local review, read against the worktrees.
 
 use std::collections::BTreeMap;
 
@@ -38,7 +37,7 @@ pub fn mark_text(reason: &str, items: &[String]) -> String {
     }
 }
 
-/// Whether `text` is a full commit id: 40 to 64 lowercase hex digits.
+/// A full commit id: 40 to 64 lowercase hex digits.
 fn is_sha(text: &str) -> bool {
     (40..=64).contains(&text.len())
         && text

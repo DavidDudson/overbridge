@@ -1,13 +1,10 @@
-//! Running `git`, `claude` and `pnpm`: one trait, so the commands are tested without any of them.
-
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-/// How long one command may run before it is killed (as the TypeScript `run` did).
+/// A longer command is killed.
 const LIMIT: Duration = Duration::from_mins(15);
 
-/// How a command went.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     pub ok: bool,
@@ -16,7 +13,6 @@ pub struct Run {
 }
 
 impl Run {
-    /// A run that did not start or did not pass.
     pub(crate) const fn failed(stderr: String) -> Self {
         Self {
             ok: false,
@@ -25,7 +21,7 @@ impl Run {
         }
     }
 
-    /// Stdout and stderr, each trimmed, the empty ones left out, joined by a newline: the text of an error message.
+    /// Stdout and stderr trimmed, empty ones dropped, joined by a newline.
     pub(crate) fn combined(&self) -> String {
         [self.stdout.trim(), self.stderr.trim()]
             .iter()
@@ -36,13 +32,11 @@ impl Run {
     }
 }
 
-/// Runs a command in a folder and reports how it went.
 pub trait Runner {
-    /// Run `cmd` (program first), in `cwd` when given; a program that cannot start is a failed run, not an error.
+    /// `cmd` is the program first. A program that cannot start is a failed run, not an error.
     fn run(&self, cmd: &[String], cwd: Option<&Path>) -> Run;
 }
 
-/// The real processes, each killed past a time limit.
 #[derive(Debug, Clone, Copy)]
 pub struct System;
 

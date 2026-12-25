@@ -3,14 +3,12 @@
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
-/// One long option: its name with the dashes, and whether it takes a value.
 #[derive(Debug, Clone, Copy)]
 pub struct Opt {
     pub name: &'static str,
     pub value: bool,
 }
 
-/// What a command line holds, in the order given.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Parsed {
     values: Vec<(&'static str, String)>,
@@ -19,7 +17,7 @@ pub struct Parsed {
 }
 
 impl Parsed {
-    /// The last value given for `name`.
+    /// The last one given wins.
     #[must_use]
     pub fn value(&self, name: &str) -> Option<&str> {
         self.values
@@ -29,25 +27,22 @@ impl Parsed {
             .map(|(_, text)| text.as_str())
     }
 
-    /// The words that are not options, in order.
     #[must_use]
     pub fn positionals(&self) -> &[String] {
         &self.positionals
     }
 
-    /// Whether the flag `name` was given.
     #[must_use]
     pub fn flag(&self, name: &str) -> bool {
         self.flags.contains(&name)
     }
 }
 
-/// A word that reads as an option, so a value cannot be it.
 fn option_like(word: &str) -> bool {
     word.chars().count() > 1 && word.starts_with('-')
 }
 
-/// What Node refuses a command line for; the text is what it throws.
+/// The text is what Node throws.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ArgError {
     #[error(
@@ -64,8 +59,6 @@ pub enum ArgError {
     TakesNone(&'static str),
 }
 
-/// Parse `args` against `options`.
-///
 /// # Errors
 /// The refusal Node's `parseArgs` throws: an option not in `options`, a value missing or option-like, or a value given to a flag.
 pub fn parse(args: &[String], options: &[Opt]) -> Result<Parsed, ArgError> {

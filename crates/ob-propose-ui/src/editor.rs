@@ -1,11 +1,12 @@
-//! The editor a user edit opens (`editorCommand` and `openEditor` in `src/change-proposal-apply.ts`).
+//! The editor a user edit opens.
 
 use std::path::Path;
 use std::process::Command;
 
-/// The command that opens `abs` at `line` and waits until the user is done, none when no editor is set.
+/// The command that opens `abs` at `line` and waits until the user is done; none when no editor is set.
 ///
-/// `OVERBRIDGE_IDE` (the editor the top panel's button uses) first, then `VISUAL` and `EDITOR`; a terminal editor takes `+line`, a graphical one its own `--wait`.
+/// Order: `OVERBRIDGE_IDE` (the top panel button's editor), `VISUAL`, `EDITOR`. A terminal editor takes `+line`, a
+/// graphical one its own `--wait`.
 #[must_use]
 pub(crate) fn editor_command(
     get: &dyn Fn(&str) -> Option<String>,
@@ -60,7 +61,7 @@ pub(crate) fn editor_command(
     Some(command)
 }
 
-/// Opens the editor at the change; the error message when there is no editor or it failed. The caller has handed the terminal over.
+/// Returns an error message when there is no editor or it failed. The caller has handed the terminal over.
 #[must_use]
 pub(crate) fn open_editor(abs: &Path, line: u64) -> Option<String> {
     let get = |key: &str| std::env::var(key).ok();

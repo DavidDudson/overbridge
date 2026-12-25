@@ -8,7 +8,6 @@ use super::patterns::Patterns;
 /// How far past the opening parenthesis a test's quoted name is looked for, in UTF-16 units.
 const NAME_LOOKAHEAD: usize = 40;
 
-/// One test call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct TestBlock {
     pub(super) name: String,
@@ -18,7 +17,6 @@ pub(super) struct TestBlock {
     pub(super) body: String,
 }
 
-/// The 1-based line of byte `offset`.
 fn line_at(text: &str, offset: usize) -> usize {
     text.as_bytes()
         .iter()
@@ -96,7 +94,7 @@ fn call_end(patterns: &Patterns, masked: &str, call: &Range<usize>) -> Option<us
     })
 }
 
-/// The `test(...)` / `it(...)` calls of a file, with `.each(table)(name, fn)` read as one call.
+/// The `test(...)` / `it(...)` calls of a file; `.each(table)(name, fn)` is one call.
 #[must_use]
 pub(super) fn test_blocks(patterns: &Patterns, src: &str) -> Vec<TestBlock> {
     let masked = mask(src);

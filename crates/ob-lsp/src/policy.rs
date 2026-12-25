@@ -1,7 +1,6 @@
-//! The decisions that bound the servers, with no process and no clock in sight.
+//! The decisions that bound the servers: when a crashed one is retried, a quiet one stopped, and which makes room.
 //!
-//! Time is a [`Duration`] since an epoch the caller picks (the daemon's start), so every rule is a pure function of its
-//! inputs: when a crashed server is tried again, when a quiet one is stopped, and which one makes room for a new one.
+//! No process or clock: time is a [`Duration`] since an epoch the caller picks (the daemon's start).
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -9,25 +8,21 @@ use std::time::Duration;
 
 use crate::config::{OnFull, Restart};
 
-/// A server is one language in one project root. Two worktrees of a repo are two keys.
+/// One language in one project root: two worktrees of a repo are two keys.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Key {
-    /// The project root the server was started in.
     pub root: PathBuf,
-    /// The language name from the config's server list.
+    /// From the config's server list.
     pub lang: String,
 }
 
-/// What to do about a crash.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Retry {
-    /// Start it again once this long has passed.
     After(Duration),
     /// Too many crashes inside the window: stay failed and answer "unavailable".
     GiveUp,
 }
 
-/// Counts the crashes of one server and answers with a growing wait, then gives up.
 #[derive(Debug, Clone)]
 pub struct Supervisor {
     policy: Restart,
@@ -35,7 +30,6 @@ pub struct Supervisor {
 }
 
 impl Supervisor {
-    /// A server that has not crashed yet.
     #[must_use]
     pub const fn new(policy: Restart) -> Self {
         Self {
@@ -44,7 +38,6 @@ impl Supervisor {
         }
     }
 
-    /// Record a crash at `now` and say what follows.
     pub fn record_crash(&mut self, now: Duration) -> Retry {
         let window = to_std(self.policy.window);
         while self
@@ -73,31 +66,23 @@ fn to_std(value: ob_units::Duration) -> Duration {
     Duration::from_millis(u64::from(value.millis()))
 }
 
-/// What the admission rule sees of a running server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
-    /// Which server.
     pub key: Key,
     /// When it last answered a query.
     pub last_used: Duration,
-    /// Whether a query is in flight; such a server is never evicted.
+    /// A busy server is never evicted.
     pub busy: bool,
 }
 
-/// Whether a new server may start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Admission {
-    /// There is room.
     Admit,
-    /// There is room once this least recently used idle server is stopped.
     Evict(Key),
-    /// Every server is busy: refuse the start.
     Full,
 }
 
-/// Room for one more server, given the running ones, the cap and what to do at it.
-///
-/// At the cap, `OnFull::Refuse` never touches a running server: the new one is turned away.
+/// At the cap, `OnFull::Refuse` turns the new one away and never touches a running server.
 #[must_use]
 pub fn admit(running: &[Candidate], max_servers: usize, on_full: OnFull) -> Admission {
     if running.len() < max_servers {
@@ -116,26 +101,22 @@ pub fn admit(running: &[Candidate], max_servers: usize, on_full: OnFull) -> Admi
         })
 }
 
-/// Whether a server unused since `last_used` has been quiet for `timeout`.
 #[must_use]
 pub fn is_idle(last_used: Duration, now: Duration, timeout: Duration) -> bool {
     now.saturating_sub(last_used) >= timeout
 }
 
-/// One workspace's build folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folder {
-    /// The workspace the folder belongs to.
     pub ws: String,
-    /// What it holds.
     pub bytes: u64,
-    /// How long since anything in it changed.
+    /// Since anything in it changed.
     pub age: Duration,
-    /// Whether a server is using it now; such a folder is never chosen.
+    /// A folder in use is never chosen.
     pub in_use: bool,
 }
 
-/// The folders to delete, quietest first, until the rest fit `budget`.
+/// Quietest first, until the rest fit `budget`.
 #[must_use]
 pub fn over_budget(folders: &[Folder], budget: u64) -> Vec<String> {
     let mut total: u64 = folders.iter().map(|folder| folder.bytes).sum();

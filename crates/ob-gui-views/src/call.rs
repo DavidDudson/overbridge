@@ -9,6 +9,7 @@ const REQUEST_APPROVE: &str = "request-approve";
 const REQUEST_DENY: &str = "request-deny";
 /// The action that types a message into a workspace's agent.
 const SEND: &str = "send";
+const SHIP_REQUEST: &str = "ship-request";
 /// The action that decides a proposal at the revision the user was shown.
 const PROPOSAL_DECIDE: &str = "proposal-decide";
 /// The action that hides a workspace's local-review mark from every frontend's list.
@@ -66,6 +67,12 @@ pub fn send_call(workspace: &str, text: &str) -> ActionCall {
         SEND,
         [("workspace", workspace.into()), ("text", text.into())],
     )
+}
+
+/// Asks the agent of `workspace` to ship, signed as the person's own request so it runs without asking.
+#[must_use]
+pub fn ship_request_call(workspace: &str) -> ActionCall {
+    ActionCall::new(SHIP_REQUEST, [("workspace", workspace.into())])
 }
 
 /// Wakes the iceboxed `workspace` and types `prompt` to it when it starts.

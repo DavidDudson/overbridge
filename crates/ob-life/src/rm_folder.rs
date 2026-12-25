@@ -1,4 +1,4 @@
-//! Deleting a workspace's folder and the files it keeps outside it (`removeFolder` of `src/commands.ts`).
+//! Deleting a workspace's folder and the files it keeps outside it.
 
 use std::cell::RefCell;
 use std::io::Write;
@@ -37,11 +37,11 @@ fn kept_files(ws: &str) -> Vec<String> {
     .into()
 }
 
-/// `rm -rf`: a missing path is fine, a link is removed and not followed. Any other fault ends the removal, as `rmSync` throws it.
+/// `rm -rf`: a missing path is fine, a link is removed and not followed. Any other fault ends the removal.
 fn remove_any(path: &Path) -> Result<(), RemoveError> {
     let stuck = |fault: std::io::Error| {
         failed(format!(
-            "could not remove {}: {fault}; the workspace is partly removed",
+            "could not remove {}: {fault}. The workspace is partly removed",
             path.display()
         ))
     };
@@ -113,7 +113,7 @@ fn drop_scratch(folder: &Folder<'_>, err: &mut dyn Write) {
     if !stuck.is_empty() {
         drop(writeln!(
             err,
-            "warning: could not unregister {} from the shared clone; run git worktree prune there",
+            "warning: could not unregister {} from the shared clone. Run git worktree prune there",
             stuck.join(", ")
         ));
     }

@@ -1,5 +1,5 @@
-//! `ship prepare` against the document the TypeScript printed: `tests/golden/ship/<case>.{world.json,out}` hold what `prepareShip` returned over the replies in
-//! the world file, which this replays through a fake of the process boundary (git, gh, config, state).
+//! `ship prepare` goldens: `tests/golden/ship/<case>.{world.json,out}` hold the document, replayed through a fake
+//! process boundary (git, gh, config, state).
 
 use std::path::PathBuf;
 

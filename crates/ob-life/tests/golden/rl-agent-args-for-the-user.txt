@@ -1,5 +1,5 @@
 exit 1
-overbridge: --env and agent arguments are for the user: run overbridge relaunch yourself, in a terminal; an agent can set only --no-code-mode, --chrome and the model (overbridge model)
+overbridge: --env and agent arguments are for the user. Run overbridge relaunch yourself, in a terminal. An agent can set only --no-code-mode, --chrome and the model (overbridge model)
 --- state
 {
   "version": 1,

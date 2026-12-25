@@ -1,4 +1,4 @@
-//! The rows of one card and the headers between lanes (`entryLines`, `entryHeight`, `startsLane` of `src/sidebar.ts`).
+//! The rows of one card and the headers between lanes.
 
 use ob_proto::agent::AgentState;
 use ob_termtext::{Color, bold, colorize, dim, fit, inverse, strip_control, text_width};
@@ -30,7 +30,6 @@ const BADGE_INLINE_COLS: usize = 12;
 const MIN_CUT_COLS: usize = 4;
 const SEGMENT_GAP: &str = " · ";
 const GROUP_GLYPH: &str = "▸";
-/// The glyphs of the `@perf` panel's check badge.
 const RUNNING_CHECK: &str = "\u{f04e6}";
 const WAITING_CHECK: &str = "\u{f051f}";
 /// A heavy check's icon takes this colour, running or waiting; the glyph says which.
@@ -107,7 +106,7 @@ fn lead_of(entry: &Entry, index: i64) -> String {
     format!("{hint} {} ", entry.glyph)
 }
 
-/// The unstyled title rows of an entry: a workspace's digit hint and glyph lead the first, the rest are indented under the text.
+/// The unstyled title rows of an entry: a workspace's digit hint and glyph lead the first, the rest indent under the text.
 fn title_rows(entry: &Entry, index: i64, inner: usize, max_rows: usize) -> Vec<String> {
     let lead = lead_of(entry, index);
     let lead_cols = text_width(&lead);
@@ -164,7 +163,7 @@ fn has_problem(entry: &Entry) -> bool {
         || entry.marks.unsaved
 }
 
-/// The gauge to show on the status line: only while the agent works and no fault, cleanup, sweep, unsaved or icebox note has the line.
+/// Only while the agent works and no fault, cleanup, sweep, unsaved or icebox note has the line.
 fn gauge_for(entry: &Entry) -> Option<String> {
     let noted = has_problem(entry) || non_empty(entry.idle_hint.as_ref()).is_some();
 
@@ -190,7 +189,7 @@ fn pr_chips(entry: &Entry) -> Option<String> {
     ))
 }
 
-/// What shares the right edge of the status row: the gauge while working, else the PR chips when the bar does not already show the one PR.
+/// The right edge: the gauge while working, else PR chips unless the bar already shows the one PR.
 fn edge_for(entry: &Entry) -> Option<String> {
     gauge_for(entry).or_else(|| {
         if entry.progress.is_some() && entry.prs.len() <= 1 {
@@ -332,7 +331,7 @@ fn decorated_status(
     }
 }
 
-/// Where `part` starts in `line`, counted in UTF-16 units as TypeScript's `slice(...).length` counts.
+/// Where `part` starts in `line`, in UTF-16 units.
 fn start_of(line: &str, part: Option<&str>) -> Option<usize> {
     let wanted = part.filter(|text| !text.is_empty())?;
     let at = line.find(wanted)?;
@@ -340,14 +339,14 @@ fn start_of(line: &str, part: Option<&str>) -> Option<usize> {
     line.get(..at).map(|prefix| prefix.encode_utf16().count())
 }
 
-/// `line` in the status colour, with the elapsed time in its own tint and each bar cell in its own colour, where they are still on the line after fitting.
+/// Time tint and bar cell colours apply only to what is still on the line after fitting.
 fn paint_status(line: &str, status: &StatusLine) -> String {
     let chars: Vec<char> = line.chars().collect();
     let tint = status.tint.as_ref();
     let bar = status.bar.as_deref();
     let tint_from = start_of(line, tint.map(|found| found.text.as_str()));
     let glyphs: Vec<char> = bar.map_or_default(bar_text).chars().collect();
-    // the bar leads the text; fitting may have cut it, so look for the longest part of it still on the line
+    // fitting may have cut the bar, so look for its longest part still on the line
     let bar_from = (0..glyphs.len()).find_map(|cut| {
         let prefix: String = glyphs
             .iter()
@@ -402,7 +401,7 @@ fn paint_status(line: &str, status: &StatusLine) -> String {
     out
 }
 
-/// The one row of a compact card, `inner` columns wide: digit, glyph, the item id (the label when it has none) in the card's title tone, then the progress bar in its cell colours when it fits.
+/// Digit, glyph, item id (else the label), then the progress bar when it fits.
 fn compact_row(entry: &Entry, index: i64, selected: bool, inner: usize) -> String {
     let head = format!(
         "{}{}",
@@ -478,7 +477,7 @@ fn counts_text(counts: &crate::entry::Counts) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(SEGMENT_GAP))
 }
 
-/// An orchestration card's inline status, highest priority first: the fault, the agent's state with its elapsed time, the tab's badge, the counters, the last turn.
+/// Highest priority first: fault, agent state and elapsed time, tab badge, counters, last turn.
 fn inline_segments(entry: &Entry, now: f64) -> Vec<Segment> {
     if let Some(fault) = non_empty(entry.fault.as_ref()) {
         return vec![Segment {
@@ -755,7 +754,7 @@ pub fn entry_height(entry: &Entry, index: i64, inner: usize, view: &CardView) ->
         .saturating_add(usize::from(entry.receipt.is_some()))
 }
 
-/// The rows of one entry, each `inner` columns wide: the current one inverse, others with a coloured status line; `view` can make it compact or the expanded card.
+/// Each row is `inner` columns: the current card inverse, others with a coloured status line.
 #[must_use]
 pub fn entry_lines(
     entry: &Entry,

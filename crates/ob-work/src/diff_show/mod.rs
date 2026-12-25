@@ -1,11 +1,12 @@
-//! `overbridge diff [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats] [--ws name]`: each claimed
-//! repo's diff, printed once, as `diff` of `src/panes.ts` does. The branch scope compares the worktree with the merge base of HEAD and
-//! the default branch; the turn scope compares the tree recorded when the last prompt began with the tree now. The focused mode (the
-//! default) collapses noise; the full mode draws the whole diff with difftastic, else delta, else git (`diff_render`).
+//! `overbridge diff [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats]
+//! [--ws name]`: each claimed repo's diff, printed once.
 //!
-//! `--toggle scope|mode|context` flips one switch of the saved view instead, and `--overlay` opens the viewer overlay.
-//! The command is total: nothing here is left to TypeScript. A config that does not load gives the default settings, so a bad
-//! config never hides a diff, and a git that fails in the focused mode shows the plain render instead.
+//! Branch scope compares the worktree with the merge base of HEAD and the default branch; turn scope compares
+//! the tree recorded at the last prompt with the tree now. Focused mode (default) collapses noise; full mode
+//! draws every change from `ob-diff`'s rows (`diff_render`).
+//!
+//! `--toggle scope|mode|context` flips a switch of the saved view instead; `--overlay` opens the viewer overlay. A config that does not load gives
+//! the defaults, so it never hides a diff; a git failure in focused mode shows the plain render.
 
 use std::collections::HashSet;
 use std::fmt::Write as _;
@@ -21,10 +22,11 @@ use serde_json::Value;
 
 use crate::diff_git::DiffGit;
 use crate::diff_overlay::Overlay;
-use crate::diff_render::{Place, Render, Tool, ignores_comments, pick_tool, render_repo};
+use crate::diff_render::{Place, Render, ignores_comments, plain_git, render_repo};
 use crate::diff_toggle::toggle;
 use crate::diff_ws::{Failure, workspace};
 use crate::node_args::{Parsed, parse};
+use crate::viewer::rows::UNCUT;
 use crate::{Exit, Io};
 
 /// The most a `git diff` may take.
@@ -102,7 +104,7 @@ fn noise_kinds() -> String {
     Noise::ALL.map(Noise::as_str).join(", ")
 }
 
-/// The flags the words hold; the error is what TypeScript says after `overbridge: `.
+/// The flags the words hold; the error is the line printed after `overbridge: `.
 fn flags_of(found: &Parsed) -> Result<Flags, Failure> {
     let names: Vec<&str> = found
         .value("keep")
@@ -118,7 +120,7 @@ fn flags_of(found: &Parsed) -> Result<Flags, Failure> {
                 .find(|noise| noise.as_str() == *name)
                 .ok_or_else(|| {
                     format!(
-                        "--keep: unknown noise {}; use {}",
+                        "--keep: unknown noise {}. Use {}",
                         serde_json::to_string(name).unwrap_or_default(),
                         noise_kinds()
                     )
@@ -249,7 +251,6 @@ struct Ctx<'a> {
     layers: Option<ob_config::RootLayers>,
     start: Option<Vec<(String, String)>>,
     columns: usize,
-    tool: Tool,
     ignore_comments: bool,
 }
 
@@ -317,8 +318,8 @@ fn is_blank(text: &str) -> bool {
         .is_empty()
 }
 
-/// The unified diff of two sides at the context: from the cache the hook filled when a turn stopped (two trees never change),
-/// else from git, which fills it; None when git fails.
+/// The unified diff at the context: from the cache the hook fills when a turn stops (two trees never change), else git, which fills it;
+/// None when git fails.
 pub(crate) fn read_raw(
     git: &dyn DiffGit,
     meta: &Path,
@@ -330,7 +331,7 @@ pub(crate) fn read_raw(
         return Some(text);
     }
     let args = focused_diff_args(context, base, target);
-    let text = git.raw(dir, &args, &[], DIFF_LIMIT)?;
+    let text = git.raw(dir, &args, DIFF_LIMIT)?;
 
     if let Some(tree) = target {
         write_cached_diff(meta, base, tree, context, &text);
@@ -341,17 +342,7 @@ pub(crate) fn read_raw(
 
 /// The focused diff of one repo; the plain render when git fails, so a failure never reads as no changes.
 fn focused(ctx: &Ctx<'_>, place: &Place<'_>, settings: &Settings) -> String {
-    let plain = || {
-        let render = Render {
-            columns: ctx.columns,
-            side_by_side: false,
-            paths: &[],
-            context: None,
-            ignore_comments: false,
-        };
-
-        render_repo(ctx.git, place, ctx.tool, &render)
-    };
+    let plain = || plain_git(ctx.git, place);
     let context = MIN_CONTEXT.max(settings.context).max(settings.relaxed);
     let Some(raw) = read_raw(
         ctx.git,
@@ -383,12 +374,12 @@ fn focused(ctx: &Ctx<'_>, place: &Place<'_>, settings: &Settings) -> String {
     text.unwrap_or_else(|_why| plain())
 }
 
-/// The files and lines a diff changed; the full mode hides whitespace changes.
+/// The files and lines a diff changed; the full mode hides trailing-whitespace changes.
 fn numstat(ctx: &Ctx<'_>, place: &Place<'_>) -> Numstat {
     let mut args: Vec<String> = ["diff", "--numstat", "-M"].map(str::to_owned).to_vec();
 
     if ctx.flags.full() {
-        args.push("-w".to_owned());
+        args.push("--ignore-space-at-eol".to_owned());
     }
     args.push(place.base.to_owned());
     args.extend(place.target.map(str::to_owned));
@@ -396,7 +387,7 @@ fn numstat(ctx: &Ctx<'_>, place: &Place<'_>) -> Numstat {
 
     Numstat::parse(
         &ctx.git
-            .raw(place.dir, &args, &[], DIFF_LIMIT)
+            .raw(place.dir, &args, DIFF_LIMIT)
             .unwrap_or_default(),
     )
 }
@@ -413,7 +404,12 @@ fn section(ctx: &Ctx<'_>, repo: &str) -> Option<Section> {
     };
     let text = if ctx.flags.full() {
         let render = Render {
-            columns: ctx.columns,
+            // an inline line is never cut: it is printed once, often into a pipe
+            columns: if ctx.flags.layout == Layout::SideBySide {
+                ctx.columns
+            } else {
+                UNCUT
+            },
             side_by_side: ctx.flags.layout == Layout::SideBySide,
             paths: &[],
             context: Some(if ctx.flags.relaxed {
@@ -422,9 +418,10 @@ fn section(ctx: &Ctx<'_>, repo: &str) -> Option<Section> {
                 settings.context
             }),
             ignore_comments: ctx.ignore_comments,
+            headers: true,
         };
 
-        render_repo(ctx.git, &place, ctx.tool, &render)
+        render_repo(ctx.git, &place, &render)
     } else {
         focused(ctx, &place, &settings)
     };
@@ -481,7 +478,7 @@ const fn empty_message(turn: bool, start: Option<&Vec<(String, String)>>) -> &'s
     match (turn, start) {
         (false, _) => "no changes",
         (true, Some(_)) => "no changes in the last turn",
-        (true, None) => "no turn recorded yet: send a prompt first",
+        (true, None) => "no turn recorded yet. Send a prompt first",
     }
 }
 
@@ -501,7 +498,6 @@ fn show(
         layers: ob_config::load_root_layers(&env.root.join("config.yml")).ok(),
         start: read_start(&env.meta(), ws).map(|(_, trees)| trees),
         columns: git.columns(),
-        tool: pick_tool(git),
         ignore_comments: ignores_comments(&env.meta(), ws),
     };
     let sections: Vec<Section> = repos

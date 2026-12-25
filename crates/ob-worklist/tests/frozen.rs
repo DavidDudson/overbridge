@@ -1,5 +1,3 @@
-//! The frozen view against what the TypeScript drew for the same state (recorded from `src/frozen.ts`).
-
 use ob_proto::state::State;
 use ob_worklist::{FrozenView, age, frozen_rows, render_frozen};
 use pretty_assertions::assert_eq;

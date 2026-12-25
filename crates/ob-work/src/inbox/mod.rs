@@ -1,6 +1,7 @@
-//! `overbridge inbox ls [--unread] [--json] | wait [--timeout <seconds>] [--json] | read [--peek] [--json] | push --category <c> --summary <text> [--body <text>] [--id <id>]`: the workspace inbox.
+//! The workspace inbox, in `ob_fs::inbox`'s file.
 //!
-//! The file is `ob_fs::inbox`'s.
+//! `overbridge inbox ls [--unread] [--json] | wait [--timeout <seconds>] [--json] | read [--peek] [--json] |
+//! push --category <c> --summary <text> [--body <text>] [--id <id>]`.
 
 #[cfg(test)]
 mod tests;
@@ -32,7 +33,8 @@ const USAGE: &str = "usage: overbridge inbox ls [--unread] [--json] [--ws name]\
 fn unread(events: &[Event]) -> Vec<Event> {
     let mut found: Vec<Event> = events
         .iter()
-        .filter(|event| event.read_at_ms.is_none())
+        // a signed request is left for the hook, the only delivery that can vouch for it
+        .filter(|event| event.read_at_ms.is_none() && !event.extra.contains_key("proof"))
         .cloned()
         .collect();
 
@@ -150,7 +152,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ws) = flags.ws.clone().or_else(|| env.name.clone()) else {
         return refuse(
             io,
-            "overbridge: not inside a workspace; cd into one or pass --ws <name>",
+            "overbridge: not inside a workspace. Either cd into one or pass --ws <name>",
         );
     };
 
@@ -193,8 +195,8 @@ fn ls(meta: &Path, ws: &str, flags: &Flags, io: &mut Io<'_>) -> Exit {
     Exit::Code(0)
 }
 
-/// What is unread now, else the first events stored from here on. An event another reader has already marked read
-/// still counts, since the hook's own waiter runs during a turn.
+/// Unread now, else the next events stored, including ones already marked read: the hook's waiter runs
+/// mid-turn.
 fn wait(meta: &Path, ws: &str, flags: &Flags, pace: &impl Pace, io: &mut Io<'_>) -> Exit {
     let limit = match flags.timeout.as_deref().map(str::parse::<u64>) {
         None => WAIT_DEFAULT_S,
@@ -319,7 +321,7 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
     });
 
     if !stored {
-        return refuse(io, "the inbox is locked; try again");
+        return refuse(io, "the inbox is locked. Try again");
     }
     // after the event: a retry of a failed push gets a new id, and so would a second task
     if let Some(asked) = asked.filter(|_| fresh)

@@ -11,7 +11,6 @@ use serde_json::{Number, Value};
 
 use crate::failure::Failure;
 
-/// Where a proposal stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Status {
     Proposed,
@@ -40,23 +39,21 @@ impl Status {
         }
     }
 
-    /// Still waiting for the user: proposed or drafted.
+    /// Proposed or drafted.
     pub(crate) const fn is_open(self) -> bool {
         matches!(self, Self::Proposed | Self::Drafted)
     }
 }
 
-/// One stored proposal.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Proposal {
     pub(crate) id: String,
-    /// The workspace that asked.
     pub(crate) ws: String,
-    /// What the agent wants and why, in its words.
+    /// In the agent's words.
     pub(crate) why: String,
     pub(crate) status: Status,
     pub(crate) created_at: f64,
-    /// A unified diff of the root config.yml, and the workspace that drafted it.
+    /// Unified diff of the root config.yml, and its drafter.
     pub(crate) patch: Option<String>,
     pub(crate) drafted_by: Option<String>,
     pub(crate) decided_at: Option<f64>,
@@ -73,7 +70,6 @@ fn text_of(raw: &Value, key: &str) -> Option<String> {
     raw.get(key)?.as_str().map(str::to_owned)
 }
 
-/// A stored proposal, or none when the value is not one.
 fn parse(raw: &Value) -> Option<Proposal> {
     let object = raw.as_object()?;
     let version = object.get("v")?.as_f64()?;
@@ -109,7 +105,7 @@ pub(crate) fn read(meta: &Path, id: &str) -> Option<Proposal> {
     parse(&serde_json::from_str(&text).ok()?)
 }
 
-/// Every proposal on disk, oldest first.
+/// Oldest first.
 pub(crate) fn list(meta: &Path) -> Vec<Proposal> {
     let Ok(entries) = fs::read_dir(dir_of(meta)) else {
         return Vec::new();
@@ -129,7 +125,6 @@ pub(crate) fn list(meta: &Path) -> Vec<Proposal> {
     found
 }
 
-/// A file's text, or the operating system's message for why it cannot be read.
 pub(crate) fn read_text(file: &Path) -> Result<String, Failure> {
     fs::read_to_string(file).map_err(|err| {
         Failure::new(if err.kind() == ErrorKind::NotFound {
@@ -143,15 +138,13 @@ pub(crate) fn read_text(file: &Path) -> Result<String, Failure> {
     })
 }
 
-/// The root config's text.
 pub(crate) fn read_config(file: &Path) -> Result<String, Failure> {
     read_text(file)
 }
 
-/// How many proposals wait for the user.
 const OPEN_LIMIT: usize = 20;
 
-/// The longest reason, in UTF-16 units.
+/// In UTF-16 units.
 const WHY_LIMIT: usize = 2_000;
 
 fn open_ones(meta: &Path) -> Vec<Proposal> {
@@ -161,7 +154,7 @@ fn open_ones(meta: &Path) -> Vec<Proposal> {
         .collect()
 }
 
-/// A number the way JavaScript prints it: a whole value without a fraction.
+/// As JavaScript prints it: a whole value has no fraction.
 fn number(value: f64) -> Number {
     if value.fract() == 0.0 && value.abs() < 9.0e15 {
         Number::from(i64_from_f64(value))
@@ -170,7 +163,7 @@ fn number(value: f64) -> Number {
     }
 }
 
-/// A proposal as it is stored: keys in the order the TypeScript store wrote them.
+/// Keys in a fixed order.
 #[derive(Serialize)]
 struct Stored<'item> {
     #[serde(rename = "v")]
@@ -193,7 +186,7 @@ fn failed(err: impl std::fmt::Display) -> Failure {
     Failure::new(err.to_string())
 }
 
-/// Save `found` under `<meta>/proposals`, atomically, readable by the owner alone.
+/// Atomic, readable by the owner alone.
 pub(crate) fn write(meta: &Path, found: &Proposal) -> Result<(), Failure> {
     let dir = dir_of(meta);
     let stored = Stored {
@@ -232,12 +225,11 @@ pub(crate) fn write(meta: &Path, found: &Proposal) -> Result<(), Failure> {
     fs::rename(&tmp, &target).map_err(failed)
 }
 
-/// `text` without the white space JavaScript's `trim` removes at both ends.
+/// Trims the white space JavaScript's `trim` does.
 pub(crate) fn trimmed(text: &str) -> &str {
     text.trim_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
 }
 
-/// Save a new proposal from `ws` and give it back; the message when it may not be made.
 pub(crate) fn create(
     meta: &Path,
     ws: &str,
@@ -248,7 +240,7 @@ pub(crate) fn create(
     let why = trimmed(why);
     let full = || {
         Failure::new(format!(
-            "{OPEN_LIMIT} proposals are already open: the user has to apply or reject some first"
+            "{OPEN_LIMIT} proposals are already open. The user has to apply or reject some first"
         ))
     };
 

@@ -1,4 +1,4 @@
-//! Globs against what `Bun.Glob` matched over the same paths (`tests/golden/review-plan/globs.json`).
+//! Globs against `Bun.Glob` matches over the same paths (`tests/golden/review-plan/globs.json`).
 
 use std::path::Path;
 

@@ -1,10 +1,9 @@
-//! `overbridge help`, `-h`, `--help` and a bare `overbridge`: the command list and the external subcommands on `PATH`
-//! (`src/main.ts` `HELP`, `src/external.ts` `externalHelp`).
+//! `overbridge help`, `-h`, `--help` and a bare `overbridge`: the command list and the external subcommands on `PATH`.
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-/// The command list as TypeScript printed it (`tests/golden/help.txt` is this file and the golden case).
+/// The command list; the golden case reads the same file.
 const HELP: &str = include_str!("../tests/golden/help.txt");
 
 const EXTERNAL_PREFIX: &str = "overbridge-";
@@ -27,7 +26,7 @@ pub fn text(path: &str) -> String {
     out
 }
 
-/// A name `externalCommands` accepts: lower-case letters, digits and `-`, not starting with `-`.
+/// An external subcommand name: lower-case letters, digits and `-`, not starting with `-`.
 fn valid(name: &str) -> bool {
     let mut chars = name.chars();
 

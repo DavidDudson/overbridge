@@ -1,12 +1,11 @@
-//! Writes one `call` row for each tool call the server runs, whether a child or this process answers it.
-
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use crate::server::{Exec, Ran};
 
-/// An `Exec` that times the one it wraps and records the call: the CLI words (never their values), the exit code and how long it took.
+/// Times the wrapped `Exec` and records one `call` row per tool call: the CLI words (never their values), exit code and
+/// duration.
 #[derive(Debug)]
 pub(crate) struct Recorded {
     inner: Box<dyn Exec>,

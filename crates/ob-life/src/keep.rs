@@ -1,8 +1,8 @@
-//! `overbridge keep tick`: the layout and cleanup keepers that no pane owns.
+//! `overbridge keep tick`: layout and cleanup keepers no pane owns.
 //!
-//! One turn reopens a missing orchestration tab, brings Claude back in the tab in view, removes the workspaces that ended for good with
-//! their work pushed, and publishes what the reaper found for the sidebars to show. obd runs it every few seconds, so with no sidebar open
-//! the keepers still run, and two sidebars never run it twice.
+//! A turn reopens a missing orchestration tab, restores Claude in the viewed tab, removes workspaces ended for
+//! good with work pushed, and publishes the reaper's findings for sidebars. obd runs it every few seconds, so
+//! it runs with no sidebar open and never twice with two.
 
 use ob_ws::LaunchRole;
 use std::path::Path;

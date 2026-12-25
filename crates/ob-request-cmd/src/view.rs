@@ -1,10 +1,13 @@
-//! How a stored request reads to the person approving it. Drawn by overbridge from the stored fields, never by a model: the agent
-//! writes the argv and the reason, so each is shown escaped and the reason is labelled as the agent's (`src/request-view.ts`).
+//! How a stored request reads to the person approving it.
+//!
+//! Drawn from stored fields, never by a model: the agent writes the argv and reason, so both are escaped and the reason
+//! is labelled.
 
 use crate::store::{Record, Status};
 
-/// `text` as one quoted token with every character outside printable ASCII written as a \u escape (per UTF-16 unit), so no
-/// lookalike or direction control hides in it.
+/// `text` as one quoted token.
+///
+/// Every non-printable-ASCII character is a \u escape per UTF-16 unit, so no lookalike or direction control hides.
 pub(crate) fn escape_arg(text: &str) -> String {
     serde_json::Value::String(text.to_owned())
         .to_string()
@@ -16,7 +19,7 @@ pub(crate) fn escape_arg(text: &str) -> String {
         .collect()
 }
 
-/// The argv, one element a line, numbered, so spaces inside an argument cannot pass for a boundary between two.
+/// Numbered one a line, so a space inside an argument cannot pass for a boundary.
 fn argv_lines(argv: &[String]) -> Vec<String> {
     argv.iter()
         .enumerate()
@@ -24,7 +27,7 @@ fn argv_lines(argv: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// A span as `12s`, `3m` or `2h`, rounded the way JavaScript's `Math.round` does.
+/// `12s`, `3m` or `2h`, rounded as JavaScript's `Math.round`.
 pub(crate) fn age_text(ms: i64) -> String {
     let seconds = ms.saturating_add(500).div_euclid(1000).max(0);
 
@@ -41,11 +44,11 @@ pub(crate) fn short_id(id: &str) -> &str {
     id.get(..8).unwrap_or(id)
 }
 
-/// The origin line: tainted requests say why, and say what cannot be done with them.
+/// A tainted request says why and what cannot be done with it.
 fn origin_lines(record: &Record) -> Vec<String> {
     if !record.tainted {
         return vec![
-            "origin     no outside text seen this turn; still read the command".to_owned(),
+            "origin     no outside text seen this turn. Still read the command".to_owned(),
         ];
     }
     let mut lines = vec!["origin     TAINTED: approve once only".to_owned()];
@@ -60,8 +63,8 @@ fn origin_lines(record: &Record) -> Vec<String> {
     lines
 }
 
-/// Every stored string is shown through `escape_arg`: the agent writes the reason, the folder and the taint text, and none may carry a terminal
-/// escape or a newline.
+/// Every stored string goes through `escape_arg`: the agent writes them, so none may carry a terminal escape or
+/// newline.
 pub(crate) fn describe_request(record: &Record, now: i64) -> Vec<String> {
     let status = record.status_at(now);
     let left = if status == Status::Pending {
@@ -89,7 +92,7 @@ pub(crate) fn describe_request(record: &Record, now: i64) -> Vec<String> {
 
     if record.permission {
         lines.push(format!(
-            "status     {name}{left}; unanswered, it is declined and the agent carries on with other work"
+            "status     {name}{left}. If unanswered, it is declined and the agent continues with other work"
         ));
     } else {
         lines.push(format!(

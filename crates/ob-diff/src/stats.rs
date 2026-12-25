@@ -39,7 +39,6 @@ fn layout_count<'a>(cs: impl IntoIterator<Item = &'a Change>) -> usize {
     cs.into_iter().map(|ch| ch.layout).sum()
 }
 
-/// How much of the diff is left to read.
 #[must_use]
 pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
     let mut hidden: OrdMap<Noise, HiddenStats> = OrdMap::default();
@@ -115,7 +114,7 @@ const fn plural(name: usize) -> &'static str {
     if name == 1 { "" } else { "s" }
 }
 
-/// `overbridge diff --focused --stats`: the numbers behind the mini diff.
+/// The `overbridge diff --focused --stats` output.
 #[must_use]
 pub fn render_stats(text: &Stats) -> String {
     let mut rows = vec![
@@ -158,8 +157,6 @@ pub fn render_stats(text: &Stats) -> String {
     rows.join("\n")
 }
 
-/// The stats of a unified diff.
-///
 /// # Errors
 ///
 /// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.

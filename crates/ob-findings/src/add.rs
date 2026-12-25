@@ -1,4 +1,4 @@
-//! `findings add`: a finding the ingest could not see, checked as `findingFrom` and `add` did.
+//! `findings add`: a finding the ingest could not see.
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -10,7 +10,6 @@ use crate::record::Finding;
 use crate::store::Store;
 use crate::summary::summary_of;
 
-/// What an added finding looks like, for the message that names a wrong one.
 pub(crate) const EXAMPLE: &str = r#"{"source":"coderabbit","reviewer":"coderabbitai[bot]","file":"src/a.ts","line":12,"severity":"nit","summary":"one line","recommendation":"the full text"}"#;
 
 const SHAPE: &str = r#"expected an object like {"source":"coderabbit","reviewer":"coderabbitai[bot]","file":"src/a.ts","line":12,"severity":"nit","summary":"...","recommendation":"..."}"#;
@@ -31,7 +30,6 @@ fn pick(options: &[&'static str], value: Option<&Value>) -> Option<&'static str>
     options.iter().copied().find(|option| *option == wanted)
 }
 
-/// A string field cut to `max` units, or nothing when it is not a string.
 fn cut<'obj>(object: &'obj Map<String, Value>, key: &str, max: usize) -> &'obj str {
     js::utf16_prefix(
         object.get(key).and_then(Value::as_str).unwrap_or_default(),
@@ -54,7 +52,6 @@ fn whole_text(object: &Map<String, Value>, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// A finding from loose input, or why it is not one.
 fn finding_from(raw: &Value, ws: &str, now: u64) -> Result<Finding, Failure> {
     let Some(object) = raw.as_object() else {
         return Err(Failure(format!(
@@ -120,7 +117,7 @@ struct Recorded<'ids> {
     ids: &'ids [String],
 }
 
-/// Records every item as a finding, or none when any is wrong. The reply is the JSON line the command printed.
+/// All items or none.
 pub(crate) fn add(items: &[Value], ws: &str, now: u64, store: &Store) -> Result<String, Failure> {
     let mut found: Vec<Finding> = Vec::new();
     let mut problems: Vec<String> = Vec::new();

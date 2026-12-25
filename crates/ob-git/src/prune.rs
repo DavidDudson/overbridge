@@ -1,11 +1,9 @@
-//! The git questions `icebox --prune` and `--drop-worktree` ask about a path: is it ignored, is it tracked, and what ignored
-//! files would removing the worktree lose. The questions are methods of `CliGit` (`cli.rs`), each under the time limit, as `prunable` and `ignoredLeft` of `src/icebox.ts` did.
+//! The git questions `icebox --prune` and `--drop-worktree` ask about a path (methods of `CliGit` in `cli.rs`, under the time limit).
 
-/// Whether git tracks a path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tracked {
     No,
     Yes,
-    /// git failed or ran out of time, so it could not say.
+    /// git failed or timed out.
     Unknown,
 }

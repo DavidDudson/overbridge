@@ -1,4 +1,4 @@
-//! The panel-to-panel inference against what the TypeScript CLI computed over the same records: `tests/golden/review-infer.json`.
+//! The panel-to-panel inference against golden results: `tests/golden/review-infer.json`.
 
 use std::path::Path;
 

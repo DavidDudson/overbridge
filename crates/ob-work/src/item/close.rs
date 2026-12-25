@@ -1,9 +1,9 @@
-//! `item close <id> (--done | --partial) [--gap text | --gap-file f|-]` (`src/item-close.ts`): close an item, or comment that it
-//! is partly done, and file what was left undone under the same parent.
+//! `item close <id> (--done | --partial) [--gap text | --gap-file f|-]`: close an item, or comment it is partly
+//! done, and file the rest under the same parent.
 //!
-//! Steps run in order, the gap first and then the comment or the close, and each skips itself when its effect is already
-//! there: a gap item carrying the marker, a finished item, an identical comment. A step that fails prints the step, the
-//! steps already done and the command to run again as JSON, and exits 1.
+//! The gap is filed first, then the comment or close; each step skips itself when already done (gap item with
+//! the marker, finished item, identical comment). A failed step prints it, the steps done and the rerun command
+//! as JSON, and exits 1.
 
 use serde_json::Value;
 
@@ -86,8 +86,7 @@ struct Request {
     via_stdin: bool,
 }
 
-/// The line a gap item carries so a rerun finds it instead of filing it again. The id is normalised and the marker closed
-/// with a bracket, so item 12's marker is not found inside item 123's gap.
+/// The gap item's marker, so a rerun finds it. The normalised id is bracket-closed, so 12's marker is not found in 123's gap.
 pub(super) fn gap_marker(id: &str) -> String {
     format!(
         "[overbridge-gap-of: {}]",
@@ -262,7 +261,7 @@ fn request_of(id: &str, parsed: &Parsed, reach: &Reach<'_>) -> Result<Request, R
 
     if gap.as_deref().is_some_and(|text| text.trim().is_empty()) {
         return Err(Refusal(
-            "overbridge item close: the gap is empty; leave --gap out to file none".to_owned(),
+            "overbridge item close: the gap is empty. Leave --gap out to file none".to_owned(),
         ));
     }
 

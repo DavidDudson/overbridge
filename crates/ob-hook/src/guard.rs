@@ -1,8 +1,8 @@
-//! `ob-hook guard [--record]`: the `PreToolUse` guard in one process, as `guardMain` in `src/guard.ts`.
+//! `ob-hook guard [--record]`: the `PreToolUse` guard in one process.
 //!
-//! It decides the call ([`ob_guard::decide`]), keeps the denial
-//! the Stats tab counts, records the call as `run` does for `PreToolUse` (with `--record`), and answers: exit 2 and the reason on stderr to block, a JSON object on
-//! stdout for advice or for the orchestrator's safe removal.
+//! Decides the call ([`ob_guard::decide`]), keeps the denial the Stats tab counts, records the call
+//! as `run` does for `PreToolUse` (with `--record`), and answers: exit 2 and the reason on stderr
+//! to block, a JSON object on stdout for advice or for the orchestrator's safe removal.
 
 use std::sync::LazyLock;
 
@@ -26,7 +26,7 @@ use crate::util::str_field;
 /// A history file is cut to its newest half past this size (the same cap `run` uses).
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
-/// The longest reason a denial keeps, in UTF-16 code units (the TypeScript `slice` length).
+/// The longest reason a denial keeps, in UTF-16 code units.
 const MAX_REASON_UTF16_UNITS: usize = 160;
 
 /// What the process does: the exit code and what it prints.
@@ -46,7 +46,7 @@ static NUMBER: LazyLock<Regex> = LazyLock::new(|| re(r"\b\d+\b", "g"));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| re(r"\s+", "g"));
 static NON_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"[^a-z0-9]+", "g"));
 
-/// `normalizeReason`: paths, hashes and numbers collapse, so one rule with different arguments is one case.
+/// Collapses paths, hashes and numbers, so one rule with different arguments is one case.
 fn normalize_reason(text: &str) -> String {
     let cleaned = replace_with(&LEAD, text, false, |_| String::new());
     let cleaned = replace_with(&EXACT, &cleaned, true, |found| {
@@ -63,7 +63,7 @@ fn normalize_reason(text: &str) -> String {
     js::utf16_prefix(cleaned.trim(), MAX_REASON_UTF16_UNITS)
 }
 
-/// `ruleId("guard", …)`: `guard:<first six words of the reason>`.
+/// `guard:<first six words of the reason>`.
 fn rule_id(reason: &str) -> String {
     let lower = reason.to_lowercase();
     let words = replace_with(&NON_WORD, &lower, true, |_| " ".to_owned());
@@ -83,7 +83,7 @@ fn rule_id(reason: &str) -> String {
     )
 }
 
-/// `guardDenial`: the record for a call the guard blocked with `reason`; nothing of the command is kept but its class.
+/// The record for a call blocked with `reason`; only the command's class is kept.
 fn guard_denial(input: &Value, reason: &str, at: u64) -> Value {
     let tool = str_field(input, "tool_name")
         .filter(|tool| !tool.is_empty())
@@ -116,7 +116,7 @@ fn blocked(message: &str) -> Outcome {
     }
 }
 
-/// The answer when the guard ran out of time before deciding: a call that only reads goes ahead with a note, anything else is blocked.
+/// The answer when the guard times out: a read-only call goes ahead with a note, anything else is blocked.
 #[must_use]
 pub fn timed_out(tool: Option<&str>) -> Outcome {
     const READ_ONLY: [&str; 6] = ["Read", "Glob", "Grep", "WebFetch", "WebSearch", "TodoWrite"];
@@ -125,14 +125,14 @@ pub fn timed_out(tool: Option<&str>) -> Outcome {
     match tool {
         Some(tool) if READ_ONLY.contains(&tool) => Outcome {
             code: 0,
-            stdout: Some(json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": format!("{note}; it ran unchecked because {tool} only reads.") } }).to_string()),
+            stdout: Some(json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": format!("{note}. It ran unchecked because {tool} only reads.") } }).to_string()),
             stderr: None,
         },
-        _ => blocked(&format!("{note}; blocking to be safe. Retry the call.")),
+        _ => blocked(&format!("{note}. The call is blocked to be safe. Retry the call.")),
     }
 }
 
-/// The payload as the guard reads it; `None` when it is not a JSON object.
+/// `None` when the payload is not a JSON object.
 fn payload(raw: &str) -> Option<Value> {
     serde_json::from_str::<Value>(raw)
         .ok()
@@ -146,7 +146,7 @@ pub struct Call<'a> {
     pub record: bool,
 }
 
-/// The refusal of a first whole read of a long Rust or TypeScript file, when the rule runs at refuse-once and nothing else blocked the call.
+/// Refuses a first whole read of a long Rust or TypeScript file, at refuse-once and only if nothing else blocked.
 fn lsp_refusal(
     env: &Env,
     value: &Value,
@@ -167,7 +167,7 @@ fn lsp_refusal(
     )
 }
 
-/// Decide, record and answer one `PreToolUse` call. `raw` is the payload from stdin; `record` is `--record`.
+/// `raw` is the payload from stdin; `record` is `--record`.
 pub fn execute(
     env: &Env,
     call: &Call<'_>,
@@ -178,7 +178,7 @@ pub fn execute(
     let Call { raw, record } = *call;
     let Some(mut value) = payload(raw) else {
         return blocked(
-            "overbridge guard: internal error, blocking to be safe: the payload is not a JSON object",
+            "overbridge guard: internal error, the payload is not a JSON object. Blocking to be safe",
         );
     };
 
@@ -196,7 +196,7 @@ pub fn execute(
 
     let Ok(input) = serde_json::from_value::<hook::Input>(typed) else {
         return blocked(
-            "overbridge guard: internal error, blocking to be safe: the payload is not a hook input",
+            "overbridge guard: internal error, the payload is not a hook input. Blocking to be safe",
         );
     };
     let now = (ports.now)();
@@ -209,7 +209,7 @@ pub fn execute(
         Verdict::Allow | Verdict::Deferred(_) => (None, None),
     };
 
-    // history keeps each denial for the Stats tab; an agent outside any workspace has no history to write to
+    // denials are kept for the Stats tab; an agent outside any workspace has no history
     if let (Some(reason), Some(ws)) = (&reason, ws.as_deref().filter(|world| !world.is_empty())) {
         timer.run("denial", || {
             drop(append_trim(
@@ -294,8 +294,8 @@ mod tests {
     #[rstest]
     #[case("overbridge guard: nope", "nope")]
     #[case(
-        "cat /w/ws1/a.ts is outside workspace ws1; only /w/ws1 is accessible",
-        "cat <path> is outside workspace ws1; only <path> is accessible"
+        "cat /w/ws1/a.ts is outside workspace ws1. Only /w/ws1 is accessible",
+        "cat <path> is outside workspace ws1. Only <path> is accessible"
     )]
     #[case(
         "run exactly: `overbridge check app -- ls`",

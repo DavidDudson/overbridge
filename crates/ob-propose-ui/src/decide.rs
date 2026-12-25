@@ -1,9 +1,10 @@
-//! `propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]`: one decision of the review pane, made without a terminal.
-//! `edit` applies the diff and marks the proposal edited; opening the editor on the file is the pane's, as it needs the terminal.
+//! `propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]`: one review-pane decision without a
+//! terminal.
 //!
-//! The daemon runs this as the `proposal.decide` action, so the pane only sends the key it saw and the apply, the batch write and the
-//! typed revise message happen here, once, whichever frontend asked. A proposal the agent revised meanwhile, or one already decided, is
-//! left alone and the command fails: that is what stops two approvers from applying a diff twice.
+//! The daemon runs this as the `proposal.decide` action, so apply, batch write and revise message happen in one place.
+//!
+//! It fails on a proposal revised or decided meanwhile, so two approvers cannot apply a diff twice. `edit` applies the
+//! diff and marks the proposal edited; the pane opens the editor.
 
 use ob_propose::{Status, lock_decisions};
 
@@ -14,7 +15,7 @@ const USAGE: &str = "usage: propose-ui decide <id> <rev> <approve|deny|change|ed
 
 fn number(word: &str) -> Result<u64, String> {
     word.parse()
-        .map_err(|_unreadable| format!("{word} is not a number; {USAGE}"))
+        .map_err(|_unreadable| format!("{word} is not a number. {USAGE}"))
 }
 
 fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {
@@ -34,10 +35,10 @@ fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {
     Ok((number(id)?, number(rev)?, action))
 }
 
-/// Decide the proposal the words name: the word for what it became, or why it did not change.
+/// Returns the word for what the proposal became.
 ///
 /// # Errors
-/// When the words are not a decision, the proposal changed or was decided already, or the apply failed (its message).
+/// Not a decision, the proposal changed or was decided, or the apply failed.
 pub fn decide(deps: &ActDeps<'_>, words: &[String]) -> Result<String, String> {
     let (id, rev, action) = parse(words)?;
     let _one_at_a_time = lock_decisions(deps.meta, deps.ws)?;
@@ -84,7 +85,6 @@ mod tests {
         update_batch::<ModelError>(meta, WS, |batch| Ok(add(&batch, vec![item]).0)).expect("seed");
     }
 
-    /// A git that counts its applies and a pane that records what it typed.
     struct World {
         applies: RefCell<Vec<ApplyMode>>,
         typed: RefCell<Vec<String>>,

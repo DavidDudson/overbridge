@@ -1,5 +1,3 @@
-//! `show_review` against a recording multiplexer: the pane that shows the review must be focused.
-
 use std::cell::RefCell;
 use std::path::Path;
 
@@ -7,7 +5,7 @@ use ob_mux::{Mux, MuxPane, MuxResult, NewPane};
 use ob_propose::show_review;
 use pretty_assertions::assert_eq;
 
-/// A multiplexer that records focus and respawn calls; it is the process boundary of these tests.
+/// The process boundary of these tests.
 struct Fake {
     panes: Vec<MuxPane>,
     focused: RefCell<Vec<String>>,

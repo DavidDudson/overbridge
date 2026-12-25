@@ -1,7 +1,6 @@
 //! The GitHub board readers of `overbridge worklist refresh`: GitHub Projects and issue boards.
 //!
-//! Every reply shape TypeScript would trip over (a missing field, a value of the wrong type) is [`Fail::Unsupported`]: the
-//! refresh fails that source with its own note, since TypeScript's text there is the JavaScript engine's.
+//! A reply of the wrong shape (a missing field, a value of the wrong type) is [`Fail::Unsupported`]: the refresh fails that source with its own note.
 
 use std::collections::HashMap;
 use std::io::Read as _;
@@ -13,13 +12,13 @@ use serde_json::{Map, Value, json};
 
 use crate::worklist_values::Values;
 
-/// How long one `gh` or `jira` call may run, as `RUN_TIMEOUT_MS` in `src/util.ts`.
+/// How long one `gh` or `jira` call may run.
 const RUN_LIMIT: Duration = Duration::from_mins(15);
 
-/// Most pages read per repo, as `MAX_PAGES`.
+/// Most pages read per repo.
 const MAX_PAGES: usize = 50;
 
-/// What a finished command printed, trimmed as `run` in `src/util.ts` trims it.
+/// What a finished command printed, trimmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Out {
     pub ok: bool,
@@ -31,7 +30,7 @@ pub struct Out {
 pub trait Runner {
     fn run(&self, cmd: &[String]) -> Out;
 
-    /// Whether `program` can be started at all; a missing one fails with the JavaScript runtime's own wording.
+    /// Whether `program` can be started at all.
     fn available(&self, _program: &str) -> bool {
         true
     }
@@ -116,9 +115,9 @@ impl Runner for CommandRunner {
 /// Why a board could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fail {
-    /// TypeScript throws this message: the source adds a note and no rows.
+    /// The source adds a note with this message and no rows.
     Failed(String),
-    /// A reply shape (or other input) TypeScript would trip over with an engine error text.
+    /// A reply shape or other input that cannot be judged.
     Unsupported,
 }
 
@@ -141,7 +140,8 @@ impl std::fmt::Debug for Ctx<'_> {
 /// A column name to a status, as `columns` (`board.columns`, keys lower-cased) maps it.
 pub type Columns = HashMap<String, String>;
 
-/// `String.prototype.trim`: its whitespace is not Rust's (`U+0085` stays, `U+FEFF` goes).
+/// JavaScript's `String.prototype.trim`: its whitespace is not Rust's (`U+0085` stays, `U+FEFF`
+/// goes).
 #[must_use]
 pub fn js_trim(string: &str) -> &str {
     string.trim_matches(|ch: char| {
@@ -159,7 +159,6 @@ pub fn js_trim(string: &str) -> &str {
     })
 }
 
-/// `statusFromColumn`.
 #[must_use]
 pub fn status_from_column(column: Option<&str>, columns: &Columns) -> &'static str {
     let Some(column) = column.filter(|ch| !ch.is_empty()) else {
@@ -206,7 +205,6 @@ fn is_jira_key(id: &str) -> bool {
         && tail.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// `keyOf`.
 #[must_use]
 pub fn key_of(repo: &str, id: &str) -> String {
     if is_jira_key(id) {
@@ -271,7 +269,7 @@ pub const fn opt_obj(value: Option<&Value>) -> Result<Option<&Map<String, Value>
     }
 }
 
-/// A work row's JSON, its fields in the order TypeScript builds them.
+/// A work row's JSON, its fields in cache order.
 #[must_use]
 pub fn row_json(fields: Vec<(&str, Value)>) -> Value {
     Value::Object(
@@ -311,7 +309,6 @@ const BOARD_FIELDS: &str = "pageInfo{hasNextPage endCursor} nodes{number title u
 /// What an issue's place in the hierarchy, its PRs and its description are read from.
 const HIERARCHY_FIELDS: &str = "body repository{nameWithOwner} issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name}}} closedByPullRequestsReferences(first:5){nodes{number url title headRefName body repository{nameWithOwner}}}";
 
-/// `boardQuery`.
 fn board_query(scope: Scope) -> String {
     let assigned = scope == Scope::Assigned;
 
@@ -344,7 +341,6 @@ fn nodes_of(reply: &Value) -> Result<Option<&Value>, Fail> {
     Ok(issues)
 }
 
-/// `nextCursor`.
 fn next_cursor(reply: &Value) -> Result<Option<String>, Fail> {
     let info = member(nodes_of(reply)?, "pageInfo")?;
     let more = member(info, "hasNextPage")?;
@@ -369,7 +365,6 @@ fn truthy_name(value: Option<&Value>) -> Result<Option<String>, Fail> {
     }
 }
 
-/// `inScope`.
 fn in_scope(count: &Value, scope: Scope) -> Result<bool, Fail> {
     if scope != Scope::Unassigned {
         return Ok(true);
@@ -387,7 +382,7 @@ fn in_scope(count: &Value, scope: Scope) -> Result<bool, Fail> {
     Ok(unheld && on_board)
 }
 
-/// `boardColumn`: the `Status` of the first project item that has one.
+/// The `Status` of the first project item that has one.
 fn board_column(count: &Value) -> Result<Option<String>, Fail> {
     let Some(items) = member(Some(count), "projectItems")? else {
         return Ok(None);
@@ -407,7 +402,6 @@ fn board_column(count: &Value) -> Result<Option<String>, Fail> {
     Ok(None)
 }
 
-/// `statusFromLabels`.
 fn status_from_labels(labels: &[String]) -> &'static str {
     let none = Columns::new();
     let found: Vec<&str> = labels
@@ -676,7 +670,6 @@ pub(crate) fn add_hierarchy(
     Ok(())
 }
 
-/// `rowsFromGraphql`.
 fn rows_from_graphql(
     reply: &Value,
     repo: &str,
@@ -747,7 +740,7 @@ fn first_line(string: &str) -> &str {
     string.lines().next().unwrap_or("")
 }
 
-/// `githubLogin`: who `gh` is signed in as, kept per account for an hour in `values.json`.
+/// Who `gh` is signed in as, kept per account for an hour in `values.json`.
 fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
     let stamp = ctx.values.account_stamp(ctx.vars);
     let mut failure = String::new();
@@ -772,7 +765,7 @@ fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
 
     found.filter(|string| !string.is_empty()).ok_or_else(|| {
         Fail::Failed(format!(
-            "github: cannot tell who is signed in: gh api user failed: {}",
+            "github: cannot tell who is signed in. gh api user failed: {}",
             if failure.is_empty() {
                 "gh printed nothing"
             } else {
@@ -782,11 +775,11 @@ fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
     })
 }
 
-/// open issues of `slug` as work rows of `repo`.
+/// Open issues of `slug` as work rows of `repo`.
 ///
 /// # Errors
 ///
-/// Returns [`Fail::Failed`] with the `gh` failure text when a query fails, and [`Fail::Unsupported`] when a reply is not shaped as TypeScript expects.
+/// Returns [`Fail::Failed`] with the `gh` failure text when a query fails, and [`Fail::Unsupported`] when a reply has an unexpected shape.
 pub fn github_rows(ctx: &Ctx<'_>, slug: &str, repo: &str, columns: &Columns, scope: Scope) -> Rows {
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
     let name = name.split('/').next().unwrap_or("");
@@ -854,7 +847,7 @@ pub struct Project {
     pub statuses: Option<Vec<String>>,
 }
 
-/// `parseProject`: `<owner>/<number>`, or a bare number for `default_owner`.
+/// Parses `<owner>/<number>`, or a bare number for `default_owner`.
 pub fn parse_project(
     spec: &str,
     default_owner: Option<&str>,
@@ -888,11 +881,11 @@ pub const fn is_word_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-')
 }
 
-/// `projectRows`: items of a Projects v2 board that belong to `slug`.
+/// Items of a Projects v2 board that belong to `slug`.
 ///
 /// # Errors
 ///
-/// Returns [`Fail::Failed`] with the `gh` failure text when the item list cannot be read, and [`Fail::Unsupported`] when the reply is not shaped as TypeScript expects.
+/// Returns [`Fail::Failed`] with the `gh` failure text when the item list cannot be read, and [`Fail::Unsupported`] when the reply has an unexpected shape.
 pub fn project_rows(
     ctx: &Ctx<'_>,
     board: &Project,
@@ -940,7 +933,6 @@ pub fn project_rows(
     )
 }
 
-/// `rowsFromProject`.
 fn rows_from_project(
     reply: &Value,
     slug: &str,

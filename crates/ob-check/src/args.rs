@@ -7,24 +7,20 @@ use std::path::{Path, PathBuf};
 use ob_cli::Env;
 use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
 
-/// What the arguments after `check` ask for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Parse {
-    /// A plain `check [repo] -- <cmd>`.
     Run(Box<Parsed>),
     /// One of the `--changed`, `--assertions`, `--pre-commit` and `--graph-build` modes.
     Mode(Box<ModeRun>),
-    /// TypeScript fails with this text (exit 1).
+    /// Fail with this text (exit 1).
     Refuse(String),
 }
 
-/// Which of the check modes was asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mode {
     Changed,
     Assertions,
     PreCommit,
-    /// `--graph-build <target>`.
     GraphBuild(String),
 }
 
@@ -34,7 +30,7 @@ pub struct ModeRun {
     pub mode: Mode,
     pub at: Parsed,
     pub base: Option<String>,
-    /// `--targets`, split on commas and trimmed, empty entries dropped; none when none were given.
+    /// `--targets`, split on commas, trimmed, empty entries dropped; `None` when none were given.
     pub targets: Option<Vec<String>>,
     /// `-p`, split the same way.
     pub projects: Option<Vec<String>>,
@@ -42,7 +38,6 @@ pub struct ModeRun {
     pub affected: bool,
 }
 
-/// A plain check's arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parsed {
     pub repo: Option<String>,
@@ -74,20 +69,20 @@ use flags::{Command, Flags, read_flags};
 /// Compile a `--grep` source with JavaScript regular expression semantics.
 ///
 /// # Errors
-/// The text TypeScript fails with, usage included.
+/// The failure text, usage included.
 pub fn compile_grep(source: &str) -> Result<regress::Regex, GrepError> {
     regress::Regex::new(source).map_err(|_invalid| GrepError {
         text: source.to_owned(),
     })
 }
 
-/// What `Number(text)` is, when it matters here.
+/// How a numeric argument reads under JavaScript's `Number(text)`.
 #[derive(Debug, PartialEq, Eq)]
 enum Num {
     Int(i64),
     /// An integer too large to hold exactly.
     Huge,
-    /// NaN, a fraction or an infinity: `Number.isInteger` says no.
+    /// NaN, a fraction or an infinity: not an integer.
     NotInt,
 }
 
@@ -133,7 +128,7 @@ fn js_number(text: &str) -> Num {
     }
 }
 
-/// `StrDecimalLiteral` without `Infinity`: an optional sign, digits with an optional fraction, an optional exponent.
+/// A JavaScript decimal literal other than `Infinity`: optional sign, digits with optional fraction, optional exponent.
 fn is_decimal_literal(item: &str) -> bool {
     let body = item.strip_prefix(['+', '-']).unwrap_or(item);
     let (mantissa, exponent) = match body.split_once(['e', 'E']) {
@@ -165,7 +160,6 @@ fn positive(text: &str) -> Result<u64, ()> {
     }
 }
 
-/// Parse the arguments after `check`.
 pub fn parse(args: &[String]) -> Parse {
     let cut = args.iter().position(|left| left == "--");
     let before = cut.map_or(args, |ch| args.get(..ch).unwrap_or(args));
@@ -229,13 +223,12 @@ pub fn parse(args: &[String]) -> Parse {
     }))
 }
 
-/// The `usage` text of `overbridge shell` in `src/main.ts`.
+/// The usage line of `overbridge shell`.
 pub const SHELL_USAGE: &str = "usage: overbridge shell <repo> [--ws name] [--dir path] -- <cmd>...";
 
 /// Parse the arguments after `shell`.
 ///
-/// The result is a [`Parsed`] with only the repo, `--ws`, `--dir` and the command set; an option `shell` does not take is
-/// TypeScript's to word.
+/// The result is a [`Parsed`] with only the repo, `--ws`, `--dir` and the command set.
 #[must_use]
 pub fn parse_shell(args: &[String]) -> Parse {
     let cut = args.iter().position(|left| left == "--");
@@ -273,7 +266,7 @@ fn refuse<Elem>(text: impl Into<String>) -> Result<Elem, Stop> {
     Err(Stop::Refuse(text.into()))
 }
 
-/// `path.relative(from, to)` for absolute, normalised paths.
+/// The relative path between two absolute, normalised paths.
 pub(crate) fn js_relative(from: &Path, to: &Path) -> String {
     let from: Vec<_> = from.components().collect();
     let to: Vec<_> = to.components().collect();
@@ -291,14 +284,14 @@ pub(crate) fn js_relative(from: &Path, to: &Path) -> String {
     ups.chain(down).collect::<Vec<_>>().join("/")
 }
 
-/// `isInside` of `src/paths.ts`, quirks included: a first segment starting with `..` counts as outside.
+/// A first relative segment starting with `..` counts as outside.
 fn is_inside(child: &Path, parent: &Path) -> bool {
     let rel = js_relative(parent, child);
 
     rel.is_empty() || !rel.starts_with("..")
 }
 
-/// `repoOf` of `src/paths.ts`: the second folder under the root, unless either is hidden.
+/// The repo is the second folder under the root, unless either folder is hidden.
 fn repo_of(root: &Path, dir: &Path) -> Option<String> {
     let rel = js_relative(root, dir);
 
@@ -312,7 +305,7 @@ fn repo_of(root: &Path, dir: &Path) -> Option<String> {
         .then(|| repo.to_owned())
 }
 
-/// Object keys in the order JavaScript lists them: array indexes ascending, then the rest as they were added.
+/// JavaScript key order: array indexes ascending, then the rest in insertion order.
 fn js_key_order<'a>(keys: impl Iterator<Item = &'a String>) -> Vec<String> {
     let (mut indexes, others): (Vec<&String>, Vec<&String>) =
         keys.partition(|key_k| is_index(key_k));
@@ -322,7 +315,7 @@ fn js_key_order<'a>(keys: impl Iterator<Item = &'a String>) -> Vec<String> {
     indexes.into_iter().chain(others).cloned().collect()
 }
 
-/// The workspace `ws` of the state file and the repos it holds, in the order TypeScript lists them.
+/// The repos the workspace `ws` holds, in JavaScript key order.
 fn workspace_repos(env: &Env, ws: &str) -> Result<Vec<String>, Stop> {
     let meta = env.meta();
     let state: Json = match std::fs::read_to_string(meta.join("state.json")) {
@@ -354,7 +347,6 @@ fn workspace_repos(env: &Env, ws: &str) -> Result<Vec<String>, Stop> {
 pub struct Located {
     pub ws: String,
     pub repo: String,
-    /// Every repo of the workspace.
     pub repos: Vec<String>,
     /// The working folder, moved by `--dir`.
     pub cwd: PathBuf,
@@ -364,7 +356,7 @@ fn worktree(env: &Env, ws: &str, repo: &str) -> PathBuf {
     resolve(&env.root, &Path::new(ws).join(repo))
 }
 
-/// `requireWs`, `enterDir` (when `--dir` is given) and `checkRepo`, in that order.
+/// Require a workspace, enter `--dir` when given, then check the repo, in that order.
 ///
 /// # Errors
 /// [`Stop::Refuse`] with the text of the failure.
@@ -375,7 +367,7 @@ pub fn locate(env: &Env, parsed: &Parsed) -> Result<Located, Stop> {
         .or_else(|| env.name.clone())
         .filter(|writer| !writer.is_empty());
     let Some(ws) = ws else {
-        return refuse("not inside a workspace; cd into one or pass --ws <name>");
+        return refuse("not inside a workspace. Either cd into one or pass --ws <name>");
     };
     let repos = workspace_repos(env, &ws)?;
     let cwd = match &parsed.dir {
@@ -442,14 +434,14 @@ fn enter_dir(
         let whose = repo.unwrap_or_else(|| format!("every repo of {ws}"));
 
         return refuse(format!(
-            "--dir {dir} resolves to {}, outside {whose}: give a folder inside the repo, relative to its worktree (--dir libs/ui)",
+            "--dir {dir} resolves to {}, outside {whose}. Give a folder inside the repo, relative to its worktree (--dir libs/ui)",
             target.display()
         ));
     }
 
     if !target.is_dir() {
         return refuse(format!(
-            "--dir {dir}: no folder at {}; give a folder relative to the repo's worktree (--dir libs/ui)",
+            "--dir {dir}: no folder at {}. Give a folder relative to the repo's worktree (--dir libs/ui)",
             target.display()
         ));
     }
@@ -462,7 +454,6 @@ fn enter_dir(
 pub struct Target {
     pub ws: String,
     pub repo: String,
-    /// The repo's worktree.
     pub dir: PathBuf,
     /// Where the command runs: the working folder when it is inside the worktree, else the worktree.
     pub cwd: PathBuf,
@@ -478,7 +469,7 @@ impl Target {
     }
 }
 
-/// `inRepoShell` up to the shell: the membership check, the worktree and the repo's config with the root layers.
+/// Check membership, then read the worktree and the repo's config with the root layers.
 ///
 /// # Errors
 /// [`Stop::Refuse`] with the text of the failure.

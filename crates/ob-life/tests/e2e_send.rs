@@ -1,6 +1,6 @@
-//! `send` and the watch effects that tell an agent something: each lands as one event in the workspace's inbox.
+//! `send` and agent-notifying watch effects: each lands as one event in the workspace's inbox.
 //!
-//! obd is a fake on a private socket and tmux a private server, so nothing here touches the user's sessions.
+//! obd is a fake on a private socket and tmux a private server, so the user's sessions are untouched.
 
 mod common;
 mod tmux;

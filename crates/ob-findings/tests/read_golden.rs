@@ -1,4 +1,4 @@
-//! Replays `golden/read.json` (recorded from the TypeScript `findings ls|stats` over seeded stores, the clock fixed) and asserts the output and exit code.
+//! Replays `golden/read.json` (`findings ls|stats` over seeded stores, the clock fixed) and asserts the output and exit code.
 
 use std::collections::BTreeMap;
 use std::error::Error;

@@ -1,5 +1,3 @@
-//! The timeouts view against what `src/perf-timeouts.ts` drew for the same rows (`tests/golden/timeouts.json`, recorded from the TypeScript).
-
 use std::collections::HashMap;
 
 use ob_perf::{ListCursor, TIMEOUT_COLUMNS, TimeoutRow, ViewFrame, list_timeouts, render_timeouts};

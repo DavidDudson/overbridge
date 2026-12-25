@@ -1,5 +1,3 @@
-//! `prices`, `timeouts`, `gh-bulk`, `perf` and `guard`.
-
 use super::{
     Block, block, check_bool, default_gh_bulk, default_root, default_timeouts, not_false,
     regex_value,

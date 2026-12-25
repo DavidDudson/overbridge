@@ -38,7 +38,7 @@ const fn is_js_whitespace(ch: char) -> bool {
     ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
 }
 
-/// UTF-16 units of the last `n` units of `text`, as JS `slice(-n)` cuts them (it may split a surrogate pair).
+/// The last `num` UTF-16 units of `text`; may split a surrogate pair.
 fn last_units(text: &str, num: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
     if units.len() <= num {
@@ -171,7 +171,7 @@ fn millis_of(string: &str) -> Option<u64> {
     }
 }
 
-/// The one real sleep of the supervisor: its loops poll the wall clock like the original did.
+/// The one real sleep of the supervisor: its loops poll the wall clock.
 pub fn pause(ms: u64) {
     thread::park_timeout(Duration::from_millis(ms));
 }
@@ -436,8 +436,8 @@ fn spawn(spec: &Launch) -> io::Result<Child> {
 
 /// Run the command in its own process group and watch it until it exits, times out or stalls.
 ///
-/// A stopped run's group gets TERM, then KILL after `kill_grace_ms`, and the result carries 124 or 137.
-/// `on_start` gets the group leader's pid.
+/// A stopped run's group gets TERM, then KILL after `kill_grace_ms`, and the result carries
+/// 124 or 137. `on_start` gets the group leader's pid.
 ///
 /// # Errors
 ///
@@ -542,8 +542,8 @@ pub fn supervise(
 
 /// Stop a queued or running check.
 ///
-/// Its owner kills the command's group (KILL after the grace period), records the run
-/// as killed and drops the ticket; with no owner left, the group is killed and the ticket dropped here.
+/// Its owner kills the command's group (KILL after the grace period), records the run as killed and
+/// drops the ticket; with no owner left, the group is killed and the ticket dropped here.
 pub fn stop_ticket(item: &Ticket, dir: &Path) {
     if let Some(owner) = group_pid(item.pid)
         && kill_process(owner, Signal::TERM).is_ok()
@@ -562,14 +562,14 @@ pub fn stop_ticket(item: &Ticket, dir: &Path) {
 #[must_use]
 pub fn reap_message(item: &Ticket) -> String {
     format!(
-        "overbridge check: the holder from {} died; killing what it left running: {}",
+        "overbridge check: the holder from {} died. Killing what it left running: {}",
         item.ws, item.command
     )
 }
 
 /// A workspace's check would not die after `SIGKILL`.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("could not stop {alive} for {ws}; kill it, then retry")]
+#[error("could not stop {alive} for {ws}. Kill it, then retry")]
 pub struct StopError {
     /// The workspace whose checks were being stopped.
     pub ws: String,
@@ -594,8 +594,7 @@ fn stopped(item: &Ticket, dir: &Path) -> bool {
 
 /// Stop every check `ws` has queued or running (see `stop_ticket`) and return once each one's command is gone.
 ///
-/// A caller can then remove the files it was using. Gives owners `kill_grace_ms + 5 s` to stop their run.
-/// Returns how many tickets it stopped.
+/// A caller can then remove the files it was using. Gives owners `kill_grace_ms + 5 s` to stop their run. Returns how many tickets it stopped.
 ///
 /// # Errors
 ///
@@ -925,7 +924,7 @@ mod tests {
         assert_eq!(
             said,
             vec![
-                "overbridge check: the holder from ghost died; killing what it left running: sleep 30"
+                "overbridge check: the holder from ghost died. Killing what it left running: sleep 30"
                     .to_owned()
             ]
         );

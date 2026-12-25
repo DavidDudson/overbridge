@@ -1,10 +1,6 @@
-//! Rules over files that are not Rust: `Cargo.toml` and `clippy.toml`.
-
 use crate::Violation;
 
-/// Rule id: a crate does not opt into the workspace lints.
 pub const LINTS: &str = "lints-workspace";
-/// Rule id: a `cargo-machete` ignore with no comment saying why.
 pub const MACHETE: &str = "machete-comment";
 /// Rule id: a core crate's `clippy.toml` differs from `clippy.core.toml`.
 pub const CLIPPY_COPY: &str = "core-clippy";
@@ -65,8 +61,8 @@ pub fn machete_comments(path: &str, text: &str) -> Vec<Violation> {
     out
 }
 
-/// A core crate carries a byte-for-byte copy of the template, because a crate's `clippy.toml` replaces
-/// the root one instead of merging with it. `actual` is `None` when the file is missing.
+/// A core crate carries a byte-for-byte copy of the template, since a crate's `clippy.toml` replaces the root one.
+/// `actual` is `None` when the file is missing.
 #[must_use]
 pub fn core_clippy(path: &str, template: &str, actual: Option<&str>) -> Option<Violation> {
     match actual {

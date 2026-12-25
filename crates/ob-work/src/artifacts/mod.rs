@@ -1,6 +1,5 @@
 //! `overbridge artifacts ls|view|add|viewer`: list, view and register what a workspace wrote for the user.
-//!
-//! Twin of `src/artifacts-cmd.ts`; a failure is worded here as `overbridge: <message>`, exit 1.
+//! A failure is `overbridge: <message>`, exit 1.
 
 mod markdown;
 mod scan;
@@ -325,7 +324,7 @@ fn add(ctx: &Ctx<'_>, source: Option<&str>, flags: &Flags, io: &mut Io<'_>) -> R
     };
     let Some(ws) = flags.ws.clone().or_else(|| ctx.env.name.clone()) else {
         return Err(Failure::new(
-            "not inside a workspace; cd into one or pass --ws <name>".to_owned(),
+            "not inside a workspace. Either cd into one or pass --ws <name>".to_owned(),
         ));
     };
     if !has_workspace(ctx, &ws) {

@@ -2,8 +2,10 @@
   "ws": "ws1",
   "cache": {
     "at": 1760000000000,
-    "headline": "ENG-1: do it",
+    "headline": "ENG-1 do it",
     "title": "do it",
+    "priority": "high",
+    "priorityIcon": "P",
     "links": [
       {
         "label": "ENG-1",
@@ -35,7 +37,12 @@
           "humanThreads": 1,
           "checksPending": true,
           "decision": "APPROVED",
-          "behind": true
+          "behind": true,
+          "checks": {
+            "passed": 3,
+            "pending": 1,
+            "failing": []
+          }
         }
       }
     ],

@@ -1,4 +1,4 @@
-//! `Number(text)` as JavaScript reads it: what the `--days` flag was parsed with.
+//! `Number(text)` as JavaScript reads it: how `--days` is parsed.
 
 use crate::js;
 
@@ -6,7 +6,7 @@ fn all_digits(text: &str) -> bool {
     text.chars().all(|ch| ch.is_ascii_digit())
 }
 
-/// A decimal literal: an optional sign, digits with an optional point (one side may be empty, not both), an optional exponent.
+/// Optional sign, digits with optional point (one side may be empty, not both), optional exponent.
 fn is_decimal(body: &str) -> bool {
     let unsigned = body.strip_prefix(['+', '-']).unwrap_or(body);
     let (mantissa, exponent) = unsigned
@@ -25,7 +25,7 @@ fn is_decimal(body: &str) -> bool {
         && exponent_ok
 }
 
-/// `0x`, `0o` and `0b` literals, which take no sign.
+/// `0x`, `0o` and `0b` take no sign.
 fn radix(body: &str) -> Option<f64> {
     let (digits, base) =
         [("0x", 16_u32), ("0o", 8), ("0b", 2)]
@@ -52,7 +52,6 @@ fn radix(body: &str) -> Option<f64> {
     )
 }
 
-/// `Number(text)`.
 pub(crate) fn to_number(text: &str) -> f64 {
     let body = js::trim(text);
 

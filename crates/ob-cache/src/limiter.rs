@@ -34,7 +34,7 @@ impl Limiter {
         })
     }
 
-    /// Resolves once a slot is free; the slot is held until the [`Permit`] drops.
+    /// The slot is held until the [`Permit`] drops.
     pub(crate) fn acquire(self: &Arc<Self>) -> Acquire {
         Acquire {
             limiter: Arc::clone(self),
@@ -43,7 +43,7 @@ impl Limiter {
         }
     }
 
-    /// Fetches running and fetches waiting for a slot.
+    /// (running, waiting).
     pub(crate) fn counts(&self) -> (usize, usize) {
         let state = lock(&self.state);
 
@@ -74,7 +74,6 @@ impl Limiter {
     }
 }
 
-/// A held slot.
 pub(crate) struct Permit(Arc<Limiter>);
 
 impl Drop for Permit {

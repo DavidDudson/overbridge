@@ -19,13 +19,13 @@ use crate::panes::{
 use crate::picker::{View, hit, render};
 use crate::repos::{branch_of, initial_selection, repo_names};
 
-/// How often the list redraws while its tab is focused, so its open marker follows the panel.
+/// Redraw while the tab is focused, so the open marker follows the panel.
 const LIST_POLL_MS: i64 = 2_000;
 
-/// What a sync of one checkout may take: it can clone a repo.
+/// A sync can clone a repo.
 const SYNC_LIMIT: Duration = Duration::from_mins(15);
 
-/// What a sync's stderr said, read to its end on a thread of its own so a full pipe never stalls the child.
+/// Drained on its own thread so a full pipe never stalls the child.
 fn read_all(pipe: Option<std::process::ChildStderr>) -> impl FnOnce() -> String + Send + 'static {
     move || {
         let mut text = String::new();
@@ -38,7 +38,7 @@ fn read_all(pipe: Option<std::process::ChildStderr>) -> impl FnOnce() -> String 
     }
 }
 
-/// The note a finished sync leaves for the list, empty when it said nothing and succeeded.
+/// Empty when it said nothing and succeeded.
 fn sync_message(status: Option<std::process::ExitStatus>, said: &str) -> String {
     let Some(done) = status else {
         return "sync failed: timed out".to_owned();
@@ -59,15 +59,13 @@ fn sync_message(status: Option<std::process::ExitStatus>, said: &str) -> String 
     format!("sync failed: {said}")
 }
 
-/// Whether a repo has its checkout, after one was asked for.
 enum Checkout {
-    /// There is one; the note its sync left, if any.
+    /// With the note its sync left, if any.
     Ready(Option<String>),
-    /// There is none; why.
+    /// Why there is none.
     Missing(String),
 }
 
-/// The list's state.
 struct List<'a> {
     host: Host<'a>,
     meta: PathBuf,
@@ -75,7 +73,7 @@ struct List<'a> {
     selected: usize,
     message: Option<String>,
     open: Option<String>,
-    /// The repo a key or click asked for, opened by [`Pane::work`].
+    /// Opened by [`Pane::work`].
     asked: Option<String>,
 }
 
@@ -88,7 +86,7 @@ impl List<'_> {
         self.dir(repo).exists()
     }
 
-    /// Runs `overbridge explore sync <repo>` as a child; a message, empty on success.
+    /// Runs `overbridge explore sync <repo>` as a child; the message is empty on success.
     fn sync(&self, repo: &str) -> String {
         let Some((program, rest)) = self.host.self_command.split_first() else {
             return "sync failed: no command to run".to_owned();
@@ -111,7 +109,6 @@ impl List<'_> {
         sync_message(status, &said)
     }
 
-    /// Make a missing checkout: the note its sync left, or why there is none.
     fn ensure_checkout(&self, repo: &str) -> Checkout {
         if self.has_checkout(repo) {
             return Checkout::Ready(None);
@@ -130,7 +127,7 @@ impl List<'_> {
         })
     }
 
-    /// Check `repo` out if it has no checkout yet, stop the last repo's apps, and show its panel; a message for the list.
+    /// Also stops the last repo's apps; returns a message for the list.
     fn open_repo(&self, repo: &str) -> Option<String> {
         let before = open_panel_repo(&self.host.mux.list_panes());
         let shown = before.as_deref() == Some(repo);
@@ -158,7 +155,7 @@ impl List<'_> {
             .collect()
     }
 
-    /// Ask for `at`'s panel: the checkout and the panel are made by [`Pane::work`], after the list has drawn why it waits.
+    /// [`Pane::work`] makes the checkout and panel, after the list has drawn why it waits.
     fn ask(&mut self, at: usize) -> Flow {
         let Some(repo) = self.repos.get(at).cloned() else {
             return Flow::Stay;
@@ -258,7 +255,7 @@ impl Pane for List<'_> {
     }
 }
 
-/// Run the list in this terminal; the exit code. A terminal that cannot go raw is not a terminal.
+/// A terminal that cannot go raw is not a terminal.
 pub(crate) fn run(env: &Env, host: Host<'_>, err: &mut dyn std::io::Write) -> i32 {
     let meta = env.meta();
     let repos = repo_names(env.root.as_path());

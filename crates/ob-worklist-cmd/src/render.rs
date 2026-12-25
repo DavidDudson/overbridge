@@ -1,5 +1,3 @@
-//! The Tickets list and the ticket detail as screen rows.
-
 use std::collections::HashSet;
 
 use ob_decor::{
@@ -16,37 +14,34 @@ use ob_worklist::{
     status_glyph,
 };
 
-/// The legend under the list: the keys of `Keyset.worklist` the pane names.
+/// The keys of `Keyset.worklist` the pane names.
 const LIST_LEGEND: &str = "j/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   r refresh   q quit";
 
-/// The legend under a ticket's detail.
 const DETAIL_LEGEND: &str = "n start in a workspace   o open in browser   esc back   q quit";
 
-/// Rows the frame uses besides the item rows: top border, header, reasons, legend, bottom border.
+/// Top border, header, reasons, legend, bottom border.
 pub(crate) const CHROME: usize = 5;
 
-/// Rows the detail frame uses besides the facts: top border, legend, bottom border.
+/// Top border, legend, bottom border.
 const DETAIL_CHROME: usize = 3;
 
-/// Width of the epic column.
 const EPIC_WIDTH: usize = 24;
 
-/// Columns a row uses before the epic column: glyph, rank, ready, stream and item, with their gaps.
+/// Glyph, rank, ready, stream and item, with gaps.
 const ROW_PREFIX_WIDTH: usize = 35;
 
-/// The narrowest title the epic column may leave.
+/// The epic column never leaves the title narrower.
 const MIN_TITLE_WIDTH: usize = 20;
 
 /// Columns the frame's sides and padding take from a row.
 const SIDES: usize = 4;
 
-/// Longest item key a row shows.
+/// Longer item keys are cut.
 const KEY_WIDTH: usize = 14;
 
-/// The bell-off mark before a silenced ticket's title.
+/// Bell-off glyph.
 const MUTED_ICON: &str = "\u{f009b}";
 
-/// What the list draws beside its rows: where it scrolls to, how big it is, and the line under it.
 #[derive(Debug, Clone, Copy)]
 pub struct ListView<'a> {
     pub selected: usize,
@@ -54,16 +49,16 @@ pub struct ListView<'a> {
     pub height: usize,
     pub width: usize,
     pub message: &'a str,
-    /// What the last refresh failed with; the list on screen is the last good one.
+    /// What the last refresh failed with; the list shown is the last good one.
     pub notes: &'a [String],
     pub filter: &'a str,
     pub now_ms: i64,
-    /// The links of the silenced tickets.
+    /// Links of the silenced tickets.
     pub silenced: &'a HashSet<String>,
-    /// The legend of the bindings the pane has, appended to its own.
+    /// Appended to the pane's own legend.
     pub bound: &'a str,
     pub sort: Option<SortState>,
-    /// What the decorators of the Tickets list said: columns before the title and badges after it.
+    /// Columns before the title, badges after it.
     pub decor: Option<&'a ListDecor>,
 }
 
@@ -85,7 +80,7 @@ fn layout_of(list: &[Ranked], width: usize, decor: Option<&ListDecor>) -> Layout
         .any(|item| item.row.epic.as_ref().is_some_and(|epic| !epic.is_empty()))
         && inner >= room;
 
-    // a decorator's columns take what the title can spare beyond MIN_TITLE_WIDTH, the last ones giving way first
+    // decorator columns take what the title can spare beyond MIN_TITLE_WIDTH, last ones giving way first
     let fixed = ROW_PREFIX_WIDTH.saturating_add(if has_epic {
         EPIC_WIDTH.saturating_add(1)
     } else {
@@ -152,7 +147,7 @@ fn list_row(item: &Ranked, selected: bool, layout: &Layout, view: &ListView<'_>)
         .map(|row| row.badges.as_slice())
         .filter(|list| !list.is_empty())
     {
-        // a row with badges keeps them after its title, each in its own colour unless the row is selected or silenced
+        // badges keep their own colour unless the row is selected or silenced
         let head = fit(&before, layout.inner.min(text_width(&before)));
         let titled = title_cell(
             &title,
@@ -184,7 +179,6 @@ fn list_row(item: &Ranked, selected: bool, layout: &Layout, view: &ListView<'_>)
     })
 }
 
-/// The line under the list: the pane's message, the last good list's error, or the legend.
 fn status_row(view: &ListView<'_>, inner: usize) -> String {
     let shown = if view.message.is_empty() {
         view.notes.first().map_or_else(String::new, |first| {
@@ -195,7 +189,7 @@ fn status_row(view: &ListView<'_>, inner: usize) -> String {
                 String::new()
             };
 
-            format!("error: {first}{tail}; showing the last good list")
+            format!("error: {first}{tail}. Showing the last good list")
         })
     } else {
         view.message.to_owned()
@@ -218,7 +212,6 @@ fn status_row(view: &ListView<'_>, inner: usize) -> String {
     box_row(&dim(&fit(&legend, inner)))
 }
 
-/// The panel as screen rows: a table of ranked items with the selected row inverted, then the selected row's reasons and a legend.
 #[must_use]
 pub fn render_list(list: &[Ranked], view: &ListView<'_>) -> Vec<String> {
     let layout = layout_of(list, view.width, view.decor);
@@ -272,7 +265,6 @@ pub fn render_list(list: &[Ranked], view: &ListView<'_>) -> Vec<String> {
     rows
 }
 
-/// The detail view as screen rows: the item's facts, then a legend.
 #[must_use]
 pub fn render_detail(
     item: &Ranked,

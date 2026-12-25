@@ -1,5 +1,3 @@
-//! Running one multiplexer command.
-
 use std::io::{Read, Write as _};
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::{Command, Stdio};
@@ -7,7 +5,6 @@ use std::time::Duration;
 
 use ob_spawn::wait_within;
 
-/// What one command printed and whether it succeeded.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Outcome {
     pub ok: bool,
@@ -35,19 +32,19 @@ impl Outcome {
     }
 }
 
-/// Runs one multiplexer command; tests pass a fake to see the calls without a session.
+/// Tests pass a fake to see the calls without a session.
 pub trait Exec {
     fn run(&self, cmd: &[String]) -> Outcome;
 
-    /// Run `cmd` on the user's terminal, which it takes over until it ends: its exit code. A fake that has no terminal
-    /// runs it like any other command, so a failure is 1.
+    /// Runs on the user's terminal until it ends and returns the exit code; without a terminal a failure is 1.
     fn attach(&self, cmd: &[String]) -> i32 {
         i32::from(!self.run(cmd).ok)
     }
 }
 
-/// Runs the command as a child process with a time limit. A missing binary or a timeout reads as a failed call, the
-/// same as running outside a session.
+/// Runs a child with a time limit.
+///
+/// A missing binary or a timeout reads as a failed call, the same as running outside a session.
 #[derive(Debug, Clone, Copy)]
 pub struct System {
     pub timeout: Duration,

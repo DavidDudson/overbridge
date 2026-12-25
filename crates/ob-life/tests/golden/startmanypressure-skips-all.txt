@@ -1,8 +1,8 @@
 exit 1
 
 --- out
-5   skipped: machine under pressure; not started
-6   skipped: machine under pressure; not started
+5   skipped: machine under pressure. Not started
+6   skipped: machine under pressure. Not started
 0 started, 0 failed, 2 skipped
 --- state
 {

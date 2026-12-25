@@ -1,6 +1,7 @@
-//! `overbridge ci rerun|logs` (`src/ci-cmd.ts`, `src/ci-rerun-run.ts`, `src/ci-logs-run.ts`): rerun one failed check within the flake budget, or print the failing step output of a PR's checks or of a run.
+//! `overbridge ci rerun|logs`: rerun one failed check within the flake budget, or print failing step output of
+//! a PR's checks or a run.
 //!
-//! The reads and the pauses sit behind [`Host`] so the flows are tested against what the TypeScript printed; [`real::Real`] asks the server, then `gh`.
+//! Reads and pauses sit behind [`Host`] for golden tests; [`real::Real`] asks the server, then `gh`.
 
 mod logs;
 mod real;
@@ -22,7 +23,7 @@ use ob_gh::{Fetched, LogError};
 const USAGE: &str = "usage: overbridge ci rerun [repo] [--pr n] --check <name>\n       overbridge ci logs [repo] [--pr n | --run id] [--failed] [--tail n]";
 
 /// Why nothing waits on CI: the watch wakes the workspace when it fails.
-const NO_CI_WAIT: &str = "nothing waits on CI: push and stop, and overbridge's watch brings the workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr checks` (the `pr_checks` tool) reads the checks once";
+const NO_CI_WAIT: &str = "nothing waits on CI. Push, then stop. overbridge's watch brings the workspace back on a CI failure, conflict or review bot comment. To read the checks once, run `overbridge pr checks` (the `pr_checks` tool)";
 
 /// Lines of each failing step `ci logs` prints unless `--tail` says otherwise.
 const DEFAULT_TAIL: usize = 40;
@@ -79,10 +80,9 @@ fn tail_of(text: &str) -> Option<usize> {
 
 /// The `owner/name` of the repo `ci logs --run` reads: the named repo of the workspace, its only one, or the working folder's.
 fn slug_for_run(env: &Env, flags: &Flags) -> Result<String, Refusal> {
-    let ws =
-        flags.ws.as_deref().or(env.name.as_deref()).ok_or_else(|| {
-            Refusal::new("not inside a workspace; cd into one or pass --ws <name>")
-        })?;
+    let ws = flags.ws.as_deref().or(env.name.as_deref()).ok_or_else(|| {
+        Refusal::new("not inside a workspace. Either cd into one or pass --ws <name>")
+    })?;
     let held = claims(env, ws).ok_or_else(|| Refusal::new(format!("no workspace '{ws}'")))?;
     let names: Vec<&str> = held.iter().map(|(name, _, _)| name.as_str()).collect();
     let only = match names.as_slice() {

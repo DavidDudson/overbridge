@@ -165,9 +165,9 @@
   ],
   "outputs": {
     "allowed": "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"allow\"}}}",
-    "declined": "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"deny\",\"message\":\"The user declined this permission prompt. Do not retry it: carry on with other work that needs no permission, and note what was skipped in your report.\"}}}",
-    "timeout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"deny\",\"message\":\"Nobody answered this permission prompt in time, so it was skipped (declined). Do not retry it: carry on with other work that needs no permission, and note what was skipped in your report.\"}}}",
-    "gone": "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"deny\",\"message\":\"Nobody answered this permission prompt in time, so it was skipped (declined). Do not retry it: carry on with other work that needs no permission, and note what was skipped in your report.\"}}}",
-    "too-long": "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"deny\",\"message\":\"This permission prompt was declined because the call is too long to show for approval. Do not retry it as it is: split it into smaller calls, or carry on with other work, and note what was skipped in your report.\"}}}"
+    "declined": "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"deny\",\"message\":\"The user declined this permission prompt. Do not retry it. Continue with other work that needs no permission, and note in your report what you skipped.\"}}}",
+    "timeout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"deny\",\"message\":\"Nobody answered this permission prompt in time, so it was skipped (declined). Do not retry it. Continue with other work that needs no permission, and note in your report what you skipped.\"}}}",
+    "gone": "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"deny\",\"message\":\"Nobody answered this permission prompt in time, so it was skipped (declined). Do not retry it. Continue with other work that needs no permission, and note in your report what you skipped.\"}}}",
+    "too-long": "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"deny\",\"message\":\"This permission prompt was declined because the call is too long to show for approval. Do not retry it as it is. Split it into smaller calls, or continue with other work, and note in your report what you skipped.\"}}}"
   }
 }

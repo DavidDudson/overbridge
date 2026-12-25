@@ -1,4 +1,4 @@
-//! The agent state the hook records for a workspace, read into a card (`readAgentDetail`, `glyphFor` and `entryFor` of `src/agent-state.ts` and `src/sidebar.ts`).
+//! The agent state the hook records for a workspace, read into a card.
 
 use ob_proto::agent::AgentState;
 use serde_json::{Map, Value};
@@ -6,13 +6,13 @@ use serde_json::{Map, Value};
 use crate::entry::{Entry, Section};
 use crate::look::TabBadge;
 
-/// Shown when no state has been recorded, or it has gone stale.
+/// Shown for no recorded state or a stale one.
 const UNKNOWN_GLYPH: &str = "·";
 
-/// The longest a tool name or goal may be before it is not drawn.
+/// A longer tool name is not drawn.
 const TOOL_NAME_MAX: usize = 64;
 
-/// The longest a goal may be.
+/// A longer goal is not drawn.
 const GOAL_MAX: usize = 32;
 
 /// An `action` older than this is a call whose end the hook never saw.
@@ -42,7 +42,7 @@ pub struct AgentWorld<Alive> {
     pub alive: Alive,
 }
 
-/// How long a recorded state stays true: `busy` is refreshed by every tool call, `end` never goes stale.
+/// `busy` is refreshed by every tool call; `end` never goes stale.
 fn stale_ms(state: &str) -> f64 {
     match state {
         "busy" => 600_000.0,
@@ -51,7 +51,7 @@ fn stale_ms(state: &str) -> f64 {
     }
 }
 
-/// Whether `text` is a name the card may draw: 1 to 64 of letters, digits, `_`, `.`, `:` and `-`.
+/// 1 to 64 of letters, digits, `_`, `.`, `:` and `-`.
 fn is_tool_name(text: &str) -> bool {
     (1..=TOOL_NAME_MAX).contains(&text.len())
         && text
@@ -59,7 +59,7 @@ fn is_tool_name(text: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"_.:-".contains(&byte))
 }
 
-/// Whether `text` is a goal as the hook writes it: a letter, then letters and spaces, 32 at most.
+/// A letter, then letters and spaces, 32 at most.
 fn is_goal(text: &str) -> bool {
     text.len() <= GOAL_MAX
         && text
@@ -79,7 +79,7 @@ fn number_of(map: &Map<String, Value>, key: &str) -> Option<f64> {
     map.get(key).and_then(Value::as_f64)
 }
 
-/// The optional fields of a record, each kept only when it is well formed and not stale.
+/// Each field is kept only when well formed and not stale.
 fn detail_of(map: &Map<String, Value>, known: &str, agents: u64, now: f64) -> AgentDetail {
     let action_since = number_of(map, "actionSince");
     let action = text_of(map, "action").filter(|text| {

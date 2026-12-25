@@ -1,7 +1,6 @@
-//! The agent's review-finding writers, `findings taxonomy|dispose|add|link`, as library code for the `findings_*` tools: they record what an
-//! agent decided about the findings in `<meta>/findings/<workspace>.jsonl`, and the readers `ls` and `stats`. There is no CLI subcommand; the
-//! MCP server calls [`run`]. `ingest` reads a PR through `pr context`, which only the caller can run: `run` leaves it to the caller, who
-//! asks [`ingest_request`] for the words to run and hands what they printed to [`ingest_record`].
+//! The `findings_*` tools as library code (`taxonomy|dispose|add|link|ls|stats` over `<meta>/findings/<workspace>.jsonl`); no CLI subcommand, the MCP server calls [`run`].
+//!
+//! `ingest` reads a PR through `pr context`, which only the caller can run: it gets the words from [`ingest_request`] and hands the output to [`ingest_record`].
 
 mod add;
 mod args;
@@ -40,25 +39,20 @@ const USAGE: &str = "usage: overbridge findings taxonomy
        overbridge findings ls [--days <n>] [--source <s>] [--open] [--full] [--ws <name>] [--repo <name>] [--json]
        overbridge findings stats [--days <n>] [--ws <name>] [--repo <name>] [--json]";
 
-/// Where the command runs.
 #[derive(Debug, Clone, Copy)]
 pub struct Env<'path> {
     /// The folder holding `findings/`.
     pub meta: &'path Path,
     /// The workspace the process is bound to.
     pub name: Option<&'path str>,
-    /// The time now, in milliseconds since the epoch.
+    /// Milliseconds since the epoch.
     pub now_ms: u64,
 }
 
-/// What the command printed and how it exited.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reply {
-    /// The exit code.
     pub code: i32,
-    /// What it writes to stdout.
     pub stdout: String,
-    /// What it writes to stderr.
     pub stderr: String,
 }
 
@@ -91,7 +85,7 @@ fn workspace<'path>(env: &Env<'path>) -> Result<&'path str, Failure> {
     })
 }
 
-/// `--items` as a list of objects: one object or an array.
+/// One object or an array.
 fn items(text: Option<&str>, example: &str) -> Result<Vec<Value>, Failure> {
     let Some(text) = text else {
         return Err(format!("--items is required, e.g. --items '{example}'").into());
@@ -101,7 +95,7 @@ fn items(text: Option<&str>, example: &str) -> Result<Vec<Value>, Failure> {
         Ok(Value::Array(list)) => Ok(list),
         Ok(other) => Ok(vec![other]),
         Err(err) => Err(format!(
-            "--items is not valid JSON ({err}); got {}; expected e.g. {example}",
+            "--items is not valid JSON ({err}). Got {}. Expected e.g. {example}",
             js::utf16_prefix(text, 80)
         )
         .into()),
@@ -181,19 +175,13 @@ fn answer(sub: &str, rest: &[String], env: &Env<'_>) -> Result<Reply, Failure> {
     Ok(Reply::line(&text))
 }
 
-/// What `pr context --full --json` did, for [`ingest_record`].
 #[derive(Debug, Clone, Copy)]
 pub struct Context<'out> {
-    /// Its exit code.
     pub code: i32,
-    /// What it printed to stdout.
     pub stdout: &'out str,
-    /// What it printed to stderr.
     pub stderr: &'out str,
 }
 
-/// The `pr context` words that read the PR `findings ingest` was asked about.
-///
 /// `argv` is `["findings", "ingest", <words>...]`. A usage error, an option the command does not take or no workspace ends the call
 /// with its reply instead. None for any other command.
 #[must_use]
@@ -212,7 +200,6 @@ pub fn ingest_request(argv: &[String], env: &Env<'_>) -> Option<Result<Vec<Strin
     Some(asked.map_err(|failure| Reply::failed(&failure)))
 }
 
-/// Records the findings of the PR whose context `pr context --full --json` printed.
 #[must_use]
 pub fn ingest_record(context: &Context<'_>, env: &Env<'_>) -> Reply {
     if context.code != 0 {
@@ -239,7 +226,7 @@ pub fn ingest_record(context: &Context<'_>, env: &Env<'_>) -> Reply {
     answered.map_or_else(|failure| Reply::failed(&failure), |text| Reply::line(&text))
 }
 
-/// `argv` is `["findings", <sub>, <words>...]`. Answers `taxonomy`, `dispose`, `add`, `link`, `ls` and `stats`; any other word is none, left to the caller.
+/// `argv` is `["findings", <sub>, <words>...]`. Answers `taxonomy`, `dispose`, `add`, `link`, `ls` and `stats`; any other word is none.
 #[must_use]
 pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
     let [command, sub, rest @ ..] = argv else {

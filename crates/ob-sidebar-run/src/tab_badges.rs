@@ -1,5 +1,4 @@
-//! The badge of an orchestration tab: what the tab lists as one icon per row (`readBadge` of `src/tab-badge-read.ts`, and
-//! `src/my-badges.ts`).
+//! The badge of an orchestration tab: one icon per row it lists.
 
 use ob_sidebar::{BadgeIcon, QueueView, TabBadge};
 use serde_json::Value;
@@ -21,16 +20,15 @@ const HOURGLASS: &str = "\u{f051f}";
 const HAND: &str = "\u{f0e47}";
 const BRANCH_SYNC: &str = "\u{f14ce}";
 
-/// A cache file of the meta folder, by name.
+/// A meta folder cache file, by name.
 type Read<'a> = dyn Fn(&str) -> Option<Value> + 'a;
-/// The silence store and mentions as they are now.
+/// Current silence store and mentions.
 type Silences<'a> = dyn Fn() -> Silence + 'a;
-/// The requests waiting on the user, or none when they cannot be read.
+/// None when unreadable.
 type Requests<'a> = dyn Fn() -> Option<Waiting> + 'a;
-/// How many local reviews wait on the user, or none when the state cannot be read.
+/// Local reviews waiting; none when the state is unreadable.
 type Reviews<'a> = dyn Fn() -> Option<usize> + 'a;
 
-/// The requests the user has to decide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Waiting {
     pub count: usize,
@@ -38,7 +36,6 @@ pub struct Waiting {
     pub tainted: usize,
 }
 
-/// What the badges read.
 pub struct BadgeSources<'a> {
     pub read: Box<Read<'a>>,
     pub silence: Box<Silences<'a>>,
@@ -52,7 +49,6 @@ impl std::fmt::Debug for BadgeSources<'_> {
     }
 }
 
-/// Reads the badge of each orchestration tab.
 #[derive(Debug)]
 pub struct TabBadges<'a> {
     sources: BadgeSources<'a>,
@@ -64,7 +60,7 @@ impl<'a> TabBadges<'a> {
         Self { sources }
     }
 
-    /// The badge of `tab`; a tab with no list has none, and @perf shows the check queue it holds.
+    /// A tab with no list has none; @perf shows the check queue.
     #[must_use]
     pub fn read(&self, tab: &str, queue: Option<&QueueView>) -> Option<TabBadge> {
         match tab {
@@ -83,12 +79,12 @@ impl<'a> TabBadges<'a> {
         raw.get("rows").and_then(Value::as_array).cloned()
     }
 
-    /// Whether the row counts: one with no URL cannot be silenced.
+    /// A row with no URL cannot be silenced, so it counts.
     fn loud(silence: &Silence, row: &Value) -> bool {
         !silence.is_silenced(row)
     }
 
-    /// The badge of a PR list tab (`prs` or `reviews`).
+    /// For `prs` or `reviews`.
     fn list(&self, kind: &str) -> Option<TabBadge> {
         let rows = self.rows(&format!("prlist-{kind}.json"))?;
         let silence = (self.sources.silence)();
@@ -105,7 +101,7 @@ impl<'a> TabBadges<'a> {
         ))
     }
 
-    /// The open items that are not silenced: a done item needs nothing.
+    /// Open, unsilenced items; a done item needs nothing.
     fn work(&self) -> Option<TabBadge> {
         let rows: Vec<Value> = self
             .rows("worklist.json")?
@@ -155,7 +151,7 @@ fn from_icons(mut icons: Vec<BadgeIcon>) -> TabBadge {
     }
 }
 
-/// The worst thing about a PR as a badge icon (`healthOf` and `HEALTH_LOOK`).
+/// The PR's worst health.
 fn health_icon(row: &Value) -> BadgeIcon {
     let ci =
         word(row, "ci").filter(|state| ["success", "failure", "pending", "none"].contains(state));
@@ -176,7 +172,7 @@ fn health_icon(row: &Value) -> BadgeIcon {
     }
 }
 
-/// Where one of my PRs stands, as its icon (`stageOf` and `STAGE_LOOK`); none for a merged row, which waits on nothing.
+/// Where my PR stands; none for a merged row, which waits on nothing.
 fn stage_icon(row: &Value) -> Option<BadgeIcon> {
     if !row.is_object() || flag(row, "merged") {
         return None;
@@ -208,7 +204,7 @@ fn stage_icon(row: &Value) -> Option<BadgeIcon> {
     })
 }
 
-/// The `@prs` badge: one icon per PR by stage, and a count per stage as its status line.
+/// `@prs`: an icon per PR by stage, a count per stage as status.
 fn stage_badge<'a>(rows: impl Iterator<Item = &'a Value>) -> TabBadge {
     let mut badge = from_icons(rows.filter_map(stage_icon).collect());
     let mut counts: Vec<(&str, usize)> = Vec::new();
@@ -232,7 +228,7 @@ fn stage_badge<'a>(rows: impl Iterator<Item = &'a Value>) -> TabBadge {
     badge
 }
 
-/// The Pull Requests tab's badge: my PRs by stage, then the reviews asked of me as one count.
+/// My PRs by stage, then the reviews asked of me as one count.
 fn panel(prs: Option<TabBadge>, reviews: Option<TabBadge>) -> Option<TabBadge> {
     let (Some(prs), Some(reviews)) = (&prs, &reviews) else {
         return prs.or(reviews);
@@ -261,7 +257,6 @@ fn is_strings(value: Option<&Value>) -> bool {
         .is_some_and(|items| items.iter().all(Value::is_string))
 }
 
-/// Whether a cached row is a work item (`isWorkRow`).
 fn is_work_row(row: &Value) -> bool {
     let text = |key: &str| word(row, key).is_some();
     let optional = |key: &str, ok: fn(&Value) -> bool| row.get(key).is_none_or(ok);
@@ -280,7 +275,7 @@ fn is_work_row(row: &Value) -> bool {
         && optional("priority", Value::is_number)
 }
 
-/// Whether an id is a ticket key such as `ENG-12`.
+/// A ticket key such as `ENG-12`.
 fn is_ticket(id: &str) -> bool {
     let Some((head, tail)) = id.split_once('-') else {
         return false;
@@ -296,7 +291,7 @@ fn is_ticket(id: &str) -> bool {
         && tail.chars().all(|found| found.is_ascii_digit())
 }
 
-/// How blockers name an item: its own id when that is a ticket key, else `<repo>#<id>` (`keyOf`).
+/// How blockers name an item: its id if a ticket key, else `<repo>#<id>`.
 fn key_of(row: &Value) -> Option<String> {
     let id = word(row, "id")?;
 
@@ -307,7 +302,7 @@ fn key_of(row: &Value) -> Option<String> {
     }
 }
 
-/// An item's health as a badge icon: blocked asks for change, in progress waits, a ready one is ready (`workHealth`).
+/// Blocked asks for change, in progress waits, ready is ready.
 fn work_icon(row: &Value, statuses: &[(String, &str)]) -> BadgeIcon {
     let status = word(row, "status").unwrap_or("todo");
     let ready = status == "todo"
@@ -330,7 +325,7 @@ fn work_icon(row: &Value, statuses: &[(String, &str)]) -> BadgeIcon {
     }
 }
 
-/// One icon per request waiting: a warning for one from a turn with outside text.
+/// A warning icon for a request from a turn with outside text.
 fn requests_badge(waiting: Waiting) -> TabBadge {
     let clean = waiting.count.saturating_sub(waiting.tainted);
     let mut icons = vec![icon(ALERT, None, "red", 0); waiting.tainted];
@@ -344,7 +339,7 @@ fn local_review_badge(count: usize) -> TabBadge {
     from_icons(vec![icon(HAND, None, "purple", 1); count])
 }
 
-/// The @perf card's badge: an icon per running check, then one per waiting check; none when the queue is empty.
+/// An icon per running check, then per waiting; none when the queue is empty.
 fn checks_badge(queue: &QueueView) -> Option<TabBadge> {
     let mut icons = vec![icon(SYNC, None, "yellow", 0); queue.running.len()];
 

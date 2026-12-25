@@ -1,4 +1,4 @@
-//! One record per line files: appended in a single write, read back skipping what is not JSON.
+//! One-record-per-line files.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead as _, BufReader, ErrorKind};
@@ -10,10 +10,8 @@ use serde::de::DeserializeOwned;
 
 use crate::error::FsError;
 
-/// Append `records` to `path` as one JSON line each, making the file (mode 0600) and its folder if needed.
-///
-/// The whole batch goes out in one `write` on an `O_APPEND` handle, as `appendFileSync` does, so lines from
-/// concurrent writers in either language never interleave inside a line.
+/// Appends one JSON line per record, making the file (mode 0600) and its folder if needed.
+/// One `write` on an `O_APPEND` handle per batch keeps concurrent writers from interleaving inside a line.
 ///
 /// # Errors
 ///
@@ -47,8 +45,7 @@ pub fn append<T: Serialize>(path: &Path, records: &[T]) -> Result<(), FsError> {
     std::io::Write::write_all(&mut file, &batch).map_err(FsError::io(path))
 }
 
-/// The records of `path`, oldest first. A missing file has none; a line that is not JSON of type `T` (a torn
-/// write, bad UTF-8, a blank line) is skipped, as the TypeScript stores skip it.
+/// Records oldest first. A missing file has none; a line that is not JSON of type `T` (a torn write, bad UTF-8, a blank line) is skipped.
 ///
 /// # Errors
 ///
@@ -125,7 +122,6 @@ mod tests {
         assert_eq!(read::<Value>(&root.path().join("none")).unwrap().count(), 0);
     }
 
-    /// One writer's 500 padded records.
     fn append_burst(path: &Path, writer: u32) {
         for seq in 0..500_u32 {
             append(

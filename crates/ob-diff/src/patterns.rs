@@ -1,5 +1,7 @@
-//! Every regular expression of the crate, compiled once. A [`Patterns`] value is proof that all of them compile, so
-//! the code that matches takes `&Patterns` and has no failure path of its own; only the entry points that load the set return an error.
+//! Every regex of the crate, compiled once.
+//!
+//! A [`Patterns`] value proves they all compile, so matching code takes `&Patterns` and has no failure path; only the
+//! entry points that load the set return an error.
 
 use std::sync::LazyLock;
 
@@ -7,7 +9,6 @@ use regex::Regex;
 
 use crate::error::DiffError;
 
-/// The compiled patterns of the crate.
 #[derive(Debug)]
 pub(crate) struct Patterns {
     pub(crate) never: Regex,
@@ -51,7 +52,6 @@ pub(crate) struct Patterns {
 
 static PATTERNS: LazyLock<Result<Patterns, DiffError>> = LazyLock::new(Patterns::compile);
 
-/// The compiled set, or the first pattern that failed to compile.
 pub(crate) fn patterns() -> Result<&'static Patterns, DiffError> {
     PATTERNS.as_ref().map_err(Clone::clone)
 }

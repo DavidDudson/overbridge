@@ -3,7 +3,6 @@
 use ob_diff::{DiffError, FocusOptions, Noise, analyze, changes, parse_diff};
 use pretty_assertions::assert_eq;
 
-/// Removed and added lines of one change block.
 type Edit<'a> = (&'a [&'a str], &'a [&'a str]);
 
 fn modified(path: &str, edits: &[Edit<'_>]) -> String {

@@ -1,5 +1,3 @@
-//! `validateConfig`: one parsed config layer, checked key by key with the TypeScript error text.
-
 mod project_management;
 
 use self::project_management::project_management;
@@ -14,12 +12,11 @@ use crate::repo_apps::apps;
 use crate::repo_browser::browser;
 use crate::repo_buttons::validate_button;
 
-/// How a layer is read: `partial` layers may omit required keys; `root` allows the root-only keys.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
-    /// The layer is one of several that are merged, so a missing required key may come from another.
+    /// A missing required key may come from another merged layer.
     pub partial: bool,
-    /// The layer comes from the root config.yml, which alone may set the root-only keys.
+    /// Only the root config.yml may set the root-only keys.
     pub root: bool,
 }
 
@@ -179,7 +176,6 @@ fn default_config() -> Value {
     })
 }
 
-/// The text of every `{name}` in `template`, in order.
 fn placeholders(template: &str) -> Vec<&str> {
     let mut used: Vec<&str> = Vec::new();
     let mut rest = template;
@@ -195,7 +191,7 @@ fn placeholders(template: &str) -> Vec<&str> {
     used
 }
 
-/// Problems with a name template: unknown placeholders, and a missing `{id}`/`{number}` when one is required.
+/// A missing `{id}`/`{number}` is a problem only when one is required.
 fn template_problems(template: &str, allowed: &[&str], needs_id: bool) -> Vec<String> {
     let used = placeholders(template);
     let list = allowed
@@ -216,7 +212,6 @@ fn template_problems(template: &str, allowed: &[&str], needs_id: bool) -> Vec<St
     problems
 }
 
-/// `ide.link` problems: unknown placeholders, or no file in it.
 fn link_template_problems(template: &str) -> Vec<String> {
     let used = placeholders(template);
     let allowed = LINK_PLACEHOLDERS
@@ -237,7 +232,7 @@ fn link_template_problems(template: &str) -> Vec<String> {
     problems
 }
 
-/// A path below the repo root: no `..`, no absolute path, no glob or pathspec magic, and never git's or the workspace's own files.
+/// No `..`, absolute path, glob or pathspec magic, and never git's or the workspace's own files.
 fn is_prunable_path(path: &str) -> bool {
     let mut normalized = path;
 
@@ -289,14 +284,14 @@ fn present(value: Option<&String>) -> Option<&String> {
     value.filter(|val| !val.is_empty())
 }
 
-/// Validate parsed YAML.
+/// The error names `file` and every offending key.
 ///
-/// The error names `file` and every offending key. With `partial`, `raw` is one layer
-/// of a merged config, so a missing required key is not an error. With `root`, the root-only keys (`hooks`,
-/// `buttons`, `mcp-servers`) are allowed, and `check-queue.timeout-seconds` is read rather than ignored.
+/// With `partial`, `raw` is one layer of a merged config, so a missing
+/// required key is not an error. With `root`, the root-only keys (`hooks`, `buttons`, `mcp-servers`) are allowed, and
+/// `check-queue.timeout-seconds` is read rather than ignored.
 ///
 /// # Errors
-/// [`ConfigError::Rejected`] with the TypeScript parser's text, or [`ConfigError::Defer`].
+/// [`ConfigError::Rejected`] with the validation message, or [`ConfigError::Defer`].
 pub fn validate_config(
     raw: Option<&Json>,
     file: &str,
@@ -369,7 +364,6 @@ pub fn validate_config(
     pred.finish(file).map(|()| config)
 }
 
-/// `/^(?:[\w.-]+\/)?\d+$/`.
 fn is_worklist_project(text: &str) -> bool {
     let number = match text.split_once('/') {
         Some((owner, rest))
@@ -477,7 +471,7 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     }
 }
 
-/// A root-only mapping whose `mode` may be a bare `off` (YAML 1.1 reads that as false).
+/// YAML 1.1 reads a bare `off` mode as false.
 fn mode_of<'a>(pred: &mut Problems, obj: &Obj, path: &str, choices: &[&'a str]) -> Option<&'a str> {
     if obj.get("mode") == Some(&Value::Bool(false)) {
         return choices.iter().find(|ch| **ch == "off").copied();
@@ -819,7 +813,6 @@ fn commands(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     }
 }
 
-/// A boolean setting that defaults to true when unset.
 fn bool_or_true(pred: &mut Problems, obj: &Obj, key: &str, path: &str) -> bool {
     match def(obj, key) {
         None => true,
@@ -1185,7 +1178,7 @@ fn shell(pred: &mut Problems, raw: &Obj, config: &mut Value) {
             if !key.is_empty() && present(env.as_ref()).is_none() {
                 pred.add(
                     "shell.key",
-                    "needs shell.env: the key only invalidates a cached env",
+                    "needs shell.env. The key only invalidates a cached env",
                 );
             }
 
@@ -1365,7 +1358,7 @@ fn parse_priority_rules(pred: &mut Problems, queue: &Obj) -> Option<Vec<Value>> 
             .collect();
 
         if found.iter().all(|(_, val)| val.is_none()) {
-            pred.add(&here, "needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)");
+            pred.add(&here, "needs branch, item, type or label. A rule with none matches every claim (use check-queue.priority for that)");
         }
 
         let Some(priority) = priority.filter(|sval| !sval.is_empty()) else {

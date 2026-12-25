@@ -1,5 +1,5 @@
 exit 1
-overbridge: no tab 'w4': w4 is iceboxed; `overbridge thaw w4` reopens it
+overbridge: no tab 'w4': w4 is iceboxed. `overbridge thaw w4` reopens it
 --- state
 {
   "version": 1,

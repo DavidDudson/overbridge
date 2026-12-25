@@ -1,13 +1,11 @@
-//! `overbridge skills lint`: the mechanical checks on skill files (ports `src/skills-lint.ts` and `src/skills-cmd.ts`).
+//! `overbridge skills lint`: the mechanical checks on skill files.
 //!
-//! `lint` is pure: each skill file's text goes in, `file:line: message` problems come out, ordered by file (bytes) then line.
-//! Checks: a relative markdown link or a backticked sibling `name.md` points at a file that exists; a `Step N` names a
-//! step some file of that skill defines; a persona skill has its folder name, `disable-model-invocation: true`, its
-//! sections in order, a valid guard, an Output line naming it and a row in `mob-review/panel.md`.
+//! `lint` is pure: skill file texts in, `file:line: message` problems out, ordered by file (bytes) then line.
+//! Checks: a relative markdown link or backticked sibling `name.md` exists; a `Step N` names a step some file
+//! of that skill defines; a persona skill has its folder name, `disable-model-invocation: true`, its sections
+//! in order, a valid guard, an Output line naming it and a row in `mob-review/panel.md`.
 //!
-//! Differences from the TypeScript command, which is gone: no folder given is a usage error (the default folders were
-//! the package's own, which `ob` has no way to find); the built-in personas a local folder may name are the ones in
-//! the given folders; files sort by bytes where TypeScript used `localeCompare`.
+//! No folder given is a usage error. A local folder may name only the built-in personas in the given folders.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -154,7 +152,7 @@ impl Pat {
     }
 }
 
-/// The 1-based line of byte `index`; no index is TypeScript's `indexOf` of -1, which cuts the last character off.
+/// The 1-based line of byte `index`; with no index, the last character is cut off first.
 fn line_of(text: &str, index: Option<usize>) -> usize {
     let cut = index.unwrap_or_else(|| {
         let mut end = text.len().saturating_sub(1);
@@ -719,7 +717,7 @@ fn prompt_problems(file: &str, text: &str) -> Vec<Problem> {
             out.push(Problem::at(
                 file,
                 number,
-                "ALL-CAPS directive: write the plain imperative",
+                "ALL-CAPS directive. Write the plain imperative",
             ));
         }
 
@@ -727,7 +725,7 @@ fn prompt_problems(file: &str, text: &str) -> Vec<Problem> {
             out.push(Problem::at(
                 file,
                 number,
-                "asks for written-out reasoning: state the task, not the thinking",
+                "asks for written-out reasoning. State the task, not the thinking",
             ));
         }
     }
@@ -759,7 +757,7 @@ fn lint(input: &Input<'_>) -> Vec<Problem> {
             Problem::at(
                 file,
                 line_of(text, Some(start)),
-                "`ci wait` does not exist: end the flow at the push and leave CI to the watch",
+                "`ci wait` does not exist. End the flow at the push and leave CI to the watch",
             )
         }));
     }
@@ -794,7 +792,7 @@ fn read_skills(dir: &Path) -> std::io::Result<Vec<(String, String)>> {
         for entry in entries {
             let path = entry.path();
 
-            // a symlink to a folder is not followed, as `Dirent.isDirectory()` did not
+            // a symlink to a folder is not followed
             if entry.file_type()?.is_dir() {
                 walk(base, &path, out)?;
             } else if path.extension().is_some_and(|event| event == "md") {

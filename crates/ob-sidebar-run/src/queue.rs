@@ -7,10 +7,9 @@ use ob_checkq::ticket::{
 };
 use ob_sidebar::{QueueView, Ticket};
 
-/// Whether the process with this pid is alive.
 type Alive<'a> = dyn Fn(i64) -> bool + 'a;
 
-/// The live queue of `<meta>/check-queue`: the tickets whose owner is alive, running first-come and the rest waiting.
+/// Tickets of `<meta>/check-queue` with a live owner: running and waiting.
 pub struct QueueRead<'a> {
     dir: PathBuf,
     alive: Box<Alive<'a>>,
@@ -25,13 +24,13 @@ impl std::fmt::Debug for QueueRead<'_> {
 }
 
 impl<'a> QueueRead<'a> {
-    /// The queue in `dir`; `alive` tells whether a ticket's owner still runs.
+    /// `alive` tells whether a ticket's owner runs.
     #[must_use]
     pub fn new(dir: PathBuf, alive: Box<Alive<'a>>) -> Self {
         Self { dir, alive }
     }
 
-    /// The live tickets, sorted by the live ones alone so a dead ticket left by an older build cannot change the order shown.
+    /// Sorts only live tickets, so a dead ticket from an older build cannot change the order.
     #[must_use]
     pub fn read(&self) -> QueueView {
         let overrides = read_overrides(&self.dir);

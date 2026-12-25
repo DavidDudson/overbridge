@@ -13,10 +13,8 @@
  * @typedef {{ content: string, activeForm: string, status: 'pending' | 'in_progress' | 'completed' }} Todo
  */
 
-/** A call's input as a record, empty when it has none. */
 export const inputOf = (raw) => (raw ?? {})
 
-/** The tools a row knows by name. */
 export const ToolName = {
   Agent: 'Agent',
   AskUserQuestion: 'AskUserQuestion',
@@ -521,7 +519,6 @@ export const foldReadRow = (fold, id, call, row) => {
   return { ...row, tail: foldedTail(row.tail, fold.countOf(id)) }
 }
 
-/** An empty count of the main loop's work in one turn. */
 export const emptyTurn = () => ({ tools: 0, failed: 0, files: [], git: [], uses: {}, added: 0, removed: 0 })
 
 const SECONDS_PER_MINUTE = 60
@@ -551,7 +548,6 @@ export const usesText = (uses) =>
     .map(([tool, n]) => `${mcpName(tool)} ×${n}`)
     .join(', ')
 
-/** One tool call counted into a turn's `uses`. */
 export const countUse = (uses, tool) => ({
   ...uses,
   [tool]: (uses?.[tool] ?? 0) + 1,
@@ -671,7 +667,6 @@ export const turnParts = (word, turn) => [
   ...turn.git.map(text => ({ kind: TurnPartKind.Git, text })),
 ]
 
-/** turnParts joined with ` · `. */
 export const turnLine = (word, turn) =>
   turnParts(word, turn).map(p => p.text).join(' · ')
 

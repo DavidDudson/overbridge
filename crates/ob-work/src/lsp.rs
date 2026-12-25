@@ -1,16 +1,15 @@
-//! `overbridge lsp status|definition|references|hover|symbols|rename-preview`: ask the daemon's language server host.
+//! `overbridge lsp status|definition|references|hover|symbols|rename-preview`: asks the daemon's language server host.
 //!
-//! Positions are 1-based on the command line (as an editor shows them) and 0-based on the wire. The reply is the host's JSON,
-//! printed as one line: `state` says `ready` (with `result`), `not-ready` (with the server's state and the time spent) or
-//! the call failed. A server that is still indexing is never shown as an empty answer. Rename is a preview only: the edit the
-//! server proposes is printed and never applied.
+//! Positions are 1-based on the command line, 0-based on the wire. The host's JSON reply prints as one line: `state` is `ready` (with `result`),
+//! `not-ready` (server state and time spent) or the call failed. A server still indexing is never shown as an empty answer. Rename is preview only:
+//! the proposed edit is printed, never applied.
 
 use ob_cli::Env;
 use serde_json::{Value, json};
 
 use crate::{Exit, Io, Server};
 
-const USAGE: &str = "usage: overbridge lsp status | definition|references|hover <file> <line> <col> | symbols <file> [--query <text>] | diagnostics <file> [--wait <ms>] | rename-preview <file> <line> <col> <new-name>  (positions are 1-based; --lang <name> overrides the language the file's extension picks)";
+const USAGE: &str = "usage: overbridge lsp status | definition|references|hover <file> <line> <col> | symbols <file> [--query <text>] | diagnostics <file> [--wait <ms>] | rename-preview <file> <line> <col> <new-name>  (positions are 1-based. --lang <name> overrides the language the file's extension picks)";
 
 /// What a sub-command asks the server.
 #[derive(Debug, PartialEq)]
@@ -33,7 +32,7 @@ impl Bad {
         match self {
             Self::Usage => USAGE.to_owned(),
             Self::Position(text) => {
-                format!("{text} is not a position: lines and columns count from 1")
+                format!("{text} is not a position. Lines and columns count from 1")
             }
             Self::Foreign(path) => format!("{path} is outside this workspace"),
         }
@@ -180,8 +179,8 @@ fn zero_based(text: &str) -> Result<u64, Bad> {
         .ok_or_else(|| Bad::Position(text.to_owned()))
 }
 
-/// `absolute`, refused when the caller runs in a workspace and the file lies outside its folder: the daemon takes the path from any
-/// opted-in workspace, so the caller's own workspace is checked here, where it is known.
+/// `absolute`, refused outside the caller's workspace folder. Checked here because the daemon takes the path from any opted-in workspace and
+/// only this side knows the caller's.
 fn scoped(env: &Env, file: &str) -> Result<String, Bad> {
     let path = absolute(env, file);
     let own = env

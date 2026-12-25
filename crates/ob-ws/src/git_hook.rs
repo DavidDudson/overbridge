@@ -1,7 +1,7 @@
-//! `overbridge git-hook --dir <folder> <hook>` (`gitHookMain` of `src/git-hook.ts`): an agent's git runs every hook through its
-//! workspace's hooks folder (`core.hooksPath`, set only in the agent's env), which forwards each to the repo's own hook.
+//! `overbridge git-hook --dir <folder> <hook>`: an agent's git runs every hook through its workspace's hooks folder
+//! (`core.hooksPath`, set only in the agent's env), which forwards each to the repo's own hook.
 //!
-//! A pre-commit hook that `pre-commit` in `overbridge.yml` replaces is skipped, and `pre-push` runs the replacement
+//! A pre-commit hook that `pre-commit` in `overbridge.yml` replaces is skipped; `pre-push` runs the replacement
 //! (`overbridge check --pre-commit`) first, so no push leaves without it.
 
 use std::path::{Path, PathBuf};
@@ -9,37 +9,31 @@ use std::path::{Path, PathBuf};
 use crate::git_env::{Env, without_hooks_path};
 use crate::precommit::{pre_commit_replacement, repo_hooks_dir, resolve, runnable};
 
-/// The hook whose commands a replacement stands in for on an agent's commit.
 const SKIPPED_HOOK: &str = "pre-commit";
-/// The hook that runs that replacement before anything leaves the machine.
 const PUSH_HOOK: &str = "pre-push";
 const USAGE: &str = "usage: overbridge git-hook --dir <folder> <hook> [args...] (git runs this through core.hooksPath)";
 
-/// What a hook run reads from the process.
 #[derive(Debug, Clone)]
 pub(crate) struct GitHookSite {
-    /// The process environment.
     pub env: Env,
     pub cwd: PathBuf,
-    /// Whether an overbridge workspace's agent runs this git (`OVERBRIDGE_NAME` is set).
+    /// An agent runs this git (`OVERBRIDGE_NAME` is set).
     pub in_workspace: bool,
     /// The command that runs overbridge again.
     pub own: Vec<String>,
 }
 
-/// The world a hook run touches: git, the repo's config, the repo's own hook, and stderr.
 pub(crate) trait GitHookHost {
-    /// One `git <args>` in `cwd` with `env`: its trimmed stdout, or none when git fails.
+    /// Trimmed stdout; none when git fails.
     fn git(&self, env: &Env, cwd: &Path, args: &[&str]) -> Option<String>;
-    /// `pre-commit.skip` and `pre-commit.run` of the repo at `top`, or none when its config does not load.
+    /// `pre-commit.skip` and `pre-commit.run` of the repo at `top`; none when its config does not load.
     fn pre_commit(&self, top: &Path) -> Option<(bool, Option<String>)>;
-    /// Run `cmd` in `cwd` with exactly `env`, on this process's stdio: its exit code.
+    /// Runs with exactly `env`, on this process's stdio; returns the exit code.
     fn run(&self, cmd: &[String], cwd: &Path, env: &Env) -> i32;
-    /// A line on stderr.
     fn say(&self, line: &str);
 }
 
-/// Run a git hook; the exit code git sees.
+/// Returns the exit code git sees.
 pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHookHost) -> i32 {
     let [flag, ours, hook, rest @ ..] = args else {
         host.say(USAGE);
@@ -75,7 +69,7 @@ pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHo
     if let Some(run) = &replacement {
         if hook == SKIPPED_HOOK {
             host.say(&format!(
-                "overbridge: skipped the {hook} hook on this agent commit; `{run}` runs once before the push (`overbridge check <repo> --pre-commit`)"
+                "overbridge: skipped the {hook} hook on this agent commit. `{run}` runs once before the push (`overbridge check <repo> --pre-commit`)"
             ));
 
             return 0;
@@ -100,7 +94,7 @@ pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHo
     host.run(&cmd, &site.cwd, &env)
 }
 
-/// Run the replacement through `overbridge check --pre-commit` before a push; a failure, or files it changed, stops the push.
+/// Runs the replacement before a push; a failure, or files it changed, stops the push.
 fn check_before_push(
     site: &GitHookSite,
     host: &dyn GitHookHost,
@@ -119,14 +113,14 @@ fn check_before_push(
 
     if code != 0 {
         host.say(&format!(
-            "overbridge: the push stopped because the pre-commit tools (`{replacement}`) failed; fix the cause, commit, and push again"
+            "overbridge: the push stopped because the pre-commit tools (`{replacement}`) failed. Fix the cause, commit, and push again"
         ));
 
         return code;
     }
 
     if status() != before {
-        host.say("overbridge: the push stopped because the pre-commit tools changed files; commit them and push again");
+        host.say("overbridge: the push stopped because the pre-commit tools changed files. Commit them and push again");
 
         return 1;
     }
@@ -247,7 +241,7 @@ mod tests {
             (code, fake.said.take(), fake.ran.take()),
             (
                 0,
-                vec!["overbridge: skipped the pre-commit hook on this agent commit; `lint-staged --diff={base}...HEAD` runs once before the push (`overbridge check <repo> --pre-commit`)".to_owned()],
+                vec!["overbridge: skipped the pre-commit hook on this agent commit. `lint-staged --diff={base}...HEAD` runs once before the push (`overbridge check <repo> --pre-commit`)".to_owned()],
                 Vec::<Vec<String>>::new()
             )
         );
@@ -271,7 +265,7 @@ mod tests {
             (code, fake.said.take(), fake.ran.take()),
             (
                 3,
-                vec!["overbridge: the push stopped because the pre-commit tools (`lint-staged --diff={base}...HEAD`) failed; fix the cause, commit, and push again".to_owned()],
+                vec!["overbridge: the push stopped because the pre-commit tools (`lint-staged --diff={base}...HEAD`) failed. Fix the cause, commit, and push again".to_owned()],
                 vec![words(&["overbridge", "check", "--pre-commit"])]
             )
         );
@@ -315,7 +309,7 @@ mod tests {
 
         assert_eq!(
             (code, fake.said.take()),
-            (1, vec!["overbridge: the push stopped because the pre-commit tools changed files; commit them and push again".to_owned()])
+            (1, vec!["overbridge: the push stopped because the pre-commit tools changed files. Commit them and push again".to_owned()])
         );
     }
 

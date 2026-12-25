@@ -6,10 +6,10 @@ use ob_shellview::js::{group, is_match, is_ws, re};
 use ob_shellview::{Invocation, runner_in};
 use regress::Regex;
 
-/// Commands that block on CI. Nothing waits on CI: an agent stops after the push and the watch takes every PR it owns.
-pub(crate) const CI_WAIT_REASON: &str = "nothing waits on CI: push, make sure the PR is open and everything is pushed, then stop. overbridge's watch brings this workspace back when CI fails on any of its PRs (every layer of a stack), a conflict appears or a review bot comments. `overbridge pr checks` (the `pr_checks` tool) reads the checks once";
+/// Nothing waits on CI: an agent stops after the push and the watch takes every PR it owns.
+pub(crate) const CI_WAIT_REASON: &str = "do not wait on CI. Push, make sure the PR is open and everything is pushed, then stop. If CI fails on any PR of this workspace (every layer of a stack), a conflict appears or a review bot comments, overbridge's watch brings the workspace back. To read the checks once, use `overbridge pr checks` (the `pr_checks` tool)";
 
-/// Whether a line blocks on CI: `overbridge ci wait`, `gh pr checks --watch` and `gh run watch`.
+/// `overbridge ci wait`, `gh pr checks --watch` and `gh run watch`.
 pub(crate) fn waits_on_ci(calls: &[Invocation]) -> bool {
     calls.iter().any(|inv| {
         // `gh -R o/r pr checks`: drop the repo flag and its value
@@ -43,9 +43,9 @@ pub(crate) fn waits_on_ci(calls: &[Invocation]) -> bool {
     })
 }
 
-/// The reason `cmd` is refused for running npx, bunx, pnpx or an equivalent.
+/// npx, bunx, pnpx or an equivalent.
 pub(crate) fn runner_refusal(cmd: &str) -> Option<String> {
-    runner_in(cmd).map(|runner| format!("`{runner}` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."))
+    runner_in(cmd).map(|runner| format!("`{runner}` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."))
 }
 
 static PIPEFAIL: LazyLock<Regex> = LazyLock::new(|| re(r"\bpipefail\b", ""));
@@ -57,32 +57,32 @@ static SHELL_C: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 const WRAPPER_REASON: [&str; 6] = [
-    "do not wrap or pipe overbridge commands (no `set -o pipefail`, no `bash -c '...'`, no `| tail`/`| head`/`| rg`): the wrapper hides the exit code and the output overbridge already shapes.",
+    "do not wrap or pipe overbridge commands (no `set -o pipefail`, no `bash -c '...'`, no `| tail`/`| head`/`| rg`). The wrapper hides the exit code and the output overbridge already shapes.",
     "Call overbridge directly and use its own flags, which keep the command's exit code:",
     "  overbridge check <repo> --quiet -- <cmd>           one line on a pass, the last 40 lines on a failure",
     "  overbridge check <repo> --tail 30 -- <cmd>         only the last 30 lines",
     "  overbridge check <repo> --grep 'error|FAIL' -- <cmd>  only matching lines",
-    "Other commands have native tools that return compact results (`pr_checks`, `pr_status`, `pr_context`, `status`, `history`); for another folder give the path (`overbridge check <repo> --dir <path>`, `git -C <dir>`), not a `cd`.",
+    "Other commands have native tools that return compact results (`pr_checks`, `pr_status`, `pr_context`, `status`, `history`). For another folder, give the path (`overbridge check <repo> --dir <path>`, `git -C <dir>`), not a `cd`.",
 ];
 
-/// The refusal of a shell wrapper around `overbridge`: `set -o pipefail` and `bash -c '...'`, which hide its exit code and output.
+/// `set -o pipefail` and `bash -c '...'` wrappers hide the exit code and output of `overbridge`.
 pub(crate) fn wrapper_refusal(view: &str, calls_overbridge: bool) -> Option<String> {
     (calls_overbridge && (is_match(&PIPEFAIL, view) || is_match(&SHELL_C, view)))
         .then(|| WRAPPER_REASON.join("\n"))
 }
 
-/// A PR title or commit subject longer than this is cut in lists, sidebars and `git log --oneline`.
+/// Longer PR titles and commit subjects are cut in lists, sidebars and `git log --oneline`.
 const TITLE_MAX_UTF16: usize = 72;
 
 fn too_long(what: &str, text: &str) -> String {
     let len = text.encode_utf16().count();
 
     format!(
-        "{what} is {len} characters; keep it to {TITLE_MAX_UTF16} or fewer (aim for 50): a longer one is cut in PR lists, the sidebar and `git log`. Put the detail in the body"
+        "{what} is {len} characters. Keep it to {TITLE_MAX_UTF16} or fewer (aim for 50). PR lists, the sidebar and `git log` cut a longer one. Put the detail in the body"
     )
 }
 
-/// The value of the first `--flag value`, `--flag=value` or `-f value` among `args`.
+/// `--flag value`, `--flag=value` or `-f value`.
 fn flag_value<'a>(args: &'a [String], long: &str, short: &str) -> Option<&'a str> {
     args.iter().enumerate().find_map(|(idx, arg)| {
         if arg == long || arg == short {
@@ -101,7 +101,7 @@ fn first_line(text: &str) -> &str {
     text.split('\n').next().unwrap_or_default()
 }
 
-/// Why `calls` are refused for a PR title or commit subject over the limit. A commit read from a file (`-F`) is not checked.
+/// A commit message read from a file (`-F`) is not checked.
 pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
     calls.iter().find_map(|inv| {
         let pr = inv.program == "gh"
@@ -125,10 +125,10 @@ pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
     })
 }
 
-const CHECK_WAIT_REASON: &str = "do not wait on a check: `overbridge check` waits briefly for its turn, then keeps its place in the queue and delivers its result to this session when it ends. Run it in the foreground (no run_in_background), and when it says it is queued, end your turn instead of sleeping, polling or reading its output";
-const CHECK_LOOP_REASON: &str = "do not run `overbridge check` inside a for, while or until loop: each check waits for its own turn in a shared queue, so a loop holds a Bash call for the sum of the waits and a retry loop requeues a check that already gave up (exit 75). Queue each check as its own call and end your turn when it says it is queued";
+const CHECK_WAIT_REASON: &str = "do not wait on a check. `overbridge check` waits briefly for its turn, then keeps its place in the queue and delivers its result to this session when it ends. Run it in the foreground (no run_in_background). If it says it is queued, end your turn. Do not sleep, poll or read its output";
+const CHECK_LOOP_REASON: &str = "do not run `overbridge check` inside a for, while or until loop. Each check waits for its turn in a shared queue, so a loop holds a Bash call for the sum of the waits. A retry loop requeues a check that already gave up (exit 75). Queue each check as its own call. If it says it is queued, end your turn";
 const LONG_SLEEP_SECONDS: f64 = 30.0;
-const LONG_SLEEP_REASON: &str = "do not sleep 30s or more in a tool call: end your turn instead. overbridge delivers queued check results to this session, and its watch brings it back when CI fails, a conflict appears or a review bot comments";
+const LONG_SLEEP_REASON: &str = "do not sleep 30s or more in a tool call. End your turn instead. overbridge delivers queued check results to this session. Its watch brings the session back when CI fails, a conflict appears or a review bot comments";
 
 static SLEEP: LazyLock<Regex> = LazyLock::new(|| {
     re(
@@ -160,7 +160,7 @@ fn sleep_args(view: &str) -> Vec<&str> {
         .collect()
 }
 
-/// `sleep 1m 30`-style word lists summed in seconds; a word that is no duration adds nothing, an unparsable number makes the sum NaN as in JavaScript.
+/// `sleep 1m 30` summed in seconds; a word that is no duration adds nothing, an unparsable number makes the sum NaN as in JavaScript.
 fn sleep_seconds(args: &str) -> f64 {
     args.split(is_ws)
         .filter(|word| !word.is_empty())
@@ -193,7 +193,7 @@ fn longest_sleep(view: &str) -> f64 {
         })
 }
 
-/// Why a command that waits on a check or sleeps long is refused; `view` is the command as `shellView` shows it.
+/// `view` is the command as `shellView` shows it.
 pub(crate) fn check_wait_refusal(view: &str, background: bool) -> Option<&'static str> {
     let runs_check = is_match(&CHECK, view);
     let sleeps = !sleep_args(view).is_empty();
@@ -298,7 +298,7 @@ mod tests {
         assert_eq!(
             runner_refusal("npx foo").as_deref(),
             Some(
-                "`npx` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
+                "`npx` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
             )
         );
         assert_eq!(runner_refusal("ls"), None);

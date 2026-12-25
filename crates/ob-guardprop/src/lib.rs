@@ -1,5 +1,4 @@
-//! `overbridge guard` proposals: the words this crate serves read the store under `<meta>/proposals`; `ls` and `show` are also the
-//! user's terminal commands, and the agent tools answer them in process.
+//! `overbridge guard` proposals under `<meta>/proposals`; `ls` and `show` are also the user's terminal commands, and the agent tools answer them in process.
 
 mod args;
 mod caller;
@@ -50,7 +49,7 @@ fn ls(env: &Env<'_>) -> Reply {
     )
 }
 
-/// The diff the stored patch makes now, or the reason it no longer does; an unreadable config is the error.
+/// An unreadable config is the error.
 fn shown_diff(env: &Env<'_>, found: &Proposal) -> Result<Option<String>, Failure> {
     let Some(patch) = found.patch.as_deref() else {
         return Ok(None);
@@ -78,7 +77,7 @@ fn show(env: &Env<'_>, prefix: Option<&str>) -> Reply {
     }
 }
 
-/// The digest of the diff a person is shown for the proposal `prefix` names: a frontend sends it with `apply-shown` or `reject-shown`.
+/// A frontend sends this diff digest with `apply-shown` or `reject-shown`.
 ///
 /// # Errors
 /// The proposal is unknown or the root config cannot be read.
@@ -89,7 +88,7 @@ pub fn shown_digest(env: &Env<'_>, prefix: &str) -> Result<String, String> {
     Ok(decide::digest_of(diff.as_deref().unwrap_or_default()))
 }
 
-/// Run `overbridge guard <argv>`; none for a word this crate does not serve.
+/// `None` for a word this crate does not serve.
 #[must_use]
 pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
     let (word, rest) = argv.split_first()?;

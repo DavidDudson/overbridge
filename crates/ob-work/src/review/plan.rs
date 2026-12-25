@@ -1,8 +1,12 @@
-//! `overbridge review plan [--base ref] [--out dir] [--trigger t]`: everything `mob-review` works out before it spawns a reviewer (`planReview` in `src/review-plan.ts`).
-//! Writes `files.txt`, `diff.patch`, `copilot.jsonl` and `plan.json` into the review folder and prints the plan as one JSON line.
+//! `overbridge review plan [--base ref] [--out dir] [--trigger t]`: everything `mob-review` works out before it
+//! spawns a reviewer.
 //!
-//! Anything this port does not read as TypeScript does is `overbridge: <message>` and exit 1, decided before the folder is touched where it can be: another flag, a git or gh call that fails, a
-//! panel that names no persona, a glob it cannot compile, a work-item provider other than GitHub, a folder that is not a review folder, a plan that would record itself in the history.
+//! Writes `files.txt`, `diff.patch`, `copilot.jsonl` and `plan.json` into the review folder and prints the plan
+//! as one JSON line.
+//!
+//! Anything unreadable is `overbridge: <message>` and exit 1, decided before the folder is touched where
+//! possible: another flag, a failed git or gh call, a panel naming no persona, an uncompilable glob, a
+//! non-GitHub work-item provider, a non-review folder, a plan that would record itself in the history.
 
 use std::fs::OpenOptions;
 use std::io::Write as _;
@@ -29,7 +33,7 @@ const SPLIT_LINES: usize = 400;
 /// A merge that leaves at most this share of the branch's changed lines means the base already holds the rest.
 const CLEARLY_SMALLER_PERCENT: u64 = 80;
 
-/// The harness runs at most this many subagents at once (`HARNESS_SUBAGENT_CAP` in `src/project-config.ts`).
+/// The harness runs at most this many subagents at once.
 const HARNESS_SUBAGENT_CAP: u64 = 20;
 
 /// What the plan reads from the machine, so a test can name it.
@@ -69,7 +73,7 @@ struct Ask<'a> {
     trigger: Option<&'a str>,
 }
 
-/// None for another flag, a flag with no value, a positional or a trigger TypeScript refuses.
+/// None for another flag, a flag with no value, a positional or an unknown trigger.
 fn parse<'a>(args: &[&'a str]) -> Option<Ask<'a>> {
     let mut ask = Ask {
         base: None,
@@ -137,7 +141,7 @@ struct Behind {
 #[serde(transparent)]
 struct Flag(bool);
 
-/// The plan, its fields in the order TypeScript builds the object.
+/// The plan, its fields in the order `plan.json` lists them.
 #[derive(Serialize)]
 struct Plan {
     empty: Flag,
@@ -457,7 +461,7 @@ pub(super) fn run_with(env: &Env, args: &[&str], io: &mut Io<'_>, host: &Host<'_
         Some(text) => print(io, &text),
         None => fail(
             io,
-            "could not plan the review: run it inside a repo worktree whose config loads, on a branch with a diff, and name a persona that exists",
+            "could not plan the review. Run it in a repo worktree, on a branch with a diff. The config must load, and a named persona must exist",
         ),
     }
 }
@@ -472,7 +476,7 @@ struct Settings {
     max_parallel: Option<u64>,
 }
 
-/// The settings of the `review` block. None when it holds a value this port does not read as TypeScript does.
+/// The settings of the `review` block. None when it holds a value the command cannot read.
 fn settings(review: &Value) -> Option<Settings> {
     let personas = match review.get("personas") {
         None => None,
@@ -500,7 +504,7 @@ fn settings(review: &Value) -> Option<Settings> {
     })
 }
 
-/// A project-management provider whose items this port does not read.
+/// A project-management provider whose items the plan does not read.
 struct OtherProvider;
 
 /// The work item the branch names: none with no project management, GitHub's by the branch, and no answer for any other provider.

@@ -4,7 +4,7 @@ kept app/kept.md: not ignored by git
 kept app/ex/out.txt: outside the repo
 pruned app/node_modules
 --- out
-iceboxed w1; handoff at @ROOT@/w1/.overbridge/handoffs/<stamp>-icebox.md
+iceboxed w1. The handoff is at @ROOT@/w1/.overbridge/handoffs/<stamp>-icebox.md
 --- state
 {
   "version": 1,
@@ -59,7 +59,7 @@ w1/.overbridge/handoffs/<stamp>-icebox.md
 --- file w1/.overbridge/handoffs/<stamp>-icebox.md
 # Handoff: w1 paused
 
-Next: `overbridge thaw w1` was run; check each PR and branch, then carry on
+Next: `overbridge thaw w1` was run. Check each PR and branch, then continue
 Reason: icebox
 Workspace: w1
 

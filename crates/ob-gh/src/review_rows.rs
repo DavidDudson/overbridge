@@ -1,6 +1,5 @@
-//! The reviews list: one GraphQL search per owner, each result as a row (port of `src/review-batch.ts` and `readReviews` in
-//! `src/prlist-refresh.ts`). Who each request names (me or a team of mine) tells a direct request from a team's; the rows
-//! carry what Copilot, `CodeRabbit`, CI and merge state say about the PR.
+//! The reviews list: one GraphQL search per owner, a row per result. Who a request names (me or my team) tells direct from team;
+//! rows carry Copilot, `CodeRabbit`, CI and merge state.
 
 use std::collections::HashMap;
 
@@ -16,8 +15,7 @@ use crate::reviewers::{
 };
 use crate::time::parse_utc;
 
-/// The fields of a review request's PR. `review-requested:<me>` matches a request to me and to a team I belong to, so
-/// `reviewRequests` is what tells the two apart.
+/// A review request PR's fields. `review-requested:<me>` matches me and my teams, so `reviewRequests` tells them apart.
 pub(crate) const REVIEW_FIELDS: &str = r"
   number title url isDraft updatedAt mergeable reviewDecision headRefOid headRefName baseRefName isCrossRepository
   author { login }
@@ -318,8 +316,7 @@ pub(crate) fn filter_orgs(rows: Vec<Value>, orgs: &[String]) -> Vec<Value> {
         .collect()
 }
 
-/// The reviews asked of me: one GraphQL search per owner (none: one over every owner), so each row carries its request, bots, CI
-/// and merge state. `page_sizes` sizes each search, in `orgs` order.
+/// My review requests: a GraphQL search per owner in `orgs` (none: one over all), sized by `page_sizes` in the same order.
 ///
 /// # Errors
 /// The failure of a search, as text.

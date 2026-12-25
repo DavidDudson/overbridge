@@ -67,7 +67,6 @@ fn meta(perf: &str) -> TempDir {
     dir
 }
 
-/// `rows` without colour and weight sequences, one line each.
 fn plain(rows: &[String]) -> String {
     let mut out = String::new();
 
@@ -228,7 +227,7 @@ fn r_asks_obd_to_force_a_rebuild_and_a_failure_is_shown() {
     let dir = meta(PERF);
     let (mut host, calls) = fake(true);
 
-    host.answer = Err("server unavailable: showing the last views".to_owned());
+    host.answer = Err("server unavailable. Showing the last views".to_owned());
     let mut pane = PerfPane::new(dir.path(), &mut host);
     let flow = press(&mut pane, &["r"]);
 
@@ -239,7 +238,7 @@ fn r_asks_obd_to_force_a_rebuild_and_a_failure_is_shown() {
     assert_eq!(flow, vec![Flow::Work]);
     assert!(waiting.contains("reloading…"));
     assert_eq!(calls.borrow().refreshes, vec![true]);
-    assert!(screen(&pane).contains("server unavailable: showing the last views"));
+    assert!(screen(&pane).contains("server unavailable. Showing the last views"));
 }
 
 #[test]
@@ -269,7 +268,7 @@ fn an_unreadable_file_keeps_the_last_views_and_says_so() {
     assert!(shown.contains("perf.json unreadable: EOF while parsing an object at line 1 column 1"));
     assert!(shown.contains("Stats dashboard · 24h"));
 
-    // A later rebuild that succeeds must not clear it while there is nothing better to show.
+    // A later successful rebuild must not clear it while there is nothing better to show.
     std::fs::remove_file(dir.path().join("perf.json")).unwrap_or_else(|err| panic!("{err}"));
     pane.tick();
 

@@ -1,8 +1,7 @@
 //! The launch of `ws`'s agent as the JSON the GUI's terminal runs (`GET /ws/<ws>/spawn/agent`, schema `gui-spawn`).
 //!
-//! The spec is `first_launch_in`'s `spawn_spec`, whose goldens were recorded from the TypeScript `agentSpawnSpec`.
-//! The orchestration tabs that run a program rather than a workspace's agent have a spec too: `@root` is the orchestrator's Claude and
-//! `@explore` is `overbridge explore`, both started in the root.
+//! The spec is `first_launch_in`'s `spawn_spec`, whose goldens are frozen recordings.
+//! Orchestration tabs running a program have one too: `@root` is the orchestrator's Claude, `@explore` is `overbridge explore`, both started in the root.
 
 use serde_json::{Value, json};
 
@@ -15,7 +14,6 @@ use crate::site::{Site, on_path};
 const ROOT_TAB: &str = "@root";
 const EXPLORE_TAB: &str = "@explore";
 
-/// Whether `name` is an orchestration tab this serves a spec for.
 #[must_use]
 pub fn is_orchestration_session(name: &str) -> bool {
     matches!(name, ROOT_TAB | EXPLORE_TAB)
@@ -34,8 +32,7 @@ fn orchestration_spec(site: &mut Site<'_>, tab: &str, inherited: &Vars) -> Resul
     Ok(json!({ "argv": argv, "env": launch.env, "cwd": root }))
 }
 
-/// `cmd` behind the agent lock. The caller may be `obd`, so the `ob` that takes the lock is looked up; with none installed
-/// the agent has no tool server either, which the launch already warns about.
+/// The caller may be `obd`, so `ob` is looked up; with none installed the agent has no tool server either, which the launch already warns about.
 fn guarded(var: &dyn Fn(&str) -> Option<String>, ws: &str, cmd: Vec<String>) -> Vec<String> {
     let ob = var("OVERBRIDGE_OB")
         .filter(|text| !text.is_empty())
@@ -47,7 +44,7 @@ fn guarded(var: &dyn Fn(&str) -> Option<String>, ws: &str, cmd: Vec<String>) -> 
     }
 }
 
-/// The spec of `ws`'s agent, or of the orchestration tab it names, over the env the agent will start in.
+/// For a workspace's agent or an orchestration tab, over the env the agent will start in.
 ///
 /// # Errors
 /// The workspace or the root config cannot be read, a file cannot be written, or a repo's config or dev shell fails.

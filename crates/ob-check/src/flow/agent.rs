@@ -1,5 +1,4 @@
-//! An agent's check: it waits less than a person's, leaves a detached holder to run when its turn comes and is woken with the result
-//! (`wakePlanOf`, `beforeQueueing`, `detachedToHolder` and the holder's settling of `check()` in `src/commands.ts`).
+//! An agent's check: it waits less than a person's, leaves a detached holder to run when its turn comes and is woken with the result.
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -25,7 +24,7 @@ use crate::queue::Host as _;
 
 /// How many of a failure's last lines a wake keeps.
 pub(super) const WAKE_TAIL_LINES: usize = 40;
-/// `WATCH_TICK_MS`: the watch ticks this often.
+/// The watch ticks this often.
 const WATCH_TICK_MS: i64 = 60_000;
 /// How long a detached holder waits for its turn: it blocks no call and its agent ended the turn on it, so `wait-seconds` does not apply.
 const HOLDER_WAIT_SECONDS: u64 = 6 * 60 * 60;
@@ -65,7 +64,7 @@ fn text(vars: &dyn Fn(&str) -> Option<String>, key: &str) -> Option<String> {
     vars(key).filter(|value| !value.is_empty())
 }
 
-/// `wakePlanOf`. `current` reads the stamp of the worktree now.
+/// `current` reads the stamp of the worktree now.
 pub(super) fn plan_of<'a>(
     env: &Env,
     io: Io<'a>,
@@ -114,7 +113,7 @@ pub(super) fn plan_of<'a>(
 }
 
 impl Agent<'_> {
-    /// The wait before an agent's run gives up (`runQueued`).
+    /// The wait before an agent's run gives up.
     pub(super) fn wait_seconds(&self, plan: &Plan) -> u64 {
         if self.hold.is_some() {
             return plan.wait_seconds.max(HOLDER_WAIT_SECONDS);
@@ -140,7 +139,7 @@ impl Agent<'_> {
         }
     }
 
-    /// `awaitWake`: false when the wake could not be recorded, so the agent is not told to end its turn.
+    /// False when the wake could not be recorded, so the agent is not told to end its turn.
     fn await_wake(&self, site: Site<'_>, stamp: &str, log: &mut dyn FnMut(&str)) -> bool {
         let Site {
             meta,
@@ -222,7 +221,7 @@ pub(super) enum Joined {
     Replay { since_ms: i64 },
 }
 
-/// `beforeQueueing` and `joinHolder`, up to the replay.
+/// Join a running holder, up to the replay.
 pub(super) fn before_queueing(
     site: Site<'_>,
     agent: &Agent<'_>,
@@ -255,7 +254,7 @@ pub(super) fn before_queueing(
         / 60_000;
 
     log(&format!(
-        "overbridge check: joining the detached run of this check queued {mins} min ago on this exact tree, rather than queueing it twice: {}",
+        "overbridge check: joining the detached run of this check on this exact tree, queued {mins} min ago. Not queueing it twice: {}",
         plan.command
     ));
     let seconds = if agent.asked {
@@ -283,7 +282,7 @@ pub(super) fn joined_without_result(
 ) -> Option<i32> {
     agent.asked.then(|| {
         log(&format!(
-            "overbridge check: the detached run ended with no result (it timed out, was stopped, or files changed before its turn); run the command again to queue it anew: {}",
+            "overbridge check: the detached run ended with no result (it timed out, was stopped, or files changed before its turn). Run the command again to queue it: {}",
             plan.command
         ));
 
@@ -298,7 +297,7 @@ pub(super) struct Detach<'a> {
     pub(super) to_file: bool,
 }
 
-/// `detachedToHolder`: an agent's run that gave up waiting is left to a detached holder. True when it was.
+/// An agent's run that gave up waiting is left to a detached holder. True when it was.
 pub(super) fn detach(
     site: Site<'_>,
     agent: &Agent<'_>,
@@ -445,7 +444,7 @@ pub(super) fn settle(meta: &Path, plan: &Plan, hold: &Stamped, code: i32, tail: 
     }
 }
 
-/// `state.watchAt = min(state.watchAt ?? 0, at)`.
+/// Set the watch's next tick to no later than `at`.
 fn lower_watch_at(meta: &Path, at: i64) {
     drop(ob_fs::update_json(
         &meta.join("state.json"),
@@ -467,8 +466,8 @@ fn lower_watch_at(meta: &Path, at: i64) {
     ));
 }
 
-/// A holder that ended before its run's own settle (a reused pass or failure, a command that would not start) still settles its
-/// wake. A no-op when the run settled it. A holder stopped by a signal settles nothing: the wake reports it lost.
+/// A holder that ended before its run's own settle (a reused pass or failure, a command that would
+/// not start) still settles its wake. A no-op when the run settled it. A holder stopped by a signal settles nothing: the wake reports it lost.
 pub(super) fn settle_early(
     meta: &Path,
     plan: &Plan,

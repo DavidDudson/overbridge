@@ -1,12 +1,9 @@
-//! A parsed Rust file plus the helpers every source rule shares.
-
 use proc_macro2::Span;
 use syn::spanned::Spanned;
 use syn::{Attribute, Type, Visibility};
 
 use crate::Violation;
 
-/// A file read from disk (or a fixture), parsed once.
 pub struct File {
     path: String,
     text: String,
@@ -22,20 +19,16 @@ impl std::fmt::Debug for File {
 }
 
 impl File {
-    /// Path as shown in violations.
     pub(crate) fn path(&self) -> &str {
         &self.path
     }
 
-    /// The syntax tree.
     pub(crate) const fn ast(&self) -> &syn::File {
         &self.ast
     }
 
-    /// Parses `text`; a syntax error comes back as a `parse-error` violation.
-    ///
     /// # Errors
-    /// A `parse-error` [`Violation`] at the line of the syntax error when `text` is not valid Rust.
+    /// A `parse-error` [`Violation`] when `text` is not valid Rust.
     pub fn parse(path: &str, text: &str) -> Result<Self, Box<Violation>> {
         match syn::parse_file(text) {
             Ok(ast) => Ok(Self {
@@ -64,31 +57,28 @@ impl File {
             })
     }
 
-    /// The file's text.
     #[must_use]
     pub fn text(&self) -> &str {
         &self.text
     }
 }
 
-/// The 1-based start line of a span.
+/// 1-based.
 #[must_use]
 pub fn line(span: Span) -> usize {
     span.start().line
 }
 
-/// The 1-based start line of any syntax node.
 pub fn line_of(node: &impl Spanned) -> usize {
     line(node.span())
 }
 
-/// `pub`, not `pub(crate)` or private.
+/// Not `pub(crate)`.
 #[must_use]
 pub const fn is_pub(vis: &Visibility) -> bool {
     matches!(vis, Visibility::Public(_))
 }
 
-/// `#[cfg(test)]`.
 #[must_use]
 pub fn is_cfg_test(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
@@ -97,7 +87,7 @@ pub fn is_cfg_test(attrs: &[Attribute]) -> bool {
     })
 }
 
-/// The last path segment of a type, `Foo` for `a::b::Foo<T>`.
+/// `Foo` for `a::b::Foo<T>`.
 #[must_use]
 pub fn type_name(ty: &Type) -> Option<String> {
     match ty {

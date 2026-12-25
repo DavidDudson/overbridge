@@ -1,5 +1,4 @@
-//! The notification probe over the shared client: one conditional read of `GET /notifications`. The judge and the state live in
-//! `ob-prlist`, which the native CLI shares.
+//! The notification probe: one conditional `GET /notifications` over the shared client. Judge and state live in `ob-prlist`, shared with the CLI.
 
 use std::collections::BTreeSet;
 

@@ -1,5 +1,5 @@
 exit 0
-prs triage: the @prs list has never been read; the decisions come from the list read at never
+prs triage: the @prs list has never been read. The decisions come from the list read at never
 --- out
 no open PRs
 --- record

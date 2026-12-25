@@ -1,5 +1,5 @@
-//! The top pane's host on this machine: the snapshot reader, the timer's view of the multiplexer, the press queue, the cache rebuild and the
-//! children that carry out a press. Every child is an `ob` command, which forwards to the daemon when one hosts the action.
+//! The top pane's host on this machine. Every child is an `ob` command, which forwards to the daemon when one hosts the
+//! action.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -17,10 +17,10 @@ use crate::snapshot::Scope;
 use crate::task::Task;
 use crate::top_run::without_via_ob;
 
-/// The server's rebuild of the cache: none when no server answers, else how it went.
+/// The server's cache rebuild: none when no server answers, else how it went.
 pub type Serve = Arc<dyn Fn(&str, bool) -> Option<Result<(), String>> + Send + Sync>;
 
-/// Begins removing a workspace and leaves its tab: a message when it said something.
+/// Begins removing a workspace and leaves its tab; returns a message when it said something.
 pub type Remove<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 /// How often a focused pane rebuilds the cache, in ms.
@@ -29,13 +29,12 @@ const REFRESH_MS: u64 = 60_000;
 /// How often a hidden tab's pane still reads, in ms.
 const HIDDEN_POLL_MS: i64 = 30_000;
 
-/// How long a height fit that failed waits before the next is sent.
+/// The wait after a failed height fit before the next is sent.
 const FIT_RETRY: Duration = Duration::from_secs(5);
 
 /// The command that stands in for one that is not installed.
 const ALT_COMMANDS: &[(&str, &str)] = &[("zed", "zeditor")];
 
-/// Milliseconds since the epoch.
 pub(crate) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -44,11 +43,10 @@ pub(crate) fn now_ms() -> u64 {
         .unwrap_or_default()
 }
 
-/// What a host is made of.
 pub(crate) struct Parts<'a> {
     pub env: &'a Env,
     pub ws: String,
-    /// What the panel covers; none: the workspace's own claims, read each time.
+    /// None: the workspace's own claims, read each time.
     pub scope: Option<Scope>,
     pub mux: &'a dyn Mux,
     pub own: Vec<String>,
@@ -58,15 +56,14 @@ pub(crate) struct Parts<'a> {
     pub panel: Option<Panel<'a>>,
 }
 
-/// Height fits sent to the multiplexer: one in flight, remembered once one took.
 #[derive(Debug, Default)]
+/// Height fits sent to the multiplexer: one in flight, remembered once one took.
 struct Fit {
     flight: Option<(Task<bool>, usize)>,
     took: Option<usize>,
     sent: Option<Instant>,
 }
 
-/// The pane's host on this machine.
 pub(crate) struct Machine<'a> {
     env: &'a Env,
     ws: String,
@@ -109,7 +106,7 @@ impl<'a> Machine<'a> {
     }
 }
 
-/// The first line a child said, without its `overbridge: ` prefix, as the message row shows a run: whether it worked, and what it said.
+/// Whether it worked and the first line said, without its `overbridge: ` prefix.
 pub(crate) fn outcome(
     words: &[String],
     result: std::io::Result<ob_spawn::Captured>,
@@ -139,7 +136,7 @@ pub(crate) fn outcome(
         Err(fault) if fault.kind() == std::io::ErrorKind::TimedOut => (
             false,
             format!(
-                "timed out after {}s: check the PR before retrying",
+                "timed out after {}s. Check the PR before retrying",
                 limit.as_secs()
             ),
         ),
@@ -239,7 +236,6 @@ fn on_path(name: &str) -> bool {
         .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
 }
 
-/// `cmd`, or its alternative when only that is installed.
 pub(crate) fn resolved(cmd: &[String], installed: &dyn Fn(&str) -> bool) -> Vec<String> {
     let Some((head, rest)) = cmd.split_first() else {
         return Vec::new();
@@ -284,7 +280,7 @@ fn refresh_run(
     force: bool,
     limit: Duration,
 ) -> Result<(), Failure> {
-    // through the server when it is up; otherwise a child process rebuilds the cache
+    // through the server when up, else a child process rebuilds the cache
     if let Some(served) = serve(ws, force) {
         return served.map_err(Failure);
     }
@@ -339,7 +335,7 @@ impl Source for Machine<'_> {
             panel.tick(now, focused);
         }
 
-        // a hidden tab reads rarely and leaves the git and gh refresh until it is focused
+        // a hidden tab leaves the git and gh refresh until focused
         if focused && now.saturating_sub(last_refresh) >= REFRESH_MS {
             Due::Refresh
         } else if ob_mux::view::should_poll(
@@ -555,7 +551,7 @@ mod tests {
             (Ok(said(false, "", "")), (false, "app web start failed")),
             (
                 Err(std::io::Error::from(std::io::ErrorKind::TimedOut)),
-                (false, "timed out after 120s: check the PR before retrying"),
+                (false, "timed out after 120s. Check the PR before retrying"),
             ),
         ];
 

@@ -7,11 +7,10 @@ use ob_termtext::{fit, text_width};
 use crate::badge::{Badge, MAX_BADGES, fit_with_badges, painted_badges, plain_badges};
 use crate::record::{Record, Row};
 
-/// Extra columns a list draws at most, however many field names the decorators give.
+/// However many field names the decorators give.
 pub const MAX_FIELD_COLUMNS: usize = 3;
 const MAX_FIELD_COLS: usize = 16;
 
-/// What the decorators said about one row.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RowDecor {
     pub badges: Vec<Badge>,
@@ -31,7 +30,6 @@ impl RowDecor {
     }
 }
 
-/// Each row's decor by row key, and the extra columns in order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ListDecor {
     pub rows: HashMap<String, RowDecor>,
@@ -62,10 +60,7 @@ impl ListDecor {
     }
 }
 
-/// Each row's decor from the records of the decorators, in config order.
-///
-/// Badges add up to the most a row keeps and a field's first value stays. The columns are the field names in the order
-/// the decorators first give them.
+/// Config order: badges add up to the most a row keeps, the first value of a field stays, and columns follow first appearance.
 #[must_use]
 pub fn list_decor(records: &[&Record]) -> ListDecor {
     let mut decor = ListDecor::default();
@@ -79,15 +74,13 @@ pub fn list_decor(records: &[&Record]) -> ListDecor {
     decor
 }
 
-/// One extra column of a list: its name (the header) and width.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldColumn {
     pub name: String,
     pub width: usize,
 }
 
-/// The extra columns a list draws in `room` columns, each as wide as its name or widest value, while the title keeps
-/// `min_title`; the last columns give way first.
+/// Each as wide as its name or widest value while the title keeps `min_title`; the last columns give way first.
 #[must_use]
 pub fn field_columns(decor: Option<&ListDecor>, room: usize, min_title: usize) -> Vec<FieldColumn> {
     let Some(decor) = decor else {
@@ -120,7 +113,7 @@ pub fn field_columns(decor: Option<&ListDecor>, room: usize, min_title: usize) -
     columns
 }
 
-/// The headers of the extra columns, each fitted and followed by a space.
+/// Each followed by a space.
 #[must_use]
 pub fn field_header(columns: &[FieldColumn]) -> String {
     let mut out = String::new();
@@ -133,7 +126,7 @@ pub fn field_header(columns: &[FieldColumn]) -> String {
     out
 }
 
-/// A row's extra cells, each fitted and followed by a space.
+/// Each followed by a space.
 #[must_use]
 pub fn field_cells(columns: &[FieldColumn], decor: Option<&RowDecor>) -> String {
     let mut out = String::new();
@@ -147,7 +140,6 @@ pub fn field_cells(columns: &[FieldColumn], decor: Option<&RowDecor>) -> String 
     out
 }
 
-/// A row's title cell with its badges after it: the title as fitted, the badges kept, the padding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TitleCell {
     pub title: String,
@@ -155,7 +147,7 @@ pub struct TitleCell {
     pub pad: String,
 }
 
-/// `title` and `badges` fitted to `width`, the badges cut first; without badges, the title fitted.
+/// Badges are cut first.
 #[must_use]
 pub fn title_cell(title: &str, badges: &[Badge], width: usize) -> TitleCell {
     if badges.is_empty() {
@@ -174,13 +166,12 @@ pub fn title_cell(title: &str, badges: &[Badge], width: usize) -> TitleCell {
     }
 }
 
-/// The whole cell as plain text, for a selected (inverse) or dimmed row.
+/// Plain for a selected (inverse) or dimmed row.
 #[must_use]
 pub fn plain_cell(cell: &TitleCell) -> String {
     format!("{}{}{}", cell.title, plain_badges(&cell.badges), cell.pad)
 }
 
-/// What follows the title: each badge in its own colour, then the padding.
 #[must_use]
 pub fn painted_tail(cell: &TitleCell) -> String {
     format!("{}{}", painted_badges(&cell.badges), cell.pad)

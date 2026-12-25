@@ -90,7 +90,6 @@ fn prompt_with_hint(typed: &str, inner: usize) -> Option<String> {
     })
 }
 
-/// A footer that is not idle as one row `inner` columns wide.
 fn footer_row(footer: &Footer, inner: usize) -> Option<String> {
     match footer {
         Footer::Idle => None,

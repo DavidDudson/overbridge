@@ -1,5 +1,4 @@
-//! The example file and the reference page, generated from the section schemas and defaults so neither can
-//! drift from the structs. Both are checked in and compared by a test in the `ob` crate.
+//! The example file and reference page, generated from the section schemas and defaults. Both are checked in and compared by a test in the `ob` crate.
 
 use std::fmt::Write as _;
 
@@ -7,7 +6,6 @@ use serde_json::Value;
 
 use crate::sections::Registry;
 
-/// One key of a section: its dotted path, depth, schema and default.
 struct Key<'a> {
     path: String,
     depth: usize,
@@ -79,7 +77,7 @@ fn yaml_scalar(value: &Value) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
-/// Append formatted text; writing to a `String` cannot fail.
+/// Writing to a `String` cannot fail.
 fn put(out: &mut String, args: std::fmt::Arguments<'_>) {
     out.write_fmt(args).unwrap_or_default();
 }
@@ -140,11 +138,10 @@ fn reference_section(out: &mut String, name: &str, schema: &Value, defaults: &Va
     }
 }
 
-/// A YAML file with every key of every section at its default, each under its description.
 #[must_use]
 pub fn example_yaml(registry: &Registry) -> String {
     let mut out = String::from(
-        "# Generated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`; do not edit.\n\
+        "# Generated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`. Do not edit.\n\
          # Every key is shown at its default. An empty config is valid: leave out what you do not change.\n",
     );
 
@@ -155,11 +152,10 @@ pub fn example_yaml(registry: &Registry) -> String {
     out
 }
 
-/// A Markdown reference: one table per section with each key's type, default and description.
 #[must_use]
 pub fn reference_markdown(registry: &Registry) -> String {
     let mut out = String::from(
-        "# Config sections reference\n\nGenerated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`; do not edit. See [decisions/config-per-crate.md](decisions/config-per-crate.md).\n",
+        "# Config sections reference\n\nGenerated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`. Do not edit. See [decisions/config-per-crate.md](decisions/config-per-crate.md).\n",
     );
 
     for (name, schema, defaults) in registry.documented() {

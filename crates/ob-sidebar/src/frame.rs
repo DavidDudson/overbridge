@@ -1,4 +1,4 @@
-//! The whole sidebar as rows (`renderSidebar`, `workspacesTitle` of `src/sidebar.ts`).
+//! The whole sidebar as rows.
 
 use ob_termtext::{Color, box_bottom, box_divider, box_row, box_top};
 
@@ -105,7 +105,11 @@ fn cards(
         .collect()
 }
 
-/// The whole sidebar as `frame.height` rows of `frame.width` columns. A rounded frame titled "Orchestration" holds a card per orchestration tab; below it a frame titled "Workspaces" holds a card per workspace, scrolled by `offset`, then a divider, the usage limits and any footer row, with the `? keys` hint and version set into the bottom border. `current` indexes the whole list.
+/// `frame.height` rows of `frame.width` columns: an "Orchestration" frame of tab cards above a
+/// "Workspaces" frame.
+///
+/// The "Workspaces" frame is scrolled by `offset`, with a divider, usage limits, footer row and the
+/// `? keys` hint and version in its bottom border. `current` indexes the whole list.
 #[must_use]
 pub fn render_sidebar(list: &[Entry], current: i64, frame: &Frame<'_>) -> Vec<String> {
     let inner = frame.width.saturating_sub(4);

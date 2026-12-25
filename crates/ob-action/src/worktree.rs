@@ -1,8 +1,7 @@
-//! The diff of a workspace and the hunk actions on it: stage, unstage and revert, one at a time per worktree.
+//! Workspace diffs (`git diff HEAD` per repo worktree) and hunk actions (one `git apply` of a one-hunk patch).
 //!
-//! A workspace folder holds one git worktree per repo. The diff is the text of `git diff HEAD` of each, and a hunk action is
-//! one `git apply` of a one-hunk patch. Every frontend and every agent works in the same tree, so obd runs the actions of
-//! a worktree one after another: two frontends that send the same hunk get one effect and one refusal from git.
+//! Frontends and agents share the tree, so obd runs a worktree's actions one after another: two frontends that send
+//! the same hunk get one effect and one refusal from git.
 
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
@@ -17,20 +16,19 @@ use serde::{Deserialize, Serialize};
 use crate::error::Failure;
 use crate::runner::Git;
 
-/// What a hunk action does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PatchKind {
-    /// Adds the hunk of the working-tree diff to the index.
+    /// Adds the working-tree hunk to the index.
     Stage,
-    /// Takes the hunk of the staged diff out of the index.
+    /// Takes the staged hunk out of the index.
     Unstage,
-    /// Undoes the hunk of the working-tree diff in the files.
+    /// Undoes the working-tree hunk in the files.
     Revert,
 }
 
 impl PatchKind {
-    /// The arguments of `git apply` that do it, with the patch on stdin.
+    /// The patch goes on stdin.
     #[must_use]
     pub const fn git_args(self) -> &'static [&'static str] {
         match self {
@@ -41,20 +39,16 @@ impl PatchKind {
     }
 }
 
-/// The arguments of the `diff.patch` action.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PatchArgs {
-    /// The workspace.
     pub ws: String,
-    /// The repo folder inside the workspace the patch applies to.
+    /// The repo folder inside the workspace.
     pub repo: String,
-    /// What to do with it.
     pub action: PatchKind,
-    /// A patch of one hunk, as `git apply` takes it.
+    /// One hunk, as `git apply` takes it.
     pub patch: String,
 }
 
-/// What a read of a diff compares.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Scope {
     /// The merge base with the default branch against the worktree; `HEAD` when there is none.
@@ -62,16 +56,15 @@ pub enum Scope {
     /// `HEAD` against the worktree.
     #[default]
     Uncommitted,
-    /// The merge base against `HEAD`: the commits alone. Empty when there is no merge base.
+    /// The merge base against `HEAD`, commits alone; empty when there is no merge base.
     Committed,
-    /// What one turn of the agent changed. Its trees come from the turn record, so it is read with [`DiffHost::between`].
+    /// Its trees come from the turn record, so it is read with [`DiffHost::between`].
     Turn,
 }
 
 impl Scope {
     const ALL: [Self; 4] = [Self::Branch, Self::Uncommitted, Self::Committed, Self::Turn];
 
-    /// The value of `?scope=`.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -82,34 +75,30 @@ impl Scope {
         }
     }
 
-    /// The scope `word` names.
     #[must_use]
     pub fn from_word(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|scope| scope.word() == word)
     }
 
-    /// Whether a hunk of this diff can be staged, unstaged or reverted: its patch applies to the index or the worktree only
-    /// when the diff starts at `HEAD`.
+    /// Only a diff that starts at `HEAD` patches the index or the worktree.
     #[must_use]
     pub const fn patchable(self) -> bool {
         matches!(self, Self::Uncommitted)
     }
 }
 
-/// One repo's part of a workspace diff.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoDiff {
-    /// The repo folder, relative to the workspace.
+    /// Relative to the workspace.
     pub repo: String,
-    /// The text of `git diff` for the scope asked for.
     pub diff: String,
-    /// The ref a branch diff was taken against; absent when the diff starts at `HEAD` and when no base was found.
+    /// Absent when the diff starts at `HEAD` and when no base was found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
-    /// The noise analysis of `diff`; absent when it failed, and then everything is shown.
+    /// Absent when the noise analysis failed; everything is then shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<DiffNotes>,
-    /// Why this repo could not be read; `diff` is then empty.
+    /// `diff` is then empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -117,80 +106,63 @@ pub struct RepoDiff {
 /// `GET /view/diff/<ws>`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiffView {
-    /// Each repo of the workspace, in name order.
+    /// In name order.
     pub repos: Vec<RepoDiff>,
-    /// The turn shown, in the turn scope.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<TurnSpan>,
     /// Why there is nothing to show, when an empty diff would not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    /// The review findings held for the workspace.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<HeldMark>,
 }
 
-/// How much a held finding matters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Tier {
-    /// The review asks for a change.
     ChangeRequested,
-    /// A small point.
     Nit,
-    /// Something for later.
     Future,
 }
 
-/// One held review finding, as a frontend marks it on a diff.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct HeldMark {
-    /// The repo folder of the reviewed PR; empty when the workspace holds none that matches.
+    /// Empty when the workspace holds no repo that matches the reviewed PR.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub repo: String,
-    /// The file, relative to the repo.
+    /// Relative to the repo.
     pub file: String,
-    /// The line in the new file.
+    /// In the new file.
     pub line: usize,
-    /// The tier.
     pub severity: Tier,
     /// Whether the review sends it.
     pub keep: bool,
-    /// Whether the checkout left the commit the finding was prepared for, so `line` may point elsewhere.
+    /// The checkout left the commit the finding was prepared for, so `line` may point elsewhere.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
-    /// One line saying what it is.
     pub summary: String,
 }
 
-/// Reads the findings held for a workspace.
 type HeldReader = Box<dyn Fn(&str) -> Vec<HeldMark> + Send + Sync>;
 
-/// The turn a diff shows and the turns beside it, each named by when it began (ms).
+/// Turns are named by when they began (ms).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TurnSpan {
-    /// When the turn began.
     pub at: u64,
-    /// The newest turn: a read that names no turn shows it.
+    /// The newest turn; a read that names no turn shows it.
     pub latest: bool,
-    /// `at` as a local time of day, `HH:MM`.
+    /// Local time of day, `HH:MM`.
     pub clock: String,
-    /// The turn before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub older: Option<u64>,
-    /// The turn after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub newer: Option<u64>,
 }
 
-/// The two trees of one repo to compare.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoTrees {
-    /// The repo folder.
     pub repo: String,
-    /// The tree before.
     pub base: String,
-    /// The tree after.
     pub against: String,
 }
 
@@ -198,17 +170,15 @@ pub struct RepoTrees {
 struct Watch {
     last_read: Instant,
     seen: Option<u64>,
-    /// The PR base the last read compared with, so the poll compares the same.
+    /// Kept so the poll compares with the same PR base as the last read.
     base: Option<String>,
 }
 
-/// The lines of context a repo folder's diff needs.
 type ContextLines = Box<dyn Fn(&Path) -> u32 + Send + Sync>;
 
 /// git's own default, which a diff never goes below.
 const GIT_CONTEXT: u32 = 3;
 
-/// The diffs of the workspaces under one root, and the lock of each worktree.
 pub struct DiffHost<G: Git> {
     root: PathBuf,
     git: G,
@@ -225,7 +195,6 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// A workspace or repo name that cannot leave its folder.
 fn plain(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', '\0'])
 }
@@ -250,7 +219,7 @@ impl<G: Git> std::fmt::Debug for DiffHost<G> {
 }
 
 impl<G: Git> DiffHost<G> {
-    /// A host over the workspaces in `root`. A patch larger than `max_patch` bytes is refused.
+    /// A patch larger than `max_patch` bytes is refused.
     #[must_use]
     pub fn new(root: PathBuf, git: G, max_patch: usize) -> Self {
         Self {
@@ -264,14 +233,14 @@ impl<G: Git> DiffHost<G> {
         }
     }
 
-    /// Takes at least the lines of context `context` names for a repo folder, never fewer than git's own.
+    /// Never fewer lines of context than git's own.
     #[must_use]
     pub fn with_context(mut self, context: impl Fn(&Path) -> u32 + Send + Sync + 'static) -> Self {
         self.context = Box::new(context);
         self
     }
 
-    /// Puts the findings `held` reads for a workspace on each view of its diff, so a change to them moves it.
+    /// A change to the held findings moves the diff.
     #[must_use]
     pub fn with_held(
         mut self,
@@ -281,7 +250,7 @@ impl<G: Git> DiffHost<G> {
         self
     }
 
-    /// The folders of workspace `ws` that are git worktrees: each has a `.git` entry. Sorted by name.
+    /// A folder is a repo when it has a `.git` entry. Sorted by name.
     fn repos(&self, ws: &str) -> Result<Vec<(String, PathBuf)>, Failure> {
         if !plain(ws) {
             return Err(Failure::new(format!("{ws:?} is not a workspace name")));
@@ -355,11 +324,10 @@ impl<G: Git> DiffHost<G> {
         })
     }
 
-    /// The diff between two trees of each repo named, in the order given. A repo the workspace does not hold, and a tree that
-    /// is no object id, are left out.
+    /// A repo the workspace does not hold, and a tree that is no object id, are left out.
     ///
     /// # Errors
-    /// The workspace name is not plain or its folder cannot be read. A repo git cannot compare, as for a pruned tree, says
+    /// The workspace name is not plain or its folder cannot be read. A repo git cannot compare (a pruned tree, say) says
     /// why in its own `error`.
     pub fn between(&self, ws: &str, trees: &[RepoTrees]) -> Result<Vec<RepoDiff>, Failure> {
         let object = |id: &str| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit());
@@ -387,7 +355,7 @@ impl<G: Git> DiffHost<G> {
         Ok(repos)
     }
 
-    /// `git diff` with every user setting that changes a path or the text overridden, so it parses.
+    /// Overrides every user setting that changes a path or the text, so the diff parses.
     fn diff_of(&self, dir: &Path, revs: &[&str]) -> Result<String, Failure> {
         let unified = format!("--unified={}", (self.context)(dir).max(GIT_CONTEXT));
         let mut args = vec![
@@ -406,7 +374,7 @@ impl<G: Git> DiffHost<G> {
         self.git.run(dir, &args, "")
     }
 
-    /// The default branch `repos.toml` names for `repo`, else the one its bare repository has checked out.
+    /// The `repos.toml` default branch, else the one the bare repository has checked out.
     fn configured_branch(&self, repo: &str) -> Option<String> {
         let named = std::fs::read_to_string(self.root.join("repos.toml"))
             .ok()
@@ -426,8 +394,7 @@ impl<G: Git> DiffHost<G> {
         })
     }
 
-    /// The ref `HEAD` is compared with and where it left it: `origin/<pr_base>`, else the default branch, which is the
-    /// configured one, else the remote's, else `origin/main` or `origin/master`.
+    /// `origin/<pr_base>`, else the default branch: the configured one, else the remote's, else `origin/main` or `origin/master`.
     fn merge_base(
         &self,
         dir: &Path,
@@ -460,7 +427,7 @@ impl<G: Git> DiffHost<G> {
         })
     }
 
-    /// The diff of `ws` now. Reading a diff of the worktree puts it on the watch list until its time runs out.
+    /// Reading a worktree diff puts it on the watch list until its time runs out.
     ///
     /// # Errors
     /// The workspace name is not plain, its folder cannot be read, or git failed.
@@ -499,7 +466,7 @@ impl<G: Git> DiffHost<G> {
         Ok(view)
     }
 
-    /// Applies one hunk action to the worktree it names, after every earlier action on that worktree.
+    /// Runs after every earlier action on the same worktree.
     ///
     /// # Errors
     /// A name that leaves its folder, a repo that is not a worktree, a patch past the size limit, or git's refusal.
@@ -525,8 +492,7 @@ impl<G: Git> DiffHost<G> {
             .map(drop)
     }
 
-    /// The watched workspaces with a diff that moved since it was last seen, once each. A diff not read for `ttl` is dropped
-    /// from the list.
+    /// Each moved workspace once; a diff not read for `ttl` is dropped from the list.
     pub fn changed(&self, now: Instant, ttl: Duration) -> Vec<String> {
         let mut moved = Vec::new();
         for key in self.expire(now, ttl) {
@@ -545,7 +511,6 @@ impl<G: Git> DiffHost<G> {
         moved
     }
 
-    /// Drops the diffs not read for `ttl` and names the rest, sorted.
     fn expire(&self, now: Instant, ttl: Duration) -> Vec<(String, Scope)> {
         let mut watched = locked(&self.watched);
         watched.retain(|_, watch| now.saturating_duration_since(watch.last_read) < ttl);
@@ -555,7 +520,6 @@ impl<G: Git> DiffHost<G> {
         keys
     }
 
-    /// Records what was last seen of `key`; true when it differs from the record.
     fn note_seen(&self, key: &(String, Scope), print: u64) -> bool {
         let mut watched = locked(&self.watched);
         let Some(watch) = watched.get_mut(key) else {
@@ -567,7 +531,6 @@ impl<G: Git> DiffHost<G> {
         moved
     }
 
-    /// The folder that holds the workspaces.
     #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
@@ -720,7 +683,7 @@ mod tests {
         );
     }
 
-    /// Which of the committed line and the loose line each scope shows.
+    /// (committed line shown, loose line shown) for each scope.
     fn shown(host: &DiffHost<SystemGit>, scope: Scope) -> Vec<(bool, bool)> {
         host.view("w", scope, Instant::now())
             .expect("view")
@@ -744,7 +707,7 @@ mod tests {
         );
     }
 
-    /// The fixture on a branch one commit past `origin/<default>`, with one file staged and not committed.
+    /// One commit past `origin/<default>`, with one file staged and not committed.
     fn branched(default: &str) -> (tempfile::TempDir, DiffHost<SystemGit>) {
         let (root, host, repo) = fixture();
         git(&repo, &["checkout", "-q", "--", "a.txt"]);

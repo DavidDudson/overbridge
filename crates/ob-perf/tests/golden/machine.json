@@ -636,7 +636,7 @@
    "view": null,
    "out": [
     "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Machine · 7d \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mno machine samples yet: the server records every perf.usage-interval-seconds\u001b[0m                                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mno machine samples yet. The server records every perf.usage-interval-seconds\u001b[0m                                           \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",

@@ -1,4 +1,4 @@
-//! What moves on a card: the busy clock hand, the pulsing glyphs and the clock a pulsing chip reads (`animate` of `src/sidebar-motion.ts`).
+//! What moves on a card: the busy clock hand, pulsing glyphs and a pulsing chip's clock.
 
 use std::borrow::Cow;
 
@@ -9,7 +9,7 @@ use crate::entry::Entry;
 use crate::look::alternate;
 use crate::num::whole;
 
-/// A quarter turn of a clock hand per frame; every frame is one column wide like the static glyph, so no card reflows.
+/// A quarter turn per frame. Each frame is one column wide, like the static glyph, so no card reflows.
 const BUSY_FRAMES: [&str; 4] = ["\u{f1456}", "\u{f144d}", "\u{f1450}", "\u{f1453}"];
 /// What a waiting card pulses to.
 const BELL: &str = "\u{f009a}";
@@ -18,7 +18,7 @@ const HOURGLASS_DONE: &str = "\u{f199f}";
 /// What an ended card with unsaved work pulses to.
 const FLASH: &str = "\u{f0241}";
 
-/// `[sidebar] motion`: `off` keeps every glyph still, `while-active` animates a card only while its agent works or wants you.
+/// `[sidebar] motion`: `off` is still; `while-active` animates only while the agent works or wants you.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Motion {
     Off,
@@ -82,7 +82,7 @@ fn has_fault(entry: &Entry) -> bool {
     entry.fault.as_deref().is_some_and(|text| !text.is_empty())
 }
 
-/// The glyph a card in its state pulses to, when it shows the state's own glyph: a bell on a wait, an hourglass turning over for background work, a flash on unsaved work.
+/// The pulse glyph, only while the card shows its state's own: bell (wait), hourglass (background work), flash (unsaved work).
 fn pulse_to(entry: &Entry) -> Option<&'static str> {
     let state = entry.state.as_ref()?;
     let to = match state {
@@ -146,8 +146,8 @@ fn moved(entry: &Entry, now: f64, frame_ms: f64) -> Entry {
 
 /// `list` with each moving card drawn as it looks at `now`.
 ///
-/// A busy card's glyph takes its frame; a waiting, background or unsaved card's glyph pulses; a badge or PR chip with a conflict is
-/// stamped with the clock so it pulses. With `Motion::Off`, or nothing moving, the list itself comes back.
+/// A busy card's glyph takes its frame; a waiting, background or unsaved card's glyph pulses; a
+/// badge or PR chip with a conflict is stamped with the clock so it pulses. With `Motion::Off`, or nothing moving, the list itself comes back.
 #[must_use]
 pub fn animate(list: &[Entry], now: f64, pace: Pace) -> Cow<'_, [Entry]> {
     if pace.motion == Motion::Off || !list.iter().any(is_moving) {

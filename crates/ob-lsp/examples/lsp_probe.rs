@@ -1,7 +1,9 @@
-//! Measures one language server on a real worktree: cold start, warm query latency, diagnostics latency, idle memory and CPU.
+//! Measures one language server on a real worktree: cold start, warm query and diagnostics latency, idle memory and
+//! CPU.
 //!
-//! `lsp_probe <server> <root> <file> <symbol> [idle-seconds]`. It prints one JSON object; `PROBE_TSSERVER` names a `tsserver.js` for a root with no
-//! `node_modules/typescript`; `PROBE_ARGS` replaces the server's arguments (`--lsp --stdio` for the native compiler).
+//! `lsp_probe <server> <root> <file> <symbol> [idle-seconds]` prints one JSON object. `PROBE_TSSERVER` names a
+//! `tsserver.js` for a root with no `node_modules/typescript`; `PROBE_ARGS` replaces the server's arguments
+//! (`--lsp --stdio` for the native compiler).
 
 use std::error::Error;
 use std::fs;
@@ -32,7 +34,7 @@ fn percentile(sorted: &[f64], fraction: f64) -> f64 {
     sorted.get(index).copied().unwrap_or(0.0)
 }
 
-/// Resident set in MiB of `pid` and every descendant, read from /proc.
+/// Resident set in MiB of `pid` and every descendant.
 fn rss_mib(pid: u32) -> f64 {
     let mut total_kib = 0_u64;
     let mut queue = vec![pid];
@@ -89,7 +91,6 @@ fn cpu_ticks(pid: u32) -> u64 {
     total
 }
 
-/// Which server family the file belongs to.
 #[derive(Clone, Copy)]
 enum Kind {
     Rust,
@@ -141,7 +142,7 @@ impl Kind {
         }
     }
 
-    /// Wait until the server may be asked: rust-analyzer says so, the TypeScript server is trusted after its handshake.
+    /// rust-analyzer says when it may be asked; the TypeScript server is trusted after its handshake.
     fn settle(self, client: &mut Client) -> Result<(), ClientError> {
         match self {
             Self::Rust => client.wait_ready(START_DEADLINE).map(|_| ()),

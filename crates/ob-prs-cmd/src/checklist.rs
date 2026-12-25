@@ -1,12 +1,11 @@
-//! The post checklist of a review request (`src/review-checklist.ts`): the held findings, each toggled on or off, then a confirm
-//! step before anything is sent. Pure: `step_checklist` turns a key into the next state and at most one effect for the pane.
+//! The post checklist of a review request: held findings are toggled, then confirmed before anything is sent.
+//! `step_checklist` is pure.
 
 use ob_termtext::{
     Color, bold, box_bottom, box_row, box_top, colorize, dim, fit, inverse, strip_control,
 };
 use serde::{Deserialize, Serialize};
 
-/// How serious a held finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Severity {
@@ -15,10 +14,9 @@ pub enum Severity {
     Future,
 }
 
-/// One held finding.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeldFinding {
-    /// Stable within one hold: its position when held.
+    /// Its position when held, stable within one hold.
     pub id: u64,
     pub severity: Severity,
     pub persona: String,
@@ -27,32 +25,30 @@ pub struct HeldFinding {
     pub summary: String,
     pub detail: String,
     pub suggestion: String,
-    /// Whether the post sends it. The user toggles this.
+    /// Whether the post sends it.
     pub keep: bool,
 }
 
-/// Review feedback prepared for someone else's PR and held until the user posts it.
+/// Feedback for someone else's PR, held until the user posts it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Held {
     pub slug: String,
     pub pr: u64,
     /// The PR head commit the findings were prepared for.
     pub head: String,
-    /// When the findings were held (ISO).
+    /// ISO.
     pub at: String,
-    /// The panel's overall take, as the review's top-level comment.
+    /// The panel's overall take, posted as the review's top-level comment.
     pub summary: String,
     pub findings: Vec<HeldFinding>,
 }
 
 impl Held {
-    /// The findings the post sends.
     #[must_use]
     pub fn kept(&self) -> usize {
         self.findings.iter().filter(|found| found.keep).count()
     }
 
-    /// The held findings with the ones in `ids` flipped.
     fn toggled(&self, ids: &[u64]) -> Self {
         let mut next = self.clone();
 
@@ -65,7 +61,7 @@ impl Held {
         next
     }
 
-    /// Every finding kept, or every one dropped when all were kept.
+    /// Drops every finding when all are kept, else keeps every one.
     fn toggled_all(&self) -> Self {
         let target = !self.findings.iter().all(|found| found.keep);
         let mut next = self.clone();
@@ -78,7 +74,6 @@ impl Held {
     }
 }
 
-/// What the review is posted as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReviewEvent {
     Comment,
@@ -106,14 +101,12 @@ impl ReviewEvent {
     }
 }
 
-/// Which step of the checklist is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChecklistStage {
     List,
     Confirm,
 }
 
-/// The open checklist of a review environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checklist {
     pub ws: String,
@@ -123,10 +116,8 @@ pub struct Checklist {
     pub event: ReviewEvent,
 }
 
-/// What the pane has to do for a key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
-    /// Write the held file with the toggles.
     Save(Held),
     Send {
         event: ReviewEvent,
@@ -135,7 +126,6 @@ pub enum Effect {
     Close,
 }
 
-/// The next state and, at most, one effect.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
     pub state: Checklist,
@@ -158,7 +148,7 @@ impl Step {
     }
 }
 
-/// A checklist for `held`. `approve` opens straight at the confirm step: an approval sends the summary only.
+/// `approve` opens at the confirm step: an approval sends the summary only.
 #[must_use]
 pub fn open_checklist(ws: &str, held: Held, approve: bool) -> Checklist {
     Checklist {
@@ -182,7 +172,7 @@ const fn last_of(list: &Checklist) -> usize {
     list.held.findings.len().saturating_sub(1)
 }
 
-/// The confirm step: `y` sends, a cancel key goes back to the list, or closes for an approval that opened here.
+/// A cancel key returns to the list, or closes an approval that opened here.
 fn step_confirm(list: Checklist, key: &str) -> Step {
     if key == "y" {
         let event = list.event;
@@ -219,7 +209,7 @@ fn toggle_step(list: Checklist, held: Held) -> Step {
     Step::with(state, Effect::Save(held))
 }
 
-/// The next state for `key`. Toggling saves the held file; `y` at the confirm step sends.
+/// Toggling saves the held file; `y` at the confirm step sends.
 #[must_use]
 pub fn step_checklist(list: Checklist, key: &str) -> Step {
     if list.stage == ChecklistStage::Confirm {
@@ -291,7 +281,6 @@ fn summary_or_none(held: &Held) -> &str {
     }
 }
 
-/// The confirm step as `height` rows.
 fn render_confirm(list: &Checklist, width: usize, height: usize, title: &str) -> Vec<String> {
     let inner = width.saturating_sub(4);
     let approve = list.event == ReviewEvent::Approve;
@@ -320,7 +309,6 @@ fn render_confirm(list: &Checklist, width: usize, height: usize, title: &str) ->
     out
 }
 
-/// One finding of the list step as a row.
 fn finding_row(found: &HeldFinding, selected: bool, inner: usize) -> String {
     let (label, color) = tier(found.severity);
     let mark = if found.keep { "x" } else { " " };
@@ -349,7 +337,6 @@ fn finding_row(found: &HeldFinding, selected: bool, inner: usize) -> String {
     })
 }
 
-/// The overlay as `height` rows of `width` columns.
 #[must_use]
 pub fn render_checklist(list: &Checklist, width: usize, height: usize) -> Vec<String> {
     let inner = width.saturating_sub(4);
@@ -385,7 +372,7 @@ pub fn render_checklist(list: &Checklist, width: usize, height: usize) -> Vec<St
         out.push(match list.held.findings.get(shown) {
             Some(found) => finding_row(found, shown == list.selected, inner),
             None if total == 0 && at == 0 => box_row(&dim(&clean(
-                "no findings: the panel found nothing to hold",
+                "no findings. The panel found nothing to hold",
                 inner,
             ))),
             None => box_row(&clean("", inner)),

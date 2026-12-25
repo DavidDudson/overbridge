@@ -20,6 +20,13 @@
         ],
         "checksPending": false,
         "hasChecks": true,
+        "checks": {
+          "passed": 0,
+          "pending": 0,
+          "failing": [
+            "build"
+          ]
+        },
         "ciAt": 1780300800000,
         "decision": "",
         "humanThreads": 3,

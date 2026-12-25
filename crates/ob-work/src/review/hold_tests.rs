@@ -1,6 +1,6 @@
-//! `review hold` against what the TypeScript CLI wrote: `tests/golden/review-hold.json`, twelve runs over one state file and one aggregate each.
+//! `review hold` against `tests/golden/review-hold.json`: twelve runs over one state file and one aggregate each.
 //!
-//! The held file's `at` is the clock, so the golden has a placeholder; the head commit is the one the recording's repository had.
+//! The held file's `at` is the clock (a golden placeholder); the head commit is the recording repo's.
 
 use std::path::{Path, PathBuf};
 
@@ -74,7 +74,7 @@ fn hold(case: &Value, head: &str) -> (Exit, String, tempfile::TempDir, Env) {
 fn every_recorded_hold_prints_and_writes_what_typescript_did() {
     let golden = golden();
     let head = golden["head"].as_str().expect("head");
-    // TypeScript holds findings with a missing field, an unknown tier or a fractional line as they are; this port leaves those to it
+    // `hold` refuses golden findings with a missing field, unknown tier or fractional line
     let left_to_typescript = ["nosuggestion", "bogus", "floatline"];
 
     for case in golden["cases"].as_array().expect("cases") {

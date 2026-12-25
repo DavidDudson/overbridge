@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR; `overbridge pr checks` reads the checks once"
+    "reason": "do not poll GitHub in a shell loop. Push, make sure the PR is open and everything is pushed, then stop: overbridge's watch takes the PR. `overbridge pr checks` reads the checks once"
   }
 }

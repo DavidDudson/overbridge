@@ -1,5 +1,3 @@
-//! `bare-primitive`: a core crate's public signature names a quantity or a name by its raw type.
-
 use syn::visit::{self, Visit};
 use syn::{
     FnArg, GenericArgument, ImplItem, ItemFn, ItemImpl, ItemMod, ItemTrait, PathArguments,
@@ -9,7 +7,7 @@ use syn::{
 use crate::Violation;
 use crate::source::{self, is_cfg_test, is_pub, line_of};
 
-/// Rule id.
+/// A core crate's public signature names a quantity or a name by its raw type.
 pub const RULE: &str = "bare-primitive";
 
 const BARE: [&str; 17] = [
@@ -18,7 +16,8 @@ const BARE: [&str; 17] = [
 ];
 
 /// Public functions, methods and trait methods that take or return a bare primitive.
-/// Trait impls are skipped: their signatures are dictated by the trait.
+///
+/// Trait impls are skipped: the trait dictates their signatures.
 #[must_use]
 pub fn check(file: &source::File) -> Vec<Violation> {
     let mut finder = Finder {

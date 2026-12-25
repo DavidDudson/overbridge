@@ -1,13 +1,10 @@
 //! `overbridge history` answered in process, for the front ends (`ob`, `ob-mcp`) that have no deps file.
 //!
-//! A crate of its own so that `ob-history`, which the daemon and the guard use, does not depend on `ob-config`.
+//! A separate crate so that `ob-history`, which the daemon and the guard use, does not depend on `ob-config`.
 //!
-//! The deps the TypeScript command reads from config and state are read here: the root `config.yml` prices, and for
-//! `--by queue` the cap of the first claimed repo and the local UTC offset. A call this module cannot answer exactly
-//! as the TypeScript command does (an unknown flag, a bad value, an unported view, any error) is `None`, so the caller
-//! runs the TypeScript command and its text stays the CLI's own.
+//! Reads the root `config.yml` prices and, for `--by queue`, the first claimed repo's cap and the local UTC offset.
 
-// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+// Tier-2 lints (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 use std::fmt;
@@ -30,21 +27,20 @@ mod links;
 
 pub use export_cmd::serve_export_cli;
 
-/// Runs `gh` with these arguments and returns its stdout, none when it failed or ran out of time.
+/// None when it failed or ran out of time.
 pub(crate) type Gh<'a> = &'a dyn Fn(&[&str]) -> Option<String>;
 
 use links::{Claimed as LinkClaim, RepoClaim, Sources};
 
-/// `DEFAULT_USAGE_INTERVAL_SECONDS`.
 const DEFAULT_USAGE_INTERVAL_SECONDS: f64 = 60.0;
 /// `perf.idle-days` when unset.
 const DEFAULT_IDLE_DAYS: f64 = 7.0;
-/// `USAGE_PASS_MS`: the server samples at least this often.
+/// The server samples at least this often.
 const USAGE_PASS_MS: f64 = 10_000.0;
-/// `GAP_INTERVALS`: how many intervals apart two samples may be and still be one stretch.
+/// How many intervals apart two samples may be and still be one stretch.
 const GAP_INTERVALS: f64 = 2.5;
 
-/// The words of `history ...` as an `Options`, or none for anything this module does not take exactly.
+/// None for anything this module does not take exactly.
 #[must_use]
 pub(crate) fn parse(argv: &[String]) -> Option<Options> {
     let mut words = argv
@@ -88,7 +84,7 @@ fn now_ms() -> f64 {
         .map_or(0.0, |dir| ob_history::num::to_f64(dir.as_millis()))
 }
 
-/// The root settings the views read (`rootPerf`): none of them when the file is missing or invalid.
+/// None of them when the file is missing or invalid.
 struct Settings {
     prices: Option<Prices>,
     usage_interval_seconds: f64,
@@ -132,16 +128,16 @@ struct Claimed {
     removing: Option<Value>,
 }
 
-/// How links reach outside the files: `slug` reads `owner/name` of a worktree's remote, and `gh`, when given, runs `gh` for the PR lookups.
+/// `slug` reads `owner/name` of a worktree's remote; `gh`, when given, does the PR lookups.
 #[derive(Clone, Copy)]
 pub(crate) struct Lookup<'a> {
     pub(crate) slug: &'a dyn Fn(&Path) -> Option<String>,
     pub(crate) gh: Option<Gh<'a>>,
 }
 
-/// The links of each workspace `--by prs` reads (`ws`, or every workspace with history): a workspace claimed in
-/// `state.json` has its links built from the claims, the top cache and the repo's git remote, any other the saved
-/// snapshot. An error when `state.json` cannot be read.
+/// For `ws`, or every workspace with history: a workspace claimed in `state.json` has links built from the claims, the top cache and the git remote, any other the saved snapshot.
+///
+/// Errors when `state.json` cannot be read.
 fn links_of(
     meta: &Path,
     ws: Option<&str>,
@@ -193,7 +189,7 @@ fn links_of(
     Ok(out)
 }
 
-/// `idleFromState`'s list: the workspaces that hold a repo, none when `state.json` cannot be read.
+/// None when `state.json` cannot be read.
 fn claims(meta: &Path) -> Option<Vec<Claim>> {
     let state: State =
         serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()?;
@@ -214,7 +210,7 @@ fn claims(meta: &Path) -> Option<Vec<Claim>> {
     )
 }
 
-/// The check queue's `max-parallel` from the first claimed repo whose worktree exists (`maxParallelOf`).
+/// `max-parallel` of the first claimed repo whose worktree exists.
 fn max_parallel(root: &Path, meta: &Path) -> Option<f64> {
     let state: State =
         serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()?;
@@ -240,7 +236,7 @@ fn max_parallel(root: &Path, meta: &Path) -> Option<f64> {
     None
 }
 
-/// Local time's offset from UTC in minutes now, from `date +%z`; only the queue view reads it.
+/// From `date +%z`; only the queue view reads it.
 fn utc_offset_minutes() -> Option<f64> {
     let out = Command::new("date")
         .arg("+%z")
@@ -266,7 +262,6 @@ fn utc_offset_minutes() -> Option<f64> {
     Some(sign * hours.mul_add(60.0, minutes))
 }
 
-/// Why `refresh_perf` or `snapshot_links` wrote nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declined(pub String);
 
@@ -276,12 +271,10 @@ impl fmt::Display for Declined {
     }
 }
 
-/// Sums the task rows of one state record. The caller supplies it: the rules live in `ob-task`, a layer this crate cannot
-/// depend on.
+/// Supplied by the caller: the task rules live in `ob-task`, a layer this crate cannot depend on.
 pub type CountTasks = fn(&[Value]) -> Option<TaskCounts>;
 
-/// Every workspace of `state.json` with its task counts; empty without the file. An error when it cannot be read, so a
-/// live workspace is never taken for a removed one.
+/// Empty without `state.json`; an unreadable one errors, so a live workspace is never taken for a removed one.
 fn task_counts(
     meta: &Path,
     count: CountTasks,
@@ -307,9 +300,7 @@ fn task_counts(
         .collect())
 }
 
-/// Rebuild `<meta>/perf.json` as `refreshPerf` does (`src/perf-cache.ts`).
-///
-/// The deps the TypeScript side reads (root prices and settings, the links of every workspace with history, claims, the queue cap) are read here, then every view is computed and written by rename.
+/// Rebuilds `<meta>/perf.json`, written by rename.
 ///
 /// # Errors
 /// `state.json` cannot be read, or a view or the write failed.
@@ -356,8 +347,7 @@ pub fn refresh_perf(meta: &Path, count: CountTasks) -> Result<(), Declined> {
         .map_err(|err| Declined(format!("cannot write perf.json: {err}")))
 }
 
-/// Read the links of workspace `ws` now and keep them as its snapshot (`snapshotLinks` of `src/stats-links.ts` with no `gh` lookups), so the
-/// stats keep a removed workspace's PRs and items.
+/// No `gh` lookups. Keeps the snapshot so the stats retain a removed workspace's PRs and items.
 ///
 /// # Errors
 /// The state cannot be read: no snapshot was written.
@@ -380,7 +370,7 @@ pub fn snapshot_links(meta: &Path, ws: &str) -> Result<(), Declined> {
     })
 }
 
-/// `overbridge review stats`'s reviewer report: the history under `meta` priced from the root config at `root`.
+/// `overbridge review stats`'s reviewer report, priced from the root config at `root`.
 ///
 /// # Errors
 /// The history files could not be read.
@@ -394,7 +384,7 @@ pub fn review_stats(
     views::review_stats(meta, priced.prices.as_ref(), window)
 }
 
-/// What `ob history` prints for `argv`: stdout, stderr and the exit code, always answered.
+/// Always answers.
 #[must_use]
 pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
     serve_ran(
@@ -408,7 +398,7 @@ pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
     )
 }
 
-/// What [`serve_probing`] reads from the machine: the local UTC offset (minutes), and `owner/name` of the git remote of a worktree.
+/// The local UTC offset is in minutes; the slug is `owner/name` of a worktree's git remote.
 pub struct Probe<'a> {
     pub offset: &'a dyn Fn() -> Option<f64>,
     pub slug: &'a dyn Fn(&Path) -> Option<String>,
@@ -420,7 +410,7 @@ impl fmt::Debug for Probe<'_> {
     }
 }
 
-/// `slugOfDir`: the `origin` remote of the repo checked out in `dir`, a local read.
+/// A local read.
 fn remote_slug(dir: &Path) -> Option<String> {
     // `git -C` of a folder that is not there fails, so skip the process
     if !dir.is_dir() {
@@ -440,7 +430,7 @@ fn remote_slug(dir: &Path) -> Option<String> {
         .then(|| links::owner_repo(String::from_utf8_lossy(&out.stdout).trim()))?
 }
 
-/// What `history` prints on stdout for `argv` with the machine reads given, or none when the TypeScript command must answer.
+/// None on a non-zero exit or any stderr.
 #[must_use]
 pub fn serve_probing(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Option<String> {
     let served = serve_ran(argv, meta, now, probe);
@@ -448,7 +438,6 @@ pub fn serve_probing(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) 
     (served.code == 0 && served.err.is_empty()).then_some(served.out)
 }
 
-/// What the command prints and how it exits: the whole answer of `overbridge history`, errors included.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Served {
     pub code: i32,
@@ -466,8 +455,7 @@ impl Served {
     }
 }
 
-/// [`serve_probing`] that always answers: a bad flag, a usage error, an unknown workspace or an unreadable file is the
-/// `overbridge: <message>` line on stderr and exit 1, as `overbridge: <message>` and exit 1.
+/// Always answers: a bad flag, usage error, unknown workspace or unreadable file is `overbridge: <message>` on stderr and exit 1.
 #[must_use]
 pub(crate) fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Served {
     let Some(opts) = parse(argv) else {
@@ -492,7 +480,6 @@ pub(crate) fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_
     }
 }
 
-/// The `lsp` view's stdout and stderr.
 fn lsp_answer(opts: &Options, meta: &Path, now: f64) -> Option<(String, String)> {
     let since = opts
         .hours
@@ -502,7 +489,6 @@ fn lsp_answer(opts: &Options, meta: &Path, now: f64) -> Option<(String, String)>
     Some((format!("{text}\n"), String::new()))
 }
 
-/// The `hooks` view's stdout and stderr.
 fn hooks_answer(opts: &Options, meta: &Path, now: f64) -> Option<(String, String)> {
     let since = opts
         .hours
@@ -512,7 +498,7 @@ fn hooks_answer(opts: &Options, meta: &Path, now: f64) -> Option<(String, String
     Some((format!("{text}\n"), String::new()))
 }
 
-/// The workspaces' PR links, read only for the `prs` view.
+/// Read only for the `prs` view.
 fn pr_links(
     opts: &Options,
     meta: &Path,
@@ -536,7 +522,7 @@ fn pr_links(
     }
 }
 
-/// The stdout and stderr of a view, none when a file it needs cannot be read.
+/// None when a file it needs cannot be read.
 fn answer(
     opts: &Options,
     plan: &views::Plan,

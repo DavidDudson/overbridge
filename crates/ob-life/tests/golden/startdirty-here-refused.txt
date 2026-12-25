@@ -1,5 +1,5 @@
 exit 1
-overbridge: w9/app has uncommitted changes or unpushed commits on feat/dirty; commit and push them, or run without --here
+overbridge: w9/app has uncommitted changes or unpushed commits on feat/dirty. Commit and push them, or run without --here
 --- state
 {
   "version": 1,

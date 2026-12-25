@@ -1,8 +1,8 @@
-//! `overbridge widths`: bring every tab's panes back to the layout's widths and heights, which the tmux hooks run when the client resizes.
+//! `overbridge widths`: restore every tab's pane widths and heights (`ob-mux`'s `fit_widths`); tmux hooks run
+//! it on client resize.
 //!
-//! It prints nothing, and takes no arguments (a word after the command is ignored, as before). The work is `ob-mux`'s `fit_widths`,
-//! ported from `fitWidths` of `src/mux.ts`. With `OVERBRIDGE_RENDER_STATS=<file>` set, every tmux call appends one JSON line
-//! (`at`, `who`, `kind`, `sub`, `ms`, `ok`; never the arguments) to that file, as `metered` of `src/mux.ts` did.
+//! Prints nothing and ignores arguments. With `OVERBRIDGE_RENDER_STATS=<file>`, each tmux call appends a JSON
+//! line (`at`, `who`, `kind`, `sub`, `ms`, `ok`; never the arguments).
 
 use std::io::Write as _;
 use std::path::PathBuf;

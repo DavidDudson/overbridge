@@ -1,5 +1,4 @@
-//! A request's decisions in the workspace's history, so `overbridge history` and the perf views see how often agents ask. Program name only:
-//! never the arguments or the agent's reason (`src/request-history.ts`).
+//! Feeds `overbridge history` and the perf views; program name only, never the arguments or the agent's reason.
 
 use std::fs;
 use std::os::unix::fs::DirBuilderExt as _;
@@ -7,10 +6,10 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-/// A history file is cut to its newest half once it passes this size.
+/// Past this size a history file is cut to its newest half.
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
-/// The file name a workspace's history keeps: every UTF-16 unit outside `\w @ . -` becomes `_`.
+/// Every UTF-16 unit outside `\w @ . -` becomes `_`.
 fn safe_name(ws: &str) -> String {
     ws.chars()
         .map(|letter| {
@@ -31,17 +30,16 @@ fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
     fs::write(file, format!("{kept}\n"))
 }
 
-/// What one `request` history line says.
 pub(crate) struct Event<'a> {
     pub(crate) what: &'a str,
     pub(crate) program: &'a str,
     pub(crate) tainted: bool,
     pub(crate) decision: Option<&'a str>,
-    /// The exit code and milliseconds of a finished run.
+    /// Exit code and milliseconds.
     pub(crate) ran: Option<(Option<i64>, i64)>,
 }
 
-/// Append the event to `ws`'s history under `meta`. A failed write is dropped: history never stops a request.
+/// A failed write is dropped: history never stops a request.
 pub(crate) fn record(meta: &Path, ws: &str, at: i64, event: &Event<'_>) {
     let dir = meta.join("history");
     let file = dir.join(format!("{}.jsonl", safe_name(ws)));

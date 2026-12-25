@@ -1,5 +1,3 @@
-//! Rules about the shape of types: `deref-newtype`, `mut-self`, `dyn-in-core`.
-
 use std::collections::BTreeSet;
 
 use syn::visit::{self, Visit};
@@ -11,14 +9,11 @@ use syn::{
 use crate::Violation;
 use crate::source::{self, is_cfg_test, line_of, type_name};
 
-/// Rule id: `Deref` or `DerefMut` on a single-field tuple struct.
 pub const DEREF_NEWTYPE: &str = "deref-newtype";
-/// Rule id: an inherent `&mut self` method in a core crate.
 pub const MUT_SELF: &str = "mut-self";
-/// Rule id: a `dyn` type in a core crate.
 pub const DYN_IN_CORE: &str = "dyn-in-core";
 
-/// `Deref` on a newtype leaks the whole API of the type it wraps. Checked crate-wide.
+/// `Deref` on a newtype leaks the wrapped API. Checked crate-wide.
 #[must_use]
 pub fn deref_newtype(files: &[source::File]) -> Vec<Violation> {
     struct Newtypes(BTreeSet<String>);
@@ -65,7 +60,7 @@ pub fn deref_newtype(files: &[source::File]) -> Vec<Violation> {
     out
 }
 
-/// Inherent methods that take `&mut self`: core types are values, so return a new one.
+/// Inherent `&mut self` methods. Core types are values: return a new one.
 #[must_use]
 pub fn mut_self(file: &source::File) -> Vec<Violation> {
     struct Finder<'a>(&'a source::File, Vec<Violation>);
@@ -122,7 +117,7 @@ pub fn mut_self(file: &source::File) -> Vec<Violation> {
     finder.1
 }
 
-/// `dyn` in a core crate: core is generic and statically dispatched.
+/// Core is generic and statically dispatched.
 #[must_use]
 pub fn dyn_in_core(file: &source::File) -> Vec<Violation> {
     struct Finder<'a>(&'a source::File, Vec<Violation>);
