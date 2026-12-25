@@ -9,4 +9,4 @@ mod layout;
 mod words;
 
 pub use layout::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of};
-pub use words::{MAX_LINE_BYTES, Span, SpanCache, word_spans};
+pub use words::{MAX_LINE_BYTES, Span, SpanCache, token_spans, word_spans};

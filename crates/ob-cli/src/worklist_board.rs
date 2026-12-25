@@ -307,7 +307,7 @@ impl Scope {
 const BOARD_FIELDS: &str = "pageInfo{hasNextPage endCursor} nodes{number title url updatedAt assignees(first:1){totalCount} projectItems(first:10){nodes{project{number title} fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{name}}}} labels(first:20){nodes{name}} blockedBy(first:20){nodes{number state}}";
 
 /// What an issue's place in the hierarchy, its PRs and its description are read from.
-const HIERARCHY_FIELDS: &str = "body repository{nameWithOwner} issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name}}} closedByPullRequestsReferences(first:5){nodes{number url title headRefName body repository{nameWithOwner}}}";
+const HIERARCHY_FIELDS: &str = "body repository{nameWithOwner} issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssuesSummary{total completed} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssuesSummary{total completed}}} closedByPullRequestsReferences(first:5){nodes{number url title headRefName body repository{nameWithOwner}}}";
 
 fn board_query(scope: Scope) -> String {
     let assigned = scope == Scope::Assigned;
@@ -496,6 +496,30 @@ fn initiative_of(issue: &Value) -> Result<Vec<(&'static str, Value)>, Fail> {
     Ok(fields)
 }
 
+fn epic_fields(repo: &str, epic: &Value) -> Result<Vec<(&'static str, Value)>, Fail> {
+    let mut fields = vec![("epic", json!(key_of(repo, &id_of(epic.get("number"))?)))];
+
+    if let Some(title) = opt_str(epic.get("title"))? {
+        fields.push(("epicTitle", json!(title)));
+    }
+    if let Some(progress) = progress_of(epic) {
+        fields.push(("epicProgress", progress));
+    }
+
+    Ok(fields)
+}
+
+fn progress_of(epic: &Value) -> Option<Value> {
+    let count = |key: &str| {
+        epic.get("subIssuesSummary")?
+            .get(key)
+            .and_then(Value::as_u64)
+    };
+    let total = count("total").filter(|total| *total > 0)?;
+
+    Some(json!({"done": count("completed")?, "total": total}))
+}
+
 /// The level, epic and initiative of an issue, then the `text` and `pulls` the join reads.
 fn hierarchy(repo: &str, issue: &Value) -> Result<Vec<(&'static str, Value)>, Fail> {
     let parent = member(Some(issue), "parent")?;
@@ -516,11 +540,7 @@ fn hierarchy(repo: &str, issue: &Value) -> Result<Vec<(&'static str, Value)>, Fa
     .filter(|epic| !elsewhere(issue, epic));
 
     if let Some(epic) = epic {
-        fields.push(("epic", json!(key_of(repo, &id_of(epic.get("number"))?))));
-
-        if let Some(title) = opt_str(epic.get("title"))? {
-            fields.push(("epicTitle", json!(title)));
-        }
+        fields.extend(epic_fields(repo, epic)?);
     }
     fields.extend(initiative_of(issue)?);
 
@@ -1101,6 +1121,18 @@ mod tests {
             .map(|key| rows[0].get(key).and_then(Value::as_str));
 
         assert_eq!(read, ["task", "app#2", "app#2", "E"].map(Some));
+    }
+
+    #[rstest::rstest]
+    #[case::counted(json!({"total":3,"completed":2}), Some(json!({"done":2,"total":3})))]
+    #[case::childless(json!({"total":0,"completed":0}), None)]
+    #[case::unread(json!(null), None)]
+    fn the_epic_brings_its_progress(#[case] summary: Value, #[case] progress: Option<Value>) {
+        let issue =
+            json!({"parent":{"number":2,"issueType":{"name":"Epic"},"subIssuesSummary":summary}});
+        let fields = row_json(hierarchy("app", &issue).unwrap());
+
+        assert_eq!(fields.get("epicProgress"), progress.as_ref());
     }
 
     #[test]

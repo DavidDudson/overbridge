@@ -150,7 +150,8 @@ impl Tabs {
             | ViewKey::Held(_)
             | ViewKey::Proposals
             | ViewKey::Diff(_)
-            | ViewKey::Procs => false,
+            | ViewKey::Procs
+            | ViewKey::Thread => false,
         }
     }
 

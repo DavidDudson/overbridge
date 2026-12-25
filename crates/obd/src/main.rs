@@ -184,6 +184,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     ));
     install_lsp(&daemon.core(), &cfg);
     install_diffs(&daemon.core(), &cfg);
+    install_thread(&daemon.core(), &cfg);
     let gui_watch = {
         let core = daemon.core();
 
@@ -279,6 +280,19 @@ fn install_diffs(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
     tokio::spawn(obd::diff_run::watch(handle, move |key: &str| {
         events.events().publish(key);
     }));
+}
+
+fn install_thread(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
+    if !obd::thread_run::enabled(&cfg.root) {
+        return;
+    }
+    let events = std::sync::Arc::clone(core);
+    tokio::spawn(obd::thread_run::watch(
+        cfg.root.clone(),
+        move |key: &str| {
+            events.events().publish(key);
+        },
+    ));
 }
 
 fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {

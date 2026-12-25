@@ -43,6 +43,7 @@ mod lucide;
 mod more_menu;
 mod options;
 mod orchestrator;
+mod orchestrator_thread;
 mod overlays;
 mod palette_model;
 mod pane_frame;

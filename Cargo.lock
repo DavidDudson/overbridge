@@ -5507,6 +5507,7 @@ name = "ob-gui-views"
 version = "0.1.0-dev"
 dependencies = [
  "ob-action",
+ "ob-diffview",
  "ob-gui-api",
  "ob-proto",
  "ob-section",
@@ -6486,6 +6487,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-gui-chat",
  "ob-gui-views",
  "ob-history",
  "ob-history-native",
@@ -6501,6 +6503,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-pty",
+ "ob-section",
  "ob-shellview",
  "ob-spawn",
  "ob-stacks",
