@@ -5,6 +5,7 @@
 mod actions;
 mod agent_attach;
 mod agent_card;
+mod agent_heading;
 mod agent_status;
 mod app_log;
 mod apps_menu;
@@ -15,6 +16,7 @@ mod chords;
 mod component_gallery;
 mod composer_host;
 mod context_gauge;
+mod context_ring;
 mod controller;
 mod controls;
 mod daemon;

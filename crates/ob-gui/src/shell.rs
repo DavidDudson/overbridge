@@ -36,6 +36,7 @@ use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{Actions, DOWN};
+use crate::agent_heading::AgentHeading;
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::card_menu::pull_request;
@@ -285,6 +286,7 @@ pub(crate) struct Shell {
     review: ReviewHost,
     overlay: Overlay,
     apps: AppsMenu,
+    heading: AgentHeading,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
     root: std::path::PathBuf,
@@ -394,6 +396,7 @@ impl Shell {
             review,
             overlay: Overlay::None,
             apps: AppsMenu::default(),
+            heading: AgentHeading::default(),
             chat,
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
@@ -1101,6 +1104,12 @@ impl Shell {
     ) -> bool {
         let counted = *key == ViewKey::Apps && self.count_running(body);
         let changed = self.apps.apply(key, body);
+        let focused = self.controller.workspaces().focused();
+        let headed = *key == ViewKey::Procs
+            && match body {
+                Ok(text) => self.heading.apply(text, focused),
+                Err(_) => self.heading.forget(focused),
+            };
         let open = self
             .controller
             .workspaces()
@@ -1110,7 +1119,7 @@ impl Shell {
             self.read_view(ViewKey::Procs, cx);
         }
 
-        changed || counted
+        changed || counted || headed
     }
 
     fn tab_read(
@@ -2928,6 +2937,12 @@ impl Shell {
         cx.defer_in(window, Self::open_more);
     }
 
+    fn shows_agent(&self, ws: &str) -> bool {
+        self.placement(ws) != Placement::Full
+            && self.editors.get(ws).is_none_or(Vec::is_empty)
+            && matches!(self.kind_of(ws), PaneKind::Claude)
+    }
+
     fn framed_pane(&mut self, ws: &str, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
         if self.more.open.as_ref().is_some_and(|(open, _)| open != ws) {
             self.more.open = None;
@@ -2952,12 +2967,25 @@ impl Shell {
                 });
             })
             .child(button);
+        let heading = if self.shows_agent(ws) {
+            let cards = self.controller.workspaces().cards();
+            let card = cards.iter().find(|card| card.ws == ws);
+            self.heading
+                .of(
+                    ws,
+                    card.map_or(&[], |card| &card.claims),
+                    card.and_then(|card| card.face.context),
+                )
+                .element(&self.theme)
+        } else {
+            div().flex_1().child(ws.to_owned()).into_any_element()
+        };
         let header = div()
             .flex()
             .w_full()
             .items_center()
-            .justify_between()
-            .child(ws.to_owned())
+            .gap(px(f32::from(space::S8)))
+            .child(heading)
             .child(
                 div().flex().flex_col().items_end().child(button).children(
                     self.more
@@ -4328,6 +4356,14 @@ mod tests {
         });
         let shell = made.expect("a shell");
         cx.run_until_parked();
+        let headed = shell.update(cx, |shell, _| {
+            let agent = shell.shows_agent("work");
+            shell.toggle_shell();
+            let terminal = shell.shows_agent("work");
+            shell.toggle_shell();
+            (agent, terminal)
+        });
+        assert_eq!(headed, (true, false));
         let mut after = |keys: &str| {
             cx.simulate_keystrokes(keys);
             cx.run_until_parked();
