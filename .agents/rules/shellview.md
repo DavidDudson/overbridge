@@ -5,6 +5,7 @@ paths:
 ---
 
 - Read a command's structure from `src/ast.rs` (tree-sitter-bash). Never add a hand-written command lexer. A line that does not parse is refused, or over-detected, never passed.
+- Drop a heredoc body only when its closing line is exactly the delimiter; otherwise keep the whole command visible.
 - Keep `ob-shellview` free of overbridge dependencies. Use `regress` for patterns with ECMAScript semantics.
 - Pass a command through `blank_comment_quotes` before a new lexer or rule reads it, so a quote in a comment opens nothing.
 - Edit `proto/fixtures/shellview/corpus.jsonl` by hand with the behaviour change. `crates/ob-shellview/tests/corpus.rs` replays it in `just rs-test`.

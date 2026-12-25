@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use tree_sitter::{Node, Parser, Tree};
 
 use crate::split::Refused;
@@ -195,6 +197,153 @@ fn refusal(node: Node<'_>, source: &str) -> Option<Refused> {
         "heredoc_redirect" => Some(Refused::Redirection),
         _ => None,
     }
+}
+
+pub(crate) struct Heredoc {
+    pub(crate) operator: Range<usize>,
+    pub(crate) body_rows: Range<usize>,
+}
+
+fn heredoc_of(redirect: Node<'_>, source: &str) -> Option<Heredoc> {
+    let kids = children(redirect);
+    let find = |kind: &str| kids.iter().copied().find(|child| child.kind() == kind);
+    let start = find("heredoc_start")?;
+    let end = find("heredoc_end")?;
+    let delimiter = unquote(text(start, source));
+    let line = source.split('\n').nth(end.start_position().row)?;
+    let dashed = text(redirect, source).starts_with("<<-");
+    let closing = if dashed {
+        line.trim_start_matches('\t')
+    } else {
+        line
+    };
+
+    let closes = |row: &str| {
+        if dashed {
+            row.trim_start_matches('\t') == delimiter
+        } else {
+            row == delimiter
+        }
+    };
+    let rows = source
+        .split('\n')
+        .take(end.start_position().row)
+        .skip(start.start_position().row.saturating_add(1));
+
+    if closing != delimiter || rows.into_iter().any(closes) {
+        return None;
+    }
+
+    let mut from = find("heredoc_body").map_or_else(
+        || end.start_position().row,
+        |body| body.start_position().row,
+    );
+    let after_operator = start.start_position().row.saturating_add(1);
+
+    let lines: Vec<_> = source.split('\n').collect();
+
+    while from > after_operator
+        && lines
+            .get(from.saturating_sub(1))
+            .is_some_and(|above| above.trim().is_empty())
+    {
+        from = from.saturating_sub(1);
+    }
+
+    Some(Heredoc {
+        operator: redirect.start_byte()..start.end_byte(),
+        body_rows: from.max(after_operator)..end.start_position().row,
+    })
+}
+
+fn sound_tree(source: &str) -> Option<Tree> {
+    tree_of(source).filter(|tree| !tree.root_node().has_error())
+}
+
+pub(crate) fn heredocs(source: &str) -> Option<Vec<Heredoc>> {
+    let tree = sound_tree(source)?;
+    let mut out = Vec::new();
+    let mut pending = vec![tree.root_node()];
+
+    while let Some(node) = pending.pop() {
+        if node.kind() == "heredoc_redirect" {
+            out.push(heredoc_of(node, source)?);
+        }
+
+        if node.kind() != "heredoc_body" {
+            pending.extend(children(node).into_iter().rev());
+        }
+    }
+
+    Some(out)
+}
+
+pub(crate) struct Quoted {
+    pub(crate) span: Range<usize>,
+    pub(crate) command: Option<String>,
+    pub(crate) ends: Vec<usize>,
+    pub(crate) substitutions: Vec<Range<usize>>,
+}
+
+fn command_of(node: Node<'_>) -> Option<Node<'_>> {
+    let mut at = node;
+
+    while let Some(parent) = at.parent() {
+        match parent.kind() {
+            "command" => return Some(parent),
+            "command_substitution" | "process_substitution" | "variable_assignment" => {
+                return None;
+            }
+            _ => at = parent,
+        }
+    }
+
+    None
+}
+
+fn substitutions(node: Node<'_>) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut pending = vec![node];
+
+    while let Some(at) = pending.pop() {
+        if matches!(at.kind(), "command_substitution" | "process_substitution") {
+            out.push(at.byte_range());
+        } else {
+            pending.extend(children(at).into_iter().rev());
+        }
+    }
+
+    out
+}
+
+pub(crate) fn quoted(source: &str) -> Option<Vec<Quoted>> {
+    let tree = sound_tree(source)?;
+    let mut out = Vec::new();
+    let mut pending = vec![tree.root_node()];
+
+    while let Some(node) = pending.pop() {
+        if matches!(node.kind(), "string" | "raw_string") {
+            let command = command_of(node).filter(|found| {
+                !std::iter::successors(Some(*found), Node::parent)
+                    .any(|at| at.kind() == "function_definition")
+            });
+
+            out.push(Quoted {
+                span: node.byte_range(),
+                command: command
+                    .and_then(|found| found.child_by_field_name("name"))
+                    .map(|name| unquote(text(name, source))),
+                ends: std::iter::successors(command, Node::parent)
+                    .map(|at| at.end_byte())
+                    .collect(),
+                substitutions: substitutions(node),
+            });
+        }
+
+        pending.extend(children(node).into_iter().rev());
+    }
+
+    Some(out)
 }
 
 fn walk(source: &str, depth: usize, script: &mut Script) {
