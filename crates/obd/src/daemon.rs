@@ -198,7 +198,6 @@ impl Daemon {
                     root: cfg.root.clone(),
                     meta: meta_dir(&cfg.root),
                     owned: passes.clone(),
-                    pid: cfg.pid,
                     interval_ms: crate::usage_record::interval_ms(&cfg.root),
                     caches: Arc::default(),
                 })

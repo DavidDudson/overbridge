@@ -161,7 +161,6 @@ pub struct Ticker {
     pub root: PathBuf,
     pub meta: PathBuf,
     pub owned: Vec<pass::Name>,
-    pub pid: u32,
     /// How often the usage series records (`perf.usage-interval-seconds`).
     pub interval_ms: f64,
     pub caches: Arc<ScanCaches>,
