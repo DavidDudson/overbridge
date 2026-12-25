@@ -9,7 +9,7 @@ use ob_fs::{LockPolicy, StateLock, SystemPace};
 use serde_json::{Value, json};
 
 use crate::classify::action_of;
-use crate::session::continuing_end;
+use crate::session::{continuing_end, is_background};
 use crate::tooling::marker_name;
 use crate::util::{plain_dir, str_field};
 
@@ -101,15 +101,8 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value, now: u64
             drop(plain_dir(&dir).and_then(|()| fs::write(dir.join(STOPPED), "")));
         }
         "PermissionDenied" => forget(meta, ws, input),
-        "PostToolBatch" => {
-            for id in batch_ids(input) {
-                drop(fs::remove_file(dir.join(marker_name(id))));
-            }
-        }
-        "Interrupt" => {
-            drop(fs::remove_dir_all(&dir));
-            drop(plain_dir(&dir).and_then(|()| fs::write(dir.join(STOPPED), "")));
-        }
+        "PostToolBatch" => forget_batch(&dir, input),
+        "Interrupt" => interrupt(meta, ws, &dir),
         "SubagentStop" if agent != MAIN => forget_agent(&dir, &agent),
         "SessionStart" if str_field(input, "source") != Some("compact") => {
             drop(fs::remove_dir_all(dir));
@@ -119,6 +112,22 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value, now: u64
         }
         _ => {}
     }
+}
+
+fn forget_batch(dir: &Path, input: &Value) {
+    for id in batch_ids(input) {
+        drop(fs::remove_file(dir.join(marker_name(id))));
+    }
+}
+
+fn interrupt(meta: &Path, ws: &str, dir: &Path) {
+    for (file, open) in markers(dir) {
+        if !is_background(meta, ws, &open.agent) {
+            drop(fs::remove_file(file));
+        }
+    }
+
+    drop(plain_dir(dir).and_then(|()| fs::write(dir.join(STOPPED), "")));
 }
 
 pub(crate) fn batch_ids(input: &Value) -> impl Iterator<Item = &str> {
@@ -136,6 +145,20 @@ pub(crate) fn stopped_agent<'a>(event: &str, input: &'a Value) -> Option<&'a str
     }
 
     str_field(input.get("tool_input")?, "task_id").filter(|id| !id.is_empty())
+}
+
+pub(crate) fn launched_agent<'a>(event: &str, input: &'a Value) -> Option<&'a str> {
+    if event != "PostToolUse" || !matches!(str_field(input, "tool_name"), Some("Agent" | "Task")) {
+        return None;
+    }
+
+    let response = input.get("tool_response")?;
+
+    if str_field(response, "status") != Some("async_launched") {
+        return None;
+    }
+
+    str_field(response, "agentId").filter(|id| !id.is_empty())
 }
 
 fn mark(dir: &Path, agent: &str, input: &Value, now: u64) -> std::io::Result<()> {

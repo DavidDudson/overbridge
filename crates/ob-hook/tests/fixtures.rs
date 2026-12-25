@@ -329,6 +329,22 @@ fn a_subagent_that_outlives_an_interrupt_counts_again_on_its_next_call() {
 }
 
 #[test]
+fn a_background_subagent_keeps_working_through_an_interrupt() {
+    let events = [
+        serde_json::json!({"hook_event_name": "SubagentStart", "agent_id": "a1"}),
+        serde_json::json!({
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Agent",
+            "tool_response": {"status": "async_launched", "agentId": "a1"},
+        }),
+        serde_json::json!({"hook_event_name": "Interrupt"}),
+        call("PreToolUse", "", "t1", "overbridge check app -- pnpm lint"),
+    ];
+
+    assert_eq!(action_after(&events).unwrap(), None);
+}
+
+#[test]
 fn an_open_question_stays_waiting_until_its_own_call_ends() {
     let seed = format!(
         r#"{{"state":"waiting","at":{},"tool":"AskUserQuestion"}}"#,

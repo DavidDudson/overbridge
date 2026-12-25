@@ -131,6 +131,7 @@ pub(crate) fn remove_folder(folder: &Folder<'_>, err: &mut dyn Write) -> Result<
     remove_any(&meta.join("agent").join(format!("{}.sub", folder.ws)))?;
     remove_any(&meta.join("agent").join(format!("{}.calls", folder.ws)))?;
     remove_any(&meta.join("agent").join(format!("{}.paused", folder.ws)))?;
+    remove_any(&meta.join("agent").join(format!("{}.bg", folder.ws)))?;
 
     for file in kept_files(folder.ws) {
         remove_any(&meta.join(file))?;

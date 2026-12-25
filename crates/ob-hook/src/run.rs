@@ -27,8 +27,8 @@ use crate::refresh::{cache_stale, claim};
 use crate::repl_chain::chain_advice_for;
 use crate::sandbox;
 use crate::session::{
-    clear_subagent, clear_subagents, continuing_end, mark_compact, mark_subagent, pause_subagents,
-    resume_subagent, subagent_record,
+    clear_subagent, clear_subagents, continuing_end, mark_background, mark_compact, mark_subagent,
+    pause_subagents, resume_subagent, subagent_record,
 };
 use crate::state::{
     Activity, Goal, State, activity_action, next_state, open_question, read_state, record_state,
@@ -497,6 +497,10 @@ fn track_subagents(meta: &Path, ws: &str, event: &str, input: &Value) {
             clear_subagents(meta, ws);
         }
         _ => {}
+    }
+
+    if let Some(id) = calls::launched_agent(event, input) {
+        drop(mark_background(meta, ws, id));
     }
 
     if let Some(id) = calls::stopped_agent(event, input) {
